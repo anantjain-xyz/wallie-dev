@@ -7224,19 +7224,16 @@ export type Database = {
       session_git_continuity_enrollments: {
         Row: {
           created_at: string
-          release_version: number
           session_id: string
           workspace_id: string
         }
         Insert: {
           created_at?: string
-          release_version?: number
           session_id: string
           workspace_id: string
         }
         Update: {
           created_at?: string
-          release_version?: number
           session_id?: string
           workspace_id?: string
         }
