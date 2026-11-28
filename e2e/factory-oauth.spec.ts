@@ -35,10 +35,6 @@ async function checked<T>(operation: PromiseLike<{ data: T; error: unknown }>) {
   return data as NonNullable<T>;
 }
 
-function sha256(value: string, encoding: "hex" | "base64url") {
-  return createHash("sha256").update(value).digest(encoding);
-}
-
 async function readMcpResponse(response: APIResponse): Promise<unknown> {
   if (response.headers()["content-type"]?.includes("text/event-stream")) {
     // Legacy clients can receive a single buffered JSON-RPC message as an SSE event.
@@ -61,6 +57,7 @@ test("registers a client, consents with PKCE, rotates credentials and disconnect
   page,
   browser,
   baseURL,
+  request,
 }, testInfo) => {
   test.skip(process.env.WALLIE_OAUTH_E2E !== "1", "Requires disposable local Supabase.");
   test.setTimeout(100_000);
@@ -282,7 +279,7 @@ test("registers a client, consents with PKCE, rotates credentials and disconnect
         client_id: clientId,
         redirect_uri: callback.href,
         scope: "sessions:read",
-        code_challenge: sha256(verifier, "base64url"),
+        code_challenge: createHash("sha256").update(verifier).digest("base64url"),
         code_challenge_method: "S256",
         state,
       });
@@ -363,22 +360,10 @@ test("registers a client, consents with PKCE, rotates credentials and disconnect
         refresh_token: value,
         ...(resource !== undefined && { resource }),
       });
-    const readScope = async (
-      value: string,
-      command: "sessions:read" | "sessions:cancel" = "sessions:read",
-    ) => {
-      const credential = /^wallie_oa_([a-f0-9-]{36})\.([A-Za-z0-9_-]{43})$/.exec(value);
-      if (!credential) throw new Error("OAuth API returned an invalid access credential shape.");
-      return admin
-        .rpc("authorize_factory_oauth_access_token", {
-          p_workspace_id: workspace.id,
-          p_factory_id: factory.id,
-          p_access_token_id: credential[1],
-          p_access_token_digest: sha256(credential[2], "hex"),
-          p_scope: command,
-        })
-        .maybeSingle();
-    };
+    const factoryPath = `/api/v1/workspaces/${workspace.id}/factories/${factory.id}`;
+    const bearer = (value: string) => ({ Authorization: `Bearer ${value}` });
+    const readSessions = (value: string) =>
+      request.get(`${factoryPath}/sessions`, { headers: bearer(value) });
     const pending = await consent(true);
     const wrongProof = await exchange({
       code: pending.code,
@@ -390,21 +375,30 @@ test("registers a client, consents with PKCE, rotates credentials and disconnect
     expect(exchanged.status()).toBe(200);
     expect(exchanged.headers()["cache-control"]).toContain("no-store");
     const original = tokenReceipt.parse(await exchanged.json());
-    const authority = await checked(readScope(original.access_token));
-    expect(authority).toMatchObject({ factory_id: factory.id, service_principal_id: principal.id });
-    expect((await readScope(original.access_token, "sessions:cancel")).data).toBeNull();
+    const firstRead = await readSessions(original.access_token);
+    expect(firstRead.status()).toBe(200);
+    expect(await firstRead.json()).toMatchObject({ items: [], nextCursor: null });
+    const forbiddenCancel = await request.post(`${factoryPath}/sessions/${randomUUID()}/cancel`, {
+      headers: { ...bearer(original.access_token), "Idempotency-Key": randomUUID() },
+      data: { expectedRunId: randomUUID() },
+    });
+    expect(forbiddenCancel.status()).toBe(403);
+    expect(await forbiddenCancel.json()).toMatchObject({ code: "forbidden" });
 
     const rotated = await refresh(original.refresh_token);
     expect(rotated.status()).toBe(200);
     const successor = tokenReceipt.parse(await rotated.json());
     expect(successor.refresh_token !== original.refresh_token).toBe(true);
+    expect((await readSessions(original.access_token)).status()).toBe(401);
+    expect((await readSessions(successor.access_token)).status()).toBe(200);
     const replay = await refresh(original.refresh_token);
     expect(replay.status()).toBe(400);
     expect(await replay.json()).toMatchObject({ error: "invalid_grant" });
-    const deniedSuccessor = await readScope(successor.access_token);
-    expect(deniedSuccessor.data).toBeNull();
+    const deniedSuccessor = await readSessions(successor.access_token);
+    expect(deniedSuccessor.status()).toBe(401);
+    expect(await deniedSuccessor.json()).toMatchObject({ code: "unauthorized" });
 
-    const mcpPath = `/api/v1/workspaces/${workspace.id}/factories/${factory.id}/mcp`;
+    const mcpPath = `${factoryPath}/mcp`;
     const mcpResource = new URL(mcpPath, app).href;
     const otherTarget = new URL(mcpPath.replace(factory.id, randomUUID()), app).href;
     const invalidTargetState = randomUUID();
@@ -434,16 +428,10 @@ test("registers a client, consents with PKCE, rotates credentials and disconnect
     const targetResponse = await exchange(targetCode, mcpResource);
     expect(targetResponse.status()).toBe(200);
     const targetToken = tokenReceipt.parse(await targetResponse.json());
-    const crossSurface = await memberPage.request.get(
-      new URL(mcpPath.replace(/\/mcp$/, "/sessions"), app).href,
-      {
-        headers: { Authorization: `Bearer ${targetToken.access_token}` },
-      },
-    );
+    const crossSurface = await readSessions(targetToken.access_token);
     expect(crossSurface.status()).toBe(401);
     expect(await crossSurface.json()).toMatchObject({ code: "unauthorized" });
 
-    const bearer = (value: string) => ({ Authorization: `Bearer ${value}` });
     const mcp = (
       message: Record<string, unknown>,
       value: string,
@@ -540,10 +528,7 @@ test("registers a client, consents with PKCE, rotates credentials and disconnect
     expect(second.status()).toBe(200);
     const active = tokenReceipt.parse(await second.json());
     expect((await mcp(modernRequest, active.access_token, modernHeaders)).status()).toBe(401);
-    expect(await checked(readScope(active.access_token))).toMatchObject({
-      execution_grant_id: grant.id,
-      execution_grant_version: grant.version,
-    });
+    expect((await readSessions(active.access_token)).status()).toBe(200);
     await memberPage.goto(`/w/${workspace.slug}/sessions`);
     await memberPage.getByRole("link", { name: "Settings", exact: true }).click();
     await memberPage
@@ -568,7 +553,7 @@ test("registers a client, consents with PKCE, rotates credentials and disconnect
     expect((await disconnected).status()).toBe(200);
     await expect(dialog).toHaveCount(0);
     await expect(connections.getByRole("button", { name: /^Disconnect client: / })).toHaveCount(0);
-    expect((await readScope(active.access_token)).data).toBeNull();
+    expect((await readSessions(active.access_token)).status()).toBe(401);
     await memberPage.screenshot({
       path: testInfo.outputPath("04-oauth-disconnected.png"),
       fullPage: true,

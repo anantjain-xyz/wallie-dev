@@ -98,9 +98,6 @@ select ok(not exists(select 1 from internal.factory_command_admissions where wor
 select ok(not exists(select 1 from public.list_factory_event_authorizations(pg_temp.command_id(4),pg_temp.command_factory(),
   pg_temp.command_id(1)) listed where listed.credential_kind='oauth_grant'),
   'MCP-only OAuth consents are unavailable to outbound destinations');
-select throws_ok($q$select public.authorize_factory_oauth_access_token(pg_temp.command_id(4),pg_temp.command_factory(),
-  pg_temp.command_id(32),repeat('a',64),'sessions:read')$q$,'42501',null,
-  'the legacy OAuth access check does not accept an MCP-only token');
 select ok(not has_function_privilege('authenticated',
   'public.inspect_factory_mcp_identity(uuid,uuid,public.factory_command_credential_kind,uuid,text,text)','execute')
   and not has_table_privilege('service_role','internal.factory_oauth_grant_resources','select'),
@@ -113,29 +110,39 @@ create function pg_temp.command_config(workspace_rate integer,principal_rate int
 $$;
 create function pg_temp.command_admit(p_request integer,p_credential integer default 31,
   p_scope public.factory_command_scope default 'sessions:read',p_hash text default repeat('b',64),
-  p_digest text default repeat('a',64),p_surface public.factory_command_surface default 'api')
+  p_digest text default repeat('a',64),p_surface public.factory_command_surface default 'api',
+  p_kind public.factory_command_credential_kind default null)
 returns table(status public.factory_command_admission_status,retry_after_seconds integer,admission_id uuid,lease_id uuid,
   lease_expires_at timestamptz,workspace_id uuid,factory_id uuid,service_principal_id uuid,
   execution_grant_id uuid,execution_grant_version bigint,consenting_member_id uuid,scope public.factory_command_scope)
 language sql as $$
   select * from public.admit_factory_command(pg_temp.command_id(4),pg_temp.command_factory(),
-    case when p_credential=32 then 'oauth_access_token'::public.factory_command_credential_kind else 'machine_token' end,
+    coalesce(p_kind,case when p_credential=32 then 'oauth_access_token'::public.factory_command_credential_kind else 'machine_token' end),
     pg_temp.command_id(p_credential),p_digest,p_scope,pg_temp.command_id(p_request),p_hash,p_surface,
     case when p_surface='mcp' then pg_temp.command_resource() end);
 $$;
 select throws_ok('select pg_temp.command_config(0,10)', '22023', 'Invalid command quota limits.', 'quota settings validate bounds');
 select throws_ok($q$select public.configure_factory_command_quotas(pg_temp.command_id(4),pg_temp.command_id(2),10,4,5,2)$q$,
   '42501','Workspace manager required.','ordinary members cannot change quota limits');
-select ok(not has_function_privilege('authenticated',
-  'public.admit_factory_command(uuid,uuid,public.factory_command_credential_kind,uuid,text,public.factory_command_scope,uuid,text,public.factory_command_surface)','execute')
+select ok((select bool_and(has_function_privilege('service_role', signature, 'execute')
+    and not has_function_privilege('authenticated', signature, 'execute')
+    and not has_function_privilege('anon', signature, 'execute'))
+  from (values
+    ('public.admit_factory_command(uuid,uuid,public.factory_command_credential_kind,uuid,text,public.factory_command_scope,uuid,text,public.factory_command_surface)'::regprocedure),
+    ('public.admit_factory_command(uuid,uuid,public.factory_command_credential_kind,uuid,text,public.factory_command_scope,uuid,text,public.factory_command_surface,text)'::regprocedure)
+  ) rpc(signature))
   and not has_table_privilege('service_role','internal.factory_command_admissions','select'),
   'browser authorization stays outside the machine RPC and its private ledger');
 select is((select status::text from pg_temp.command_admit(101,p_digest=>repeat('c',64))),'unauthorized','a guessed credential yields a stable denial');
 select is((select status::text from pg_temp.command_admit(101,p_scope=>'sessions:cancel')),'forbidden','a narrower machine token denies scope before admission');
 select is((select status::text from pg_temp.command_admit(101,32,'sessions:create',p_surface=>'mcp')),'forbidden',
   'live OAuth MCP credentials use the same scope-denial contract');
-select is((select status::text from pg_temp.command_admit(101,32)),'unauthorized',
-  'an MCP OAuth credential cannot reserve quota on the API service');
+select ok((select status='unauthorized' and service_principal_id is null and admission_id is null and lease_id is null
+  from pg_temp.command_admit(101,32)), 'an MCP OAuth credential gets no API identity or permit');
+select is((select status::text from pg_temp.command_admit(101,p_kind=>'oauth_access_token')),'unauthorized',
+  'a machine token is not an OAuth credential even for the same principal');
+select is((select status::text from pg_temp.command_admit(101,32,p_surface=>'mcp',p_kind=>'machine_token')),'unauthorized',
+  'an OAuth token is not a machine credential even at its exact MCP resource');
 select is((select count(*) from internal.factory_command_admissions where workspace_id=pg_temp.command_id(4)),0::bigint,
   'denials return no identity, reserve no permit and consume no quota');
 select pg_temp.command_config(10,1);

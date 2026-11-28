@@ -10943,23 +10943,6 @@ export type Database = {
         Args: { p_claim_id: string; p_run_id: string }
         Returns: boolean
       }
-      authorize_factory_oauth_access_token: {
-        Args: {
-          p_access_token_digest: string
-          p_access_token_id: string
-          p_factory_id: string
-          p_scope: Database["public"]["Enums"]["factory_command_scope"]
-          p_workspace_id: string
-        }
-        Returns: {
-          execution_grant_id: string
-          execution_grant_version: number
-          factory_id: string
-          oauth_grant_id: string
-          service_principal_id: string
-          workspace_id: string
-        }[]
-      }
       authorize_session_browser_screenshot: {
         Args: {
           p_approval_scope_id: string
