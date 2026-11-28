@@ -333,7 +333,7 @@ test("activates a reviewed routing draft, audits a one-task override and preserv
         await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
         await page.getByRole("button", { name: "New session", exact: true }).click();
         const dialog = page.getByRole("dialog");
-        const choice = dialog.getByRole("combobox", { name: "Configuration for this session" });
+        const choice = dialog.getByRole("combobox", { name: "Routing for this session" });
         await expectDropdownValue(choice, "", { timeout: 75_000 });
         await dialog
           .getByLabel("Prompt", { exact: true })

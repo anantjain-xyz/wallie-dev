@@ -25,9 +25,11 @@ export type PendingSessionSnapshot = {
 
 export function PendingSessionCreation({
   onDismiss,
+  replay = false,
   snapshot,
 }: {
   onDismiss: () => void;
+  replay?: boolean;
   snapshot: PendingSessionSnapshot;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -40,7 +42,7 @@ export function PendingSessionCreation({
     <PageContainer>
       <section
         className="ui-session-creation-enter"
-        aria-label="Creating session"
+        aria-label={replay ? "Retrying original request" : "Creating session"}
         data-session-creation
       >
         <PageHeader
@@ -79,7 +81,7 @@ export function PendingSessionCreation({
           }
         />
         <div className="mb-5 flex items-center gap-2 text-sm text-muted" role="status">
-          <ShimmerText>Creating session…</ShimmerText>
+          <ShimmerText>{replay ? "Retrying original request…" : "Creating session…"}</ShimmerText>
         </div>
         <ol
           aria-label="Selected stages"
@@ -133,9 +135,7 @@ export function PendingSessionCreation({
             Open linked Linear issue ↗
           </a>
         ) : null}
-        <p className="mt-5 text-sm text-muted">
-          Saving your request. You can keep working while Wallie creates the session.
-        </p>
+        <p className="mt-5 text-sm text-muted">Going back won’t cancel this request.</p>
       </section>
     </PageContainer>
   );

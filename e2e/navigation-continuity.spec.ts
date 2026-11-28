@@ -194,7 +194,7 @@ test("mobile keyboard navigation reaches every destination and header action", a
   await create.focus();
   await expect(create).toBeFocused();
   await create.press("Enter");
-  const dialog = page.getByRole("dialog", { name: "Start a new session" });
+  const dialog = page.getByRole("dialog", { name: "New session" });
   await expect(dialog).toBeVisible();
   await dialog.press("Escape");
   await expect(dialog).toBeHidden();
@@ -348,11 +348,11 @@ test("filter changes combine immediately, retain results, and preserve an in-pro
     )
     .toBe(true);
   await search.fill("SSO draft still being edited");
-  await expect(status).toHaveText("Searching… New edits not searched.");
+  await expect(status).toHaveText("Searching… Latest edits aren’t applied yet.");
   await page.screenshot({ path: ".wallie/screenshots/filter-updating.png", fullPage: true });
   searchGate.release();
   await expect(page).toHaveURL(/q=SSO/);
-  await expect(status).toHaveText("Press Enter to search. Results for “SSO”");
+  await expect(status).toHaveText("Select Search or press Enter. Results for “SSO”");
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("SSO draft still being edited");
   expect(await page.evaluate(() => window.wallieEntrances.length)).toBe(0);

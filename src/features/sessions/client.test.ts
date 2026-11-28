@@ -68,23 +68,35 @@ describe("createSessionFromClient", () => {
     },
   );
 
-  it.each([
-    { status: 408 },
-    { status: 500 },
-    { status: 502 },
-    { status: 409, code: "session_request_conflict" },
-  ])(
-    "leaves uncertain outcomes retryable with the original request: %o",
-    async ({ status, code }) => {
-      mockFetch({ body: { error: "Unconfirmed", code }, ok: false, status });
+  it.each([408, 500, 502])(
+    "leaves an uncertain HTTP %i outcome retryable with the original request",
+    async (status) => {
+      mockFetch({ body: { error: "Private diagnostic" }, ok: false, status });
       const error = await createSessionFromClient({
         promptMd: "Create once",
         workspaceId: WORKSPACE_ID,
       }).catch((error) => error);
       expect(error).toBeInstanceOf(Error);
       expect(error).not.toBeInstanceOf(SessionCreationRejectedError);
+      expect(error.message).not.toContain("Private diagnostic");
     },
   );
+
+  it("distinguishes an already-created request with different input from an uncertain outcome", async () => {
+    mockFetch({
+      body: { error: "Private diagnostic", code: "session_request_conflict" },
+      ok: false,
+      status: 409,
+    });
+    await expect(
+      createSessionFromClient({ promptMd: "Create once", workspaceId: WORKSPACE_ID }),
+    ).rejects.toMatchObject({
+      creationRejected: true,
+      code: "session_request_conflict",
+      message:
+        "A session was already created for that request. Check Sessions before starting another.",
+    });
+  });
   it("keeps the caller's request identity across retries", async () => {
     const fetchMock = mockFetch({
       body: { number: 7, canonicalUrl: "/w/acme/sessions/7" },
@@ -176,9 +188,9 @@ describe("createSessionFromClient", () => {
     });
   });
 
-  it("surfaces API errors", async () => {
+  it("describes a typed setup requirement without exposing the API error text", async () => {
     mockFetch({
-      body: { error: "Complete workspace setup before starting a session." },
+      body: { error: "Private diagnostic", code: "workspace_setup_required" },
       ok: false,
       status: 409,
     });
@@ -188,7 +200,7 @@ describe("createSessionFromClient", () => {
         promptMd: "Add SSO",
         workspaceId: WORKSPACE_ID,
       }),
-    ).rejects.toThrow("Complete workspace setup before starting a session.");
+    ).rejects.toThrow("Set up this workspace before starting a session.");
   });
 
   it("preserves a recognizable session-options conflict", async () => {
@@ -318,7 +330,7 @@ describe("loadSessionRepositoryOptionsFromClient", () => {
     );
   });
 
-  it("surfaces repository option API errors", async () => {
+  it("uses a neutral message when it cannot disclose why options are unavailable", async () => {
     mockFetch({
       body: { error: "Workspace not found." },
       ok: false,
@@ -326,7 +338,7 @@ describe("loadSessionRepositoryOptionsFromClient", () => {
     });
 
     await expect(loadSessionRepositoryOptionsFromClient(input)).rejects.toThrow(
-      "Workspace not found.",
+      "This factory’s session options aren’t available.",
     );
   });
 

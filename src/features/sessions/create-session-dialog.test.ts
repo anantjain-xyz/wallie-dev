@@ -17,10 +17,10 @@ describe("getLinearUrlError", () => {
 
   it("rejects non-Linear URLs", () => {
     expect(getLinearUrlError("https://example.com/acme/issue/TEAM-42")).toBe(
-      "Must be a Linear issue URL.",
+      "Paste a Linear issue link.",
     );
     expect(getLinearUrlError("https://linear.app/acme/settings")).toBe(
-      "Must be a Linear issue URL.",
+      "Paste a Linear issue link.",
     );
   });
 });
@@ -145,7 +145,7 @@ describe("RepositoryField", () => {
 
     expect(html).toContain('role="status"');
     expect(html).toContain('aria-busy="true"');
-    expect(html).toContain("Loading repositories…");
+    expect(html).toContain("Loading session options…");
   });
 
   it("renders an accessible error with a retry button", () => {
@@ -188,7 +188,7 @@ describe("RepositoryField", () => {
     );
 
     expect(html).toContain('role="status"');
-    expect(html).toContain("No repositories available");
+    expect(html).toContain("This session will start without a repository.");
   });
 
   it("keeps stale options visible with an announced refresh state", () => {
@@ -215,7 +215,7 @@ describe("RepositoryField", () => {
 
     expect(html).toContain("acme/app");
     expect(html).toContain('role="status"');
-    expect(html).toContain("Refreshing repository options…");
+    expect(html).toContain("Refreshing session options…");
   });
 
   it("announces a stale-cache error and offers keyboard-accessible refresh", () => {
