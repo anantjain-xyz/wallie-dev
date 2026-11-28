@@ -355,10 +355,15 @@ join public.session_git_checkpoints checkpoint on checkpoint.run_id = target.run
 
 select ok(not has_table_privilege('authenticated', 'public.factory_evaluation_attempts', 'SELECT')
   and not has_table_privilege('service_role', 'public.factory_evaluation_jobs', 'INSERT,UPDATE,DELETE')
-  and not has_function_privilege('authenticated', 'public.claim_factory_evaluation_job()', 'EXECUTE')
+  and not has_function_privilege('authenticated', 'public.claim_factory_judge_job()', 'EXECUTE')
+  and has_function_privilege('service_role', 'public.claim_factory_judge_job()', 'EXECUTE')
+  and not has_function_privilege('service_role', 'internal.claim_factory_evaluation_job(boolean)', 'EXECUTE')
   and not has_function_privilege('authenticated',
     'public.cancel_factory_evaluation_job(uuid,uuid,uuid,uuid)', 'EXECUTE'),
   'attempt leases stay private and queue mutations require the guarded commands');
+select ok(to_regprocedure('public.claim_factory_evaluation_job()') is null
+  and to_regprocedure('public.settle_factory_evaluation_attempt(uuid,uuid,uuid,uuid,uuid,text)') is null,
+  'the profile-free claim and queue-only settlement entry points are absent');
 
 create function pg_temp.configure_evaluation(p_expected integer, p_paused boolean)
 returns public.factory_evaluation_lanes language sql as $$
@@ -379,168 +384,8 @@ $$;
 select ok((select lane.revision = 0 and not lane.paused and lane.max_concurrent = 2
   from public.get_factory_evaluation_lane(pg_temp.sampling_id(11), pg_temp.sampling_id(1)) lane),
   'a new workspace has its own default evaluation capacity');
-select throws_ok($$select public.configure_factory_evaluation_lane(pg_temp.sampling_id(11),
-    pg_temp.sampling_id(2), 0, true, 1)$$, '42501', null,
-  'an ordinary workspace member cannot change the lane');
-select ok((select paused and revision = 1 and max_concurrent = 1 from pg_temp.configure_evaluation(0, true)),
-  'the workspace owner can pause evaluation and set its own limit');
-select throws_ok($$select pg_temp.configure_evaluation(0, false)$$, 'PT409', null,
-  'an outdated lane editor cannot overwrite the current pause and limit');
-select is((select count(*) from public.claim_factory_evaluation_job()), 0::bigint,
-  'a paused evaluation lane hands out no new claims');
-select ok((select job_created and job_id is not null and run_id is not null and current_stage_id = pg_temp.sampling_id(33)
-  from pg_temp.advance_production('second')),
-  'the same session can approve its accepted artifact and enqueue the next production stage while evaluation is paused');
-
-select (pg_temp.configure_evaluation(1, false)).revision;
-create temp table evaluation_claims as
-select 'initial'::text as slot, claim.* from public.claim_factory_evaluation_job() claim;
-select ok((select claim.attempt_number = 1 and claim.workspace_id = target.workspace_id
-    and claim.factory_id = target.factory_id and claim.session_id = target.session_id and claim.run_id = target.run_id
-    and claim.scorer_revision_id = target.scorer_revision_id and claim.sample_receipt_id = target.sample_receipt_id
-    and claim.target_commit_sha = repeat('a', 40) and claim.lease_expires_at > clock_timestamp()
-  from evaluation_claims claim join evaluation_targets target on claim.job_id = target.job_id and target.key = 'first'
-  where claim.slot = 'initial'),
-  'the claim returns the immutable evaluation identity and exact accepted commit');
-select is((select count(*) from public.claim_factory_evaluation_job()), 0::bigint,
-  'an active evaluation lease consumes the single workspace slot');
-create temp table production_approval_at_capacity as select * from pg_temp.advance_production('first');
-select ok((select job_created and job_id is not null and run_id is not null and current_stage_id = pg_temp.sampling_id(33)
-  from production_approval_at_capacity),
-  'a saturated evaluation lane leaves the same session free to take its next production job');
-create temp table production_claim_at_capacity as select * from public.claim_next_agent_job();
-select ok((select claim.id is not null and claim.stage_id = pg_temp.sampling_id(33)
-  from production_claim_at_capacity claim join evaluation_targets target on claim.session_id = target.session_id),
-  'the production queue still claims a real next-stage job at evaluation capacity');
-select ok((select public.start_session_job_attempt(claim.id, claim.attempt_count, claim.stage_id,
-    session.current_artifact_version, 'codex', 'gpt-5.5', 'project', 'wallie/sampling-review-' || claim.id::text) is not null
-  from production_claim_at_capacity claim join public.sessions session on session.id = claim.session_id),
-  'the claimed production attempt starts while the evaluation lease still holds the slot');
-
-select throws_ok($$update public.factory_evaluation_attempts set attempt_number = 9
-  where id = (select attempt_id from evaluation_claims where slot = 'initial')$$,
-  '23514', null, 'an evaluation attempt cannot be reassigned to another attempt number');
-select throws_ok($$update public.factory_evaluation_jobs set target_commit_sha = repeat('b', 40)
-  where id = (select job_id from evaluation_claims where slot = 'initial')$$,
-  '23514', null, 'the evaluation target cannot move to another commit');
-
-create function pg_temp.settle_evaluation(p_slot text, p_outcome text)
-returns boolean language sql as $$
-  select public.settle_factory_evaluation_attempt(claim.workspace_id, claim.factory_id,
-    claim.job_id, claim.attempt_id, claim.lease_id, p_outcome)
-  from evaluation_claims claim where claim.slot = p_slot;
-$$;
-
--- Advance only the owned attempt's fixture clocks, retaining a 90-second lease.
-alter table public.factory_evaluation_attempts disable trigger factory_evaluation_attempts_immutable;
-with expired as (select clock_timestamp() - interval '1 second' as lease_at)
-update public.factory_evaluation_attempts attempt set lease_expires_at = expired.lease_at,
-  claimed_at = expired.lease_at - interval '90 seconds' from expired
-where attempt.id = (select attempt_id from evaluation_claims where slot = 'initial');
-alter table public.factory_evaluation_attempts enable trigger factory_evaluation_attempts_immutable;
-select is(pg_temp.settle_evaluation('initial', 'succeeded'), false,
-  'an expired worker loses completion authority before a replacement takes the lease');
-select is((select public.prepare_factory_judge_invocation(claim.workspace_id, claim.factory_id,
-    claim.job_id, claim.attempt_id, claim.lease_id)->>'status'
-  from evaluation_claims claim where claim.slot = 'initial'), 'stale_claim',
-  'an expired judge lease cannot read evidence before another worker reclaims the job');
-select ok((select attempts_recovered = 1 and jobs_requeued = 1 and jobs_failed = 0
-  from public.maintain_factory_evaluation_queue(10)), 'the maintenance loop requeues one expired evaluation');
-select ok((select attempt.outcome = 'lease_expired' and attempt.settled_at is not null and job.status = 'queued'
-  and job.available_at > clock_timestamp() and job.available_at <= clock_timestamp() + interval '5 seconds'
-  from evaluation_claims claim join public.factory_evaluation_attempts attempt on attempt.id = claim.attempt_id
-  join public.factory_evaluation_jobs job on job.id = claim.job_id where claim.slot = 'initial'),
-  'expiry closes the old attempt and places the job behind bounded retry delay');
-
--- Keep the other fixture idle, then make the exact reclaimed attempt due.
-update public.factory_evaluation_jobs set available_at = clock_timestamp() + interval '10 minutes'
-where id = (select job_id from evaluation_targets where key = 'second');
-select is((select count(*) from public.claim_factory_evaluation_job()), 0::bigint,
-  'a retry cannot be claimed until its backoff has elapsed');
-update public.factory_evaluation_jobs set available_at = clock_timestamp()
-where id = (select job_id from evaluation_claims where slot = 'initial');
-insert into evaluation_claims select 'replacement', claim.* from public.claim_factory_evaluation_job() claim;
-select ok((select new.attempt_number = 2 and new.job_id = old.job_id and new.attempt_id <> old.attempt_id
-    and new.lease_id <> old.lease_id and new.sample_receipt_id = old.sample_receipt_id
-  from evaluation_claims new cross join evaluation_claims old
-  where new.slot = 'replacement' and old.slot = 'initial'),
-  'recovery keeps the target and replaces both attempt and lease identity');
-select is(pg_temp.settle_evaluation('initial', 'succeeded'), false,
-  'the original worker cannot settle after the replacement receives its own lease');
-select is(pg_temp.settle_evaluation('replacement', 'retryable_failure'), true,
-  'the current attempt can schedule another bounded retry');
-select ok((select status = 'queued' and attempt_count = 2 and available_at > clock_timestamp()
-  and available_at <= clock_timestamp() + interval '10 seconds' from public.factory_evaluation_jobs
-  where id = (select job_id from evaluation_claims where slot = 'replacement')), 'retry delay grows with the attempt count');
-update public.factory_evaluation_jobs set available_at = clock_timestamp()
-where id = (select job_id from evaluation_claims where slot = 'replacement');
-insert into evaluation_claims select 'final', claim.* from public.claim_factory_evaluation_job() claim;
-select is(pg_temp.settle_evaluation('final', 'retryable_failure'), true,
-  'the final permitted attempt can settle its retryable failure');
-select ok((select status = 'failed' and attempt_count = attempt_limit and attempt_count = 3
-  and available_at is null and finished_at is not null from public.factory_evaluation_jobs
-  where id = (select job_id from evaluation_claims where slot = 'final')), 'the attempt budget stops retries at the configured limit');
-
-update public.factory_evaluation_jobs set available_at = clock_timestamp()
-where id = (select job_id from evaluation_targets where key = 'second');
-select (public.archive_factory(workspace_id, factory_id, owner_id, 'Fixture archive')).status
-from sample_scope where key = 'primary';
-select is((select count(*) from public.claim_factory_evaluation_job()), 0::bigint,
-  'an archived factory cannot acquire an evaluation claim');
-select (public.restore_factory(workspace_id, factory_id, owner_id)).status from sample_scope where key = 'primary';
-insert into evaluation_claims select 'canceled', claim.* from public.claim_factory_evaluation_job() claim;
-select (pg_temp.configure_evaluation(2, true)).revision;
-select is((select canceled.status from evaluation_claims claim
-  cross join lateral public.cancel_factory_evaluation_job(claim.workspace_id, claim.factory_id,
-    pg_temp.sampling_id(1), claim.job_id) canceled where claim.slot = 'canceled'),
-  'canceled', 'a manager can cancel an active claim while evaluation is paused');
-select is(pg_temp.settle_evaluation('canceled', 'succeeded'), false,
-  'the holder of a canceled lease cannot publish a completion');
-select is((select attempt.outcome from evaluation_claims claim
-  join public.factory_evaluation_attempts attempt on attempt.id = claim.attempt_id where claim.slot = 'canceled'),
-  'canceled', 'cancellation closes the exact live attempt');
-select results_eq($$select p.run_id, to_jsonb(p), to_jsonb(checkpoint)
-  from published_before_evaluation frozen join public.session_checkpoint_publications p using (run_id)
-  join public.session_git_checkpoints checkpoint using (run_id) order by p.run_id$$,
-  $$select run_id, publication, checkpoint from published_before_evaluation order by run_id$$,
-  'evaluation scheduling, retry, and cancellation preserve the production publication and checkpoint');
-
--- A receipt created before the automatic admission trigger remains recoverable.
-insert into sample_runs values ('older-receipt', pg_temp.accept_sample_run('Sampling receipt recovery fixture'));
-select is((select publication.status from public.session_checkpoint_publications publication
-  join sample_runs fixture on publication.run_id = fixture.id where fixture.key = 'older-receipt'),
-  'adopted', 'production can adopt an exact checkpoint while evaluation is paused');
-alter table public.factory_scorer_sample_receipts disable trigger factory_evaluation_job_from_sample;
-create temp table evaluation_backlog as
-select receipt.* from pg_temp.record_sample('primary', 'evaluation-replay', 'older-receipt') receipt;
-alter table public.factory_scorer_sample_receipts enable trigger factory_evaluation_job_from_sample;
-update internal.factory_evaluation_admission_progress progress
-set before_created_at = backlog.created_at, before_receipt_id = backlog.id,
-  last_created_at = '-infinity', last_receipt_id = '00000000-0000-0000-0000-000000000000', completed = false
-from evaluation_backlog backlog where progress.singleton;
-select ok((select receipts_processed = 1 and jobs_admitted = 1 from public.maintain_factory_evaluation_queue(1)),
-  'bounded maintenance admits an eligible sampled receipt that predates automatic admission');
-select ok((select receipts_processed = 0 and jobs_admitted = 0 from public.maintain_factory_evaluation_queue(1)),
-  'maintenance replay does not create another evaluation');
-select is((select count(*) from public.claim_factory_evaluation_job()), 0::bigint,
-  'recovering the backlog does not bypass the workspace pause');
-select (pg_temp.configure_evaluation(3, false)).revision;
-insert into evaluation_claims select 'success', claim.* from public.claim_factory_evaluation_job() claim;
-select ok((select claim.sample_receipt_id = backlog.id and claim.attempt_number = 1
-  from evaluation_claims claim cross join evaluation_backlog backlog where claim.slot = 'success'),
-  'resuming the lane claims the recovered exact receipt');
-
-create function pg_temp.prepare_judge(p_slot text) returns jsonb language sql as $$
-  select public.prepare_factory_judge_invocation(claim.workspace_id, claim.factory_id, claim.job_id,
-    claim.attempt_id, claim.lease_id)
-  from evaluation_claims claim where claim.slot = p_slot;
-$$;
-select is(pg_temp.prepare_judge('success')->>'status', 'profile_unavailable',
-  'an eligible claim cannot receive a judge payload before a workspace approves a profile');
-select is(pg_temp.settle_evaluation('success', 'succeeded'), true,
-  'the current lease can settle the recovered evaluation successfully');
-select is(pg_temp.settle_evaluation('success', 'succeeded'), false,
-  'a completion replay cannot settle the same lease twice');
+select is((select count(*) from public.claim_factory_judge_job()), 0::bigint,
+  'ready evaluations in an unpaused lane are not claimed without an approved judge profile');
 
 select ok(not has_table_privilege('authenticated', 'public.factory_judge_profile_revisions', 'SELECT')
   and not has_table_privilege('service_role', 'internal.factory_judge_credential_heads', 'SELECT,INSERT,UPDATE,DELETE')
@@ -574,12 +419,29 @@ select throws_ok($$select pg_temp.configure_judge(0)$$, 'PT409', null,
 select throws_ok($$update public.factory_judge_profile_revisions set model_id = 'openai/gpt-4.1'
   where id = (select id from judge_owner_approval)$$, '23514', null,
   'an approved profile revision cannot change in place');
-update public.workspace_members set role = 'admin' where id = pg_temp.sampling_id(22);
-create temp table approved_judge as select * from pg_temp.configure_judge(1, pg_temp.sampling_id(2), null);
-select ok((select latest.revision = 2 and latest.approved_by_member_id = pg_temp.sampling_id(22)
-    and prior.revision = 1 and prior.approved_by_member_id = pg_temp.sampling_id(21)
-  from approved_judge latest cross join judge_owner_approval prior),
-  'a workspace admin can append an approval while the earlier decision stays immutable');
+
+select throws_ok($$select public.configure_factory_evaluation_lane(pg_temp.sampling_id(11),
+    pg_temp.sampling_id(2), 0, true, 1)$$, '42501', null,
+  'an ordinary workspace member cannot change the lane');
+select ok((select paused and revision = 1 and max_concurrent = 1 from pg_temp.configure_evaluation(0, true)),
+  'the workspace owner can pause evaluation and set its own limit');
+select throws_ok($$select pg_temp.configure_evaluation(0, false)$$, 'PT409', null,
+  'an outdated lane editor cannot overwrite the current pause and limit');
+select is((select count(*) from public.claim_factory_judge_job()), 0::bigint,
+  'a paused evaluation lane hands out no new claims');
+select ok((select job_created and job_id is not null and run_id is not null and current_stage_id = pg_temp.sampling_id(33)
+  from pg_temp.advance_production('second')),
+  'the same session can approve its accepted artifact and enqueue the next production stage while evaluation is paused');
+
+select (pg_temp.configure_evaluation(1, false)).revision;
+create temp table evaluation_claims as
+select 'initial'::text as slot, claim.* from public.claim_factory_judge_job() claim;
+
+create function pg_temp.prepare_judge(p_slot text) returns jsonb language sql as $$
+  select public.prepare_factory_judge_invocation(claim.workspace_id, claim.factory_id, claim.job_id,
+    claim.attempt_id, claim.lease_id)
+  from evaluation_claims claim where claim.slot = p_slot;
+$$;
 
 create function pg_temp.begin_judge(p_slot text, p_profile_id uuid) returns jsonb language sql as $$
   select public.begin_factory_judge_invocation(claim.workspace_id, claim.factory_id, claim.job_id, claim.attempt_id,
@@ -604,6 +466,166 @@ returns boolean language sql as $$
     p_estimation_revision => p_estimation_revision)
   from evaluation_claims claim where claim.slot = p_slot;
 $$;
+
+select ok((select claim.attempt_number = 1 and claim.workspace_id = target.workspace_id
+    and claim.factory_id = target.factory_id and claim.session_id = target.session_id and claim.run_id = target.run_id
+    and claim.scorer_revision_id = target.scorer_revision_id and claim.sample_receipt_id = target.sample_receipt_id
+    and claim.target_commit_sha = repeat('a', 40) and claim.lease_expires_at > clock_timestamp()
+  from evaluation_claims claim join evaluation_targets target on claim.job_id = target.job_id and target.key = 'first'
+  where claim.slot = 'initial'),
+  'the claim returns the immutable evaluation identity and exact accepted commit');
+select is((select count(*) from public.claim_factory_judge_job()), 0::bigint,
+  'an active evaluation lease consumes the single workspace slot');
+create temp table production_approval_at_capacity as select * from pg_temp.advance_production('first');
+select ok((select job_created and job_id is not null and run_id is not null and current_stage_id = pg_temp.sampling_id(33)
+  from production_approval_at_capacity),
+  'a saturated evaluation lane leaves the same session free to take its next production job');
+create temp table production_claim_at_capacity as select * from public.claim_next_agent_job();
+select ok((select claim.id is not null and claim.stage_id = pg_temp.sampling_id(33)
+  from production_claim_at_capacity claim join evaluation_targets target on claim.session_id = target.session_id),
+  'the production queue still claims a real next-stage job at evaluation capacity');
+select ok((select public.start_session_job_attempt(claim.id, claim.attempt_count, claim.stage_id,
+    session.current_artifact_version, 'codex', 'gpt-5.5', 'project', 'wallie/sampling-review-' || claim.id::text) is not null
+  from production_claim_at_capacity claim join public.sessions session on session.id = claim.session_id),
+  'the claimed production attempt starts while the evaluation lease still holds the slot');
+
+select throws_ok($$update public.factory_evaluation_attempts set attempt_number = 9
+  where id = (select attempt_id from evaluation_claims where slot = 'initial')$$,
+  '23514', null, 'an evaluation attempt cannot be reassigned to another attempt number');
+select throws_ok($$update public.factory_evaluation_jobs set target_commit_sha = repeat('b', 40)
+  where id = (select job_id from evaluation_claims where slot = 'initial')$$,
+  '23514', null, 'the evaluation target cannot move to another commit');
+
+select is(pg_temp.begin_judge('initial', id)->>'status', 'authorized',
+  'the first claimant holds a judge permit before its lease expires') from judge_owner_approval;
+
+-- Advance only the owned attempt's fixture clocks, retaining a 90-second lease.
+alter table public.factory_evaluation_attempts disable trigger factory_evaluation_attempts_immutable;
+with expired as (select clock_timestamp() - interval '1 second' as lease_at)
+update public.factory_evaluation_attempts attempt set lease_expires_at = expired.lease_at,
+  claimed_at = expired.lease_at - interval '90 seconds' from expired
+where attempt.id = (select attempt_id from evaluation_claims where slot = 'initial');
+alter table public.factory_evaluation_attempts enable trigger factory_evaluation_attempts_immutable;
+select is(pg_temp.finish_judge('initial', 'provider_unavailable'), false,
+  'an expired worker loses completion authority before a replacement takes the lease');
+select is((select public.prepare_factory_judge_invocation(claim.workspace_id, claim.factory_id,
+    claim.job_id, claim.attempt_id, claim.lease_id)->>'status'
+  from evaluation_claims claim where claim.slot = 'initial'), 'stale_claim',
+  'an expired judge lease cannot read evidence before another worker reclaims the job');
+select ok((select attempts_recovered = 1 and jobs_requeued = 1 and jobs_failed = 0
+  from public.maintain_factory_evaluation_queue(10)), 'the maintenance loop requeues one expired evaluation');
+select ok((select attempt.outcome = 'lease_expired' and attempt.settled_at is not null and job.status = 'queued'
+  and job.available_at > clock_timestamp() and job.available_at <= clock_timestamp() + interval '5 seconds'
+  from evaluation_claims claim join public.factory_evaluation_attempts attempt on attempt.id = claim.attempt_id
+  join public.factory_evaluation_jobs job on job.id = claim.job_id where claim.slot = 'initial'),
+  'expiry closes the old attempt and places the job behind bounded retry delay');
+
+-- Keep the other fixture idle, then make the exact reclaimed attempt due.
+update public.factory_evaluation_jobs set available_at = clock_timestamp() + interval '10 minutes'
+where id = (select job_id from evaluation_targets where key = 'second');
+select is((select count(*) from public.claim_factory_judge_job()), 0::bigint,
+  'a retry cannot be claimed until its backoff has elapsed');
+update public.factory_evaluation_jobs set available_at = clock_timestamp()
+where id = (select job_id from evaluation_claims where slot = 'initial');
+insert into evaluation_claims select 'replacement', claim.* from public.claim_factory_judge_job() claim;
+select ok((select new.attempt_number = 2 and new.job_id = old.job_id and new.attempt_id <> old.attempt_id
+    and new.lease_id <> old.lease_id and new.sample_receipt_id = old.sample_receipt_id
+  from evaluation_claims new cross join evaluation_claims old
+  where new.slot = 'replacement' and old.slot = 'initial'),
+  'recovery keeps the target and replaces both attempt and lease identity');
+select is(pg_temp.finish_judge('initial', 'provider_unavailable'), false,
+  'the original worker cannot settle after the replacement receives its own lease');
+select is(pg_temp.begin_judge('replacement', id)->>'status', 'authorized',
+  'the replacement obtains its own judge permit') from judge_owner_approval;
+select is(pg_temp.finish_judge('replacement', 'provider_unavailable'), true,
+  'the current attempt can schedule another bounded retry');
+select ok((select status = 'queued' and attempt_count = 2 and available_at > clock_timestamp()
+  and available_at <= clock_timestamp() + interval '10 seconds' from public.factory_evaluation_jobs
+  where id = (select job_id from evaluation_claims where slot = 'replacement')), 'retry delay grows with the attempt count');
+update public.factory_evaluation_jobs set available_at = clock_timestamp()
+where id = (select job_id from evaluation_claims where slot = 'replacement');
+insert into evaluation_claims select 'final', claim.* from public.claim_factory_judge_job() claim;
+select is(pg_temp.begin_judge('final', id)->>'status', 'authorized',
+  'the final attempt obtains its own judge permit') from judge_owner_approval;
+select is(pg_temp.finish_judge('final', 'provider_unavailable'), true,
+  'the final permitted attempt can settle its retryable failure');
+select ok((select status = 'failed' and attempt_count = attempt_limit and attempt_count = 3
+  and available_at is null and finished_at is not null from public.factory_evaluation_jobs
+  where id = (select job_id from evaluation_claims where slot = 'final')), 'the attempt budget stops retries at the configured limit');
+
+update public.factory_evaluation_jobs set available_at = clock_timestamp()
+where id = (select job_id from evaluation_targets where key = 'second');
+select (public.archive_factory(workspace_id, factory_id, owner_id, 'Fixture archive')).status
+from sample_scope where key = 'primary';
+select is((select count(*) from public.claim_factory_judge_job()), 0::bigint,
+  'an archived factory cannot acquire an evaluation claim');
+select (public.restore_factory(workspace_id, factory_id, owner_id)).status from sample_scope where key = 'primary';
+insert into evaluation_claims select 'canceled', claim.* from public.claim_factory_judge_job() claim;
+select is(pg_temp.begin_judge('canceled', id)->>'status', 'authorized',
+  'the claim already holds a judge permit before cancellation') from judge_owner_approval;
+select (pg_temp.configure_evaluation(2, true)).revision;
+select is((select canceled.status from evaluation_claims claim
+  cross join lateral public.cancel_factory_evaluation_job(claim.workspace_id, claim.factory_id,
+    pg_temp.sampling_id(1), claim.job_id) canceled where claim.slot = 'canceled'),
+  'canceled', 'a manager can cancel an active claim while evaluation is paused');
+select is(pg_temp.finish_judge('canceled', 'provider_unavailable'), false,
+  'the holder of a canceled lease cannot publish a completion');
+select is((select attempt.outcome from evaluation_claims claim
+  join public.factory_evaluation_attempts attempt on attempt.id = claim.attempt_id where claim.slot = 'canceled'),
+  'canceled', 'cancellation closes the exact live attempt');
+select results_eq($$select p.run_id, to_jsonb(p), to_jsonb(checkpoint)
+  from published_before_evaluation frozen join public.session_checkpoint_publications p using (run_id)
+  join public.session_git_checkpoints checkpoint using (run_id) order by p.run_id$$,
+  $$select run_id, publication, checkpoint from published_before_evaluation order by run_id$$,
+  'evaluation scheduling, retry, and cancellation preserve the production publication and checkpoint');
+
+-- A receipt created before the automatic admission trigger remains recoverable.
+insert into sample_runs values ('older-receipt', pg_temp.accept_sample_run('Sampling receipt recovery fixture'));
+select is((select publication.status from public.session_checkpoint_publications publication
+  join sample_runs fixture on publication.run_id = fixture.id where fixture.key = 'older-receipt'),
+  'adopted', 'production can adopt an exact checkpoint while evaluation is paused');
+alter table public.factory_scorer_sample_receipts disable trigger factory_evaluation_job_from_sample;
+create temp table evaluation_backlog as
+select receipt.* from pg_temp.record_sample('primary', 'evaluation-replay', 'older-receipt') receipt;
+alter table public.factory_scorer_sample_receipts enable trigger factory_evaluation_job_from_sample;
+update internal.factory_evaluation_admission_progress progress
+set before_created_at = backlog.created_at, before_receipt_id = backlog.id,
+  last_created_at = '-infinity', last_receipt_id = '00000000-0000-0000-0000-000000000000', completed = false
+from evaluation_backlog backlog where progress.singleton;
+select ok((select receipts_processed = 1 and jobs_admitted = 1 from public.maintain_factory_evaluation_queue(1)),
+  'bounded maintenance admits an eligible sampled receipt that predates automatic admission');
+select ok((select receipts_processed = 0 and jobs_admitted = 0 from public.maintain_factory_evaluation_queue(1)),
+  'maintenance replay does not create another evaluation');
+select is((select count(*) from public.claim_factory_judge_job()), 0::bigint,
+  'recovering the backlog does not bypass the workspace pause');
+select (pg_temp.configure_evaluation(3, false)).revision;
+insert into evaluation_claims select 'success', claim.* from public.claim_factory_judge_job() claim;
+select ok((select claim.sample_receipt_id = backlog.id and claim.attempt_number = 1
+  from evaluation_claims claim cross join evaluation_backlog backlog where claim.slot = 'success'),
+  'resuming the lane claims the recovered exact receipt');
+
+create temp table recovered_verdict as
+select jsonb_build_object('schemaVersion', 1, 'status', 'pass', 'score', '{"kind":"boolean","value":true}'::jsonb,
+  'evidence', evidence) as result from evaluation_backlog;
+select is(pg_temp.finish_judge('success', 'completed', result), false,
+  'the recovered claim cannot settle as completed before getting a judge permit') from recovered_verdict;
+select is(pg_temp.begin_judge('success', id)->>'status', 'authorized',
+  'the recovered receipt is eligible for a judge permit') from judge_owner_approval;
+select is(pg_temp.finish_judge('success', 'completed', result), true,
+  'the current permitted lease can settle the recovered evaluation successfully') from recovered_verdict;
+select is(pg_temp.finish_judge('success', 'completed', result), false,
+  'a completion replay cannot settle the same lease twice') from recovered_verdict;
+select ok((select receipt.attempt_outcome = 'succeeded' and receipt.result = verdict.result
+  from evaluation_claims claim join public.factory_evaluation_receipts receipt on receipt.attempt_id = claim.attempt_id
+  cross join recovered_verdict verdict where claim.slot = 'success'),
+  'the recovered attempt keeps its exact immutable judgment receipt');
+
+update public.workspace_members set role = 'admin' where id = pg_temp.sampling_id(22);
+create temp table approved_judge as select * from pg_temp.configure_judge(1, pg_temp.sampling_id(2), null);
+select ok((select latest.revision = 2 and latest.approved_by_member_id = pg_temp.sampling_id(22)
+    and prior.revision = 1 and prior.approved_by_member_id = pg_temp.sampling_id(21)
+  from approved_judge latest cross join judge_owner_approval prior),
+  'a workspace admin can append an approval while the earlier decision stays immutable');
 
 insert into sample_runs values ('judge-report', pg_temp.accept_sample_run('Exact private judge report', true));
 select is((pg_temp.record_sample('primary', 'missing', 'judge-report')).outcome, 'sampled',
@@ -772,6 +794,8 @@ insert into evaluation_claims select 'judge-revoked', claim.* from public.claim_
 select is(pg_temp.prepare_judge('judge-revoked')->>'status', 'ready', 'the active approved profile can prepare an exact run');
 select ok((select not enabled and revision = 3 from public.revoke_factory_judge_profile(
   pg_temp.sampling_id(11), pg_temp.sampling_id(1), 2)), 'the workspace owner can revoke the current judge profile');
+select is(pg_temp.prepare_judge('judge-revoked')->>'status', 'profile_unavailable',
+  'an already claimed evaluation cannot prepare evidence after its profile is revoked');
 select ok((select payload->>'status' = 'profile_unavailable' and not (payload ? 'encrypted_api_key')
   from (select pg_temp.begin_judge('judge-revoked', approved_judge.id) as payload from approved_judge) denied),
   'an approval revoked after prepare cannot authorize a new provider request');

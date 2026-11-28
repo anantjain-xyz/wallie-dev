@@ -11427,23 +11427,6 @@ export type Database = {
         Returns: Json
       }
       claim_factory_diagnosis: { Args: never; Returns: Json }
-      claim_factory_evaluation_job: {
-        Args: never
-        Returns: {
-          attempt_id: string
-          attempt_number: number
-          factory_id: string
-          job_id: string
-          lease_expires_at: string
-          lease_id: string
-          run_id: string
-          sample_receipt_id: string
-          scorer_revision_id: string
-          session_id: string
-          target_commit_sha: string
-          workspace_id: string
-        }[]
-      }
       claim_factory_event_delivery: {
         Args: never
         Returns: {
@@ -17008,10 +16991,6 @@ export type Database = {
         }
       }
       reserve_factory_actions_observations: { Args: never; Returns: Json }
-      reserve_factory_benchmark_evaluation_attempt: {
-        Args: { p_attempt_id: string; p_trial_id: string }
-        Returns: boolean
-      }
       reserve_factory_workflow_join_conflict: {
         Args: {
           p_attempt_count: number
@@ -18401,17 +18380,6 @@ export type Database = {
           p_dispatch_state: string
           p_factory_id: string
           p_lease_id: string
-          p_workspace_id: string
-        }
-        Returns: boolean
-      }
-      settle_factory_evaluation_attempt: {
-        Args: {
-          p_attempt_id: string
-          p_factory_id: string
-          p_job_id: string
-          p_lease_id: string
-          p_outcome: string
           p_workspace_id: string
         }
         Returns: boolean
