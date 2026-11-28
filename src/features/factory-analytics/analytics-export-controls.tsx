@@ -151,8 +151,8 @@ export function AnalyticsExportControls({
             </summary>
             <div className="mt-1 max-w-96 space-y-1">
               <p>
-                Factory outcomes for the applied filters. Excludes scorer trends and routing
-                canaries. Selecting an evidence facet does not narrow the export.
+                Exports factory outcomes for the applied filters, not the selected evidence rows.
+                Scorer trends and routing canaries aren’t included.
               </p>
               <p className="type-label">
                 {filters.from} to {filters.to} UTC (end excluded) ·{" "}
@@ -171,9 +171,7 @@ export function AnalyticsExportControls({
           type="button"
         >
           <ActionButtonLabel
-            idle={
-              expired || snapshotUnavailable ? "Create a new snapshot" : "Create export snapshot"
-            }
+            idle={expired || snapshotUnavailable ? "Create new snapshot" : "Create snapshot"}
             pending={action.isBusy}
             pendingLabel="Creating snapshot…"
           />

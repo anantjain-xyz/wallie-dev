@@ -46,11 +46,7 @@ export function RunRoutingDecisionInspection({
     <PageSection
       anchorId="routing-decision"
       title="Routing decision"
-      tagline={
-        decision.mode === "active"
-          ? "Reviewed routing recorded at admission. The execution profile records what ran."
-          : "Shadow evaluation recorded at admission. The execution profile records what ran."
-      }
+      tagline={shadow ? undefined : "Policy decision at admission."}
       statusBadge={
         shadow ? (
           <Status label="Shadow only — not applied" value="not_started" />

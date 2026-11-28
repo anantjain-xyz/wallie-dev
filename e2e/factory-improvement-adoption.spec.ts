@@ -114,7 +114,7 @@ test("adopts the exact reviewed revision and retains a read-only receipt", async
 
     const action = section.getByRole("button", { name: "Adopt configuration", exact: true });
     await action.press("Enter");
-    const confirm = page.getByRole("alertdialog", { name: "Adopt the reviewed configuration?" });
+    const confirm = page.getByRole("alertdialog", { name: "Adopt this configuration?" });
     await expect(confirm).toBeVisible();
     await capture(page, info, "02-adoption-confirmation-dark-mobile", confirm);
     await page.keyboard.press("Escape");
@@ -139,7 +139,7 @@ test("adopts the exact reviewed revision and retains a read-only receipt", async
         (response) =>
           response.url() === `${baseURL}${route}` && response.request().method() === "POST",
       ),
-      confirm.getByRole("button", { name: "Verify GitHub and adopt" }).press("Enter"),
+      confirm.getByRole("button", { name: "Verify and adopt" }).press("Enter"),
     ]);
     expect(adopted.status()).toBe(201);
     const saved = adoptionResultSchema.parse(await adopted.json()).adoption;
@@ -153,7 +153,11 @@ test("adopts the exact reviewed revision and retains a read-only receipt", async
     expect(await replay.json()).toEqual({ adoption: saved, replay: true });
     await page.getByRole("link", { name: "Revision 1", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`revision=${fixture.previousRevisionId}`));
-    await expect(section.getByText("This revision has no GitHub publication.")).toBeVisible();
+    await expect(section.getByText("This is an earlier revision.")).toBeVisible();
+    await expect(
+      section.getByRole("link", { name: "Review the latest proposal revision" }),
+    ).toHaveAttribute("href", path);
+    await expect(section.getByRole("link", { name: /GitHub pull request/ })).toHaveCount(0);
     await page.getByRole("link", { name: "Revision 2", exact: true }).click();
     await expect(section.getByText("Adopted", { exact: true })).toBeVisible();
   } catch (error) {

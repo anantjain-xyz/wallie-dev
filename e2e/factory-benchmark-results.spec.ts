@@ -60,7 +60,7 @@ test("comparison pages and immutable exports reconcile every frozen trial", asyn
       page.getByText("Invoice benchmark snapshot · Revision 1", { exact: true }),
     ).toBeVisible();
 
-    const configurations = page.getByRole("table", { name: "Configuration results" });
+    const configurations = page.getByRole("table", { name: "Configuration results", exact: true });
     await expect(configurations.getByRole("row")).toHaveCount(3);
     await expect(configurations.getByText(sourceModel, { exact: true })).toBeVisible();
     await expect(configurations.getByText(candidateModel, { exact: true })).toBeVisible();
@@ -77,10 +77,10 @@ test("comparison pages and immutable exports reconcile every frozen trial", asyn
     });
     for (const [label, count] of [
       ["Planned", 80],
-      ["Finished", 4],
+      ["Ended", 4],
       ["Pending", 36],
       ["Excluded", 40],
-      ["Completed", 1],
+      ["Succeeded", 1],
       ["Failed", 1],
       ["Timed out", 1],
       ["Canceled", 1],
@@ -92,7 +92,7 @@ test("comparison pages and immutable exports reconcile every frozen trial", asyn
           .locator("+ dd"),
       ).toHaveText(String(count));
     }
-    await expect(summary.getByText("$0.50 known spend")).toBeVisible();
+    await expect(summary.getByText("$0.50 reported cost")).toBeVisible();
     await expect(summary.getByText(/trials have unavailable cost/)).toBeVisible();
     const frozenRevisions = summary.getByText("Frozen revisions", { exact: true });
     await frozenRevisions.focus();
@@ -172,10 +172,10 @@ test("comparison pages and immutable exports reconcile every frozen trial", asyn
 
     const exports = page.locator("#result-exports");
     await page.getByRole("link", { name: "Result exports", exact: true }).click();
-    const create = exports.getByRole("button", { name: "Create result export" });
+    const create = exports.getByRole("button", { name: "Create snapshot" });
     await create.focus();
     await page.keyboard.press("Enter");
-    await expect(exports.getByRole("status")).toHaveText("Result export ready to download.");
+    await expect(exports.getByRole("status")).toHaveText("Snapshot saved.");
     const manifestLink = exports.getByRole("link", { name: /^Download result manifest/ });
     const manifestHref = await manifestLink.getAttribute("href");
     if (!manifestHref) throw new Error("The immutable result manifest link is missing.");

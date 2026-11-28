@@ -18,7 +18,6 @@ import {
   workspaceBenchmarksPath,
   workspaceBenchmarkSuitePath,
   workspaceRunsPath,
-  workspaceSessionsPath,
 } from "@/lib/routes";
 
 const dateFormat = new Intl.DateTimeFormat("en", {
@@ -61,21 +60,13 @@ async function BenchmarksPage({
         />
         <section className="ui-sheet space-y-2 px-4 py-5 sm:px-5">
           <h2 className="type-section-title">
-            {factories.length ? "Factory unavailable" : "No visible factories"}
+            {factories.length ? "Factory unavailable" : "No active factories available to you"}
           </h2>
           <p className="type-secondary text-muted">
             {factories.length
-              ? "Choose another factory to see its benchmark suites."
-              : "No factories are visible to you in this workspace."}
+              ? "Choose another factory."
+              : "Ask a workspace admin to check setup or access."}
           </p>
-          {!factories.length ? (
-            <Link
-              className="ui-button mt-2"
-              href={workspaceSessionsPath(workspaceSlug, { factory: "all" })}
-            >
-              View accessible sessions
-            </Link>
-          ) : null}
         </section>
       </PageContainer>
     );
@@ -133,11 +124,6 @@ async function BenchmarksPage({
           </>
         }
       />
-      {factory.status === "archived" ? (
-        <p className="type-secondary mb-4 text-muted">
-          This factory is archived. Existing suites are read-only.
-        </p>
-      ) : null}
       <section aria-label="Benchmark suites" className="ui-sheet divide-y divide-border">
         {!emptyCatalog && (
           <BenchmarkCatalogFilters
@@ -186,7 +172,7 @@ async function BenchmarksPage({
             {firstRun ? (
               <>
                 <p className="type-secondary text-muted">
-                  Capture your first task from a finished run with “Add to benchmark”.
+                  Open a finished run and choose “Add to suite”.
                 </p>
                 <Link
                   className="ui-button ui-button-primary"
@@ -195,11 +181,9 @@ async function BenchmarksPage({
                   Browse runs
                 </Link>
               </>
-            ) : emptyCatalog && factory.status === "active" ? (
+            ) : emptyCatalog && !canEdit ? (
               <p className="type-secondary text-muted">
-                {canEdit
-                  ? "Create a suite of captured tasks to compare configurations on the same work."
-                  : "A factory manager can create a suite to compare configurations on the same work."}
+                A factory manager can create a suite to compare configurations on the same work.
               </p>
             ) : null}
           </div>

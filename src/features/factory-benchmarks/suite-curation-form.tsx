@@ -368,8 +368,8 @@ export function SuiteCurationForm({
                 value={tagsText}
               />
               <p id={`${fieldId}-tag-help`} className="type-secondary text-muted">
-                Choose factory tags or type comma-separated tags. Saving freezes the latest task
-                revisions that match every tag.
+                Pick tags or enter them separated by commas. Saving pins the latest task revisions
+                that match every tag.
               </p>
               {invalid === "tags" ? (
                 <p id={`${fieldId}-tag-error`} role="alert" className="type-secondary text-danger">
@@ -520,16 +520,13 @@ export function SuiteCurationForm({
               checked={allowEmpty}
               onChange={(event) => setAllowEmpty(event.target.checked)}
             />
-            Save this suite without tasks. It can’t be used in a comparison until you add tasks in a
-            new revision.
+            Save without tasks. Comparisons need a revision with at least one task.
           </label>
         ) : null}
         <div className="space-y-2 scroll-mt-24" ref={feedback} tabIndex={-1}>
           <InlineActionMessage message={message} />
           {conflict ? (
-            <p className="type-secondary text-muted">
-              Your draft is still here. Reloading will discard these edits.
-            </p>
+            <p className="type-secondary text-muted">Reloading discards your unsaved edits.</p>
           ) : null}
         </div>
         <div className="flex flex-wrap gap-2">

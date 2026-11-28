@@ -7,7 +7,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { PortalRootProvider } from "@/components/ui/portal-root";
 import { routingDraftRequestSchema } from "@/lib/model-routing/draft-contracts";
 
-import { ApplyToRoutingButton, BenchmarkRoutingDraft } from "./benchmark-routing-draft";
+import { DraftRoutingChangeButton, BenchmarkRoutingDraft } from "./benchmark-routing-draft";
 
 const id = (number: number) => `8a99b000-0000-4000-8000-${String(number).padStart(12, "0")}`;
 const context = {
@@ -26,12 +26,14 @@ function renderRoutingDraft() {
   render(
     <PortalRootProvider>
       <BenchmarkRoutingDraft context={context}>
-        <ApplyToRoutingButton candidate={candidate} />
+        <DraftRoutingChangeButton candidate={candidate} />
       </BenchmarkRoutingDraft>
     </PortalRootProvider>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Apply to routing" }));
-  return within(screen.getByRole("dialog", { name: "Apply to routing" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: `Draft routing change for ${candidate.label}` }),
+  );
+  return within(screen.getByRole("dialog", { name: "Draft routing change" }));
 }
 
 afterEach(() => {
@@ -50,6 +52,7 @@ it("retains an unchanged draft request on retry and opens the exact saved draft"
   vi.stubGlobal("fetch", fetchDraft);
 
   const dialog = renderRoutingDraft();
+  expect(dialog.getByText("This saves a draft. It doesn’t change live routing.")).toBeVisible();
   expect(dialog.getByRole("spinbutton", { name: "Quality floor (%)" })).toHaveValue(82.75);
   expect(dialog.getByRole("spinbutton", { name: "Minimum resolved trials" })).toHaveValue(8);
   fireEvent.change(dialog.getByRole("textbox", { name: "Task class name" }), {
@@ -77,10 +80,14 @@ it("retains an unchanged draft request on retry and opens the exact saved draft"
     "href",
     `/w/delivery-team/settings/factory-definition?factory=${id(2)}&draft=${id(6)}`,
   );
-  expect(dialog.getByRole("status")).toHaveTextContent("Routing draft created.");
+  expect(dialog.getByRole("status")).toHaveTextContent(
+    "Routing draft saved. Live routing hasn’t changed.",
+  );
   fireEvent.click(dialog.getByRole("button", { name: /^Close$/ }));
   await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Apply to routing" })).toHaveFocus(),
+    expect(
+      screen.getByRole("button", { name: `Draft routing change for ${candidate.label}` }),
+    ).toHaveFocus(),
   );
   const requests = fetchDraft.mock.calls.map(([endpoint, options]) => {
     expect(endpoint).toBe(

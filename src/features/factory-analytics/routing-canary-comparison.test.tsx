@@ -121,9 +121,7 @@ it("shows assigned arms, support, retry-inclusive usage and links to exact revis
   const region = within(screen.getByRole("region", { name: "Routing canary" }));
   expect(region.getByText("invoice-delivery · 12.75% candidate share target")).toBeVisible();
   expect(
-    region.getByText(
-      "Minimum support of 5 sessions per group. 4 sessions outside this task class.",
-    ),
+    region.getByText("Needs at least 5 sessions per group. 4 sessions outside this task class."),
   ).toBeVisible();
   expect(region.getByText("Comparable")).toBeVisible();
   expect(region.getByRole("link", { name: "Activation #7" })).toHaveAttribute(

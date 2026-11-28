@@ -66,8 +66,8 @@ function SplitForm({
       >
         <fieldset className="space-y-2" disabled={disabled}>
           <legend className="type-secondary mb-2 text-muted">
-            Select runs for the first group. The remaining runs form the second group. You can use
-            the Run evidence filters to find a session, stage, or observation date.
+            Selected runs form one group; the rest form the other. Selections stay checked across
+            pages. Splitting closes review on the original group. Its evidence is kept.
           </legend>
           {!split.runs.length ? (
             <p className="type-secondary text-muted">No runs to select on this page.</p>
@@ -194,7 +194,15 @@ export function FailureGroupReview({
       failureCohortReviewResultSchema.parse(result);
       previous.current = null;
       if (input.action === "dismiss") setConfirmDismiss(false);
-      setMessage({ text: "Review saved.", error: false });
+      setMessage({
+        text:
+          input.action === "label"
+            ? "Label saved."
+            : input.action === "split"
+              ? "Group split."
+              : "Group dismissed.",
+        error: false,
+      });
       refresh();
     } catch {
       setMessage({

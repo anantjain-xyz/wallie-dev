@@ -57,7 +57,7 @@ export function FailureGroupStatus({
         <dt className={labelClass}>Evidence</dt>
         <dd>
           {cohort.qualification === "qualified" ? (
-            <Status label="Qualified evidence" value="complete" />
+            <Status label="Ready to investigate" value="complete" />
           ) : (
             <Status label="Inconclusive" value="awaiting_review" />
           )}
@@ -86,7 +86,7 @@ export function FailureGroupCounts({ cohort }: { cohort: FailureCohortSummary })
       <div>
         <dt className="type-label text-muted">Sessions with evidence</dt>
         <dd className="type-secondary mt-1 font-semibold">
-          {cohort.support_count} of {cohort.minimum_support} needed
+          {cohort.support_count} · {cohort.minimum_support} needed
         </dd>
       </div>
       <div>

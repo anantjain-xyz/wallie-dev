@@ -446,17 +446,31 @@ describe("validation evidence asset downloads", () => {
     expect(mocks.download).not.toHaveBeenCalled();
   });
 
-  it("fails closed for inaccessible or missing objects without exposing provider diagnostics", async () => {
-    mocks.readStream.mockResolvedValueOnce({
-      data: null,
-      error: { message: "secret provider URL" },
-    });
-    const response = await download();
-    expect(response.status).toBe(409);
-    expect(await response.text()).not.toContain("secret provider URL");
-    mocks.readStream.mockResolvedValueOnce({ data: null, error: null });
-    expect((await download()).status).toBe(409);
-  });
+  it.each(["AccessDenied", "NoSuchKey"])(
+    "fails closed for %s without exposing provider diagnostics",
+    async (statusCode) => {
+      mocks.readStream.mockResolvedValueOnce({
+        data: null,
+        error: { statusCode, message: "private provider detail" },
+      });
+      const response = await download();
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({ error: "Evidence asset is unavailable." });
+    },
+  );
+
+  it.each([{ status: 503, message: "private provider detail" }, null])(
+    "allows an exact retry after a transient object read failure %j",
+    async (error) => {
+      mocks.readStream.mockResolvedValueOnce({ data: null, error });
+      const response = await download();
+      expect(response.status).toBe(503);
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      expect(response.headers.get("content-disposition")).toBeNull();
+      expect(await response.json()).toEqual({ error: "Evidence asset is unavailable." });
+      expect(await (await download()).text()).toBe(contents);
+    },
+  );
 
   it("rejects changed size and same-size tampering", async () => {
     mocks.readStream.mockResolvedValueOnce({ data: new Blob(["short"]).stream(), error: null });

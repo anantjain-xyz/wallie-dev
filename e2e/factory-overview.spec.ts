@@ -61,9 +61,9 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
 
     await page.goto(analytics + "#overview-filters");
     await expect(page).toHaveURL(analytics + "#overview-filters");
-    await expect(page.getByLabel("From date (UTC)")).toBeVisible();
-    await expect(page.getByLabel("From date (UTC)")).toHaveValue(fixture.from);
-    await expect(page.getByLabel("To date (UTC, exclusive)")).toHaveValue(fixture.to);
+    await expect(page.getByLabel("Start date (UTC)")).toBeVisible();
+    await expect(page.getByLabel("Start date (UTC)")).toHaveValue(fixture.from);
+    await expect(page.getByLabel("End date (UTC, not included)")).toHaveValue(fixture.to);
     await expect(
       page.getByRole("checkbox", { name: "Compare with previous period" }),
     ).toBeChecked();
@@ -74,7 +74,7 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
     await expect(factory).toHaveAttribute("data-value", fixture.factoryId);
     await expect(outcomes.getByText("Flow and delivery current", { exact: true })).toBeVisible();
     await expect(outcomes).toContainText("Partial merge coverage");
-    await expect(outcomes).toContainText("No covered mature merges");
+    await expect(outcomes).toContainText("No merges with a complete revert window");
     const summaryLink = outcomes.getByRole("link", { name: "PR throughput" });
     await summaryLink.press("Enter");
     await expect(page).toHaveURL(analytics + "#throughput");
@@ -102,10 +102,10 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
     await expect(page).toHaveURL(analytics + "#time-to-delivery");
     await page.reload();
     await expect(
-      deployment.getByRole("combobox", { name: "Deployment environment" }),
+      deployment.getByRole("combobox", { name: "Environment for deployment timing" }),
     ).toHaveAttribute("data-value", scope.environment);
-    await expect(page.getByLabel("From date (UTC)")).toHaveValue(fixture.from);
-    await expect(page.getByLabel("To date (UTC, exclusive)")).toHaveValue(fixture.to);
+    await expect(page.getByLabel("Start date (UTC)")).toHaveValue(fixture.from);
+    await expect(page.getByLabel("End date (UTC, not included)")).toHaveValue(fixture.to);
 
     for (const [request, selection] of [
       [new URLSearchParams({ ...scope, factory: fixture.siblingFactoryId }), "unavailable"],
@@ -119,6 +119,11 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
       await expect(factory).toHaveAttribute("data-value", selection);
       await expect(outcomes).toHaveCount(0);
       await expect(health).toHaveCount(0);
+      await expect(
+        page
+          .locator("#main-content")
+          .getByRole("link", { name: /^View (all|accessible) sessions$/ }),
+      ).toHaveCount(0);
       await expect(page.getByText("Restricted delivery", { exact: true })).toHaveCount(0);
     }
 
@@ -128,9 +133,11 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
     await page.goto(`${analyticsPath}?${invalid}#overview-filters`);
     const alert = page.getByRole("region", { name: "Reporting filters" }).getByRole("alert");
     await expect(alert).toBeVisible();
-    await expect(alert).toContainText("The end must be later than the start.");
+    await expect(alert).toContainText(
+      "The end date must be after the start date and isn’t included.",
+    );
     await expect(alert).toContainText("Choose a deployment environment from the list.");
-    await expect(page.getByLabel("To date (UTC, exclusive)")).toHaveValue(fixture.from);
+    await expect(page.getByLabel("End date (UTC, not included)")).toHaveValue(fixture.from);
     await expect(factory).toHaveAttribute("data-value", fixture.factoryId);
     await expect(outcomes).toHaveCount(0);
     const reset = page.getByRole("link", { name: "Reset reporting filters" });
@@ -183,8 +190,10 @@ test("Reporting health keeps projection actions scoped through stale, paused, an
     await signInViaMagicLink(page, analytics, { baseURL: fixture.app, email: fixture.ownerEmail });
     await fixture.observePendingRequest();
     await page.reload();
-    await expect(outcomes.getByText("Flow and delivery delayed", { exact: true })).toBeVisible();
-    await expect(outcomes).toContainText("Sessions and outcome capture continue.");
+    await expect(
+      outcomes.getByText("Flow and delivery reports delayed", { exact: true }),
+    ).toBeVisible();
+    await expect(outcomes).toContainText("Session work and data capture continue.");
     await expect(health.getByText("Updating", { exact: true })).toBeVisible();
     await expect(flow).toContainText("Updating · snapshot may be stale");
     await health.locator("details").first().locator(":scope > summary").press("Enter");

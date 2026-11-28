@@ -89,7 +89,7 @@ describe("improvement proposal review route", () => {
     const response = await POST(request(), { params: Promise.resolve(scope) });
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({
-      error: "The proposal revision or discussion changed. Reload before reviewing.",
+      error: "The revision or discussion changed. Reload the review before submitting again.",
     });
   });
 

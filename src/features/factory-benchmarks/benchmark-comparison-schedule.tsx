@@ -82,9 +82,11 @@ export function BenchmarkComparisonSchedule({
 }) {
   const status = {
     unconfigured: {
-      title: "Trials haven’t started",
+      title: "No schedule",
       detail:
-        "This comparison is frozen, but no schedule exists. Planned trials won’t start on their own.",
+        handoff?.kind === "fixture" || handoff?.kind === "live"
+          ? "These trials won’t start until a factory manager configures a schedule."
+          : "Planned trials won’t start on their own.",
     },
     paused: {
       title: "Schedule paused",
@@ -113,7 +115,7 @@ export function BenchmarkComparisonSchedule({
             A factory manager with an authenticated session can{" "}
             {handoff.kind === "resume" ? "resume" : "configure"} this comparison through the{" "}
             <a className="underline underline-offset-4 hover:text-accent" href={scheduleDocs}>
-              benchmark schedule API runbook
+              Scheduling instructions (API)
             </a>
             . Review the exact pins, trial limit, concurrency and budget before submitting anything.
             The budget limits admission based on reserves and known costs; it is not a hard cap on

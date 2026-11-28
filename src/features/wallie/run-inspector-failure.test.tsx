@@ -18,14 +18,15 @@ vi.mock("next/navigation", () => ({
 afterEach(cleanup);
 
 describe.each([
-  ["error", RunError],
-  ["not found", RunNotFound],
-] as const)("run %s boundary", (_label, Boundary) => {
+  ["error", RunError, "This page couldn’t load"],
+  ["not found", RunNotFound, "Run unavailable"],
+] as const)("run %s boundary", (_label, Boundary, title) => {
   it("returns to the same filtered Runs page without trusting an external URL", () => {
     navigation.searchParams = new URLSearchParams({
       fromRuns: "factory=all&status=error&cursor=opaque",
     });
     render(<Boundary />);
+    expect(screen.getByRole("heading").textContent).toBe(title);
     const link = screen.getByRole("link", { name: "Back to filtered runs" });
     const href = new URL(link.getAttribute("href")!, "https://wallie.test");
     expect(href.origin).toBe("https://wallie.test");

@@ -321,7 +321,7 @@ test("reopens an exact retained run after browser closure and worker restart", a
           url.searchParams.get("artifactStage") === run.stageSlug &&
           url.searchParams.get("artifactVersion") === String(accepted.artifactVersion),
       );
-      await inspected.getByRole("button", { name: "Inspect artifact provenance" }).click();
+      await inspected.getByRole("button", { name: "Show artifact provenance" }).click();
       await expect(inspected.getByText(accepted.artifactId, { exact: true })).toBeVisible();
       const checkpointCommit = inspected
         .locator("dl > div")

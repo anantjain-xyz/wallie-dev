@@ -117,7 +117,7 @@ export async function ImprovementAdoption({
           {missing
             ? "Could not load the adoption receipts. Reload to retry."
             : (revisionBlocker ??
-              "This revision has no GitHub publication. Adoption requires a verified, reviewed merge.")}
+              "No GitHub publication is recorded for this revision. Adoption requires a pull request approved by a person and merged on GitHub.")}
         </p>
       </PageSection>
     );
@@ -286,7 +286,9 @@ export async function ImprovementAdoption({
             A workspace owner or admin can adopt the reviewed merge.
           </p>
         ) : (
-          <p className="type-secondary text-muted">Awaiting a verified GitHub pull request.</p>
+          <p className="type-secondary text-muted">
+            No verified pull request is available for this revision.
+          </p>
         )}
       </div>
     </PageSection>

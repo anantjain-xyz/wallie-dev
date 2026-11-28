@@ -47,7 +47,7 @@ it("renders a reviewed label without hiding the independent evidence limits", ()
   expect(html).toContain("Inconclusive");
   expect(html).toContain("Too few sessions with available evidence");
   expect(html).toContain("Missing evidence");
-  expect(html).toContain("1 of 3 needed");
+  expect(html).toContain("1 · 3 needed");
 });
 
 it("labels open and split snapshots independently of evidence", () => {

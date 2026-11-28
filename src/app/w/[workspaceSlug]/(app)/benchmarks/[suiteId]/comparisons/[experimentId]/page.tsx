@@ -275,7 +275,7 @@ export default async function BenchmarkComparisonPage({
               preservedQuery={resultCursors}
               requiresScorerChoice={requiresScorerChoice}
               routingDraft={
-                isWorkspaceOperator(access.currentMember)
+                scope.canEdit && isWorkspaceOperator(access.currentMember)
                   ? { workspaceId, workspaceSlug, factoryId: factory.id }
                   : undefined
               }
@@ -328,7 +328,9 @@ export default async function BenchmarkComparisonPage({
           }
         />
         <BenchmarkComparisonExports
+          key={`${factory.id}:${experimentId}`}
           endpoint={`/api/workspaces/${workspaceId}/factories/${factory.id}/benchmarks/experiments/${experimentId}/exports`}
+          initialNow={new Date().toISOString()}
           initialReceipts={exports.items}
           pagination={
             history.data.beforeExportId || exports.nextCursor ? (

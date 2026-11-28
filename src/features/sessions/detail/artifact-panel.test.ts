@@ -457,7 +457,7 @@ describe("ArtifactPanel", () => {
     await user.keyboard("{Enter}");
     expect(calls()).toEqual([selectedBodyUrl]);
     const inspector = screen.getByRole("button", {
-      name: "Inspect artifact provenance",
+      name: "Show artifact provenance",
       expanded: false,
     });
     inspector.focus();
@@ -477,7 +477,7 @@ describe("ArtifactPanel", () => {
     ]);
     await user.click(screen.getByRole("button", { name: "Evidence", expanded: false }));
     await user.click(
-      screen.getByRole("button", { name: "Inspect artifact provenance", expanded: false }),
+      screen.getByRole("button", { name: "Show artifact provenance", expanded: false }),
     );
     await waitFor(() =>
       expect(calls()).toEqual([

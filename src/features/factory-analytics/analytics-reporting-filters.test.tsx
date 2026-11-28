@@ -36,7 +36,7 @@ it("keeps the applied factory and other dimensions in the native date form", () 
       scorerFields={{}}
     />,
   );
-  const from = screen.getByLabelText("From date (UTC)", { exact: true });
+  const from = screen.getByLabelText("Start date (UTC)", { exact: true });
   const form = from.closest("form")!;
   expect(form).toHaveAttribute("action", action);
   expect(form).toHaveAttribute("method", "get");
@@ -62,7 +62,7 @@ it("offers loaded deployment environments in the Analytics form", () => {
       scorerFields={{}}
     />,
   );
-  const environment = screen.getByRole("combobox", { name: "Deployment environment" });
+  const environment = screen.getByRole("combobox", { name: "Environment for deployment timing" });
   expect(environment.closest("form")).toHaveAttribute("action", action + "#time-to-delivery");
   expect(
     screen.queryByRole("combobox", { name: "Break down throughput by" }),
@@ -116,9 +116,9 @@ it("reports a failed environment read in the Analytics form without calling it s
       scorerFields={{}}
     />,
   );
-  expect(screen.getByRole("combobox", { name: "Deployment environment" })).toHaveTextContent(
-    "production",
-  );
+  expect(
+    screen.getByRole("combobox", { name: "Environment for deployment timing" }),
+  ).toHaveTextContent("production");
   expect(screen.getByText(/Could not load deployment environments/)).toBeVisible();
   expect(screen.queryByText("Saved environment (not listed)")).not.toBeInTheDocument();
 });
@@ -150,7 +150,7 @@ it("marks rejected comparison, dimension and environment controls with their err
       /Select a supported throughput breakdown/,
     ],
     [
-      screen.getByRole("combobox", { name: "Deployment environment" }),
+      screen.getByRole("combobox", { name: "Environment for deployment timing" }),
       /Choose a deployment environment/,
     ],
   ] as const) {

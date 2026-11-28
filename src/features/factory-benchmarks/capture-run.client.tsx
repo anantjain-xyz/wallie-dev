@@ -202,10 +202,10 @@ export function CaptureBenchmarkRun({
     <Dialog open={view.kind !== "closed"} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
         <button className="ui-button" type="button">
-          Add to benchmark
+          Add to suite
         </button>
       </DialogTrigger>
-      <DialogContent title="Add to benchmark" dismissible={!action.isBusy}>
+      <DialogContent title="Add to suite" dismissible={!action.isBusy}>
         {view.kind === "loading" ? (
           <p className="type-secondary text-muted" role="status">
             Loading snapshot preview…
@@ -214,10 +214,10 @@ export function CaptureBenchmarkRun({
         {view.kind === "unavailable" ? (
           <div className="space-y-3">
             <InlineActionMessage
-              message={{ kind: "error", text: "Could not load the snapshot preview." }}
+              message={{ kind: "error", text: "Couldn’t load the run preview." }}
             />
             <button className="ui-button" type="button" onClick={() => void loadPreview()}>
-              Retry
+              Retry preview
             </button>
           </div>
         ) : null}
@@ -235,8 +235,8 @@ export function CaptureBenchmarkRun({
               message={{
                 kind: "success",
                 text: view.result.added
-                  ? "Run added to the benchmark suite."
-                  : "This run is already in the benchmark suite.",
+                  ? "Task added to the suite."
+                  : "This run’s task is already in the suite.",
               }}
             />
             <DialogFooter>
@@ -324,7 +324,7 @@ export function CaptureBenchmarkRun({
                   disabled={view.refresh !== "idle"}
                 >
                   <ActionButtonLabel
-                    idle="Save to benchmark"
+                    idle={selection === "new" ? "Create suite and add task" : "Add task"}
                     pending={action.isBusy}
                     pendingLabel="Saving…"
                   />

@@ -19,7 +19,7 @@ import {
   benchmarkHarnessNames,
   benchmarkReasonLabel,
   benchmarkRuntimeNames,
-  benchmarkTrialStatuses,
+  benchmarkTrialDisplayState,
 } from "./benchmark-trial-labels";
 
 type Candidate = BenchmarkComparison["candidates"][number];
@@ -57,7 +57,7 @@ function TrialCounts({ counts }: { counts: Counts }) {
   const tallies: ReadonlyArray<Readonly<Record<string, number>>> = [
     {
       Planned: counts.planned,
-      Finished: counts.terminal,
+      Ended: counts.terminal,
       Pending: counts.pending,
       Running: counts.running,
       Excluded: counts.excluded,
@@ -66,7 +66,7 @@ function TrialCounts({ counts }: { counts: Counts }) {
       Eligible: counts.eligible,
       Admitted: counts.admitted,
       Started: counts.started,
-      Completed: counts.succeeded,
+      Succeeded: counts.succeeded,
       Failed: counts.failed,
       "Timed out": counts.timedOut,
       Canceled: counts.canceled,
@@ -103,7 +103,7 @@ function SpendBreakdown({ spend }: { spend: Spend }) {
     <div className="space-y-2">
       <p className="type-secondary">
         <span className="font-medium">
-          {hasKnown ? `${usd(combined.knownUsd)} known spend` : "No known spend"}
+          {hasKnown ? `${usd(combined.knownUsd)} reported cost` : "No reported cost"}
         </span>
         {spend.costUnavailableTrialCount > 0 && (
           <span className="text-muted">
@@ -115,6 +115,7 @@ function SpendBreakdown({ spend }: { spend: Spend }) {
       </p>
       <details>
         <summary className="type-label w-fit cursor-pointer">Spend breakdown</summary>
+        <p className="mt-2 text-muted">Reserves aren’t charges.</p>
         <div className="mt-2 grid gap-3 sm:grid-cols-2">
           {[
             { label: "Execution", axis: execution },
@@ -123,22 +124,32 @@ function SpendBreakdown({ spend }: { spend: Spend }) {
             <dl className="space-y-1 text-muted tabular-nums" key={label}>
               <div>
                 <dt className="inline font-medium text-foreground">{label}</dt>
-                <dd className="ml-2 inline">{usd(axis.knownUsd)} known</dd>
-              </div>
-              <div>
-                <dt className="sr-only">Cost provenance</dt>
-                <dd>
-                  {usd(axis.measuredUsd)} measured ({axis.measuredAttemptCount}) ·{" "}
-                  {usd(axis.estimatedUsd)} estimated ({axis.estimatedAttemptCount})
+                <dd className="ml-2 inline">
+                  {axis.measuredAttemptCount || axis.estimatedAttemptCount
+                    ? [
+                        axis.measuredAttemptCount
+                          ? `${usd(axis.measuredUsd)} measured (${axis.measuredAttemptCount})`
+                          : null,
+                        axis.estimatedAttemptCount
+                          ? `${usd(axis.estimatedUsd)} estimated (${axis.estimatedAttemptCount})`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : "No reported cost"}
                 </dd>
               </div>
-              <div>
-                <dt className="sr-only">Unsettled costs</dt>
-                <dd>
-                  {usd(axis.reservedUsd)} reserved, including {usd(axis.unavailableHoldUsd)} held
-                  for unavailable cost
-                </dd>
-              </div>
+              {Number(axis.reservedUsd) > 0 ? (
+                <div>
+                  <dt className="sr-only">Budget reserve</dt>
+                  <dd>
+                    {usd(axis.reservedUsd)} reserved for budgeting
+                    {Number(axis.unavailableHoldUsd) > 0
+                      ? `, including ${usd(axis.unavailableHoldUsd)} held because cost is unavailable`
+                      : null}
+                  </dd>
+                </div>
+              ) : null}
               <div>
                 <dt className="sr-only">Attempt status</dt>
                 <dd>
@@ -390,7 +401,7 @@ function TrialRows({
             </thead>
             <tbody>
               {rows.map((trial) => {
-                const status = benchmarkTrialStatuses[trial.status];
+                const { label, value } = benchmarkTrialDisplayState(trial);
                 return (
                   <tr className="border-t border-border align-top" key={trial.trialId}>
                     <th className="space-y-1 px-4 py-3 font-normal sm:px-5" scope="row">
@@ -452,12 +463,7 @@ function TrialRows({
                       </details>
                     </th>
                     <td className="space-y-1.5 px-4 py-3 sm:px-5">
-                      <Status
-                        {...status}
-                        label={
-                          trial.reason === "schedule_unconfigured" ? "Not scheduled" : status.label
-                        }
-                      />
+                      <Status label={label} value={value} />
                       {trial.eligibilityReason ? (
                         <p className="text-muted">{trial.eligibilityReason}</p>
                       ) : null}
@@ -474,7 +480,7 @@ function TrialRows({
                       ) : null}
                       {trial.spend.combined.measuredAttemptCount > 0 ||
                       trial.spend.combined.estimatedAttemptCount > 0 ? (
-                        <p>{usd(trial.spend.combined.knownUsd)} known spend</p>
+                        <p>{usd(trial.spend.combined.knownUsd)} reported cost</p>
                       ) : null}
                       {trial.spend.costUnavailableTrialCount > 0 ? (
                         <p className="text-muted">Cost unavailable</p>

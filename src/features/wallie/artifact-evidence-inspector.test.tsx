@@ -45,7 +45,9 @@ const report: InspectedArtifact = {
 const fetchMock = vi.fn<typeof fetch>();
 
 function trigger() {
-  return screen.getByRole("button", { name: "Inspect artifact provenance" });
+  return screen.getByRole("button", {
+    name: /^(Run artifacts|Show artifact provenance|Hide artifact provenance)$/,
+  });
 }
 
 function deferred<T>() {
@@ -92,6 +94,9 @@ describe("artifact provenance inspector", () => {
 
     fireEvent.click(trigger());
     await screen.findByText("Release summary");
+    expect(
+      screen.getByRole("button", { name: "Hide artifact provenance", expanded: true }),
+    ).toBeTruthy();
     expect(screen.getByText(artifactId)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Open producing run" }).getAttribute("href")).toBe(
       `/w/demo/runs/${runId}`,
@@ -130,9 +135,9 @@ describe("artifact provenance inspector", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Inspect Unit tests" }));
     await screen.findByText(
-      "The stored file is missing. Run validation again to capture a new copy.",
+      "The stored file is missing. Ask a workspace admin to check storage. New validation won’t restore this file.",
     );
-    expect(screen.queryByRole("button", { name: "Download privately" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Download file" })).toBeNull();
 
     const check = screen.getByRole("button", { name: "Check availability" });
     check.focus();
@@ -144,7 +149,7 @@ describe("artifact provenance inspector", () => {
     await act(() => {
       verification.resolve(Response.json({ artifact: { ...report, availability: "available" } }));
     });
-    expect(screen.getByRole("button", { name: "Download privately" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Download file" })).toBeTruthy();
     expect((document.activeElement as HTMLElement).textContent).toBe(report.label);
     expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
       exactPath,
@@ -188,7 +193,7 @@ describe("artifact provenance inspector", () => {
     );
     render(<ArtifactEvidenceInspector source={reviewSource} />);
     fireEvent.click(trigger());
-    await screen.findByText(/This artifact has no recorded producing run/);
+    await screen.findByText(/The producing run wasn’t recorded/);
     expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([provenancePath]);
   });
 
@@ -202,20 +207,20 @@ describe("artifact provenance inspector", () => {
     fireEvent.click(trigger());
     await screen.findByRole("alert");
     expect(screen.queryByText("Release summary")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Download privately" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Download file" })).toBeNull();
     expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([exactPath]);
   });
 
   it.each([
-    ["expired", "The file has expired. Run validation again to capture current evidence."],
-    ["redacted", "The file was withheld. Ask a workspace maintainer about access."],
+    ["expired", "This file expired. New validation can only capture new evidence."],
+    ["redacted", "This file was withheld. Ask a workspace admin about the evidence policy."],
     [
       "inaccessible",
-      "Wallie could not access the file. Ask a workspace maintainer to check storage and permissions.",
+      "Wallie couldn’t access the file. Ask a workspace admin to check storage and permissions.",
     ],
     [
       "integrity_mismatch",
-      "The file differs from its receipt. Run validation again or ask a maintainer to investigate.",
+      "The file differs from its receipt. Ask a workspace admin to check storage.",
     ],
     ["unavailable", "Wallie could not check the file. Check availability again."],
   ] as const)(
@@ -227,7 +232,7 @@ describe("artifact provenance inspector", () => {
       render(<ArtifactEvidenceInspector source={runSource} />);
       fireEvent.click(trigger());
       await screen.findByText(reason);
-      expect(screen.queryByRole("button", { name: "Download privately" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Download file" })).toBeNull();
       expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([exactPath]);
     },
   );
@@ -236,13 +241,15 @@ describe("artifact provenance inspector", () => {
     fetchMock.mockResolvedValueOnce(Response.json({ artifact }));
     render(<ArtifactEvidenceInspector source={runSource} />);
     fireEvent.click(trigger());
-    const download = await screen.findByRole("button", { name: "Download privately" });
+    const download = await screen.findByRole("button", { name: "Download file" });
     download.focus();
     fetchMock.mockResolvedValueOnce(Response.json({ availability: "redacted" }, { status: 409 }));
     fireEvent.click(download);
 
-    await screen.findByText("The file was withheld. Ask a workspace maintainer about access.");
-    expect(screen.queryByRole("button", { name: "Download privately" })).toBeNull();
+    await screen.findByText(
+      "This file was withheld. Ask a workspace admin about the evidence policy.",
+    );
+    expect(screen.queryByRole("button", { name: "Download file" })).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByText(artifact.label)));
     expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
       exactPath,

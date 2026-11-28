@@ -24,7 +24,7 @@ export const evidenceTitles = {
   deployment: "Request to deployment",
   "delivery-cost": "Delivery cost",
   "operating-cost": "Operating cost",
-  "cost-merges": "Cost denominator",
+  "cost-merges": "Merges used for cost per PR",
   throughput: "Pull request throughput",
   revert: "Revert rate",
 } satisfies Record<AnalyticsEvidenceSelection["metric"], string>;
