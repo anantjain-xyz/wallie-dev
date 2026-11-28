@@ -243,12 +243,23 @@ export function buildRuntimeReadiness(input: {
 
 function capabilityCheckMatchesSandboxConnection(
   check: NonNullable<OnboardingSetupHealth["latestSandboxCapabilityCheck"]>,
-  connection: NonNullable<OnboardingSetupHealth["sandboxConnection"]>,
+  connection: OnboardingSetupHealth["sandboxConnection"],
 ) {
   return (
     connection.connected &&
+    connection.connectionRevision !== null &&
     check.sandboxProvider === connection.provider &&
     check.sandboxConnectionRevision === connection.connectionRevision
+  );
+}
+
+function capabilityCheckMatchesAgent(
+  check: NonNullable<OnboardingSetupHealth["latestSandboxCapabilityCheck"]>,
+  runtime: Pick<RuntimeReadiness, "model" | "provider">,
+) {
+  return (
+    (check.status === "running" && check.agentProvider == null && check.agentModel == null) ||
+    (check.agentProvider === runtime.provider && check.agentModel === runtime.model)
   );
 }
 
@@ -265,31 +276,11 @@ export function capabilityCheckMatchesCurrentSetup(health: OnboardingSetupHealth
     repositorySetup: health.repositorySetup,
   });
   const primaryRepositoryId = health.primaryRepositoryProfile.repositoryId;
-  const repositoryMatches =
-    Boolean(primaryRepositoryId) && latestCheck.githubRepositoryId === primaryRepositoryId;
-  const pendingWithoutAgentMetadata =
-    latestCheck.status === "running" &&
-    latestCheck.agentProvider == null &&
-    latestCheck.agentModel == null;
-  const agentMatches =
-    pendingWithoutAgentMetadata ||
-    (latestCheck.agentProvider === runtime.provider && latestCheck.agentModel === runtime.model);
-  const connectionMatches = health.sandboxConnection
-    ? capabilityCheckMatchesSandboxConnection(latestCheck, health.sandboxConnection)
-    : capabilityCheckMatchesLegacyVercelConnection(latestCheck, health.vercelSandboxConnection);
-
-  return repositoryMatches && agentMatches && connectionMatches;
-}
-
-function capabilityCheckMatchesLegacyVercelConnection(
-  check: NonNullable<OnboardingSetupHealth["latestSandboxCapabilityCheck"]>,
-  connection: OnboardingSetupHealth["vercelSandboxConnection"],
-) {
   return (
-    connection.connected &&
-    check.sandboxProvider === "vercel" &&
-    check.sandboxVercelTeamId === connection.teamId &&
-    check.sandboxVercelProjectId === connection.projectId
+    Boolean(primaryRepositoryId) &&
+    latestCheck.githubRepositoryId === primaryRepositoryId &&
+    capabilityCheckMatchesAgent(latestCheck, runtime) &&
+    capabilityCheckMatchesSandboxConnection(latestCheck, health.sandboxConnection)
   );
 }
 
@@ -322,38 +313,14 @@ export function buildVerifyChecklist(input: {
   const completedSteps = new Set(input.onboarding.completedSteps);
   const skippedSteps = new Set(input.onboarding.skippedSteps);
   const primaryRepositoryId = input.health.primaryRepositoryProfile.repositoryId;
-  const latestCheck = input.health.latestSandboxCapabilityCheck;
-  const sandboxConnection = input.health.sandboxConnection ?? {
-    connected: input.health.vercelSandboxConnection.connected,
-    connectionRevision: null,
-    displayName:
-      input.health.vercelSandboxConnection.projectName ??
-      input.health.vercelSandboxConnection.projectId,
-    lastValidationError: input.health.vercelSandboxConnection.lastValidationError,
-    provider: "vercel" as const,
-    providerLabel: "Vercel Sandbox",
-    status: input.health.vercelSandboxConnection.status,
-    updatedAt: input.health.vercelSandboxConnection.updatedAt,
-  };
+  const { latestSandboxCapabilityCheck: latestCheck, sandboxConnection } = input.health;
   const latestCheckMatchesPrimaryRepository =
     Boolean(primaryRepositoryId) && latestCheck?.githubRepositoryId === primaryRepositoryId;
-  const latestCheckMatchesAgent =
-    latestCheck !== null &&
-    ((latestCheck.status === "running" &&
-      latestCheck.agentProvider == null &&
-      latestCheck.agentModel == null) ||
-      (latestCheck.agentProvider === runtimeReadiness.provider &&
-        latestCheck.agentModel === runtimeReadiness.model));
   const latestCheckMatchesSandboxConnection =
     latestCheckMatchesPrimaryRepository &&
-    latestCheckMatchesAgent &&
     latestCheck !== null &&
-    ((input.health.sandboxConnection
-      ? capabilityCheckMatchesSandboxConnection(latestCheck, sandboxConnection)
-      : capabilityCheckMatchesLegacyVercelConnection(
-          latestCheck,
-          input.health.vercelSandboxConnection,
-        )) ||
+    capabilityCheckMatchesAgent(latestCheck, runtimeReadiness) &&
+    (capabilityCheckMatchesSandboxConnection(latestCheck, sandboxConnection) ||
       capabilityCheckIsPendingSandboxMetadata(latestCheck));
   const latestSelectedRepositoryCheckStatus = latestCheckMatchesPrimaryRepository
     ? latestCheckMatchesSandboxConnection

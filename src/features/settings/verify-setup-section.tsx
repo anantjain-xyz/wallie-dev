@@ -133,7 +133,6 @@ export function VerifySetupSection({
   const preferredRepositoryId =
     data.setupHealth.primaryRepositoryProfile.repositoryId ??
     data.setupHealth.selectedRepository.repositoryId;
-  const activeSandbox = data.setupHealth.sandboxConnection;
   const factoryRepository = definitionTarget
     ? data.github.repositories.find((item) => item.id === definitionTarget.repositoryId)?.fullName
     : undefined;
@@ -141,7 +140,7 @@ export function VerifySetupSection({
     definitionTarget && snapshot
       ? data.sandboxSettings.enabledProviders.includes(snapshot.sandboxProvider) &&
         data.sandboxSettings.connections[snapshot.sandboxProvider]?.status === "connected"
-      : (activeSandbox?.connected ?? data.setupHealth.vercelSandboxConnection.connected);
+      : data.setupHealth.sandboxConnection.connected;
 
   return (
     <Section

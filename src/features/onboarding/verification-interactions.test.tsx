@@ -245,7 +245,7 @@ describe("onboarding verification", () => {
           ? { agentModel: "old-model" }
           : scope === "repository"
             ? { githubRepositoryId: "old-repo" }
-            : { sandboxVercelProjectId: "old-project" }),
+            : { sandboxConnectionRevision: "old-revision" }),
       };
       render(<OnboardingPageClient initialData={data} />);
       expect(screen.getByText("Setup has changed")).toBeVisible();

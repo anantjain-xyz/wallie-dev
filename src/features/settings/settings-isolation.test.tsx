@@ -4,6 +4,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { Profiler, useLayoutEffect, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { onboardingData } from "@/features/onboarding/fixtures";
+import { deriveActiveSandboxConnectionHealth } from "@/features/onboarding/sandbox-connection-health";
 import type { SettingsPageData } from "@/features/settings/data";
 import type { SandboxSettingsResponse } from "@/lib/sandbox-connections/contracts";
 
@@ -66,12 +68,12 @@ vi.mock("@/features/settings/repository-analysis-section", () => ({
 
 vi.mock("@/features/settings/sandbox-provider-section", () => ({
   SandboxProviderSection: ({
-    vercelConnection,
     onSettingsChange,
+    settings,
     workspaceId,
   }: {
-    vercelConnection: { projectId: string } | null;
     onSettingsChange: (settings: SandboxSettingsResponse) => void;
+    settings: SandboxSettingsResponse;
     workspaceId: string;
   }) => {
     renders.vercel += 1;
@@ -91,7 +93,10 @@ vi.mock("@/features/settings/sandbox-provider-section", () => ({
                 updatedAt: "2026-07-22T00:00:00.000Z",
                 workspaceId,
               },
-              vercel: { projectId: "updated" } as never,
+              vercel: settings.connections.vercel && {
+                ...settings.connections.vercel,
+                projectId: "updated",
+              },
             },
             enabledProviders: ["vercel", "e2b", "daytona"],
             revision: 2,
@@ -100,29 +105,24 @@ vi.mock("@/features/settings/sandbox-provider-section", () => ({
         }
         type="button"
       >
-        Vercel {vercelConnection?.projectId ?? "missing"}
+        Vercel {settings.connections.vercel?.projectId ?? "missing"}
       </button>
     );
   },
-  applySandboxSettingsToData: (current: SettingsPageData, settings: SandboxSettingsResponse) => {
-    const active = settings.connections[settings.activeProvider];
-    return {
-      ...current,
-      sandboxSettings: settings,
-      setupHealth: {
-        ...current.setupHealth,
-        sandboxConnection: {
-          connected:
-            settings.enabledProviders.includes(settings.activeProvider) &&
-            active?.status === "connected",
-          providerLabel: settings.activeProvider === "e2b" ? "E2B" : "Vercel Sandbox",
-        },
-      },
-      vercelSandboxConnection: settings.connections.vercel,
-    } as SettingsPageData;
+}));
+
+vi.mock("@/features/settings/verify-setup-section", () => ({
+  VerifySetupSection: ({ data }: { data: SettingsPageData }) => {
+    const { providerLabel, connectionRevision } = data.setupHealth.sandboxConnection;
+    return (
+      <output>
+        Verify {providerLabel} {connectionRevision}
+      </output>
+    );
   },
 }));
 
+import { VerifySetupIsland } from "@/features/settings/islands/advanced-islands";
 import {
   GithubIntegrationIsland,
   LinearIntegrationIsland,
@@ -136,44 +136,35 @@ import {
 } from "@/features/settings/settings-island-events";
 
 function data(workspaceId = "workspace-1"): SettingsPageData {
+  const onboarding = onboardingData({ workspace: { id: workspaceId } });
+  const { sandboxSettings } = onboarding;
+  const preview = sandboxSettings.connections.vercel;
+  sandboxSettings.connections.vercel = preview && {
+    ...preview,
+    projectId: "initial",
+    status: "error",
+  };
   return {
-    canManage: true,
-    currentMember: { id: "member-1", role: "owner" },
-    github: { installation: null, repositories: [] },
-    sandboxSettings: {
-      activeProvider: "vercel",
-      connections: { daytona: null, e2b: null, vercel: { projectId: "initial" } },
-      enabledProviders: ["vercel", "e2b", "daytona"],
-      revision: 1,
-      updatedAt: null,
-    },
+    ...onboarding,
     setupHealth: {
-      claudeCodeConnection: {
-        checkedAt: null,
-        connected: false,
-        updatedAt: null,
-      },
-      codexConnection: {
-        accountEmail: null,
-        checkedAt: null,
-        connected: false,
-        credentialType: null,
-        expiresAt: null,
-        reconnectReason: null,
-        reconnectRequired: false,
-        status: "missing",
-        updatedAt: null,
-      },
-      sandboxConnection: {
-        connected: false,
-        providerLabel: "Vercel Sandbox",
-      },
-      vercelSandboxConnection: { connected: false },
+      ...onboarding.setupHealth,
+      sandboxConnection: deriveActiveSandboxConnectionHealth(sandboxSettings),
     },
-    vercelSandboxConnection: { projectId: "initial" },
-    workspaceSecrets: [],
-    workspace: { id: workspaceId, name: "Northwind", slug: "northwind" },
-  } as unknown as SettingsPageData;
+    latestSandboxCapabilityCheck: null,
+    rateLimits: [],
+    usage: {
+      totalInputTokens: null,
+      totalOutputTokens: null,
+      totalCostUsd: null,
+      totalRuns: 0,
+      tokensUnavailable: false,
+      costUnavailable: false,
+      hasEstimatedTokens: false,
+      hasEstimatedCost: false,
+    },
+    workspace: { ...onboarding.workspace, avatarPath: null, avatarUrl: null },
+    workspaceInvitations: [],
+  };
 }
 
 describe("Settings client-island isolation", () => {
@@ -250,12 +241,14 @@ describe("Settings client-island isolation", () => {
       <>
         <VercelIntegrationIsland initialData={data("workspace-saving")} />
         <RuntimeIntegrationIsland initialData={data("workspace-viewing")} />
+        <VerifySetupIsland initialData={data("workspace-viewing")} />
       </>,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Vercel initial" }));
     expect(screen.getByRole("button", { name: "Vercel updated" })).not.toBeNull();
     expect(screen.getByText("Sandbox Vercel Sandbox blocked")).not.toBeNull();
+    expect(screen.getByText("Verify Vercel Sandbox revision-vercel-1")).not.toBeNull();
   });
 
   it("does not rerender a sibling integration when local section state changes", () => {
@@ -281,6 +274,7 @@ describe("Settings client-island isolation", () => {
         <Profiler id="runtime" onRender={() => (profilerCommits.runtime += 1)}>
           <RuntimeIntegrationIsland initialData={initialData} />
         </Profiler>
+        <VerifySetupIsland initialData={initialData} />
       </>,
     );
 
@@ -295,6 +289,7 @@ describe("Settings client-island isolation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Vercel initial" }));
     expect(screen.getByRole("button", { name: "Vercel updated" })).not.toBeNull();
     expect(screen.getByText("Sandbox E2B ready")).not.toBeNull();
+    expect(screen.getByText("Verify E2B revision-e2b")).not.toBeNull();
     expect(renders).toEqual({ github: 2, runtime: 2, vercel: 2 });
     expect(profilerCommits).toEqual({ github: 2, runtime: 2, vercel: 2 });
   });

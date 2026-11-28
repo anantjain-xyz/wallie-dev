@@ -5,6 +5,9 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { verificationData } from "@/features/onboarding/fixtures";
+import { applySandboxSettingsToData } from "@/features/settings/settings-data-updates";
+
 import type { SettingsPageData } from "./data";
 import { VerifySetupSection } from "./verify-setup-section";
 
@@ -49,22 +52,49 @@ vi.mock("@/features/onboarding/runtime-readiness", () => ({
   ],
 }));
 
-const data = {
-  agentConfig: { agent_provider: "cursor" },
-  canManage: true,
-  github: { repositories: [{ id: "repo-a", fullName: "fixture-org/demo" }] },
-  setupHealth: {
-    primaryRepositoryProfile: { repositoryId: "repo-a" },
-    selectedRepository: { repositoryId: "repo-a" },
+const onboarding = verificationData();
+onboarding.github.repositories[0].fullName = "fixture-org/demo";
+const data = applySandboxSettingsToData(
+  {
+    ...onboarding,
+    agentConfig: { agent_provider: "cursor" },
     latestSandboxCapabilityCheck: null,
-    sandboxConnection: { connected: true },
-  },
-  sandboxSettings: {
+    rateLimits: [],
+    usage: {
+      totalCostUsd: null,
+      totalInputTokens: null,
+      totalOutputTokens: null,
+      totalRuns: 0,
+      tokensUnavailable: false,
+      costUnavailable: false,
+      hasEstimatedTokens: false,
+      hasEstimatedCost: false,
+    },
+    workspace: {
+      ...onboarding.workspace,
+      slug: "fixture-workspace",
+      avatarPath: null,
+      avatarUrl: null,
+    },
+    workspaceInvitations: [],
+  } satisfies SettingsPageData,
+  {
+    ...onboarding.sandboxSettings,
     enabledProviders: ["e2b"],
-    connections: { e2b: { status: "connected" } },
+    connections: {
+      ...onboarding.sandboxSettings.connections,
+      e2b: {
+        apiKeyPreview: null,
+        connectionRevision: "revision-e2b",
+        lastValidatedAt: null,
+        lastValidationError: null,
+        status: "connected",
+        updatedAt: "2026-05-16T18:00:00.000Z",
+        workspaceId: onboarding.workspace.id,
+      },
+    },
   },
-  workspace: { id: "workspace-a", slug: "fixture-workspace" },
-} as unknown as SettingsPageData;
+);
 
 afterEach(() => {
   cleanup();
@@ -104,5 +134,31 @@ it.each([
   expect(mock.capability.mock.calls[0]?.[0]).toMatchObject({
     definitionTarget: { id: "definition", kind, repositoryId: "repo-a" },
     onCheckChange: undefined,
+    sandboxConnected: true,
   });
 });
+
+it.each([
+  ["owner", true],
+  ["owner", false],
+  ["member", true],
+] as const)(
+  "uses canonical workspace Verify readiness for %s with Vercel enabled=%s",
+  (role, enabled) => {
+    mock.useFactory.mockReturnValue(undefined);
+    const canManage = role === "owner";
+    const current = applySandboxSettingsToData(
+      { ...data, canManage, currentMember: { ...data.currentMember, role } },
+      { ...data.sandboxSettings, enabledProviders: enabled ? ["e2b", "vercel"] : ["e2b"] },
+    );
+
+    render(<VerifySetupSection data={current} setData={vi.fn()} setFlashMessage={vi.fn()} />);
+
+    expect(mock.capability.mock.calls[0]?.[0]).toMatchObject({
+      canManage,
+      definitionTarget: undefined,
+      preferredRepositoryId: "repo-a",
+      sandboxConnected: enabled,
+    });
+  },
+);

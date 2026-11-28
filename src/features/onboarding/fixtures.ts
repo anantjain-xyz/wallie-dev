@@ -1,6 +1,8 @@
 import type { WorkspaceGitHubRepository } from "@/features/github/data";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
+import { deriveActiveSandboxConnectionHealth } from "@/features/onboarding/sandbox-connection-health";
 import type { RepositoryProfileState } from "@/lib/repo-inference/contracts";
+import type { SandboxCapabilityCheckState } from "@/lib/sandbox-capabilities/contracts";
 import type { SandboxSettingsResponse } from "@/lib/sandbox-connections/contracts";
 import { DEFAULT_LINEAR_ROUTING_CONFIG } from "@/lib/linear-routing/contracts";
 
@@ -103,32 +105,39 @@ type OnboardingDataOverrides = Omit<
   workspace?: Partial<WorkspaceOnboardingData["workspace"]>;
 };
 
+const vercelConnectionRevision = "revision-vercel-1";
+
 export function onboardingData(overrides: OnboardingDataOverrides = {}): WorkspaceOnboardingData {
   const pipeline = overrides.pipeline === undefined ? configuredPipeline : overrides.pipeline;
   const {
     onboarding: onboardingOverride,
+    sandboxSettings: sandboxSettingsOverride,
     setupHealth: setupHealthOverride,
     workspace: workspaceOverride,
     ...topLevelOverrides
   } = overrides;
-  const vercelSandboxConnection = {
-    lastValidatedAt: "2026-05-16T18:00:00.000Z",
-    lastValidationError: null,
-    projectId: "prj_123",
-    projectName: "wallie-sandboxes",
-    status: "connected" as const,
-    teamId: "team_123",
-    tokenPreview: "vca_...123",
-    updatedAt: "2026-05-16T18:00:00.000Z",
-    workspaceId: "workspace-1",
-  };
-  const sandboxSettings = {
+  const sandboxSettings: SandboxSettingsResponse = sandboxSettingsOverride ?? {
     activeProvider: "vercel",
-    connections: { daytona: null, e2b: null, vercel: vercelSandboxConnection },
+    connections: {
+      daytona: null,
+      e2b: null,
+      vercel: {
+        connectionRevision: vercelConnectionRevision,
+        lastValidatedAt: "2026-05-16T18:00:00.000Z",
+        lastValidationError: null,
+        projectId: "prj_123",
+        projectName: "wallie-sandboxes",
+        status: "connected",
+        teamId: "team_123",
+        tokenPreview: "vca_...123",
+        updatedAt: "2026-05-16T18:00:00.000Z",
+        workspaceId: workspaceOverride?.id ?? "workspace-1",
+      },
+    },
     enabledProviders: ["vercel", "e2b", "daytona"],
     revision: 1,
     updatedAt: null,
-  } satisfies SandboxSettingsResponse;
+  };
 
   return {
     agentConfig: {
@@ -217,15 +226,7 @@ export function onboardingData(overrides: OnboardingDataOverrides = {}): Workspa
         updatedAt: "2026-05-16T18:00:00.000Z",
       },
       latestSandboxCapabilityCheck: null,
-      vercelSandboxConnection: {
-        connected: true,
-        lastValidationError: null,
-        projectId: "prj_123",
-        projectName: "wallie-sandboxes",
-        status: "connected",
-        teamId: "team_123",
-        updatedAt: "2026-05-16T18:00:00.000Z",
-      },
+      sandboxConnection: deriveActiveSandboxConnectionHealth(sandboxSettings),
       selectedRepository: {
         configured: false,
         fullName: null,
@@ -249,7 +250,6 @@ export function onboardingData(overrides: OnboardingDataOverrides = {}): Workspa
       ...setupHealthOverride,
     },
     sandboxSettings,
-    vercelSandboxConnection,
     workspace: { id: "workspace-1", name: "Northwind", slug: "northwind", ...workspaceOverride },
     workspaceMembers: [],
     workspaceSecrets: [],
@@ -292,7 +292,9 @@ export function verificationData(): WorkspaceOnboardingData {
   return data;
 }
 
-export function verificationCheck(status: "running" | "success" | "error" = "success") {
+export function verificationCheck(
+  status: SandboxCapabilityCheckState["status"] = "success",
+): SandboxCapabilityCheckState {
   return {
     agentModel: "gpt-5.6-sol",
     agentProvider: "codex",
@@ -312,7 +314,8 @@ export function verificationCheck(status: "running" | "success" | "error" = "suc
       status === "error" ? "Agent sign-in expired. Reconnect your agent and try again." : null,
     githubRepositoryId: "repo-a",
     id: "check-1",
-    sandboxProvider: "vercel" as const,
+    sandboxConnectionRevision: vercelConnectionRevision,
+    sandboxProvider: "vercel",
     sandboxVercelProjectId: "prj_123",
     sandboxVercelTeamId: "team_123",
     status,

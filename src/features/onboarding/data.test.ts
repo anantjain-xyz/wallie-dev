@@ -22,8 +22,6 @@ vi.mock("@/features/github/data", () => ({
 
 vi.mock("@/lib/sandbox-connections/server", () => ({
   loadWorkspaceSandboxOverview: mocked.sandboxOverview,
-  providerLabel: (provider: string) =>
-    provider === "e2b" ? "E2B" : provider === "daytona" ? "Daytona" : "Vercel Sandbox",
 }));
 
 vi.mock("@/lib/sandbox-capabilities/server", () => ({
@@ -358,6 +356,7 @@ describe("canonical onboarding snapshot", () => {
         setupHealth: {
           sandboxConnection: {
             connected: false,
+            connectionRevision: "revision-e2b",
             lastValidationError:
               "E2B is disabled in this Wallie deployment. Switch to an enabled sandbox provider.",
             provider: "e2b",
@@ -381,6 +380,7 @@ describe("canonical onboarding snapshot", () => {
           error_text: null,
           github_repository_id: otherRepositoryId,
           id: "check-other",
+          sandbox_connection_revision: "revision-other",
           sandbox_provider: "vercel",
           sandbox_vercel_project_id: "project-other",
           sandbox_vercel_team_id: "team-other",
@@ -392,6 +392,7 @@ describe("canonical onboarding snapshot", () => {
           error_text: null,
           github_repository_id: selectedRepositoryId,
           id: "check-selected",
+          sandbox_connection_revision: "revision-selected",
           sandbox_provider: "vercel",
           sandbox_vercel_project_id: "project-selected",
           sandbox_vercel_team_id: "team-selected",
@@ -456,6 +457,7 @@ describe("canonical onboarding snapshot", () => {
           latestSandboxCapabilityCheck: {
             githubRepositoryId: selectedRepositoryId,
             id: "check-selected",
+            sandboxConnectionRevision: "revision-selected",
           },
         },
       },

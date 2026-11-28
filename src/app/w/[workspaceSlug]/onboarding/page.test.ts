@@ -121,13 +121,14 @@ const onboardingData = {
       updatedAt: "2026-05-16T18:00:00.000Z",
     },
     latestSandboxCapabilityCheck: null,
-    vercelSandboxConnection: {
+    sandboxConnection: {
       connected: true,
+      connectionRevision: "revision-vercel-1",
+      displayName: "wallie-sandboxes",
       lastValidationError: null,
-      projectId: "prj_123",
-      projectName: "wallie-sandboxes",
+      provider: "vercel",
+      providerLabel: "Vercel Sandbox",
       status: "connected",
-      teamId: "team_123",
       updatedAt: "2026-05-16T18:00:00.000Z",
     },
     selectedRepository: {
@@ -157,6 +158,7 @@ const onboardingData = {
       daytona: null,
       e2b: null,
       vercel: {
+        connectionRevision: "revision-vercel-1",
         lastValidatedAt: "2026-05-16T18:00:00.000Z",
         lastValidationError: null,
         projectId: "prj_123",
@@ -171,17 +173,6 @@ const onboardingData = {
     enabledProviders: ["vercel", "e2b", "daytona"],
     revision: 1,
     updatedAt: null,
-  },
-  vercelSandboxConnection: {
-    lastValidatedAt: "2026-05-16T18:00:00.000Z",
-    lastValidationError: null,
-    projectId: "prj_123",
-    projectName: "wallie-sandboxes",
-    status: "connected",
-    teamId: "team_123",
-    tokenPreview: "vca_...123",
-    updatedAt: "2026-05-16T18:00:00.000Z",
-    workspaceId: "workspace-1",
   },
   workspace: { id: "workspace-1", name: "Northwind", slug: "northwind" },
   workspaceMembers: [],
@@ -206,6 +197,11 @@ describe("workspace onboarding page", () => {
 
     expect(element.type).toBe(mocked.OnboardingPageClient);
     expect(element.props.initialData).toBe(onboardingData);
+    expect(element.props.initialData.setupHealth.sandboxConnection).toMatchObject({
+      connected: true,
+      connectionRevision: "revision-vercel-1",
+      provider: "vercel",
+    });
     expect(element.props.viewerId).toBe("owner-1");
     expect(mocked.loadWorkspaceOnboardingDataForContext).toHaveBeenCalledWith(authenticatedContext);
   });

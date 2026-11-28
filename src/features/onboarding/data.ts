@@ -12,6 +12,7 @@ import {
   type AgentConfigMap,
   type VerifyBlocker,
 } from "@/features/onboarding/runtime-readiness";
+import { deriveActiveSandboxConnectionHealth } from "@/features/onboarding/sandbox-connection-health";
 import type { WorkspaceMemberSummary } from "@/features/pipeline/editor-primitives";
 import type {
   ArchivedPipelineStage,
@@ -44,8 +45,7 @@ import {
   workspaceOnboardingStepSchema,
 } from "@/lib/onboarding/contracts";
 import { type WorkspaceAccessContext, requireWorkspaceAccessById } from "@/lib/workspaces/access";
-import type { VercelSandboxConnectionPreview } from "@/lib/vercel-sandbox/contracts";
-import { loadWorkspaceSandboxOverview, providerLabel } from "@/lib/sandbox-connections/server";
+import { loadWorkspaceSandboxOverview } from "@/lib/sandbox-connections/server";
 import type { SandboxSettingsResponse } from "@/lib/sandbox-connections/contracts";
 import type { AuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
 
@@ -72,7 +72,6 @@ export type WorkspaceOnboardingData = {
   pipeline: PipelineConfiguration | null;
   setupHealth: OnboardingSetupHealth;
   sandboxSettings: SandboxSettingsResponse;
-  vercelSandboxConnection: VercelSandboxConnectionPreview | null;
   workspace: {
     id: string;
     name: string;
@@ -463,7 +462,6 @@ type OnboardingSnapshot = {
   sandboxSettings: SandboxSettingsResponse;
   secretRows: SecretPreviewRow[];
   stageRows: PipelineStageRow[];
-  vercelSandboxConnection: VercelSandboxConnectionPreview | null;
   workspaceMemberRows: WorkspaceMemberRow[];
 };
 
@@ -671,7 +669,6 @@ function createOnboardingSnapshot(
       secretRows: secretSnapshotRows(secretResult.data),
       sandboxSettings,
       stageRows: (stageResult.data ?? []) as PipelineStageRow[],
-      vercelSandboxConnection: sandboxSettings.connections.vercel,
       workspaceMemberRows: (memberResult.data ?? []) as WorkspaceMemberRow[],
     };
   });
@@ -740,33 +737,6 @@ function deriveLinearRouting(row: LinearRoutingRow | null): LinearRoutingConfig 
   });
 }
 
-function deriveActiveSandboxConnectionHealth(
-  settings: SandboxSettingsResponse,
-): OnboardingSetupHealth["sandboxConnection"] {
-  const provider = settings.activeProvider;
-  const connection = settings.connections[provider];
-  const vercel = provider === "vercel" ? settings.connections.vercel : null;
-  const enabled = settings.enabledProviders.includes(provider);
-  const displayName =
-    provider === "vercel"
-      ? (vercel?.projectName ?? (vercel ? "Connected project · name unavailable" : null))
-      : provider === "e2b"
-        ? (settings.connections.e2b?.apiKeyPreview ?? null)
-        : (settings.connections.daytona?.target ?? settings.connections.daytona?.apiUrl ?? null);
-  return {
-    connected: enabled && connection?.status === "connected",
-    connectionRevision: connection ? String(connection.connectionRevision) : null,
-    displayName,
-    lastValidationError: enabled
-      ? (connection?.lastValidationError ?? null)
-      : `${providerLabel(provider)} is disabled in this Wallie deployment. Switch to an enabled sandbox provider.`,
-    provider,
-    providerLabel: providerLabel(provider),
-    status: enabled ? (connection?.status ?? "missing") : "error",
-    updatedAt: connection?.updatedAt ?? null,
-  };
-}
-
 function deriveSetupHealth(
   snapshot: OnboardingSnapshot,
   selectedGithubRepositoryId: string | null,
@@ -825,25 +795,6 @@ function deriveSetupHealth(
     },
     latestSandboxCapabilityCheck: mapSandboxCapabilityCheck(latestSandboxRow),
     sandboxConnection: deriveActiveSandboxConnectionHealth(snapshot.sandboxSettings),
-    vercelSandboxConnection: snapshot.vercelSandboxConnection
-      ? {
-          connected: snapshot.vercelSandboxConnection.status === "connected",
-          lastValidationError: snapshot.vercelSandboxConnection.lastValidationError,
-          projectId: snapshot.vercelSandboxConnection.projectId,
-          projectName: snapshot.vercelSandboxConnection.projectName,
-          status: snapshot.vercelSandboxConnection.status,
-          teamId: snapshot.vercelSandboxConnection.teamId,
-          updatedAt: snapshot.vercelSandboxConnection.updatedAt,
-        }
-      : {
-          connected: false,
-          lastValidationError: null,
-          projectId: null,
-          projectName: null,
-          status: "missing",
-          teamId: null,
-          updatedAt: null,
-        },
     linearKey: {
       configured: Boolean(linearSecret),
       status: linearSecret ? "present" : "missing",
@@ -894,7 +845,6 @@ function mapWorkspaceOnboardingData(
     pipeline: derivePipeline(snapshot),
     setupHealth: deriveSetupHealth(snapshot, onboarding.selectedGithubRepositoryId, canManage),
     sandboxSettings: snapshot.sandboxSettings,
-    vercelSandboxConnection: snapshot.vercelSandboxConnection,
     workspace: {
       id: context.workspace.id,
       name: context.workspace.name,

@@ -390,20 +390,14 @@ export function OnboardingPageClient({
   const sandboxContinueBlocked =
     activeStep.id === "sandbox" &&
     !activeStepAlreadyResolved &&
-    !(
-      data.setupHealth.sandboxConnection?.connected ??
-      data.setupHealth.vercelSandboxConnection.connected
-    );
+    !data.setupHealth.sandboxConnection.connected;
   const runtimeCompletionBlocked =
     activeStep.id === "runtime" &&
     !activeStepAlreadyResolved &&
     (!runtimeCompletionState.readiness.canComplete ||
       runtimeCompletionState.hasInvalidDrafts ||
       runtimeCompletionState.hasUnsavedDrafts ||
-      !(
-        data.setupHealth.sandboxConnection?.connected ??
-        data.setupHealth.vercelSandboxConnection.connected
-      ));
+      !data.setupHealth.sandboxConnection.connected);
   const verifyChecklist = getSetupVerificationChecklist(data);
   const firstBlocker = verifyChecklist.find((item) => !item.passed);
   const verifyCompletionBlocked = Boolean(firstBlocker);
@@ -531,7 +525,12 @@ export function OnboardingPageClient({
         throw new Error(body?.error ?? "Failed to refresh onboarding state.");
       }
 
-      const nextData = (await response.json()) as WorkspaceOnboardingData;
+      const nextData = (await response.json()) as WorkspaceOnboardingData & {
+        setupHealth: { vercelSandboxConnection?: unknown };
+        vercelSandboxConnection?: unknown;
+      };
+      delete nextData.setupHealth.vercelSandboxConnection;
+      delete nextData.vercelSandboxConnection;
       latestDataRef.current = nextData;
       setData(nextData);
       return nextData;

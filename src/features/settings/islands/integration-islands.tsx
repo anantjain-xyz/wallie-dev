@@ -11,14 +11,12 @@ import { GitHubInstallSection } from "@/features/settings/github-install-section
 import { LinearConfigurationSection } from "@/features/settings/linear-configuration-section";
 import { RepositoryAnalysisSection } from "@/features/settings/repository-analysis-section";
 import { WorkspaceSecretsPanel } from "@/features/settings/secrets-section";
-import {
-  applySandboxSettingsToData,
-  SandboxProviderSection,
-} from "@/features/settings/sandbox-provider-section";
+import { SandboxProviderSection } from "@/features/settings/sandbox-provider-section";
 import { useIslandFeedback } from "@/features/settings/islands/island-feedback";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { Section } from "@/features/settings/settings-ui";
 import {
+  applySandboxSettingsToData,
   updateAgentConfigInSettingsData,
   updateCursorConnectionInSettingsData,
   updateGithubInSettingsData,
@@ -146,7 +144,6 @@ export function VercelIntegrationIsland({ initialData }: { initialData: Settings
         }}
         setFlashMessage={setMessage}
         settings={data.sandboxSettings}
-        vercelConnection={data.vercelSandboxConnection}
         workspaceId={workspaceId}
       />
     </>

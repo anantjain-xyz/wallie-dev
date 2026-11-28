@@ -1,11 +1,27 @@
 import type { AgentConfigEntry } from "@/app/api/agent-config/route";
 import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
 import { configuredAgentConfigKeys } from "@/features/onboarding/runtime-readiness";
+import { deriveActiveSandboxConnectionHealth } from "@/features/onboarding/sandbox-connection-health";
 import type { ClaudeCodeConnectionStatus } from "@/features/settings/claude-code-connection-panel";
 import type { CodexConnectionStatus } from "@/features/settings/codex-connection-panel";
 import type { CursorConnectionStatus } from "@/features/settings/cursor-connection-panel";
 import type { OpenCodeConnectionStatus } from "@/features/settings/opencode-connection-panel";
 import type { SettingsPageData } from "@/features/settings/data";
+import type { SandboxSettingsResponse } from "@/lib/sandbox-connections/contracts";
+
+export function applySandboxSettingsToData(
+  current: SettingsPageData,
+  settings: SandboxSettingsResponse,
+): SettingsPageData {
+  return {
+    ...current,
+    sandboxSettings: settings,
+    setupHealth: {
+      ...current.setupHealth,
+      sandboxConnection: deriveActiveSandboxConnectionHealth(settings),
+    },
+  };
+}
 
 export function updateGithubInSettingsData(
   currentData: SettingsPageData,

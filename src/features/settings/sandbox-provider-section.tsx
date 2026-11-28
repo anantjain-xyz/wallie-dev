@@ -5,7 +5,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { PageSection } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
-import type { SettingsPageData } from "@/features/settings/data";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { Section } from "@/features/settings/settings-ui";
 import { VercelTargetPicker } from "@/features/settings/vercel-target-picker";
@@ -53,7 +52,6 @@ type Props = {
   setFlashMessage: (message: FlashMessage) => void;
   settings: SandboxSettingsResponse;
   variant?: "onboarding" | "settings";
-  vercelConnection: SettingsPageData["vercelSandboxConnection"];
   workspaceId: string;
 };
 
@@ -64,7 +62,6 @@ export function SandboxProviderSection({
   setFlashMessage,
   settings,
   variant = "settings",
-  vercelConnection,
   workspaceId,
 }: Props) {
   const SectionLayout = variant === "settings" ? Section : PageSection;
@@ -239,7 +236,7 @@ export function SandboxProviderSection({
     const onCancel = cancellable ? () => cancelReplace(provider) : undefined;
     return provider === "vercel" ? (
       <VercelTargetPicker
-        connection={settings.connections.vercel ?? vercelConnection}
+        connection={settings.connections.vercel}
         disabled={isPending}
         isSaving={pending === "save:vercel"}
         onCancel={onCancel}
@@ -739,60 +736,4 @@ function displaySecretPreview(preview: string | null) {
 
 function providerLabel(provider: SandboxProvider) {
   return PROVIDERS.find((candidate) => candidate.id === provider)?.label ?? provider;
-}
-
-export function applySandboxSettingsToData(
-  current: SettingsPageData,
-  settings: SandboxSettingsResponse,
-): SettingsPageData {
-  const active = settings.connections[settings.activeProvider];
-  const vercel = settings.connections.vercel;
-  const activeProviderEnabled = settings.enabledProviders.includes(settings.activeProvider);
-  const activeProviderDisabledError = `${providerLabel(settings.activeProvider)} is disabled in this Wallie deployment. Switch to an enabled sandbox provider.`;
-  return {
-    ...current,
-    sandboxSettings: settings,
-    setupHealth: {
-      ...current.setupHealth,
-      sandboxConnection: {
-        connected: activeProviderEnabled && active?.status === "connected",
-        connectionRevision: active ? String(active.connectionRevision) : null,
-        displayName:
-          settings.activeProvider === "vercel"
-            ? (vercel?.projectName ?? (vercel ? "Connected project · name unavailable" : null))
-            : settings.activeProvider === "e2b"
-              ? (settings.connections.e2b?.apiKeyPreview ?? null)
-              : (settings.connections.daytona?.target ??
-                settings.connections.daytona?.apiUrl ??
-                null),
-        lastValidationError: activeProviderEnabled
-          ? (active?.lastValidationError ?? null)
-          : activeProviderDisabledError,
-        provider: settings.activeProvider,
-        providerLabel: providerLabel(settings.activeProvider),
-        status: activeProviderEnabled ? (active?.status ?? "missing") : "error",
-        updatedAt: active?.updatedAt ?? null,
-      },
-      vercelSandboxConnection: vercel
-        ? {
-            connected: vercel.status === "connected",
-            lastValidationError: vercel.lastValidationError,
-            projectId: vercel.projectId,
-            projectName: vercel.projectName,
-            status: vercel.status,
-            teamId: vercel.teamId,
-            updatedAt: vercel.updatedAt,
-          }
-        : {
-            connected: false,
-            lastValidationError: null,
-            projectId: null,
-            projectName: null,
-            status: "missing",
-            teamId: null,
-            updatedAt: null,
-          },
-    },
-    vercelSandboxConnection: vercel,
-  };
 }

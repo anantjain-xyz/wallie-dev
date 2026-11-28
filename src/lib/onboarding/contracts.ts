@@ -4,6 +4,7 @@ import type { AgentConfigKey } from "@/lib/agent-config/contracts";
 import type { CodexCredentialType } from "@/lib/codex/contracts";
 import type { RepositoryOnboardingStatus } from "@/lib/repo-onboarding/contracts";
 import type { SandboxCapabilityCheckState } from "@/lib/sandbox-capabilities/contracts";
+import type { SandboxProvider } from "@/lib/sandbox/types";
 
 export const WORKSPACE_ONBOARDING_STEPS = [
   "github",
@@ -164,24 +165,14 @@ export type OnboardingSetupHealth = {
     updatedAt: string | null;
   };
   latestSandboxCapabilityCheck: SandboxCapabilityCheckState | null;
-  sandboxConnection?: {
+  sandboxConnection: {
     connected: boolean;
     connectionRevision: string | null;
     displayName: string | null;
     lastValidationError: string | null;
-    provider: "vercel" | "e2b" | "daytona";
+    provider: SandboxProvider;
     providerLabel: string;
     status: "connected" | "error" | "missing";
-    updatedAt: string | null;
-  };
-  /** @deprecated Provider-neutral consumers should use sandboxConnection. */
-  vercelSandboxConnection: {
-    connected: boolean;
-    lastValidationError: string | null;
-    projectId: string | null;
-    projectName: string | null;
-    status: "connected" | "error" | "missing";
-    teamId: string | null;
     updatedAt: string | null;
   };
   selectedRepository: {

@@ -865,13 +865,8 @@ export default function RuntimeStep({
           returnTo={`/w/${data.workspace.slug}/onboarding?step=runtime`}
           sandboxConnectionHref={sandboxConnectionHref}
           selectedModel={drafts.agent_model}
-          sandboxConnectionLabel={
-            data.setupHealth.sandboxConnection?.providerLabel ?? "a sandbox provider"
-          }
-          sandboxConnectionReady={
-            data.setupHealth.sandboxConnection?.connected ??
-            data.setupHealth.vercelSandboxConnection.connected
-          }
+          sandboxConnectionLabel={data.setupHealth.sandboxConnection.providerLabel}
+          sandboxConnectionReady={data.setupHealth.sandboxConnection.connected}
           variant="embedded"
           workspaceId={data.workspace.id}
         />
