@@ -7,6 +7,7 @@ import {
   FailureGroupCounts,
   FailureGroupLimits,
   FailureGroupStatus,
+  failureGroupTask,
   failureGroupTitle,
 } from "./failure-group-summary";
 
@@ -27,6 +28,10 @@ const group = {
   partition: null,
   split_cohort_ids: [],
 } satisfies FailureCohortSummary;
+
+it("formats a recorded task-class slug for display", () => {
+  expect(failureGroupTask({ ...group, task_class_slug: "verify-build" })).toBe("Verify Build");
+});
 
 it("renders a reviewed label without hiding the independent evidence limits", () => {
   const html = renderToStaticMarkup(

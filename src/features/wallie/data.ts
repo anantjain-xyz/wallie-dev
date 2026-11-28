@@ -253,19 +253,6 @@ export function mergeWallieRuns(runs: readonly WallieRun[], incomingRuns: readon
   return nextRuns;
 }
 
-export function upsertWallieRunMessage(
-  runs: readonly WallieRun[],
-  input: {
-    agentRunId: string;
-    message: WallieRunMessage;
-  },
-) {
-  return upsertWallieRunMessages(runs, {
-    agentRunId: input.agentRunId,
-    messages: [input.message],
-  });
-}
-
 export function upsertWallieRunMessages(
   runs: readonly WallieRun[],
   input: {

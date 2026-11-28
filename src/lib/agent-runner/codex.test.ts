@@ -15,7 +15,6 @@ import {
   CODEX_SANDBOX_MODE,
   CodexRunner,
   codexExecArgs,
-  parseCodexLine,
   parseCodexStreamLine,
 } from "./codex";
 
@@ -1184,7 +1183,7 @@ describe("CodexRunner", () => {
   });
 });
 
-describe("parseCodexLine", () => {
+describe("parseCodexStreamLine", () => {
   it.each([
     {
       type: "command_execution",
@@ -1194,83 +1193,101 @@ describe("parseCodexLine", () => {
     },
     { type: "future_tool_result", content: "sensitive result" },
   ])("marks discarded completed $type without retaining raw material", (item) => {
-    expect(parseCodexLine(JSON.stringify({ type: "item.completed", item }))).toEqual({
-      type: "capture_gap",
-      reason: "unsupported_event",
-    });
+    expect(parseCodexStreamLine(JSON.stringify({ type: "item.completed", item }))).toEqual([
+      {
+        type: "capture_gap",
+        reason: "unsupported_event",
+      },
+    ]);
   });
 
   it.each(["thread.started", "turn.started"])("ignores routine %s framing", (type) => {
     expect(
-      parseCodexLine(JSON.stringify({ type, item: { type: "command_execution", id: "item-1" } })),
-    ).toBeNull();
+      parseCodexStreamLine(
+        JSON.stringify({ type, item: { type: "command_execution", id: "item-1" } }),
+      ),
+    ).toEqual([]);
   });
 
   it("parses text events", () => {
-    expect(parseCodexLine('{"type":"text","text":"hello"}')).toEqual({
-      type: "progress",
-      text: "hello",
-    });
+    expect(parseCodexStreamLine('{"type":"text","text":"hello"}')).toEqual([
+      {
+        type: "progress",
+        text: "hello",
+      },
+    ]);
   });
 
   it("parses assistant messages as progress", () => {
-    expect(parseCodexLine('{"type":"message","role":"assistant","content":"hi"}')).toEqual({
-      type: "progress",
-      text: "hi",
-    });
+    expect(parseCodexStreamLine('{"type":"message","role":"assistant","content":"hi"}')).toEqual([
+      {
+        type: "progress",
+        text: "hi",
+      },
+    ]);
   });
 
   it("parses tool calls", () => {
     expect(
-      parseCodexLine('{"type":"tool_call","name":"read_file","arguments":{"path":"a.ts"}}'),
-    ).toEqual({
-      type: "tool_use",
-      tool: "read_file",
-      input: '{"path":"a.ts"}',
-    });
+      parseCodexStreamLine('{"type":"tool_call","name":"read_file","arguments":{"path":"a.ts"}}'),
+    ).toEqual([
+      {
+        type: "tool_use",
+        tool: "read_file",
+        input: '{"path":"a.ts"}',
+      },
+    ]);
   });
 
   it("parses current Codex item.completed agent messages as progress", () => {
     expect(
-      parseCodexLine(
+      parseCodexStreamLine(
         '{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"artifact-output"}}',
       ),
-    ).toEqual({
-      type: "progress",
-      text: "artifact-output",
-    });
+    ).toEqual([
+      {
+        type: "progress",
+        text: "artifact-output",
+      },
+    ]);
   });
 
   it("parses current Codex turn.completed usage as completion metadata", () => {
     expect(
-      parseCodexLine(
+      parseCodexStreamLine(
         '{"type":"turn.completed","usage":{"input_tokens":15762,"cached_input_tokens":2432,"output_tokens":34,"reasoning_output_tokens":26}}',
       ),
-    ).toEqual({
-      type: "completion",
-      taskComplete: true,
-      summary: "Codex turn completed",
-      usage: { inputTokens: 15762, outputTokens: 34, provenance: "measured" },
-    });
+    ).toEqual([
+      {
+        type: "completion",
+        taskComplete: true,
+        summary: "Codex turn completed",
+        usage: { inputTokens: 15762, outputTokens: 34, provenance: "measured" },
+      },
+    ]);
   });
 
   it.each([
     { type: "turn.failed", error: { message: "Output limit exceeded" } },
     { type: "error", message: "Output limit exceeded" },
   ])("preserves provider errors from $type", (event) => {
-    expect(parseCodexLine(JSON.stringify(event))).toEqual({
-      type: "error",
-      message: "Output limit exceeded",
-    });
+    expect(parseCodexStreamLine(JSON.stringify(event))).toEqual([
+      {
+        type: "error",
+        message: "Output limit exceeded",
+      },
+    ]);
   });
 
   it.each(["turn.completed", "result"])("accepts measured zero usage for %s", (type) => {
     expect(
-      parseCodexLine(JSON.stringify({ type, usage: { input_tokens: 0, output_tokens: 0 } })),
-    ).toMatchObject({
-      type: "completion",
-      usage: { inputTokens: 0, outputTokens: 0, provenance: "measured" },
-    });
+      parseCodexStreamLine(JSON.stringify({ type, usage: { input_tokens: 0, output_tokens: 0 } })),
+    ).toMatchObject([
+      {
+        type: "completion",
+        usage: { inputTokens: 0, outputTokens: 0, provenance: "measured" },
+      },
+    ]);
   });
 
   it.each([
@@ -1285,41 +1302,49 @@ describe("parseCodexLine", () => {
     { input_tokens: "1", output_tokens: 1 },
     { input_tokens: null, output_tokens: 1 },
   ])("omits malformed or partial Codex usage %j", (usage) => {
-    expect(parseCodexLine(JSON.stringify({ type: "turn.completed", usage }))).toEqual({
-      type: "completion",
-      taskComplete: true,
-      summary: "Codex turn completed",
-    });
+    expect(parseCodexStreamLine(JSON.stringify({ type: "turn.completed", usage }))).toEqual([
+      {
+        type: "completion",
+        taskComplete: true,
+        summary: "Codex turn completed",
+      },
+    ]);
   });
 
   it("omits non-finite Codex usage decoded from JSON", () => {
     expect(
-      parseCodexLine('{"type":"result","usage":{"input_tokens":1e400,"output_tokens":1}}'),
-    ).toEqual({
-      type: "completion",
-      taskComplete: true,
-      summary: "Codex run finished",
-    });
+      parseCodexStreamLine('{"type":"result","usage":{"input_tokens":1e400,"output_tokens":1}}'),
+    ).toEqual([
+      {
+        type: "completion",
+        taskComplete: true,
+        summary: "Codex run finished",
+      },
+    ]);
   });
 
   it("parses result events as completion", () => {
-    expect(parseCodexLine('{"type":"result","summary":"done"}')).toEqual({
-      type: "completion",
-      taskComplete: true,
-      summary: "done",
-    });
+    expect(parseCodexStreamLine('{"type":"result","summary":"done"}')).toEqual([
+      {
+        type: "completion",
+        taskComplete: true,
+        summary: "done",
+      },
+    ]);
   });
 
   it("preserves non-JSON stdout as progress", () => {
-    expect(parseCodexLine("plain output line")).toEqual({
-      type: "progress",
-      text: "plain output line",
-    });
+    expect(parseCodexStreamLine("plain output line")).toEqual([
+      {
+        type: "progress",
+        text: "plain output line",
+      },
+    ]);
   });
 
-  it("returns null for empty lines", () => {
-    expect(parseCodexLine("")).toBeNull();
-    expect(parseCodexLine("   ")).toBeNull();
+  it("returns no events for empty lines", () => {
+    expect(parseCodexStreamLine("")).toEqual([]);
+    expect(parseCodexStreamLine("   ")).toEqual([]);
   });
 });
 

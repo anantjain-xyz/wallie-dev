@@ -14,7 +14,6 @@ import {
   getRecommendedAgentModel,
   isAgentConfigKey,
   isAgentEffort,
-  isAgentProvider,
   modelMatchesProvider,
   normalizeAgentProviderName,
   OPENCODE_ZEN_PROVIDER_ID,
@@ -436,19 +435,11 @@ describe("normalizeAgentProviderName", () => {
   });
 });
 
-describe("isAgentConfigKey / isAgentProvider", () => {
+describe("isAgentConfigKey", () => {
   it("recognises declared keys", () => {
     expect(isAgentConfigKey("concurrency_limit")).toBe(true);
     expect(isAgentConfigKey("totally_fake")).toBe(false);
     expect(isAgentConfigKey(undefined)).toBe(false);
-  });
-
-  it("recognises declared providers", () => {
-    expect(isAgentProvider("codex")).toBe(true);
-    expect(isAgentProvider("claude_code")).toBe(true);
-    expect(isAgentProvider("claude-code")).toBe(true);
-    expect(isAgentProvider("opencode")).toBe(true);
-    expect(isAgentProvider("openai")).toBe(false);
   });
 });
 

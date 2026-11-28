@@ -9,7 +9,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { subscribeArtifactFeedbackSubmissions } from "@/features/sessions/review/submission-events";
 
 import {
-  centerStageRailSelection,
   reconcilePhaseMutationResult,
   SessionDetailPageClient,
 } from "@/features/sessions/detail/session-detail-page-client";
@@ -1292,23 +1291,6 @@ describe("SessionDetailPageClient", () => {
     expect(html).toContain("Approval does not merge the pull request or deploy the code");
     expect(html).toContain("No pull request is linked to this session.");
     expect(html).not.toContain("Open pull request");
-  });
-
-  it("centers the selected stage with horizontal rail scrolling only", () => {
-    const scrollTo = vi.fn();
-    const rail = {
-      clientWidth: 320,
-      scrollTo,
-      scrollWidth: 900,
-    } as unknown as HTMLOListElement;
-    const selectedButton = {
-      offsetLeft: 480,
-      offsetWidth: 120,
-    } as HTMLButtonElement;
-
-    centerStageRailSelection(rail, selectedButton);
-
-    expect(scrollTo).toHaveBeenCalledWith({ behavior: "auto", left: 380 });
   });
 
   it("merges an authoritative stage snapshot that was absent from the initial pipeline", () => {

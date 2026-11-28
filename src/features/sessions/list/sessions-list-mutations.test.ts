@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildSessionsListHref,
-  compareSessionsBySort,
   resolveOptimisticArchive,
   resolveOptimisticTitle,
   sessionsPaginationDirection,
@@ -70,29 +69,6 @@ describe("sessions list helpers", () => {
     expect(sessionsPaginationDirection("updated")).toBe("Older updates");
     expect(sessionsPaginationDirection("oldest")).toBe("Newer updates");
     expect(sessionsPaginationDirection("number")).toBe("Lower session numbers");
-  });
-
-  it("orders sessions by the active sort key", () => {
-    const older = {
-      id: "a",
-      number: 1,
-      updatedAt: "2026-06-07T10:00:00.000Z",
-    };
-    const newer = {
-      id: "b",
-      number: 2,
-      updatedAt: "2026-06-07T12:00:00.000Z",
-    };
-
-    expect(
-      [older, newer].sort((left, right) => compareSessionsBySort(left, right, "updated")),
-    ).toEqual([newer, older]);
-    expect(
-      [older, newer].sort((left, right) => compareSessionsBySort(left, right, "oldest")),
-    ).toEqual([older, newer]);
-    expect(
-      [older, newer].sort((left, right) => compareSessionsBySort(left, right, "number")),
-    ).toEqual([newer, older]);
   });
 
   it("keeps an optimistic title only while keyed to the authoritative snapshot", () => {

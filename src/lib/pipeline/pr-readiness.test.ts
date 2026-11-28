@@ -202,6 +202,7 @@ describe("PR readiness truth table", () => {
         evaluatorInput({ github: githubInput({}, { checks }) }),
       );
       expect(evaluation.state).toBe(checks);
+      expect(evaluation.summary).toBeNull();
       expect(evaluation.blockers).toContainEqual({ code: "github_checks_not_passed" });
     },
   );
@@ -219,7 +220,17 @@ describe("PR readiness truth table", () => {
       }),
     );
     expect(evaluation.state).toBe("blocked");
+    expect(evaluation.summary).toBeNull();
     expect(evaluation.blockers).toContainEqual({ code: "github_approvals_required" });
+  });
+
+  it("withholds a Ready receipt when GitHub thread resolution is unknown", () => {
+    const evaluation = evaluatePrReadiness(
+      evaluatorInput({ github: githubInput({}, { threads: "unknown" }) }),
+    );
+    expect(evaluation.state).toBe("unknown");
+    expect(evaluation.summary).toBeNull();
+    expect(evaluation.blockers).toContainEqual({ code: "github_threads_not_passed" });
   });
 
   it("blocks open Wallie blocking feedback independently of GitHub threads", () => {
@@ -232,6 +243,7 @@ describe("PR readiness truth table", () => {
   it("blocks missing, stale, failed, and inaccessible required evidence by name", () => {
     const missing = evaluatePrReadiness(evaluatorInput({ evidence: null }));
     expect(missing.state).toBe("blocked");
+    expect(missing.summary).toBeNull();
     expect(missing.blockers).toContainEqual({ code: "evidence_missing", requirement: "tests" });
 
     const stale = evaluatePrReadiness(
@@ -349,6 +361,7 @@ describe("PR readiness truth table", () => {
       }),
     );
     expect(evaluation.state).toBe("unknown");
+    expect(evaluation.summary).toBeNull();
     expect(evaluation.blockers).toContainEqual({ code: "github_access_unavailable" });
   });
 

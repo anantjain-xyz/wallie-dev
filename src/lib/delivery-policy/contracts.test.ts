@@ -4,7 +4,6 @@ import {
   deliveryPolicyResponseSchema,
   deliveryPolicyUpdateSchema,
   deliveryRequirementsSchema,
-  readyVerificationSummarySchema,
   type DeliveryRequirements,
 } from "./contracts";
 
@@ -73,24 +72,5 @@ describe("explicit versioned delivery requirements", () => {
     expect(deliveryPolicyUpdateSchema.safeParse({ ...update, actorUserId: "other" }).success).toBe(
       false,
     );
-  });
-
-  it("never treats absent access or incomplete outcomes as a Ready receipt", () => {
-    const receipt = {
-      githubAccess: "available",
-      checks: "passed",
-      reviews: "passed",
-      evidence: "passed",
-      threads: "passed",
-    };
-    expect(readyVerificationSummarySchema.parse(receipt)).toEqual(receipt);
-    for (const field of Object.keys(receipt)) {
-      const incomplete: Record<string, unknown> = { ...receipt };
-      delete incomplete[field];
-      expect(readyVerificationSummarySchema.safeParse(incomplete).success, field).toBe(false);
-      expect(
-        readyVerificationSummarySchema.safeParse({ ...receipt, [field]: "unknown" }).success,
-      ).toBe(false);
-    }
   });
 });

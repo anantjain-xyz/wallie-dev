@@ -362,11 +362,6 @@ export class CodexRunner implements AgentRunner {
   }
 }
 
-/** Retain the legacy parser assertion shape; the runner consumes every parsed event. */
-export function parseCodexLine(raw: string): AgentEvent | null {
-  return parseCodexStreamLine(raw)[0] ?? null;
-}
-
 /** Parse exec JSONL without retaining provider metadata or unsupported content. */
 export function parseCodexStreamLine(raw: string): AgentEvent[] {
   const trimmed = raw.trim();

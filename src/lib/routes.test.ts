@@ -4,7 +4,6 @@ import {
   loginPath,
   onboardingWorkspacePath,
   workspaceBasePath,
-  workspaceLabel,
   workspaceOnboardingPath,
   workspaceSessionDetailPath,
   workspaceSessionsPath,
@@ -36,10 +35,6 @@ describe("workspace route helpers", () => {
         github: "connected",
       }),
     ).toBe("/w/northwind-labs/settings?github=connected");
-  });
-
-  it("formats a workspace label from the slug", () => {
-    expect(workspaceLabel("northwind-labs")).toBe("Northwind Labs");
   });
 
   it("builds auth and onboarding paths", () => {

@@ -15,8 +15,6 @@ import { ConfigState, dateFormatter, interactiveLinkClass } from "@/features/set
 import { useApiAction } from "@/features/settings/use-api-action";
 import type { RepositoryOnboardingState } from "@/lib/repo-onboarding/contracts";
 
-export { mergeRepositoryOnboardingState } from "@/features/repositories/repository-setup-controls";
-
 // Deep link to the "Create the production GitHub App" section of the self-hosting
 // guide so a self-hoster on the blocked GitHub step can reach setup instructions
 // without leaving the page blind.

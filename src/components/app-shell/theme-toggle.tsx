@@ -14,13 +14,6 @@ export function normalizeTheme(value: string | null | undefined): Theme | null {
   return value === "light" || value === "dark" ? value : null;
 }
 
-export function resolveInitialTheme(
-  storedTheme: string | null | undefined,
-  prefersDark: boolean,
-): Theme {
-  return normalizeTheme(storedTheme) ?? (prefersDark ? "dark" : "light");
-}
-
 const themeListeners = new Set<() => void>();
 
 function getSystemTheme(): Theme {

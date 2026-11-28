@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 
-import { runtimeMcpManifest } from "@/lib/factory-mcp/manifest";
 import { trustedPromptValue, untrustedPromptValue } from "@/lib/pipeline/prompt-safety";
 import { renderStagePrompt } from "@/lib/prompt-templates";
 import type { Database } from "@/lib/supabase/database.types";
@@ -455,13 +454,13 @@ describe("compileFactoryDefinition", () => {
     });
   });
 
-  it("keeps the default runtime MCP list explicitly empty without changing the canonical digest", () => {
+  it("compiles an empty MCP tool list without serializing an empty manifest", () => {
     const original = compile(candidate());
     expect(original.ok).toBe(true);
     if (!original.ok) return;
     expect(compile({ ...candidate(), mcpBindings: [] })).toEqual(original);
     expect(original.bundle).not.toHaveProperty("mcpManifest");
-    expect(runtimeMcpManifest(original.bundle.mcpManifest)).toEqual({ servers: [] });
+    expect(original.bundle.toolIds).toEqual([]);
     expect(
       compiledFactoryDefinitionSchema.safeParse({ ...original.bundle, toolIds: ["unbound"] })
         .success,
@@ -473,7 +472,7 @@ describe("compileFactoryDefinition", () => {
     const compiled = compile(input, references);
     expect(compiled.ok).toBe(true);
     if (!compiled.ok) return;
-    expect(runtimeMcpManifest(compiled.bundle.mcpManifest)).toEqual({
+    expect(compiled.bundle.mcpManifest).toEqual({
       agentId,
       servers: [
         {

@@ -1,3 +1,4 @@
+import { runInNewContext } from "node:vm";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -23,6 +24,31 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.unstubAllEnvs());
+
+describe("first-paint theme", () => {
+  it.each([
+    ["dark", false, "dark"],
+    ["light", true, "light"],
+    [null, true, "dark"],
+    [null, false, "light"],
+    ["system", true, "dark"],
+  ])("resolves %s with dark preference %s as %s", async (storedTheme, prefersDark, expected) => {
+    const html = renderToStaticMarkup(await RootLayout({ children: null }));
+    const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+    if (!script) throw new Error("Expected the first-paint theme script.");
+    const document = { documentElement: { dataset: {} } };
+    runInNewContext(script, {
+      document,
+      window: {
+        localStorage: { getItem: (key: string) => (key === "wallie-theme" ? storedTheme : null) },
+        matchMedia: (query: string) => ({
+          matches: query === "(prefers-color-scheme: dark)" && prefersDark,
+        }),
+      },
+    });
+    expect(document.documentElement.dataset).toEqual({ theme: expected });
+  });
+});
 
 describe("runtime deployment configuration", () => {
   it("resolves metadata for the current installation without reloading the module", async () => {

@@ -86,7 +86,6 @@ export const factoryMcpManifestSchema = z
 
 export type FactoryMcpManifest = z.infer<typeof factoryMcpManifestSchema>;
 export type FactoryMcpBindingSource = z.infer<typeof mcpBindingSourceSchema>;
-export type RuntimeMcpManifest = FactoryMcpManifest | { servers: [] };
 
 export function mcpOperationScopeId(toolRevisionId: string, operation: string): string {
   return `${toolRevisionId}/${operation}`;
@@ -100,10 +99,6 @@ export function mcpManifestScopeIds(
       operations.map((operation) => mcpOperationScopeId(toolRevisionId, operation)),
     )
     .sort();
-}
-
-export function runtimeMcpManifest(manifest: FactoryMcpManifest | undefined): RuntimeMcpManifest {
-  return manifest ?? { servers: [] };
 }
 
 export function mcpBindingsFromManifest(manifest: FactoryMcpManifest): FactoryMcpBindingSource[] {

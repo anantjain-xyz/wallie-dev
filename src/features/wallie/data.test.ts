@@ -6,7 +6,7 @@ import {
   mergeWallieRuns,
   nextAttemptOrdinal,
   normalizeWallieRuns,
-  upsertWallieRunMessage,
+  upsertWallieRunMessages,
 } from "@/features/wallie/data";
 import { parseRunFailure } from "@/lib/pipeline/run-failure";
 import type { WallieRun } from "@/features/wallie/types";
@@ -172,23 +172,27 @@ describe("Wallie run history data", () => {
   it("preserves the terminal cause through activity loading and partial metadata reconciliation", () => {
     const failed = run("run-1", undefined, { status: "error" });
     const terminal = JSON.stringify({ version: 1, category: "publication", code: "publication" });
-    const withFailure = upsertWallieRunMessage([failed], {
+    const withFailure = upsertWallieRunMessages([failed], {
       agentRunId: failed.id,
-      message: {
-        id: "terminal",
-        createdAt: failed.createdAt,
-        kind: "run_failure",
-        messageMd: terminal,
-      },
+      messages: [
+        {
+          id: "terminal",
+          createdAt: failed.createdAt,
+          kind: "run_failure",
+          messageMd: terminal,
+        },
+      ],
     });
-    const withAgentError = upsertWallieRunMessage(withFailure, {
+    const withAgentError = upsertWallieRunMessages(withFailure, {
       agentRunId: failed.id,
-      message: {
-        id: "test",
-        createdAt: failed.createdAt,
-        kind: "error",
-        messageMd: "Tests failed.",
-      },
+      messages: [
+        {
+          id: "test",
+          createdAt: failed.createdAt,
+          kind: "error",
+          messageMd: "Tests failed.",
+        },
+      ],
     });
     const reconciled = mergeWallieRuns(withAgentError, [failed]);
     expect(reconciled[0]?.failure).toEqual(parseRunFailure(terminal));
@@ -210,14 +214,16 @@ describe("Wallie run history data", () => {
   it("preserves unaffected run references so memoized rows skip message updates", () => {
     const first = run("run-1");
     const second = run("run-2", "2026-07-18T11:00:00.000Z");
-    const next = upsertWallieRunMessage([first, second], {
+    const next = upsertWallieRunMessages([first, second], {
       agentRunId: first.id,
-      message: {
-        createdAt: "2026-07-18T12:01:00.000Z",
-        id: "message-1",
-        kind: "progress",
-        messageMd: "Working",
-      },
+      messages: [
+        {
+          createdAt: "2026-07-18T12:01:00.000Z",
+          id: "message-1",
+          kind: "progress",
+          messageMd: "Working",
+        },
+      ],
     });
 
     expect(next[0]).not.toBe(first);
