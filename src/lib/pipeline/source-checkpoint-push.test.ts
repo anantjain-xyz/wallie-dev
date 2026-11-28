@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 import { expect, it, vi } from "vitest";
 
 import { SOURCE_CHECKPOINT_REF } from "./source-checkpoint";
-import { restoreAndPushSource } from "./source-delivery-git";
+import { restoreAndPushSource } from "../../../test/support/source-delivery-git";
 import type { GitExecutor, SourceRestoreInput } from "./source-delivery-git-core";
 
 const retainedNamespaces = ["refs/wallie/checkpoints", "refs/heads/wallie/checkpoints"] as const;

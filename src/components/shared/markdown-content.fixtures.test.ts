@@ -11,7 +11,7 @@ import {
   ARTIFACT_FIXTURE_HOSTILE,
   ARTIFACT_FIXTURE_PLAIN_TEXT,
   ARTIFACT_FIXTURE_RAW_JSON,
-} from "@/features/sessions/detail/artifact-fixtures";
+} from "../../../test/fixtures/artifact-fixtures";
 
 function render(markdown: string): string {
   return renderMarkdownToHtml(markdown);

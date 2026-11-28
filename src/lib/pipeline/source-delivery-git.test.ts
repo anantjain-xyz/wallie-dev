@@ -9,7 +9,7 @@ import { expect, it, vi } from "vitest";
 import { FakeSandbox } from "@/lib/sandbox/fake";
 
 import { captureSourceCheckpoint, readSourceBase } from "./source-checkpoint";
-import { restoreAndPushSource } from "./source-delivery-git";
+import { restoreAndPushSource } from "../../../test/support/source-delivery-git";
 
 it("pushes durable source after sandbox loss and safely retries an existing exact head", async () => {
   const sandbox = new FakeSandbox(undefined, { passthroughExec: true });
