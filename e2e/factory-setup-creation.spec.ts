@@ -26,7 +26,9 @@ test("factory setup opens on request and keeps exact scope and drafts", async ({
   const agentName = page.getByRole("textbox", { name: "Agent name", ...name });
   const scorerName = page.getByRole("textbox", { name: "Scorer name", ...name });
   const workflowName = page.getByRole("textbox", { name: "Workflow name", ...name });
-  const principalName = page.getByRole("textbox", { name: "Principal name", ...name });
+  const principalName = page
+    .getByRole("dialog", { name: "New service principal", ...name })
+    .getByRole("textbox", { name: "Name", ...name });
   try {
     await page.setViewportSize({ width: 1440, height: 900 });
     await signInViaMagicLink(page, `${workspace}/agents${secondary}`, {
@@ -206,7 +208,11 @@ test("factory setup opens on request and keeps exact scope and drafts", async ({
       await expect(
         reader.getByRole("button", { name: "New service principal", ...name }),
       ).toHaveCount(0);
-      await expect(reader.getByRole("textbox", { name: "Principal name", ...name })).toHaveCount(0);
+      await expect(
+        reader
+          .getByRole("dialog", { name: "New service principal", ...name })
+          .getByRole("textbox", { name: "Name", ...name }),
+      ).toHaveCount(0);
 
       const nameAndSlug = { name: "Unauthorized fixture", slug: "unauthorized-fixture" };
       const writes = {

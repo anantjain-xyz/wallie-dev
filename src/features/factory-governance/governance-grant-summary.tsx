@@ -32,6 +32,7 @@ export function GrantScopeSummary({
   expires,
   payer,
   policy,
+  policyPlaceholder = "Policy revision unavailable",
   principal,
   readOnly,
   tools,
@@ -41,6 +42,7 @@ export function GrantScopeSummary({
   expires: ReactNode;
   payer: ReactNode;
   policy?: GovernancePolicy;
+  policyPlaceholder?: string;
   principal: ReactNode;
   readOnly: string[];
   tools: string[];
@@ -62,7 +64,7 @@ export function GrantScopeSummary({
               <PolicyLimits policy={policy} />
             </>
           ) : (
-            "Policy revision unavailable or not selected"
+            policyPlaceholder
           )
         }
       />

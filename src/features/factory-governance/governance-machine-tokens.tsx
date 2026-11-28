@@ -1,12 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import type { GovernanceData } from "@/features/factory-governance/governance-data";
+import { requestAccess } from "./access-request";
 import { GovernanceTime } from "@/features/factory-governance/governance-resource-link";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
@@ -23,14 +24,6 @@ type Grant = Pick<
 >;
 type Token = GovernanceData["tokenList"]["entries"][number];
 
-function post(endpoint: string, command: FactoryMachineTokenCommand) {
-  return fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(command),
-  });
-}
-
 function CreateMachineToken({ endpoint, grant }: { endpoint: string; grant: Grant }) {
   const router = useRouter();
   const [feedback, setFeedback] = useState<FlashMessage | null>(null);
@@ -38,10 +31,14 @@ function CreateMachineToken({ endpoint, grant }: { endpoint: string; grant: Gran
   const copyButton = useRef<HTMLButtonElement>(null);
   const name = useRef<HTMLInputElement>(null);
   const dismissed = useRef(false);
-  const action = useApiAction<{ credential: string }, [FactoryMachineTokenCommand]>({
-    call: (command) => post(endpoint, command),
-    errorText: "Could not create the machine token.",
+  const expiryHelp = useId();
+  const unavailable =
+    "Couldn’t confirm token creation. Refresh the grant and check its tokens before trying again.";
+  const action = useApiAction<{ credential?: unknown }, [FactoryMachineTokenCommand]>({
+    call: (command) => requestAccess(endpoint, unavailable, command),
+    errorText: unavailable,
     onSuccess: ({ credential }) => {
+      if (typeof credential !== "string" || !credential) throw new Error(unavailable);
       setCredential(credential);
       router.refresh();
     },
@@ -94,7 +91,7 @@ function CreateMachineToken({ endpoint, grant }: { endpoint: string; grant: Gran
     return (
       <div className="ui-sheet min-w-0 space-y-3 p-4 sm:p-5">
         <p className="type-secondary text-foreground" role="status">
-          Machine token created. Copy it now. The token is shown only once.
+          Copy this machine token now. Wallie won’t show it again after you close it.
         </p>
         <code className="block rounded-md border border-border bg-background p-3 text-sm [overflow-wrap:anywhere] select-all">
           {credential}
@@ -118,7 +115,7 @@ function CreateMachineToken({ endpoint, grant }: { endpoint: string; grant: Gran
             }}
             type="button"
           >
-            Done
+            Close token
           </button>
         </div>
       </div>
@@ -142,10 +139,21 @@ function CreateMachineToken({ endpoint, grant }: { endpoint: string; grant: Gran
               required
             />
           </label>
-          <label className="block min-w-0 space-y-1.5">
-            <span className="type-label text-foreground">Expires at (optional)</span>
-            <input className="ui-input" name="expiresAt" type="datetime-local" />
-          </label>
+          <div className="min-w-0 space-y-1.5">
+            <label className="type-label block text-foreground" htmlFor={`${expiryHelp}-field`}>
+              Expires at (optional)
+            </label>
+            <input
+              aria-describedby={expiryHelp}
+              className="ui-input"
+              id={`${expiryHelp}-field`}
+              name="expiresAt"
+              type="datetime-local"
+            />
+            <p className="type-secondary text-muted" id={expiryHelp}>
+              Uses your local time. Leave blank to expire with the grant.
+            </p>
+          </div>
         </div>
         <fieldset className="min-w-0 space-y-2">
           <legend className="type-label text-foreground">Command scopes</legend>
@@ -175,10 +183,12 @@ function RevokeMachineToken({ endpoint, token }: { endpoint: string; token: Toke
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [feedback, setFeedback] = useState<FlashMessage | null>(null);
-  const action = useApiAction<unknown, [FactoryMachineTokenCommand]>({
-    call: (command) => post(endpoint, command),
-    errorText: "Could not revoke the machine token.",
-    onSuccess: () => {
+  const unavailable = "Couldn’t confirm token revocation. Refresh the grant before trying again.";
+  const action = useApiAction<{ revoked?: unknown }, [FactoryMachineTokenCommand]>({
+    call: (command) => requestAccess(endpoint, unavailable, command),
+    errorText: unavailable,
+    onSuccess: ({ revoked }) => {
+      if (revoked !== true) throw new Error(unavailable);
       setOpen(false);
       router.refresh();
     },
@@ -188,7 +198,8 @@ function RevokeMachineToken({ endpoint, token }: { endpoint: string; token: Toke
   return (
     <DestructiveConfirmationDialog
       actionLabel="Revoke token"
-      description="Requests using this token will lose access immediately."
+      cancelLabel="Keep token"
+      description="New requests using this token will be denied. This can’t be undone."
       errorMessage={feedback?.text}
       onConfirm={() => void action.run({ action: "revoke", tokenId: token.id })}
       onOpenChange={(value) => {
@@ -198,9 +209,13 @@ function RevokeMachineToken({ endpoint, token }: { endpoint: string; token: Toke
       open={open}
       pending={action.isBusy}
       pendingLabel="Revoking…"
-      title={`Revoke ${token.name}?`}
+      title={<span className="[overflow-wrap:anywhere]">Revoke {token.name}?</span>}
       trigger={
-        <button className="ui-button-danger" type="button">
+        <button
+          aria-label={`Revoke token ${token.name}`}
+          className="ui-button-danger"
+          type="button"
+        >
           Revoke token
         </button>
       }
@@ -222,6 +237,7 @@ export function GrantMachineTokens({
   factoryActive,
   factoryId,
   grant,
+  paged,
   tokens,
   workspaceId,
 }: {
@@ -229,21 +245,23 @@ export function GrantMachineTokens({
   factoryActive: boolean;
   factoryId: string;
   grant: Grant;
+  paged: boolean;
   tokens: Token[];
   workspaceId: string;
 }) {
   const endpoint = `/api/workspaces/${workspaceId}/factories/${factoryId}/execution-grants/${grant.id}/machine-tokens`;
-  const canIssue =
-    factoryActive &&
-    !grant.revoked_at &&
-    Date.parse(grant.expires_at) > asOf &&
-    grant.command_scopes.length > 0;
+  const activeGrant = factoryActive && !grant.revoked_at && Date.parse(grant.expires_at) > asOf;
+  const canIssue = activeGrant && grant.command_scopes.length > 0;
 
   return (
     <div className="space-y-4">
       {canIssue && <CreateMachineToken endpoint={endpoint} grant={grant} />}
-      {!grant.command_scopes.length && (
-        <p className="type-secondary text-muted">This grant has no machine command scopes.</p>
+      {!canIssue && (
+        <p className="type-secondary text-muted">
+          {activeGrant
+            ? "This grant can’t issue tokens without a machine command scope."
+            : "Tokens can’t be created with this grant."}
+        </p>
       )}
       {tokens.length ? (
         <div className="ui-sheet divide-y divide-border">
@@ -294,7 +312,9 @@ export function GrantMachineTokens({
           ))}
         </div>
       ) : (
-        <p className="type-secondary text-muted">No machine tokens on this page.</p>
+        <p className="type-secondary text-muted">
+          {paged ? "No more machine tokens." : "No machine tokens yet."}
+        </p>
       )}
     </div>
   );

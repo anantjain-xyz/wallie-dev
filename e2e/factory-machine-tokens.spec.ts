@@ -221,7 +221,7 @@ test("Governance shows a scoped machine token once and keeps only revocable meta
       maskColor: "#687083",
       path: testInfo.outputPath("02-machine-token-one-time-display-redacted.png"),
     });
-    await tokens.getByRole("button", { name: "Done" }).click();
+    await tokens.getByRole("button", { name: "Close token" }).click();
     await expect(tokens.locator("code")).toHaveCount(0);
 
     await page.reload();

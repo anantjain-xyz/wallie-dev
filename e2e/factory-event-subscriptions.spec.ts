@@ -172,9 +172,9 @@ test("Governance manages receiver metadata and shows the signing secret only onc
     const events = page.locator("#event-subscriptions");
     await expect(events.getByRole("heading", { name: "Event subscriptions" })).toBeVisible();
     await events.getByLabel("Name", { exact: true }).fill("Release reporting");
-    await events.getByLabel("HTTPS endpoint").fill("https://receiver.example.com/wallie");
+    await events.getByLabel("Public HTTPS endpoint").fill("https://receiver.example.com/wallie");
     await selectDropdownOption(
-      events.getByRole("combobox", { name: "Authorization", exact: true }),
+      events.getByRole("combobox", { name: "Delivery credential", exact: true }),
       `machine_token:${tokenId}`,
     );
     await events.getByRole("checkbox", { name: "Review ready" }).check();
@@ -206,7 +206,7 @@ test("Governance manages receiver metadata and shows the signing secret only onc
     await expect(secretRegion).toHaveCount(0);
     await page.reload();
     await expect(secretRegion).toHaveCount(0);
-    await receiver.getByRole("button", { name: "Inspect deliveries" }).click();
+    await receiver.getByRole("button", { name: "View deliveries" }).click();
     await expect(receiver.getByText("No deliveries on this page.")).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();

@@ -73,8 +73,15 @@ export async function POST(request: Request, { params }: RouteContext) {
     .select(principalColumns)
     .single();
   if (error || !principal) {
+    const code =
+      error?.code === "P0011"
+        ? "factory_archived"
+        : error?.code === "PT409" &&
+            error.message === "A service principal already uses this slug in the factory."
+          ? "identifier_taken"
+          : undefined;
     return Response.json(
-      { error: "Could not create the service principal." },
+      { error: "Could not create the service principal.", ...(code ? { code } : {}) },
       { status: factoryErrorStatus(error?.code), headers },
     );
   }
