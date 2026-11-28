@@ -620,7 +620,7 @@ export function SelectContent({
   );
 }
 
-export function SelectGroup({
+function SelectGroup({
   children,
   className,
   label,

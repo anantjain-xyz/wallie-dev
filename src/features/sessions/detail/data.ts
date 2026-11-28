@@ -264,7 +264,7 @@ async function loadSessionDetailPageDataWithTiming(
   };
 }
 
-export function serializeSessionReviewRepository(
+function serializeSessionReviewRepository(
   repository: WallieSessionRepository | null,
 ): SessionReviewRepository | null {
   if (!repository) return null;

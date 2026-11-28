@@ -103,5 +103,3 @@ export const qualifiedTrialResultSchema = z.object({
   }),
   inferenceReceiptId: uuid,
 });
-
-export type QualifiedTrialResult = z.infer<typeof qualifiedTrialResultSchema>;

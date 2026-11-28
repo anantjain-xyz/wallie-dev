@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   getDeploymentEnvironment,
-  isPreviewDeploy,
   isProductionDeploy,
   isVercelTelemetryEnabled,
 } from "@/env/deploy";
@@ -31,7 +30,6 @@ describe("deployment environment", () => {
   ])("resolves %j as %s", (input, expected) => {
     expect(getDeploymentEnvironment(input)).toBe(expected);
     expect(isProductionDeploy(input)).toBe(expected === "production");
-    expect(isPreviewDeploy(input)).toBe(expected === "preview");
   });
 
   it.each(["prod", "staging", "false"])(
@@ -39,7 +37,7 @@ describe("deployment environment", () => {
     (value) => {
       const input = { WALLIE_DEPLOY_ENV: value, VERCEL_ENV: "preview", NODE_ENV: "production" };
       expect(() => isProductionDeploy(input)).toThrow("WALLIE_DEPLOY_ENV");
-      expect(() => isPreviewDeploy(input)).toThrow("WALLIE_DEPLOY_ENV");
+      expect(() => getDeploymentEnvironment(input)).toThrow("WALLIE_DEPLOY_ENV");
       expect(() => isVercelTelemetryEnabled(input)).toThrow("WALLIE_DEPLOY_ENV");
     },
   );
@@ -48,11 +46,11 @@ describe("deployment environment", () => {
     vi.stubEnv("VERCEL_ENV", undefined);
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("WALLIE_DEPLOY_ENV", "preview");
-    expect(isPreviewDeploy()).toBe(true);
+    expect(getDeploymentEnvironment()).toBe("preview");
 
     vi.stubEnv("WALLIE_DEPLOY_ENV", "production");
     expect(isProductionDeploy()).toBe(true);
-    expect(isPreviewDeploy()).toBe(false);
+    expect(getDeploymentEnvironment()).toBe("production");
   });
 });
 

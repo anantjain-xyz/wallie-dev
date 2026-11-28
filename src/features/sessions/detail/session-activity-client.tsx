@@ -23,7 +23,7 @@ export function SessionActivityArchivedAtProvider({
   );
 }
 
-export function useSessionActivityArchivedAt(initialArchivedAt: string | null) {
+function useSessionActivityArchivedAt(initialArchivedAt: string | null) {
   const archivedAt = useContext(SessionActivityArchivedAtContext);
 
   return archivedAt === undefined ? initialArchivedAt : archivedAt;

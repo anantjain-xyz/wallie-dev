@@ -229,17 +229,6 @@ export function removeDraftStage(
 }
 
 /**
- * Element id to focus after a stage row is removed (post-removal indices).
- * Empty pipeline → Add stage; otherwise the row that occupies the removed slot
- * (or the new last row when the last stage was removed).
- */
-export function focusElementIdAfterStageRemoval(stageCount: number, removedIndex: number): string {
-  const remaining = stageCount - 1;
-  if (remaining <= 0) return "pipeline-add-stage";
-  return `pipeline-stage-${Math.min(removedIndex, remaining - 1)}-name`;
-}
-
-/**
  * Resolve a still-mounted focus target before React unmounts the removed row.
  * Prefer the next surviving row (it will shift into the removed index); else the
  * previous row; else Add stage. Never return the row about to unmount.
@@ -467,11 +456,7 @@ export function PipelineValidationSummary({
   );
 }
 
-export function PipelineVariableHelp({
-  priorStages,
-}: {
-  priorStages: readonly { slug: string }[];
-}) {
+function PipelineVariableHelp({ priorStages }: { priorStages: readonly { slug: string }[] }) {
   const variables = pipelineVariableHelpItems(priorStages);
   return (
     <details className="text-xs text-muted">

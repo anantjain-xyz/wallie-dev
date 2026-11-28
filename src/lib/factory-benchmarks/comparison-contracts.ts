@@ -375,14 +375,11 @@ export const benchmarkComparisonExportPageSchema = z.discriminatedUnion("kind", 
 ]);
 
 export type BenchmarkComparison = z.infer<typeof benchmarkComparisonSchema>;
-export type BenchmarkComparisonList = z.infer<typeof benchmarkComparisonListSchema>;
 export type BenchmarkComparisonTrial = z.infer<typeof trial>;
-export type BenchmarkComparisonCandidate = z.infer<typeof candidate>;
 export type BenchmarkComparisonExportPart = Pick<
   z.infer<typeof benchmarkComparisonExportPageSchema>,
   "kind" | "ordinal"
 >;
-export type BenchmarkComparisonExportList = z.infer<typeof benchmarkComparisonExportListSchema>;
 export type BenchmarkComparisonExportReceipt = z.infer<
   typeof benchmarkComparisonExportReceiptSchema
 >;

@@ -1,5 +1,3 @@
-import { titleFromSlug } from "@/lib/utils";
-
 export const workspaceNavSections = ["Work", "Improve", "Configure", "Platform", "Footer"] as const;
 
 export type WorkspaceNavItem = {
@@ -418,8 +416,4 @@ export function getWorkspaceNavItems(
     section: "Footer",
   });
   return items;
-}
-
-export function workspaceLabel(workspaceSlug: string) {
-  return titleFromSlug(workspaceSlug) || "Untitled Workspace";
 }

@@ -5,11 +5,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   GitHubConnectionPanel,
   mergeRefreshedRepositories,
-  mergeRepositoryOnboardingState,
   primaryProfileForRepositories,
 } from "@/features/github/github-connection-panel";
 import type { WorkspaceGitHubData } from "@/features/github/data";
 import type { WorkspaceGitHubRepository } from "@/features/github/data";
+import { mergeRepositoryOnboardingState } from "@/features/repositories/repository-setup-controls";
 import type { RepositoryOnboardingState } from "@/lib/repo-onboarding/contracts";
 import type { RepositoryProfileState } from "@/lib/repo-inference/contracts";
 

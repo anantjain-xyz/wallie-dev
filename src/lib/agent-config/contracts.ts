@@ -352,10 +352,6 @@ export function isAgentConfigKey(value: unknown): value is AgentConfigKey {
   );
 }
 
-export function isAgentProvider(value: unknown): value is AgentProvider {
-  return typeof value === "string" && normalizeAgentProviderName(value) !== null;
-}
-
 export function isAgentEffort(value: unknown): value is AgentEffort {
   return typeof value === "string" && (AGENT_EFFORT_LEVELS as readonly string[]).includes(value);
 }

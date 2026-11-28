@@ -39,8 +39,6 @@ export const updateOwnProfileFormSchema = updateOwnProfileSchema.extend({
 
 export type ProfileAvatarAction = z.infer<typeof profileAvatarActionSchema>;
 
-export type WorkspaceMemberAssignableRole = z.infer<typeof workspaceMemberAssignableRoleSchema>;
-
 export type WorkspaceMemberSummary = {
   email: string | null;
   fullName: string | null;

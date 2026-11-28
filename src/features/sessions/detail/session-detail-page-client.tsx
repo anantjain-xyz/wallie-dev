@@ -202,8 +202,6 @@ export function reconcilePhaseMutationResult(
   });
 }
 
-export { centerStageTimelineSelection as centerStageRailSelection } from "@/features/sessions/detail/stage-timeline";
-
 function exactReviewStatus(
   target: ExactSessionReviewTarget,
   isCurrent: boolean,

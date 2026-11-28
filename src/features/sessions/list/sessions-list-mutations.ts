@@ -1,5 +1,4 @@
 import type {
-  SessionFilterKey,
   SessionListItem,
   SessionListQueryState,
   SessionListSortKey,
@@ -43,92 +42,6 @@ export function sessionsPaginationDirection(sort: SessionListSortKey): string {
   if (sort === "oldest") return "Newer updates";
   if (sort === "number") return "Lower session numbers";
   return "Older updates";
-}
-
-export function compareSessionsBySort(
-  left: Pick<SessionListItem, "id" | "number" | "updatedAt">,
-  right: Pick<SessionListItem, "id" | "number" | "updatedAt">,
-  sort: SessionListSortKey,
-) {
-  if (sort === "oldest") {
-    const byUpdated = left.updatedAt.localeCompare(right.updatedAt);
-    return byUpdated !== 0 ? byUpdated : left.id.localeCompare(right.id);
-  }
-  if (sort === "number") {
-    const byNumber = right.number - left.number;
-    return byNumber !== 0 ? byNumber : right.id.localeCompare(left.id);
-  }
-  const byUpdated = right.updatedAt.localeCompare(left.updatedAt);
-  return byUpdated !== 0 ? byUpdated : right.id.localeCompare(left.id);
-}
-
-export type ListCommittedMutation =
-  | {
-      kind: "archive";
-      result: {
-        archivedAt: string | null;
-        id: string;
-        phaseStatus: SessionListItem["phaseStatus"];
-        updatedAt: string;
-      };
-    }
-  | { kind: "title"; result: { id: string; title: string; updatedAt: string } };
-
-export function commitListTitle(
-  sessions: readonly SessionListItem[],
-  result: { id: string; title: string; updatedAt: string },
-  sort: SessionListSortKey = "updated",
-) {
-  return sessions
-    .map((session) =>
-      session.id === result.id && result.updatedAt >= session.updatedAt
-        ? { ...session, title: result.title, updatedAt: result.updatedAt }
-        : session,
-    )
-    .sort((left, right) => compareSessionsBySort(left, right, sort));
-}
-
-export function commitListArchive(
-  sessions: readonly SessionListItem[],
-  scope: SessionFilterKey,
-  result: {
-    archivedAt: string | null;
-    id: string;
-    phaseStatus: SessionListItem["phaseStatus"];
-    updatedAt: string;
-  },
-  sort: SessionListSortKey = "updated",
-) {
-  return sessions
-    .map((session) =>
-      session.id === result.id && result.updatedAt >= session.updatedAt
-        ? {
-            ...session,
-            archivedAt: result.archivedAt,
-            phaseStatus: result.phaseStatus,
-            updatedAt: result.updatedAt,
-          }
-        : session,
-    )
-    .filter(
-      (session) =>
-        (scope !== "active" || !session.archivedAt) &&
-        (scope !== "archived" || Boolean(session.archivedAt)),
-    )
-    .sort((left, right) => compareSessionsBySort(left, right, sort));
-}
-
-export function reconcileListMutations(
-  sessions: readonly SessionListItem[],
-  scope: SessionFilterKey,
-  mutations: readonly ListCommittedMutation[],
-  sort: SessionListSortKey = "updated",
-) {
-  return [...mutations]
-    .sort((left, right) => left.result.updatedAt.localeCompare(right.result.updatedAt))
-    .reduce<
-      SessionListItem[]
-    >((current, mutation) => (mutation.kind === "title" ? commitListTitle(current, mutation.result, sort) : commitListArchive(current, scope, mutation.result, sort)), [...sessions]);
 }
 
 export type TitleOverride = {

@@ -3,34 +3,13 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
-import { isFactoryDefinitionText } from "@/lib/factory-definitions/text";
 import type { Database } from "@/lib/supabase/database.types";
-
-import { factoryAutomationPathSchema, factoryAutomationReadQuerySchema } from "./contracts";
-import { automationDryRunEventSchema } from "./dry-run-contracts";
 
 type Admin = Pick<SupabaseClient<Database>, "rpc">;
 const occurrenceBatchSize = 4;
 const occurrenceTimeoutMs = 8_000;
 const id = z.string().uuid().toLowerCase();
 const timestamp = z.string().datetime({ offset: true });
-
-const recordOccurrenceSchema = factoryAutomationPathSchema.extend({
-  expectedRevisionId: factoryAutomationReadQuerySchema.shape.revisionId.unwrap(),
-  sourceNamespace: z.string().regex(/^[a-z][a-z0-9._:-]{0,63}$/),
-  sourceKey: z
-    .string()
-    .min(1)
-    .refine(
-      (value) =>
-        isFactoryDefinitionText(value) &&
-        value === value.trim() &&
-        [...value].length <= 240 &&
-        !/\p{Cc}/u.test(value),
-    ),
-  event: automationDryRunEventSchema,
-  causalSessionId: id.optional(),
-});
 
 const occurrenceReceipt = z.strictObject({
   occurrenceId: id,
@@ -79,29 +58,6 @@ const occurrenceReceiptSchema = z.discriminatedUnion("status", [
     settledAt: timestamp,
   }),
 ]);
-
-export async function recordFactoryAutomationOccurrence(
-  admin: Admin,
-  input: z.input<typeof recordOccurrenceSchema>,
-  signal?: AbortSignal,
-) {
-  const command = recordOccurrenceSchema.parse(input);
-  const deadline = AbortSignal.timeout(occurrenceTimeoutMs);
-  const { data, error } = await admin
-    .rpc("record_factory_automation_occurrence", {
-      p_workspace_id: command.workspaceId,
-      p_factory_id: command.factoryId,
-      p_automation_id: command.automationId,
-      p_expected_revision_id: command.expectedRevisionId,
-      p_source_namespace: command.sourceNamespace,
-      p_source_key: command.sourceKey,
-      p_event: command.event,
-      ...(command.causalSessionId ? { p_causal_session_id: command.causalSessionId } : {}),
-    })
-    .abortSignal(signal ? AbortSignal.any([signal, deadline]) : deadline);
-  if (error) throw error;
-  return occurrenceReceiptSchema.parse(data);
-}
 
 export async function drainFactoryAutomationOccurrences(admin: Admin) {
   const signal = AbortSignal.timeout(occurrenceTimeoutMs);

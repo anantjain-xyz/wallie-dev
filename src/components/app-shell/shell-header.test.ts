@@ -13,7 +13,6 @@ import {
   preloadCreateSessionDialogOnce,
 } from "@/components/app-shell/new-session-action";
 import { prefetchShellNavHrefOnIntent, ShellHeader } from "@/components/app-shell/shell-header";
-import { normalizeTheme, resolveInitialTheme } from "@/components/app-shell/theme-toggle";
 import {
   matchWorkspaceLocation,
   readFactoryRequest,
@@ -1452,21 +1451,5 @@ describe("create-session dialog loading", () => {
       ...input,
       factoryId: undefined,
     });
-  });
-});
-
-describe("theme helpers", () => {
-  it("normalizes only supported stored theme values", () => {
-    expect(normalizeTheme("light")).toBe("light");
-    expect(normalizeTheme("dark")).toBe("dark");
-    expect(normalizeTheme("system")).toBeNull();
-    expect(normalizeTheme(null)).toBeNull();
-  });
-
-  it("resolves the first theme from storage before system preference", () => {
-    expect(resolveInitialTheme("dark", false)).toBe("dark");
-    expect(resolveInitialTheme("light", true)).toBe("light");
-    expect(resolveInitialTheme(null, true)).toBe("dark");
-    expect(resolveInitialTheme(undefined, false)).toBe("light");
   });
 });

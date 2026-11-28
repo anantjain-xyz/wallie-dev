@@ -164,7 +164,6 @@ export const failureCohortIdSchema = id;
 export type FailureCohortQuery = z.infer<typeof filterFields>;
 export type FailureCohortSummary = z.infer<typeof summary>;
 export type FailureCohortMember = z.infer<typeof cohortMember>;
-export type FailureCohortDetail = z.infer<typeof failureCohortDetailSchema>;
 export type FailureCohortReview = z.infer<typeof failureCohortReviewSchema>;
 export type FailureRevisionOption = z.infer<typeof failureRevisionOptionSchema>;
 export type FailureRevisionPage = z.infer<typeof failureRevisionPageSchema>;

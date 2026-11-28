@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { ComponentProps } from "react";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
@@ -471,5 +471,56 @@ describe("SessionsPage accessibility", () => {
     expect(screen.getByRole("textbox", { name: "Session #339 title" })).toHaveFocus();
     await user.keyboard("{Escape}");
     expect(screen.getByRole("link", { name: /Open session #339/ })).toHaveFocus();
+  });
+
+  it.each([
+    {
+      name: "shows the accepted title and refreshes server ordering",
+      newerServerRow: false,
+      expectedTitle: "Accepted title",
+    },
+    {
+      name: "does not replay a stale committed title over newer server data",
+      newerServerRow: true,
+      expectedTitle: "Newer server title",
+    },
+  ])("$name", async ({ newerServerRow, expectedTitle }) => {
+    const user = userEvent.setup();
+    const pending = Promise.withResolvers<Response>();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => pending.promise),
+    );
+    const row = initialData.sessions[0]!;
+    const ledger = (session: typeof row) => (
+      <OverlayProvider>
+        <SessionsPage initialData={{ ...initialData, sessions: [session] }} />
+      </OverlayProvider>
+    );
+    const { rerender } = render(ledger(row));
+
+    await user.click(screen.getByRole("button", { name: "Actions for session #339" }));
+    await user.keyboard("{Home}{Enter}");
+    const title = screen.getByRole("textbox", { name: "Session #339 title" });
+    await user.clear(title);
+    await user.type(title, "Optimistic title");
+    await user.click(screen.getByRole("button", { name: "Save title for session #339" }));
+    expect(screen.getByRole("link", { name: "Open session #339: Optimistic title" })).toBeVisible();
+
+    if (newerServerRow) {
+      rerender(ledger({ ...row, title: "Newer server title", updatedAt: "2026-07-18T13:00:00Z" }));
+    }
+    await act(async () => {
+      pending.resolve(
+        Response.json({
+          id: row.id,
+          title: "Accepted title",
+          updatedAt: "2026-07-18T12:00:00Z",
+        }),
+      );
+    });
+
+    expect(screen.getByRole("link", { name: `Open session #339: ${expectedTitle}` })).toBeVisible();
+    expect(mocked.refresh).toHaveBeenCalledTimes(newerServerRow ? 0 : 1);
   });
 });

@@ -6,19 +6,12 @@ import { MoonIcon } from "@/components/shared/icons/moon-icon";
 import { SunIcon } from "@/components/shared/icons/sun-icon";
 import { Tooltip } from "@/components/ui/tooltip";
 
-export const THEME_STORAGE_KEY = "wallie-theme";
+const THEME_STORAGE_KEY = "wallie-theme";
 
-export type Theme = "light" | "dark";
+type Theme = "light" | "dark";
 
-export function normalizeTheme(value: string | null | undefined): Theme | null {
+function normalizeTheme(value: string | null | undefined): Theme | null {
   return value === "light" || value === "dark" ? value : null;
-}
-
-export function resolveInitialTheme(
-  storedTheme: string | null | undefined,
-  prefersDark: boolean,
-): Theme {
-  return normalizeTheme(storedTheme) ?? (prefersDark ? "dark" : "light");
 }
 
 const themeListeners = new Set<() => void>();

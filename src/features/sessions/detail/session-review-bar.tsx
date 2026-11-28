@@ -58,7 +58,7 @@ function threadQuote(thread: ArtifactReviewThread) {
     : "Artifact text";
 }
 
-export function reviewDeliveryState(
+function reviewDeliveryState(
   delivery: ApprovalReviewDelivery | null | undefined,
   verificationState?: ApprovalReviewDelivery["state"],
 ) {

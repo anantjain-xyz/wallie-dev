@@ -1,10 +1,11 @@
+// @vitest-environment jsdom
+
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import {
   appendDraftStage,
-  focusElementIdAfterStageRemoval,
   keepKnownApproverIds,
   moveDraftStage,
   nextUniqueSlug,
@@ -15,6 +16,7 @@ import {
   pipelineVariableHelpItems,
   previousStageArtifactVariable,
   removeDraftStage,
+  resolveFocusAfterStageRemoval,
   slugifyStageName,
   STAGE_SLUG_MAX_LENGTH,
   STAGE_SLUG_PATTERN,
@@ -41,11 +43,25 @@ function stage(overrides: Partial<DraftPipelineStage> = {}): DraftPipelineStage 
 }
 
 describe("pipeline editor primitives", () => {
-  it("picks post-removal focus ids for surviving rows and Add stage", () => {
-    expect(focusElementIdAfterStageRemoval(1, 0)).toBe("pipeline-add-stage");
-    expect(focusElementIdAfterStageRemoval(3, 0)).toBe("pipeline-stage-0-name");
-    expect(focusElementIdAfterStageRemoval(3, 1)).toBe("pipeline-stage-1-name");
-    expect(focusElementIdAfterStageRemoval(3, 2)).toBe("pipeline-stage-1-name");
+  it("picks a mounted survivor or Add stage before removing the row", () => {
+    const fixture = document.body.appendChild(document.createElement("div"));
+    fixture.innerHTML = [
+      '<button id="pipeline-add-stage">Add stage</button>',
+      '<input id="pipeline-stage-0-name">',
+      '<input id="pipeline-stage-1-name">',
+      '<input id="pipeline-stage-2-name">',
+    ].join("");
+    const [add, , second, third] = fixture.children;
+    try {
+      expect(resolveFocusAfterStageRemoval(3, 0)).toBe(second);
+      expect(resolveFocusAfterStageRemoval(3, 1)).toBe(third);
+      expect(resolveFocusAfterStageRemoval(3, 2)).toBe(second);
+      third!.remove();
+      expect(resolveFocusAfterStageRemoval(3, 1)).toBe(add);
+      expect(resolveFocusAfterStageRemoval(1, 0)).toBe(add);
+    } finally {
+      fixture.remove();
+    }
   });
 
   it("validates required pipeline and stage fields including prompt and approver", () => {

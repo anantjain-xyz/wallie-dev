@@ -20,4 +20,3 @@ export const routingCanarySummarySchema = routingCanarySelectionSchema.extend({
 });
 
 export type RoutingCanarySelection = z.infer<typeof routingCanarySelectionSchema>;
-export type RoutingCanarySummary = z.infer<typeof routingCanarySummarySchema>;

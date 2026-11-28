@@ -220,7 +220,7 @@ async function fetchPipelineLanePage(
   return payload.lane;
 }
 
-export function summarizeLaneStatuses(
+function summarizeLaneStatuses(
   cards: readonly PipelineDashboardCard[],
 ): { count: number; label: string; value: StatusValue }[] {
   const counts = new Map<DashboardCardStatus, number>();

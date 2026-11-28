@@ -26,8 +26,5 @@ export function getDeploymentEnvironment(input: EnvInput = process.env) {
 export const isProductionDeploy = (input: EnvInput = process.env) =>
   getDeploymentEnvironment(input) === "production";
 
-export const isPreviewDeploy = (input: EnvInput = process.env) =>
-  getDeploymentEnvironment(input) === "preview";
-
 export const isVercelTelemetryEnabled = (input: EnvInput = process.env) =>
   isProductionDeploy(input) && input.VERCEL_ENV === "production";

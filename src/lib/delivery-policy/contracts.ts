@@ -61,29 +61,3 @@ export function mapDeliveryPolicy(row: Tables<"delivery_policy_revisions">): Del
     createdAt: row.created_at,
   });
 }
-
-/** Separate from pipeline phase status and generic artifact review decisions. */
-export const PR_READINESS_STATES = [
-  "unknown",
-  "checking",
-  "blocked",
-  "ready",
-  "merged",
-  "closed",
-  "not_applicable",
-] as const;
-
-export type PrReadinessState = (typeof PR_READINESS_STATES)[number];
-
-/**
- * Minimal trusted evaluator receipt required before storing code Ready. This
- * validates the receipt shape; collectors/evaluators still own proving each
- * outcome from the configured requirements and exact revision evidence.
- */
-export const readyVerificationSummarySchema = z.object({
-  githubAccess: z.literal("available"),
-  checks: z.literal("passed"),
-  reviews: z.literal("passed"),
-  evidence: z.literal("passed"),
-  threads: z.literal("passed"),
-});

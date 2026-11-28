@@ -58,5 +58,3 @@ export const benchmarkTaskMutationResultSchema = z.object({ taskId: id, ...revis
 
 export type SaveBenchmarkSuite = z.infer<typeof saveBenchmarkSuiteSchema>;
 export type SaveBenchmarkTask = z.infer<typeof saveBenchmarkTaskSchema>;
-export type BenchmarkSuiteMutationResult = z.infer<typeof benchmarkSuiteMutationResultSchema>;
-export type BenchmarkTaskMutationResult = z.infer<typeof benchmarkTaskMutationResultSchema>;

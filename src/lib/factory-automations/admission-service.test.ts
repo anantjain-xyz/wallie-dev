@@ -3,10 +3,7 @@ import { expect, it, vi } from "vitest";
 
 import type { Database } from "@/lib/supabase/database.types";
 
-import {
-  drainFactoryAutomationOccurrences,
-  recordFactoryAutomationOccurrence,
-} from "./admission-service";
+import { drainFactoryAutomationOccurrences } from "./admission-service";
 
 function id(value: number) {
   return `66000000-0000-4000-8000-${String(value).padStart(12, "0")}`;
@@ -38,17 +35,6 @@ const admitted = {
   settledAt: now,
   attemptCount: 1,
 };
-const recordInput = {
-  workspaceId: commonReceipt.workspaceId,
-  factoryId: commonReceipt.factoryId,
-  automationId: commonReceipt.automationId,
-  expectedRevisionId: commonReceipt.revisionId,
-  sourceNamespace: "github.pull-request",
-  sourceKey: "repo/17/pr/5/head/698b5ba",
-  event: { kind: "pull-request", repositoryId: id(8), action: "merged", baseBranch: "main" },
-  causalSessionId: id(9),
-} as const;
-
 function fixture(...responses: Response[]) {
   const fetch = vi.fn<typeof globalThis.fetch>(
     async () => responses.shift() ?? Response.json(null),
@@ -59,32 +45,6 @@ function fixture(...responses: Response[]) {
   });
   return { admin, fetch };
 }
-
-it("records normalized events with their source identity and returns the durable replay receipt", async () => {
-  const existing = { ...admitted, replayed: true };
-  const { admin, fetch } = fixture(Response.json(existing));
-  await expect(recordFactoryAutomationOccurrence(admin, recordInput)).resolves.toEqual(existing);
-  const [url, request] = fetch.mock.calls[0];
-  expect(String(url)).toMatch(/\/record_factory_automation_occurrence$/);
-  expect(JSON.parse(String(request?.body))).toEqual({
-    p_workspace_id: recordInput.workspaceId,
-    p_factory_id: recordInput.factoryId,
-    p_automation_id: recordInput.automationId,
-    p_expected_revision_id: recordInput.expectedRevisionId,
-    p_source_namespace: recordInput.sourceNamespace,
-    p_source_key: recordInput.sourceKey,
-    p_event: recordInput.event,
-    p_causal_session_id: recordInput.causalSessionId,
-  });
-});
-
-it("rejects an invalid source identity before sending a privileged record request", async () => {
-  const { admin, fetch } = fixture();
-  await expect(
-    recordFactoryAutomationOccurrence(admin, { ...recordInput, sourceKey: "\n" }),
-  ).rejects.toThrow();
-  expect(fetch).not.toHaveBeenCalled();
-});
 
 it("continues after a deferred occurrence and stops when no occurrence is due", async () => {
   const deferred = { ...commonReceipt, reason: "capacity", attemptCount: 1 };

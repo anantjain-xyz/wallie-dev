@@ -73,10 +73,6 @@ export type WorkspaceInvitationResponse = {
   invitation: WorkspaceInvitation;
 };
 
-export type ListWorkspaceInvitationsResponse = {
-  invitations: WorkspaceInvitation[];
-};
-
 export function mapWorkspaceInvitationRow(row: WorkspaceInvitationRow): WorkspaceInvitation {
   return {
     acceptedAt: row.accepted_at,

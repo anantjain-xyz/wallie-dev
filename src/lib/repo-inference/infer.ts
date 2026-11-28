@@ -31,8 +31,6 @@ export const REPOSITORY_INFERENCE_FILE_CANDIDATES = [
   "README.md",
 ] as const;
 
-export type RepositoryInferenceFilePath = (typeof REPOSITORY_INFERENCE_FILE_CANDIDATES)[number];
-
 export type RepositoryInferenceFile = {
   content: string | null;
   path: string;
