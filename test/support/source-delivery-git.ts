@@ -10,9 +10,8 @@ import {
   restoreAndPushSourceWithWorkspace,
   type GitExecutor,
   type SourceRestoreInput,
-} from "./source-delivery-git-core";
+} from "@/lib/pipeline/source-delivery-git-core";
 
-/** Local transport retained for Node deployments and real Git regression tests. */
 export async function restoreAndPushSource(
   input: SourceRestoreInput,
   dependencies: { execGit?: GitExecutor } = {},
