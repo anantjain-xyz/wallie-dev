@@ -74,12 +74,22 @@ select throws_ok($sql$select public.create_factory_skill(
   'repository', '55300000-4000-4000-8000-000000000001@' || repeat('a', 40) || ':skills/test.md')$sql$,
   'PT422', 'The source repository is unavailable in this factory.', 'repository provenance cannot cross factories');
 
+insert into public.pipelines(id, workspace_id, name) values
+  ('55300000-5000-4000-8000-000000000001', '55300000-1000-4000-8000-000000000001', 'Skill pipeline');
+insert into public.pipeline_stages(id, workspace_id, pipeline_id, slug, name, position) values
+  ('55300000-6000-4000-8000-000000000001', '55300000-1000-4000-8000-000000000001',
+    '55300000-5000-4000-8000-000000000001', 'inspect', 'Inspect', 1);
+
 create function pg_temp.save_skill_candidate(p_skill_ids jsonb) returns uuid language sql as $$
-  select (public.save_factory_definition_draft(
-    '55300000-1000-4000-8000-000000000001', (select id from skill_fixture where key = 'factory'),
-    '55300000-0000-4000-8000-000000000001', 0,
-    candidate.definition, encode(sha256(convert_to(candidate.definition, 'UTF8')), 'hex'))).id
-  from (select jsonb_build_object('schemaVersion', 1, 'kind', 'serial', 'skillIds', p_skill_ids)::text as definition) candidate;
+  select (public.save_settings_factory_definition_draft(
+    stage.workspace_id, factory.id, '55300000-0000-4000-8000-000000000001', 0,
+    candidate.definition, encode(sha256(convert_to(candidate.definition, 'UTF8')), 'hex'), '{}'::jsonb,
+    internal.latest_factory_draft_id(stage.workspace_id, factory.id, 0))).id
+  from public.pipeline_stages stage cross join skill_fixture factory
+  cross join lateral (select jsonb_build_object('schemaVersion', 1, 'kind', 'serial',
+    'pipelineId', stage.pipeline_id, 'stages', jsonb_build_array(jsonb_build_object('id', stage.id)),
+    'skillIds', p_skill_ids)::text as definition) candidate
+  where stage.id = '55300000-6000-4000-8000-000000000001' and factory.key = 'factory';
 $$;
 
 select lives_ok($sql$select pg_temp.save_skill_candidate(jsonb_build_array(
@@ -104,11 +114,6 @@ select throws_ok($sql$select pg_temp.save_skill_candidate((select jsonb_agg(gen_
   from generate_series(1, 21)))$sql$,
   'PT422', 'Select at most 20 skill revisions.', 'a definition cannot bypass the skill bundle bound');
 
-insert into public.pipelines(id, workspace_id, name) values
-  ('55300000-5000-4000-8000-000000000001', '55300000-1000-4000-8000-000000000001', 'Skill pipeline');
-insert into public.pipeline_stages(id, workspace_id, pipeline_id, slug, name, position) values
-  ('55300000-6000-4000-8000-000000000001', '55300000-1000-4000-8000-000000000001',
-    '55300000-5000-4000-8000-000000000001', 'inspect', 'Inspect', 1);
 insert into public.factory_definition_revisions(
   id, workspace_id, factory_id, schema_version, definition_json, canonical_digest, created_by
 )

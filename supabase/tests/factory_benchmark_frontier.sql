@@ -505,8 +505,8 @@ reset role;
 
 set local request.jwt.claim.role = 'service_role';
 create temp table unrouted_preview_draft as
-select (public.save_factory_definition_draft(revision.workspace_id,revision.factory_id,revision.created_by,2,
-  revision.definition_json,revision.canonical_digest)).id as id
+select (public.save_settings_factory_definition_draft(revision.workspace_id,revision.factory_id,revision.created_by,2,
+  revision.definition_json,revision.canonical_digest,'{}'::jsonb)).id as id
 from public.factory_definition_revisions revision where revision.id=pg_temp.live_id(43);
 select is(pg_temp.preview_frontier_routing(p_activation => 2,p_draft_id => (select id from unrouted_preview_draft))->'decision',
   'null'::jsonb,'a current draft without routing has no preview decision');

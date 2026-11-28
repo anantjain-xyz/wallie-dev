@@ -593,10 +593,11 @@ async function activate(
     p_required_probes: [...probes.required, ...probes.requiredByAgent[agent]],
   };
   const draft = await checked(
-    admin.rpc("save_factory_definition_draft", {
+    admin.rpc("save_settings_factory_definition_draft", {
       ...scope,
       p_definition_json: definitionJson,
       p_canonical_digest: canonicalDigest,
+      p_settings_metadata: {},
     }),
     "save sealed fixture definition",
   );
