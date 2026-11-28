@@ -146,8 +146,8 @@
 .main :where(pre) {
   padding: 0.875rem 1rem;
   border: 1px solid var(--border);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  overflow: auto;
+  white-space: pre;
   font-size: 0.875rem;
 }
 

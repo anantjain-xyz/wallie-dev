@@ -73,6 +73,13 @@ test("serves a canonical page and readable navigation at 390px in dark mode", as
       "href",
       new URL(path, origin).href,
     );
+    if (path !== "/docs") {
+      const example = page.getByRole("main").locator("pre").first();
+      await example.press("ArrowRight");
+      await expect(example).toBeFocused();
+      await expect(example).toHaveCSS("outline-style", "solid");
+      await expect.poll(() => example.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+    }
     expect(
       await page.evaluate(() =>
         Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
