@@ -104,9 +104,10 @@ export default async function AgentDetailPage({
     factory.canManage && authority?.kind === "service" && bindings?.grant
       ? workspaceGovernancePath(workspaceSlug, { ...factoryQuery, grant: authority.grantId })
       : null;
-  const runsHref = selected
-    ? agentRevisionRunsPath(workspaceSlug, factory.id, agent.id, selected.id)
-    : null;
+  const runsHref =
+    selected && factory.status === "active"
+      ? agentRevisionRunsPath(workspaceSlug, factory.id, agent.id, selected.id)
+      : null;
 
   return (
     <PageContainer className="pt-5 sm:pt-10">

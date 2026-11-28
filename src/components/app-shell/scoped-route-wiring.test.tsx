@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import AgentDetailPage from "@/app/w/[workspaceSlug]/(app)/agents/[agentId]/page";
 import FailureGroupPage from "@/app/w/[workspaceSlug]/(app)/failure-groups/[cohortId]/page";
 import FailureValidationPage from "@/app/w/[workspaceSlug]/(app)/failure-groups/[cohortId]/validation/[memberId]/page";
 import ImprovementPage from "@/app/w/[workspaceSlug]/(app)/improvements/[proposalId]/page";
@@ -15,6 +16,7 @@ import {
   workspaceScopeLocationKey,
 } from "@/components/app-shell/workspace-location";
 import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
+import { OverlayProvider } from "@/components/ui/overlay-provider";
 import {
   runFromListHref,
   runListReturn,
@@ -26,6 +28,8 @@ const mocks = vi.hoisted(() => ({
   inbox: vi.fn(),
   inboxView: vi.fn(),
   runs: vi.fn(),
+  agentScope: vi.fn(),
+  agentDetail: vi.fn(),
   automationList: vi.fn(),
   automationRead: vi.fn(),
   automationSetup: vi.fn(),
@@ -45,6 +49,10 @@ vi.mock("@/features/factories/factory-options-data", () => ({
   loadWorkspaceFactoryOptions: mocks.factories,
 }));
 vi.mock("@/features/factories/factory-selector", () => ({ FactorySelector: () => null }));
+vi.mock("@/features/factory-agents/agent-pages-data", () => ({
+  loadAgentPageScope: mocks.agentScope,
+  loadAgentDetail: mocks.agentDetail,
+}));
 vi.mock("@/features/factory-governance/governance-data", () => ({
   loadGovernanceScope: mocks.governanceScope,
 }));
@@ -290,6 +298,40 @@ describe("workspace scope route wiring", () => {
     expect(denied).not.toContain(archived.name);
     expect(mocks.memory).not.toHaveBeenCalled();
   });
+
+  it.each(["active", "archived"] as const)(
+    "keeps exact prompt history but only links to the Runs index for an active factory (%s)",
+    async (status) => {
+      const factory = { ...mobile, status };
+      const revision = {
+        id: revisionId,
+        revision_number: 1,
+        prompt_md: "Retained implementation prompt",
+        created_at: "2026-11-01T08:00:00Z",
+      };
+      mocks.factories.mockResolvedValue([platform, factory]);
+      mocks.agentScope.mockResolvedValue({
+        scope: { factory, canEditDefinition: false, canEditPrompt: false },
+      });
+      mocks.agentDetail.mockResolvedValue({
+        agent: { id: memberId, name: "Review agent", slug: "review-agent" },
+        selected: revision,
+        revisions: [revision],
+      });
+      const detail = await AgentDetailPage({
+        params: Promise.resolve({ workspaceSlug: slug, agentId: memberId }),
+        searchParams: Promise.resolve({ factory: factory.id, revision: revision.id }),
+      });
+      const page = await renderPage(Promise.resolve(<OverlayProvider>{detail}</OverlayProvider>));
+      expect(page).toContain("Retained implementation prompt");
+      if (status === "active") {
+        expect(page).toContain("View runs for this revision");
+        expect(page).toContain(`/w/${slug}/runs?factory=${factory.id}`);
+      } else {
+        expect(page).not.toContain("View runs for this revision");
+      }
+    },
+  );
 
   it("uses the authorized Automations receipt for the list, editor setup, and switch reset", async () => {
     const factory = mobile.id.toUpperCase();
