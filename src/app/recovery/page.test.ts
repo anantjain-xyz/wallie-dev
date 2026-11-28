@@ -42,40 +42,60 @@ it("keeps neutral link help and offers only a local switch when the auth lookup 
   expect(html).not.toContain("private service details");
 });
 
-it("keeps the invitation and local scope on a failed account switch", async () => {
+it.each(["/invite/fixture%2Btoken", "/oauth/authorize?client_id=synthetic%2Bapp"])(
+  "keeps the validated continuation %s and local scope on a failed switch",
+  async (next) => {
+    const html = renderToStaticMarkup(
+      await RecoveryPage({
+        searchParams: Promise.resolve({ signOut: "failed", switchAccount: "1", next }),
+      }),
+    );
+    expect(html).toContain("Wallie couldn’t sign you out");
+    expect(html).toMatch(/role="alert"[^>]*>You may still be signed in/);
+    expect(html).toContain('action="/auth/signout" method="post"');
+    expect(html).toContain('name="switchAccount" value="1"');
+    expect(html).toContain(`name="next" value="${next}"`);
+    expect(html).toContain("Try again to continue to the original link.");
+    expect(html).toContain(">Try again</button>");
+    expect(html).not.toContain('href="/login"');
+    expect(html).not.toContain("Ask the person who shared the link");
+    expect(getSupabaseUserOrNull).not.toHaveBeenCalled();
+  },
+);
+
+it("drops an untrusted continuation without changing local retry scope", async () => {
   const html = renderToStaticMarkup(
     await RecoveryPage({
       searchParams: Promise.resolve({
         signOut: "failed",
         switchAccount: "1",
-        next: "/invite/fixture",
-      }),
-    }),
-  );
-  expect(html).toContain("Wallie couldn’t sign you out");
-  expect(html).toMatch(/role="alert"[^>]*>You may still be signed in/);
-  expect(html).toContain('action="/auth/signout" method="post"');
-  expect(html).toContain('name="switchAccount" value="1"');
-  expect(html).toContain('name="next" value="/invite/fixture"');
-  expect(html).toContain("Try again to continue to the original link.");
-  expect(html).toContain(">Try again</button>");
-  expect(html).not.toContain('href="/login"');
-  expect(html).not.toContain("Ask the person who shared the link");
-  expect(getSupabaseUserOrNull).not.toHaveBeenCalled();
-});
-
-it("explains an everywhere retry and never includes an untrusted continuation", async () => {
-  const html = renderToStaticMarkup(
-    await RecoveryPage({
-      searchParams: Promise.resolve({
-        signOut: "failed",
-        switchAccount: "0",
         next: "//elsewhere.example.test/invite/fixture",
       }),
     }),
   );
-  expect(html).toContain("all devices");
-  expect(html).toContain('name="switchAccount" value="0"');
+  expect(html).toContain('name="switchAccount" value="1"');
   expect(html).not.toContain('name="next"');
   expect(html).not.toContain("elsewhere.example.test");
 });
+
+it.each([{ scope: "0" }, { scope: undefined }, { scope: ["1", "0"] }])(
+  "returns to Account without a POST or continuation when failed scope is $scope",
+  async ({ scope }) => {
+    const html = renderToStaticMarkup(
+      await RecoveryPage({
+        searchParams: Promise.resolve({
+          signOut: "failed",
+          switchAccount: scope,
+          next: "/invite/fixture",
+        }),
+      }),
+    );
+    expect(html).toContain("Wallie couldn’t sign you out");
+    expect(html).toContain("open Account to try again");
+    expect(html).toMatch(/href="\/">Back to Wallie/);
+    expect(html).not.toContain("<form");
+    expect(html).not.toContain("Try again</button>");
+    expect(html).not.toContain("/invite/fixture");
+    expect(getSupabaseUserOrNull).not.toHaveBeenCalled();
+  },
+);

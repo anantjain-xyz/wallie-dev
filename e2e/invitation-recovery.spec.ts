@@ -10,6 +10,31 @@ import { signIn, signInViaMagicLink } from "./helpers/auth";
 
 test.use({ screenshot: "off", trace: "off" });
 
+function localAuthFixture(baseURL: string | undefined) {
+  const api = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SECRET_KEY;
+  const publicKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  test.skip(
+    !api || !serviceKey || !publicKey || !baseURL,
+    "Requires the isolated local auth stack",
+  );
+  for (const value of [api!, baseURL!]) {
+    const url = new URL(value);
+    expect(url.protocol).toBe("http:");
+    expect(["localhost", "127.0.0.1"]).toContain(url.hostname);
+  }
+  const admin = createClient<Database>(api!, serviceKey!, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  return { admin, api: api!, publicKey: publicKey! };
+}
+
+async function checked<T>(operation: PromiseLike<{ data: T; error: unknown }>) {
+  const { data, error } = await operation;
+  expect(!error).toBe(true);
+  return data as NonNullable<T>;
+}
+
 test("invalid invitation preserves sign-in destination and offers a usable return", async ({
   page,
 }, testInfo) => {
@@ -50,19 +75,7 @@ test("retries in this browser, preserves the other session, and accepts the same
   browser,
   page,
 }) => {
-  const api = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SECRET_KEY;
-  const publicKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  test.skip(
-    !api || !serviceKey || !publicKey || !baseURL,
-    "Requires the isolated local auth stack",
-  );
-  for (const url of [api!, baseURL!]) {
-    expect(["localhost", "127.0.0.1"]).toContain(new URL(url).hostname);
-  }
-  const admin = createClient<Database>(api!, serviceKey!, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
+  const { admin, api, publicKey } = localAuthFixture(baseURL);
   const suffix = randomUUID().slice(0, 8);
   const slug = `mosslight-invite-${suffix}`;
   const wrongEmail = `casey-${suffix}@example.test`;
@@ -74,12 +87,6 @@ test("retries in this browser, preserves the other session, and accepts the same
   const userIds: string[] = [];
   let workspaceId: string | undefined;
   const otherBrowser = await browser.newContext({ baseURL });
-
-  async function checked<T>(operation: PromiseLike<{ data: T; error: unknown }>) {
-    const { data, error } = await operation;
-    expect(!error).toBe(true);
-    return data as NonNullable<T>;
-  }
 
   try {
     for (const email of [ownerEmail, wrongEmail, invitedEmail]) {
@@ -145,7 +152,7 @@ test("retries in this browser, preserves the other session, and accepts the same
     await expect(page.locator('input[name="next"]')).toHaveValue(invitePath);
 
     const otherCookies = await otherBrowser.cookies();
-    const otherSession = createServerClient<Database>(api!, publicKey!, {
+    const otherSession = createServerClient<Database>(api, publicKey, {
       cookies: { getAll: () => otherCookies, setAll: () => undefined },
     });
     const refresh = await otherSession.auth.refreshSession();
@@ -167,6 +174,97 @@ test("retries in this browser, preserves the other session, and accepts the same
     expect(accepted.status).toBe("accepted");
   } finally {
     await otherBrowser.close();
+    if (workspaceId) await admin.from("workspaces").delete().eq("id", workspaceId);
+    for (const id of userIds) await admin.auth.admin.deleteUser(id);
+  }
+});
+
+test("stale all-device recovery leaves the current account signed in", async ({
+  baseURL,
+  page,
+}) => {
+  const { admin } = localAuthFixture(baseURL);
+  const suffix = randomUUID().slice(0, 8);
+  const slug = `mosslight-account-${suffix}`;
+  const accountA = `riley-${suffix}@example.test`;
+  const accountB = `jamie-${suffix}@example.test`;
+  const workspacePath = `/w/${slug}`;
+  const userIds: string[] = [];
+  let workspaceId: string | undefined;
+
+  try {
+    for (const email of [accountA, accountB]) {
+      const created = await admin.auth.admin.createUser({ email, email_confirm: true });
+      if (created.error) throw new Error("Could not create a local auth fixture.");
+      userIds.push(created.data.user.id);
+    }
+    const workspace = await checked(
+      admin.rpc("create_workspace", {
+        actor_user_id: userIds[0],
+        actor_email: accountA,
+        requested_slug: slug,
+        workspace_name: "Mosslight Studio",
+      }),
+    );
+    workspaceId = workspace.id;
+    await checked(
+      admin.from("workspace_members").insert({
+        email: accountB,
+        kind: "human",
+        role: "member",
+        user_id: userIds[1],
+        workspace_id: workspaceId,
+      }),
+    );
+    await checked(
+      admin
+        .from("workspace_onboarding")
+        .update({ status: "completed", completed_at: new Date().toISOString() })
+        .eq("workspace_id", workspaceId),
+    );
+
+    let signOutPosts = 0;
+    page.on("request", (request) => {
+      if (request.method() === "POST" && new URL(request.url()).pathname === "/auth/signout") {
+        signOutPosts += 1;
+      }
+    });
+    const menuItem = page.getByRole("menuitem", { name: "Sign out everywhere" });
+    await signInViaMagicLink(page, workspacePath, { baseURL, email: accountA });
+    await page.route(
+      "**/auth/signout",
+      async (route) => {
+        expect(route.request().method()).toBe("POST");
+        const submitted = new URLSearchParams(route.request().postData() ?? "");
+        expect(submitted.has("switchAccount")).toBe(false);
+        await route.fulfill({ status: 303, headers: { location: "/recovery?signOut=failed" } });
+      },
+      { times: 1 },
+    );
+    await page.getByRole("button", { name: `Account: ${accountA}` }).click();
+    await menuItem.click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "Wallie couldn’t sign you out",
+    );
+    const receipt = new URL(page.url());
+    receipt.searchParams.set("switchAccount", "0");
+    await signInViaMagicLink(page, workspacePath, { baseURL, email: accountB });
+
+    await page.setViewportSize({ width: 320, height: 822 });
+    expect((await page.goto(receipt.href))?.status()).toBe(200);
+    await expect(page.getByRole("alert")).toContainText("open Account to try again");
+    await expect(page.locator('form[action="/auth/signout"]')).toHaveCount(0);
+    await page.getByRole("link", { name: "Back to Wallie" }).click();
+    await expect(page).toHaveURL((url) => url.pathname === workspacePath);
+    const currentAccount = page.getByRole("button", { name: `Account: ${accountB}` });
+    await expect(currentAccount).toBeVisible();
+    expect(signOutPosts).toBe(1);
+
+    await currentAccount.click();
+    await menuItem.click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sign in to Wallie");
+    expect(signOutPosts).toBe(2);
+  } finally {
     if (workspaceId) await admin.from("workspaces").delete().eq("id", workspaceId);
     for (const id of userIds) await admin.auth.admin.deleteUser(id);
   }
