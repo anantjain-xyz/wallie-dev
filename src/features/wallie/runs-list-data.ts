@@ -2,7 +2,7 @@ import "server-only";
 
 import { notFound } from "next/navigation";
 
-import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
+import type { BrowseFactory } from "@/lib/factories/browse";
 import {
   loadWorkspaceRunCatalogPage,
   RunCatalogCursorError,
@@ -38,13 +38,14 @@ export type RunsListData = {
 export async function loadRunsListData(
   workspaceSlug: string,
   searchParams: RunsListSearchParams,
+  factories: readonly BrowseFactory[],
   factoryId?: string,
 ): Promise<RunsListData> {
   const { supabase, workspace } = await loadWorkspaceLayoutContext(workspaceSlug);
   const parsed = parseRunsListQuery(searchParams);
   const scope = { supabase, workspaceId: workspace.id, factoryId };
   const query = parsed.data ?? {};
-  const [sessionOption, stages, promptFilterLabel, factories] = await Promise.all([
+  const [sessionOption, stages, promptFilterLabel] = await Promise.all([
     query.sessionId
       ? loadRunSessionOptions(scope, { sessionId: query.sessionId })
           .then(([option]) => option ?? null)
@@ -52,7 +53,6 @@ export async function loadRunsListData(
       : null,
     loadRunStageOptions(scope).catch(() => null),
     loadRunPromptFilterLabel(scope, query).catch(() => null),
-    factoryId === undefined ? loadWorkspaceFactoryOptions(workspaceSlug) : undefined,
   ]);
   const common = {
     workspaceId: workspace.id,
@@ -61,7 +61,9 @@ export async function loadRunsListData(
     sessionOption,
     stages,
     promptFilterLabel,
-    factoryNames: factories && Object.fromEntries(factories.map(({ id, name }) => [id, name])),
+    factoryNames: factoryId
+      ? undefined
+      : Object.fromEntries(factories.map(({ id, name }) => [id, name])),
   };
   if (!parsed.success) return { ...common, state: { kind: "invalid-query" } };
   try {
@@ -69,6 +71,7 @@ export async function loadRunsListData(
       ...scope,
       workspaceSlug: workspace.slug,
       query: parsed.data,
+      browseFactoryIds: factories.map(({ id }) => id),
     });
     return { ...common, state: { kind: "ready", page } };
   } catch (error) {

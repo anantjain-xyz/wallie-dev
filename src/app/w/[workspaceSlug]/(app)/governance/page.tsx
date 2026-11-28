@@ -11,7 +11,7 @@ import {
   PageHeader,
   PageSection,
 } from "@/components/ui/page-shell";
-import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
+import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { FactorySelector } from "@/features/factories/factory-selector";
 import { FactoryUnavailable } from "@/features/factories/factory-unavailable";
 import {
@@ -403,7 +403,7 @@ async function GovernancePage({
   const [{ workspaceSlug }, query] = await Promise.all([params, searchParams]);
   const [scope, factories] = await Promise.all([
     loadGovernanceScope(workspaceSlug, query.factory),
-    loadWorkspaceFactoryOptions(workspaceSlug),
+    loadActiveWorkspaceFactoryOptions(workspaceSlug),
   ]);
   const managedFactories = factories.filter(({ canManage }) => canManage);
   if (!scope && managedFactories.length === 0) {
@@ -576,6 +576,33 @@ async function GovernancePage({
 }
 
 export default scopeFactoryIndex(GovernancePage, {
+  async archivedEvidence({ factory, search, workspaceSlug }) {
+    const keys = Object.keys(search).filter((key) => key !== "factory");
+    if (keys.length !== 1 || (keys[0] !== "event" && keys[0] !== "grant")) return null;
+    const kind = keys[0];
+    const parsed = factoryAuditSourceSchema.safeParse({ kind, id: search[kind] });
+    if (!parsed.success) return null;
+    const scope = await loadGovernanceScope(workspaceSlug, factory.id, true);
+    if (!scope) return null;
+    const source = parsed.data;
+    const data = await loadGovernance(scope, { source });
+    const grant = data.grantList.selected;
+    if (kind === "event" ? data.audit.events.length !== 1 : !grant) return null;
+    return (
+      <PageContainer className="pt-5 sm:pt-10">
+        <PageHeader title="Governance" description={`${factory.name} · Archived, read-only`} />
+        {grant ? (
+          <PageSection anchorId="execution-grants" title="Execution grant">
+            <div className="ui-sheet">
+              <GrantCard data={data} focused grant={grant} scope={scope} />
+            </div>
+          </PageSection>
+        ) : (
+          <GovernanceAudit data={data} scope={scope} source={source} />
+        )}
+      </PageContainer>
+    );
+  },
   resetParams: GOVERNANCE_FACTORY_RESET_PARAMS,
   route: "governance",
   title: "Governance",

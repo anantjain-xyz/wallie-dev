@@ -49,7 +49,11 @@ export default async function AgentDetailPage({
   const before = revisionNumber.optional().safeParse(query.before);
   if (!agentKey.success || !selectedKey.success || !before.success) notFound();
 
-  const { scope, selection, factories } = await loadAgentPageScope(workspaceSlug, query.factory);
+  const { scope, selection, factories } = await loadAgentPageScope(
+    workspaceSlug,
+    query.factory,
+    true,
+  );
   if (!scope)
     return (
       <AgentFactoryRecovery

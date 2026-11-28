@@ -33,6 +33,7 @@ function actorLabel(data: GovernanceData, memberId: string | null) {
 function MemberLink({ scope, data, id }: ScopeProps & { id: string }) {
   return (
     <GovernanceResourceLink
+      archived={scope.factory.status === "archived"}
       factoryId={scope.factory.id}
       source={{ kind: "actor", id }}
       workspaceSlug={scope.workspaceSlug}
@@ -45,6 +46,7 @@ function MemberLink({ scope, data, id }: ScopeProps & { id: string }) {
 function PrincipalLink({ scope, data, id }: ScopeProps & { id: string }) {
   return (
     <GovernanceResourceLink
+      archived={scope.factory.status === "archived"}
       factoryId={scope.factory.id}
       source={{ kind: "principal", id }}
       workspaceSlug={scope.workspaceSlug}
@@ -138,7 +140,7 @@ export function GrantCard({
           <span className={revoked ? "type-label text-danger" : "type-label text-muted"}>
             {status}
           </span>
-          {!revoked && (
+          {!revoked && data.canApprove && (
             <RevokeGrant
               key={grant.version}
               dependencies={[

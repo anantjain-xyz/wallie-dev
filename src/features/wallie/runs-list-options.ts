@@ -20,6 +20,7 @@ export async function loadRunSessionOptions(
     .from("sessions")
     .select("id, number, title, factories!sessions_workspace_factory_fkey!inner(name)")
     .eq("workspace_id", workspaceId)
+    .eq("factories.status", "active")
     .eq("execution_purpose", "production");
   if (factoryId) query = query.eq("factory_id", factoryId);
   if ("sessionId" in input) {
@@ -49,9 +50,12 @@ export async function loadRunStageOptions({
   for (let start = 0; ; start += 250) {
     let query = supabase
       .from("pipeline_stages")
-      .select("id, name, archived_at, pipelines!inner(name, factory_id, factories!inner(name))")
+      .select(
+        "id, name, archived_at, pipelines!inner(name, factory_id, factories!pipelines_workspace_factory_fkey!inner(name))",
+      )
       .eq("workspace_id", workspaceId)
-      .eq("pipelines.workspace_id", workspaceId);
+      .eq("pipelines.workspace_id", workspaceId)
+      .eq("pipelines.factories.status", "active");
     if (factoryId) query = query.eq("pipelines.factory_id", factoryId);
     const { data, error } = await query.order("id").range(start, start + 249);
     if (error) throw error;
@@ -77,8 +81,11 @@ export async function loadRunPromptFilterLabel(
   if (!agentId || !agentPromptRevisionId) return null;
   let query = supabase
     .from("factory_agent_prompt_revisions")
-    .select("revision_number, factory_agents!inner(name)")
+    .select(
+      "revision_number, factory_agents!inner(name, factories!factory_agents_workspace_id_factory_id_fkey!inner())",
+    )
     .eq("workspace_id", workspaceId)
+    .eq("factory_agents.factories.status", "active")
     .eq("agent_id", agentId)
     .eq("id", agentPromptRevisionId);
   if (factoryId) query = query.eq("factory_id", factoryId);

@@ -23,7 +23,7 @@ import { resolveAnalyticsFactory } from "@/features/factories/factory-selection"
 import { FactorySelector } from "@/features/factories/factory-selector";
 import { AnalyticsDetailsView, AnalyticsView } from "@/features/factory-analytics/analytics-view";
 import { timeLabel } from "@/features/factory-analytics/analytics-view-shared";
-import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
+import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { FactoryUnavailable } from "@/features/factories/factory-unavailable";
 import { ScorerTrends } from "@/features/factory-scorers/scorer-trends";
 import {
@@ -63,7 +63,7 @@ async function AnalyticsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const [{ workspaceSlug }, search] = await Promise.all([params, searchParams]);
-  const factories = await loadWorkspaceFactoryOptions(workspaceSlug);
+  const factories = await loadActiveWorkspaceFactoryOptions(workspaceSlug);
   const factory = resolveAnalyticsFactory(factories, search.factory);
   if (!factory)
     return (

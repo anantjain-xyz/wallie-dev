@@ -131,6 +131,42 @@ describe("workspace run catalog", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it("pages across active factory RPCs using an exact global run key and never widens an empty set", async () => {
+    const { input, rpc } = client();
+    const browseFactoryIds = [workspaceId, otherWorkspaceId];
+    const latest = runRow(1, { created_at: "2026-11-14T19:01:10.123999+00:00" });
+    const second = runRow(3, { created_at: "2026-11-14T19:01:10.123457+00:00" });
+    const third = runRow(2);
+    rpc.mockResolvedValueOnce({ data: [second, third], error: null });
+    rpc.mockResolvedValueOnce({ data: [latest], error: null });
+    const page = await loadWorkspaceRunCatalogPage({
+      ...input,
+      browseFactoryIds,
+      query: { limit: 2 },
+    });
+    expect(page.runs.map(({ id }) => id)).toEqual([latest.run_id, second.run_id]);
+    expect(rpc.mock.calls.map(([, args]) => args.p_factory_id)).toEqual(browseFactoryIds);
+    rpc.mockClear();
+    rpc.mockResolvedValueOnce({ data: [third], error: null });
+    const older = await loadWorkspaceRunCatalogPage({
+      ...input,
+      browseFactoryIds,
+      query: { cursor: page.nextCursor!, limit: 2 },
+    });
+    expect(older.runs.map(({ id }) => id)).toEqual([third.run_id]);
+    for (const [, args] of rpc.mock.calls) {
+      expect(args).toMatchObject({
+        p_before_created_at: second.created_at,
+        p_before_id: second.run_id,
+      });
+    }
+    rpc.mockClear();
+    await expect(
+      loadWorkspaceRunCatalogPage({ ...input, browseFactoryIds: [], query: {} }),
+    ).resolves.toEqual({ runs: [], nextCursor: null });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it("filters by both immutable pin IDs and keeps the stage ordinal separate from the job attempt", async () => {
     const newer = runRow(3);
     const older = runRow(2, { status: "error", attempt_count: 1, newer_run_id: newer.run_id });

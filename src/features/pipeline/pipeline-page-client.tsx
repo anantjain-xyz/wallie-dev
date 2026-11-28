@@ -401,6 +401,14 @@ function PipelinePageContent({
   const displayedFilterResult = filterHref ? filterResult : undefined;
   const board = displayedFilterResult?.board ?? unfilteredBoard;
   const [hasObservedSession, setHasObservedSession] = useState(false);
+  const [recoveredFactories, setRecoveredFactories] = useState<{
+    initial: PipelineDashboardData["overviewFactories"];
+    value: PipelineDashboardData["overviewFactories"];
+  } | null>(null);
+  const overviewFactories =
+    recoveredFactories?.initial === initialData.overviewFactories && recoveredFactories
+      ? recoveredFactories.value
+      : initialData.overviewFactories;
   const [recoveredOnboarding, setRecoveredOnboarding] = useState<{
     initial: PipelineDashboardData["onboarding"];
     value: PipelineDashboardData["onboarding"];
@@ -439,6 +447,23 @@ function PipelinePageContent({
     },
     [initialData.workspace.slug, router],
   );
+  const handleBoardAccessLoss = useCallback(
+    async (response: Response, current: () => boolean) => {
+      if (![401, 403, 404, 409].includes(response.status)) return false;
+      const reason = await response.json().catch(() => null);
+      if (!current() || accessLostRef.current) return true;
+      if (reason?.code === "factory_unavailable") {
+        accessLostRef.current = true;
+        pageController.current?.abort();
+        setAccessLost(true);
+        router.refresh();
+      } else {
+        leaveUnavailableWorkspace(response.status);
+      }
+      return true;
+    },
+    [leaveUnavailableWorkspace, router],
+  );
   useEffect(() => {
     pageController.current?.abort();
     pageController.current = null;
@@ -467,10 +492,7 @@ function PipelinePageContent({
         try {
           const response = await fetch(filterHref, { cache: "no-store", signal });
           if (!current()) return;
-          if ([401, 403, 404, 409].includes(response.status)) {
-            leaveUnavailableWorkspace(response.status);
-            return;
-          }
+          if (await handleBoardAccessLoss(response, current)) return;
           if (!response.ok) throw new Error("Failed to filter the Pipeline.");
           const snapshot = (await response.json()) as Pick<PipelineDashboardData, "lanes">;
           if (!current()) return;
@@ -525,6 +547,7 @@ function PipelinePageContent({
     filterHref,
     filterRefreshPending,
     hasMatchingFilter,
+    handleBoardAccessLoss,
     leaveUnavailableWorkspace,
     loadingLaneKey,
     settledFilterRevision,
@@ -547,14 +570,17 @@ function PipelinePageContent({
       try {
         const response = await fetch(dashboardHref, { cache: "no-store", signal });
         if (signal.aborted || generation !== refreshGeneration.current) return;
-        if ([401, 403, 404, 409].includes(response.status)) {
-          leaveUnavailableWorkspace(response.status);
+        if (
+          await handleBoardAccessLoss(
+            response,
+            () => !signal.aborted && generation === refreshGeneration.current,
+          )
+        )
           return;
-        }
         if (!response.ok) throw new Error("Failed to refresh pipeline.");
         const snapshot = (await response.json()) as Pick<
           PipelineDashboardData,
-          "lanes" | "hasAnySession" | "onboarding"
+          "lanes" | "hasAnySession" | "onboarding" | "overviewFactories"
         >;
         if (signal.aborted || generation !== refreshGeneration.current || accessLostRef.current)
           return;
@@ -568,6 +594,17 @@ function PipelinePageContent({
         if (filterHrefRef.current) invalidateFilters();
         if ("onboarding" in snapshot)
           setRecoveredOnboarding({ initial: initialData.onboarding, value: snapshot.onboarding });
+        if (
+          snapshot.overviewFactories &&
+          JSON.stringify(snapshot.overviewFactories) !==
+            JSON.stringify(initialData.overviewFactories)
+        ) {
+          setRecoveredFactories({
+            initial: initialData.overviewFactories,
+            value: snapshot.overviewFactories,
+          });
+          router.refresh();
+        }
         invalidatedCardIds.current.clear();
         if (pipelineRecoveryNeedsFollowup(snapshot.lanes, changes)) recovery.invalidate();
       } finally {
@@ -578,7 +615,15 @@ function PipelinePageContent({
         }
       }
     },
-    [dashboardHref, initialData.onboarding, leaveUnavailableWorkspace, recovery, startRefresh],
+    [
+      dashboardHref,
+      handleBoardAccessLoss,
+      initialData.onboarding,
+      initialData.overviewFactories,
+      recovery,
+      router,
+      startRefresh,
+    ],
   );
 
   useEffect(() => {
@@ -1104,7 +1149,7 @@ function PipelinePageContent({
       {aggregate ? (
         <PipelineFactoryOverview
           busy={filtersPending}
-          factories={initialData.overviewFactories ?? []}
+          factories={overviewFactories ?? []}
           filtersActive={displayedFiltersActive}
           lanes={board.lanes}
           renderStage={(lane) => {

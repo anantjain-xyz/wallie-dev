@@ -20,6 +20,8 @@ import {
   isWorkspaceOperator,
   loadAuthenticatedWorkspaceContext,
 } from "@/features/workspaces/authenticated-context";
+import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
+import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 
 type PageProps<Search> = {
   params: Promise<{ workspaceSlug: string }>;
@@ -35,11 +37,17 @@ export async function WorkspaceResourceScope(
 export function scopeFactoryIndex<Search extends WorkspaceLocationQuery>(
   Page: (props: PageProps<Search>) => ReactNode | Promise<ReactNode>,
   {
+    archivedEvidence,
     picker,
     resetParams,
     route,
     title,
   }: {
+    archivedEvidence?: (input: {
+      factory: FactorySelectionOption;
+      search: Search;
+      workspaceSlug: string;
+    }) => Promise<ReactNode | null>;
     picker?: "header" | "guarded" | "leaf";
     resetParams?: readonly string[];
     route: WorkspaceRoute;
@@ -63,16 +71,50 @@ export function scopeFactoryIndex<Search extends WorkspaceLocationQuery>(
       workspaceLocationForRoute(route, workspaceSlug),
       snapshot.factories,
     );
-    if (!choices.length && route === "governance") {
-      return (
-        <>
-          <WorkspaceScopeHandoff snapshot={snapshot} />
-          <Page params={params} searchParams={searchParams} />
-        </>
-      );
-    }
-
     if (snapshot.scope.kind !== "factory") {
+      const requested = typeof search.factory === "string" ? search.factory.toLowerCase() : null;
+      const archived =
+        archivedEvidence && requested
+          ? (await loadWorkspaceFactoryOptions(workspaceSlug)).find(
+              ({ id, status, canManage }) => id === requested && status === "archived" && canManage,
+            )
+          : null;
+      if (archivedEvidence && archived) {
+        const evidenceQuery = { ...search, factory: archived.id };
+        Reflect.deleteProperty(evidenceQuery, WORKSPACE_SCOPE_HINT);
+        const evidence = await archivedEvidence({
+          factory: archived,
+          search: evidenceQuery,
+          workspaceSlug,
+        });
+        if (evidence) {
+          return (
+            <>
+              <WorkspaceScopeHandoff
+                snapshot={{
+                  ...snapshot,
+                  manageFactoriesHref: undefined,
+                  picker: "locked",
+                  scope: { kind: "factory", factory: archived },
+                }}
+              />
+              {evidence}
+            </>
+          );
+        }
+      }
+      if (
+        !choices.length &&
+        route === "governance" &&
+        (snapshot.scope.kind === "pick" || snapshot.factories.some(({ id }) => id === requested))
+      ) {
+        return (
+          <>
+            <WorkspaceScopeHandoff snapshot={snapshot} />
+            <Page params={params} searchParams={searchParams} />
+          </>
+        );
+      }
       return (
         <WorkspaceScopeRequired
           route={route}

@@ -1,4 +1,5 @@
 import {
+  activeFactoryOptions,
   FACTORY_QUERY_PARAM,
   factorySwitchHref,
   withFactoryQuery,
@@ -202,14 +203,15 @@ export type WorkspaceScope =
   | { kind: "unavailable" }
   | { kind: "resource-pending" };
 
+export type WorkspaceNavigationScope = WorkspaceScope | { kind: "remembered"; value: string };
+
 export function workspaceScopeOptions(
   location: Pick<WorkspaceLocation, "access">,
   factories: readonly FactorySelectionOption[],
 ) {
   const managed = location.access === "managed" || location.access === "active-managed";
-  const active = location.access === "active" || location.access === "active-managed";
   return factories.filter(
-    (factory) => (!managed || factory.canManage) && (!active || factory.status === "active"),
+    (factory) => factory.status === "active" && (!managed || factory.canManage),
   );
 }
 
@@ -220,21 +222,27 @@ export function resolveWorkspaceScope(
   resourceFactoryId?: string | null,
 ): WorkspaceScope {
   if (!location || location.mode === "global") return { kind: "global" };
-  const allowed = workspaceScopeOptions(location, factories);
-  const exact = (id: string | null): WorkspaceScope => {
-    const factory = id && allowed.find((option) => option.id === id.toLowerCase());
-    return factory ? { kind: "factory", factory } : { kind: "unavailable" };
-  };
   if (location.detail) {
-    return resourceFactoryId === undefined
-      ? { kind: "resource-pending" }
-      : exact(resourceFactoryId);
+    if (resourceFactoryId === undefined) return { kind: "resource-pending" };
+    const managed = location.access === "managed" || location.access === "active-managed";
+    const active = location.access === "active" || location.access === "active-managed";
+    const factory = factories.find(
+      ({ id, canManage, status }) =>
+        id === resourceFactoryId?.toLowerCase() &&
+        (!managed || canManage) &&
+        (!active || status === "active"),
+    );
+    return factory ? { kind: "factory", factory } : { kind: "unavailable" };
   }
+  const allowed = workspaceScopeOptions(location, factories);
   if (request === "all") return { kind: location.mode === "aggregate" ? "all" : "pick" };
-  if (typeof request === "string") return exact(request);
-  if (request !== undefined) return { kind: "unavailable" };
+  if (request !== undefined) {
+    const factory =
+      typeof request === "string" && allowed.find(({ id }) => id === request.toLowerCase());
+    return factory ? { kind: "factory", factory } : { kind: "unavailable" };
+  }
 
-  const active = factories.filter((factory) => factory.status === "active");
+  const active = activeFactoryOptions(factories);
   const only = active.length === 1 ? allowed.find(({ id }) => id === active[0].id) : undefined;
   if (only) return { kind: "factory", factory: only };
   if (location.mode === "single") return { kind: "pick" };
@@ -248,7 +256,7 @@ export function resolveWorkspaceScope(
 export function workspaceScopeHref(
   route: WorkspaceRoute,
   workspaceSlug: string,
-  scope: WorkspaceScope,
+  scope: WorkspaceNavigationScope,
   asPreference = false,
 ) {
   const { indexPath, mode } = workspaceLocationForRoute(route, workspaceSlug);
@@ -261,7 +269,10 @@ export function workspaceScopeHref(
   }
   switch (scope.kind) {
     case "factory":
-      return withFactoryQuery(indexPath, scope.factory.id);
+      return withFactoryQuery(
+        indexPath,
+        scope.factory.status === "active" ? scope.factory.id : "unavailable",
+      );
     case "all":
     case "pick":
       return withFactoryQuery(indexPath, "all");
@@ -290,17 +301,21 @@ export function resolveWorkspaceScopeHint(
   if (location.mode === "global" || hint === undefined || search[FACTORY_QUERY_PARAM] !== undefined)
     return null;
 
-  const restored =
-    typeof hint === "string"
-      ? restoreWorkspaceScope(hint, workspaceScopeOptions(location, factories))
-      : { kind: "global" as const };
+  const allowed = workspaceScopeOptions(location, factories);
+  const requested =
+    typeof hint === "string" && factories.find(({ id }) => id === hint.toLowerCase());
+  const factory =
+    hint === "all"
+      ? hint
+      : requested && (requested.status === "archived" || allowed.includes(requested))
+        ? requested.id
+        : null;
   const next = new URLSearchParams();
   for (const [key, value] of Object.entries(search)) {
     if (key === WORKSPACE_SCOPE_HINT) continue;
     for (const entry of typeof value === "string" ? [value] : (value ?? []))
       next.append(key, entry);
   }
-  const factory = workspaceScopePreference(restored);
   if (factory) next.set(FACTORY_QUERY_PARAM, factory);
   return `${location.indexPath}${next.size ? `?${next}` : ""}`;
 }
@@ -312,13 +327,17 @@ export function workspaceScopePreferenceKey(viewerId: string, workspaceId: strin
 export function restoreWorkspaceScope(
   value: string | null,
   factories: readonly FactorySelectionOption[],
-): WorkspaceScope {
+): WorkspaceNavigationScope {
   if (value === "all") return { kind: "all" };
   const factory = factories.find(({ id, status }) => id === value && status === "active");
-  return factory ? { kind: "factory", factory } : { kind: "global" };
+  if (factory) return { kind: "factory", factory };
+  return value && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)
+    ? { kind: "remembered", value }
+    : { kind: "global" };
 }
 
-export function workspaceScopePreference(scope: WorkspaceScope) {
+export function workspaceScopePreference(scope: WorkspaceNavigationScope) {
   if (scope.kind === "all") return "all";
+  if (scope.kind === "remembered") return scope.value;
   return scope.kind === "factory" && scope.factory.status === "active" ? scope.factory.id : null;
 }

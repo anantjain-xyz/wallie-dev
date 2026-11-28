@@ -403,7 +403,8 @@ test("Inbox opens exact reviews and reconciles supersession, approval and access
     await expect(main.getByText(delegatedTitle, { exact: true })).toHaveCount(0);
     await expect(itemTypes).toHaveCount(0);
     await main.getByRole("link", { name: "View all factories" }).press("Enter");
-    await expect(factory).toHaveText("All factories");
+    await expect(page).toHaveURL(`${allInboxHref}&kind=review`);
+    await expect(factory).toHaveCount(0);
     await expect(itemTypes.getByRole("link", { name: "Reviews 0" })).toHaveAttribute(
       "aria-current",
       "page",

@@ -1,17 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({
-  loadBrowsePipelineOwners: vi.fn(),
   loadAuthenticatedWorkspaceContext: vi.fn(),
-  loadWorkspaceFactoryOptions: vi.fn(),
-}));
-
-vi.mock("@/features/factories/factory-options-data", () => ({
-  loadWorkspaceFactoryOptions: mocked.loadWorkspaceFactoryOptions,
-}));
-
-vi.mock("@/features/sessions/browse-pipeline-owners", () => ({
-  loadBrowsePipelineOwners: mocked.loadBrowsePipelineOwners,
 }));
 
 vi.mock("@/features/workspaces/authenticated-context", () => ({
@@ -47,6 +37,7 @@ const DEFAULT_PIPELINE_ID = "10000000-0000-4000-8000-000000000001";
 const HISTORICAL_PIPELINE_ID = "20000000-0000-4000-8000-000000000001";
 const PLAN_STAGE_ID = "30000000-0000-4000-8000-000000000001";
 const VERIFY_STAGE_ID = "40000000-0000-4000-8000-000000000001";
+const factory = { id: "factory-1", name: "Factory with Plan" };
 
 function card(index: number, stageId = PLAN_STAGE_ID, pipelineId = DEFAULT_PIPELINE_ID) {
   return {
@@ -186,9 +177,6 @@ describe("Pipeline dashboard data", () => {
   });
 
   it("starts onboarding, board, and session-history queries concurrently after auth", async () => {
-    const factory = { id: "factory-1", name: "Factory with Plan", status: "active" };
-    mocked.loadWorkspaceFactoryOptions.mockResolvedValue([factory]);
-    mocked.loadBrowsePipelineOwners.mockResolvedValue(new Map([[DEFAULT_PIPELINE_ID, factory]]));
     const starts: string[] = [];
     let resolveOnboarding!: (value: unknown) => void;
     let resolveDashboard!: (value: unknown) => void;
@@ -218,10 +206,21 @@ describe("Pipeline dashboard data", () => {
       },
       select: () => anySessionQuery,
     };
+    const archivedStagesQuery = {
+      select: () => archivedStagesQuery,
+      eq: () => archivedStagesQuery,
+      not: () => Promise.resolve({ data: [], error: null }),
+    };
     const supabase = {
-      from: (table: string) => (table === "sessions" ? anySessionQuery : onboardingQuery),
-      rpc(this: unknown) {
+      from: (table: string) =>
+        table === "sessions"
+          ? anySessionQuery
+          : table === "pipeline_stages"
+            ? archivedStagesQuery
+            : onboardingQuery,
+      rpc(this: unknown, _rpc: string, args: { target_factory_id: string }) {
         expect(this).toBe(supabase);
+        expect(args.target_factory_id).toBe(factory.id);
         starts.push("dashboard");
         return dashboardPromise;
       },
@@ -232,7 +231,7 @@ describe("Pipeline dashboard data", () => {
       workspace: { id: WORKSPACE_ID, name: "Wallie", slug: "wallie" },
     });
 
-    const resultPromise = loadPipelineDashboardData("wallie");
+    const resultPromise = loadPipelineDashboardData("wallie", [factory]);
     await vi.waitFor(() => expect(starts).toEqual(["onboarding", "dashboard", "any-session"]));
 
     resolveOnboarding({ data: { current_step: "verify", status: "completed" }, error: null });
@@ -245,22 +244,31 @@ describe("Pipeline dashboard data", () => {
       lanes: [{ cards: [], id: PLAN_STAGE_ID, factory }],
       overviewFactories: [factory],
     });
-    expect(mocked.loadBrowsePipelineOwners).toHaveBeenCalledWith(supabase, WORKSPACE_ID, [
-      DEFAULT_PIPELINE_ID,
-    ]);
   });
 
   it("distinguishes RLS-null access loss from an empty board and lane", async () => {
     const query: Record<string, unknown> = {};
-    for (const name of ["select", "eq", "limit", "maybeSingle"]) query[name] = () => query;
+    for (const name of ["select", "eq", "limit", "maybeSingle", "not"]) query[name] = () => query;
     query.then = (resolve: (value: unknown) => unknown) =>
       Promise.resolve(resolve({ data: null, error: null }));
     const supabase = {
-      from: () => query,
+      from: (table: string) =>
+        table === "pipelines"
+          ? { ...query, select: () => ({ ...query, eq: () => pipelineQuery }) }
+          : query,
       rpc: vi.fn().mockResolvedValue({ data: null, error: null }),
     };
+    const pipelineQuery = {
+      ...query,
+      eq: () => pipelineQuery,
+      maybeSingle: async () => ({ data: { factory_id: factory.id }, error: null }),
+    };
     await expect(
-      loadPipelineDashboardSnapshot({ supabase: supabase as never, workspaceId: WORKSPACE_ID }),
+      loadPipelineDashboardSnapshot({
+        factories: [factory],
+        supabase: supabase as never,
+        workspaceId: WORKSPACE_ID,
+      }),
     ).rejects.toBeInstanceOf(PipelineWorkspaceUnavailableError);
     await expect(
       loadPipelineDashboardLanePage({
@@ -272,9 +280,12 @@ describe("Pipeline dashboard data", () => {
       }),
     ).rejects.toBeInstanceOf(PipelineWorkspaceUnavailableError);
     supabase.rpc.mockResolvedValue({ data: { lanes: [] }, error: null });
-    mocked.loadBrowsePipelineOwners.mockResolvedValue(new Map());
     await expect(
-      loadPipelineDashboardSnapshot({ supabase: supabase as never, workspaceId: WORKSPACE_ID }),
+      loadPipelineDashboardSnapshot({
+        factories: [factory],
+        supabase: supabase as never,
+        workspaceId: WORKSPACE_ID,
+      }),
     ).resolves.toMatchObject({
       lanes: [],
       hasAnySession: false,

@@ -136,9 +136,11 @@ export function ContextPageView({
               className="[overflow-wrap:anywhere]"
               title={source.file_path}
               actions={
-                <BackLink className="ui-button" href={rootPath}>
-                  All sources
-                </BackLink>
+                canChange ? (
+                  <BackLink className="ui-button" href={rootPath}>
+                    All sources
+                  </BackLink>
+                ) : undefined
               }
             >
               <div className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">

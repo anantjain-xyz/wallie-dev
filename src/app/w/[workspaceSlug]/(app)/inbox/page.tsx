@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 
 import { WorkspaceScopeHandoff } from "@/components/app-shell/workspace-scope-context";
 import { loadWorkspaceRouteScope } from "@/components/app-shell/workspace-scope.server";
+import { browseFactoryScopeKey } from "@/lib/factories/browse";
 import { FactorySelector } from "@/features/factories/factory-selector";
 import { FactoryInboxPage, FactoryInboxUnavailable } from "@/features/factory-inbox/inbox-page";
 import { loadAuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
@@ -32,18 +33,20 @@ export default async function InboxPage({
             <FactorySelector allowAll factories={factories} selectedValue="unavailable" />
           }
           kind={kind}
+          manageFactoriesHref={snapshot.manageFactoriesHref}
           workspaceSlug={workspace.slug}
         />
       </>
     );
 
   const factoryId = selection.kind === "factory" ? selection.factory.id : null;
+  const factoryIds = factoryId ? [factoryId] : factories.map(({ id }) => id);
   const cursor = search.cursor ?? null;
   if (Array.isArray(cursor)) notFound();
   const inbox = await loadFactoryInbox({
     supabase,
     workspaceId: workspace.id,
-    factoryId,
+    factoryIds,
     kind,
     cursor,
   }).catch((error: unknown) => {
@@ -58,6 +61,7 @@ export default async function InboxPage({
         key={JSON.stringify([workspace.id, factoryId, kind, cursor])}
         cursor={cursor}
         factoryId={factoryId}
+        factoryScopeKey={browseFactoryScopeKey(factoryIds)}
         factorySelector={
           <FactorySelector allowAll factories={factories} selectedValue={factoryId ?? "all"} />
         }

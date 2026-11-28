@@ -3,7 +3,10 @@ import "server-only";
 import { z } from "zod";
 
 import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
-import { resolveFactorySelection } from "@/features/factories/factory-selection";
+import {
+  activeFactoryOptions,
+  resolveFactorySelection,
+} from "@/features/factories/factory-selection";
 import { loadAuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
 import type { Json, Tables } from "@/lib/supabase/database.types";
 
@@ -67,7 +70,11 @@ export async function loadBenchmarkScope(
     if (!data) return null;
     requested = data.factory_id;
   }
-  const selected = resolveFactorySelection(factories, requested, { useFirstVisible: true });
+  const selected = resolveFactorySelection(
+    suiteId ? factories : activeFactoryOptions(factories),
+    requested,
+    { useFirstVisible: true },
+  );
   if (selected.kind !== "factory") return null;
   const { factory } = selected;
   return {

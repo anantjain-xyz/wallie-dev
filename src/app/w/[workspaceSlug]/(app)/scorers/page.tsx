@@ -11,7 +11,7 @@ import {
   PageSection,
 } from "@/components/ui/page-shell";
 import { FactoryAuthoringFocus } from "@/features/factories/factory-authoring-focus";
-import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
+import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { FactoryUnavailable } from "@/features/factories/factory-unavailable";
 import { ScorerDraftGuard, ScorerDraftLink } from "@/features/factory-scorers/scorer-draft-guard";
 import { scorerEvidenceLabels } from "@/features/factory-scorers/scorer-evidence-labels";
@@ -58,7 +58,7 @@ async function ScorersPage({
   const [{ workspaceSlug }, query] = await Promise.all([params, searchParams]);
   const scope = await loadScorerPageScope(workspaceSlug, query.factory);
   if (!scope) {
-    const factories = await loadWorkspaceFactoryOptions(workspaceSlug);
+    const factories = await loadActiveWorkspaceFactoryOptions(workspaceSlug);
     return (
       <FactoryUnavailable
         actions={<ScorerFactorySelector factories={factories} selectedValue="unavailable" />}

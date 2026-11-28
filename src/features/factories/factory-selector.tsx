@@ -12,6 +12,7 @@ import { useOptionalRouteProgress } from "@/components/ui/route-progress";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { SELECT_FIT_CONTENT_CLASS } from "@/components/ui/select-popup";
 import {
+  activeFactoryOptions,
   factorySwitchHref,
   type FactorySelectionOption,
 } from "@/features/factories/factory-selection";
@@ -27,7 +28,7 @@ export function factoryOptionLabel(factory: FactorySelectionOption) {
 export function FactorySelector({
   allowAll = false,
   disabled,
-  factories,
+  factories: options,
   manageDisabled,
   manageFactoriesHref,
   onManage,
@@ -60,6 +61,7 @@ export function FactorySelector({
   if ((!inHeader && chrome?.ownsPicker && !onSwitch && !disabled) || (guarded && !guarded.target))
     return null;
 
+  const factories = activeFactoryOptions(options);
   const selectedFactory = factories.find(({ id }) => id === selectedValue);
   const effectiveValue =
     selectedFactory ||

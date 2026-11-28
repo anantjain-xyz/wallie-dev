@@ -72,7 +72,7 @@ function receipt(
   const location = matchWorkspaceLocation(router.path, workspace.slug);
   const requested = readFactoryRequest(router.query);
   return {
-    factories: options,
+    factories: options.filter(({ status }) => status === "active"),
     locationKey: workspaceScopeLocationKey(router.path, location?.detail ? undefined : requested),
     picker: location?.detail ? "locked" : "header",
     resetParams: ["revision"],
@@ -301,7 +301,8 @@ describe("scoped application shell", () => {
     router.query = new URLSearchParams("factory=all&create=1");
     const archived: FactorySelectionOption[] = [{ ...mobile, status: "archived" }];
     render(shell({ options: archived, snapshot: receipt(archived) }));
-    expect(header().getByRole("combobox", { name: "Factory" })).toHaveTextContent("All factories");
+    expect(header().getByText("All factories", { exact: true })).toBeVisible();
+    expect(header().queryByRole("combobox", { name: "Factory" })).toBeNull();
     expect(screen.queryByRole("dialog", { name: "Start a new session" })).toBeNull();
     fireEvent.click(header().getByRole("button", { name: "New session" }));
     expect(await screen.findByText(/can’t start a session in any active factory/)).toBeVisible();

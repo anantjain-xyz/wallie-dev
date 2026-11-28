@@ -48,8 +48,10 @@ export default async function FailureValidationPage({
       : null;
   const member = data?.members[0];
   const result = scope && member ? await loadFailureValidation(scope, member) : null;
+  const resourceFactoryId =
+    scope && (scope.factory.status === "active" || member) ? scope.factoryId : null;
   const backQuery = {
-    factory: scope?.factoryId,
+    factory: resourceFactoryId ?? (scope ? "unavailable" : undefined),
     ...(filters.success ? filters.data : {}),
     ...(evidenceFilters.success ? evidenceFilters.data : {}),
   };
@@ -63,7 +65,7 @@ export default async function FailureValidationPage({
   );
   const resourceScope = (
     <WorkspaceResourceScope
-      factoryId={scope?.factoryId ?? null}
+      factoryId={resourceFactoryId}
       pathname={failureValidationPath(workspaceSlug, cohortId, memberId, {})}
       workspaceSlug={workspaceSlug}
     />

@@ -57,15 +57,24 @@ Workspace operators can still manage factories with no explicit manager.
 Factory definitions can only reference pipelines and repositories in the same
 factory. Session repository lookup and Git pinning also enforce this scope.
 
-## Sessions and Runs
+## Inbox, Sessions, and Runs
 
 With no `factory` in the URL, the Sessions Board and List and the Runs list use
 the authorized default factory when available. A factory ID scopes rows and
-counts to that factory.
-`factory=all` reads across the viewer's authorized factories. An unavailable
-scope displays an empty state with the factory selector so the viewer can
-choose their next scope. Switching factories resets stage and pagination
-filters. Session and run detail links keep their existing IDs and URLs.
+counts to that factory while it is active.
+`factory=all` reads across the viewer's authorized active factories. The app
+scopes rows, counts, and filters before paging. An explicitly archived scope
+shows the same unavailable state as a factory the viewer can't access, without
+falling back to the default or All. Switching factories resets stage and
+pagination filters.
+
+Only **Settings → Workspace → Factories** lists archived factories. Restoring
+one returns the same factory ID to browse results. Authorized links to exact
+sessions, runs, and retained evidence keep working. Those detail views do not
+make the factory available for browsing or widen access to other evidence.
+Analytics stays active-only. Managers can pause, resume, or rebuild projections
+from the archived factory’s Reporting disclosure in Settings. Archiving does not
+change the projection state.
 
 Sessions is where people move and review work. Runs opens directly from the
 workspace navigation and lists execution attempts and their outcomes. Opening

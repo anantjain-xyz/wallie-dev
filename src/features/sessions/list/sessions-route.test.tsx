@@ -18,6 +18,9 @@ vi.mock("@/features/factories/factory-options-data", () => ({
   loadWorkspaceFactoryOptions: mocked.factories,
 }));
 vi.mock("@/features/factories/factory-selector", () => ({ FactorySelector: () => null }));
+vi.mock("@/features/factories/browse-scope-revalidation", () => ({
+  BrowseScopeRevalidation: () => null,
+}));
 vi.mock("@/components/app-shell/workspace-scope-context", () => ({
   WorkspaceScopeHandoff: mocked.handoff,
 }));
@@ -97,11 +100,9 @@ describe("Sessions ledger factory selection", () => {
   it("prefers an accessible active default and allows the unscoped preferences", async () => {
     mocked.factories.mockResolvedValue([payments, defaultFactory]);
     await renderRoute();
-    expect(mocked.load).toHaveBeenCalledWith(
-      "acme",
-      { factory: undefined, q: "#42" },
-      defaultFactory.id,
-    );
+    expect(mocked.load).toHaveBeenCalledWith("acme", { factory: undefined, q: "#42" }, [
+      defaultFactory,
+    ]);
     expect(mocked.page.mock.calls[0]?.[0]).toMatchObject({
       factoryId: defaultFactory.id,
       factoryQuery: undefined,
@@ -112,11 +113,9 @@ describe("Sessions ledger factory selection", () => {
   it("recovers to the first accessible active factory when the default is inaccessible", async () => {
     mocked.factories.mockResolvedValue([payments, { ...payments, id: "other", name: "Shipping" }]);
     expect(await renderRoute()).toContain("Ledger results");
-    expect(mocked.load).toHaveBeenCalledWith(
-      "acme",
-      { factory: payments.id, q: "#42" },
-      payments.id,
-    );
+    expect(mocked.load).toHaveBeenCalledWith("acme", { factory: payments.id, q: "#42" }, [
+      payments,
+    ]);
     expect(mocked.page.mock.calls[0]?.[0]).toMatchObject({
       factoryName: "Payments",
       factoryQuery: payments.id,
@@ -125,21 +124,19 @@ describe("Sessions ledger factory selection", () => {
     });
   });
 
-  it("uses the read-only authorized aggregate when only archived factories remain", async () => {
+  it("uses an empty read-only aggregate when only archived factories remain", async () => {
     mocked.factories.mockResolvedValue([{ ...defaultFactory, status: "archived" }]);
     await renderRoute();
-    expect(mocked.load).toHaveBeenCalledWith("acme", { factory: "all", q: "#42" }, undefined);
+    expect(mocked.load).toHaveBeenCalledWith("acme", { factory: "all", q: "#42" }, []);
     expect(mocked.page.mock.calls[0]?.[0]).toMatchObject({ factoryQuery: "all", readOnly: true });
   });
 
-  it("honors an explicit accessible archived factory", async () => {
+  it("rejects an explicit archived factory without loading the active default", async () => {
     mocked.factories.mockResolvedValue([{ ...payments, status: "archived" }, defaultFactory]);
-    await renderRoute("PAYMENTS-ID");
-    expect(mocked.load).toHaveBeenCalledWith(
-      "acme",
-      { factory: payments.id, q: "#42" },
-      payments.id,
-    );
+    const html = await renderRoute("PAYMENTS-ID");
+    expect(html).toContain("Factory unavailable");
+    expect(html).not.toContain("Payments");
+    expect(mocked.load).not.toHaveBeenCalled();
   });
 
   it.each([{ factory: "restricted-id" }, { factory: ["payments-id", "restricted-id"] }])(
@@ -155,14 +152,14 @@ describe("Sessions ledger factory selection", () => {
   );
 
   it.each([undefined, "all"])(
-    "offers no recovery loop without accessible factories (%j)",
+    "loads an empty scope rather than a recovery loop when there are no active factories (%j)",
     async (factory) => {
       mocked.factories.mockResolvedValue([]);
       const html = await renderRoute(factory);
-      expect(html).toContain("Factory unavailable");
-      expect(html).toContain("Ask a workspace admin for access.");
+      expect(html).toContain("Ledger results");
+      expect(html).not.toContain("Factory unavailable");
       expect(html).not.toContain("View accessible sessions");
-      expect(mocked.load).not.toHaveBeenCalled();
+      expect(mocked.load).toHaveBeenCalledWith("acme", { factory: "all", q: "#42" }, []);
     },
   );
 });

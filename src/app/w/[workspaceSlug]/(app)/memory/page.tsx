@@ -4,7 +4,7 @@ import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { MemoryPageView } from "@/features/factory-content/memory-page-view";
 import { loadMemoryPage, parseMemoryQuery } from "@/features/factory-content/content-data";
-import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
+import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { FactorySelector } from "@/features/factories/factory-selector";
 import { loadGovernanceScope } from "@/features/factory-governance/governance-data";
 import { workspaceMemoryPath } from "@/lib/routes";
@@ -29,11 +29,10 @@ async function MemoryPage({
   const [{ workspaceSlug }, { factory, ...rawQuery }] = await Promise.all([params, searchParams]);
   const [scope, factories] = await Promise.all([
     loadGovernanceScope(workspaceSlug, factory),
-    loadWorkspaceFactoryOptions(workspaceSlug),
+    loadActiveWorkspaceFactoryOptions(workspaceSlug),
   ]);
   const managedFactories = factories.filter(({ canManage }) => canManage);
-  const activeFactory = managedFactories.find(({ status }) => status === "active");
-  const availableFactory = activeFactory ?? managedFactories[0];
+  const availableFactory = managedFactories[0];
   if (!scope)
     return (
       <PageContainer className="pt-5 sm:pt-10">
@@ -75,7 +74,6 @@ async function MemoryPage({
   const data = parsed.success ? await loadMemoryPage(scope, parsed.data) : null;
   return (
     <MemoryPageView
-      activeFactory={activeFactory}
       data={data}
       factorySelector={
         <FactorySelector
@@ -91,6 +89,24 @@ async function MemoryPage({
 }
 
 export default scopeFactoryIndex(MemoryPage, {
+  async archivedEvidence({ search, workspaceSlug }) {
+    const { factory, ...raw } = search;
+    const parsed = parseMemoryQuery(raw);
+    if (!parsed.success) return null;
+    const { memory, revision, decision, before, proposal, version } = parsed.data;
+    if (!memory || (decision && !revision) || proposal || version) return null;
+    const scope = await loadGovernanceScope(workspaceSlug, factory, true);
+    if (!scope) return null;
+    const query = { memory, revision, decision, before };
+    const data = await loadMemoryPage(scope, query);
+    if (
+      !data.detail ||
+      (revision && !data.detail.revision) ||
+      (decision && !data.detail.requestedDecision)
+    )
+      return null;
+    return <MemoryPageView data={data} query={query} scope={scope} />;
+  },
   route: "memory",
   title: "Memory",
   resetParams: MEMORY_FACTORY_RESET_PARAMS,

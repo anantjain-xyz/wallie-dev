@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useLayoutEffect, useState, useTransition } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import {
@@ -12,7 +12,11 @@ import {
   AlertDialogFooter,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import type { ProjectionAction } from "@/features/factory-overview/projection-health-contracts";
+import {
+  projectionHealthSchema,
+  type ProjectionAction,
+  type ProjectionHealth,
+} from "@/features/factory-overview/projection-health-contracts";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { toneClass } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
@@ -40,12 +44,18 @@ const pendingLabels = {
 } satisfies Record<ProjectionAction, string>;
 
 export function ProjectionControls({
+  disabled: locked = false,
   factoryId,
+  onBusyChange,
+  onHealthChange,
   workspaceId,
   paused,
   rebuilding,
 }: {
+  disabled?: boolean;
   factoryId: string;
+  onBusyChange?: (busy: boolean) => void;
+  onHealthChange?: (health: ProjectionHealth) => void;
   workspaceId: string;
   paused: boolean;
   rebuilding: boolean;
@@ -67,16 +77,29 @@ export function ProjectionControls({
     errorText: "Could not update the analytics projection.",
     successText: (_, [action]) => confirmations[action],
     setFlashMessage: setMessage,
-    onSuccess: () => startRefresh(() => router.refresh()),
+    onSuccess: (receipt) => {
+      if (onHealthChange) {
+        const health = projectionHealthSchema.safeParse(receipt);
+        if (!health.success)
+          throw new Error("Could not confirm reporting status. Reopen Reporting to check it.");
+        onHealthChange(health.data);
+      } else {
+        startRefresh(() => router.refresh());
+      }
+    },
   });
   const busy = command.isBusy || refreshing;
+  useLayoutEffect(() => {
+    onBusyChange?.(busy);
+    return () => onBusyChange?.(false);
+  }, [busy, onBusyChange]);
   const activeAction = busy ? actionInFlight : null;
   const activeToggleAction =
     activeAction === "pause" || activeAction === "resume" ? activeAction : null;
   const toggleAction = paused ? "resume" : "pause";
   const result = busy ? null : message;
   function run(action: ProjectionAction) {
-    if (busy || (rebuilding && action === "rebuild")) return;
+    if (locked || busy || (rebuilding && action === "rebuild")) return;
     void command.run(action);
   }
 
@@ -85,7 +108,7 @@ export function ProjectionControls({
       <div className="flex flex-wrap gap-2" aria-busy={busy}>
         {([toggleAction, "rebuild"] as const).map((action) => {
           const isRebuild = action === "rebuild";
-          const disabled = busy || (isRebuild && rebuilding);
+          const disabled = locked || busy || (isRebuild && rebuilding);
           const pending = isRebuild
             ? activeAction === "rebuild"
               ? "rebuild"

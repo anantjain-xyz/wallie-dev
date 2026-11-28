@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { readActiveBrowseFactories } from "@/lib/factories/browse";
 import {
   PipelineWorkspaceUnavailableError,
   decodePipelineDashboardCursor,
@@ -49,10 +50,19 @@ export async function GET(request: Request, context: RouteContext) {
   if (!query.success) return invalidQuery(query.error);
   const { factory, q, status } = query.data;
   try {
+    const { supabase } = access.context;
+    const factories = await readActiveBrowseFactories(supabase, workspaceId, factory);
+    if (factory && factories.length === 0) {
+      return NextResponse.json(
+        { code: "factory_unavailable", error: "Factory unavailable." },
+        { status: 404, headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
     const snapshot = await loadPipelineDashboardSnapshot({
+      factories,
       ...(factory ? { factoryId: factory } : {}),
       ...(q || status !== "all" ? { filters: { query: q, status } } : {}),
-      supabase: access.context.supabase,
+      supabase,
       workspaceId,
     });
     return NextResponse.json(snapshot, { headers: { "Cache-Control": "private, no-store" } });

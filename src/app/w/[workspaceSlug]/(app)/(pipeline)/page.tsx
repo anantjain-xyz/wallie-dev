@@ -49,6 +49,7 @@ export default async function WorkspaceHomePage({ params, searchParams }: Worksp
               {factorySelector}
             </>
           }
+          manageFactoriesHref={snapshot.manageFactoriesHref}
           title="Sessions"
           workspaceSlug={workspaceSlug}
         />
@@ -56,7 +57,11 @@ export default async function WorkspaceHomePage({ params, searchParams }: Worksp
     );
 
   const factory = selection.kind === "factory" ? selection.factory : undefined;
-  const data = await loadPipelineDashboardData(workspaceSlug, factory?.id);
+  const data = await loadPipelineDashboardData(
+    workspaceSlug,
+    factory ? [factory] : factories,
+    factory?.id,
+  );
   const initialNow = new Date().toISOString();
 
   return (

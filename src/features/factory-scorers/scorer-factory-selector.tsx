@@ -9,6 +9,7 @@ import { WorkspaceScopeContext } from "@/components/app-shell/workspace-scope-co
 import { FilterSelectTrigger } from "@/components/ui/filter-controls";
 import { Select, SelectContent, SelectItem } from "@/components/ui/select";
 import {
+  activeFactoryOptions,
   factorySwitchHref,
   type FactorySelectionOption,
 } from "@/features/factories/factory-selection";
@@ -48,9 +49,10 @@ export function ScorerFactorySelector({
     guardFromPicker(() => startTransition(() => router.push(href, { scroll: false })));
   }
 
-  const choices = factories.map((factory) => ({
+  const active = activeFactoryOptions(factories);
+  const choices = active.map((factory) => ({
     value: factory.id,
-    label: `${scorerFactoryLabel(factory, factories)}${factory.isDefault ? " · Default" : ""}${factory.status === "archived" ? " · Archived" : ""}`,
+    label: `${scorerFactoryLabel(factory, active)}${factory.isDefault ? " · Default" : ""}`,
   }));
   const selector = guarded?.manageFactoriesHref ? (
     <HeaderFactoryMenu

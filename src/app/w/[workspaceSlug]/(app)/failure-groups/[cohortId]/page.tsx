@@ -180,6 +180,8 @@ export default async function FailureGroupPage({
           ...evidenceQuery.data,
         })
       : null;
+  if (scope.factory.status === "archived" && !data)
+    return <FactoryUnavailable title="Failure group" workspaceSlug={workspaceSlug} />;
   const factoryQuery = { factory: scope.factoryId };
   const filters = query.success
     ? {

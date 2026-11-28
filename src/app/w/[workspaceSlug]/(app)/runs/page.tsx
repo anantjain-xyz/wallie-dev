@@ -1,6 +1,7 @@
 import { WORKSPACE_SCOPE_HINT } from "@/components/app-shell/workspace-location";
 import { WorkspaceScopeHandoff } from "@/components/app-shell/workspace-scope-context";
 import { loadWorkspaceRouteScope } from "@/components/app-shell/workspace-scope.server";
+import { BrowseScopeRevalidation } from "@/features/factories/browse-scope-revalidation";
 import { FACTORY_QUERY_PARAM } from "@/features/factories/factory-selection";
 import { FactorySelector } from "@/features/factories/factory-selector";
 import { FactoryUnavailable } from "@/features/factories/factory-unavailable";
@@ -42,20 +43,24 @@ export default async function RunsPage({
               selectedValue="unavailable"
             />
           }
+          manageFactoriesHref={snapshot.manageFactoriesHref}
           title="Runs"
           workspaceSlug={workspaceSlug}
         />
       </>
     );
 
+  const factory = selection.kind === "factory" ? selection.factory : undefined;
   const data = await loadRunsListData(
     workspaceSlug,
     search,
-    selection.kind === "factory" ? selection.factory.id : undefined,
+    factory ? [factory] : factories,
+    factory?.id,
   );
   return (
     <>
       {handoff}
+      <BrowseScopeRevalidation />
       <RunsList
         data={data}
         factoryQuery={selection.kind === "factory" ? selection.factory.id : "all"}

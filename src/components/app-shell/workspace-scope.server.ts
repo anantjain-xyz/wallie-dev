@@ -13,7 +13,7 @@ import {
 } from "@/components/app-shell/workspace-location";
 import type { WorkspaceScopeSnapshot } from "@/components/app-shell/workspace-scope-context";
 import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
-import { FACTORY_QUERY_PARAM } from "@/features/factories/factory-selection";
+import { activeFactoryOptions, FACTORY_QUERY_PARAM } from "@/features/factories/factory-selection";
 import {
   isWorkspaceOperator,
   loadAuthenticatedWorkspaceContext,
@@ -43,10 +43,18 @@ export async function loadWorkspaceRouteScope({
 
   const value = search[FACTORY_QUERY_PARAM];
   const scope = resolveWorkspaceScope(location, factories, value);
+  const managesArchivedRequest =
+    typeof value === "string" &&
+    factories.some(
+      ({ canManage, id, status }) =>
+        canManage && status === "archived" && id === value.toLowerCase(),
+    );
   return {
-    factories,
+    factories: activeFactoryOptions(factories),
     locationKey: workspaceScopeLocationKey(location.indexPath, value),
-    ...(picker !== "leaf" && isWorkspaceOperator(currentMember)
+    ...((isWorkspaceOperator(currentMember) &&
+      (picker !== "leaf" || scope.kind === "unavailable")) ||
+    managesArchivedRequest
       ? { manageFactoriesHref: workspaceFactoriesPath(workspace.slug) }
       : {}),
     picker: scope.kind === "pick" || scope.kind === "unavailable" ? "header" : picker,
@@ -72,7 +80,7 @@ export async function loadWorkspaceResourceScope({
     loadWorkspaceFactoryOptions(workspaceSlug),
   ]);
   return {
-    factories,
+    factories: activeFactoryOptions(factories),
     locationKey: workspaceScopeLocationKey(pathname),
     picker: "locked",
     scope: resolveWorkspaceScope(location, factories, undefined, factoryId),

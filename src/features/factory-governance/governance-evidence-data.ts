@@ -92,7 +92,8 @@ export async function loadGovernanceEvidence(
     return detail ? [{ action: event.action, detail }] : [];
   });
   const active = visibleGrants.filter(
-    (grant) => !grant.revoked_at && Date.parse(grant.expires_at) > asOf,
+    (grant) =>
+      factory.status === "active" && !grant.revoked_at && Date.parse(grant.expires_at) > asOf,
   );
   const activeIds = active.map(({ id }) => id);
   const [linkedGrants, mcpBindings, clients, tokens, registrations] = await Promise.all([

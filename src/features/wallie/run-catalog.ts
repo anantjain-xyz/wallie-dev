@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
+import { compareNewestBrowseKeys, readFactoryPages } from "@/lib/factories/browse";
 import {
   RUN_CATALOG_MAX_PAGE_SIZE,
   RUN_CATALOG_PAGE_SIZE,
@@ -69,14 +70,18 @@ export class RunCatalogWorkspaceUnavailableError extends Error {
 }
 
 export async function loadWorkspaceRunCatalogPage(
-  input: CatalogContext & { query: RunCatalogQuery; factoryId?: string },
+  input: CatalogContext & {
+    query: RunCatalogQuery;
+    factoryId?: string;
+    browseFactoryIds?: readonly string[];
+  },
 ) {
   const { cursor: encoded, limit = RUN_CATALOG_PAGE_SIZE, ...filters } = input.query;
   const cursor = encoded
     ? readCatalogCursor(encoded, input.workspaceId, filters, input.factoryId)
     : null;
   const boundedLimit = Math.min(RUN_CATALOG_MAX_PAGE_SIZE, Math.max(1, limit));
-  const result = await readCatalog(input, {
+  const args = {
     p_limit: boundedLimit + 1,
     ...(filters.sessionId ? { p_session_id: filters.sessionId } : {}),
     ...(filters.status ? { p_status: filters.status } : {}),
@@ -86,9 +91,24 @@ export async function loadWorkspaceRunCatalogPage(
     ...(filters.agentPromptRevisionId
       ? { p_agent_prompt_revision_id: filters.agentPromptRevisionId }
       : {}),
-    ...(input.factoryId ? { p_factory_id: input.factoryId } : {}),
     ...(cursor ? { p_before_created_at: cursor.createdAt, p_before_id: cursor.id } : {}),
-  });
+  };
+  const result =
+    input.browseFactoryIds === undefined
+      ? await readCatalog(input, {
+          ...args,
+          ...(input.factoryId ? { p_factory_id: input.factoryId } : {}),
+        })
+      : (
+          await readFactoryPages(input.browseFactoryIds, (factoryId) =>
+            readCatalog(input, { ...args, p_factory_id: factoryId }),
+          )
+        ).flat();
+  if (input.browseFactoryIds && input.browseFactoryIds.length > 1) {
+    result.sort((left, right) =>
+      compareNewestBrowseKeys(left.created_at, left.run_id, right.created_at, right.run_id),
+    );
+  }
   const { rows, nextCursor } = splitRunPage(result, boundedLimit, (row) => ({
     createdAt: row.created_at,
     id: row.run_id,

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { failureGroupTitle } from "@/features/factory-failures/failure-group-summary";
-import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
+import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { FactorySelector } from "@/features/factories/factory-selector";
 import { FactoryUnavailable } from "@/features/factories/factory-unavailable";
 import { ImprovementFilters } from "@/features/factory-proposals/improvement-filters";
@@ -35,7 +35,7 @@ async function ImprovementsPage({
   const [{ workspaceSlug }, search] = await Promise.all([params, searchParams]);
   const [scope, factories] = await Promise.all([
     loadImprovementScope(workspaceSlug, search.factory),
-    loadWorkspaceFactoryOptions(workspaceSlug),
+    loadActiveWorkspaceFactoryOptions(workspaceSlug),
   ]);
   if (!scope)
     return (

@@ -3,16 +3,17 @@ import "server-only";
 import { cookies } from "next/headers";
 
 import {
+  compareNewestBrowseKeys,
+  readFactoryPages,
+  type BrowseFactory,
+} from "@/lib/factories/browse";
+import {
   parseSessionListPreferencesCookie,
   sessionListPreferencesCookieName,
   shouldRestoreSessionListPreferences,
 } from "@/features/sessions/list/sessions-list-preferences";
 import type { WorkspaceSummary } from "@/lib/auth";
 import type { OnboardingResumeState } from "@/features/onboarding/resume";
-import {
-  loadBrowsePipelineOwners,
-  type SessionBrowseFactory,
-} from "@/features/sessions/browse-pipeline-owners";
 import { loadWorkspaceLayoutContext } from "@/features/workspaces/workspace-layout-data";
 import {
   parseSessionListQueryState,
@@ -28,7 +29,7 @@ import {
 import { approximatePayloadSizeBytes, withServerTiming } from "@/lib/server-timing";
 
 export type SessionListPageData = {
-  factoriesByPipeline?: Record<string, SessionBrowseFactory>;
+  factoriesByPipeline?: Record<string, BrowseFactory>;
   hasAnySession: boolean;
   hasMore: boolean;
   nextCursor: string | null;
@@ -117,7 +118,7 @@ function encodeCursor(
 export async function loadSessionListPageData(
   workspaceSlug: string,
   searchParams: SessionListSearchParams,
-  factoryId?: string,
+  factories: readonly BrowseFactory[],
 ): Promise<SessionListPageData> {
   const urlQueryState = parseSessionListQueryState(searchParams);
   const cookieStore = await cookies();
@@ -164,64 +165,107 @@ export async function loadSessionListPageData(
         }),
       );
 
-      const { data: rpcData, error: rpcError } = await timing.segment(
+      const pages = await timing.segment(
         "sessions.list-rpc",
         () =>
-          context.supabase.rpc("get_session_list_page", {
-            cursor_id: cursor?.id,
-            cursor_number: cursor?.number,
-            cursor_updated_at: cursor?.updatedAt,
-            page_limit: SESSION_LIST_PAGE_SIZE,
-            search_query: queryState.query.trim() || undefined,
-            session_scope: queryState.scope,
-            sort_key: queryState.sort,
-            stage_filter_slug: queryState.stageSlug ?? undefined,
-            ...(queryState.status ? { status_filter: queryState.status } : {}),
-            target_workspace_slug: workspaceSlug,
-            ...(factoryId ? { target_factory_id: factoryId } : {}),
-          }),
-        (result) => {
-          const payload = result.data as SessionListRpcPayload | null;
-          return {
-            payloadBytes: approximatePayloadSizeBytes(result.data),
-            rows: Array.isArray(payload?.sessions) ? payload.sessions.length : 0,
-          };
-        },
+          readFactoryPages(
+            factories.map(({ id }) => id),
+            async (factoryId) => {
+              const { data, error } = await context.supabase.rpc("get_session_list_page", {
+                cursor_id: cursor?.id,
+                cursor_number: cursor?.number,
+                cursor_updated_at: cursor?.updatedAt,
+                page_limit: SESSION_LIST_PAGE_SIZE,
+                search_query: queryState.query.trim() || undefined,
+                session_scope: queryState.scope,
+                sort_key: queryState.sort,
+                stage_filter_slug: queryState.stageSlug ?? undefined,
+                ...(queryState.status ? { status_filter: queryState.status } : {}),
+                target_workspace_slug: workspaceSlug,
+                target_factory_id: factoryId,
+              });
+              if (error) throw error;
+              return (data ?? {}) as SessionListRpcPayload;
+            },
+          ),
+        (results) => ({
+          payloadBytes: approximatePayloadSizeBytes(results),
+          rows: results.reduce((total, page) => total + (page.sessions?.length ?? 0), 0),
+        }),
       );
 
-      if (rpcError) throw rpcError;
+      const stageBySlug = new Map<string, SessionStageFacet>();
+      const scopeFacets = normalizeScopeFacets(undefined);
+      const factoriesByPipeline: SessionListPageData["factoriesByPipeline"] =
+        searchParams.factory === "all" ? {} : undefined;
+      const candidates = pages.flatMap((page, index) => {
+        const counts = normalizeScopeFacets(page.scopeFacets);
+        scopeFacets.active += counts.active;
+        scopeFacets.archived += counts.archived;
+        scopeFacets.all += counts.all;
+        for (const facet of page.stageFacets ?? []) {
+          const previous = stageBySlug.get(facet.slug);
+          stageBySlug.set(facet.slug, {
+            ...(previous?.count ? previous : facet),
+            count: (previous?.count ?? 0) + facet.count,
+          });
+        }
+        if (factoriesByPipeline) {
+          const { id, name } = factories[index];
+          for (const { pipelineId } of page.sessions ?? [])
+            factoriesByPipeline[pipelineId] = { id, name };
+        }
+        return page.sessions ?? [];
+      });
+      if (pages.length > 1) {
+        const query = queryState.query.trim();
+        const exact = /^#?\d+$/.test(query) ? Number(query.replace(/^#/, "")) : null;
+        candidates.sort((left, right) => {
+          const rank = Number(right.number === exact) - Number(left.number === exact);
+          if (rank) return rank;
+          if (queryState.sort === "number")
+            return (
+              right.number - left.number || (left.id < right.id ? 1 : left.id > right.id ? -1 : 0)
+            );
+          const newest = compareNewestBrowseKeys(
+            left.updatedAt,
+            left.id,
+            right.updatedAt,
+            right.id,
+          );
+          return queryState.sort === "oldest" ? -newest : newest;
+        });
+      }
 
-      const payload = (rpcData ?? {}) as SessionListRpcPayload;
-      const sessions = (payload.sessions ?? [])
+      const sessions = candidates
+        .slice(0, SESSION_LIST_PAGE_SIZE)
         .filter((session) => session.number > 0)
         .map((session) => ({
           ...session,
           repositoryFullName: session.repositoryFullName ?? null,
           latestRunStatus: session.latestRunStatus ?? null,
         }));
-      const stageFacets = payload.stageFacets ?? [];
-      const hasMore = payload.hasMore === true;
+      const stageFacets =
+        pages.length > 1
+          ? [...stageBySlug.values()].sort(
+              (left, right) =>
+                Number(left.count === 0) - Number(right.count === 0) ||
+                left.position - right.position ||
+                left.name.localeCompare(right.name),
+            )
+          : (pages[0]?.stageFacets ?? []);
+      const hasMore =
+        candidates.length > SESSION_LIST_PAGE_SIZE || pages.some(({ hasMore }) => hasMore);
       const nextCursor =
         hasMore && sessions.length > 0 ? encodeCursor(sessions.at(-1)!, queryState.sort) : null;
-      const factoriesByPipeline =
-        searchParams.factory === "all"
-          ? Object.fromEntries(
-              await loadBrowsePipelineOwners(
-                context.supabase,
-                context.workspace.id,
-                sessions.map((session) => session.pipelineId),
-              ),
-            )
-          : undefined;
-
       return {
         factoriesByPipeline,
-        hasAnySession: payload.hasAnySession === true,
+        hasAnySession: pages.some(({ hasAnySession }) => hasAnySession),
         hasMore,
         nextCursor,
         onboarding: context.onboarding,
         queryState,
-        scopeFacets: normalizeScopeFacets(payload.scopeFacets),
+        scopeFacets,
         sessions,
         stageFacets,
         totalCount: sessions.length,
