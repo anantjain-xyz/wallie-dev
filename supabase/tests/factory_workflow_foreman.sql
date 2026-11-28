@@ -136,7 +136,7 @@ cross join (values ('narrow', 101), ('outside-parent-definition', 102), ('outsid
   ('unknown-usage', 104), ('over-budget', 105), ('revoked-authority', 106),
   ('reordered-usage', 108), ('late-cost', 109), ('read-after-route', 110), ('stale-owner', 111),
   ('foreman-only', 112), ('deadline-during-lineage', 113), ('moved-checkpoint', 114),
-  ('child-limit', 115), ('expired-accounting', 116), ('conflicting-intent', 117))
+  ('child-limit', 115), ('expired-accounting', 116), ('conflicting-intent', 117), ('clarified-delegate', 118))
   fixture(scenario, request_slot)
 cross join lateral jsonb_to_record(pg_temp.op648_create_service_root(fixture.request_slot,
   'Grant narrowing root ' || fixture.scenario)) fields(
@@ -226,7 +226,7 @@ insert into route_graph(scenario, body)
 select extra.scenario, graph.body from route_graph graph
 cross join (values ('unknown-usage'), ('over-budget'), ('revoked-authority'), ('reordered-usage'),
   ('late-cost'), ('read-after-route'), ('stale-owner'), ('deadline-during-lineage'), ('moved-checkpoint'), ('child-limit'),
-  ('expired-accounting'), ('conflicting-intent')) extra(scenario)
+  ('expired-accounting'), ('conflicting-intent'), ('clarified-delegate')) extra(scenario)
 where graph.scenario = 'narrow';
 insert into route_graph(scenario, body)
 select 'foreman-only', jsonb_set(jsonb_set(jsonb_set(jsonb_set(
@@ -247,7 +247,7 @@ cross join lateral public.register_factory_workflow_graph_revision(
   graph.body, encode(sha256(convert_to(graph.body, 'UTF8')), 'hex')) registered
 cross join lateral public.start_factory_workflow_graph_execution(root."sessionId", root.workspace_id, root.factory_id,
   registered.graph_revision_id, root.checkpoint_run_id) started;
-select is((select count(*) from root_owner where created and ownership_token is not null), 16::bigint,
+select is((select count(*) from root_owner where created and ownership_token is not null), 17::bigint,
   'all roots enroll their graph and exact historical target profile');
 select ok((select created and ownership_token is not null from root_owner where scenario = 'foreman-only'),
   'a foreman-only route enrolls with a bounded policy and empty child targets');
@@ -276,7 +276,7 @@ cross join lateral internal.factory_workflow_attempt_budget(root."sessionId", ex
 
 create temp table foreman_tickets as
 select scenario, pg_temp.begin_foreman(scenario) as ticket from root_owner;
-select is((select count(*) from foreman_tickets where ticket->>'status' = 'issued'), 15::bigint,
+select is((select count(*) from foreman_tickets where ticket->>'status' = 'issued'), 16::bigint,
   'fresh scoped routes issue one provider ticket under root accounting');
 select ok((select ticket->>'status' = 'issued' and ticket->'allowedDestinationIds' = '["policy.check"]'::jsonb
   from foreman_tickets where scenario = 'foreman-only'),
@@ -523,6 +523,33 @@ select is(pg_temp.dispatch_foreman(2, 'foreman-only'),
 select is(pg_temp.dispatch_foreman(1, 'foreman-only'), (select receipt from deterministic_route),
   'the delegate blocker preserves the deterministic route receipt');
 
+select throws_ok($$select public.dispatch_factory_workflow_foreman_command(
+  root."sessionId",root.workspace_id,root.factory_id,root.execution_generation,root.ownership_token,
+  other.entry_occurrence_id,(invocation.ticket->>'foremanRunId')::uuid,2)
+from root_owner root join foreman_tickets invocation using (scenario)
+cross join root_owner other where root.scenario='narrow' and other.scenario='foreman-only'$$,
+  'PT409','The accepted foreman run is unavailable.',
+  'an accepted plan cannot delegate against a different route occurrence');
+select throws_ok($$select public.dispatch_factory_workflow_foreman_command(
+  root."sessionId",root.workspace_id,root.factory_id,root.execution_generation,root.ownership_token,
+  root.entry_occurrence_id,(other.ticket->>'foremanRunId')::uuid,2)
+from root_owner root cross join foreman_tickets other
+where root.scenario='narrow' and other.scenario='foreman-only'$$,
+  'PT409','The accepted foreman run is unavailable.',
+  'another root’s accepted plan cannot supply this route occurrence’s delegate command');
+
+select is(pg_temp.settle_foreman('clarified-delegate',outcome || jsonb_build_object(
+  'planJson',low_confidence.plan,'planDigest',encode(sha256(convert_to(low_confidence.plan,'UTF8')),'hex')))->>'status',
+  'accepted','a low-confidence plan still has an ordered route and delegate intent')
+from planned cross join lateral (
+  select jsonb_set(plan::jsonb,'{commands,0,decision,confidence}','0.1')::text as plan
+) low_confidence;
+select is(pg_temp.dispatch_foreman(1,'clarified-delegate')->>'resolution','clarification',
+  'the bounded route records clarification instead of authorizing a child');
+select is(pg_temp.dispatch_foreman(2,'clarified-delegate'),
+  '{"ordinal":2,"kind":"delegate","status":"blocked","code":"no_authorized_target"}'::jsonb,
+  'the guard cannot delegate from a committed clarification with no target');
+
 select is(pg_temp.settle_foreman('moved-checkpoint', outcome)->>'status', 'accepted',
   'the plan pins the original exact parent checkpoint') from planned;
 create temp table superseded_route as select pg_temp.dispatch_foreman(1, 'moved-checkpoint') as receipt;
@@ -610,9 +637,14 @@ create temp table read_plans as
 select scenario, jsonb_build_object('status', 'accepted', 'planJson', raw.plan,
   'planDigest', encode(sha256(convert_to(raw.plan, 'UTF8')), 'hex'),
   'usage', '{"inputTokens":12,"outputTokens":3,"costUsd":0.05}'::jsonb) as outcome
-from (values
-  ('read-only', '{"version":1,"commands":[{"kind":"read_child","childRef":"unknown-child"}]}'),
-  ('route-and-read', '{"version":1,"commands":[{"kind":"route","decision":{"kind":"choose","destinationNodeId":"agent.child","confidence":0.9,"reason":"Continue."}},{"kind":"read_child","childRef":"unknown-child"}]}')
+from planned cross join dispatched_delegate child
+cross join lateral (
+  select jsonb_build_object('kind','read_child','childRef','child-'||(child.receipt->>'childSessionId')) as command
+) child_read
+cross join lateral (values
+  ('read-only', jsonb_build_object('version',1,'commands',jsonb_build_array(child_read.command))::text),
+  ('route-and-read', jsonb_build_object('version',1,'commands',
+    jsonb_build_array(planned.plan::jsonb#>'{commands,0}',child_read.command))::text)
 ) raw(scenario, plan);
 select throws_ok($$select pg_temp.settle_foreman('read-after-route', outcome) from read_plans
   where scenario = 'read-only'$$, '22023', 'Invalid foreman plan.',
@@ -622,8 +654,9 @@ select is(pg_temp.settle_foreman('read-after-route', outcome)->>'status', 'accep
 create temp table read_first_route as select pg_temp.dispatch_foreman(1, 'read-after-route') as receipt;
 select ok((select receipt->>'status' = 'accepted' and receipt->>'targetOccurrenceId' is not null
   from read_first_route), 'the route is committed before child inspection');
-select is(pg_temp.dispatch_foreman(2, 'read-after-route')->>'code', 'child_unavailable',
-  'a child that was not offered is not disclosed');
+select is(pg_temp.dispatch_foreman(2, 'read-after-route'),
+  '{"ordinal":2,"kind":"read_child","status":"blocked","code":"child_unavailable"}'::jsonb,
+  'a real child from another root in the same factory is not offered or disclosed');
 select is(pg_temp.dispatch_foreman(1, 'read-after-route'), (select receipt from read_first_route),
   'a blocked child read leaves the committed route available for continuation');
 select is(pg_temp.settle_foreman('late-cost', outcome)->>'status', 'accepted',

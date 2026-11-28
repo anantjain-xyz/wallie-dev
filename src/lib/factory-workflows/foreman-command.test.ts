@@ -1,12 +1,7 @@
 import { expect, it } from "vitest";
 
-import { bindForemanChildRead, bindForemanDelegation, parseForemanPlan } from "./foreman-command";
+import { parseForemanPlan } from "./foreman-command";
 
-const scope = {
-  rootSessionId: "root-1",
-  routeOccurrenceId: "occ-route-1",
-  foremanRunId: "foreman-1",
-};
 const route = {
   kind: "route",
   decision: {
@@ -22,32 +17,12 @@ const delegate = {
   title: "Verify the isolated implementation",
   promptMd: "Implement the declared assigned scope. Preserve the parent's accepted source.",
 } as const;
-const stored = {
-  resolution: "selected",
-  rootSessionId: scope.rootSessionId,
-  routeOccurrenceId: scope.routeOccurrenceId,
-  decisionId: "route-receipt-1",
-  selectedDestinationId: "child.first",
-  targetOccurrenceId: "occ-child-1",
-} as const;
 const envelope = (...commands: unknown[]) => JSON.stringify({ version: 1, commands });
 
-it("binds one declared delegate intent to the exact committed destination", () => {
-  const parsed = parseForemanPlan(envelope(route, delegate));
-  expect(parsed.status).toBe("parsed");
-  expect(
-    bindForemanDelegation({
-      scope,
-      command: delegate,
-      decision: stored,
-      declaredTargetIds: new Set(["child.first"]),
-    }),
-  ).toEqual({
-    status: "bound",
-    foremanRunId: scope.foremanRunId,
-    decisionId: stored.decisionId,
-    targetOccurrenceId: stored.targetOccurrenceId,
-    work: { title: delegate.title, promptMd: delegate.promptMd },
+it("preserves delegate intent and its matching route in the parsed plan", () => {
+  expect(parseForemanPlan(envelope(route, delegate))).toEqual({
+    status: "parsed",
+    plan: { version: 1, commands: [route, delegate] },
   });
 });
 
@@ -108,46 +83,10 @@ it("rejects a combined delegate when its target does not match the proposed rout
   });
 });
 
-it.each([
-  null,
-  { ...stored, rootSessionId: "other-root" },
-  { ...stored, routeOccurrenceId: "old-loop-occurrence" },
-  { ...stored, resolution: "fallback", selectedDestinationId: "child.second" },
-  { ...stored, resolution: "clarification" },
-] as const)("does not delegate from a missing, stale or different route receipt", (decision) => {
-  expect(
-    bindForemanDelegation({
-      scope,
-      command: delegate,
-      decision,
-      declaredTargetIds: new Set(["child.first", "child.second"]),
-    }),
-  ).toMatchObject({ status: "blocked" });
-});
-
-it("rejects a target even if it appears in a receipt when it is outside the compiled policy", () => {
-  expect(
-    bindForemanDelegation({
-      scope,
-      command: delegate,
-      decision: stored,
-      declaredTargetIds: new Set(["child.second"]),
-    }),
-  ).toMatchObject({ status: "blocked" });
-});
-
-it("reads only the children offered under the actual parent and root", () => {
-  const child = { childSessionId: "actual-child", targetOccurrenceId: stored.targetOccurrenceId };
-  const offered = new Map([["child-1", child]]);
-  expect(
-    parseForemanPlan(envelope(route, { kind: "read_child", childRef: "child-1" })),
-  ).toMatchObject({ status: "parsed" });
-  expect(bindForemanChildRead({ kind: "read_child", childRef: "child-1" }, offered)).toEqual({
-    status: "bound",
-    child,
-  });
-  expect(bindForemanChildRead({ kind: "read_child", childRef: "another-child" }, offered)).toEqual({
-    status: "blocked",
-    code: "child_unavailable",
+it("preserves the exact child reference in a route-first read plan", () => {
+  const childRead = { kind: "read_child", childRef: "child-1" };
+  expect(parseForemanPlan(envelope(route, childRead))).toEqual({
+    status: "parsed",
+    plan: { version: 1, commands: [route, childRead] },
   });
 });
