@@ -4,7 +4,7 @@ import { updateSupabaseSession } from "@/lib/supabase/middleware";
 import { createSessionSearchContinuation } from "@/lib/session-search-continuation";
 import { workspaceReturnPath } from "@/lib/workspace-return-path";
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const next = workspaceReturnPath(`${pathname}${search}`);
   const continuation =

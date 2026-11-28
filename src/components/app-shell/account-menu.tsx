@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ProfileAvatar } from "@/features/settings/profile-avatar";
+import { signOutEverywhereLabel } from "@/lib/auth-copy";
 
 type AccountMenuProps = {
   avatarUrl?: string | null;
@@ -49,7 +50,7 @@ export function AccountMenu({ avatarUrl = null, email, mobileHeader = false }: A
             Signed in as
           </span>
           <span className="mt-0.5 block max-w-52 truncate text-sm font-normal text-foreground">
-            {email ?? "Unknown account"}
+            {email ?? "Email unavailable"}
           </span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
@@ -63,7 +64,7 @@ export function AccountMenu({ avatarUrl = null, email, mobileHeader = false }: A
           >
             <button className="w-full" type="button">
               <LogoutIcon className="h-3.5 w-3.5" />
-              Sign out
+              {signOutEverywhereLabel}
             </button>
           </DropdownMenuItem>
         </form>

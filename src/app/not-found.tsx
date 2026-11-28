@@ -1,36 +1,51 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import Link from "next/link";
 
 import { PageFailure } from "@/components/ui/page-failure";
+import { switchAccountLabel } from "@/lib/auth-copy";
+import { loginPath } from "@/lib/routes";
+import { readRecoverySessionState } from "@/lib/supabase/recovery-session";
 import { WORKSPACE_RETURN_HEADER, workspaceReturnPath } from "@/lib/workspace-return-path";
 
 export const metadata: Metadata = {
-  title: { absolute: "Page unavailable | Wallie" },
+  title: { absolute: "Page not found | Wallie" },
 };
 
 export default async function NotFoundPage() {
   const next = workspaceReturnPath((await headers()).get(WORKSPACE_RETURN_HEADER));
+  const session = next ? await readRecoverySessionState() : null;
   return (
     <main id="main-content" tabIndex={-1}>
       {next ? (
         <PageFailure
           notFound
-          description="Check which account you’re signed in with, or ask the person who shared the link for an invitation or an updated link."
           returnHref="/recovery"
           returnIsBack={false}
-          returnLabel="Get help"
+          returnLabel="Get help with this link"
           actions={
-            <form action="/auth/signout" method="post">
-              <input type="hidden" name="next" value={next} />
-              <input type="hidden" name="switchAccount" value="1" />
-              <button type="submit" className="ui-button">
-                Use a different account
-              </button>
-            </form>
+            session !== "signed_out" ? (
+              <form action="/auth/signout" method="post">
+                <input type="hidden" name="next" value={next} />
+                <input type="hidden" name="switchAccount" value="1" />
+                <button type="submit" className="ui-button min-h-11">
+                  {switchAccountLabel}
+                </button>
+              </form>
+            ) : (
+              <Link className="ui-button min-h-11" href={loginPath(next)} prefetch={false}>
+                Sign in to Wallie
+              </Link>
+            )
           }
         />
       ) : (
-        <PageFailure notFound />
+        <PageFailure
+          notFound
+          title="Page not found"
+          description="Check the address, or go to Wallie home."
+          returnLabel="Wallie home"
+        />
       )}
     </main>
   );

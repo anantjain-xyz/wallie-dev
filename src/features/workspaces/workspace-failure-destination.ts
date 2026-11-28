@@ -27,6 +27,6 @@ export function workspaceFailureDestination(
     return { href: navItem.href, label: `Back to ${navItem.label.toLowerCase()}` };
   }
   return current === sessions
-    ? { href: base, label: "Back to pipeline" }
+    ? { href: base, label: "Back to sessions board" }
     : { href: sessions, label: "Back to sessions" };
 }

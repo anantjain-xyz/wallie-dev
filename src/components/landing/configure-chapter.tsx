@@ -16,10 +16,7 @@ export function ConfigureChapter() {
       </div>
       <div className={styles.configureLayout}>
         <div className={styles.chapterCopy}>
-          <h2 id="configure-title">
-            Set the rules
-            <br className={styles.wideBreak} /> for the line.
-          </h2>
+          <h2 id="configure-title">Configure your factory.</h2>
           <p>
             Choose the repo, the stages and their instructions, and when a person signs off. Save
             those rules as a factory definition.

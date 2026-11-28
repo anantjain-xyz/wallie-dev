@@ -46,7 +46,7 @@ export function LandingPage() {
           </a>
         </nav>
         <a className={styles.mastTry} href="#start">
-          Try Wallie <span aria-hidden="true">↘</span>
+          See setup options <span aria-hidden="true">↘</span>
         </a>
       </header>
 
@@ -59,8 +59,8 @@ export function LandingPage() {
               </p>
               <h1 id="hero-title">{factoryTourHeading}</h1>
               <p className={styles.heroDeck}>
-                Set up your factory. Let agents run tasks through human review. Use what repeats to
-                make the next run better.
+                Set up a factory for your coding agents. Review their work, then use recurring
+                failures to improve future sessions.
               </p>
               <a className={`${styles.button} ${styles.primary}`} href="#configure">
                 Start the tour{" "}
@@ -104,10 +104,7 @@ export function LandingPage() {
               Run
             </div>
             <div className={styles.chapterLead}>
-              <h2 id="run-title">
-                Put a change
-                <br className={styles.wideBreak} /> on the line.
-              </h2>
+              <h2 id="run-title">Follow a session through review.</h2>
               <p>
                 Start with a task, or a Linear issue where linking is enabled. Wallie runs the
                 stages in a sandbox and pauses for the people you’ve assigned to review.
@@ -126,7 +123,7 @@ export function LandingPage() {
                   <h3 id="order-title">{workOrderTitle}</h3>
                 </div>
                 <p className={styles.deckInstructions}>
-                  Follow this example work order through each station.
+                  This is an interactive example. It doesn’t run agents or change a repository.
                 </p>
               </div>
               <WorkOrder />
@@ -164,8 +161,8 @@ export function LandingPage() {
               </p>
               <h2 id="start-title">Make your own software factory</h2>
               <p id="hosted-setup">
-                For a hosted workspace, connect your GitHub repository, a sandbox, and your coding
-                agent credentials. Linear is optional. You can also run Wallie yourself.
+                To set up a hosted workspace, connect a GitHub repository, a sandbox, and your
+                coding agent credentials. Linear is optional.
               </p>
             </div>
             <div className={styles.startActions}>
@@ -175,13 +172,13 @@ export function LandingPage() {
                 className={`${styles.button} ${styles.primary}`}
                 aria-describedby="hosted-setup"
               >
-                Try hosted Wallie{" "}
+                Sign in to Wallie{" "}
                 <span className={styles.arrow} aria-hidden="true">
                   ↗
                 </span>
               </Link>
               <a href={selfHostingUrl} className={`${styles.button} ${styles.ghost}`}>
-                Self-host Wallie{" "}
+                Read the self-hosting guide{" "}
                 <span className={styles.arrow} aria-hidden="true">
                   ↗
                 </span>
@@ -201,7 +198,7 @@ export function LandingPage() {
           <a href={licenseUrl}>MIT License</a>
         </div>
         <a href="#top" className={styles.topLink}>
-          Back to the gate <span aria-hidden="true">↑</span>
+          Back to top <span aria-hidden="true">↑</span>
         </a>
       </footer>
     </div>

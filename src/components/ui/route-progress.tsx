@@ -201,7 +201,6 @@ export function RouteProgressProvider({ children }: { children: ReactNode }) {
           <p className="text-sm font-semibold text-foreground">
             This page is taking longer than usual.
           </p>
-          <p className="mt-1 text-sm text-muted">You can keep waiting or try opening it again.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <a className="ui-button" href={requestedHref ?? browserRouteKey()}>
               Open page again

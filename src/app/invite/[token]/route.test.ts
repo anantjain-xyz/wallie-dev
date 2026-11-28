@@ -111,12 +111,16 @@ describe("GET /invite/[token]", () => {
     const response = await GET(requestWith(), routeContext());
 
     expect(response.status).toBe(403);
+    expect(response.headers.get("cache-control")).toBe("no-store");
     const html = await response.text();
-    expect(html).toContain("Use the invited email");
-    expect(html).toContain("Sign out, then sign in with the email address");
+    expect(html).toContain("This invitation is for a different email address");
+    expect(html).toContain("Sign in with the email address that received the invitation.");
     expect(html).toContain('action="/auth/signout" method="post"');
     expect(html).toContain('name="next" value="/invite/invite-token"');
-    expect(html.indexOf("Use a different account")).toBeLessThan(html.indexOf("Back to Wallie"));
+    expect(html).toContain('name="switchAccount" value="1"');
+    expect(html.indexOf("Sign out and switch accounts")).toBeLessThan(
+      html.indexOf("Back to Wallie"),
+    );
     expect(html).not.toContain("new@example.com");
     expect(html).not.toContain("wrong@example.com");
     expect(html).toContain('href="/"');
@@ -126,7 +130,7 @@ describe("GET /invite/[token]", () => {
   it.each([
     ["expired", 410, "Ask the person who invited you to send a new link."],
     ["revoked", 410, "Ask the person who invited you to send a new link."],
-    ["already_accepted", 409, "with the account that received the invitation."],
+    ["already_accepted", 409, "using the account that accepted the invitation."],
     ["not_found", 404, "Ask the person who invited you to send a new link."],
   ])(
     "offers a safe next step and return destination without signing out for %s",
