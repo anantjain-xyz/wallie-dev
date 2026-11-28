@@ -252,7 +252,9 @@ test("stale all-device recovery leaves the current account signed in", async ({
 
     await page.setViewportSize({ width: 320, height: 822 });
     expect((await page.goto(receipt.href))?.status()).toBe(200);
-    await expect(page.getByRole("alert")).toContainText("open Account to try again");
+    await expect(page.getByRole("main").getByRole("alert")).toContainText(
+      "open Account to try again",
+    );
     await expect(page.locator('form[action="/auth/signout"]')).toHaveCount(0);
     await page.getByRole("link", { name: "Back to Wallie" }).click();
     await expect(page).toHaveURL((url) => url.pathname === workspacePath);
