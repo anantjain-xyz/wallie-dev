@@ -79,7 +79,7 @@ function renderSettings() {
 
 function runtimeDraftSaveButton() {
   const buttons = screen
-    .getAllByRole("button", { name: "Save to draft", exact: true })
+    .getAllByRole("button", { name: /^Save to draft$/u })
     .filter((button) => !button.closest("form"));
   expect(buttons).toHaveLength(1);
   return buttons[0]!;
