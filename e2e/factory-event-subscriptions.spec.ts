@@ -207,7 +207,7 @@ test("Governance manages receiver metadata and shows the signing secret only onc
     await page.reload();
     await expect(secretRegion).toHaveCount(0);
     await receiver.getByRole("button", { name: "View deliveries" }).click();
-    await expect(receiver.getByText("No deliveries on this page.")).toBeVisible();
+    await expect(receiver.getByText("No deliveries yet.", { exact: true })).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
     expect(
