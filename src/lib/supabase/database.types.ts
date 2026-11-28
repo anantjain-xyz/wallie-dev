@@ -13052,21 +13052,6 @@ export type Database = {
         }
         Returns: boolean
       }
-      enqueue_connector_outbound_delivery: {
-        Args: {
-          p_actor_link_id?: string
-          p_content: Json
-          p_edited_delivery_id?: string
-          p_factory_id: string
-          p_logical_key: string
-          p_operation: Database["public"]["Enums"]["connector_outbound_operation"]
-          p_resource_id: string
-          p_session_id: string
-          p_source_id: string
-          p_workspace_id: string
-        }
-        Returns: string
-      }
       enqueue_due_github_pr_refreshes: {
         Args: { p_limit?: number; p_workspace_id?: string }
         Returns: number
@@ -15764,29 +15749,6 @@ export type Database = {
           status: string
         }[]
       }
-      read_connector_outbound_delivery: {
-        Args: {
-          p_delivery_id: string
-          p_factory_id: string
-          p_workspace_id: string
-        }
-        Returns: {
-          actor_kind: Database["public"]["Enums"]["connector_actor_kind"]
-          actor_link_id: string
-          edited_delivery_id: string
-          id: string
-          initiating_member_id: string
-          initiating_service_principal_id: string
-          last_result: Database["public"]["Enums"]["connector_outbound_result"]
-          next_action_at: string
-          observation_attempts: number
-          operation: Database["public"]["Enums"]["connector_outbound_operation"]
-          provider_reply_id: string
-          send_attempts: number
-          status: Database["public"]["Enums"]["connector_outbound_status"]
-          uncertain: boolean
-        }[]
-      }
       read_connector_subscription: {
         Args: {
           p_factory_id: string
@@ -17094,20 +17056,6 @@ export type Database = {
           initiating_service_principal_id: string
           service_principal_id: string
         }[]
-      }
-      resolve_connector_review_actor: {
-        Args: {
-          p_actor_kind: Database["public"]["Enums"]["connector_actor_kind"]
-          p_external_actor_id: string
-          p_external_tenant_id: string
-          p_factory_id: string
-          p_installation_generation: number
-          p_mapping_revision: number
-          p_provider: Database["public"]["Enums"]["connector_provider"]
-          p_resource_id: string
-          p_workspace_id: string
-        }
-        Returns: string
       }
       resolve_factory_run_credential: {
         Args: {

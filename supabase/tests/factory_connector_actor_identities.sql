@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(39);
+select plan(37);
 set local request.jwt.claim.role = 'service_role';
 
 create function pg_temp.connector_actor_id(slot integer) returns uuid
@@ -81,9 +81,10 @@ where principal.slot = 1;
 grant select, update on connector_actor_scopes to service_role;
 grant select on connector_actor_principals, connector_actor_grants to service_role;
 
-select ok(has_function_privilege('service_role', 'public.resolve_connector_review_actor(uuid,uuid,uuid,bigint,bigint,public.connector_provider,text,text,public.connector_actor_kind)', 'execute')
-  and not has_function_privilege('authenticated', 'public.resolve_connector_review_actor(uuid,uuid,uuid,bigint,bigint,public.connector_provider,text,text,public.connector_actor_kind)', 'execute')
+select ok(has_function_privilege('service_role', 'public.resolve_connector_event_authority(uuid,uuid,uuid,bigint,bigint,public.connector_provider,text,text,public.connector_actor_kind,uuid,bigint)', 'execute')
+  and not has_function_privilege('authenticated', 'public.resolve_connector_event_authority(uuid,uuid,uuid,bigint,bigint,public.connector_provider,text,text,public.connector_actor_kind,uuid,bigint)', 'execute')
   and not has_function_privilege('authenticated', 'public.link_connector_actor(uuid,uuid,uuid,uuid,bigint,public.connector_provider,text,text,public.connector_actor_kind,uuid)', 'execute')
+  and not has_function_privilege('service_role', 'internal.require_scoped_connector_actor(uuid,uuid,uuid,bigint,bigint,public.connector_provider,text,text,public.connector_actor_kind)', 'execute')
   and not has_table_privilege('service_role', 'internal.connector_actor_links', 'select,insert,update,delete'),
   'only the trusted service commands can link or resolve external actors');
 
@@ -99,28 +100,20 @@ language sql as $$
   from connector_actor_scopes scope where scope.slot = p_scope
 $$;
 
-create function pg_temp.resolve_fixture_review(p_actor_slot integer default 51,
-  p_kind public.connector_actor_kind default 'human', p_scope integer default 1, p_tenant text default null,
-  p_mapping_revision bigint default null, p_generation bigint default null) returns uuid
-language sql as $$
-  select public.resolve_connector_review_actor(scope.workspace_id, scope.factory_id, scope.resource_id,
-    coalesce(p_generation, scope.generation), coalesce(p_mapping_revision, scope.revision),
-    'linear', coalesce(p_tenant, scope.tenant_id), pg_temp.connector_actor_id(p_actor_slot)::text, p_kind)
-  from connector_actor_scopes scope where scope.slot = p_scope
-$$;
-
 create function pg_temp.resolve_fixture_event(p_actor_slot integer default 51,
   p_kind public.connector_actor_kind default 'human', p_grant text default 'robot',
-  p_grant_version bigint default null) returns jsonb language sql as $$
+  p_grant_version bigint default null, p_tenant text default null,
+  p_mapping_revision bigint default null, p_generation bigint default null) returns jsonb language sql as $$
   select to_jsonb(resolved) from connector_actor_scopes scope cross join connector_actor_grants approved
   cross join lateral public.resolve_connector_event_authority(scope.workspace_id, scope.factory_id, scope.resource_id,
-    scope.generation, scope.revision, 'linear', scope.tenant_id, pg_temp.connector_actor_id(p_actor_slot)::text,
+    coalesce(p_generation, scope.generation), coalesce(p_mapping_revision, scope.revision),
+    'linear', coalesce(p_tenant, scope.tenant_id), pg_temp.connector_actor_id(p_actor_slot)::text,
     p_kind, approved.id, coalesce(p_grant_version, approved.version)) resolved
   where scope.slot = 1 and approved.slug = p_grant
 $$;
 
-select throws_ok($$select pg_temp.resolve_fixture_review()$$,
-  '42501', null, 'an unlinked external actor has no human review identity');
+select throws_ok($$select pg_temp.resolve_fixture_event()$$,
+  '42501', null, 'an unlinked external actor cannot initiate work');
 select throws_ok($$select pg_temp.link_fixture_actor(pg_temp.connector_actor_id(2),
     p_tenant => pg_temp.connector_actor_id(34)::text)$$,
   '42501', null, 'a callback for a different verified tenant cannot claim this installation');
@@ -139,17 +132,15 @@ select is(pg_temp.link_fixture_actor(pg_temp.connector_actor_id(2)), (select id 
   'an exact retry returns the original link identity');
 select throws_ok($$select pg_temp.link_fixture_actor(pg_temp.connector_actor_id(3))$$,
   'PT409', null, 'another signed-in human cannot claim the same actor in the same tenant');
-select is(pg_temp.resolve_fixture_review(), pg_temp.connector_actor_id(22),
-  'review resolves the exact linked human workspace member');
+select is(pg_temp.resolve_fixture_event()->>'initiating_member_id', pg_temp.connector_actor_id(22)::text,
+  'intake resolves the exact linked human workspace member');
 
 select ok(pg_temp.link_fixture_actor(pg_temp.connector_actor_id(4), p_scope => 2) <> (select id from first_human),
   'the same external actor identifier in another tenant gets its own link');
-select is(pg_temp.resolve_fixture_review(p_scope => 2), pg_temp.connector_actor_id(24),
-  'the second tenant resolves only its own linked member');
-select throws_ok($$select pg_temp.resolve_fixture_review(p_tenant => pg_temp.connector_actor_id(34)::text)$$,
+select throws_ok($$select pg_temp.resolve_fixture_event(p_tenant => pg_temp.connector_actor_id(34)::text)$$,
   '42501', null, 'replacing the callback tenant cannot resolve a human through the first resource');
-select throws_ok($$select pg_temp.resolve_fixture_review(p_kind => 'service')$$,
-  '42501', null, 'a human actor identifier supplied as a service event cannot approve');
+select throws_ok($$select pg_temp.resolve_fixture_event(p_kind => 'service')$$,
+  '42501', null, 'a human actor identifier cannot authenticate a service event');
 
 select throws_ok($$
   select pg_temp.link_fixture_actor(pg_temp.connector_actor_id(2), 52, 'service', id)
@@ -163,9 +154,7 @@ create temp table service_actor as
 select pg_temp.link_fixture_actor(pg_temp.connector_actor_id(1), 52, 'service', id) as id
 from connector_actor_principals where slug = 'robot';
 select ok((select id is not null from service_actor), 'the workspace owner establishes the scoped service actor');
-select throws_ok($$select pg_temp.resolve_fixture_review(52, 'service')$$,
-  '42501', null, 'a linked bot cannot supply human review authority');
-select throws_ok($$select pg_temp.resolve_fixture_review(52, 'human')$$,
+select throws_ok($$select pg_temp.resolve_fixture_event(52, 'human')$$,
   '42501', null, 'changing the actor kind cannot convert a bot link to a human');
 
 select is(pg_temp.resolve_fixture_event(), (select jsonb_build_object(
@@ -211,24 +200,24 @@ from (select current.slot, mapping.revision from connector_actor_scopes current
   cross join lateral public.publish_connector_resource_mapping(current.workspace_id, current.factory_id,
     current.owner_id, current.installation_id, current.generation, 'project', current.project_id, current.revision, true) mapping
   where current.slot = 1) published where scope.slot = published.slot;
-select throws_ok($$select pg_temp.resolve_fixture_review(p_mapping_revision => 1)$$,
-  'PT409', null, 'the old resource mapping revision cannot authorize an external review');
-select is(pg_temp.resolve_fixture_review(), pg_temp.connector_actor_id(22),
+select throws_ok($$select pg_temp.resolve_fixture_event(p_mapping_revision => 1)$$,
+  'PT409', null, 'the old resource mapping revision cannot authorize intake');
+select is(pg_temp.resolve_fixture_event()->>'initiating_member_id', pg_temp.connector_actor_id(22)::text,
   'a current mapping still resolves the same verified human link');
 update connector_actor_scopes scope set generation = refreshed.generation
 from (select current.slot, configured.generation from connector_actor_scopes current
   cross join lateral public.configure_connector_installation(current.workspace_id, current.factory_id, current.owner_id,
     'linear', current.tenant_id, current.tenant_id, current.generation, current.secret_id, 1) configured
   where current.slot = 1) refreshed where scope.slot = refreshed.slot;
-select throws_ok($$select pg_temp.resolve_fixture_review(p_generation => 1)$$,
+select throws_ok($$select pg_temp.resolve_fixture_event(p_generation => 1)$$,
   'PT409', null, 'the old installation generation cannot authorize an external review');
 select throws_ok($$select pg_temp.link_fixture_actor(pg_temp.connector_actor_id(2), p_generation => 1)$$,
   'PT409', null, 'an old installation generation cannot verify a callback retry');
-select is(pg_temp.resolve_fixture_review(), pg_temp.connector_actor_id(22),
+select is(pg_temp.resolve_fixture_event()->>'initiating_member_id', pg_temp.connector_actor_id(22)::text,
   'the current generation retains the existing verified human identity');
 
 update public.workspace_members set is_active = false where id = pg_temp.connector_actor_id(22);
-select throws_ok($$select pg_temp.resolve_fixture_review()$$,
+select throws_ok($$select pg_temp.resolve_fixture_event()$$,
   '42501', null, 'a retained actor link cannot confer authority after local membership is deactivated');
 update public.workspace_members set is_active = true where id = pg_temp.connector_actor_id(22);
 select throws_ok($$select public.revoke_connector_actor_link(pg_temp.connector_actor_id(11),
@@ -240,8 +229,6 @@ select ok((select public.revoke_connector_actor_link(pg_temp.connector_actor_id(
   from first_human), 'the linked human can revoke their own actor link');
 select is((select public.revoke_connector_actor_link(pg_temp.connector_actor_id(11), pg_temp.connector_actor_id(2), id)
   from first_human), false, 'retrying a completed revocation leaves its decision unchanged');
-select throws_ok($$select pg_temp.resolve_fixture_review()$$,
-  '42501', null, 'a revoked external human cannot supply review authority');
 select throws_ok($$select pg_temp.resolve_fixture_event()$$,
   '42501', null, 'a revoked human link cannot initiate new work');
 select ok((select public.revoke_connector_actor_link(pg_temp.connector_actor_id(11), pg_temp.connector_actor_id(1), id)
@@ -250,6 +237,11 @@ select throws_ok($$select pg_temp.resolve_fixture_event(52, 'service')$$,
   '42501', null, 'a current execution grant cannot restore a revoked service actor');
 
 reset role;
+select is((select actor.member_id from connector_actor_scopes scope
+  cross join lateral internal.require_scoped_connector_actor(scope.workspace_id, scope.factory_id,
+    scope.resource_id, scope.generation, scope.revision, 'linear', scope.tenant_id,
+    pg_temp.connector_actor_id(51)::text, 'human') actor where scope.slot = 2),
+  pg_temp.connector_actor_id(24), 'the second tenant resolves only its own linked member');
 select results_eq($$select link.member_id, link.verified_by_member_id, link.revoked_by_member_id
   from internal.connector_actor_links link join first_human human using (id) where link.revoked_at is not null$$,
   $$values (pg_temp.connector_actor_id(22), pg_temp.connector_actor_id(22), pg_temp.connector_actor_id(22))$$,

@@ -154,6 +154,20 @@ select ok(exists (select 1 from internal.connector_outbound_deliveries delivery 
   and delivery.content::text not ilike '%private artifact%'),
   'the review comment freezes the exact artifact link without transmitting artifact text');
 
+create temp table original_linear_review as
+select id, content, deadline_at from internal.connector_outbound_deliveries
+where session_id = pg_temp.linear_outcome_session(102)
+  and logical_key = 'linear:review:' || pg_temp.op651_id(301)::text;
+select internal.queue_linear_connector_notice(session, 'linear:review:' || artifact.id::text,
+  'review_ready', 'Do not replace the frozen reply.', artifact)
+from public.sessions session join public.session_artifacts artifact on artifact.id = session.current_artifact_id
+where session.id = pg_temp.linear_outcome_session(102);
+select results_eq($$select id, content, deadline_at from internal.connector_outbound_deliveries
+  where session_id = pg_temp.linear_outcome_session(102)
+    and logical_key = 'linear:review:' || pg_temp.op651_id(301)::text$$,
+  $$select id, content, deadline_at from original_linear_review$$,
+  'requeueing a live Linear review notice preserves its original receipt, payload and deadline');
+
 -- Final approval normally sets the terminal state and archives the linked session together.
 update public.sessions set phase_status = 'approved', archived_at = clock_timestamp() where id in (
   pg_temp.linear_outcome_session(101), pg_temp.linear_outcome_session(102), pg_temp.linear_outcome_session(103));
