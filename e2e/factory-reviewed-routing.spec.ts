@@ -258,7 +258,7 @@ test("activates a reviewed routing draft, audits a one-task override and preserv
         await page.goto(
           workspaceFactoryDefinitionPath(fixture.slug, { factory: fixture.factoryId }),
         );
-        const trigger = page.getByRole("button", { name: "Activate reviewed routing" });
+        const trigger = page.getByRole("button", { name: "Review routing rollout" });
         await expect(trigger).toBeEnabled({ timeout: 75_000 });
         await trigger.focus();
         await page.keyboard.press("Enter");

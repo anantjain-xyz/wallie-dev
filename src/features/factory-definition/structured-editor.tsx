@@ -777,7 +777,7 @@ export function StructuredFactoryDefinitionEditor({
         </div>
         {!stages.length ? (
           <p className="type-secondary text-muted">
-            Add the first stage. Stages run in order and wait for approval before continuing.
+            Stages run in order. Each stage waits for approval before the next starts.
           </p>
         ) : null}
         <details className="min-w-0 space-y-2">
@@ -840,12 +840,12 @@ export function StructuredFactoryDefinitionEditor({
                     </button>
                     <button
                       className="ui-button"
-                      aria-label={`Remove ${stageLabel}`}
+                      aria-label={`Remove ${stageLabel} from draft`}
                       disabled={stages.length === 1}
                       onClick={() => removeStage(index)}
                       type="button"
                     >
-                      Remove
+                      Remove stage
                     </button>
                   </div>
                 </div>
@@ -899,7 +899,7 @@ export function StructuredFactoryDefinitionEditor({
                         onChange={() => updateStage(index, { anyoneCanApprove: anyone })}
                         type="radio"
                       />
-                      {anyone ? "Anyone in the workspace" : "Specific members"}
+                      {anyone ? "Any eligible workspace member" : "Choose approvers"}
                     </label>
                   ))}
                   {!stage.anyoneCanApprove ? (

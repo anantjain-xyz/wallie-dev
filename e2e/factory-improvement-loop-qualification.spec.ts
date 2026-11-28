@@ -829,7 +829,7 @@ liveTest.describe("Live reviewed qualification", () => {
       const restore = page.getByRole("button", { name: "Roll back to this revision" });
       await expect(restore).toBeEnabled({ timeout: 35_000 });
       await restore.press("Enter");
-      const restoreDialog = page.getByRole("alertdialog", { name: "Activate this revision?" });
+      const restoreDialog = page.getByRole("alertdialog", { name: "Roll back to this revision?" });
       await expect(
         restoreDialog.getByText(manifest.baseline.digest, { exact: true }),
       ).toBeVisible();
@@ -849,7 +849,7 @@ liveTest.describe("Live reviewed qualification", () => {
             progress = await store.save({ ...progress, rollbackRequest });
           },
           () =>
-            restoreDialog.getByRole("button", { name: "Activate revision" }).press("Enter", {
+            restoreDialog.getByRole("button", { name: "Roll back" }).press("Enter", {
               timeout: qualificationSubmitTimeout,
             }),
         );

@@ -24,7 +24,7 @@ function RepositoryBindingList({
       <SelectField
         disabled={available.length === 0}
         emptyOption={{
-          label: available.length > 0 ? addLabel : "No unassigned repositories",
+          label: available.length > 0 ? addLabel : "No other repositories available for this role",
           value: "",
         }}
         label={label}
@@ -111,7 +111,7 @@ export function FactoryRepositoryBindingsEditor({
       {unassigned.length || writableRepositories.length || readContextRepositories.length ? (
         <details className="space-y-2">
           <summary className="w-fit cursor-pointer py-1 text-sm font-medium">
-            Additional repository bindings
+            Repositories in this definition
           </summary>
           <div className="grid gap-4 sm:grid-cols-2">
             <RepositoryBindingList

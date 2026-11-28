@@ -81,7 +81,8 @@ it("supports keyboard start, announces pending and running states, and cancels t
   expect(onStart).toHaveBeenCalledTimes(1);
 
   rerender(<CandidateTestPanel {...baseProps} onStart={onStart} pending="start" />);
-  expect(screen.getByText("Queued")).toBeVisible();
+  expect(screen.getByText("Requesting a configuration test…")).toBeVisible();
+  expect(screen.queryByText("Queued")).toBeNull();
   expect(screen.getByRole("button", { name: "Requesting test…" })).toBeDisabled();
 
   const running: CandidateSmokeTest = {
@@ -190,7 +191,9 @@ it("suppresses positive readiness when the current eligibility cannot be verifie
     eligibility: { eligible: true, reason: null, activationNumber: 2 },
   };
   const { rerender } = render(<CandidateTestPanel {...props} />);
-  expect(screen.getByText("Ready to publish this draft.")).toBeVisible();
+  expect(
+    screen.getByText("Test passed for this saved draft. You can review publication."),
+  ).toBeVisible();
 
   rerender(
     <CandidateTestPanel
@@ -199,13 +202,17 @@ it("suppresses positive readiness when the current eligibility cannot be verifie
       disableReason="Save changes before testing."
     />,
   );
-  expect(screen.queryByText("Ready to publish this draft.")).toBeNull();
+  expect(
+    screen.queryByText("Test passed for this saved draft. You can review publication."),
+  ).toBeNull();
   expect(screen.getByRole("button", { name: "Run configuration test" })).toBeDisabled();
   expect(screen.getByText("Save changes before testing.")).toBeVisible();
 
   rerender(<CandidateTestPanel {...props} error="Could not refresh test eligibility." />);
-  expect(screen.queryByText("Ready to publish this draft.")).toBeNull();
-  expect(screen.getByText("Activation eligibility is unavailable.")).toBeVisible();
+  expect(
+    screen.queryByText("Test passed for this saved draft. You can review publication."),
+  ).toBeNull();
+  expect(screen.getByText("Couldn’t check whether this test qualifies.")).toBeVisible();
 });
 
 it("shows earlier passing receipts without showing a pass for the current activation", () => {

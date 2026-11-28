@@ -148,31 +148,32 @@ export function CandidateTestPanel({
   const headingId = useId();
   const evidenceId = useId();
   const eligibilityId = useId();
+  const testEffectId = useId();
   const mutable = purpose !== "history";
   const latest = mutable
     ? tests.find(({ baseActivationNumber }) => baseActivationNumber === activationNumber)
     : tests[0];
   const running = mutable && latest?.status === "running" ? latest : null;
-  let readiness = "Checking activation eligibility…";
+  let readiness = "Checking test status…";
   if (eligibility && eligibility.activationNumber !== activationNumber) {
     readiness =
       "The active factory revision changed. Reload the definition before testing or activating this candidate.";
   } else if (disableReason) readiness = disableReason;
-  else if (error) readiness = "Activation eligibility is unavailable.";
-  else if (pending === "start") readiness = "Waiting for the test to start…";
+  else if (error) readiness = "Couldn’t check whether this test qualifies.";
+  else if (pending === "start") readiness = "Requesting a configuration test…";
   else if (running) readiness = "Wait for the configuration test to finish.";
   else if (eligibility?.eligible) {
     readiness =
       purpose === "publish"
-        ? "Ready to publish this draft."
-        : "Ready to roll back to this revision.";
+        ? "Test passed for this saved draft. You can review publication."
+        : "Test passed for this rollback.";
   } else if (eligibility?.reason) readiness = eligibility.reason;
 
   let status: { value: StatusValue; label: string } = {
     value: "not_started",
     label: loading ? "Loading" : "Not tested",
   };
-  if (pending === "start") status = { value: "queued", label: "Queued" };
+  if (pending === "start") status = { value: "not_started", label: "Requesting test…" };
   else if (error) status = { value: "needs_attention", label: "Unavailable" };
   else if (latest) status = testStatus[latest.status];
   const selected =
@@ -228,8 +229,12 @@ export function CandidateTestPanel({
       )}
       {mutable && (
         <div className="flex flex-wrap items-center gap-2">
+          <p className="type-secondary basis-full text-muted" id={testEffectId}>
+            Checks {target.kind === "draft" ? "this saved draft" : "this revision"} in a utility
+            sandbox. It doesn’t start a session.
+          </p>
           <button
-            aria-describedby={eligibilityId}
+            aria-describedby={`${testEffectId} ${eligibilityId}`}
             className="ui-button min-h-11"
             disabled={!allowStart || loading || pending !== null || Boolean(running)}
             onClick={onStart}
