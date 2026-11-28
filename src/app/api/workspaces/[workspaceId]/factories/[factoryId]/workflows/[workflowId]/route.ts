@@ -1,6 +1,10 @@
 import { z } from "zod";
 
-import { mutateWorkflowAuthoring, readWorkflowAuthoring } from "@/lib/factory-workflows/authoring";
+import {
+  mutateWorkflowAuthoring,
+  readWorkflowAuthoring,
+  readWorkflowAuthoringReceipt,
+} from "@/lib/factory-workflows/authoring";
 import {
   workflowAuthoringCommandSchema,
   workflowAuthoringPathSchema,
@@ -88,13 +92,25 @@ export async function POST(request: Request, { params }: Context) {
     );
     if (!command.success)
       return workflowAuthoringResponse({ error: "Provide an exact workflow draft command." }, 400);
+    const target = { ...ids.data, actorUserId: context.access.user.id };
+    const query = new URL(request.url).searchParams;
+    if (query.has("check")) {
+      if (query.size !== 1 || query.get("check") !== "receipt")
+        return workflowAuthoringResponse({ error: "Invalid workflow receipt request." }, 400);
+      const snapshot = await readWorkflowAuthoring(context.access.supabase, target);
+      if (!snapshot) return workflowAuthoringResponse({ error: "Workflow unavailable." }, 404);
+      return workflowAuthoringResponse({
+        result: await readWorkflowAuthoringReceipt(
+          createSupabaseAdminClient(),
+          target,
+          command.data,
+        ),
+      });
+    }
     const result = await mutateWorkflowAuthoring(
       context.access.supabase,
       createSupabaseAdminClient,
-      {
-        ...ids.data,
-        actorUserId: context.access.user.id,
-      },
+      target,
       command.data,
     );
     return result.ok

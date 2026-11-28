@@ -10,8 +10,8 @@ import {
 describe("workflow directory availability", () => {
   it.each([
     [undefined, true, false, false, "Publish a draft"],
-    ["definition_changed", true, false, false, "Rebase and publish"],
-    ["unavailable", true, false, false, "current factory intake"],
+    ["definition_changed", true, false, false, "Update and save the draft"],
+    ["unavailable", true, false, false, "current factory setup"],
     ["eligible", false, false, false, "workspace’s default factory"],
     ["eligible", true, true, false, "Finish workspace setup"],
     ["eligible", true, false, true, "Available in New session"],

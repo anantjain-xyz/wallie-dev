@@ -767,7 +767,11 @@ function ReviewFields({
                 className="ui-button w-fit"
                 disabled={node.ruleIds.length === 1}
                 onClick={() => editRule(position)}
-                aria-label={`Remove rule ${position + 1}: ${ruleOptions[position]?.label}`}
+                aria-label={
+                  ruleOptions[position]?.label
+                    ? `Remove rule ${position + 1}: ${ruleOptions[position].label}`
+                    : `Remove rule ${position + 1}`
+                }
               >
                 Remove rule
               </button>

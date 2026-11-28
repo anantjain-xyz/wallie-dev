@@ -21,6 +21,8 @@ const receiptSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("save"), receipt: workflowSaveReceiptSchema }),
   z.object({ action: z.literal("publish"), receipt: workflowPublishReceiptSchema }),
 ]);
+const receiptCheckSchema = z.object({ result: receiptSchema.nullable() });
+export type WorkflowCommandReceipt = z.output<typeof receiptSchema>;
 
 export function loadWorkflowAuthoringSnapshot(endpoint: string, draftId?: string) {
   return fetchFactoryEditor(
@@ -65,13 +67,32 @@ export function workflowDraftNeedsRebase(snapshot: WorkflowAuthoringSnapshot) {
   );
 }
 
-/** Retain the same command (including request ID) until its receipt is observed. */
-export async function submitWorkflowAuthoringCommand(
+export function submitWorkflowAuthoringCommand(
+  endpoint: string,
+  command: WorkflowAuthoringCommand,
+) {
+  return fetchFactoryEditor(endpoint, receiptSchema, factoryEditorPost(command));
+}
+
+export async function checkWorkflowAuthoringCommand(
+  endpoint: string,
+  command: WorkflowAuthoringCommand,
+) {
+  const { result } = await fetchFactoryEditor(
+    `${endpoint}?check=receipt`,
+    receiptCheckSchema,
+    factoryEditorPost(command),
+  );
+  return result;
+}
+
+export async function reconcileWorkflowAuthoringCommand(
   endpoint: string,
   workflowId: string,
   command: WorkflowAuthoringCommand,
+  result: WorkflowCommandReceipt,
 ) {
-  const result = await fetchFactoryEditor(endpoint, receiptSchema, factoryEditorPost(command));
+  if (result.action !== command.action) throw new Error("Unexpected workflow receipt.");
   const snapshot = await loadWorkflowAuthoringSnapshot(endpoint, result.receipt.draftId);
   if (
     result.action !== command.action ||
@@ -87,5 +108,5 @@ export async function submitWorkflowAuthoringCommand(
     snapshot.draftId !== result.receipt.draftId ||
     !sameWorkflowEditorBase(snapshot.baseDefinition, command.expected.baseDefinition) ||
     snapshot.activationId !== expectedActivationId;
-  return { result, snapshot, moved };
+  return { snapshot, moved };
 }
