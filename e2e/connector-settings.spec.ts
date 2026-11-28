@@ -656,14 +656,14 @@ test("GitHub intake keeps independent rules for each request source", async ({
     });
     const issue = sourceOptions.getByRole("option", { name: "Issue", exact: true });
     const pullRequest = sourceOptions.getByRole("option", { name: "Pull request", exact: true });
-    const disableIssue = ruleOwner.panel.getByRole("button", { name: "Disable issue intake" });
+    const disableIssue = ruleOwner.panel.getByRole("button", { name: "Stop issue requests" });
     const label = ruleOwner.panel.getByRole("combobox", { name: "Intake label", exact: true });
     const labelOptions = ruleOwner.page.getByRole("listbox", { name: "Intake label", exact: true });
     const alternateLabel = labelOptions.getByRole("option", {
       name: "Alternate intake",
       exact: true,
     });
-    const save = ruleOwner.panel.getByRole("button", { name: "Save intake label", exact: true });
+    const save = ruleOwner.panel.getByRole("button", { name: "Save request label", exact: true });
 
     await expect(source).toHaveText("Issue");
     await expect(disableIssue).toBeVisible();
@@ -676,7 +676,7 @@ test("GitHub intake keeps independent rules for each request source", async ({
     await expect(source).toBeFocused();
     await expect(source).toHaveAttribute("data-value", "issue");
 
-    await ruleOwner.panel.getByRole("button", { name: "Edit intake label", exact: true }).click();
+    await ruleOwner.panel.getByRole("button", { name: "Edit request label", exact: true }).click();
     await expect(label).toHaveAttribute("data-value", issueLabelId);
     await label.press("Enter");
     await expect(

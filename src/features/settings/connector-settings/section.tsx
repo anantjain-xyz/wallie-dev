@@ -71,27 +71,18 @@ export function ConnectorSettingsPanel({
       }
       anchorId="connector-resources"
       tagline={
-        factory ? (
-          <>
-            <strong className="font-medium text-foreground">
-              Selected factory: {factory.name}.
-            </strong>{" "}
-            {factory.canManage
-              ? "Mappings and deliveries here are separate from workspace connections."
-              : "Your Slack account link is the only connector setting you can manage here."}
-          </>
-        ) : (
-          "Choose a factory to see its connector settings."
-        )
+        factory && !factory.canManage
+          ? "You can link your Slack account here. A factory manager manages mappings."
+          : undefined
       }
-      title="Connector resources"
+      title="Factory connectors"
     >
       {options === null ? (
         <p
           className="rounded-md border border-border bg-sheet p-4 text-sm text-danger"
           role="alert"
         >
-          Connector resources are unavailable. Refresh the page to try again.
+          Couldn’t load factories. Refresh the page to try again.
         </p>
       ) : factory ? (
         <ConnectorResources
@@ -105,8 +96,8 @@ export function ConnectorSettingsPanel({
         <div className="space-y-2 rounded-md border border-border bg-sheet p-4 text-sm text-muted">
           <p role="status">
             {requestedFactory !== undefined
-              ? "Factory unavailable. Choose an active factory to view connector settings."
-              : "No factories are available for connector setup."}
+              ? "Factory unavailable. Choose an active factory to view its connectors."
+              : "No factories are available to you. Ask a workspace owner or admin for access."}
           </p>
           {canManageArchived ? (
             <Link className="ui-button" href={workspaceFactoriesPath(workspaceSlug)}>

@@ -15,12 +15,11 @@ export async function AutomationPreviewLink({ workspaceSlug }: { workspaceSlug: 
   return (
     <p className="type-secondary break-words text-muted">
       <Link
-        href={workspaceAutomationPreviewPath(workspaceSlug)}
+        href={workspaceAutomationPreviewPath(workspaceSlug, { factory: selection.factory.id })}
         className="font-medium text-accent underline"
       >
-        Manage automations
-      </Link>{" "}
-      (opens {selection.factory.name}, independent of the connector selection)
+        Manage automations for {selection.factory.name}
+      </Link>
     </p>
   );
 }

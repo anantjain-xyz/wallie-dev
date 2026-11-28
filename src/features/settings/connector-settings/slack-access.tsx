@@ -69,7 +69,7 @@ function readSlackWorkspaceTarget(value: string) {
 function oauthReturnMessage(result: string | null): FlashMessage | null {
   switch (result) {
     case "installed":
-      return { kind: "success", text: "Slack authorization saved." };
+      return { kind: "success", text: "Slack workspace connected." };
     case "linked":
       return { kind: "success", text: "Your Slack identity is linked." };
     case "error":
@@ -134,7 +134,13 @@ export function SlackConnectorAccess({
   const action = useApiAction<unknown, [SlackCommand], true>({
     call: (command) =>
       fetch(slackEndpoint, connectorCommand(slackConnectorSetupCommandSchema.parse(command))),
-    errorText: "Could not update Slack access.",
+    errorText: (_error, [command]) =>
+      command.action === "revoke"
+        ? "Couldn’t unlink your Slack account. Try again."
+        : "Couldn’t start Slack authorization. Try again.",
+    safeError: {
+      unconfirmed: "Couldn’t confirm the Slack change. Reload Slack access before trying again.",
+    },
     onSuccess: (payload, [command]) => {
       const response = slackConnectorSetupResultSchema.parse(payload);
       if (command.action === "revoke" && "revoked" in response) {
@@ -149,7 +155,7 @@ export function SlackConnectorAccess({
     },
     setFlashMessage: setMessage,
     successText: (_payload, [command]) =>
-      command.action === "revoke" ? "Your Slack identity link was removed." : null,
+      command.action === "revoke" ? "Your Slack account was unlinked." : null,
   });
 
   const installations = setup?.installations ?? [];
@@ -254,7 +260,7 @@ export function SlackConnectorAccess({
                   onClick={() => authorizeTeam(installation.teamId, installation.generation)}
                   type="button"
                 >
-                  Reconnect Slack
+                  Reconnect in Slack
                 </button>
               ) : null}
               {(canManage || setup.canConfigure) && installation.grantedScopes.length ? (
@@ -282,7 +288,7 @@ export function SlackConnectorAccess({
                   }}
                   type="button"
                 >
-                  Remove Slack identity link
+                  Unlink my Slack account
                 </button>
               ) : canLink ? (
                 <button
@@ -303,7 +309,7 @@ export function SlackConnectorAccess({
               ) : null}
             </div>
           ) : !setup.canConfigure ? (
-            <p className="text-sm text-muted">A workspace admin can connect Slack here.</p>
+            <p className="text-sm text-muted">Ask a workspace owner or admin to connect Slack.</p>
           ) : null}
           {setup.configured && setup.canConfigure ? (
             <form className="space-y-2" onSubmit={startInstallation}>
@@ -342,15 +348,15 @@ export function SlackConnectorAccess({
                 disabled={!teamId || action.isBusy}
                 type="submit"
               >
-                {installTarget ? "Continue to reconnect in Slack" : "Connect Slack"}
+                {installTarget ? "Reconnect in Slack" : "Connect Slack"}
               </button>
             </form>
           ) : null}
         </>
       )}
       <DestructiveConfirmationDialog
-        actionLabel="Remove identity link"
-        description="Your Slack account will lose its linked Wallie identity. You can link it again later."
+        actionLabel="Unlink account"
+        description="Wallie will stop recognizing actions from your Slack account as yours. This won’t disconnect the Slack workspace. You can link your account again later."
         errorMessage={message?.kind === "error" ? message.text : null}
         onConfirm={() => void revokeIdentity()}
         onOpenChange={(open) => {
@@ -358,9 +364,9 @@ export function SlackConnectorAccess({
         }}
         open={revocation !== null}
         pending={action.isBusy}
-        pendingLabel="Removing…"
+        pendingLabel="Unlinking…"
         restoreFocusRef={restoreFocus}
-        title="Remove your Slack identity link?"
+        title="Unlink your Slack account?"
       />
       {revocation === null ? <InlineActionMessage message={message} /> : null}
     </div>

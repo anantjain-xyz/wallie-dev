@@ -126,7 +126,7 @@ it("keeps an unavailable saved state and retries labels without losing the intak
   );
   await user.click(screen.getByText("Linear routing and outcomes"));
 
-  const states = await screen.findByRole("button", { name: "Workflow states 1 selected" });
+  const states = await screen.findByRole("button", { name: "Linear statuses 1 selected" });
   await user.click(states);
   const missing = await screen.findByRole("checkbox", {
     name: "Unavailable — choose a replacement (saved state 1)",
@@ -152,7 +152,7 @@ it("keeps an unavailable saved state and retries labels without losing the intak
   expect(listbox).not.toBeInTheDocument();
   expect(screen.getByText("Saved provider ID")).toHaveFocus();
 
-  await user.click(screen.getByRole("button", { name: "Save intake" }));
+  await user.click(screen.getByRole("button", { name: "Save issue rules" }));
   expect(states).toHaveFocus();
   expect(writes).toEqual([]);
 
@@ -160,7 +160,7 @@ it("keeps an unavailable saved state and retries labels without losing the intak
   await user.click(
     screen.getByRole("checkbox", { name: "In progress (Platform (PLAT) · started)" }),
   );
-  await user.click(screen.getByRole("button", { name: "Save intake" }));
+  await user.click(screen.getByRole("button", { name: "Save issue rules" }));
   expect(picker).toHaveFocus();
   expect(picker).toHaveAttribute("aria-invalid", "true");
   expect(picker).toHaveAccessibleDescription(
@@ -170,8 +170,8 @@ it("keeps an unavailable saved state and retries labels without losing the intak
 
   await user.click(screen.getByRole("button", { name: "Retry issue labels lookup" }));
   await within(picker).findByText("Wallie · Linear workspace label");
-  await user.click(screen.getByRole("button", { name: "Save intake" }));
-  await screen.findByText("Linear intake saved.");
+  await user.click(screen.getByRole("button", { name: "Save issue rules" }));
+  await screen.findByText("Issue rules saved.");
   expect(writes).toEqual([
     {
       url: `${endpoint}/linear-discovery/${resource.id}`,
@@ -196,8 +196,8 @@ it("clears the label with the keyboard without resetting the workflow-state erro
   await user.click(screen.getByText("Linear routing and outcomes"));
   await screen.findByRole("button", { name: "Retry issue labels lookup" });
   const picker = screen.getByRole("combobox", { name: "Issue label (optional)" });
-  const states = screen.getByRole("button", { name: "Workflow states 1 selected" });
-  const save = screen.getByRole("button", { name: "Save intake" });
+  const states = screen.getByRole("button", { name: "Linear statuses 1 selected" });
+  const save = screen.getByRole("button", { name: "Save issue rules" });
   await user.click(save);
   expect(states).toHaveFocus();
   expect(picker).toHaveAttribute("aria-invalid", "true");
@@ -221,7 +221,7 @@ it("clears the label with the keyboard without resetting the workflow-state erro
     screen.getByRole("checkbox", { name: "In progress (Platform (PLAT) · started)" }),
   );
   await user.click(save);
-  await screen.findByText("Linear intake saved.");
+  await screen.findByText("Issue rules saved.");
   expect(writes).toEqual([
     {
       url: `${endpoint}/linear-discovery/${resource.id}`,
@@ -250,9 +250,9 @@ it("keeps the saved intake filters when disabling after changing the label draft
   expect(picker).toHaveTextContent("No label filter");
   expect(writes).toEqual([]);
 
-  await user.click(screen.getByRole("checkbox", { name: "Discover issues on this resource" }));
-  await user.click(screen.getByRole("button", { name: "Save intake" }));
-  await screen.findByText("Linear intake saved.");
+  await user.click(screen.getByRole("checkbox", { name: "Start sessions from matching issues" }));
+  await user.click(screen.getByRole("button", { name: "Turn off issue intake" }));
+  await screen.findByText("New sessions from Linear issues are off.");
   expect(writes).toEqual([
     {
       url: `${endpoint}/linear-discovery/${resource.id}`,
@@ -279,10 +279,10 @@ it("preselects the sole project team and focuses the destination for a duplicate
     await screen.findByRole("checkbox", { name: "Change issue status after final approval" }),
   );
 
-  const from = screen.getByRole("combobox", { name: "From state" });
-  const to = screen.getByRole("combobox", { name: "To state" });
+  const from = screen.getByRole("combobox", { name: "Only if status is" });
+  const to = screen.getByRole("combobox", { name: "Change status to" });
   const teamChoice = screen.getByRole("combobox", { name: "Linear team" });
-  const save = screen.getByRole("button", { name: "Save outcomes" });
+  const save = screen.getByRole("button", { name: "Save update rules" });
   expect(teamChoice).toHaveAttribute("data-value", team.id);
   expect(teamChoice).toHaveTextContent("Platform · PLAT");
   for (const choice of [teamChoice, from, to]) expect(choice).toBeRequired();
@@ -335,7 +335,7 @@ it("preselects the sole project team and focuses the destination for a duplicate
   expect(from).toHaveAttribute("data-value", starting.id);
   expect(writes).toEqual([]);
   await user.click(save);
-  await screen.findByText("Linear outcomes saved.");
+  await screen.findByText("Update rules saved.");
   expect(writes).toEqual([
     {
       url: `${endpoint}/linear-outbound/${resource.id}`,
@@ -361,9 +361,9 @@ it("validates the team on Save and resets the state choices and errors when the 
   );
 
   const picker = screen.getByRole("combobox", { name: "Linear team" });
-  const from = screen.getByRole("combobox", { name: "From state" });
-  const to = screen.getByRole("combobox", { name: "To state" });
-  const save = screen.getByRole("button", { name: "Save outcomes" });
+  const from = screen.getByRole("combobox", { name: "Only if status is" });
+  const to = screen.getByRole("combobox", { name: "Change status to" });
+  const save = screen.getByRole("button", { name: "Save update rules" });
   expect(picker).toBeRequired();
   expect(picker).toHaveTextContent("Choose a team");
   expect(picker).not.toHaveAttribute("aria-invalid");
@@ -406,7 +406,7 @@ it("validates the team on Save and resets the state choices and errors when the 
   expect(to).toHaveAttribute("data-value", "");
   expect(to).not.toHaveAttribute("aria-invalid");
   await user.click(to);
-  const toOptions = within(screen.getByRole("listbox", { name: "To state" }));
+  const toOptions = within(screen.getByRole("listbox", { name: "Change status to" }));
   await toOptions.findByRole("option", { name: "Shipped · Product (PROD) · completed" });
   expect(toOptions.queryByRole("option", { name: /Platform/u })).not.toBeInTheDocument();
   await user.keyboard("{Escape}");
@@ -423,7 +423,7 @@ it("validates the team on Save and resets the state choices and errors when the 
   expect(from).toHaveAccessibleDescription("Choose an available starting state.");
   expect(writes).toEqual([]);
   await user.keyboard("{ArrowDown}");
-  const fromOptions = within(screen.getByRole("listbox", { name: "From state" }));
+  const fromOptions = within(screen.getByRole("listbox", { name: "Only if status is" }));
   expect(fromOptions.queryByRole("option", { name: /In progress/u })).not.toBeInTheDocument();
   await user.click(
     fromOptions.getByRole("option", { name: "In review · Product (PROD) · started" }),
@@ -431,7 +431,7 @@ it("validates the team on Save and resets the state choices and errors when the 
   await user.click(to);
   await user.click(screen.getByRole("option", { name: "Shipped · Product (PROD) · completed" }));
   await user.click(save);
-  await screen.findByText("Linear outcomes saved.");
+  await screen.findByText("Update rules saved.");
   expect(writes).toEqual([
     {
       url: `${endpoint}/linear-outbound/${resource.id}`,
@@ -457,9 +457,9 @@ it("keeps the unavailable starting ID and clears both errors only when From chan
   );
   await user.click(screen.getByText("Linear routing and outcomes"));
 
-  const from = await screen.findByRole("combobox", { name: "From state" });
-  const to = screen.getByRole("combobox", { name: "To state" });
-  const save = screen.getByRole("button", { name: "Save outcomes" });
+  const from = await screen.findByRole("combobox", { name: "Only if status is" });
+  const to = screen.getByRole("combobox", { name: "Change status to" });
+  const save = screen.getByRole("button", { name: "Save update rules" });
   await within(to).findByText("In progress · Platform (PLAT) · started");
   expect(from).toHaveAttribute("data-value", savedStateId);
   expect(from).toHaveTextContent("Unavailable — choose a replacement");
@@ -470,7 +470,7 @@ it("keeps the unavailable starting ID and clears both errors only when From chan
   expect(to).toHaveAttribute("data-value", starting.id);
 
   await user.click(from);
-  const listbox = screen.getByRole("listbox", { name: "From state" });
+  const listbox = screen.getByRole("listbox", { name: "Only if status is" });
   expect(
     within(listbox).getByRole("option", {
       name: "Unavailable — choose a replacement",
@@ -486,7 +486,7 @@ it("keeps the unavailable starting ID and clears both errors only when From chan
   expect(screen.getByText(savedStateId)).toBeVisible();
 
   await user.click(to);
-  await user.click(screen.getByRole("option", { name: "Choose a state" }));
+  await user.click(screen.getByRole("option", { name: "Choose a status" }));
   await user.click(save);
   expect(from).toHaveFocus();
   expect(from).toHaveAttribute("aria-invalid", "true");
@@ -522,7 +522,7 @@ it("keeps the unavailable starting ID and clears both errors only when From chan
   expect(writes).toEqual([]);
 
   await user.click(save);
-  await screen.findByText("Linear outcomes saved.");
+  await screen.findByText("Update rules saved.");
   expect(writes).toEqual([
     {
       url: `${endpoint}/linear-outbound/${resource.id}`,
@@ -544,8 +544,8 @@ it("keeps an unavailable destination selected and validates it only on Save", as
   );
   await user.click(screen.getByText("Linear routing and outcomes"));
 
-  const to = await screen.findByRole("combobox", { name: "To state" });
-  const save = screen.getByRole("button", { name: "Save outcomes" });
+  const to = await screen.findByRole("combobox", { name: "Change status to" });
+  const save = screen.getByRole("button", { name: "Save update rules" });
   await within(to).findByText("Unavailable — choose a replacement");
   expect(to.id).toMatch(/-to$/u);
   expect(to).toHaveAttribute("data-value", savedStateId);

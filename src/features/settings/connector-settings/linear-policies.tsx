@@ -195,7 +195,11 @@ function DiscoveryForm({
     [z.output<typeof configureLinearDiscoverySchema>]
   >({
     call: (command) => fetch(url, connectorCommand(command, "PUT")),
-    errorText: "Could not save Linear intake.",
+    errorText: "Couldn’t save the issue rules. Check your choices and try again.",
+    safeError: {
+      unconfirmed:
+        "Couldn’t confirm the issue rules were saved. Reload the policy before trying again.",
+    },
     onSuccess: (payload, [command]) => {
       setExpectedRevision(linearPolicyRevisionSchema.parse(payload).revision);
       setSaved({
@@ -206,7 +210,8 @@ function DiscoveryForm({
       onChanged();
     },
     setFlashMessage: setMessage,
-    successText: "Linear intake saved.",
+    successText: (_payload, [command]) =>
+      command.enabled ? "Issue rules saved." : "New sessions from Linear issues are off.",
   });
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -252,22 +257,22 @@ function DiscoveryForm({
 
   return (
     <form className="min-w-0 space-y-3 rounded-md border border-border p-3" onSubmit={submit}>
-      <h4 className="text-sm font-semibold text-foreground">Issue intake</h4>
+      <h4 className="text-sm font-semibold text-foreground">Incoming issues</h4>
       <label className="flex items-center gap-2 text-sm text-foreground">
         <input
           checked={enabled}
           onChange={(event) => setEnabled(event.target.checked)}
           type="checkbox"
         />
-        Discover issues on this resource
+        Start sessions from matching issues
       </label>
       <MultiSelectField
-        description="Choose 1–20 states. Only issues in these states can enter this factory."
+        description="Choose 1–20 Linear statuses. Only matching issues can start sessions here."
         disabled={save.isBusy}
-        emptyMessage="No workflow states to show for this mapping."
+        emptyMessage="No Linear statuses to show for this mapping."
         error={errors.states}
         id={`${id}-states`}
-        label="Workflow states"
+        label="Linear statuses"
         onValuesChange={(values) => {
           setStateIds(values);
           setErrors((current) => ({ ...current, states: undefined }));
@@ -284,10 +289,10 @@ function DiscoveryForm({
             description: `saved state ${index + 1}`,
           })),
         ]}
-        summary={stateIds.length ? `${stateIds.length} selected` : "Choose workflow states"}
+        summary={stateIds.length ? `${stateIds.length} selected` : "Choose statuses"}
         values={stateIds}
       />
-      <CatalogStatus catalog={states} label="workflow states" />
+      <CatalogStatus catalog={states} label="Linear statuses" />
       <ResourceIdDetails ids={unknownStates} label="Unverified state ID" />
       <PolicyChoice
         catalog={labels}
@@ -303,16 +308,18 @@ function DiscoveryForm({
       />
       <CatalogStatus catalog={labels} label="issue labels" />
       {!enabled && saved.enabled ? (
-        <p className="text-xs text-muted">
-          Saving while intake is off keeps the last saved filters.
-        </p>
+        <p className="text-xs text-muted">Turning this off keeps your previously saved filters.</p>
       ) : null}
       <button
         className="ui-button-primary"
         disabled={save.isBusy || (!enabled && expectedRevision === 0)}
         type="submit"
       >
-        {save.isBusy ? "Saving…" : "Save intake"}
+        {save.isBusy
+          ? "Saving…"
+          : !enabled && saved.enabled
+            ? "Turn off issue intake"
+            : "Save issue rules"}
       </button>
       <InlineActionMessage message={message} />
     </form>
@@ -365,13 +372,17 @@ function OutboundForm({
   const save = useApiAction<{ revision: number }, [z.output<typeof configureLinearOutboundSchema>]>(
     {
       call: (command) => fetch(url, connectorCommand(command, "PUT")),
-      errorText: "Could not save Linear outcomes.",
+      errorText: "Couldn’t save the Linear update rules. Check your choices and try again.",
+      safeError: {
+        unconfirmed:
+          "Couldn’t confirm the update rules were saved. Reload the policy before trying again.",
+      },
       onSuccess: (payload) => {
         setExpectedRevision(linearPolicyRevisionSchema.parse(payload).revision);
         onChanged();
       },
       setFlashMessage: setMessage,
-      successText: "Linear outcomes saved.",
+      successText: "Update rules saved.",
     },
   );
 
@@ -423,14 +434,14 @@ function OutboundForm({
 
   return (
     <form className="min-w-0 space-y-3 rounded-md border border-border p-3" onSubmit={submit}>
-      <h4 className="text-sm font-semibold text-foreground">Linked outcomes</h4>
+      <h4 className="text-sm font-semibold text-foreground">Updates to Linear</h4>
       <label className="flex items-center gap-2 text-sm text-foreground">
         <input
           checked={commentsEnabled}
           onChange={(event) => setCommentsEnabled(event.target.checked)}
           type="checkbox"
         />
-        Post updates to linked issues
+        Post comments on linked issues
       </label>
       <label className="flex items-center gap-2 text-sm text-foreground">
         <input
@@ -469,10 +480,10 @@ function OutboundForm({
           <PolicyChoice
             catalog={states}
             disabled={!validTeam}
-            empty="Choose a state"
+            empty="Choose a status"
             error={errors.from}
             id={`${id}-from`}
-            label="From state"
+            label="Only if status is"
             onChange={(value) => {
               if (value === fromStateId) return;
               setFromStateId(value);
@@ -484,10 +495,10 @@ function OutboundForm({
           <PolicyChoice
             catalog={states}
             disabled={!validTeam}
-            empty="Choose a state"
+            empty="Choose a status"
             error={errors.to}
             id={`${id}-to`}
-            label="To state"
+            label="Change status to"
             onChange={(value) => {
               if (value === toStateId) return;
               setToStateId(value);
@@ -496,11 +507,11 @@ function OutboundForm({
             required
             value={toStateId}
           />
-          {validTeam ? <CatalogStatus catalog={states} label="outcome states" /> : null}
+          {validTeam ? <CatalogStatus catalog={states} label="Linear statuses" /> : null}
         </div>
       ) : null}
       <button className="ui-button-primary" disabled={save.isBusy} type="submit">
-        {save.isBusy ? "Saving…" : "Save outcomes"}
+        {save.isBusy ? "Saving…" : "Save update rules"}
       </button>
       <InlineActionMessage message={message} />
     </form>
