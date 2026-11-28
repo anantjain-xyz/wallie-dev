@@ -1,0 +1,271 @@
+.page {
+  --gutter: clamp(1rem, 4vw, 3rem);
+  min-height: 100svh;
+  background: var(--surface-sheet);
+  color: var(--foreground);
+}
+
+.page :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.mast,
+.main {
+  width: calc(100% - 2 * var(--gutter));
+  margin-inline: auto;
+}
+
+.mast {
+  max-width: 66rem;
+  min-height: 4rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  border-block-end: 1px solid var(--border-strong);
+}
+
+.mast a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.mast a:hover {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.brand {
+  gap: 0.45rem;
+  font-size: 1.25rem;
+  font-weight: 750;
+  letter-spacing: -0.045em;
+}
+
+.brand svg {
+  width: 1.65rem;
+  height: 1.65rem;
+}
+
+.mast nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 clamp(0.55rem, 2.2vw, 1.75rem);
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 550;
+}
+
+.main {
+  max-width: 50rem;
+  padding-block: clamp(2.5rem, 6vw, 4.75rem) 4rem;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+
+.main:focus-visible {
+  outline-offset: -2px;
+}
+
+.main :where(h1, h2, h3, h4) {
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.main :where(h1) {
+  font-size: clamp(2.35rem, 5.2vw, 3.65rem);
+  line-height: 1.08;
+  letter-spacing: -0.055em;
+}
+
+.main :where(h2) {
+  margin-block-start: 2.25rem;
+  font-size: 1.55rem;
+}
+
+.main :where(h3, h4) {
+  margin-block-start: 1.5rem;
+  font-size: 1.15rem;
+}
+
+.main :where(h1, h2, h3, h4, section)[id] {
+  scroll-margin-block-start: 0.75rem;
+}
+
+.main :where(p, ul, ol, dl, pre, table) {
+  margin-block-start: 0.85rem;
+}
+
+.main :where(p, ul, ol, dl) {
+  max-inline-size: 72ch;
+}
+
+.main :where(ul, ol) {
+  padding-inline-start: 1.4em;
+}
+
+.main :where(ul) {
+  list-style-type: disc;
+}
+
+.main :where(ol) {
+  list-style-type: decimal;
+}
+
+.main :where(li + li) {
+  margin-block-start: 0.35rem;
+}
+
+.main :where(a) {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.main :where(a:hover) {
+  text-decoration-thickness: 2px;
+}
+
+.main :where(code, pre) {
+  background: var(--control-hover);
+  font-family: var(--font-ibm-plex-mono), monospace;
+  border-radius: var(--content-radius);
+}
+
+.main :where(code) {
+  padding: 0.09em 0.24em;
+  font-size: 0.9em;
+}
+
+.main :where(pre) {
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--border);
+  overflow: auto;
+  white-space: pre;
+  font-size: 0.875rem;
+}
+
+.main :where(pre code) {
+  padding: 0;
+  background: transparent;
+  font-size: inherit;
+}
+
+.main :where(figure) {
+  margin-block-start: 1rem;
+}
+
+.main :where(figcaption, caption) {
+  color: var(--muted);
+  text-align: start;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.main :where(figure pre) {
+  margin-block-start: 0.45rem;
+}
+
+.main :where(table) {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+  font-size: 0.9375rem;
+}
+
+.main :where(caption) {
+  padding-block-end: 0.4rem;
+}
+
+.main :where(th, td) {
+  padding: 0.55rem 0.65rem;
+  border-block-end: 1px solid var(--border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.main :where(th) {
+  font-weight: 650;
+  background: var(--control-hover);
+}
+
+.main :where(th, table:has(thead th:nth-child(3)) td:nth-child(2)) {
+  overflow-wrap: normal;
+}
+
+.eyebrow {
+  margin-block: 0 0.65rem;
+  color: var(--accent);
+  font:
+    600 0.8rem/1.5 var(--font-ibm-plex-mono),
+    monospace;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.lede {
+  max-inline-size: 60ch;
+  color: var(--muted);
+  font-size: clamp(1.05rem, 2vw, 1.2rem);
+}
+
+.main .destinations {
+  max-inline-size: none;
+  padding-inline-start: 0;
+  border-block-start: 1px solid var(--border);
+  list-style: none;
+}
+
+.destinations li {
+  margin: 0;
+  border-block-end: 1px solid var(--border);
+}
+
+.destinations a {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.1rem 0.75rem;
+  padding: 0.85rem 0.65rem;
+  text-decoration: none;
+}
+
+.destinations a:hover {
+  background: var(--control-hover);
+}
+
+.destinationTitle {
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.destinationDetail {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.arrow {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+
+@media (max-width: 40rem) {
+  .mast {
+    display: block;
+  }
+
+  .mast nav {
+    border-block-start: 1px solid var(--border);
+  }
+
+  .main :where(th, td) {
+    padding-inline: 0.4rem;
+  }
+}

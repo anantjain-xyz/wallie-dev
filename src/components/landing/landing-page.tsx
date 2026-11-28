@@ -194,6 +194,9 @@ export function LandingPage() {
       <footer className={`${styles.footer} ${styles.shell}`} aria-label="Page footer">
         <TourBrand />
         <div className={styles.footerLinks}>
+          <Link href="/docs" prefetch={false}>
+            API docs
+          </Link>
           <a href={docsUrl}>Docs &amp; source</a>
           <a href={licenseUrl}>MIT License</a>
         </div>
