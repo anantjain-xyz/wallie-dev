@@ -3,9 +3,9 @@ import { signIn, signInViaMagicLink } from "./helpers/auth";
 
 test("unavailable pages give a useful return destination", async ({ page }) => {
   await page.goto("/this-page-does-not-exist");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("This page isn’t available");
-  await expect(page).toHaveTitle("Page unavailable | Wallie");
-  await expect(page.getByRole("link", { name: "Back to Wallie" })).toHaveAttribute("href", "/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Page not found");
+  await expect(page).toHaveTitle("Page not found | Wallie");
+  await expect(page.getByRole("link", { name: "Wallie home" })).toHaveAttribute("href", "/");
   await signIn(page);
   await page.goto("/w/acme-corp/sessions/999999");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("This page isn’t available");
@@ -19,23 +19,26 @@ test("workspace recovery is neutral for an account without memberships", async (
   const noMembershipEmail = `workspace-recovery-${crypto.randomUUID()}@example.test`;
   const existing = "/w/acme-corp/sessions";
   await signInViaMagicLink(page, existing, { email: noMembershipEmail });
-  for (const path of [existing, "/w/nonexistent-workspace/sessions"]) {
-    await page.goto(path);
+  const missing = "/w/nonexistent-workspace/sessions?factory=all&scope=archived";
+  for (const path of [existing, missing]) {
+    expect((await page.goto(path))?.status()).toBe(404);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("This page isn’t available");
     await expect(page.getByText(/ask the person who shared the link/)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Use a different account" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Get help" })).toHaveAttribute("href", "/recovery");
+    await expect(page.getByRole("button", { name: "Sign out and switch accounts" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Get help with this link" })).toHaveAttribute(
+      "href",
+      "/recovery",
+    );
+    await expect(page.getByText(noMembershipEmail)).toHaveCount(0);
   }
-  await page.getByRole("button", { name: "Use a different account" }).click();
-  await expect(page.locator('input[name="next"]')).toHaveValue("/w/nonexistent-workspace/sessions");
+  await page.getByRole("button", { name: "Sign out and switch accounts" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to Wallie" })).toBeVisible();
+  await expect(page.locator('input[name="next"]')).toHaveValue(missing);
 });
 
 test("slow navigation keeps feedback until the destination is usable", async ({
   page,
 }, testInfo) => {
-  await signIn(page);
-  await page.goto("/w/acme-corp");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pipeline");
   let release!: () => void;
   const held = new Promise<void>((resolve) => {
     release = resolve;
@@ -48,17 +51,22 @@ test("slow navigation keeps feedback until the destination is usable", async ({
     },
   );
   try {
+    await signIn(page, "/w/acme-corp");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sessions");
     await page
-      .getByRole("navigation", { name: "Workspace navigation" })
-      .getByRole("link", { name: "Sessions", exact: true })
+      .getByRole("navigation", { name: "Sessions views" })
+      .getByRole("link", { name: "List", exact: true })
       .evaluate((element: HTMLAnchorElement) => element.click());
     await expect(page.locator("[data-route-progress]")).toBeVisible();
     await expect(page.getByText("This page is taking longer than usual.")).toBeVisible({
       timeout: 20_000,
     });
+    await expect(page.getByRole("link", { name: "Open page again" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Dismiss" })).toBeVisible();
     await expect(page.locator("[data-route-progress]")).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("slow-navigation.png") });
     release();
+    await expect(page).toHaveURL((url) => url.pathname === "/w/acme-corp/sessions");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sessions");
     await expect(page.locator("[data-route-progress]")).toHaveCount(0);
     await expect(page.getByText("This page is taking longer than usual.")).toHaveCount(0);
@@ -129,7 +137,7 @@ test("home redirect back to workspace creation finishes navigation", async ({ pa
   }
 });
 
-test("an active run does not keep navigation feedback visible", async ({ page }, testInfo) => {
+test("a queued run does not keep navigation feedback visible", async ({ page }, testInfo) => {
   await signIn(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sessions");
   let release!: () => void;
@@ -150,9 +158,8 @@ test("an active run does not keep navigation feedback visible", async ({ page },
       .evaluate((element: HTMLAnchorElement) => element.click());
     await expect(page.locator("[data-route-progress]")).toBeVisible();
     release();
-    await expect(
-      page.locator('[data-run-id] [role="status"][aria-busy="true"]').first(),
-    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Plan: Queued", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Plan run", exact: true })).toBeVisible();
     await expect(page.locator("[data-route-progress]")).toHaveCount(0);
     await expect(page.getByText("This page is taking longer than usual.")).toHaveCount(0);
     await page.screenshot({

@@ -1,29 +1,68 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
+
+const { getSupabaseUserOrNull } = vi.hoisted(() => ({ getSupabaseUserOrNull: vi.fn() }));
+vi.mock("@/lib/supabase/auth", () => ({ getSupabaseUserOrNull }));
+vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: async () => ({}) }));
 
 import RecoveryPage from "./page";
 
+beforeEach(() => getSupabaseUserOrNull.mockReset());
+
 it("puts account switching before secondary help for a link", async () => {
+  getSupabaseUserOrNull.mockResolvedValue({ id: "fixture-user" });
   const html = renderToStaticMarkup(await RecoveryPage({ searchParams: Promise.resolve({}) }));
-  expect(html).toContain("Get help with a Wallie link");
+  expect(html).toContain("Can’t open a Wallie link?");
   expect(html).toContain('action="/auth/signout" method="post"');
   expect(html).toContain('name="switchAccount" value="1"');
-  expect(html).toContain("Use a different account");
-  expect(html.indexOf("Use a different account")).toBeLessThan(
+  expect(html).toContain("Sign out and switch accounts");
+  expect(html.indexOf("Sign out and switch accounts")).toBeLessThan(
     html.indexOf("Ask the person who shared the link"),
   );
   expect(html).not.toContain('role="alert"');
+  expect(html).toContain("Don’t forward invitation links.");
 });
 
-it("keeps failed sign-out distinct and retries sign-out instead of linking to sign-in", async () => {
+it("offers sign-in instead of sign-out when no account is signed in", async () => {
+  getSupabaseUserOrNull.mockResolvedValue(null);
+  const html = renderToStaticMarkup(await RecoveryPage({ searchParams: Promise.resolve({}) }));
+  expect(html).toMatch(/href="\/login">Sign in to Wallie/);
+  expect(html).not.toContain('action="/auth/signout"');
+});
+
+it("keeps the invitation and local scope on a failed account switch", async () => {
   const html = renderToStaticMarkup(
-    await RecoveryPage({ searchParams: Promise.resolve({ signOut: "failed" }) }),
+    await RecoveryPage({
+      searchParams: Promise.resolve({
+        signOut: "failed",
+        switchAccount: "1",
+        next: "/invite/fixture",
+      }),
+    }),
   );
   expect(html).toContain("Wallie couldn’t sign you out");
   expect(html).toMatch(/role="alert"[^>]*>You may still be signed in/);
   expect(html).toContain('action="/auth/signout" method="post"');
   expect(html).toContain('name="switchAccount" value="1"');
-  expect(html).toContain("Try signing out again");
+  expect(html).toContain('name="next" value="/invite/fixture"');
+  expect(html).toContain("Try again to continue to the original link.");
+  expect(html).toContain(">Try again</button>");
   expect(html).not.toContain('href="/login"');
   expect(html).not.toContain("Ask the person who shared the link");
+});
+
+it("explains an everywhere retry and never includes an untrusted continuation", async () => {
+  const html = renderToStaticMarkup(
+    await RecoveryPage({
+      searchParams: Promise.resolve({
+        signOut: "failed",
+        switchAccount: "0",
+        next: "//elsewhere.example.test/invite/fixture",
+      }),
+    }),
+  );
+  expect(html).toContain("all devices");
+  expect(html).toContain('name="switchAccount" value="0"');
+  expect(html).not.toContain('name="next"');
+  expect(html).not.toContain("elsewhere.example.test");
 });

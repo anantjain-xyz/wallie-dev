@@ -12,10 +12,10 @@ import { POST } from "./route";
 
 const next = "/oauth/authorize?client_id=synthetic";
 
-function switchAccount() {
+function requestWith(form: Record<string, string>) {
   return new NextRequest("https://wallie.dev/auth/signout", {
     method: "POST",
-    body: new URLSearchParams({ next, switchAccount: "1" }),
+    body: new URLSearchParams(form),
   });
 }
 
@@ -25,7 +25,7 @@ beforeEach(() => {
 
 it("switches only this browser session before continuing back to consent", async () => {
   signOut.mockResolvedValue({ error: null });
-  const response = await POST(switchAccount());
+  const response = await POST(requestWith({ next, switchAccount: "1" }));
   const location = new URL(response.headers.get("location")!);
   expect(signOut).toHaveBeenCalledExactlyOnceWith({ scope: "local" });
   expect(response.status).toBe(303);
@@ -35,13 +35,42 @@ it("switches only this browser session before continuing back to consent", async
 });
 
 it.each(["returned", "thrown"])(
-  "stops account switching on a %s provider error",
+  "keeps the exact invite and local scope after a %s provider error",
   async (method) => {
     const error = new Error("private provider details");
     if (method === "returned") signOut.mockResolvedValue({ error });
     else signOut.mockRejectedValue(error);
-    const response = await POST(switchAccount());
+    const invite = "/invite/example%2Btoken";
+    const response = await POST(requestWith({ next: invite, switchAccount: "1" }));
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("https://wallie.dev/recovery?signOut=failed");
+    const location = new URL(response.headers.get("location")!);
+    expect(location.pathname).toBe("/recovery");
+    expect(Object.fromEntries(location.searchParams)).toEqual({
+      signOut: "failed",
+      switchAccount: "1",
+      next: invite,
+    });
+    expect(location.href).not.toContain("private");
+    expect(response.cookies.get(sessionSearchCookieName)).toBeUndefined();
+
+    signOut.mockResolvedValue({ error: null });
+    const retried = await POST(requestWith(Object.fromEntries(location.searchParams)));
+    const login = new URL(retried.headers.get("location")!);
+    expect(login.pathname).toBe("/login");
+    expect(login.searchParams.get("next")).toBe(invite);
+    expect(signOut.mock.calls).toEqual([[{ scope: "local" }], [{ scope: "local" }]]);
   },
 );
+
+it("keeps ordinary sign-out global and discards a nonlocal return on failure", async () => {
+  signOut.mockResolvedValue({ error: new Error("Auth unavailable") });
+  const response = await POST(
+    requestWith({ next: "https://elsewhere.example.test/invite/sample" }),
+  );
+  const location = new URL(response.headers.get("location")!);
+  expect(signOut).toHaveBeenCalledExactlyOnceWith();
+  expect(Object.fromEntries(location.searchParams)).toEqual({
+    signOut: "failed",
+    switchAccount: "0",
+  });
+});

@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { resolveAppOrigin } from "@/lib/app-url";
+import { switchAccountLabel } from "@/lib/auth-copy";
 import {
   factoryCommandLabels,
   factoryCommandScopesSchema,
@@ -147,7 +148,7 @@ export default async function FactoryOAuthAuthorizePage({
               className="ui-touch-target inline-flex min-h-11 items-center rounded-[6px] text-sm font-medium text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               type="submit"
             >
-              Use a different account
+              {switchAccountLabel}
             </button>
           </form>
         </div>
@@ -163,8 +164,8 @@ export default async function FactoryOAuthAuthorizePage({
             </legend>
             <p className="type-secondary text-muted">
               {target
-                ? "Allowing access grants all actions listed for this factory."
-                : "The app gets all listed actions for each factory you select."}
+                ? "The app can take all listed actions on your behalf in this factory."
+                : "The app can take all listed actions on your behalf in each factory you select."}
             </p>
             {factories.map((factory) => {
               const scopeId = `scopes-${factory.factory_id}`;
@@ -215,7 +216,7 @@ export default async function FactoryOAuthAuthorizePage({
           </fieldset>
           <p className="type-secondary text-muted [overflow-wrap:anywhere]">
             Either choice returns you to <strong>{client_name}</strong> (
-            {new URL(request.redirectUri).origin}). If you deny, no access is granted.
+            {new URL(request.redirectUri).origin}). Denying won’t grant access from this request.
           </p>
         </ConsentForm>
       </div>

@@ -23,6 +23,7 @@ it("retries errors and keeps the workspace return destination", () => {
     <PageFailure reset={reset} returnHref="/w/acme/sessions" returnLabel="Back to sessions" />,
   );
   expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
+  expect(screen.queryByText("Try loading the page again.")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(reset).toHaveBeenCalledTimes(1);
   expect(mocked.refresh).toHaveBeenCalledTimes(1);
@@ -33,7 +34,7 @@ it("retries errors and keeps the workspace return destination", () => {
 
 it("keeps the public support action a plain link, not a back link", () => {
   render(<RootErrorPage reset={vi.fn()} />);
-  const help = screen.getByRole("link", { name: "Get help" });
+  const help = screen.getByRole("link", { name: "Get help with a Wallie link" });
   expect(help.getAttribute("href")).toBe("/recovery");
   expect(help.querySelector("svg")).toBeNull();
 });
@@ -60,7 +61,7 @@ it("does not reveal whether unavailable content exists or offer a false retry", 
 
 it("offers a different destination when the session list itself fails", () => {
   const view = render(<WorkspaceErrorPage reset={vi.fn()} />);
-  expect(screen.getByRole("link", { name: "Back to pipeline" }).getAttribute("href")).toBe(
+  expect(screen.getByRole("link", { name: "Back to sessions board" }).getAttribute("href")).toBe(
     "/w/acme",
   );
   mocked.pathname = "/w/acme/sessions/1";

@@ -52,7 +52,7 @@ describe("AccountMenu", () => {
 
     await user.click(trigger);
     expect(await screen.findByRole("menu", { name: "Account" })).toBeVisible();
-    expect(screen.getByRole("menuitem", { name: "Sign out" })).toHaveFocus();
+    expect(screen.getByRole("menuitem", { name: "Sign out everywhere" })).toHaveFocus();
     expect(screen.getByText("owner@example.com")).toBeVisible();
 
     await user.keyboard("{Escape}");
@@ -144,7 +144,7 @@ describe("AccountMenu", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Account: owner@example.com" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Sign out everywhere" }));
 
     expect(requestSubmit).toHaveBeenCalledOnce();
     expect(screen.getByRole("menu", { name: "Account" })).toBeVisible();

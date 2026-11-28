@@ -4,15 +4,15 @@ import { AuthForm } from "@/components/auth/auth-form";
 import { EmailCodeInputs } from "@/components/auth/email-code-inputs";
 import { WallieMark } from "@/components/shared/wallie-mark";
 import { BackLink } from "@/components/ui/back-link";
+import { isWorkspaceInvitationPath } from "@/lib/auth";
 import { loginPath } from "@/lib/routes";
 
+const signInIncomplete = "Sign-in didn’t finish. Request a new sign-in email.";
 const authErrorMessages = {
-  auth_callback_failed: "Sign-in didn’t finish. Request a new email below.",
-  auth_confirmation_failed: "The sign-in link couldn’t be confirmed. Request a new email below.",
-  email_code_failed:
-    "That code couldn’t be verified. Check all 6 digits, or request a new email if the code has expired.",
-  email_sign_in_failed:
-    "We couldn’t send a sign-in email. Check the address or wait a moment before trying again.",
+  auth_callback_failed: signInIncomplete,
+  auth_confirmation_failed: "That sign-in link didn’t work. Request a new email.",
+  email_code_failed: "That code didn’t work. Check all 6 digits or request a new email.",
+  email_sign_in_failed: "We couldn’t send the sign-in email. Check your address and try again.",
   invalid_provider: "That sign-in method isn’t available. Use your email to sign in.",
   oauth_sign_in_failed: "That sign-in method couldn’t start. Use your email to sign in.",
 } as const;
@@ -40,26 +40,27 @@ export function AuthEntryPanel({
   const missingContinuation =
     !canUseEmailCode && (statusCode === "check_email" || errorCode === "email_code_failed");
   const continuationMessage =
-    "There’s no pending code in this browser. Use the link in your email or request a new email here.";
+    "This browser can’t verify that code. Use the link in your email or request a new sign-in email here.";
   let errorMessage = null;
   if (errorCode === "email_code_failed" && missingContinuation) {
     errorMessage = continuationMessage;
   } else if (errorCode === "auth_confirmation_failed" && showEmailCodeForm) {
-    errorMessage = "The sign-in link couldn’t be confirmed. Try the code from that email instead.";
+    errorMessage = "That sign-in link didn’t work. Try the code from the email.";
   } else if (errorCode) {
     errorMessage = Object.hasOwn(authErrorMessages, errorCode)
       ? authErrorMessages[errorCode as keyof typeof authErrorMessages]
-      : "Sign-in didn’t finish. Request a new email below.";
+      : signInIncomplete;
   }
   const feedback = errorMessage
     ? { kind: "error" as const, message: errorMessage }
     : missingContinuation
       ? { kind: "status" as const, message: continuationMessage }
       : null;
-  const nextMessage =
-    next === "/"
-      ? "After you sign in, Wallie opens your workspace or asks you to create one."
-      : "After you sign in, you’ll return to the page you opened.";
+  const nextMessage = isWorkspaceInvitationPath(next)
+    ? "Sign in with the email address that received the invitation."
+    : next !== "/"
+      ? "Sign in to continue to the page you opened."
+      : null;
 
   return (
     <div className="w-full max-w-[400px]">
@@ -72,8 +73,9 @@ export function AuthEntryPanel({
           <p className="type-body text-pretty text-foreground">
             Open the sign-in link in your email, or enter the 6-digit code below.
           </p>
+        ) : nextMessage ? (
+          <p className="type-body text-pretty text-muted">{nextMessage}</p>
         ) : null}
-        <p className="type-body text-pretty text-muted">{nextMessage}</p>
       </header>
 
       {showEmailCodeForm ? (
@@ -93,7 +95,7 @@ export function AuthEntryPanel({
             href={loginPath(next)}
             className="ui-touch-target mt-1 inline-flex min-h-11 items-center rounded-[6px] text-sm font-medium text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
-            Request a new email
+            Back to email entry
           </Link>
         </>
       ) : (
@@ -104,17 +106,11 @@ export function AuthEntryPanel({
             className="grid gap-3"
             feedback={feedback}
             pendingLabel="Sending sign-in email…"
-            submitLabel={
-              errorCode === "email_sign_in_failed"
-                ? "Try sending again"
-                : missingContinuation || errorCode
-                  ? "Request a new email"
-                  : "Send sign-in email"
-            }
+            submitLabel="Send sign-in email"
           >
             <input type="hidden" name="next" value={next} />
             <label className="block">
-              <span className="ui-label mb-1.5 block text-foreground">Work email</span>
+              <span className="ui-label mb-1.5 block text-foreground">Email address</span>
               <input
                 aria-describedby="email-delivery"
                 type="email"

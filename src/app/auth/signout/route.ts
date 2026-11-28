@@ -19,8 +19,13 @@ export async function POST(request: NextRequest) {
     )
     .catch(() => null);
   if (!result || result.error) {
-    return NextResponse.redirect(new URL("/recovery?signOut=failed", request.url), {
+    const recovery = new URL("/recovery", request.url);
+    recovery.searchParams.set("signOut", "failed");
+    recovery.searchParams.set("switchAccount", switchAccount ? "1" : "0");
+    if (next !== "/") recovery.searchParams.set("next", next);
+    return NextResponse.redirect(recovery, {
       status: 303,
+      headers: { "cache-control": "no-store" },
     });
   }
 
