@@ -350,6 +350,7 @@ function setup({
   setupMutation,
   setupAudit,
   publishResponse,
+  rollbackResponse,
   activationEvidence,
   readSnapshot,
   repositories = [{ id: id(3), fullName: "acme/project", isArchived: false }],
@@ -372,6 +373,7 @@ function setup({
   };
   setupAudit?: unknown[];
   publishResponse?: (published: FactoryEditorDocument) => Response;
+  rollbackResponse?: Response;
   activationEvidence?: FactoryEditorDocument["activationEvidence"];
   readSnapshot?: () => Response | undefined;
   repositories?: CapabilityRepository[];
@@ -550,7 +552,10 @@ function setup({
         draft: null,
         activationNumber: snapshot.activationNumber + 1,
       };
-      return Response.json({ activation: activation(selected, snapshot.activationNumber) });
+      return (
+        rollbackResponse ??
+        Response.json({ activation: activation(selected, snapshot.activationNumber) })
+      );
     }
     if (body.action === "publish" || body.action === "activate-routing") {
       if (body.draftId !== snapshot.draft?.id || !snapshot.draft) {
@@ -1176,6 +1181,35 @@ it("activates an immutable selected revision using the displayed activation guar
     },
   });
 });
+
+it.each([1, 2])(
+  "checks the exact rollback occurrence (%s), not just the same revision",
+  async (target) => {
+    const { requests } = setup({
+      rollbackResponse: Response.json({ error: "Gateway lost response." }, { status: 504 }),
+      activationEvidence: {
+        rollbackTargetActivationNumber: target,
+        routingMode: "shadow",
+        canary: null,
+      },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /Activation #1/ }));
+    const rollback = await screen.findByRole("button", { name: "Roll back to this revision" });
+    await waitFor(() => expect(rollback).toBeEnabled());
+    fireEvent.click(rollback);
+    const confirmation = await screen.findByRole("alertdialog", {
+      name: "Roll back to this revision?",
+    });
+    fireEvent.click(within(confirmation).getByRole("button", { name: "Roll back" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Check change status" }));
+    await screen.findByText(
+      target === 1
+        ? "This factory is using the selected revision for new sessions."
+        : /The exact result is still unconfirmed/i,
+    );
+    expect(requests.filter(({ body }) => body.action === "rollback")).toHaveLength(1);
+  },
+);
 
 it("keeps a proposal rollback link pinned when Settings loads a newer active revision", async () => {
   const { requests } = setup({
