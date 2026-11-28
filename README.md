@@ -82,7 +82,7 @@ wallie-dev/
 |   `-- migrations/    -> Baseline schema + forward migrations
 |-- docs/              -> Architecture, lifecycle, self-hosting, telemetry, accessibility, and UI guidance
 |-- e2e/               -> Playwright flows and performance benchmarks
-|-- middleware.ts      -> Auth gate (Supabase session refresh)
+|-- src/proxy.ts       -> Auth gate (Supabase session refresh)
 `-- AGENTS.md          -> Repository guidelines
 ```
 
@@ -376,7 +376,7 @@ src/
     workspace-invitations/      # Invitation lifecycle
   worker/                       # Background daemon (bounded scheduler, heartbeat,
                                 #   stall detector, reconciler, sandbox-reaper)
-middleware.ts                   # Next.js middleware: Supabase auth session refresh
+src/proxy.ts                   # Next.js Proxy: Supabase auth session refresh
 supabase/
   migrations/                   # SQL migrations (schema, RLS, triggers, RPCs)
   seed.sql                      # Development seed data

@@ -7,7 +7,7 @@ export default function ErrorPage({ reset }: { reset: () => void }) {
         reset={reset}
         returnHref="/recovery"
         returnIsBack={false}
-        returnLabel="Get help"
+        returnLabel="Get help with a Wallie link"
       />
     </main>
   );

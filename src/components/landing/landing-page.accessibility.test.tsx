@@ -50,20 +50,20 @@ describe("LandingPage accessibility", () => {
     expect(main).toHaveAttribute("tabindex", "-1");
     expect(main).not.toContainElement(screen.getByRole("banner"));
     expect(main).not.toContainElement(screen.getByRole("contentinfo"));
-    expect(main).toContainElement(screen.getByRole("link", { name: "Try hosted Wallie" }));
+    expect(main).toContainElement(screen.getByRole("link", { name: "Sign in to Wallie" }));
   });
 
   it("keeps CTA links keyboard-focusable and names their destinations", () => {
     render(<LandingPage />);
 
-    const hosted = screen.getByRole("link", { name: "Try hosted Wallie" });
+    const hosted = screen.getByRole("link", { name: "Sign in to Wallie" });
     hosted.focus();
     expect(hosted).toHaveFocus();
     expect(hosted).toHaveAttribute("href", "/login");
     expect(hosted).toHaveAccessibleDescription(
-      "For a hosted workspace, connect your GitHub repository, a sandbox, and your coding agent credentials. Linear is optional. You can also run Wallie yourself.",
+      "To set up a hosted workspace, connect a GitHub repository, a sandbox, and your coding agent credentials. Linear is optional.",
     );
-    expect(screen.getByRole("link", { name: "Self-host Wallie" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Read the self-hosting guide" })).toHaveAttribute(
       "href",
       "https://github.com/anantjain-xyz/wallie-dev/blob/main/docs/deployment/self-hosting.md",
     );
@@ -79,7 +79,7 @@ describe("LandingPage accessibility", () => {
     );
   });
 
-  it("links to each chapter and the gate with focusable fragment targets", () => {
+  it("links to each chapter and setup options with focusable fragment targets", () => {
     render(<LandingPage />);
 
     for (const [name, target] of [
@@ -88,8 +88,8 @@ describe("LandingPage accessibility", () => {
       ["Run", "run"],
       ["Improve", "improve"],
       ["Follow the evidence", "improve"],
-      ["Try Wallie", "start"],
-      ["Back to the gate", "top"],
+      ["See setup options", "start"],
+      ["Back to top", "top"],
     ]) {
       expect(screen.getByRole("link", { name })).toHaveAttribute("href", `#${target}`);
       expect(document.getElementById(target)).toHaveAttribute("tabindex", "-1");

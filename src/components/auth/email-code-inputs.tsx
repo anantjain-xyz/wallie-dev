@@ -83,8 +83,8 @@ export function EmailCodeInputs() {
   }
 
   return (
-    <fieldset className="email-code-grid grid gap-2" aria-label="Six-digit verification code">
-      <legend className="ui-label col-span-full mb-3 text-foreground">Verification code</legend>
+    <fieldset className="email-code-grid grid gap-2" aria-label="Six-digit sign-in code">
+      <legend className="ui-label col-span-full mb-3 text-foreground">Sign-in code</legend>
       {Array.from({ length: CODE_LENGTH }, (_, index) => (
         <input
           key={index}

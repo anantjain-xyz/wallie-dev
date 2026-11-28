@@ -80,7 +80,9 @@ test("registers a client, consents with PKCE, rotates credentials and disconnect
   let consentingUserId: string | undefined;
   const callbackReferrers: (string | undefined)[] = [];
   const listener = createServer((request, response) => {
-    callbackReferrers.push(request.headers.referer);
+    if (request.url?.split("?")[0] === "/oauth-callback") {
+      callbackReferrers.push(request.headers.referer);
+    }
     response.writeHead(200, { "Content-Type": "text/plain", "Cache-Control": "no-store" });
     response.end("OAuth fixture callback");
   });
@@ -314,6 +316,7 @@ test("registers a client, consents with PKCE, rotates credentials and disconnect
           fullPage: true,
         });
       }
+      const previousCallbacks = callbackReferrers.length;
       const decision = memberPage.waitForResponse(
         (response) =>
           response.request().method() === "POST" &&
@@ -332,6 +335,7 @@ test("registers a client, consents with PKCE, rotates credentials and disconnect
         (url) => url.origin === callback.origin && url.pathname === callback.pathname,
         { timeout: 10_000, waitUntil: "domcontentloaded" },
       );
+      expect(callbackReferrers).toHaveLength(previousCallbacks + 1);
       expect(
         callbackReferrers.at(-1) === undefined,
         "Callback does not receive the consent referrer",

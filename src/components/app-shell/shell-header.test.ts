@@ -65,6 +65,7 @@ type HeaderProps = Omit<Parameters<typeof ShellHeader>[0], "children">;
 
 function createShellProps(props: Partial<HeaderProps>): HeaderProps {
   return {
+    canManageFactoryDefinition: true,
     factories: defaultOptions,
     onboarding: { currentStep: "verify", status: "completed" },
     viewerAvatarUrl: null,
@@ -234,6 +235,37 @@ describe("ShellHeader", () => {
     expect(html).toContain("Resume setup");
     expect(html).toContain('aria-label="New session"');
     expect(html).not.toContain("data-dialog-state");
+  });
+
+  it("names the setup action from progress and gives read-only viewers the admin handoff", () => {
+    const onboarding = { currentStep: "github", status: "not_started" } as const;
+    const { rerender } = mountShell({ onboarding });
+    expect(screen.getByRole("link", { name: "Start setup" })).toHaveAccessibleDescription(
+      "Finish workspace setup to start a session.",
+    );
+    rerender(shellElement({ canManageFactoryDefinition: false, onboarding }));
+    expect(screen.getByRole("link", { name: "View setup" })).toHaveAccessibleDescription(
+      "Ask a workspace owner or admin to finish setup.",
+    );
+    expect(screen.getByRole("button", { name: "New session" })).toBeDisabled();
+  });
+
+  it("names only the authorized, locked archived scope without offering a picker", () => {
+    mocked.pathname = "/w/acme-corp/sessions/42";
+    const archived = {
+      ...creationFactory,
+      name: "Amber Atelier",
+      isDefault: false,
+      status: "archived",
+    } as const;
+    render(
+      shellElement({ factories: [archived] }, "Historical fixture", {
+        resourceFactoryId: archived.id,
+      }),
+    );
+    expect(screen.getByText("Amber Atelier (archived)")).toBeVisible();
+    expect(screen.getByText("This factory is archived.")).toBeVisible();
+    expect(screen.queryByRole("combobox", { name: "Factory" })).toBeNull();
   });
 
   it("keeps New session available after onboarding is complete", () => {
@@ -1252,7 +1284,7 @@ describe("ShellHeader", () => {
     await waitFor(() => expect(trigger).toHaveFocus());
   });
 
-  it("shows a focused Retry after a failed load and retries without closing", async () => {
+  it("focuses Try again after a failed load and retries without closing", async () => {
     const load = vi
       .fn()
       .mockRejectedValueOnce(new Error("chunk unavailable"))
@@ -1265,7 +1297,7 @@ describe("ShellHeader", () => {
         createElement(CreateSessionDialogRequest, { load, onClose }),
       ),
     );
-    const retry = await screen.findByRole("button", { name: "Retry" });
+    const retry = await screen.findByRole("button", { name: "Try again" });
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByRole("alert")).toHaveTextContent("Couldn’t load the session form");
     expect(retry).toHaveFocus();

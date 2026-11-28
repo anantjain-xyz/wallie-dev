@@ -56,7 +56,7 @@ describe("/ page", () => {
     const html = renderToStaticMarkup(await HomePage());
 
     expect(html).toContain('<h1 id="hero-title">Self-improving software factory</h1>');
-    expect(html).toContain("Try hosted Wallie");
+    expect(html).toContain("Sign in to Wallie");
     expect(mocked.createSupabaseServerClient).not.toHaveBeenCalled();
     expect(mocked.redirect).not.toHaveBeenCalled();
   });

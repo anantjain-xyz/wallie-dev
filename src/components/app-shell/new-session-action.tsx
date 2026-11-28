@@ -105,10 +105,10 @@ export function CreateSessionDialogLoading({
         {onRetry ? (
           <div className="space-y-4">
             <p className="text-sm text-foreground" role="alert">
-              Couldn’t load the session form. Try again or close to return.
+              Couldn’t load the session form.
             </p>
             <button className="ui-button-primary" onClick={onRetry} ref={retryRef} type="button">
-              Retry
+              Try again
             </button>
           </div>
         ) : (

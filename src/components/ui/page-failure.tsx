@@ -15,6 +15,7 @@ export function PageFailure({
   returnHref = "/",
   returnIsBack = true,
   returnLabel = "Back to Wallie",
+  title,
 }: {
   actions?: ReactNode;
   description?: string;
@@ -23,12 +24,18 @@ export function PageFailure({
   returnHref?: string;
   returnIsBack?: boolean;
   returnLabel?: string;
+  title?: string;
 }) {
   const [pending, startRetry] = useTransition();
   const router = useRouter();
   const heading = useRef<HTMLHeadingElement>(null);
   const canRetry = Boolean(reset);
   const ReturnLink = returnIsBack ? BackLink : Link;
+  const detail =
+    description ??
+    (notFound
+      ? "Check your account or ask the person who shared the link to check your access."
+      : null);
   useEffect(() => {
     if (canRetry) heading.current?.focus();
   }, [canRetry]);
@@ -37,14 +44,9 @@ export function PageFailure({
     <section className="mx-auto w-full max-w-xl px-6 py-16 sm:py-24" data-route-error>
       <p className="text-sm font-semibold text-accent">Wallie</p>
       <h1 ref={heading} tabIndex={canRetry ? -1 : undefined} className="mt-4 type-page-title">
-        {notFound ? "This page isn’t available" : "This page couldn’t load"}
+        {title ?? (notFound ? "This page isn’t available" : "This page couldn’t load")}
       </h1>
-      <p className="mt-3 text-base leading-7 text-muted">
-        {description ??
-          (notFound
-            ? "The link may be outdated or access may be restricted."
-            : "Try loading the page again.")}
-      </p>
+      {detail ? <p className="mt-3 text-base leading-7 text-muted">{detail}</p> : null}
       <div className="mt-6 flex flex-wrap gap-3">
         {reset ? (
           <button
