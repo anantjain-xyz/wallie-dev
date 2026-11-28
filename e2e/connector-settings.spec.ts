@@ -311,7 +311,7 @@ test("qualified operators can inspect and retry exact connector receipts from Se
     );
     try {
       await expect(
-        panel.getByRole("heading", { name: "Connector resources", exact: true }),
+        panel.getByRole("heading", { name: "Factory connectors", exact: true }),
       ).toBeVisible();
       await expect(panel.getByRole("combobox", { name: "Factory", exact: true })).toHaveAttribute(
         "data-value",
@@ -431,7 +431,7 @@ test("qualified operators can inspect and retry exact connector receipts from Se
   const viewer = await openSettings(browser, destinations, fixture.viewerEmail, variants[0]);
   try {
     await expect(
-      viewer.panel.getByRole("heading", { name: "Connector resources", exact: true }),
+      viewer.panel.getByRole("heading", { name: "Factory connectors", exact: true }),
     ).toBeVisible();
     const unauthorized = await viewer.page.request.post(`${githubHistory}/retry`, {
       data: githubRetry,
@@ -571,7 +571,7 @@ test("qualified operators can inspect and retry exact connector receipts from Se
       ),
     ).toBeVisible();
     await expect(
-      manager.panel.getByRole("heading", { name: "Connector resources", exact: true }),
+      manager.panel.getByRole("heading", { name: "Factory connectors", exact: true }),
     ).toBeVisible();
     await expect(
       manager.panel.getByRole("button", { name: "Schedule retry", exact: true }),

@@ -242,7 +242,7 @@ for (const viewport of viewports) {
         await capture(page, info, "settings-partial-usage");
 
         await page.goto("/dev/settings?state=error");
-        const error = page.getByRole("heading", { name: "Integration details unavailable" });
+        const error = page.getByRole("heading", { name: "Couldn’t load integration details." });
         await expect(error).toBeVisible();
         await error.scrollIntoViewIfNeeded();
         await capture(page, info, "settings-error");
