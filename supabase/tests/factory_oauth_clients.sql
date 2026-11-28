@@ -16,7 +16,9 @@ insert into auth.sessions(id, user_id, created_at, updated_at) values
   (pg_temp.oauth_id(7), pg_temp.oauth_id(1), now(), now()),
   (pg_temp.oauth_id(8), pg_temp.oauth_id(2), now(), now()),
   (pg_temp.oauth_id(9), pg_temp.oauth_id(2), now(), now());
-insert into public.workspaces(id, slug, name) values (pg_temp.oauth_id(4), 'oauth-fixture', 'OAuth fixture');
+insert into public.workspaces(id, slug, name) values
+  (pg_temp.oauth_id(4), 'oauth-fixture', 'OAuth fixture'),
+  (pg_temp.oauth_id(5), 'oauth-neighbor', 'OAuth neighbor');
 insert into public.workspace_members(id, workspace_id, user_id, kind, role) values
   (pg_temp.oauth_id(11), pg_temp.oauth_id(4), pg_temp.oauth_id(1), 'human', 'owner'),
   (pg_temp.oauth_id(12), pg_temp.oauth_id(4), pg_temp.oauth_id(2), 'human', 'member');
@@ -163,24 +165,40 @@ select results_eq($q$select scopes from public.factory_oauth_grant_bindings
   $v$values ('{sessions:read}'::public.factory_command_scope[]), ('{sessions:cancel}'::public.factory_command_scope[])$v$,
   'the grant durably pins the approved command scopes of both factories');
 
-create function pg_temp.use_oauth(p_slot integer, p_scope public.factory_command_scope default 'sessions:read',
-  p_factory uuid default pg_temp.default_factory()) returns boolean language sql as $$
-  select exists (select 1 from public.authorize_factory_oauth_access_token(pg_temp.oauth_id(4), p_factory,
-    pg_temp.oauth_id(p_slot), repeat('a',64), p_scope));
+create function pg_temp.admit_oauth(p_slot integer, p_scope public.factory_command_scope default 'sessions:read',
+  p_factory uuid default pg_temp.default_factory(), p_workspace uuid default pg_temp.oauth_id(4))
+returns jsonb language plpgsql as $$
+declare admission record;
+begin
+  select * into strict admission from public.admit_factory_command(p_workspace, p_factory, 'oauth_access_token',
+    pg_temp.oauth_id(p_slot), repeat('a',64), p_scope, gen_random_uuid(), repeat('d',64), 'api', null);
+  if admission.status = 'admitted' then
+    perform public.release_factory_command_admission(admission.admission_id, admission.lease_id);
+  end if;
+  return to_jsonb(admission);
+end;
 $$;
-select ok(pg_temp.use_oauth(31) and pg_temp.use_oauth(31, 'sessions:cancel', pg_temp.oauth_id(13)),
-  'one grant authorizes the approved command in each selected factory');
+select ok((select bool_and(receipt @> jsonb_build_object('status', 'admitted', 'factory_id', approved.factory_id,
+    'service_principal_id', approved.service_principal_id, 'execution_grant_id', approved.id,
+    'execution_grant_version', approved.version, 'consenting_member_id', pg_temp.oauth_id(12))
+    and receipt->>'lease_id' is not null)
+  from oauth_execution_grants approved
+  cross join lateral pg_temp.admit_oauth(31, approved.command_scopes[1], approved.factory_id) admission(receipt)),
+  'one consent admits each approved factory command with its exact principal, grant version and consenting member');
 select results_eq($q$select * from public.inspect_factory_mcp_identity(pg_temp.oauth_id(4),pg_temp.default_factory(),
   'oauth_access_token',pg_temp.oauth_id(31),repeat('a',64),
   format('https://wallie.example.test/api/v1/workspaces/%s/factories/%s/mcp',pg_temp.oauth_id(4),pg_temp.default_factory()))$q$,
   $q$values ('unauthorized'::text,'{}'::public.factory_command_scope[])$q$,
   'an existing API OAuth token is valid for its API audience and cannot discover MCP tools');
-select throws_ok($q$select pg_temp.use_oauth(31, 'sessions:cancel')$q$,
-  '42501', null, 'the cancel scope of a sibling factory does not extend the read-only factory');
-select throws_ok($q$select pg_temp.use_oauth(31, 'sessions:read', pg_temp.oauth_id(13))$q$,
-  '42501', null, 'the read scope of the default factory does not extend the cancel-only factory');
-select throws_ok($q$select pg_temp.use_oauth(31, 'sessions:create')$q$,
-  '42501', null, 'an access token cannot invoke a command outside consent');
+select is(pg_temp.admit_oauth(31, 'sessions:cancel')->>'status', 'forbidden',
+  'the cancel scope of a sibling factory does not extend the read-only factory');
+select is(pg_temp.admit_oauth(31, 'sessions:read', pg_temp.oauth_id(13))->>'status', 'forbidden',
+  'the read scope of the default factory does not extend the cancel-only factory');
+select is(pg_temp.admit_oauth(31, 'sessions:create')->>'status', 'forbidden',
+  'an access token cannot invoke a command outside consent');
+select is(pg_temp.admit_oauth(31, p_workspace => pg_temp.oauth_id(5),
+  p_factory => (select id from public.factories where workspace_id = pg_temp.oauth_id(5)))->>'status',
+  'unauthorized', 'an OAuth access token cannot cross workspace boundaries');
 
 create function pg_temp.rotate_oauth(p_refresh integer, p_next integer, p_scopes public.factory_command_scope[] default null,
   p_digest text default repeat('b',64), p_client uuid default null)
@@ -205,17 +223,18 @@ select ok(not has_function_privilege('authenticated', 'public.prune_factory_oaut
   'credential pruning is service-only');
 select is((select count(*) from internal.factory_oauth_token_pairs where grant_id = (select id from oauth_grant)),
   2::bigint, 'both the active and spent credential pairs remain available for live-family replay checks');
-select throws_ok($q$select pg_temp.use_oauth(31)$q$, '42501', null, 'old access credential is invalidated by rotation');
-select throws_ok($q$select pg_temp.use_oauth(41, 'sessions:cancel')$q$, '42501', null, 'the replacement access token respects narrowed scopes');
+select is(pg_temp.admit_oauth(31)->>'status', 'unauthorized', 'old access credential is invalidated by rotation');
+select is(pg_temp.admit_oauth(41, 'sessions:cancel', pg_temp.oauth_id(13))->>'status', 'forbidden',
+  'the replacement access token respects narrowed scopes even in the originally approved cancel factory');
 select is((select status from pg_temp.rotate_oauth(32, 51, p_digest => repeat('e',64))), 'invalid_grant',
   'a guessed digest cannot trigger token reuse protection');
 select is((select status from pg_temp.rotate_oauth(32, 51, p_client => pg_temp.oauth_id(99))), 'invalid_grant',
   'the prior refresh secret cannot revoke another client registration');
-select ok(pg_temp.use_oauth(41), 'a failed stale credential guess leaves the family live');
+select is(pg_temp.admit_oauth(41)->>'status', 'admitted', 'a failed stale credential guess leaves the family live');
 select is((select status from pg_temp.rotate_oauth(32, 51)), 'invalid_grant', 'verified refresh reuse rejects and revokes the entire family');
 select is((select revocation_reason from public.factory_oauth_grants where id = (select id from oauth_grant)),
   'refresh_reuse', 'a structured refresh-reuse error commits the family revocation');
-select throws_ok($q$select pg_temp.use_oauth(41)$q$, '42501', null, 'verified replay also invalidates the latest access token');
+select is(pg_temp.admit_oauth(41)->>'status', 'unauthorized', 'verified replay also invalidates the latest access token');
 select is((select status from pg_temp.rotate_oauth(42, 51)), 'invalid_grant', 'verified replay also invalidates the latest refresh token');
 select is((select count(*) from public.factory_audit_events where action = 'oauth_grant.revoked'
   and detail->>'oauthGrantId' = (select id::text from oauth_grant) and detail->>'reason' = 'refresh_reuse'),
@@ -235,32 +254,40 @@ select results_eq('select status, scopes from pg_temp.exchange_oauth(61, 60)',
   'consenting only to the read-only factory downscopes the issued token to its offered union');
 select is((select status from pg_temp.rotate_oauth(62, 63, '{sessions:cancel}')), 'invalid_scope',
   'refresh cannot restore a registered scope that consent excluded');
+select is(pg_temp.admit_oauth(61, 'sessions:cancel', pg_temp.oauth_id(13))->>'status', 'forbidden',
+  'consenting to one factory does not authorize another factory on the same client');
 select public.revoke_factory_oauth_grant(pg_temp.oauth_id(4), pg_temp.oauth_id(2),
   (select grant_id from internal.factory_oauth_token_pairs where access_token_id = pg_temp.oauth_id(61)));
-select throws_ok($q$select pg_temp.use_oauth(61)$q$, '42501', null, 'consenting actor can disconnect an existing grant');
+select is(pg_temp.admit_oauth(61)->>'status', 'unauthorized', 'consenting actor can disconnect an existing grant');
 select ok(exists (select 1 from auth.sessions where id = pg_temp.oauth_id(8)), 'disconnecting leaves browser sessions usable');
 
 create temp table removed_consent as select * from pg_temp.begin_oauth();
 select * from pg_temp.accept_oauth(p_code_slot => 70, p_authorization_id => (select authorization_id from removed_consent));
 select is((select status from pg_temp.exchange_oauth(71, 70)), 'issued', 'valid prior membership authorizes the initial factory grant');
 select public.revoke_factory_membership(pg_temp.oauth_id(4), pg_temp.oauth_id(13), pg_temp.oauth_id(1), pg_temp.oauth_id(12));
-select throws_ok($q$select pg_temp.use_oauth(71, 'sessions:cancel', pg_temp.oauth_id(13))$q$,
-  '42501', null, 'removed factory access immediately fences access credentials');
+select is(pg_temp.admit_oauth(71, 'sessions:cancel', pg_temp.oauth_id(13))->>'status', 'unauthorized',
+  'removed factory access immediately fences access credentials');
 select is((select status from pg_temp.rotate_oauth(72, 81)), 'invalid_grant', 'refresh cannot restore a removed factory');
 create temp table already_expired_consent as select * from pg_temp.begin_oauth();
 select * from pg_temp.accept_oauth(p_code_slot => 82, p_factories => array[pg_temp.default_factory()],
   p_authorization_id => (select authorization_id from already_expired_consent));
 select is((select status from pg_temp.exchange_oauth(83, 82)), 'issued', 'an additional live family can be independently consented');
+savepoint expired_access;
+update internal.factory_oauth_token_pairs set access_expires_at = clock_timestamp() - interval '1 second'
+where access_token_id = pg_temp.oauth_id(83);
+select is(pg_temp.admit_oauth(83)->>'status', 'unauthorized', 'an expired OAuth access token cannot reserve a permit');
+rollback to savepoint expired_access;
 create temp table expired_family as select grant_id from internal.factory_oauth_token_pairs where access_token_id = pg_temp.oauth_id(83);
 update public.factory_oauth_grants set created_at = clock_timestamp() - interval '1 hour',
   expires_at = clock_timestamp() - interval '1 second' where id = (select grant_id from expired_family);
+select is(pg_temp.admit_oauth(83)->>'status', 'unauthorized', 'an expired OAuth grant cannot reserve a permit');
 select results_eq('select * from public.prune_factory_oauth_credentials(200)', 'values (0, 2)',
   'cleanup prunes expired and disconnected pairs without deleting a live unrelated pair');
 select ok(exists (select 1 from public.factory_oauth_grants where id = (select grant_id from expired_family))
   and exists (select 1 from internal.factory_oauth_token_pairs where access_token_id = pg_temp.oauth_id(71)),
   'cleanup preserves expired grant history and unrelated active credentials');
 select public.revoke_factory_oauth_client(pg_temp.oauth_id(4), pg_temp.oauth_id(1), (select id from oauth_client));
-select throws_ok($q$select pg_temp.use_oauth(71)$q$, '42501', null, 'revoking a registered client invalidates all of its grants');
+select is(pg_temp.admit_oauth(71)->>'status', 'unauthorized', 'revoking a registered client invalidates all of its grants');
 select throws_ok($q$select * from pg_temp.begin_oauth()$q$, '42501', null, 'revoking a registration stops new authorization');
 
 -- Commit a fresh consent so both token endpoints can be exercised by separate
@@ -323,10 +350,10 @@ select is((select status from extensions.dblink_get_result('oauth_second') resul
 select count(*) from extensions.dblink_get_result('oauth_second') result(status text);
 select is((select revocation_reason from public.factory_oauth_grants where client_id = (select id from oauth_client)),
   'refresh_reuse', 'concurrent replay commits the family-wide revocation');
-select throws_ok($q$select pg_temp.use_oauth(101)$q$, '42501', null, 'replayed concurrent rotation cannot leave usable replacement authority');
+select is(pg_temp.admit_oauth(101)->>'status', 'unauthorized', 'replayed concurrent rotation cannot leave usable replacement authority');
 select extensions.dblink_disconnect('oauth_second');
 select extensions.dblink_disconnect('oauth_first');
-delete from public.workspaces where id = pg_temp.oauth_id(4);
+delete from public.workspaces where id in (pg_temp.oauth_id(4), pg_temp.oauth_id(5));
 delete from auth.users where id in (pg_temp.oauth_id(1), pg_temp.oauth_id(2));
 select * from finish();
 commit;
