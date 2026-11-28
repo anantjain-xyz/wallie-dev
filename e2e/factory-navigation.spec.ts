@@ -917,9 +917,9 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     ).toHaveCount(1);
     await expect(main.getByText("Rotate the release policy", { exact: true })).toBeVisible();
     await expect(main.getByText("This factory is archived.", { exact: true })).toBeVisible();
-    await expect(
-      page.getByText(`${visibleFactory.name} (archived)`, { exact: true }),
-    ).toBeVisible();
+    const archivedScope = page.getByTitle(`${visibleFactory.name} (archived)`, { exact: true });
+    await expect(archivedScope).toBeVisible();
+    await expect(archivedScope).toHaveText(`Factory: ${visibleFactory.name} (archived)`);
     await expect(page.getByRole("heading", { name: "Governance audit" })).toHaveCount(0);
     await expect(workspaceFactoryPicker(page)).toHaveCount(0);
 
