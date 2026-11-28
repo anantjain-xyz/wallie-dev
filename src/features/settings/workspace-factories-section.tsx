@@ -81,7 +81,7 @@ async function FactoryList({
           tagline={
             canManage
               ? "Assign a repository and publish a pipeline before starting sessions."
-              : "A workspace owner or admin sets up this factory."
+              : "Ask a workspace owner or admin to set up this factory."
           }
           title={`Set up ${setup.name}`}
         >
@@ -95,26 +95,36 @@ async function FactoryList({
           title="Factory unavailable"
         >
           <p className="type-secondary text-muted">
-            This factory is not available for setup in this workspace.
+            This factory isn’t available for setup here.{" "}
+            {options.some(({ isDefault, status }) => !isDefault && status === "active")
+              ? "Choose another factory below."
+              : "Ask a workspace owner or admin for help."}
           </p>
         </Section>
       ) : null}
       {requestedManagement && !managementId ? (
         <Section
           actions={
-            <Link
-              className="ui-button min-h-11 sm:min-h-9"
-              href={`${workspaceSettingsPath(workspaceSlug, { category: "workspace", factory: setup?.id })}#factories`}
-              prefetch={false}
-            >
-              Close
-            </Link>
+            options.some((factory) => factory.canManage) ? (
+              <Link
+                className="ui-button min-h-11 sm:min-h-9"
+                href={`${workspaceSettingsPath(workspaceSlug, { category: "workspace", factory: setup?.id })}#factories`}
+                prefetch={false}
+              >
+                Back to factories
+              </Link>
+            ) : null
           }
           anchorId="factory-management"
           heading="h3"
           title="Factory management unavailable"
         >
-          <p className="type-secondary text-muted">You need manager access to this factory.</p>
+          <p className="type-secondary text-muted">
+            This factory may be unavailable, or you may not have access to manage it.
+            {options.some((factory) => factory.canManage)
+              ? null
+              : " Ask a workspace owner or admin for help."}
+          </p>
         </Section>
       ) : null}
       {options.length > 0 ? (
@@ -196,7 +206,7 @@ async function FactoryList({
         </ul>
       ) : (
         <p className="ui-sheet px-4 py-3 type-secondary text-muted">
-          No factories are available to your account.
+          No factories are available to you. Ask a workspace owner or admin for access.
         </p>
       )}
     </div>
@@ -222,7 +232,6 @@ export function WorkspaceFactoriesSection({
         ) : null
       }
       anchorId="factories"
-      tagline={`Factories you can access in ${workspace.name}.`}
       title="Factories"
     >
       <Suspense

@@ -45,11 +45,13 @@ export function FactoryManagementNavigation({ children }: { children: ReactNode 
   const dirty = [...guards.values()].some((guard) => guard.dirty);
 
   function confirmLeave() {
-    return !blocked && (!dirty || window.confirm("Discard unsaved changes to this factory?"));
+    return (
+      !blocked && (!dirty || window.confirm("Discard unsaved edits to this factory and leave?"))
+    );
   }
 
   function toggle(factoryId: string, open: boolean, trigger: HTMLButtonElement) {
-    if (!confirmLeave()) return;
+    if (blocked || (dirty && !window.confirm("Discard unsaved edits to this factory?"))) return;
     trigger.focus({ preventScroll: true });
     const url = new URL(window.location.href);
     if (open) url.searchParams.delete("manageFactory");

@@ -44,8 +44,8 @@ export async function WorkspaceOAuthClients({
         <Section anchorId="oauth-clients" title="OAuth clients">
           <WorkspaceSettingsLoadError label="OAuth clients" />
         </Section>
-        <Section anchorId="workspace-oauth-connections" title="OAuth connections">
-          <WorkspaceSettingsLoadError label="OAuth connections" />
+        <Section anchorId="workspace-oauth-connections" title="App connections">
+          <WorkspaceSettingsLoadError label="app connections" />
         </Section>
       </>
     );
@@ -61,6 +61,7 @@ export async function WorkspaceOAuthClients({
     <>
       <RegisteredOAuthClients
         data={data}
+        paged={Boolean(afterOAuthClient)}
         workspaceId={workspace.id}
         navigation={
           <GovernanceResourcePages
@@ -73,6 +74,7 @@ export async function WorkspaceOAuthClients({
       <ConnectedOAuthClients
         data={data}
         memberOptions={memberOptions}
+        paged={Boolean(afterOAuthGrant)}
         workspaceId={workspace.id}
         navigation={
           <GovernanceResourcePages

@@ -55,7 +55,10 @@ export async function DELETE(_request: Request, context: RouteContext) {
   }
 
   if (!data) {
-    return NextResponse.json({ error: "Pending invitation not found." }, { status: 404 });
+    return NextResponse.json(
+      { error: "This invitation is no longer pending. Refresh Invitations." },
+      { status: 404 },
+    );
   }
 
   const response: WorkspaceInvitationResponse = {

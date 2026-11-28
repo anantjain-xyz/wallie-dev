@@ -45,7 +45,8 @@ export async function WorkspaceFactoryManagement({
   if (!factory) {
     return (
       <p className="type-secondary text-muted" role="status">
-        Factory management unavailable. You need manager access to this factory.
+        Factory management unavailable. This factory may be unavailable, or you may not have access
+        to manage it.
       </p>
     );
   }

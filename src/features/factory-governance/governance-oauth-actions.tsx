@@ -19,13 +19,40 @@ import {
   type FactoryOAuthManagementCommand,
 } from "@/lib/factory-oauth/management-contracts";
 
-function post(workspaceId: string, command: FactoryOAuthManagementCommand) {
-  return fetch(`/api/workspaces/${workspaceId}/oauth-clients`, {
+async function post(
+  workspaceId: string,
+  command: FactoryOAuthManagementCommand,
+  unconfirmed: string,
+) {
+  const response = await fetch(`/api/workspaces/${workspaceId}/oauth-clients`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(command),
-  });
+  }).catch(() => null);
+  if (
+    !response ||
+    response.status >= 500 ||
+    (response.ok &&
+      !(await response
+        .clone()
+        .json()
+        .catch(() => null)))
+  ) {
+    throw new Error(unconfirmed);
+  }
+  return response;
 }
+
+const registrationErrors = {
+  name: "Enter a client name using 1 to 120 characters without control characters.",
+  redirectUris: "Enter 1 to 10 distinct, valid redirect URIs, one per line.",
+  bindings: "Choose execution grants for 1 to 20 factories.",
+  scopes:
+    "Choose at least one permission allowed by the execution grant for each selected factory.",
+};
+
+const registrationUnconfirmed =
+  "Couldn’t confirm registration. Reload Settings and check OAuth clients before trying again.";
 
 export function RegisterOAuthClient({
   options,
@@ -36,18 +63,27 @@ export function RegisterOAuthClient({
 }) {
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
-  const redirectHint = useId();
+  const id = useId();
   const [feedback, setFeedback] = useState<FlashMessage | null>(null);
+  const [fieldError, setFieldError] = useState<keyof typeof registrationErrors | null>(null);
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const [selection, setSelection] = useState<Record<string, string>>({});
   const selected = options.flatMap((factory) => {
     const grant = factory.choices.find((choice) => choice.id === selection[factory.id]);
     return grant ? [{ factory, grant }] : [];
   });
   const action = useApiAction<{ client: { id: string } }, [FactoryOAuthManagementCommand]>({
-    call: (command) => post(workspaceId, command),
-    errorText: "Could not register the OAuth client.",
+    call: (command) => post(workspaceId, command, registrationUnconfirmed),
+    errorText: registrationUnconfirmed,
     successText: "OAuth client registered.",
-    onSuccess: () => {
+    onError: (_message, error) => {
+      if (error instanceof Error && error.message === registrationUnconfirmed) {
+        setUnconfirmed(true);
+        setFeedback({ kind: "error", text: registrationUnconfirmed });
+      }
+    },
+    onSuccess: ({ client }) => {
+      if (typeof client?.id !== "string" || !client.id) throw new Error(registrationUnconfirmed);
       setSelection({});
       form.current?.reset();
       router.refresh();
@@ -57,6 +93,9 @@ export function RegisterOAuthClient({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (unconfirmed) return;
+    setFeedback(null);
+    setFieldError(null);
     const fields = new FormData(event.currentTarget);
     const command = registerFactoryOAuthClientSchema.safeParse({
       action: "register",
@@ -73,28 +112,35 @@ export function RegisterOAuthClient({
       })),
     });
     if (!command.success) {
-      setFeedback({
-        kind: "error",
-        text: "Enter a name, up to 10 exact redirect URIs, and approved scopes for the selected factories.",
-      });
+      const key = command.error.issues[0]?.path[0];
+      if (typeof key === "string" && Object.hasOwn(registrationErrors, key)) {
+        setFieldError(key as keyof typeof registrationErrors);
+      } else {
+        setFeedback({ kind: "error", text: "Check the registration fields before saving." });
+      }
       return;
     }
     const { scopes } = command.data;
     if (selected.some(({ grant }) => !grant.scopes.some((scope) => scopes.includes(scope)))) {
-      setFeedback({
-        kind: "error",
-        text: "Choose at least one approved scope for each selected factory.",
-      });
+      setFieldError("scopes");
       return;
     }
-    setFeedback(null);
     void action.run(command.data);
+  }
+
+  function fieldMessage(field: keyof typeof registrationErrors) {
+    return fieldError === field ? (
+      <p className="type-secondary text-danger" id={`${id}-${field}`} role="alert">
+        {registrationErrors[field]}
+      </p>
+    ) : null;
   }
 
   if (!options.length) {
     return (
       <p className="type-secondary text-muted">
-        Approve an execution grant with a machine command scope to register a client.
+        Approve a factory execution grant with at least one command permission before registering a
+        client.
       </p>
     );
   }
@@ -106,24 +152,40 @@ export function RegisterOAuthClient({
         <legend className="sr-only">OAuth client registration</legend>
         <label className="block min-w-0 space-y-1.5">
           <span className="type-label text-foreground">Client name</span>
-          <input className="ui-input" name="name" maxLength={120} required />
+          <input
+            aria-describedby={fieldError === "name" ? `${id}-name` : undefined}
+            aria-invalid={fieldError === "name" || undefined}
+            autoComplete="off"
+            className="ui-input"
+            name="name"
+            maxLength={120}
+            required
+          />
         </label>
+        {fieldMessage("name")}
         <div className="min-w-0 space-y-1.5">
           <label className="block min-w-0 space-y-1.5">
             <span className="type-label text-foreground">Redirect URIs</span>
             <textarea
-              aria-describedby={redirectHint}
+              aria-describedby={`${id}-redirect-hint${fieldError === "redirectUris" ? ` ${id}-redirectUris` : ""}`}
+              aria-invalid={fieldError === "redirectUris" || undefined}
+              autoComplete="off"
               className="ui-input min-h-20"
               name="redirectUris"
               rows={3}
               required
+              spellCheck={false}
             />
           </label>
-          <p className="type-secondary text-muted" id={redirectHint}>
-            One exact URI per line.
+          <p className="type-secondary text-muted" id={`${id}-redirect-hint`}>
+            Enter up to 10 exact redirect URIs, one per line.
           </p>
+          {fieldMessage("redirectUris")}
         </div>
-        <fieldset className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <fieldset
+          aria-describedby={fieldError === "bindings" ? `${id}-bindings` : undefined}
+          className="grid min-w-0 gap-3 sm:grid-cols-2"
+        >
           <legend className="type-label mb-2 text-foreground">Factory execution grants</legend>
           {options.map((factory) => (
             <GovernanceSelect
@@ -140,9 +202,13 @@ export function RegisterOAuthClient({
               wrap
             />
           ))}
+          {fieldMessage("bindings")}
         </fieldset>
-        <fieldset className="min-w-0 space-y-2">
-          <legend className="type-label text-foreground">Command scopes</legend>
+        <fieldset
+          aria-describedby={fieldError === "scopes" ? `${id}-scopes` : undefined}
+          className="min-w-0 space-y-2"
+        >
+          <legend className="type-label text-foreground">App permissions</legend>
           {factoryCommandScopeSchema.options.map((scope) => (
             <label className="flex items-start gap-2 text-sm text-foreground" key={scope}>
               <input
@@ -155,8 +221,9 @@ export function RegisterOAuthClient({
               {factoryCommandLabels[scope]}
             </label>
           ))}
+          {fieldMessage("scopes")}
         </fieldset>
-        <button className="ui-button ui-button-primary" type="submit">
+        <button className="ui-button ui-button-primary" disabled={unconfirmed} type="submit">
           <ActionButtonLabel
             idle="Register OAuth client"
             pending={action.isBusy}
@@ -169,11 +236,13 @@ export function RegisterOAuthClient({
 }
 
 export function RevokeOAuthAccess({
+  authorizer,
   command,
   factories,
   name,
   workspaceId,
 }: {
+  authorizer?: string;
   command: Exclude<FactoryOAuthManagementCommand, { action: "register" }>;
   factories?: string[];
   name: string;
@@ -183,11 +252,14 @@ export function RevokeOAuthAccess({
   const [open, setOpen] = useState(false);
   const [feedback, setFeedback] = useState<FlashMessage | null>(null);
   const registration = command.action === "revoke-client";
-  const label = registration ? "Revoke client" : "Disconnect client";
+  const label = registration ? "Revoke registration" : "Disconnect app";
+  const unconfirmed =
+    "Couldn’t confirm the change. Reload Settings and check this access before trying again.";
   const action = useApiAction<{ revoked: true }>({
-    call: () => post(workspaceId, command),
-    errorText: "Could not revoke this OAuth access.",
-    onSuccess: () => {
+    call: () => post(workspaceId, command, unconfirmed),
+    errorText: unconfirmed,
+    onSuccess: (receipt) => {
+      if (receipt.revoked !== true) throw new Error(unconfirmed);
       setOpen(false);
       router.refresh();
     },
@@ -197,12 +269,13 @@ export function RevokeOAuthAccess({
   return (
     <DestructiveConfirmationDialog
       actionLabel={label}
+      cancelLabel={registration ? "Keep registration" : "Keep connection"}
       description={
         registration
-          ? "This revokes the workspace registration and all its connections across every linked factory, regardless of the selected factory."
-          : factories
-            ? "This connection will lose read and command access across all of its authorized factories."
-            : "This connection will lose read and command access."
+          ? "This revokes the workspace registration and disconnects this app for every member and linked factory."
+          : factories?.length
+            ? "This connection loses access to all factories listed below. Other connections to the app are unchanged."
+            : "This connection loses its Wallie access. Other connections to the app are unchanged."
       }
       errorMessage={feedback?.text}
       onConfirm={() => void action.run()}
@@ -213,13 +286,26 @@ export function RevokeOAuthAccess({
       open={open}
       pending={action.isBusy}
       pendingLabel={registration ? "Revoking…" : "Disconnecting…"}
-      title={`${registration ? "Revoke" : "Disconnect"} ${name}?`}
+      title={registration ? `Revoke registration for ${name}?` : `Disconnect ${name}?`}
       trigger={
-        <button className="ui-button-danger" type="button">
+        <button
+          aria-label={
+            registration
+              ? `${label} for ${name}`
+              : `${label} ${name}${authorizer ? ` for ${authorizer}` : ""}`
+          }
+          className="ui-button-danger"
+          type="button"
+        >
           {label}
         </button>
       }
     >
+      {!registration && authorizer ? (
+        <p className="type-secondary text-muted [overflow-wrap:anywhere]">
+          Authorized by {authorizer}.
+        </p>
+      ) : null}
       {factories?.length ? (
         <p className="mt-3 type-secondary text-muted [overflow-wrap:anywhere]">
           Affected factories: {factories.join(", ")}.
