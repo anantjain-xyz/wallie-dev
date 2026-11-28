@@ -97,7 +97,6 @@ export const evaluationReviewSchema = z.object({
   next_before_adjudication_id: id.nullable(),
   selected_adjudication: scorerAdjudicationSchema.nullable(),
 });
-export type EvaluationReview = z.output<typeof evaluationReviewSchema>;
 
 const caseIdentity = {
   session_title: z.string().nullish(),
@@ -196,7 +195,6 @@ export const scorerReevaluationsSchema = z
     next_before_job_id: id.nullable(),
   })
   .refine((page) => (page.next_before_created_at === null) === (page.next_before_job_id === null));
-export type ScorerReevaluations = z.output<typeof scorerReevaluationsSchema>;
 
 export const scorerGovernanceResponseSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("pause"), pause: scorerPauseSchema }),

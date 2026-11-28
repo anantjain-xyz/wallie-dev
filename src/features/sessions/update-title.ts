@@ -10,8 +10,6 @@ export const updateSessionTitleClientInputSchema = updateSessionTitlePayloadSche
   sessionId: z.string().uuid("Session id is invalid."),
 });
 
-export type UpdateSessionTitleClientInput = z.infer<typeof updateSessionTitleClientInputSchema>;
-
 export function normalizeUpdateSessionTitlePayload(payload: UpdateSessionTitlePayload) {
   return {
     title: payload.title.trim(),

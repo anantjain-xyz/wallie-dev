@@ -174,7 +174,5 @@ export const prDiffSchema = z.object({
 export const prDiffResponseSchema = z.object({ diff: prDiffSchema }).strict();
 
 export type ReviewEvidenceDelivery = z.infer<typeof reviewEvidenceDeliverySchema>;
-export type ReviewEvidenceResponse = z.infer<typeof reviewEvidenceResponseSchema>;
 export type PrDiff = z.infer<typeof prDiffSchema>;
 export type PrDiffFile = z.infer<typeof prDiffFileSchema>;
-export type PrDiffResponse = z.infer<typeof prDiffResponseSchema>;

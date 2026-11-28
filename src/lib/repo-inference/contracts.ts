@@ -32,15 +32,6 @@ export type RepositoryProfileState = {
   workspaceId: string;
 };
 
-export type RepositoryProfileDraft = Omit<
-  RepositoryProfileState,
-  "createdAt" | "id" | "isPrimary" | "updatedAt" | "workspaceId"
-> & {
-  id: null;
-  isPrimary: true;
-  workspaceId: string;
-};
-
 const nullableTrimmedStringSchema = z.preprocess((value) => {
   if (typeof value !== "string") return value;
   const trimmed = value.trim();

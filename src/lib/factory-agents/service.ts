@@ -3,22 +3,13 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { z } from "zod";
 
-import type { Database, Tables } from "@/lib/supabase/database.types";
+import type { Database } from "@/lib/supabase/database.types";
 
 import type { createFactoryAgentSchema, saveFactoryAgentPromptSchema } from "./contracts";
 
 type Client = SupabaseClient<Database>;
 type AgentScope = { workspaceId: string; factoryId: string };
 type ActorScope = AgentScope & { actorUserId: string };
-
-export type FactoryAgent = Pick<
-  Tables<"factory_agents">,
-  "id" | "name" | "slug" | "is_default" | "authority" | "created_at"
->;
-export type FactoryAgentPromptRevision = Pick<
-  Tables<"factory_agent_prompt_revisions">,
-  "id" | "agent_id" | "revision_number" | "prompt_md" | "prompt_sha256" | "created_at"
->;
 
 export async function listFactoryAgents(
   client: Client,
