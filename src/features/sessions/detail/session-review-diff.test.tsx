@@ -98,9 +98,9 @@ it("loads the diff lazily and exposes explicit bounded limits", async () => {
   expect(fetchMock).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Show code changes" }));
   expect(await screen.findByText(/Only the first 100 changed files/)).toBeTruthy();
-  expect(screen.getByText(/binary or too large/)).toBeTruthy();
+  expect(screen.getByText(/GitHub didn’t provide a text diff/)).toBeTruthy();
   expect(screen.getByText(/This file's diff is truncated/)).toBeTruthy();
-  expect(screen.getByText(/This diff is intentionally bounded/)).toBeTruthy();
+  expect(screen.getByText(/Only part of the diff is shown/)).toBeTruthy();
   expect(screen.getByRole("link", { name: /Open full diff on GitHub/ })).toHaveAttribute(
     "href",
     "https://github.com/acme/app/pull/42/files",
@@ -124,7 +124,7 @@ it.each(["head", "base"] as const)(
     vi.stubGlobal("fetch", fetchMock);
     renderDiff();
     fireEvent.click(screen.getByRole("button", { name: "Show code changes" }));
-    expect(await screen.findByText(/Refresh delivery readiness before approving/)).toBeTruthy();
+    expect(await screen.findByText(/Refresh verification before approving/)).toBeTruthy();
     expect(screen.queryByText(/GitHub now reports/)).toBeNull();
     await act(async () => {});
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -139,9 +139,7 @@ it("keeps a diff failure recoverable with a GitHub fallback", async () => {
   vi.stubGlobal("fetch", fetchMock);
   renderDiff();
   fireEvent.click(screen.getByRole("button", { name: "Show code changes" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Code changes could not be loaded from GitHub",
-  );
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load GitHub code changes");
   expect(screen.getByRole("link", { name: /Open full diff on GitHub/ })).toHaveAttribute(
     "href",
     "https://github.com/acme/app/pull/42/files",
@@ -190,7 +188,7 @@ it.each(["head", "base"] as const)(
     expect(screen.queryByText("+another")).toBeNull();
     expect(screen.getByRole("button", { name: "Hide code changes" })).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(screen.queryByText(/Refresh delivery readiness before approving/)).toBeNull();
+    expect(screen.queryByText(/Refresh verification before approving/)).toBeNull();
   },
 );
 

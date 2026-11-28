@@ -72,7 +72,7 @@ describe("All factories overview", () => {
       "/w/acme?factory=mobile-id",
     );
     expect(
-      within(screen.getByRole("region", { name: "Warehouse" })).getByText("No active sessions"),
+      within(screen.getByRole("region", { name: "Warehouse" })).getByText("No unarchived sessions"),
     ).toBeTruthy();
   });
 

@@ -196,7 +196,10 @@ describe("POST /api/sessions/[sessionId]/cancel", () => {
     const response = await POST(request(), context);
 
     expect(response.status).toBe(404);
-    await expect(response.json()).resolves.toEqual({ error: "Session not found." });
+    await expect(response.json()).resolves.toEqual({
+      code: "reconciliation_required",
+      error: "Couldn’t confirm the run stop.",
+    });
     expect(reader.readPhase).toHaveBeenCalledTimes(1);
     expect(mocked.loadPinnedFactoryExecution).not.toHaveBeenCalled();
     expect(admin.from).not.toHaveBeenCalled();

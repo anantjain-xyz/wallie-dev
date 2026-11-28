@@ -20,15 +20,15 @@ describe("SessionsZeroState", () => {
     const html = renderZeroState("first-run");
 
     expect(html).toContain("No sessions yet");
-    expect(html).toContain("Start with a task or Linear issue.");
+    expect(html).toContain("Start from a prompt.");
     expect(html).not.toContain("archived");
   });
 
   it("uses returning-workspace copy when every session is archived", () => {
     const html = renderZeroState("archived");
 
-    expect(html).toContain("No active sessions");
-    expect(html).toContain("All sessions archived.");
+    expect(html).toContain("No unarchived sessions");
+    expect(html).toContain("All sessions are archived.");
     expect(html).not.toContain("No sessions yet");
   });
 });

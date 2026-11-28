@@ -266,7 +266,7 @@ test("a factory switch wins before its route commits and an unconfirmed draft re
     });
     await signInViaMagicLink(page, source, { baseURL: app, email });
     await page.getByRole("button", { name: "New session", exact: true }).click();
-    const composer = page.getByRole("dialog", { name: "Start a new session", exact: true });
+    const composer = page.getByRole("dialog", { name: "New session", exact: true });
     await composer.getByLabel("Prompt", { exact: true }).fill(prompt);
     await composer.getByRole("button", { name: "Start session", exact: true }).click();
     const preview = page.locator("[data-session-creation]");
@@ -305,7 +305,7 @@ test("a factory switch wins before its route commits and an unconfirmed draft re
     await expect(composer.getByLabel("Prompt", { exact: true })).toHaveValue(prompt);
     await expect(composer.getByText(original.name, { exact: true })).toBeVisible();
     await capture(page, info, "recovered-original-factory-draft");
-    await composer.getByRole("button", { name: "Retry creation", exact: true }).click();
+    await composer.getByRole("button", { name: "Retry original request", exact: true }).click();
     await expect(page).toHaveURL(canonicalUrl);
     expect(requests).toHaveLength(2);
     expect(requests[0]).toMatchObject({
@@ -467,7 +467,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     const launcher = page
       .locator("[data-shell-header]")
       .getByRole("button", { name: "New session", exact: true });
-    const composer = page.getByRole("dialog", { name: "Start a new session", exact: true });
+    const composer = page.getByRole("dialog", { name: "New session", exact: true });
     const destination = composer.getByRole("combobox", { name: "Factory", exact: true });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });

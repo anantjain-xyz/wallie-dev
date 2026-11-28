@@ -144,6 +144,7 @@ describe("session repositories route", () => {
 
     expect(response.status).toBe(422);
     await expect(response.json()).resolves.toEqual({
+      code: "factory_definition_required",
       error: "Publish a factory definition before starting a session here.",
       setupHref: `/w/wallie/settings/factory-definition?factory=${BENCH_FACTORY_ID}#factory-setup`,
     });

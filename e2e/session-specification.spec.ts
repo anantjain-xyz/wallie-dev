@@ -635,7 +635,7 @@ test(journeyTitle, async ({ browser, page, baseURL }, testInfo) => {
     await page.goto(pendingReviewPath);
     const answerField = clarification.getByRole("textbox", { name: "Your answer" });
     const submitAnswer = clarification.getByRole("button", {
-      name: "Submit answer",
+      name: "Send answer",
       exact: true,
     });
     await expect(answerField).toBeEnabled();
@@ -786,7 +786,7 @@ ${revision}`,
     });
 
     await page.goto(firstReviewPath);
-    await expect(page.getByText("This review link is no longer current.")).toBeVisible();
+    await expect(page.getByText("This link points to an older review.")).toBeVisible();
     await expect(specification.getByText(draft)).toBeVisible();
     await expect(page.getByRole("button", { name: /^Approve / })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Request changes" })).toHaveCount(0);

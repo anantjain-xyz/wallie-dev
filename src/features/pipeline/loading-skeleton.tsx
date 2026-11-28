@@ -58,7 +58,7 @@ export function PipelineLoadingSkeleton({
       <section
         data-route-loading
         aria-busy="true"
-        aria-label="Loading pipeline"
+        aria-label="Loading Sessions Board"
         className="flex min-h-0 flex-1 flex-col"
         role="status"
       >

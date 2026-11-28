@@ -29,6 +29,7 @@ import { useOptionalToast } from "@/components/ui/toast";
 import type { WorkflowInspectionHeader } from "@/lib/factory-workflows/inspection-contracts";
 import {
   archiveSessionFromClient,
+  describeArchiveError,
   isSessionPhaseMutationResult,
   loadSessionStateFromClient,
   unarchiveSessionFromClient,
@@ -68,15 +69,22 @@ import { SessionReviewEvidenceView } from "@/features/sessions/detail/session-re
 import { isWallieRunActiveStatus } from "@/features/wallie/utils";
 import {
   SessionReviewBar,
+  type SessionFeedbackActionOutcome,
   type SessionFeedbackSubmission,
   type SessionReviewArtifact,
 } from "@/features/sessions/detail/session-review-bar";
 import type { DisplayedArtifactIdentity } from "./artifact-panel";
 import { buildStageTimeline, StageTimeline } from "@/features/sessions/detail/stage-timeline";
 import type {
+  SessionMutationErrorResponse,
   SessionMutationStage,
   SessionPhaseMutationResult,
 } from "@/features/sessions/mutation-contracts";
+import {
+  SessionWriteResponseError,
+  isUnconfirmedSessionWrite,
+  sessionWriteRejection,
+} from "@/features/sessions/write-outcome";
 import {
   reconcileSessionRecoverySnapshot,
   mergeArtifactRealtimeRow,
@@ -114,24 +122,58 @@ import { cn } from "@/lib/utils";
 
 import { newerStageExecution, parseStageExecution, type StageExecution } from "./stage-execution";
 
-type AcceptedFeedbackReceipt = {
+type FeedbackReceipt = {
   feedbackBatchId: string;
   revisionJobId: string;
   revisionRunId: string;
   revisionGeneration: string;
-  reconciliationRequired: true;
 };
 
-function isAcceptedFeedbackReceipt(value: unknown): value is AcceptedFeedbackReceipt {
-  if (!value || typeof value !== "object") return false;
-  const receipt = value as Partial<AcceptedFeedbackReceipt>;
+type AcceptedFeedbackReceipt = FeedbackReceipt & { reconciliationRequired: true };
+
+function isFeedbackReceipt(receipt: Partial<FeedbackReceipt> | null): receipt is FeedbackReceipt {
   return (
-    receipt.reconciliationRequired === true &&
+    receipt !== null &&
     [receipt.feedbackBatchId, receipt.revisionJobId, receipt.revisionRunId].every(
       (id) => typeof id === "string" && id.length > 0,
     ) &&
     receipt.revisionGeneration === receipt.revisionJobId
   );
+}
+
+function isAcceptedFeedbackReceipt(
+  receipt: Partial<AcceptedFeedbackReceipt> | null,
+): receipt is AcceptedFeedbackReceipt {
+  return receipt?.reconciliationRequired === true && isFeedbackReceipt(receipt);
+}
+
+function describeReviewRejection(error: unknown, action: "approve" | "reject") {
+  if (error instanceof SessionWriteResponseError) {
+    switch (error.code) {
+      case "stale_version":
+        return action === "approve"
+          ? "This review changed. Refresh the review before approving."
+          : "The artifact or review changed. Check the latest version before sending feedback.";
+      case "pr_readiness":
+        return "Delivery readiness isn’t confirmed. Refresh verification before approving.";
+      case "blocking_review":
+        return "Resolve or supersede open blocking requests before approving.";
+      case "scope_revision":
+        return "Request a scope revision with acceptance criteria supported by the retained evidence.";
+      case "unanswered_clarification":
+        return "Answer this question before approving the specification.";
+      case "workflow_starting":
+        return "The workflow is still starting. Refresh this review after it starts, then approve.";
+      case "workflow_started":
+        return "This preparation is already part of the workflow. To revise it, start a new session.";
+      case "archived":
+        return "This archived session is read-only.";
+      case "invalid_input":
+        if (action === "reject") return "Check your note and selected threads before sending.";
+        break;
+    }
+  }
+  return sessionWriteRejection(error) ?? "Refresh the review before trying again.";
 }
 
 type SessionDetailPageClientProps = {
@@ -205,9 +247,11 @@ export function reconcilePhaseMutationResult(
 function exactReviewStatus(
   target: ExactSessionReviewTarget,
   isCurrent: boolean,
+  isOpen: boolean,
   specification: ReturnType<typeof useSessionSpecification> | null,
   approval: ReturnType<typeof useApprovalReview>,
 ) {
+  if (!isOpen) return "closed";
   if (!isCurrent) return "stale";
   if (approval.confirmedRevision !== null && approval.confirmedRevision !== target.reviewRevision)
     return "stale";
@@ -222,7 +266,9 @@ function exactReviewStatus(
       clarification.status === "pending" &&
       clarification.reviewRevision === target.reviewRevision;
     if (status === "checking") return matchesTarget ? "checking_clarification" : "checking";
-    if (status === "error") return "error";
+    if (status === "error") return "clarification_error";
+    if (clarification?.id === target.clarificationId && clarification.status !== "pending")
+      return "closed";
     return matchesTarget && reviewable ? "clarification" : "stale";
   }
 
@@ -520,6 +566,7 @@ function SessionDetailContent({
     ? exactReviewStatus(
         exactTarget,
         exactTargetIsCurrent,
+        !session.archivedAt && !hasFailedRun && session.phaseStatus === "awaiting_review",
         selectedStageIsSpecification ? specification : null,
         approvalReview,
       )
@@ -556,8 +603,7 @@ function SessionDetailContent({
     viewingHistoricalArtifact && (reviewMode.kind === "reviewable" || pendingKeepsReviewable)
       ? ({
           kind: "historical_version",
-          reason:
-            "You’re viewing an older version. Return to Latest to approve or request changes.",
+          reason: "Older version. Choose Latest under Versions to review.",
         } as const)
       : pendingKeepsReviewable
         ? ({ canApprove, kind: "reviewable" } as const)
@@ -565,7 +611,7 @@ function SessionDetailContent({
           ? ({
               kind: "unavailable",
               reason:
-                "The current artifact cannot be identified safely. Use Retry Run to generate a new reviewable artifact.",
+                "Couldn’t confirm the current artifact. Refresh this session before reviewing.",
             } as const)
           : reviewMode;
 
@@ -645,28 +691,43 @@ function SessionDetailContent({
       jumpLabel: decisionMode.kind === "reviewable" ? "Jump to decision" : undefined,
     };
   } else if (exactReadOnly) {
+    const clarificationError = exactReviewState === "clarification_error";
     handoff = {
       title: artifactTitle,
       status:
-        exactReviewState === "stale"
-          ? "This review link is no longer current."
-          : exactReviewState === "error"
-            ? "Could not verify this review link."
-            : "Checking this review link…",
-      onRetry: approvalReview.error ? () => void approvalReview.refresh() : undefined,
+        exactReviewState === "closed"
+          ? "This review is no longer open."
+          : exactReviewState === "stale"
+            ? "This link points to an older review."
+            : clarificationError
+              ? "Couldn’t verify this clarification."
+              : exactReviewState === "error"
+                ? "Couldn’t verify this review link."
+                : "Checking this review link…",
+      onRetry: clarificationError
+        ? () => void specification.refresh()
+        : exactReviewState === "error"
+          ? () => {
+              if (selectedStageIsSpecification && specification.view.status === "error")
+                void specification.refresh();
+              else void approvalReview.refresh();
+            }
+          : undefined,
+      retryLabel: clarificationError ? "Reload clarification" : undefined,
     };
   } else if (showsSpecificationControl) {
     const pendingClarification = specification.view.clarification?.status === "pending";
     handoff = {
       title: pendingClarification ? `Clarification for ${artifactTitle}` : artifactTitle,
-      status: pendingClarification ? "Answer the clarification before approval." : undefined,
+      status: pendingClarification
+        ? "Answer this question before approving the specification."
+        : undefined,
       jumpLabel: pendingClarification ? "Jump to clarification" : undefined,
     };
   } else if (artifactNamedAbove && viewingHistoricalArtifact) {
     handoff = {
       title: artifactTitle,
-      status: "Read-only version.",
-      detail: "Choose Latest under Versions to review.",
+      status: "Older version. Choose Latest under Versions to review.",
     };
   } else if (artifactNamedAbove && session.archivedAt) {
     handoff = { title: artifactTitle, status: "This archived session is read-only." };
@@ -676,8 +737,13 @@ function SessionDetailContent({
     handoff = { title: reviewTitle };
     if (decisionMode.kind === "reviewable" && reviewArtifact)
       handoff.jumpLabel = "Jump to decision";
-    if (stickyReviewMode.kind === "unavailable") handoff.status = stickyReviewMode.reason;
-    else if (displayedArtifact && !reviewArtifact && decisionMode.kind === "reviewable")
+    if (stickyReviewMode.kind === "unavailable") {
+      handoff.status = stickyReviewMode.reason;
+      if (!artifactAvailable) {
+        handoff.onRetry = refreshSession;
+        handoff.retryLabel = "Refresh session";
+      }
+    } else if (displayedArtifact && !reviewArtifact && decisionMode.kind === "reviewable")
       handoff.status = "This output doesn’t match the current review. Reload before acting.";
   }
   if (
@@ -689,8 +755,8 @@ function SessionDetailContent({
     handoff.recoveryHref = workspaceSessionDetailPath(initialData.workspaceSlug, session.number, {
       returnTo: browseReturn?.href,
     });
-    if (session.phaseStatus !== "awaiting_review") handoff.recoveryLabel = "Open current session";
-    if (confirmedHandoff) handoff.detail = "This review link is no longer current.";
+    if (exactReviewState === "closed") handoff.recoveryLabel = "Open current session";
+    if (confirmedHandoff) handoff.detail = "This review is no longer open.";
   }
 
   function handleSelectStage(stageSlug: string) {
@@ -1106,9 +1172,9 @@ function SessionDetailContent({
     feedbackText?: string,
     feedbackSubmission?: SessionFeedbackSubmission,
     expectedReviewRevision?: number,
-  ): Promise<boolean> {
-    if (actionPending) return false;
-    if (viewingHistoricalArtifact) return false;
+  ): Promise<SessionFeedbackActionOutcome> {
+    if (actionPending) return "rejected";
+    if (viewingHistoricalArtifact) return "rejected";
     if (
       exactTarget &&
       (exactReviewState !== "review" ||
@@ -1126,7 +1192,7 @@ function SessionDetailContent({
             )
           : feedbackSubmission?.expectedReviewRevision !== exactTarget.reviewRevision))
     )
-      return false;
+      return "rejected";
     if (!artifact) {
       pushToast({
         title: "Review unavailable.",
@@ -1134,12 +1200,12 @@ function SessionDetailContent({
         priority: "assertive",
         tone: "danger",
       });
-      return false;
+      return "rejected";
     }
 
     if (action === "reject") {
       if (!feedbackText?.trim() && !feedbackSubmission?.selectedThreadIds.length) {
-        return false;
+        return "rejected";
       }
     }
 
@@ -1149,7 +1215,7 @@ function SessionDetailContent({
       artifact.version === reviewArtifact.version &&
       (!latestArtifact?.id || latestArtifact.id === artifact.artifactId);
     if (!reviewStillCurrent || session.phaseStatus !== "awaiting_review" || session.archivedAt)
-      return false;
+      return "rejected";
     setPendingPhaseAction({
       action,
       briefArtifact:
@@ -1205,10 +1271,12 @@ function SessionDetailContent({
           });
           const body = (await response.json().catch(() => null)) as
             | (Partial<SessionPhaseMutationResult> &
-                Partial<AcceptedFeedbackReceipt> & { error?: string })
+                Partial<AcceptedFeedbackReceipt> &
+                Partial<SessionMutationErrorResponse>)
             | null;
 
-          if (!response.ok) throw new Error(body?.error ?? "Action failed.");
+          if (!response.ok)
+            throw new SessionWriteResponseError(response.status, body?.reason ?? body?.code);
           if (
             action === "reject" &&
             feedbackSubmission &&
@@ -1218,6 +1286,16 @@ function SessionDetailContent({
             return body;
           if (!isSessionPhaseMutationResult(body) || body.id !== session.id) {
             throw new Error("Action response was invalid.");
+          }
+          if (action === "reject" && feedbackSubmission && !isFeedbackReceipt(body)) {
+            throw new Error("The response did not confirm the feedback submission.");
+          }
+          if (
+            action === "approve" &&
+            body.phaseStatus !== "approved" &&
+            body.currentStageId === artifact.stageId
+          ) {
+            throw new Error("The response did not confirm approval.");
           }
           return body;
         },
@@ -1281,22 +1359,47 @@ function SessionDetailContent({
         title: action === "approve" ? "Review approved." : "Changes queued.",
         tone: "success",
       });
-      return true;
+      return "accepted";
     } catch (error) {
       finishInteraction(action, "error");
       if (exactTarget) {
         void approvalReview.refresh();
         if (selectedStageIsSpecification) void specification.refresh();
       }
-      if (action === "reject")
-        setPhaseActionError(error instanceof Error ? error.message : "Action failed.");
+      const unconfirmed = isUnconfirmedSessionWrite(error);
+      const description = unconfirmed
+        ? action === "approve"
+          ? "Refresh this session before trying again."
+          : undefined
+        : describeReviewRejection(error, action);
+      const title =
+        action === "approve"
+          ? unconfirmed
+            ? "Approval not confirmed."
+            : "Couldn’t approve this review."
+          : unconfirmed
+            ? "Rerun not confirmed."
+            : "Could not queue changes.";
+      if (action === "reject" && !unconfirmed) setPhaseActionError(description ?? title);
       pushToast({
-        description: error instanceof Error ? error.message : "Action failed.",
+        description,
         priority: "assertive",
-        title: action === "approve" ? "Approval failed." : "Could not queue changes.",
+        title,
         tone: "danger",
+        ...(action === "approve" && unconfirmed
+          ? {
+              action: {
+                label: "Refresh session",
+                altText: "Refresh this session to check approval",
+                onClick: () => {
+                  refreshSession();
+                  refreshReview();
+                },
+              },
+            }
+          : {}),
       });
-      return false;
+      return unconfirmed ? "unconfirmed" : "rejected";
     } finally {
       setPendingPhaseAction(null);
     }
@@ -1343,10 +1446,10 @@ function SessionDetailContent({
             }),
           });
           const body = (await response.json().catch(() => null)) as
-            | (Partial<SessionPhaseMutationResult> & { error?: string })
+            | (Partial<SessionPhaseMutationResult> & { code?: string })
             | null;
-          if (!response.ok) throw new Error(body?.error ?? "Could not stop the run.");
-          if (!isSessionPhaseMutationResult(body)) {
+          if (!response.ok) throw new SessionWriteResponseError(response.status, body?.code);
+          if (!isSessionPhaseMutationResult(body) || body.id !== session.id) {
             throw new Error("Stop response was invalid.");
           }
           return body;
@@ -1359,11 +1462,26 @@ function SessionDetailContent({
       });
       if (stopIntent.current === intent) stopIntent.current = null;
     } catch (error) {
+      const unconfirmed = isUnconfirmedSessionWrite(error);
+      const stale = error instanceof SessionWriteResponseError && error.status === 409;
       pushToast({
-        description: error instanceof Error ? error.message : "Could not stop the run.",
+        description: unconfirmed
+          ? "Refresh before trying again."
+          : stale
+            ? "This run changed. Refresh the session before trying again."
+            : (sessionWriteRejection(error) ?? "Refresh the session before trying again."),
         priority: "assertive",
-        title: "Stop failed.",
+        title: unconfirmed ? "Run stop not confirmed." : "Couldn’t stop this run.",
         tone: "danger",
+        ...(unconfirmed || stale
+          ? {
+              action: {
+                label: "Refresh session",
+                altText: "Refresh this session to check the run",
+                onClick: refreshSession,
+              },
+            }
+          : {}),
       });
     } finally {
       setStopPending(false);
@@ -1411,7 +1529,7 @@ function SessionDetailContent({
       if (!result.archivedAt) {
         pushToast({
           priority: "polite",
-          title: `Session #${session.number} remains active.`,
+          title: `Session #${session.number} is not archived.`,
         });
         return;
       }
@@ -1442,12 +1560,14 @@ function SessionDetailContent({
         tone: "success",
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Failed to archive session.";
+      const message = describeArchiveError(error, "archive");
       setArchiveError(message);
       pushToast({
         description: message,
         priority: "assertive",
-        title: "Archive failed.",
+        title: isUnconfirmedSessionWrite(error)
+          ? "Check the archive."
+          : "Couldn’t archive session.",
         tone: "danger",
       });
     } finally {
@@ -1501,12 +1621,14 @@ function SessionDetailContent({
         }
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Failed to unarchive session.";
+      const message = describeArchiveError(error, "unarchive");
       setArchiveError(message);
       pushToast({
         description: message,
         priority: "assertive",
-        title: "Unarchive failed.",
+        title: isUnconfirmedSessionWrite(error)
+          ? "Check the archive."
+          : "Couldn’t unarchive session.",
         tone: "danger",
       });
     } finally {
@@ -1549,7 +1671,7 @@ function SessionDetailContent({
                 {archivePending === "archive" ? "Archiving…" : "Unarchiving…"}
               </>
             ) : (
-              "Unarchive"
+              "Unarchive session"
             )}
           </button>
         </ArchivedRetentionActions>
@@ -1559,12 +1681,12 @@ function SessionDetailContent({
   ) : (
     <div className="flex flex-col items-end gap-1">
       <div className="flex items-center gap-2">
-        <Tooltip content="Archive">
+        <Tooltip content="Archive session">
           <button
             ref={archiveFocusRef}
             type="button"
             className="ui-icon-button"
-            aria-label="Archive"
+            aria-label="Archive session"
             aria-busy={archivePending === "archive" || undefined}
             disabled={archivePending !== null || phaseActionPending !== null || stopPending}
             onClick={() => {
@@ -1604,6 +1726,7 @@ function SessionDetailContent({
       loadLatest={Boolean(exactTarget) || pinnedEvidenceArtifact || shouldLoadLatestArtifact}
       onViewingHistoricalChange={setViewingHistoricalArtifact}
       onDisplayedArtifactChange={setDisplayedArtifact}
+      onRefreshSession={refreshSession}
       persistStageInUrl={!selectedStageIsCurrent}
       readOnlyReason={readOnlyReason ?? (exactReadOnly ? "historical_review" : null)}
       rejectionCount={selectedStageIsCurrent ? (session.rejectionCount ?? 0) : undefined}
@@ -1685,7 +1808,7 @@ function SessionDetailContent({
         />
         <DestructiveConfirmationDialog
           actionDisabled={Boolean(session.archivedAt) || phaseActionPending !== null || stopPending}
-          actionLabel="Stop run and archive"
+          actionLabel="Stop work and archive"
           description="This stops active work and cancels queued work. Unarchiving won’t restart this run."
           errorMessage={archiveError}
           onConfirm={() => void handleArchive(true)}
@@ -1867,7 +1990,7 @@ function EditableSessionTitle({
     const normalizedTitle = draftTitle.trim();
 
     if (!normalizedTitle) {
-      setError("Title is required.");
+      setError("Enter a title.");
       return;
     }
 

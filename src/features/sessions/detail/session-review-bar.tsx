@@ -43,6 +43,7 @@ export type SessionFeedbackSubmission = {
   expectedReviewRevision: number;
   selectedThreadIds: string[];
 };
+export type SessionFeedbackActionOutcome = "accepted" | "rejected" | "unconfirmed";
 type FeedbackReviewSnapshot = ReviewThreadListPayload & {
   reviewRevision: number;
   submittedThreadRevisions: Record<string, number>;
@@ -84,7 +85,7 @@ type SessionReviewBarProps = {
     feedback: string,
     artifact: SessionReviewArtifact | null,
     submission?: SessionFeedbackSubmission,
-  ) => Promise<boolean>;
+  ) => Promise<SessionFeedbackActionOutcome>;
   requestError?: string | null;
   reviewArtifact: SessionReviewArtifact | null;
   phaseActionPending: "approve" | "reject" | null;
@@ -117,6 +118,7 @@ export function SessionReviewBar({
     `${stageNames?.[target.stageSlug] ?? "Earlier stage"} · Version ${target.artifactVersion}`;
   const [feedbackDraft, setFeedbackDraft] = useState("");
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const [unconfirmedKey, setUnconfirmedKey] = useState<string | null>(null);
   const [reviewSnapshot, setReviewSnapshot] = useState<FeedbackReviewSnapshot | null>(null);
   const reviewSnapshotRef = useRef<FeedbackReviewSnapshot | null>(null);
   const [selectedThreadIds, setSelectedThreadIds] = useState<string[]>([]);
@@ -172,7 +174,6 @@ export function SessionReviewBar({
         blockingCount > 0 ||
         (deliveryState !== null && deliveryState !== "ready")));
   const phaseActionBusy = phaseActionPending !== null;
-  const displayedError = requestError ?? feedbackError;
   const artifactChanged =
     dialogOpen &&
     (reviewArtifact?.artifactId !== rejectionArtifactRef.current?.artifactId ||
@@ -189,6 +190,13 @@ export function SessionReviewBar({
     [...selectedThreadIds].sort(),
     feedbackDraft.trim(),
   ]);
+  const replaysUnconfirmed = unconfirmedKey === previewKey && !commentsChanged && !artifactChanged;
+  const displayedError =
+    requestError ??
+    feedbackError ??
+    (replaysUnconfirmed && !reviewUnavailable && !exactReviewClosed
+      ? "Rerun not confirmed. Your draft is still here. Retry the same submission."
+      : null);
 
   async function previewFeedback() {
     const artifact = rejectionArtifactRef.current;
@@ -212,7 +220,7 @@ export function SessionReviewBar({
       const result = await response.json();
       if (response.status === 409) void loadReview();
       if (!response.ok || typeof result.renderedFeedback !== "string")
-        throw new Error(result.error ?? "Could not preview feedback.");
+        throw new Error("Couldn’t preview feedback. Your draft is still here.");
       if (sequence === previewSequence.current)
         setPreview({ key: previewKey, text: result.renderedFeedback });
     } catch (cause) {
@@ -248,14 +256,8 @@ export function SessionReviewBar({
           cache: "no-store",
           signal: controller.signal,
         });
-        const payload = (await response.json().catch(() => null)) as
-          | FeedbackReviewSnapshot
-          | { error?: string }
-          | null;
-        if (!response.ok)
-          throw new Error(
-            payload && "error" in payload ? payload.error : "Could not load inline comments.",
-          );
+        const payload = (await response.json().catch(() => null)) as FeedbackReviewSnapshot | null;
+        if (!response.ok) throw new Error("Couldn’t load inline comments.");
         if (
           !payload ||
           !("threads" in payload) ||
@@ -333,7 +335,9 @@ export function SessionReviewBar({
           selectedThreadsRef.current = kept;
           setSelectedThreadIds(kept);
           setSelectionNotice(
-            kept.length === selected.length ? null : "Changed or closed threads were deselected.",
+            kept.length === selected.length
+              ? null
+              : "Threads that changed or closed are no longer selected.",
           );
         }
         if (acceptUpdatedReview) setReviewChanged(false);
@@ -434,9 +438,7 @@ export function SessionReviewBar({
       return;
     }
     if (Array.from(trimmed).length > FEEDBACK_MAX) {
-      setFeedbackError(
-        `Keep the whole-stage note within ${FEEDBACK_MAX.toLocaleString()} characters.`,
-      );
+      setFeedbackError(`Use ${FEEDBACK_MAX.toLocaleString()} characters or fewer.`);
       feedbackRef.current?.focus();
       return;
     }
@@ -461,19 +463,26 @@ export function SessionReviewBar({
           selectedThreadIds: ids,
         };
       }
-      const succeeded = submission
+      const outcome = submission
         ? await onReject(trimmed, rejectionArtifactRef.current, submission)
         : await onReject(trimmed, rejectionArtifactRef.current);
-      if (succeeded) {
+      if (outcome === "accepted") {
+        setUnconfirmedKey(null);
         setFeedbackDraft("");
         selectedThreadsRef.current = [];
         setSelectedThreadIds([]);
         setSelectionNotice(null);
         requestMemory.current.clear();
         setDialogOpen(false);
-      } else void loadReview();
+      } else if (outcome === "unconfirmed") {
+        setUnconfirmedKey(previewKey);
+        void loadReview();
+      } else {
+        if (replaysUnconfirmed) setUnconfirmedKey(null);
+        void loadReview();
+      }
     } catch {
-      setFeedbackError("Submission unconfirmed. Draft kept. Retry this submission.");
+      setUnconfirmedKey(previewKey);
     } finally {
       rejectInFlightRef.current = false;
     }
@@ -507,7 +516,7 @@ export function SessionReviewBar({
               <span role="status">
                 {approvalReview.error ??
                   (approvalReview.value
-                    ? `${blockingCount} open blocking request${blockingCount === 1 ? "" : "s"} must be resolved before approval.`
+                    ? `Resolve ${blockingCount} blocking request${blockingCount === 1 ? "" : "s"} before approving.`
                     : "Checking review comments…")}
               </span>
             ) : null}
@@ -532,7 +541,7 @@ export function SessionReviewBar({
                   void approvalReview.refresh();
                 }}
               >
-                {approvalReview.error ? "Retry comments" : "Find blocking request"}
+                {approvalReview.error ? "Reload comments" : "Find blocking request"}
               </button>
             ) : null}
             {deliveryState && deliveryState !== "ready" ? (
@@ -575,7 +584,7 @@ export function SessionReviewBar({
             ) : null
           ) : (
             <p className="min-w-0 text-xs leading-5 text-muted" role="status">
-              Only stage approvers can approve.
+              You can request changes. A stage approver must approve.
             </p>
           )}
           <div
@@ -713,7 +722,7 @@ export function SessionReviewBar({
           {artifactChanged || reviewUnavailable ? (
             <p className="mb-4 text-sm text-danger" role="alert">
               {artifactChanged
-                ? "Artifact changed. Draft kept. Close and review the latest output before submitting."
+                ? "The artifact changed. Close this dialog and review the latest version. Your draft is still here."
                 : "This review is no longer available. Draft kept."}
             </p>
           ) : null}
@@ -736,7 +745,7 @@ export function SessionReviewBar({
               {commentsChanged ? (
                 <p className="text-xs text-danger" role="alert">
                   {exactReviewRevision !== undefined
-                    ? "This review link is no longer current. Open the current review. Note kept."
+                    ? "This review link is out of date. Open the current review to continue. Your note is still here."
                     : "Review changed. Check the updated comments before sending. Note kept."}
                 </p>
               ) : null}
@@ -831,12 +840,12 @@ export function SessionReviewBar({
                       void loadReview(null, commentsChanged && exactReviewRevision === undefined);
                     }}
                   >
-                    {reviewError ? "Retry comments" : "Review updated comments"}
+                    {reviewError ? "Reload comments" : "Review updated comments"}
                   </button>
                 ) : null}
                 {selectedThreadIds.length ? (
                   <p className="text-xs text-muted" role="status">
-                    {selectedThreadIds.length} selected · Includes current replies
+                    {selectedThreadIds.length} selected, including their current replies.
                     {selectedThreadIds.length >= THREAD_MAX
                       ? ` · Limit of ${THREAD_MAX} reached`
                       : ""}
@@ -864,7 +873,7 @@ export function SessionReviewBar({
           <div className="mt-2 flex items-center justify-between gap-3">
             <p id={feedbackCountId} className="type-annotation text-muted">
               {Array.from(feedbackDraft.trim()).length}/{FEEDBACK_MAX}
-              {sessionId ? " · Optional when threads are selected" : ""}
+              {sessionId ? " · Optional if you include a thread." : ""}
             </p>
             {displayedError ? (
               <p id={feedbackErrorId} className="text-xs text-danger" role="alert">
@@ -876,7 +885,6 @@ export function SessionReviewBar({
             {sessionId ? (
               <button
                 type="button"
-                aria-label={previewLoading ? undefined : "Preview feedback"}
                 className="ui-button"
                 disabled={
                   phaseActionBusy ||
@@ -891,7 +899,7 @@ export function SessionReviewBar({
                 }
                 onClick={() => void previewFeedback()}
               >
-                {previewLoading ? "Loading preview…" : "Preview"}
+                {previewLoading ? "Loading preview…" : "Preview feedback"}
               </button>
             ) : null}
             <button
@@ -900,7 +908,7 @@ export function SessionReviewBar({
               disabled={phaseActionBusy}
               onClick={() => setDialogOpen(false)}
             >
-              Cancel
+              Close
             </button>
             <button
               type="button"
@@ -920,7 +928,7 @@ export function SessionReviewBar({
               onClick={() => void submitReject()}
             >
               <ActionButtonLabel
-                idle="Queue rerun"
+                idle={replaysUnconfirmed ? "Retry same submission" : "Queue rerun"}
                 pending={phaseActionPending === "reject"}
                 pendingLabel="Queueing…"
               />
@@ -936,8 +944,7 @@ export function SessionReviewBar({
               className="mt-3 min-w-0 border-t border-border pt-3"
             >
               <p className="text-xs text-muted">
-                Exact current selection. A concurrent review edit will require a refresh before
-                submission.
+                If the review changes, reload comments before queueing the rerun.
               </p>
               <pre
                 tabIndex={0}

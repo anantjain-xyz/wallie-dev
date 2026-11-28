@@ -67,6 +67,31 @@ function makeData(count: number): SessionListPageData {
 }
 
 describe("Sessions ledger server render", () => {
+  it("does not suggest clearing filters or creating a session when no active factory is available", () => {
+    const data = makeData(0);
+    data.queryState.query = "deploy";
+    const render = (manageHref?: string) =>
+      renderToStaticMarkup(
+        createElement(SessionsPage, {
+          emptyFactoryScope: { manageHref },
+          factoryQuery: "all",
+          initialData: data,
+          readOnly: true,
+        }),
+      );
+    const viewer = render();
+    expect(viewer).toContain("No active factories available");
+    expect(viewer).toContain("Ask a workspace admin for access.");
+    expect(viewer).not.toContain("No matching sessions");
+    expect(viewer).not.toContain("Clear search and filters");
+    expect(viewer).not.toContain("New session");
+    expect(viewer).not.toContain("Manage factories");
+    const admin = render("/w/acme/settings/factories");
+    expect(admin).toContain('href="/w/acme/settings/factories"');
+    expect(admin).toContain("Manage factories");
+    expect(admin).not.toContain("Ask a workspace admin for access.");
+  });
+
   it("covers zero, one, fifty, and paginated fixtures", () => {
     const zero = renderToStaticMarkup(
       createElement(
@@ -232,7 +257,7 @@ describe("Sessions ledger server render", () => {
       }),
       { factoryQuery: "factory-9" },
     );
-    expect(pagedOut).toContain("No more sessions on this page");
+    expect(pagedOut).toContain("No sessions on this page");
     expect(pagedOut).toContain("Back to first page");
     expect(pagedOut).toContain("q=deploy");
     expect(pagedOut).toContain("scope=archived");
@@ -249,11 +274,11 @@ describe("Sessions ledger server render", () => {
       { factoryQuery: "factory-9" },
     );
     expect(filtered).toContain("No matching sessions");
-    expect(filtered).not.toContain("Show unfiltered sessions");
-    expect(filtered).toContain("Search all sessions in accessible factories");
+    expect(filtered).toContain("Clear search and filters");
+    expect(filtered).toContain("Search across factories");
     expect(filtered).toContain("factory=factory-9");
     expect(filtered).toContain("q=deploy");
-    expect(filtered).not.toContain("stage=plan");
+    expect(filtered).toContain("stage=plan");
 
     const filteredAllScope = renderPage(
       emptyData({
@@ -261,7 +286,7 @@ describe("Sessions ledger server render", () => {
         queryState: queryState({ query: "deploy", scope: "all" }),
       }),
     );
-    expect(filteredAllScope).toContain("Show unfiltered sessions");
+    expect(filteredAllScope).toContain("Clear search and filters");
     expect(filteredAllScope).toContain("scope=all");
 
     const filteredArchived = renderPage(
@@ -271,20 +296,19 @@ describe("Sessions ledger server render", () => {
       }),
       { factoryQuery: "factory-9" },
     );
-    expect(filteredArchived).toContain("Show unfiltered, unarchived sessions");
+    expect(filteredArchived).toContain("Show unarchived sessions");
     expect(filteredArchived).toContain(
       'href="/w/acme/sessions?sort=oldest&amp;scope=active&amp;factory=factory-9"',
     );
 
     const noSessionsSingle = renderPage(emptyData(), { factoryQuery: "factory-9" });
-    expect(noSessionsSingle).toContain("No sessions yet");
+    expect(noSessionsSingle).toContain("No sessions in this factory yet");
     expect(noSessionsSingle).toContain("View sessions across factories");
     expect(noSessionsSingle).toContain('href="/w/acme/sessions?factory=all"');
     expect(noSessionsSingle).not.toContain("New session");
 
     const noSessionsAggregate = renderPage(emptyData(), { factoryQuery: "all" });
-    expect(noSessionsAggregate).toContain("No sessions yet");
-    expect(noSessionsAggregate).toContain("across accessible factories");
+    expect(noSessionsAggregate).toContain("No sessions across these factories yet");
     expect(noSessionsAggregate).not.toContain("View sessions across factories");
     expect(noSessionsAggregate).not.toContain("New session");
 
@@ -308,7 +332,7 @@ describe("Sessions ledger server render", () => {
       }),
       { factoryQuery: "factory-9" },
     );
-    expect(allSliceEmpty).toContain("No sessions yet");
+    expect(allSliceEmpty).toContain("No sessions in this factory yet");
     expect(allSliceEmpty).toContain("View sessions across factories");
     expect(allSliceEmpty).not.toContain("No unarchived sessions");
     expect(allSliceEmpty).not.toContain("New session");

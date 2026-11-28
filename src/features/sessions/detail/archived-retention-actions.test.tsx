@@ -50,7 +50,7 @@ describe("archived retained content", () => {
     expect(fetch.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
 
     await user.click(trigger);
-    await user.click(await screen.findByRole("button", { name: "Erase content" }));
+    await user.click(await screen.findByRole("button", { name: "Erase retained content" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Retained content erased");
     expect(fetch).toHaveBeenCalledWith(
       url,
@@ -68,7 +68,7 @@ describe("archived retained content", () => {
   it("shows a stale-archive conflict inside the confirmation", async () => {
     const { user } = setup(true, true);
     await user.click(await screen.findByRole("button", { name: "Erase retained content" }));
-    await user.click(await screen.findByRole("button", { name: "Erase content" }));
+    await user.click(await screen.findByRole("button", { name: "Erase retained content" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The archive changed.");
     expect(screen.queryByText("Retained content erased")).not.toBeInTheDocument();
   });

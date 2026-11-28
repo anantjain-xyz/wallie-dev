@@ -382,7 +382,7 @@ test("workspace factory creation preserves the default and lands in the returned
     ).toHaveAttribute("href", `${sessionsPath}?factory=all`);
     const newSession = page.getByRole("button", { name: "New session", exact: true });
     await newSession.press("Enter");
-    const composer = page.getByRole("dialog", { name: "Start a new session", exact: true });
+    const composer = page.getByRole("dialog", { name: "New session", exact: true });
     await expect(composer.getByText("Payments Lab", { exact: true })).toBeVisible();
     await expect(composer.getByLabel("Linear issue URL")).toHaveCount(0);
     await expect(

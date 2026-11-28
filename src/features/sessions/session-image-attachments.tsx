@@ -73,7 +73,7 @@ export function SessionImageAttachments({
             type="file"
           />
         </label>
-        {atLimit ? <span className="type-annotation text-muted">Five images added</span> : null}
+        {atLimit ? <span className="type-annotation text-muted">5-image limit reached</span> : null}
       </div>
 
       {images.length > 0 ? (
@@ -104,6 +104,7 @@ export function SessionImageAttachments({
                 <div className="flex shrink-0 items-center gap-1">
                   {image.status === "error" ? (
                     <button
+                      aria-label={`Retry ${image.fileName}`}
                       className="ui-button px-2 py-1 text-xs"
                       disabled={disabled}
                       onClick={() => onRetry(image.clientId)}

@@ -35,7 +35,7 @@ for (const mobile of [false, true]) {
     await page.getByRole("button", { name: "Refresh snapshot" }).click();
     await expect(page.getByText("Snapshot refreshes: 1")).toBeVisible();
     expect(await page.evaluate(() => window.interactionAnimations)).toBe(2);
-    await page.getByRole("tab", { name: "Raw", exact: true }).click();
+    await page.getByRole("tab", { name: "Markdown", exact: true }).click();
     await expect.poll(() => page.evaluate(() => window.interactionAnimations)).toBe(3);
     await page.getByRole("button", { name: "New artifact version" }).click();
     await expect(page.locator("pre")).toContainText("Version 2");
@@ -68,7 +68,7 @@ test("copy feedback waits for success, stays local, and exposes failures", async
       value: { writeText: () => Promise.resolve() },
     });
   });
-  await page.getByRole("tab", { name: "Raw", exact: true }).click();
+  await page.getByRole("tab", { name: "Markdown", exact: true }).click();
   const copy = page.getByRole("button", { name: "Copy Markdown", exact: true });
   const width = (await copy.boundingBox())?.width;
   await copy.click();
@@ -85,7 +85,7 @@ test("copy feedback waits for success, stays local, and exposes failures", async
     });
   });
   await copy.click();
-  await expect(page.getByText("Could not copy Markdown.")).toBeVisible();
+  await expect(page.getByText("Couldn’t copy Markdown. Select the text to copy it.")).toBeVisible();
   await expect(copy).toBeEnabled();
   await expect(copied).toHaveCount(0);
 });

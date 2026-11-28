@@ -132,7 +132,9 @@ describe("SessionsPage accessibility", () => {
       "All statuses",
     );
     expect(screen.getByRole("combobox", { name: "Sort sessions" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Clear" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reset filters" })).toHaveAccessibleDescription(
+      "Clears search and restores the default scope and sort.",
+    );
 
     const search = screen.getByRole("searchbox", {
       name: "Search sessions by title, prompt, session number, or Linear issue key",
@@ -143,7 +145,7 @@ describe("SessionsPage accessibility", () => {
       scroll: false,
     });
 
-    await user.click(screen.getByRole("button", { name: "Clear" }));
+    await user.click(screen.getByRole("button", { name: "Reset filters" }));
     expect(mocked.push).toHaveBeenLastCalledWith("/w/acme/sessions", { scroll: false });
     expect(search).toHaveValue("");
     expect(search).toHaveFocus();
@@ -172,7 +174,7 @@ describe("SessionsPage accessibility", () => {
       "aria-checked",
       "true",
     );
-    expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reset filters" })).toBeNull();
   });
 
   it("restores Search focus after Clear navigation remounts the keyed input", async () => {
@@ -189,7 +191,7 @@ describe("SessionsPage accessibility", () => {
       </OverlayProvider>,
     );
 
-    await user.click(screen.getByRole("button", { name: "Clear" }));
+    await user.click(screen.getByRole("button", { name: "Reset filters" }));
     expect(mocked.push).toHaveBeenLastCalledWith("/w/acme/sessions", { scroll: false });
 
     rerender(
@@ -414,9 +416,18 @@ describe("SessionsPage accessibility", () => {
       "true",
     );
     expect(screen.queryByText(/^Scope:/)).toBeNull();
-    expect(
-      screen.getByRole("link", { name: "Search all sessions in accessible factories" }),
-    ).toHaveAttribute("href", "/w/acme/sessions?q=%2342&scope=all&factory=all");
+    const recovery = screen.getByRole<HTMLAnchorElement>("link", {
+      name: "Search across factories",
+    });
+    const target = new URL(recovery.href);
+    expect(target.pathname).toBe("/w/acme/sessions");
+    expect(Object.fromEntries(target.searchParams)).toEqual({
+      factory: "all",
+      q: "#42",
+      scope: "active",
+      stage: "build",
+      status: "failed",
+    });
   });
 
   it("retains all applied filters and the cursor in the detail return link", () => {

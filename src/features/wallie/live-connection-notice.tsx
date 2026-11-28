@@ -12,10 +12,12 @@ export function LiveConnectionNotice({
   state,
   onRetry,
   className,
+  retryLabel = "Retry now",
 }: {
   state: WallieRealtimeConnectionState;
   onRetry?: () => void;
   className?: string;
+  retryLabel?: string;
 }) {
   if (!isConnectionInterrupted(state) && state !== "recovered") return null;
   return (
@@ -26,7 +28,7 @@ export function LiveConnectionNotice({
       </p>
       {onRetry && isConnectionInterrupted(state) && state !== "offline" ? (
         <button className="ui-button" type="button" onClick={onRetry}>
-          Retry now
+          {retryLabel}
         </button>
       ) : null}
     </div>

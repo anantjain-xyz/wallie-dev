@@ -66,8 +66,8 @@ export function ArchivedRetentionActions({
     <>
       {status?.canErase ? (
         <DestructiveConfirmationDialog
-          actionLabel="Erase content"
-          description="Remove this session’s retained transcript, verification media, and memory it produced. The archive and its provenance will remain visible."
+          actionLabel="Erase retained content"
+          description="Permanently erase the retained transcript, verification media, and memory this session produced. The archive and provenance remain visible. You won’t be able to unarchive this session."
           errorMessage={error}
           onConfirm={() => void erase()}
           onOpenChange={(nextOpen) => {
