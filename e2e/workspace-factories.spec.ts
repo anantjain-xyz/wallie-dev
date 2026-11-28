@@ -978,7 +978,7 @@ test("factory management changes only the selected factory and leaves workspace 
     const remove = memberRow.getByRole("button", { name: /Remove factory access for Jo Rivera/ });
     await remove.press("Enter");
     const removal = page.getByRole("alertdialog", { name: /^Remove access for Jo Rivera/ });
-    await expect(removal.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await expect(removal.getByRole("button", { name: "Keep access" })).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(remove).toBeFocused();
     await remove.press("Enter");

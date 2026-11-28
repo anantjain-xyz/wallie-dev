@@ -57,7 +57,9 @@ describe("execution policy settings", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByText(/excluding review idle/i)).toBeInTheDocument();
-    expect(screen.getByText(/unavailable finalized measurements/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/can’t measure final usage for a set limit, the session can’t run again/i),
+    ).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch.mock.calls[0]?.[1]?.method).toBeUndefined();
     expect(
