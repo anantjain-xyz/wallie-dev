@@ -151,9 +151,18 @@ for (const width of [1440, 390]) {
       await page.getByLabel("New variable name").last().fill("DOCS_REGION");
       await page.getByLabel("New variable value").last().fill("fixture-north");
       await add.click();
-      await page.getByLabel("New variable name").last().fill("BUILD_TIER");
+      const newName = page.getByLabel("New variable name").last();
+      await newName.fill("docs_region");
       await page.getByLabel("New variable value").last().fill("fixture-preview");
       const save = page.getByRole("button", { name: "Save variables" });
+      await save.click();
+      await expect(
+        page.getByText("Use each variable name once. Review the duplicate names before saving."),
+      ).toBeVisible();
+      await expect(page.getByLabel("New variable value").first()).toHaveValue("fixture-north");
+      await expect(page.getByLabel("New variable value").last()).toHaveValue("fixture-preview");
+      expect(keys).toEqual([]);
+      await newName.fill("BUILD_TIER");
       await save.click();
       await expect(
         page.getByText("Saved 1 of 2 variables. Review the remaining rows and try again."),

@@ -158,7 +158,10 @@ export function RepositoryAnalysisSection({
   const [profileDirty, setProfileDirty] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileAction, setProfileAction] = useState<ProfileAction>(null);
-  const [switchRequest, setSwitchRequest] = useState<(() => void) | null>(null);
+  const [switchRequest, setSwitchRequest] = useState<{
+    run: () => void;
+    discardsDraft: boolean;
+  } | null>(null);
   const switchFocusRef = useRef<HTMLElement | null>(null);
   const profileActionRef = useRef<ProfileAction>(null);
   const activeRepositoryRef = useRef(selectedRepository?.id ?? null);
@@ -233,11 +236,11 @@ export function RepositoryAnalysisSection({
 
         setData((current) => reduceSettingsOnboardingMutationData(current, body));
         notifySessionRepositoriesChanged(data.workspace.id);
-        setProfileDraft(repository.profile ?? null);
-      } else {
-        setProfileDraft(repository.profile ?? null);
       }
-      setProfileDirty(false);
+      if (!hasUnsavedProfile || profileDraft?.githubRepositoryId !== repository.id) {
+        setProfileDraft(repository.profile ?? null);
+        setProfileDirty(false);
+      }
       return true;
     } catch {
       setProfileError(selectionError);
@@ -300,15 +303,17 @@ export function RepositoryAnalysisSection({
     trigger: HTMLElement,
   ) {
     if (profileBusy) return;
+    const resumesDraft = hasUnsavedProfile && profileDraft?.githubRepositoryId === repository.id;
     const action = () =>
-      repository.profile
+      repository.profile || resumesDraft
         ? void selectRepository(repository.id)
         : void analyzeRepository(repository);
     const previousId =
       data.onboarding.selectedGithubRepositoryId ?? data.github.primaryProfile?.githubRepositoryId;
-    if (previousId && previousId !== repository.id) {
+    const discardsDraft = hasUnsavedProfile && !resumesDraft;
+    if (discardsDraft || (previousId && previousId !== repository.id)) {
       switchFocusRef.current = trigger;
-      setSwitchRequest(() => action);
+      setSwitchRequest({ run: action, discardsDraft });
     } else {
       action();
     }
@@ -405,8 +410,9 @@ export function RepositoryAnalysisSection({
           <ul className="divide-y divide-border rounded-[6px] border border-border bg-sheet">
             {selectableRepositories.map((repository) => {
               const selected = selectedRepositoryId === repository.id;
-              const showProfileEditor =
-                selected && profileDraft?.githubRepositoryId === repository.id;
+              const ownsDraft = profileDraft?.githubRepositoryId === repository.id;
+              const detachedDraft = !selected && ownsDraft && hasUnsavedProfile;
+              const showProfileEditor = ownsDraft && (selected || detachedDraft);
               const rowProfileAction = selected ? profileAction : null;
               const rowBusy = rowProfileAction !== null;
               const showSetupControls =
@@ -471,9 +477,22 @@ export function RepositoryAnalysisSection({
                       ) : null}
                     </div>
                   </details>
+                  {detachedDraft ? (
+                    <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
+                      <p>Your unsaved edits are still here. Select this repository to resume.</p>
+                      <button
+                        className="ui-button"
+                        disabled={!data.canManage || profileBusy}
+                        onClick={(event) => requestRepository(repository, event.currentTarget)}
+                        type="button"
+                      >
+                        Resume profile editing
+                      </button>
+                    </div>
+                  ) : null}
                   {showProfileEditor && profileDraft ? (
                     <RepositoryProfileEditor
-                      canManage={data.canManage && !profileBusy}
+                      canManage={data.canManage && selected && !profileBusy}
                       dirty={hasUnsavedProfile}
                       isAnalyzing={profileAction === "analyzing"}
                       isSaving={profileAction === "saving"}
@@ -492,10 +511,10 @@ export function RepositoryAnalysisSection({
         )}
       </div>
       <RepositorySwitchDialog
-        dirty={hasUnsavedProfile}
+        dirty={switchRequest?.discardsDraft ?? false}
         onConfirm={() => {
           setSwitchRequest(null);
-          switchRequest?.();
+          switchRequest?.run();
         }}
         onOpenChange={(open) => {
           if (!open) setSwitchRequest(null);

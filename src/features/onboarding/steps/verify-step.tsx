@@ -188,7 +188,10 @@ export default function VerifyStep({
       try {
         const response = await fetch(
           `/api/workspaces/${data.workspace.id}/sandbox-capability-check?repositoryId=${encodeURIComponent(primaryRepositoryId)}`,
-          { cache: "no-store", signal: controller.signal },
+          {
+            cache: "no-store",
+            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+          },
         );
         const body = (await response.json().catch(() => null)) as
           | (SandboxCapabilityCheckLatestResponse & { error?: string })

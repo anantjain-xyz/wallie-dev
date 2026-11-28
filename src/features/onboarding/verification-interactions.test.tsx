@@ -245,6 +245,96 @@ describe("onboarding verification", () => {
     expect(verificationButton("Finish setup and open a new session")).toBeEnabled();
   });
 
+  it("bounds a stalled response body and polls the same running check again", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const timeout = new AbortController();
+      setTimeout(() => timeout.abort(), ms);
+      return timeout.signal;
+    });
+    const data = verificationData();
+    data.setupHealth.latestSandboxCapabilityCheck = verificationCheck("running");
+    const next = Promise.withResolvers<Response>();
+    fetchMock
+      .mockImplementationOnce(async (_url, init) => {
+        const signal = init?.signal;
+        if (!signal) throw new Error("The poll must carry an abort signal");
+        const response = new Response();
+        response.json = () =>
+          new Promise((_resolve, reject) => {
+            signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+          });
+        return response;
+      })
+      .mockReturnValueOnce(next.promise);
+    render(<OnboardingPageClient initialData={data} />);
+    await act(async () => vi.advanceTimersByTimeAsync(11_000));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTimeAsync(3_000));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(verifyPanel().getByRole("alert")).toHaveTextContent("Wallie will check again.");
+    expect(verificationButton("Checking…")).toBeDisabled();
+    await act(async () => next.resolve(Response.json({ check: verificationCheck() })));
+    expect(verificationButton("Finish setup and open a new session")).toBeEnabled();
+  });
+
+  it.each([
+    [
+      "codex",
+      "gpt-5.6-sol",
+      "The saved Codex credential has expired. Update the Codex credential in Settings.",
+    ],
+    ["cursor", "auto", "The Cursor connection expired. Reconnect Cursor in Settings."],
+  ] as const)(
+    "lets %s retry after the viewer saves a newer credential",
+    async (provider, model, errorText) => {
+      const data = verificationData();
+      data.agentConfig = { agent_provider: provider, agent_model: model };
+      data.setupHealth.agentConfig.values = data.agentConfig;
+      const check = {
+        ...verificationCheck("error"),
+        agentProvider: provider,
+        agentModel: model,
+        errorText,
+      };
+      data.setupHealth.latestSandboxCapabilityCheck = check;
+      const connection = { ...data.setupHealth.codexConnection, updatedAt: check.checkedAt };
+      const credentialKey = provider === "codex" ? "codexConnection" : "cursorConnection";
+      const first = render(
+        <OnboardingPageClient
+          initialData={{
+            ...data,
+            setupHealth: { ...data.setupHealth, [credentialKey]: connection },
+          }}
+        />,
+      );
+      expect(verificationButton("Review agent access")).toBeEnabled();
+      first.unmount();
+
+      fetchMock.mockResolvedValueOnce(Response.json({ check: { ...check, status: "running" } }));
+      render(
+        <OnboardingPageClient
+          initialData={{
+            ...data,
+            setupHealth: {
+              ...data.setupHealth,
+              [credentialKey]: { ...connection, updatedAt: "2026-09-07T19:00:00.000Z" },
+            },
+          }}
+        />,
+      );
+      expect(diagnosticRow("Sandbox capability check")).toHaveTextContent(
+        "Run verification again.",
+      );
+      await act(async () => fireEvent.click(verificationButton("Retry verification")));
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/workspaces/workspace-1/sandbox-capability-check",
+        expect.objectContaining({ method: "POST" }),
+      );
+      expect(verificationButton("Checking…")).toBeDisabled();
+    },
+  );
+
   it("shows a failed check and retries it without losing the saved configuration", async () => {
     const data = verificationData();
     data.setupHealth.latestSandboxCapabilityCheck = verificationCheck("error");

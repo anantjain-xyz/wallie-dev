@@ -33,6 +33,18 @@ export function hasActiveGithubRepositories(github: WorkspaceOnboardingData["git
   return github.repositories.some((repository) => !repository.isArchived);
 }
 
+function hasNewerAgentCredential(health: WorkspaceOnboardingData["setupHealth"]) {
+  const check = health.latestSandboxCapabilityCheck;
+  if (!check || !sandboxCheckCredentialExpired(check)) return false;
+  const credential =
+    check.agentProvider === "codex" ? health.codexConnection : health.cursorConnection;
+  return Boolean(
+    credential?.connected &&
+    credential.updatedAt &&
+    Date.parse(credential.updatedAt) > Date.parse(check.checkedAt),
+  );
+}
+
 export function getSetupVerificationChecklist(
   data: WorkspaceOnboardingData,
   serverBlockerIds: string[] = [],
@@ -76,6 +88,16 @@ export function getSetupVerificationChecklist(
           passed: false,
           statusLabel: "Missing",
           statusTone: "warning",
+        };
+      }
+      if (
+        item.id === "sandbox" &&
+        item.statusLabel === "Failed" &&
+        hasNewerAgentCredential(data.setupHealth)
+      ) {
+        return {
+          ...item,
+          detail: "The saved agent credential changed after this check. Run verification again.",
         };
       }
       return item;
@@ -135,10 +157,12 @@ export function getVerificationRecovery(
 ) {
   if (!blocker) return null;
   if (blocker.id === "sandbox") {
-    return blocker.statusLabel === "Failed" &&
-      sandboxCheckCredentialExpired(data.setupHealth.latestSandboxCapabilityCheck)
-      ? { ...verificationRecovery["provider-credentials"], step: "runtime" as const }
-      : null;
+    const check = data.setupHealth.latestSandboxCapabilityCheck;
+    if (blocker.statusLabel !== "Failed" || !check || !sandboxCheckCredentialExpired(check)) {
+      return null;
+    }
+    if (hasNewerAgentCredential(data.setupHealth)) return null;
+    return { ...verificationRecovery["provider-credentials"], step: "runtime" as const };
   }
   if (blocker.id === "pipeline" && !data.setupHealth.defaultPipeline.configured) {
     return {

@@ -734,20 +734,15 @@ export default function RuntimeStep({
   async function handleSaveRepositoryConfig() {
     if (!canSaveRepositoryConfig) return;
 
-    const entriesByKey = new Map<string, { key: string; value: string }>();
-    for (const draft of repositorySecretDrafts) {
-      entriesByKey.set(normalizeSecretKey(draft.key), draft);
+    const entries = [...repositorySecretDrafts, ...completeNewSecretDrafts];
+    setRuntimeMessage(null);
+    if (new Set(entries.map(({ key }) => normalizeSecretKey(key))).size !== entries.length) {
+      setRuntimeError("Use each variable name once. Review the duplicate names before saving.");
+      return;
     }
-    for (const draft of completeNewSecretDrafts) {
-      entriesByKey.set(normalizeSecretKey(draft.key), {
-        key: draft.key,
-        value: draft.value,
-      });
-    }
-    const entries = [...entriesByKey.values()];
+
     setBusyAction("repository-config");
     setRuntimeError(null);
-    setRuntimeMessage(null);
     let savedCount = 0;
     let failure: string | null = null;
     const unconfirmed =
