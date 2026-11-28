@@ -103,7 +103,9 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
     await expect(
       section.getByRole("table", { name: "Frontier configuration results" }),
     ).toHaveCount(0);
-    await expect(section.getByRole("button", { name: "Apply to routing" })).toHaveCount(0);
+    await expect(section.getByRole("button", { name: /^Draft routing change for / })).toHaveCount(
+      0,
+    );
     await page.goto(comparisonPath);
 
     await expect(section.getByRole("heading", { name: "Cost and quality frontier" })).toBeVisible();
@@ -247,11 +249,13 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
       }
       const routingRowId = `frontier-configuration-${routingCandidate.candidateKey}`;
       const routingRow = table.locator(`#${routingRowId}`);
-      const applyRouting = routingRow.getByRole("button", { name: "Apply to routing" });
+      const applyRouting = routingRow.getByRole("button", { name: /^Draft routing change for / });
       await expect(applyRouting).toBeVisible();
-      await expect(unknownRow.getByRole("button", { name: "Apply to routing" })).toHaveCount(0);
+      await expect(
+        unknownRow.getByRole("button", { name: /^Draft routing change for / }),
+      ).toHaveCount(0);
       await applyRouting.click();
-      const dialog = page.getByRole("dialog", { name: "Apply to routing" });
+      const dialog = page.getByRole("dialog", { name: "Draft routing change", exact: true });
       await expect(dialog).toBeVisible();
       await captureRoutingFlow(page, info, "apply-routing-mobile-dark");
       await page.setViewportSize({ width: 1440, height: 960 });
@@ -278,7 +282,9 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
       const saved = await savedResponse;
       const savedBody: unknown = await saved.json();
       expect(saved.status(), JSON.stringify(savedBody)).toBe(201);
-      await expect(dialog.getByRole("status")).toHaveText("Routing draft created.");
+      await expect(dialog.getByRole("status")).toHaveText(
+        "Routing draft saved. Live routing hasn’t changed.",
+      );
       const draft = routingDraftResponseSchema.parse(savedBody);
       expect(await readActivation()).toEqual(activeBefore);
 

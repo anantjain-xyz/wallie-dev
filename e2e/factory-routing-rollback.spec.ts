@@ -231,8 +231,8 @@ test("qualifies an exact benchmark candidate and rolls back its canary while an 
       await expect(row.getByText("$0.08–$0.08 across 5 repeats")).toBeVisible();
       await capture(page, section, info, "routing-frozen-comparison-before-review");
 
-      await row.getByRole("button", { name: "Apply to routing" }).click();
-      const dialog = page.getByRole("dialog", { name: "Apply to routing" });
+      await row.getByRole("button", { name: /^Draft routing change for / }).click();
+      const dialog = page.getByRole("dialog", { name: "Draft routing change", exact: true });
       await dialog.getByRole("textbox", { name: "Task class name" }).fill(taskClassSource.name);
       await dialog.getByRole("textbox", { name: "Task class slug" }).fill(taskClassSource.slug);
       await expect(dialog.getByRole("spinbutton", { name: "Quality floor (%)" })).toHaveValue("80");
@@ -252,7 +252,9 @@ test("qualifies an exact benchmark candidate and rolls back its canary while an 
         dialog.getByRole("button", { name: "Create routing draft" }).click(),
       ]);
       const saved = routingDraftResponseSchema.parse(await checkedJson(response, 201));
-      await expect(dialog.getByRole("status")).toHaveText("Routing draft created.");
+      await expect(dialog.getByRole("status")).toHaveText(
+        "Routing draft saved. Live routing hasn’t changed.",
+      );
       return saved;
     });
     const candidate = await activate(

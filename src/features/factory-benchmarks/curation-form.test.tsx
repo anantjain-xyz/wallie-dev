@@ -152,6 +152,9 @@ it("keeps edited acceptance criteria on conflict and sends only task revision fi
     tags: ["ui", "regression"],
   });
   expect(refresh).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Discard edits and reload" }));
+  expect(screen.queryByRole("textbox", { name: "Acceptance criteria" })).toBeNull();
+  expect(refresh).toHaveBeenCalledOnce();
 });
 
 it("preserves previously stored tags when acceptance criteria change", async () => {
@@ -177,7 +180,7 @@ it("offers a way to reload an unavailable factory while preserving the new suite
   render(<SuiteCurationForm {...scope} taskChoices={[]} />);
   const name = screen.getByRole("textbox", { name: "Suite name" });
   fireEvent.change(name, { target: { value: "Unpublished suite" } });
-  fireEvent.click(screen.getByRole("checkbox", { name: /Save this suite without tasks/ }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /Save without tasks/ }));
   fireEvent.click(screen.getByRole("button", { name: "Save empty suite" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("This factory is archived.");
   expect(name).toHaveValue("Unpublished suite");
@@ -260,7 +263,7 @@ it("requires an intentional empty save, and moving between modes clears consent"
   fireEvent.change(screen.getByRole("textbox", { name: "Suite name" }), {
     target: { value: "Future tasks" },
   });
-  const consent = () => screen.getByRole("checkbox", { name: /Save this suite without tasks/ });
+  const consent = () => screen.getByRole("checkbox", { name: /Save without tasks/ });
   fireEvent.click(consent());
   fireEvent.click(screen.getByRole("radio", { name: "Match tags" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Selection tags" }), {

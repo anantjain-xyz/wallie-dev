@@ -30,18 +30,19 @@ type RoutingDraftSelection = (candidate: Candidate, trigger: HTMLButtonElement) 
 const RoutingDraftContext = createContext<RoutingDraftSelection | null>(null);
 const routingDraftInputSchema = routingDraftRequestSchema.omit({ requestId: true });
 
-export function ApplyToRoutingButton({ candidate }: { candidate: Candidate }) {
+export function DraftRoutingChangeButton({ candidate }: { candidate: Candidate }) {
   const selectCandidate = useContext(RoutingDraftContext);
   if (!selectCandidate) return null;
 
   return (
     <button
       aria-haspopup="dialog"
+      aria-label={`Draft routing change for ${candidate.label}`}
       className="ui-button mt-2 max-w-full px-2 text-left whitespace-normal"
       onClick={(event) => selectCandidate(candidate, event.currentTarget)}
       type="button"
     >
-      Apply to routing
+      Draft routing change
     </button>
   );
 }
@@ -96,7 +97,7 @@ export function BenchmarkRoutingDraft({
       ),
     errorText: "Could not create the routing draft.",
     setFlashMessage: setMessage,
-    successText: "Routing draft created.",
+    successText: "Routing draft saved. Live routing hasn’t changed.",
     onSuccess: (payload) => {
       const parsed = routingDraftResponseSchema.safeParse(payload);
       if (!parsed.success)
@@ -161,7 +162,7 @@ export function BenchmarkRoutingDraft({
             event.preventDefault();
             trigger.current?.focus();
           }}
-          title="Apply to routing"
+          title="Draft routing change"
         >
           {draftId ? (
             <>
@@ -182,6 +183,9 @@ export function BenchmarkRoutingDraft({
           ) : (
             <form className="space-y-4" onChange={() => setMessage(null)} onSubmit={submit}>
               <InlineActionMessage message={message} />
+              <p className="type-secondary text-muted">
+                This saves a draft. It doesn’t change live routing.
+              </p>
               <fieldset
                 aria-busy={action.isBusy}
                 className="min-w-0 space-y-4"
@@ -274,7 +278,7 @@ export function BenchmarkRoutingDraft({
                   <ActionButtonLabel
                     idle="Create routing draft"
                     pending={action.isBusy}
-                    pendingLabel="Creating draft"
+                    pendingLabel="Creating draft…"
                   />
                 </button>
               </DialogFooter>
