@@ -86,7 +86,6 @@ const snapshotSchema = z.object({
     z.object({
       occurrence_id: z.string().uuid(),
       node_id: z.string(),
-      is_entry: z.boolean().optional(),
     }),
   ),
   results: z.array(
@@ -291,31 +290,6 @@ async function readOccurrenceContext(admin: Admin, pin: WorkflowOccurrenceMetada
     results,
     graph,
   };
-}
-
-export async function resumeEnrolledFactoryWorkflowGraph(
-  admin: Admin,
-  scope: WorkflowScope,
-  generation: number,
-) {
-  const snapshot = await readWorkflowSnapshot(admin, scope);
-  const occurrence = snapshot?.occurrences.find((candidate) => candidate.is_entry);
-  if (!snapshot || !occurrence || occurrence.node_id !== snapshot.graph.entryNodeId)
-    return { entry: null, ownership: null, progress: { status: "unavailable" } } as const;
-  const entry = {
-    ...scope,
-    p_expected_generation: generation,
-    occurrenceId: occurrence.occurrence_id,
-    nodeId: occurrence.node_id,
-    workflowDigest: snapshot.execution.workflow_digest,
-  };
-  const { ownership, progress } = await resumeFactoryWorkflowOccurrence(admin, entry);
-  const currentGeneration =
-    ownership?.execution_generation ??
-    (progress.status === "stale" && "currentGeneration" in progress
-      ? progress.currentGeneration
-      : snapshot.execution.generation);
-  return { entry: { ...entry, p_expected_generation: currentGeneration }, ownership, progress };
 }
 
 /** The recovery controller explicitly hands off an observed occurrence before continuing it. */

@@ -291,12 +291,13 @@ select throws_ok($$select pg_temp.op655_publish('mismatched-foreman',948,(result
 
 insert into op655_graphs(label,body,digest)
 select variant.label,compiled.body,encode(sha256(convert_to(compiled.body,'UTF8')),'hex')
-from op655_graphs graph cross join (values ('no-foreman',false),('configured-foreman',true)) variant(label,configured)
+from op655_graphs graph cross join (values ('no-route-policy','{routePolicy}'::text[]),
+  ('no-foreman','{routePolicy,nodes,route,foremanProfile}'::text[]),('configured-foreman',null)) variant(label,removed)
 cross join lateral (
   select jsonb_set(graph.body::jsonb,'{nodes,0,agentPromptRevisionId}',to_jsonb(pg_temp.op651_id(91))) body
 ) matching_prompt
-cross join lateral (select case when variant.configured then matching_prompt.body::text
-  else (matching_prompt.body #- '{routePolicy,nodes,route,foremanProfile}')::text end body) compiled
+cross join lateral (select case when variant.removed is null then matching_prompt.body::text
+  else (matching_prompt.body #- variant.removed)::text end body) compiled
 where graph.label='mismatched-foreman';
 create temp table no_foreman_draft as
 select pg_temp.op655_save('no-foreman',949,(result->>'draftId')::uuid,p_workflow=>pg_temp.op651_id(906)) as result
@@ -306,9 +307,15 @@ select is((select (result->>'created')::boolean from no_foreman_draft),true,
 select throws_ok($$select pg_temp.op655_publish('no-foreman',959,(result->>'draftId')::uuid,p_workflow=>pg_temp.op651_id(906))
   from no_foreman_draft$$,'PT422','Published workflow routes require a Foreman profile.',
   'native publication rejects a route with no executable decision producer');
+create temp table no_route_policy_draft as
+select pg_temp.op655_save('no-route-policy',957,(result->>'draftId')::uuid,p_workflow=>pg_temp.op651_id(906)) as result
+from no_foreman_draft;
+select throws_ok($$select pg_temp.op655_publish('no-route-policy',958,(result->>'draftId')::uuid,p_workflow=>pg_temp.op651_id(906))
+  from no_route_policy_draft$$,'PT422','Published workflow routes require a Foreman profile.',
+  'a draft route without a pinned route policy cannot be published for execution');
 create temp table corrected_authoring_draft as
 select pg_temp.op655_save('configured-foreman',1000,(result->>'draftId')::uuid,p_workflow=>pg_temp.op651_id(906)) as result
-from no_foreman_draft;
+from no_route_policy_draft;
 select ok((select (pg_temp.op655_publish('configured-foreman',1001,(result->>'draftId')::uuid,p_workflow=>pg_temp.op651_id(906))
   ->>'created')::boolean from corrected_authoring_draft),
   'the exact same route publishes after configuring a valid Foreman decision profile');

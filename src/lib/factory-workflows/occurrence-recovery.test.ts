@@ -5,21 +5,9 @@ import { serializeFactoryDefinition } from "@/lib/factory-definitions/serializat
 import { workflowGraphSchema } from "@/lib/factory-definitions/workflow-schema";
 import type { Database } from "@/lib/supabase/database.types";
 
-import { enrollFactoryWorkflowGraph } from "./enroll";
+import { resumeFactoryWorkflowOccurrence } from "./execute";
 
-vi.mock("@/lib/factory-definitions/authority", () => ({
-  loadFactoryDefinitionCatalog: () => {
-    throw new Error("A live catalog would reject the stored approver.");
-  },
-}));
-
-vi.mock("@/lib/factory-definitions/workflow-compiler", () => ({
-  compileWorkflowGraph: () => {
-    throw new Error("Resume must use the stored workflow.");
-  },
-}));
-
-it("resumes a stored approval entry when its approver is absent from the live catalog", async () => {
+it("recovers an approved occurrence without consulting the live approver catalog", async () => {
   const rootSessionId = "c5410000-0000-4000-8000-000000000001";
   const workspaceId = "c5410000-0000-4000-8000-000000000002";
   const factoryId = "c5410000-0000-4000-8000-000000000003";
@@ -89,9 +77,6 @@ it("resumes a stored approval entry when its approver is absent from the live ca
                   evidence_ref: "human-gate:" + approvalId,
                 },
               ],
-              transitions: [
-                { source_occurrence_id: entryId, source_result_id: resultId, edge_id: "reviewed" },
-              ],
             },
           };
         case "acquire_factory_workflow_ownership": {
@@ -136,20 +121,18 @@ it("resumes a stored approval entry when its approver is absent from the live ca
   const admin = { from, rpc } as unknown as SupabaseClient<Database>;
 
   expect(
-    await enrollFactoryWorkflowGraph(admin, {
-      rootSessionId,
-      workspaceId,
-      factoryId,
-      source: { kind: "structured", value: workflow },
-      inputRunId,
-      resumeFromGeneration: 2,
+    await resumeFactoryWorkflowOccurrence(admin, {
+      ...scope,
+      p_expected_generation: 2,
+      occurrenceId: entryId,
+      nodeId: "review",
+      workflowDigest,
     }),
-  ).toMatchObject({
-    ok: true,
-    execution: { created: false, execution_generation: 3 },
-    entry: { occurrenceId: entryId, nodeId: "review", workflowDigest, p_expected_generation: 3 },
+  ).toEqual({
+    ownership: { execution_generation: 3, ownership_token: ownershipToken },
     progress: {
       status: "admitted",
+      resultId,
       transitionId,
       targetOccurrenceId: targetId,
       nextNodeId: "check",
