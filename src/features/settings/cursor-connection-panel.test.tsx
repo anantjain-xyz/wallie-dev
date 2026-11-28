@@ -19,7 +19,7 @@ describe("CursorConnectionPanel", () => {
       <CursorConnectionPanel
         initialStatus={{
           accountEmail: "person@example.com",
-          checkedAt: "2026-08-29T22:00:00.000Z",
+          checkedAt: new Date().toISOString(),
           connected: true,
         }}
       />,
@@ -30,16 +30,17 @@ describe("CursorConnectionPanel", () => {
     rerender(
       <CursorConnectionPanel
         initialStatus={{
-          checkedAt: "2026-08-29T22:01:00.000Z",
+          checkedAt: new Date().toISOString(),
           connected: false,
-          reconnectReason: "Cursor rejected the saved credential.",
+          reconnectReason: "fixture Cursor CLI stderr",
           reconnectRequired: true,
         }}
       />,
     );
 
     expect(screen.getByText("Reconnect required")).toBeInTheDocument();
-    expect(screen.getByText("Cursor rejected the saved credential.")).toBeInTheDocument();
+    expect(screen.getByText("Reconnect Cursor to use your plan.")).toBeInTheDocument();
+    expect(screen.queryByText("fixture Cursor CLI stderr")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reconnect Cursor" })).toBeInTheDocument();
   });
 
@@ -78,7 +79,7 @@ describe("CursorConnectionPanel", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(
       <CursorConnectionPanel
-        initialStatus={{ checkedAt: "2026-08-29T22:00:00.000Z", connected: false }}
+        initialStatus={{ checkedAt: new Date().toISOString(), connected: false }}
       />,
     );
 

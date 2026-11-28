@@ -1107,7 +1107,7 @@ describe("OnboardingPageClient", () => {
       }),
     );
 
-    expect(html).toContain("Provider access");
+    expect(html).toContain("Agent access");
     expect(html).toContain("Choose the coding agent Wallie uses for runs.");
     expect(html).toContain("Model identifier passed to the selected provider.");
     expect(html).toContain("Reasoning effort passed to the selected provider.");
@@ -1120,9 +1120,9 @@ describe("OnboardingPageClient", () => {
     expect(html).not.toContain("Agent effort");
     expect(html).not.toContain("agent CLI");
     expect(html).not.toContain("Not configured");
-    expect(html).toContain("Sessions run with the Codex credential saved by the session creator");
-    expect(html).toContain("Checking connection");
-    const access = html.indexOf(">Provider access</h3>");
+    expect(html).toContain("Codex sessions you start with personal access");
+    expect(html).toContain("Loading Codex access…");
+    const access = html.indexOf(">Agent access</h3>");
     expect(access).toBeGreaterThan(-1);
     expect(html.indexOf("Concurrency")).toBeGreaterThan(access);
     expect(html.indexOf("Stall timeout")).toBeGreaterThan(access);
@@ -1214,8 +1214,8 @@ describe("OnboardingPageClient", () => {
     );
     expect(primarySetupButton(blockedHtml)).toContain("disabled");
     expect(blockedHtml).toContain('data-sandbox-connection-href="#sandbox"');
-    expect(blockedHtml.indexOf(">Provider access</h3>")).toBeGreaterThan(-1);
-    expect(blockedHtml.indexOf(">Provider access</h3>")).toBeLessThan(
+    expect(blockedHtml.indexOf(">Agent access</h3>")).toBeGreaterThan(-1);
+    expect(blockedHtml.indexOf(">Agent access</h3>")).toBeLessThan(
       blockedHtml.indexOf(">Agent config</h3>"),
     );
     expect(blockedHtml).not.toContain('href="/w/northwind/settings#vercel"');
@@ -1303,10 +1303,10 @@ describe("OnboardingPageClient", () => {
 
     expect(html).toContain("ANTHROPIC_API_KEY");
     expect(html).toContain("NEXT_PUBLIC_APP_URL");
-    expect(html).toContain("Provider access");
+    expect(html).toContain("Agent access");
     expect(html).toContain("Claude Code");
     expect(html).not.toContain(">claude-code<");
-    expect(html).toContain("Sessions run with the Anthropic API key saved by the session creator");
+    expect(html).toContain("Claude Code sessions you start with personal access");
     expect(html).not.toContain("Runtime credentials");
     expect(html).not.toContain("No encrypted workspace secret is required");
     expect(html).not.toContain("Public/deployment");

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
@@ -11,6 +11,7 @@ import { SelectField } from "@/components/ui/select";
 import { ClaudeCodeConnectionPanel } from "@/features/settings/claude-code-connection-panel";
 import { CodexConnectionPanel } from "@/features/settings/codex-connection-panel";
 import { CursorConnectionPanel } from "@/features/settings/cursor-connection-panel";
+import { OpenCodeConnectionPanel } from "@/features/settings/opencode-connection-panel";
 
 beforeEach(() => {
   class ResizeObserverStub {
@@ -106,40 +107,115 @@ describe("settings selects", () => {
 describe("provider action menus", () => {
   const providers = [
     {
-      disconnectReplacesTrigger: true,
+      action: "Remove API key",
+      endpoint: "/api/codex/connection",
+      fallback: () => screen.getByRole("button", { name: "OpenAI API key" }),
+      keep: "Keep key",
       label: "Codex credential actions",
+      target: "Remove your OpenAI API key?",
+      pending: "Removing…",
       response: {
         connected: true,
         credentialType: "platform_api_key",
         updatedAt: "2026-07-18T12:00:00.000Z",
       },
-      surrounding: ["Connected", "OpenAI API key"],
+      surrounding: ["Key saved", "OpenAI API key"],
       view: <CodexConnectionPanel />,
     },
     {
-      disconnectReplacesTrigger: true,
+      action: "Remove access token",
+      endpoint: "/api/codex/connection",
+      fallback: () => screen.getByRole("button", { name: /Codex access token/ }),
+      keep: "Keep token",
+      label: "Codex credential actions",
+      pending: "Removing…",
+      response: { connected: true, credentialType: "codex_access_token" },
+      surrounding: ["Token saved"],
+      target: "Remove your Codex access token?",
+      view: <CodexConnectionPanel />,
+    },
+    {
+      action: "Disconnect ChatGPT",
+      endpoint: "/api/codex/connection",
+      fallback: () => screen.getByRole("button", { name: "ChatGPT subscription" }),
+      keep: "Keep connection",
+      label: "Codex credential actions",
+      pending: "Disconnecting…",
+      response: {
+        accountEmail: "chatgpt@example.test",
+        connected: true,
+        credentialType: "chatgpt_auth_json",
+      },
+      surrounding: ["Signed in as chatgpt@example.test", "Connected"],
+      target: "Disconnect ChatGPT?",
+      view: <CodexConnectionPanel />,
+    },
+    {
+      action: "Remove API key",
+      endpoint: "/api/claude-code/connection",
+      fallback: () => screen.getByLabelText("Anthropic API key"),
+      keep: "Keep key",
       label: "Claude Code credential actions",
+      pending: "Removing…",
       response: { connected: true, updatedAt: "2026-07-18T12:00:00.000Z" },
-      surrounding: ["Connected", "Anthropic API key"],
+      surrounding: ["Key saved", "Anthropic API key"],
+      target: "Remove your Anthropic API key?",
       view: <ClaudeCodeConnectionPanel />,
     },
     {
-      disconnectReplacesTrigger: false,
+      action: "Disconnect Cursor",
+      endpoint: "/api/cursor/connection",
+      fallback: () => screen.getByRole("button", { name: "Sign in with Cursor" }),
+      keep: "Keep connection",
       label: "Cursor credential actions",
+      pending: "Disconnecting…",
       response: {
-        accountEmail: "person@example.com",
-        checkedAt: "2026-08-29T22:00:00.000Z",
-        connected: true,
+        accountEmail: "cursor@example.test",
+        connected: false,
+        expired: true,
       },
-      surrounding: ["person@example.com", "Connected"],
+      surrounding: ["cursor@example.test", "Expired"],
+      target: "Disconnect Cursor?",
       view: <CursorConnectionPanel />,
+    },
+    {
+      action: "Remove API key",
+      endpoint: "/api/opencode/connection",
+      fallback: () => screen.getByLabelText("OpenCode Zen API key"),
+      keep: "Keep key",
+      label: "OpenCode Zen credential actions",
+      pending: "Removing…",
+      response: { connected: true },
+      surrounding: ["Key saved", "OpenCode Zen API key"],
+      target: "Remove your OpenCode Zen API key?",
+      view: <OpenCodeConnectionPanel />,
+    },
+    {
+      action: "Remove API key",
+      endpoint: "/api/opencode/providers/opencode-go",
+      fallback: () => screen.getByLabelText("Provider API key"),
+      keep: "Keep key",
+      label: "OpenCode Go (opencode-go) credential actions",
+      pending: "Removing…",
+      response: {
+        connected: false,
+        providers: [
+          { providerId: "openrouter", updatedAt: "2026-07-18T12:00:00.000Z" },
+          { providerId: "opencode-go", updatedAt: "2026-07-18T12:00:00.000Z" },
+        ],
+      },
+      surrounding: ["OpenCode Go", "Key saved"],
+      target: "Remove your OpenCode Go (opencode-go) API key?",
+      view: <OpenCodeConnectionPanel />,
     },
   ];
 
   it.each(providers)(
     "opens $label on its first enabled item without hiding Settings",
-    async ({ label, response, surrounding, view }) => {
-      const fetchMock = vi.fn().mockResolvedValue(Response.json(response));
+    async ({ action, label, response, surrounding, view }) => {
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValue(Response.json({ checkedAt: new Date().toISOString(), ...response }));
       vi.stubGlobal("fetch", fetchMock);
       const user = userEvent.setup();
       render(
@@ -151,7 +227,7 @@ describe("provider action menus", () => {
       const trigger = await screen.findByRole("button", { name: label });
       await user.click(trigger);
       expect(await screen.findByRole("menu", { name: label })).toBeVisible();
-      expect(screen.getByRole("menuitem", { name: "Disconnect" })).toHaveFocus();
+      expect(screen.getByRole("menuitem", { name: action })).toHaveFocus();
 
       expectNotIsolated(screen.getByTestId("application"));
       expectNotIsolated(screen.getByRole("heading", { name: "Agent" }));
@@ -174,14 +250,26 @@ describe("provider action menus", () => {
   );
 
   it.each(providers)(
-    "shows disconnect progress for $label without confirming on dismiss",
-    async ({ disconnectReplacesTrigger, label, response, view }) => {
-      let resolveDisconnect: ((response: Response) => void) | undefined;
-      const disconnectResponse = new Promise<Response>((resolve) => {
-        resolveDisconnect = resolve;
-      });
+    "confirms $target before sending the exact deletion and retains the row on failure",
+    async ({
+      action,
+      endpoint,
+      fallback,
+      keep,
+      label,
+      pending,
+      response,
+      surrounding,
+      target,
+      view,
+    }) => {
+      let finishRemoval: (receipt: Response) => void = () => {};
       const fetchMock = vi.fn((_input: RequestInfo | URL, init?: RequestInit) =>
-        init?.method === "DELETE" ? disconnectResponse : Promise.resolve(Response.json(response)),
+        init?.method === "DELETE"
+          ? new Promise<Response>((resolve) => {
+              finishRemoval = resolve;
+            })
+          : Promise.resolve(Response.json({ checkedAt: new Date().toISOString(), ...response })),
       );
       vi.stubGlobal("fetch", fetchMock);
       const user = userEvent.setup();
@@ -191,22 +279,49 @@ describe("provider action menus", () => {
         </OverlayProvider>,
       );
 
-      await user.click(await screen.findByRole("button", { name: label }));
-      expect(await screen.findByRole("menu", { name: label })).toBeVisible();
-      expect(fetchMock.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
-
-      await user.click(await screen.findByRole("menuitem", { name: "Disconnect" }));
-
-      const progress = await screen.findByText("Disconnecting…");
-      expect(progress).toBeVisible();
-      if (disconnectReplacesTrigger) {
-        expect(progress).toHaveAttribute("aria-live", "polite");
-        expect(progress).toHaveAttribute("role", "status");
-        expect(screen.queryByRole("button", { name: label })).toBeNull();
+      const trigger = await screen.findByRole("button", { name: label });
+      const deletions = () => fetchMock.mock.calls.filter(([, init]) => init?.method === "DELETE");
+      async function showConfirmation() {
+        await user.click(trigger);
+        await user.click(await screen.findByRole("menuitem", { name: action }));
+        return screen.findByRole("alertdialog", { name: target });
       }
 
-      resolveDisconnect?.(new Response(null, { status: 204 }));
-      await waitFor(() => expect(screen.queryByText("Disconnecting…")).toBeNull());
+      let dialog = await showConfirmation();
+      expect(deletions()).toHaveLength(0);
+      expect(dialog).toHaveAccessibleDescription(expect.stringContaining("your Wallie account"));
+      if ("accountEmail" in response) expect(dialog).toHaveTextContent(response.accountEmail!);
+      if (endpoint.includes("/providers/")) expect(dialog).toHaveTextContent("opencode-go/");
+      expect(within(dialog).getByRole("button", { name: keep })).toHaveFocus();
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(deletions()).toHaveLength(0);
+
+      dialog = await showConfirmation();
+      await user.click(within(dialog).getByRole("button", { name: action }));
+      expect(deletions()).toEqual([[endpoint, { method: "DELETE" }]]);
+      expect(dialog).toHaveAttribute("aria-busy", "true");
+      expect(within(dialog).getByRole("button", { name: pending })).toBeDisabled();
+      expect(within(dialog).getByRole("button", { name: keep })).toBeDisabled();
+      expect(screen.getAllByText(surrounding[0])[0]).toBeVisible();
+      await user.keyboard("{Escape}");
+      expect(dialog).toBeInTheDocument();
+
+      finishRemoval(Response.json({ error: "fixture internal detail" }, { status: 503 }));
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent("couldn’t confirm");
+      expect(dialog).not.toHaveTextContent("fixture internal detail");
+      await user.click(within(dialog).getByRole("button", { name: keep }));
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(screen.getAllByText(surrounding[0])[0]).toBeVisible();
+
+      dialog = await showConfirmation();
+      await user.click(within(dialog).getByRole("button", { name: action }));
+      expect(deletions()).toHaveLength(2);
+      finishRemoval(new Response(null, { status: 204 }));
+      await waitFor(() => expect(fallback()).toHaveFocus());
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+      expect(trigger).not.toBeInTheDocument();
+      if (endpoint.includes("/providers/")) expect(screen.getByText("OpenRouter")).toBeVisible();
     },
   );
 });

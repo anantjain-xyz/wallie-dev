@@ -25,6 +25,7 @@ type ProviderAccessPanelProps = {
   sandboxConnectionHref?: string;
   sandboxConnectionLabel?: string;
   sandboxConnectionReady?: boolean;
+  sandboxConnectionUnavailable?: boolean;
   selectedModel?: string;
   showHeading?: boolean;
   variant?: "card" | "embedded";
@@ -36,7 +37,14 @@ const CodexConnectionPanel = dynamic(
     import("@/features/settings/codex-connection-panel").then(
       (module) => module.CodexConnectionPanel,
     ),
-  { loading: () => <p className="text-xs text-muted">Checking connection</p>, ssr: false },
+  {
+    loading: () => (
+      <p className="text-xs text-muted" role="status">
+        Loading Codex access…
+      </p>
+    ),
+    ssr: false,
+  },
 );
 
 const ClaudeCodeConnectionPanel = dynamic(
@@ -45,7 +53,11 @@ const ClaudeCodeConnectionPanel = dynamic(
       (module) => module.ClaudeCodeConnectionPanel,
     ),
   {
-    loading: () => <p className="text-xs text-muted">Checking connection</p>,
+    loading: () => (
+      <p className="text-xs text-muted" role="status">
+        Loading Claude Code access…
+      </p>
+    ),
     ssr: false,
   },
 );
@@ -54,14 +66,28 @@ const CursorConnectionPanel = dynamic(
     import("@/features/settings/cursor-connection-panel").then(
       (module) => module.CursorConnectionPanel,
     ),
-  { loading: () => <p className="text-xs text-muted">Checking connection</p>, ssr: false },
+  {
+    loading: () => (
+      <p className="text-xs text-muted" role="status">
+        Loading Cursor access…
+      </p>
+    ),
+    ssr: false,
+  },
 );
 const OpenCodeConnectionPanel = dynamic(
   () =>
     import("@/features/settings/opencode-connection-panel").then(
       (module) => module.OpenCodeConnectionPanel,
     ),
-  { loading: () => <p className="text-xs text-muted">Checking connection</p>, ssr: false },
+  {
+    loading: () => (
+      <p className="text-xs text-muted" role="status">
+        Loading OpenCode access…
+      </p>
+    ),
+    ssr: false,
+  },
 );
 
 export function ProviderAccessPanel({
@@ -81,6 +107,7 @@ export function ProviderAccessPanel({
   sandboxConnectionHref,
   sandboxConnectionLabel,
   sandboxConnectionReady,
+  sandboxConnectionUnavailable,
   selectedModel,
   showHeading = true,
   variant = "card",
@@ -91,7 +118,7 @@ export function ProviderAccessPanel({
       ? "rounded-[6px] border border-border bg-sheet p-4"
       : "border-t border-border pt-4";
   const heading = showHeading ? (
-    <h3 className="text-[14px] font-semibold text-foreground">Provider access</h3>
+    <h3 className="text-[14px] font-semibold text-foreground">Agent access</h3>
   ) : null;
 
   switch (provider) {
@@ -101,7 +128,7 @@ export function ProviderAccessPanel({
           <div className="mb-3 min-w-0">
             {heading}
             <p className="mt-1 text-xs leading-5 text-muted">
-              Sessions run with the Codex credential saved by the session creator.
+              Codex sessions you start with personal access use the credential on your account.
             </p>
           </div>
           <CodexConnectionPanel
@@ -113,6 +140,7 @@ export function ProviderAccessPanel({
             sandboxConnectionHref={sandboxConnectionHref}
             sandboxConnectionLabel={sandboxConnectionLabel}
             sandboxConnectionReady={sandboxConnectionReady}
+            sandboxConnectionUnavailable={sandboxConnectionUnavailable}
             workspaceId={workspaceId}
           />
         </div>
@@ -123,7 +151,8 @@ export function ProviderAccessPanel({
           <div className="mb-3 min-w-0">
             {heading}
             <p className="mt-1 text-[13px] leading-5 text-muted">
-              Sessions run with the Anthropic API key saved by the session creator.
+              Claude Code sessions you start with personal access use the Anthropic API key on your
+              account.
             </p>
           </div>
           <ClaudeCodeConnectionPanel
@@ -138,7 +167,8 @@ export function ProviderAccessPanel({
           <div className="mb-3 min-w-0">
             {heading}
             <p className="mt-1 text-xs leading-5 text-muted">
-              Sessions use the connected user&apos;s Cursor plan through an expiring user API key.
+              With personal access, the Cursor sessions you start use your connected plan. That
+              access can expire.
             </p>
           </div>
           <CursorConnectionPanel
@@ -154,8 +184,7 @@ export function ProviderAccessPanel({
           <div className="mb-3 min-w-0">
             {heading}
             <p className="mt-1 text-xs leading-5 text-muted">
-              Sessions run with the OpenCode API key saved by the session creator. Zen models use
-              the OpenCode Zen key; custom provider ids need a matching provider key.
+              OpenCode sessions you start with personal access use keys from your account.
             </p>
           </div>
           <OpenCodeConnectionPanel

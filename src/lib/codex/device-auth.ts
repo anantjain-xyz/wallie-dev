@@ -12,7 +12,11 @@ import { Sandbox } from "@vercel/sandbox";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { parseCodexChatGptAuthJson } from "@/lib/codex/auth-json";
-import type { CodexAuthJsonMetadata } from "@/lib/codex/contracts";
+import {
+  CHATGPT_CODEX_PAYMENT_REQUIRED_MESSAGE,
+  SANDBOX_PAYMENT_REQUIRED_MESSAGE,
+  type CodexAuthJsonMetadata,
+} from "@/lib/codex/contracts";
 import { loadWorkspaceSandboxConnection } from "@/lib/sandbox-connections/server";
 import { shellQuote } from "@/lib/sandbox/command";
 import type { SandboxConnection, SandboxProvider } from "@/lib/sandbox/types";
@@ -46,10 +50,6 @@ const DAYTONA_CODEX_HOME = "/home/daytona/.codex";
 const DAYTONA_SANDBOX_CWD = "/home/daytona";
 const DAYTONA_CLOUD_API_URL = "https://app.daytona.io/api";
 const LOCAL_SANDBOX_PREFIX = "local:";
-const CHATGPT_CODEX_PAYMENT_REQUIRED_MESSAGE =
-  "OpenAI rejected the ChatGPT Codex sign-in with 402 Payment Required. Use a ChatGPT account with Codex access, or connect a Codex access token or OpenAI API key instead.";
-const SANDBOX_PAYMENT_REQUIRED_MESSAGE =
-  "Wallie could not use the Codex sign-in sandbox because the active sandbox provider returned 402 Payment Required. Check its billing and credentials, or connect Codex with a Codex access token or OpenAI API key for now.";
 const USER_CODE_PATTERN = "[A-Z0-9]{4,}(?:[- ][A-Z0-9]{4,})*";
 const USER_CODE_STOP_WORDS = new Set([
   "ABOVE",

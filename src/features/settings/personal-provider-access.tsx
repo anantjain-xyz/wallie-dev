@@ -3,7 +3,6 @@ import Link from "next/link";
 import type { PersonalProviderContext } from "@/features/settings/data";
 import { ProviderAccessPanel } from "@/features/settings/provider-access-panel";
 import { Section } from "@/features/settings/settings-ui";
-import { WorkspaceSettingsLoadError } from "@/features/settings/workspace-settings-load-error";
 import { normalizeAgentProviderName, type AgentProvider } from "@/lib/agent-config/contracts";
 import { workspaceSettingsPath } from "@/lib/routes";
 
@@ -49,9 +48,6 @@ export async function PersonalProviderAccess({
           </Link>
         ))}
       </nav>
-      {!providerContext && provider === "codex" ? (
-        <WorkspaceSettingsLoadError label="workspace sandbox status" />
-      ) : null}
       <ProviderAccessPanel
         connectFlash={codexStatus}
         key={provider}
@@ -64,6 +60,7 @@ export async function PersonalProviderAccess({
         }
         sandboxConnectionLabel={providerContext?.sandboxLabel}
         sandboxConnectionReady={providerContext?.sandboxReady}
+        sandboxConnectionUnavailable={providerContext === null}
         selectedModel={providerContext?.provider === provider ? providerContext.model : undefined}
         showHeading={false}
         workspaceId={workspaceId}
