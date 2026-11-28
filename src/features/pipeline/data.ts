@@ -2,7 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
-import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
+import { readFactoryPages, type BrowseFactory } from "@/lib/factories/browse";
 import { mapOnboardingResumeState } from "@/features/onboarding/flow";
 import { encodePipelineDashboardCursor } from "@/features/pipeline/cursor";
 import type {
@@ -12,7 +12,6 @@ import type {
   PipelineDashboardLanePage,
 } from "@/features/pipeline/types";
 import { PIPELINE_DASHBOARD_PAGE_SIZE } from "@/features/pipeline/types";
-import { loadBrowsePipelineOwners } from "@/features/sessions/browse-pipeline-owners";
 import { loadAuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
 import { approximatePayloadSizeBytes, withServerTiming } from "@/lib/server-timing";
 import type { Database } from "@/lib/supabase/database.types";
@@ -125,10 +124,21 @@ export async function loadPipelineDashboardLanePage({
   supabase: SupabaseServerClient;
   workspaceId: string;
 }): Promise<PipelineDashboardLanePage | null> {
+  let pipeline = supabase
+    .from("pipelines")
+    .select("factory_id, factories!pipelines_workspace_factory_fkey!inner()")
+    .eq("workspace_id", workspaceId)
+    .eq("id", pipelineId)
+    .eq("factories.status", "active");
+  if (factoryId) pipeline = pipeline.eq("factory_id", factoryId);
+  const { data: owner, error: ownerError } = await pipeline.maybeSingle();
+  if (ownerError) throw ownerError;
+  if (!owner) return null;
+
   const { data, error } = await queryPipelineDashboard(supabase, {
     cursor_seen_ids: seenIds,
     page_limit: PIPELINE_DASHBOARD_PAGE_SIZE,
-    ...(factoryId ? { target_factory_id: factoryId } : {}),
+    target_factory_id: owner.factory_id,
     ...filterArgs(filters),
     target_pipeline_id: pipelineId,
     target_stage_id: stageId,
@@ -152,67 +162,80 @@ export async function loadPipelineDashboardLanePage({
 
 /** The bounded authoritative board snapshot used by initial render and recovery. */
 export async function loadPipelineDashboardSnapshot({
+  factories,
   factoryId,
   filters,
   supabase,
   workspaceId,
 }: {
+  factories: readonly BrowseFactory[];
   factoryId?: string;
   filters?: PipelineDashboardFilters;
   supabase: SupabaseServerClient;
   workspaceId: string;
-}): Promise<Pick<PipelineDashboardData, "lanes" | "hasAnySession" | "onboarding">> {
-  const sessions = supabase.from("sessions").select("id").eq("workspace_id", workspaceId);
-  const scopedSessions = factoryId ? sessions.eq("factory_id", factoryId) : sessions;
-  const [onboardingResult, dashboard, archivedStages, anySessionResult] = await Promise.all([
+}): Promise<
+  Pick<PipelineDashboardData, "lanes" | "hasAnySession" | "onboarding" | "overviewFactories">
+> {
+  const sessions = supabase
+    .from("sessions")
+    .select("id, factories!sessions_workspace_factory_fkey!inner()")
+    .eq("workspace_id", workspaceId)
+    .eq("factories.status", "active");
+  const archivedStages = supabase
+    .from("pipeline_stages")
+    .select("id, pipelines!inner(factory_id, factories!pipelines_workspace_factory_fkey!inner())")
+    .eq("workspace_id", workspaceId)
+    .eq("pipelines.factories.status", "active")
+    .not("archived_at", "is", null);
+  const [onboardingResult, dashboards, stages, anySessionResult] = await Promise.all([
     supabase
       .from("workspace_onboarding")
       .select("current_step, status")
       .eq("workspace_id", workspaceId)
       .maybeSingle(),
-    queryPipelineDashboard(supabase, {
-      page_limit: PIPELINE_DASHBOARD_PAGE_SIZE,
-      target_workspace_id: workspaceId,
-      ...(factoryId ? { target_factory_id: factoryId } : {}),
-      ...filterArgs(filters),
-    }),
-    supabase.from("pipeline_stages").select("id, archived_at").eq("workspace_id", workspaceId),
-    scopedSessions.limit(1),
-  ]);
-  if (dashboard.error) throw dashboard.error;
-  if (dashboard.data === null) throw new PipelineWorkspaceUnavailableError();
-  if (onboardingResult.error) throw onboardingResult.error;
-  if (archivedStages.error) throw archivedStages.error;
-  if (anySessionResult.error) throw anySessionResult.error;
-  const lanes = filterArchivedPipelineDashboardLanes(
-    normalizePipelineDashboardRpcPayload(dashboard.data).lanes,
-    new Set(
-      (archivedStages.data ?? [])
-        .filter((stage) => stage.archived_at !== null)
-        .map((stage) => stage.id),
+    readFactoryPages(
+      factories.map(({ id }) => id),
+      (id) =>
+        queryPipelineDashboard(supabase, {
+          page_limit: PIPELINE_DASHBOARD_PAGE_SIZE,
+          target_workspace_id: workspaceId,
+          target_factory_id: id,
+          ...filterArgs(filters),
+        }),
     ),
+    factories.length
+      ? factoryId
+        ? archivedStages.eq("pipelines.factory_id", factoryId)
+        : archivedStages
+      : null,
+    factories.length
+      ? (factoryId ? sessions.eq("factory_id", factoryId) : sessions).limit(1)
+      : null,
+  ]);
+  if (onboardingResult.error) throw onboardingResult.error;
+  if (stages?.error) throw stages.error;
+  if (anySessionResult?.error) throw anySessionResult.error;
+  const lanes = filterArchivedPipelineDashboardLanes(
+    dashboards.flatMap(({ data, error }, index) => {
+      if (error) throw error;
+      if (data === null) throw new PipelineWorkspaceUnavailableError();
+      const { lanes } = normalizePipelineDashboardRpcPayload(data);
+      const { id, name } = factories[index];
+      return factoryId ? lanes : lanes.map((lane) => ({ ...lane, factory: { id, name } }));
+    }),
+    new Set(stages?.data?.map(({ id }) => id)),
   );
-  const owners = factoryId
-    ? null
-    : await loadBrowsePipelineOwners(
-        supabase,
-        workspaceId,
-        lanes.map((lane) => lane.pipeline.id),
-      );
   return {
-    hasAnySession: (anySessionResult.data?.length ?? 0) > 0,
+    hasAnySession: (anySessionResult?.data?.length ?? 0) > 0,
     onboarding: mapOnboardingResumeState(onboardingResult.data),
-    lanes: owners
-      ? lanes.flatMap((lane) => {
-          const factory = owners.get(lane.pipeline.id);
-          return factory ? [{ ...lane, factory }] : [];
-        })
-      : lanes,
+    lanes,
+    ...(factoryId ? {} : { overviewFactories: factories.map(({ id, name }) => ({ id, name })) }),
   };
 }
 
 export async function loadPipelineDashboardData(
   workspaceSlug: string,
+  factories: readonly BrowseFactory[],
   factoryId?: string,
 ): Promise<PipelineDashboardData> {
   return withServerTiming(
@@ -225,24 +248,24 @@ export async function loadPipelineDashboardData(
         (context) => ({ rows: 1, workspaceId: context.workspace.id }),
       );
 
-      const [snapshot, factories] = await Promise.all([
-        timing.segment(
-          "pipeline.snapshot",
-          () => loadPipelineDashboardSnapshot({ factoryId, supabase, workspaceId: workspace.id }),
-          (snapshot) => ({
-            payloadBytes: approximatePayloadSizeBytes(snapshot),
-            rows: snapshot.lanes.reduce((count, lane) => count + lane.cards.length, 0),
+      const snapshot = await timing.segment(
+        "pipeline.snapshot",
+        () =>
+          loadPipelineDashboardSnapshot({
+            factories,
+            factoryId,
+            supabase,
+            workspaceId: workspace.id,
           }),
-        ),
-        factoryId ? undefined : loadWorkspaceFactoryOptions(workspaceSlug),
-      ]);
+        (snapshot) => ({
+          payloadBytes: approximatePayloadSizeBytes(snapshot),
+          rows: snapshot.lanes.reduce((count, lane) => count + lane.cards.length, 0),
+        }),
+      );
 
       const result: PipelineDashboardData = {
         ...snapshot,
         ...(factoryId ? { factoryId } : {}),
-        ...(factories
-          ? { overviewFactories: factories.map(({ id, name, status }) => ({ id, name, status })) }
-          : {}),
         workspace: {
           id: workspace.id,
           name: workspace.name,

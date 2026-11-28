@@ -401,6 +401,26 @@ function PipelinePageContent({
   const displayedFilterResult = filterHref ? filterResult : undefined;
   const board = displayedFilterResult?.board ?? unfilteredBoard;
   const [hasObservedSession, setHasObservedSession] = useState(false);
+  const [recoveredFactories, setRecoveredFactories] = useState<{
+    initial: PipelineDashboardData["overviewFactories"];
+    value: PipelineDashboardData["overviewFactories"];
+  } | null>(null);
+  const overviewFactories =
+    recoveredFactories?.initial === initialData.overviewFactories && recoveredFactories
+      ? recoveredFactories.value
+      : initialData.overviewFactories;
+  const overviewReads = useRef({ started: 0, applied: 0 });
+  const applyOverviewFactories = useCallback(
+    (factories: PipelineDashboardData["overviewFactories"], request: number) => {
+      if (!factories || request <= overviewReads.current.applied) return;
+      overviewReads.current.applied = request;
+      const initial = initialData.overviewFactories;
+      const changed = JSON.stringify(factories) !== JSON.stringify(initial);
+      setRecoveredFactories(changed ? { initial, value: factories } : null);
+      if (changed) router.refresh();
+    },
+    [initialData.overviewFactories, router],
+  );
   const [recoveredOnboarding, setRecoveredOnboarding] = useState<{
     initial: PipelineDashboardData["onboarding"];
     value: PipelineDashboardData["onboarding"];
@@ -439,6 +459,23 @@ function PipelinePageContent({
     },
     [initialData.workspace.slug, router],
   );
+  const handleBoardAccessLoss = useCallback(
+    async (response: Response, current: () => boolean) => {
+      if (![401, 403, 404, 409].includes(response.status)) return false;
+      const reason = await response.json().catch(() => null);
+      if (!current() || accessLostRef.current) return true;
+      if (reason?.code === "factory_unavailable") {
+        accessLostRef.current = true;
+        pageController.current?.abort();
+        setAccessLost(true);
+        router.refresh();
+      } else {
+        leaveUnavailableWorkspace(response.status);
+      }
+      return true;
+    },
+    [leaveUnavailableWorkspace, router],
+  );
   useEffect(() => {
     pageController.current?.abort();
     pageController.current = null;
@@ -464,16 +501,18 @@ function PipelinePageContent({
           hasMatchingFilter && visibleBoardRef.current !== boardRef.current
             ? visibleBoardRef.current
             : null;
+        const overviewRequest = ++overviewReads.current.started;
         try {
           const response = await fetch(filterHref, { cache: "no-store", signal });
           if (!current()) return;
-          if ([401, 403, 404, 409].includes(response.status)) {
-            leaveUnavailableWorkspace(response.status);
-            return;
-          }
+          if (await handleBoardAccessLoss(response, current)) return;
           if (!response.ok) throw new Error("Failed to filter the Pipeline.");
-          const snapshot = (await response.json()) as Pick<PipelineDashboardData, "lanes">;
+          const snapshot = (await response.json()) as Pick<
+            PipelineDashboardData,
+            "lanes" | "overviewFactories"
+          >;
           if (!current()) return;
+          applyOverviewFactories(snapshot.overviewFactories, overviewRequest);
           let nextBoard = createPipelineBoardState(snapshot.lanes);
           const previousDepths = new Map<string, number>(
             previous?.lanes.map((lane) => [pipelineLaneKey(lane), lane.cardIds.length]),
@@ -522,9 +561,11 @@ function PipelinePageContent({
     };
   }, [
     accessLost,
+    applyOverviewFactories,
     filterHref,
     filterRefreshPending,
     hasMatchingFilter,
+    handleBoardAccessLoss,
     leaveUnavailableWorkspace,
     loadingLaneKey,
     settledFilterRevision,
@@ -537,6 +578,7 @@ function PipelinePageContent({
       refreshInFlight.current = true;
       setRefreshPending(true);
       const generation = ++refreshGeneration.current;
+      const overviewRequest = ++overviewReads.current.started;
       const changes: PipelineRecoveryChanges = {
         sessions: new Map(),
         insertedSessionIds: new Set(),
@@ -547,14 +589,17 @@ function PipelinePageContent({
       try {
         const response = await fetch(dashboardHref, { cache: "no-store", signal });
         if (signal.aborted || generation !== refreshGeneration.current) return;
-        if ([401, 403, 404, 409].includes(response.status)) {
-          leaveUnavailableWorkspace(response.status);
+        if (
+          await handleBoardAccessLoss(
+            response,
+            () => !signal.aborted && generation === refreshGeneration.current,
+          )
+        )
           return;
-        }
         if (!response.ok) throw new Error("Failed to refresh pipeline.");
         const snapshot = (await response.json()) as Pick<
           PipelineDashboardData,
-          "lanes" | "hasAnySession" | "onboarding"
+          "lanes" | "hasAnySession" | "onboarding" | "overviewFactories"
         >;
         if (signal.aborted || generation !== refreshGeneration.current || accessLostRef.current)
           return;
@@ -568,6 +613,7 @@ function PipelinePageContent({
         if (filterHrefRef.current) invalidateFilters();
         if ("onboarding" in snapshot)
           setRecoveredOnboarding({ initial: initialData.onboarding, value: snapshot.onboarding });
+        applyOverviewFactories(snapshot.overviewFactories, overviewRequest);
         invalidatedCardIds.current.clear();
         if (pipelineRecoveryNeedsFollowup(snapshot.lanes, changes)) recovery.invalidate();
       } finally {
@@ -578,7 +624,14 @@ function PipelinePageContent({
         }
       }
     },
-    [dashboardHref, initialData.onboarding, leaveUnavailableWorkspace, recovery, startRefresh],
+    [
+      applyOverviewFactories,
+      dashboardHref,
+      handleBoardAccessLoss,
+      initialData.onboarding,
+      recovery,
+      startRefresh,
+    ],
   );
 
   useEffect(() => {
@@ -973,8 +1026,18 @@ function PipelinePageContent({
   const hasActiveSessions = unfilteredBoard.lanes.some((lane) => lane.totalCount > 0);
   const showBoard = hasActiveSessions || filtersActive;
   const hasEverHadSession = initialData.hasAnySession || hasObservedSession;
-  const matchCount = filteredBoard?.lanes.reduce((total, lane) => total + lane.totalCount, 0);
   const aggregate = initialData.aggregateFactories === true;
+  const overviewFactoryIds = useMemo(
+    () => new Set(overviewFactories?.map(({ id }) => id)),
+    [overviewFactories],
+  );
+  const matchCount = filteredBoard?.lanes.reduce(
+    (total, lane) =>
+      !aggregate || (lane.factory && overviewFactoryIds.has(lane.factory.id))
+        ? total + lane.totalCount
+        : total,
+    0,
+  );
   const displayedFiltersActive = Boolean(displayedFilterResult);
   const stageCount = Math.max(board.lanes.length, 1);
   const laneKeys = board.lanes.map((lane) => pipelineLaneKey(lane));
@@ -1104,7 +1167,7 @@ function PipelinePageContent({
       {aggregate ? (
         <PipelineFactoryOverview
           busy={filtersPending}
-          factories={initialData.overviewFactories ?? []}
+          factories={overviewFactories ?? []}
           filtersActive={displayedFiltersActive}
           lanes={board.lanes}
           renderStage={(lane) => {

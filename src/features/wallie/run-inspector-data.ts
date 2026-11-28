@@ -351,6 +351,7 @@ export async function loadRunInspectorData(
   const memoryProposal =
     frozenContext.kind === "recorded" &&
     frozenContext.context.canManage &&
+    factories.some(({ id, status }) => id === run.factoryId && status === "active") &&
     artifact.kind === "available"
       ? await supabase.rpc("has_factory_run_memory_proposal", {
           p_workspace_id: workspace.id,

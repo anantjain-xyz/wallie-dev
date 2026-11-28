@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
-import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
+import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { FactorySelector } from "@/features/factories/factory-selector";
 import { FactoryUnavailable } from "@/features/factories/factory-unavailable";
 import { FactoryDefinitionEditor } from "@/features/factory-definition/definition-editor";
@@ -82,7 +82,7 @@ async function FactoryDefinitionPage({
   const { workspaceSlug } = await params;
   const [{ currentMember, supabase, workspace }, factories, query] = await Promise.all([
     loadAuthenticatedWorkspaceContext(workspaceSlug),
-    loadWorkspaceFactoryOptions(workspaceSlug),
+    loadActiveWorkspaceFactoryOptions(workspaceSlug),
     searchParams,
   ]);
   if (!isWorkspaceOperator(currentMember)) {

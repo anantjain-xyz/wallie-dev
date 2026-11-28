@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { TimeDisplay } from "@/components/shared/time-display";
@@ -66,6 +67,7 @@ function isOnline() {
 export function FactoryInboxPage({
   cursor,
   factoryId,
+  factoryScopeKey,
   factorySelector,
   initialInbox,
   initialNow,
@@ -76,6 +78,7 @@ export function FactoryInboxPage({
 }: {
   cursor: string | null;
   factoryId: string | null;
+  factoryScopeKey: string;
   factorySelector?: ReactNode;
   initialInbox: FactoryInbox | null;
   initialNow: string;
@@ -84,6 +87,7 @@ export function FactoryInboxPage({
   workspaceId: string;
   workspaceSlug: string;
 }) {
+  const router = useRouter();
   const config = useSupabasePublicConfig();
   const { recovery } = useRealtimeRecovery();
   const [view, setView] = useState<InboxView>(() =>
@@ -139,11 +143,20 @@ export function FactoryInboxPage({
             cache: "no-store",
             signal,
           });
-          if (!response.ok) throw new InboxRefreshError(response.status);
+          if (!response.ok) {
+            if (response.status === 404 && factoryId && isCurrent() && !signal.aborted) {
+              const reason = await response.json().catch(() => null);
+              if (reason?.code === "factory_unavailable" && isCurrent() && !signal.aborted)
+                router.refresh();
+            }
+            throw new InboxRefreshError(response.status);
+          }
           const verified = factoryInboxSchema.parse(await response.json());
           if (isCurrent() && !signal.aborted) {
             lastVerifiedAt = Date.now();
             setView({ inbox: verified, kind: "ready" });
+            const confirmedScopeKey = response.headers.get("X-Wallie-Inbox-Factories");
+            if (confirmedScopeKey && confirmedScopeKey !== factoryScopeKey) router.refresh();
             settleManual(true);
           }
         } catch (error) {
@@ -235,7 +248,18 @@ export function FactoryInboxPage({
       window.removeEventListener("offline", hideOffline);
       document.removeEventListener("visibilitychange", recheck);
     };
-  }, [config, cursor, factoryId, initialNow, kind, memberId, recovery, workspaceId]);
+  }, [
+    config,
+    cursor,
+    factoryId,
+    factoryScopeKey,
+    initialNow,
+    kind,
+    memberId,
+    recovery,
+    router,
+    workspaceId,
+  ]);
 
   const pending = manualRefresh === "pending";
   const unavailableFactory = view.kind === "unavailable" && factoryId !== null;
@@ -398,10 +422,12 @@ export function FactoryInboxPage({
 export function FactoryInboxUnavailable({
   factorySelector,
   kind,
+  manageFactoriesHref,
   workspaceSlug,
 }: {
   factorySelector: ReactNode;
   kind?: FactoryInboxKind;
+  manageFactoriesHref?: string;
   workspaceSlug: string;
 }) {
   return (
@@ -410,6 +436,7 @@ export function FactoryInboxUnavailable({
       <section aria-label="Inbox availability" className="ui-sheet">
         <InboxScopeRecovery
           kind={kind}
+          manageFactoriesHref={manageFactoriesHref}
           message="Factory unavailable."
           workspaceSlug={workspaceSlug}
         />
@@ -420,10 +447,12 @@ export function FactoryInboxUnavailable({
 
 function InboxScopeRecovery({
   kind,
+  manageFactoriesHref,
   message,
   workspaceSlug,
 }: {
   kind?: FactoryInboxKind;
+  manageFactoriesHref?: string;
   message: string;
   workspaceSlug: string;
 }) {
@@ -432,12 +461,19 @@ function InboxScopeRecovery({
       <p className="text-muted" role="status">
         {message}
       </p>
-      <Link
-        className="ui-button mt-4"
-        href={workspaceInboxPath(workspaceSlug, { factory: "all", kind })}
-      >
-        View all factories
-      </Link>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Link
+          className="ui-button"
+          href={workspaceInboxPath(workspaceSlug, { factory: "all", kind })}
+        >
+          View all factories
+        </Link>
+        {manageFactoriesHref ? (
+          <Link className="ui-button" href={manageFactoriesHref}>
+            Manage factories
+          </Link>
+        ) : null}
+      </div>
     </div>
   );
 }

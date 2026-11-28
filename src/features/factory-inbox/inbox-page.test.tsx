@@ -14,6 +14,9 @@ const recovery = vi.hoisted(() => ({
   retry: vi.fn(),
 }));
 
+const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+
 vi.mock("@/features/wallie/realtime-recovery-context", () => ({
   useRealtimeRecovery: () => ({ recovery }),
 }));
@@ -53,6 +56,7 @@ function renderInbox(
     <FactoryInboxPage
       cursor={scope.cursor ?? null}
       factoryId={scope.allFactories ? null : factoryId}
+      factoryScopeKey="current-factories"
       initialInbox={inbox}
       initialNow={initialNow}
       kind={scope.kind}

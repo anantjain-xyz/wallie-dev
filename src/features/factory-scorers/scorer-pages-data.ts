@@ -1,7 +1,10 @@
 import "server-only";
 
 import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
-import { resolveFactorySelection } from "@/features/factories/factory-selection";
+import {
+  activeFactoryOptions,
+  resolveFactorySelection,
+} from "@/features/factories/factory-selection";
 import {
   isWorkspaceOperator,
   loadAuthenticatedWorkspaceContext,
@@ -18,13 +21,18 @@ import {
   readFactoryScorerRevision,
 } from "@/lib/factory-scorers/service";
 
-export async function loadScorerPageScope(workspaceSlug: string, factoryQuery?: string | string[]) {
-  const [{ currentMember, supabase, workspace }, factories] = await Promise.all([
+export async function loadScorerPageScope(
+  workspaceSlug: string,
+  factoryQuery?: string | string[],
+  exactDetail = false,
+) {
+  const [{ currentMember, supabase, workspace }, visible] = await Promise.all([
     loadAuthenticatedWorkspaceContext(workspaceSlug),
     loadWorkspaceFactoryOptions(workspaceSlug),
   ]);
+  const factories = activeFactoryOptions(visible);
   const selected = resolveFactorySelection(
-    factories,
+    exactDetail && typeof factoryQuery === "string" ? visible : factories,
     factoryQuery ?? factories.find(({ isDefault }) => isDefault)?.id ?? factories[0]?.id,
   );
   if (selected.kind !== "factory") return null;

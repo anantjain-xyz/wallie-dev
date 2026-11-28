@@ -2,10 +2,12 @@ import type { ReactNode } from "react";
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import AgentDetailPage from "@/app/w/[workspaceSlug]/(app)/agents/[agentId]/page";
 import FailureGroupPage from "@/app/w/[workspaceSlug]/(app)/failure-groups/[cohortId]/page";
 import FailureValidationPage from "@/app/w/[workspaceSlug]/(app)/failure-groups/[cohortId]/validation/[memberId]/page";
 import ImprovementPage from "@/app/w/[workspaceSlug]/(app)/improvements/[proposalId]/page";
 import InboxPage from "@/app/w/[workspaceSlug]/(app)/inbox/page";
+import MemoryPage from "@/app/w/[workspaceSlug]/(app)/memory/page";
 import RunsPage from "@/app/w/[workspaceSlug]/(app)/runs/page";
 import AutomationsPage from "@/app/w/[workspaceSlug]/(app)/settings/automations/page";
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
@@ -14,6 +16,7 @@ import {
   workspaceScopeLocationKey,
 } from "@/components/app-shell/workspace-location";
 import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
+import { OverlayProvider } from "@/components/ui/overlay-provider";
 import {
   runFromListHref,
   runListReturn,
@@ -25,12 +28,16 @@ const mocks = vi.hoisted(() => ({
   inbox: vi.fn(),
   inboxView: vi.fn(),
   runs: vi.fn(),
+  agentScope: vi.fn(),
+  agentDetail: vi.fn(),
   automationList: vi.fn(),
   automationRead: vi.fn(),
   automationSetup: vi.fn(),
   factories: vi.fn(),
   failureCohort: vi.fn(),
   failureValidation: vi.fn(),
+  governanceScope: vi.fn(),
+  memory: vi.fn(),
   rpc: vi.fn(),
   scopeHandoff: vi.fn(() => null),
 }));
@@ -42,6 +49,20 @@ vi.mock("@/features/factories/factory-options-data", () => ({
   loadWorkspaceFactoryOptions: mocks.factories,
 }));
 vi.mock("@/features/factories/factory-selector", () => ({ FactorySelector: () => null }));
+vi.mock("@/features/factory-agents/agent-pages-data", () => ({
+  loadAgentPageScope: mocks.agentScope,
+  loadAgentDetail: mocks.agentDetail,
+}));
+vi.mock("@/features/factory-governance/governance-data", () => ({
+  loadGovernanceScope: mocks.governanceScope,
+}));
+vi.mock("@/features/factory-content/content-data", async (original) => ({
+  ...(await original<typeof import("@/features/factory-content/content-data")>()),
+  loadMemoryPage: mocks.memory,
+}));
+vi.mock("@/features/factory-content/memory-page-view", () => ({
+  MemoryPageView: () => "Retained memory revision",
+}));
 vi.mock("@/features/workspaces/authenticated-context", () => ({
   isWorkspaceOperator: () => false,
   loadAuthenticatedWorkspaceContext: () =>
@@ -167,9 +188,10 @@ describe("workspace scope route wiring", () => {
     address.searchParams.set("limit", "13");
     address.searchParams.set("cursor", "older");
     await RunsPage(props(Object.fromEntries(address.searchParams)));
-    const [workspaceSlug, search, factoryId] = mocks.runs.mock.calls[0];
+    const [workspaceSlug, search, factories, factoryId] = mocks.runs.mock.calls[0];
     expect(workspaceSlug).toBe(slug);
     expect(factoryId).toBe(mobile.id);
+    expect(factories).toEqual([mobile]);
     const parsed = parseRunsListQuery(search);
     expect(parsed.success).toBe(true);
     if (!parsed.success) return;
@@ -187,18 +209,26 @@ describe("workspace scope route wiring", () => {
   });
 
   it("keeps Inbox All aggregate and scopes explicit reviews without downgrading denied details", async () => {
+    const archived = { ...mobile, id: revisionId, status: "archived" };
+    mocks.factories.mockResolvedValue([platform, mobile, archived]);
     await InboxPage(props({ factory: "all", kind: "review", cursor: "opaque" }));
     expect(mocks.inbox).toHaveBeenCalledWith(
       expect.objectContaining({
-        factoryId: null,
+        factoryIds: [platform.id, mobile.id],
         kind: "review",
         cursor: "opaque",
       }),
     );
     await InboxPage(props({ factory: mobile.id }));
-    expect(mocks.inbox).toHaveBeenLastCalledWith(expect.objectContaining({ factoryId: mobile.id }));
+    expect(mocks.inbox).toHaveBeenLastCalledWith(
+      expect.objectContaining({ factoryIds: [mobile.id] }),
+    );
     await InboxPage(props({ factory: [mobile.id, platform.id] }));
+    await InboxPage(props({ factory: archived.id }));
     expect(mocks.inbox).toHaveBeenCalledTimes(2);
+    mocks.factories.mockResolvedValue([archived]);
+    await InboxPage(props({ factory: "all" }));
+    expect(mocks.inbox).toHaveBeenLastCalledWith(expect.objectContaining({ factoryIds: [] }));
   });
 
   it("does not render a factory-only body until the server has authorized a specific factory", async () => {
@@ -214,6 +244,94 @@ describe("workspace scope route wiring", () => {
     );
     expect(await Body.mock.calls[0]?.[0]?.searchParams).toEqual({ factory: mobile.id });
   });
+
+  it("locks an archived Memory permalink only after resolving the exact record and its provenance", async () => {
+    const archived = { ...mobile, status: "archived" };
+    const scope = { factory: archived };
+    mocks.factories.mockResolvedValue([platform, archived]);
+    mocks.governanceScope.mockResolvedValue(scope);
+    const exact = {
+      factory: archived.id,
+      memory: memberId,
+      revision: revisionId,
+      decision: proposalId,
+    };
+    const bare = await renderPage(MemoryPage(props({ factory: archived.id })));
+    expect(bare).toContain("Factory unavailable");
+    expect(bare).not.toContain(archived.name);
+    expect(mocks.memory).not.toHaveBeenCalled();
+
+    for (const detail of [null, { revision: null }, { revision: { id: revisionId } }]) {
+      mocks.memory.mockResolvedValue({ detail });
+      const mismatched = await renderPage(MemoryPage(props(exact)));
+      expect(mismatched).toContain("Factory unavailable");
+      expect(mismatched).not.toContain(archived.name);
+      expect(mismatched).not.toContain("Retained memory revision");
+    }
+    expect(mocks.memory).toHaveBeenLastCalledWith(scope, {
+      before: undefined,
+      memory: memberId,
+      revision: revisionId,
+      decision: proposalId,
+    });
+
+    mocks.memory.mockResolvedValue({
+      detail: { revision: { id: revisionId }, requestedDecision: { id: proposalId } },
+    });
+    const evidence = await renderPage(MemoryPage(props(exact)));
+    expect(evidence).toContain("Retained memory revision");
+    expect(mocks.scopeHandoff).toHaveBeenLastCalledWith(
+      {
+        snapshot: expect.objectContaining({
+          factories: [platform],
+          picker: "locked",
+          scope: { kind: "factory", factory: archived },
+        }),
+      },
+      undefined,
+    );
+
+    mocks.factories.mockResolvedValue([platform, { ...archived, canManage: false }]);
+    mocks.memory.mockClear();
+    const denied = await renderPage(MemoryPage(props(exact)));
+    expect(denied).toContain("Factory unavailable");
+    expect(denied).not.toContain(archived.name);
+    expect(mocks.memory).not.toHaveBeenCalled();
+  });
+
+  it.each(["active", "archived"] as const)(
+    "keeps exact prompt history but only links to the Runs index for an active factory (%s)",
+    async (status) => {
+      const factory = { ...mobile, status };
+      const revision = {
+        id: revisionId,
+        revision_number: 1,
+        prompt_md: "Retained implementation prompt",
+        created_at: "2026-11-01T08:00:00Z",
+      };
+      mocks.factories.mockResolvedValue([platform, factory]);
+      mocks.agentScope.mockResolvedValue({
+        scope: { factory, canEditDefinition: false, canEditPrompt: false },
+      });
+      mocks.agentDetail.mockResolvedValue({
+        agent: { id: memberId, name: "Review agent", slug: "review-agent" },
+        selected: revision,
+        revisions: [revision],
+      });
+      const detail = await AgentDetailPage({
+        params: Promise.resolve({ workspaceSlug: slug, agentId: memberId }),
+        searchParams: Promise.resolve({ factory: factory.id, revision: revision.id }),
+      });
+      const page = await renderPage(Promise.resolve(<OverlayProvider>{detail}</OverlayProvider>));
+      expect(page).toContain("Retained implementation prompt");
+      if (status === "active") {
+        expect(page).toContain("View runs for this revision");
+        expect(page).toContain(`/w/${slug}/runs?factory=${factory.id}`);
+      } else {
+        expect(page).not.toContain("View runs for this revision");
+      }
+    },
+  );
 
   it("uses the authorized Automations receipt for the list, editor setup, and switch reset", async () => {
     const factory = mobile.id.toUpperCase();

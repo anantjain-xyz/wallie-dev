@@ -9,6 +9,10 @@ export type FactorySelectionOption = {
   status: "active" | "archived";
 };
 
+export function activeFactoryOptions(factories: readonly FactorySelectionOption[]) {
+  return factories.filter(({ status }) => status === "active");
+}
+
 export type FactorySelection =
   | { kind: "factory"; factory: FactorySelectionOption }
   | { kind: "all" }

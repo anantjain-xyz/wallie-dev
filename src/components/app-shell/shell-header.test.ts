@@ -103,7 +103,7 @@ function shellElement(
       header,
       createElement(WorkspaceScopeHandoff, {
         snapshot: {
-          factories,
+          factories: factories.filter(({ status }) => status === "active"),
           locationKey: workspaceScopeLocationKey(receiptPath, location?.detail ? undefined : query),
           picker: location?.detail ? "locked" : "header",
           scope: resolveWorkspaceScope(
@@ -505,14 +505,14 @@ describe("ShellHeader", () => {
     const fromAll = outcome === "unconfirmed";
     const launch = outcome === "workflow";
     const target = fromAll ? defaultOptions[1] : creationFactory;
-    const archivedFactory = {
+    const archiveTarget: FactorySelectionOption = {
       id: "archive",
       name: "Archive",
       isDefault: false,
-      status: "archived",
-    } satisfies FactorySelectionOption;
+      status: "active",
+    };
     const header = {
-      factories: [...defaultOptions, archivedFactory],
+      factories: [...defaultOptions, archiveTarget],
       viewerId: `creation-${outcome}`,
     };
     const archiveHref = "/w/acme-corp/sessions?factory=archive";
@@ -566,7 +566,7 @@ describe("ShellHeader", () => {
 
     if (outcome !== "ineligible") {
       fireEvent.click(screen.getByRole("combobox", { name: "Factory" }));
-      fireEvent.click(screen.getByRole("option", { name: "Archive (archived)" }));
+      fireEvent.click(screen.getByRole("option", { name: "Archive" }));
       expect(mocked.push).toHaveBeenCalledExactlyOnceWith(archiveHref, { scroll: false });
       expect(screen.getByRole("heading", { name: "Sessions" })).toBeVisible();
     }
@@ -595,6 +595,7 @@ describe("ShellHeader", () => {
       );
     } else {
       mocked.searchParams = new URLSearchParams("factory=archive");
+      archiveTarget.status = "archived";
       view.rerender(shellElement(header, createElement("h1", null, "Archived sessions")));
     }
     expect(screen.getByRole("heading", { name: "Archived sessions" })).toBeVisible();
@@ -661,14 +662,14 @@ describe("ShellHeader", () => {
     async (destination) => {
       const sessions = "/w/acme-corp/sessions";
       const canonicalUrl = `${sessions}/42`;
-      const archivedFactory = {
+      const archiveTarget: FactorySelectionOption = {
         id: "archive",
         name: "Archive",
         isDefault: false,
-        status: "archived",
-      } satisfies FactorySelectionOption;
+        status: "active",
+      };
       const header = {
-        factories: [...defaultOptions, archivedFactory],
+        factories: [...defaultOptions, archiveTarget],
         viewerId: `confirmed-${destination}`,
       };
       mocked.pathname = sessions;
@@ -693,11 +694,12 @@ describe("ShellHeader", () => {
         mocked.searchParams = new URLSearchParams();
       } else {
         fireEvent.click(screen.getByRole("combobox", { name: "Factory" }));
-        fireEvent.click(screen.getByRole("option", { name: "Archive (archived)" }));
+        fireEvent.click(screen.getByRole("option", { name: "Archive" }));
         expect(mocked.push).toHaveBeenLastCalledWith(`${sessions}?factory=archive`, {
           scroll: false,
         });
-        mocked.searchParams = new URLSearchParams({ factory: archivedFactory.id });
+        mocked.searchParams = new URLSearchParams({ factory: archiveTarget.id });
+        archiveTarget.status = "archived";
       }
       view.rerender(shellElement(header));
       expect(screen.queryByRole("region", { name: "Creating session" })).toBeNull();

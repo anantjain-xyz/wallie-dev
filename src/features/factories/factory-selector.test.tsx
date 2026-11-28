@@ -103,7 +103,6 @@ describe("FactorySelector", () => {
       "All factories",
       "Default factory",
       "Customer tools",
-      "Legacy pipeline (archived)",
     ]);
     expect(within(listbox).getByRole("option", { name: "Default factory" })).toHaveAttribute(
       "aria-selected",
@@ -167,7 +166,7 @@ describe("FactorySelector", () => {
       within(await screen.findByRole("listbox", { name: "Factory" }))
         .getAllByRole("option")
         .map((option) => option.textContent),
-    ).toEqual(["Default factory", "Customer tools", "Legacy pipeline (archived)"]);
+    ).toEqual(["Default factory", "Customer tools"]);
     unmount();
 
     mocked.pathname = "/w/acme-corp/governance";
@@ -239,7 +238,7 @@ describe("FactorySelector", () => {
     });
   });
 
-  it("allows long factory names and archived markers to wrap instead of clipping in the listbox", async () => {
+  it("allows long active names to wrap and omits archived choices", async () => {
     const user = userEvent.setup();
     mocked.pathname = "/w/acme-corp/sessions";
     mocked.searchParams = new URLSearchParams("factory=factory-prod");
@@ -267,10 +266,11 @@ describe("FactorySelector", () => {
     const listbox = await screen.findByRole("listbox", { name: "Factory" });
     expect(listbox).toHaveClass("w-max");
 
-    const archivedOption = within(listbox).getByRole("option", {
-      name: "Customer tools — production environment (archived)",
+    const active = within(listbox).getByRole("option", {
+      name: "Customer tools — production environment",
     });
-    expect(archivedOption.querySelector(".truncate")).toBeNull();
-    expect(archivedOption.querySelector(".break-words")).toHaveClass("whitespace-normal");
+    expect(active.querySelector(".truncate")).toBeNull();
+    expect(active.querySelector(".break-words")).toHaveClass("whitespace-normal");
+    expect(within(listbox).queryByRole("option", { name: /archived/i })).toBeNull();
   });
 });

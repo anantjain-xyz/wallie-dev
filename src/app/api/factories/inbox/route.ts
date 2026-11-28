@@ -1,3 +1,4 @@
+import { browseFactoryScopeKey, readActiveBrowseFactories } from "@/lib/factories/browse";
 import { FactoryInboxCursorError, loadFactoryInbox } from "@/lib/factories/inbox";
 import { factoryInboxQuerySchema } from "@/lib/factories/inbox-schema";
 import { factoryResponseHeaders as headers } from "@/lib/factories/route-context";
@@ -20,15 +21,26 @@ export async function GET(request: Request) {
       return Response.json({ error: access.error }, { status: access.status, headers });
     }
 
+    const { supabase, workspace } = access.context;
+    const factories = await readActiveBrowseFactories(supabase, workspace.id, factoryId);
+    if (factoryId && factories.length === 0) {
+      return Response.json(
+        { code: "factory_unavailable", error: "Inbox not found." },
+        { status: 404, headers },
+      );
+    }
+    const factoryIds = factories.map(({ id }) => id);
     const inbox = await loadFactoryInbox({
-      supabase: access.context.supabase,
-      workspaceId: access.context.workspace.id,
-      factoryId,
+      supabase,
+      workspaceId: workspace.id,
+      factoryIds,
       kind,
       cursor,
     });
     return inbox
-      ? Response.json(inbox, { headers })
+      ? Response.json(inbox, {
+          headers: { ...headers, "X-Wallie-Inbox-Factories": browseFactoryScopeKey(factoryIds) },
+        })
       : Response.json({ error: "Inbox not found." }, { status: 404, headers });
   } catch (error) {
     if (error instanceof FactoryInboxCursorError) {

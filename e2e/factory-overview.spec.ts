@@ -2,7 +2,6 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { signInViaMagicLink } from "./helpers/auth";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
-import { workspaceFactoryPicker } from "./helpers/select";
 
 async function expectReflow(page: Page) {
   expect(
@@ -244,16 +243,55 @@ test("Reporting health keeps projection actions scoped through stale, paused, an
     await confirmProjection(manager, "Resume projection");
     await expect(managerHealth.getByText("Paused", { exact: true })).toHaveCount(0);
 
+    await confirmProjection(manager, "Pause projection");
+    await expect(managerHealth.getByText("Paused", { exact: true })).toBeVisible();
     await fixture.archiveFactory();
     await page.reload();
-    await expect(workspaceFactoryPicker(page)).toContainText("(archived)");
-    await expect(outcomes).toBeVisible();
-    await health.locator("details").first().locator(":scope > summary").press("Enter");
-    await health
-      .locator("summary")
-      .filter({ hasText: /^Advanced$/ })
-      .press("Enter");
-    await expect(health.getByRole("button", { name: "Pause projection" })).toBeVisible();
+    await expect(page).toHaveURL(analytics);
+    await expect(page.getByRole("heading", { name: "Factory unavailable" })).toBeVisible();
+    await expect(outcomes).toHaveCount(0);
+    await expect(health).toHaveCount(0);
+    const projection = `/api/workspaces/${fixture.workspaceId}/factories/${fixture.factoryId}/projection-control`;
+    const requestedFactoryIds: string[] = [];
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname.endsWith("/rpc/get_factory_flow_projection_health"))
+        requestedFactoryIds.push(request.postDataJSON().p_factory_id);
+    });
+    const workspace = `/w/${fixture.slug}`;
+    await page.goto(`${workspace}/settings?category=workspace#factories`);
+    const manage = page
+      .getByRole("list", { name: "Factories" })
+      .getByRole("button", { name: "Manage Product delivery", exact: true });
+    await manage.click();
+    const reporting = page.locator("summary").filter({ hasText: /^Reporting$/ });
+    await expect(reporting).toBeVisible();
+    expect(requestedFactoryIds).toEqual([]);
+    await reporting.press("Enter");
+    await expect(page.getByText("Paused", { exact: true })).toBeVisible();
+    expect(requestedFactoryIds).toEqual([fixture.factoryId]);
+    for (const [label, action, paused] of [
+      ["Rebuild projection", "rebuild", true],
+      ["Resume projection", "resume", false],
+      ["Pause projection", "pause", true],
+    ] as const) {
+      await page.getByRole("button", { name: label, exact: true }).click();
+      const prompt = page.getByRole("alertdialog", { name: `${label}?` });
+      const response = page.waitForResponse((r) => new URL(r.url()).pathname === projection);
+      await prompt.getByRole("button", { name: label, exact: true }).click();
+      const result = await response;
+      expect(result.request().postDataJSON()).toEqual({ action });
+      expect(result.ok()).toBe(true);
+      await expect(result.json()).resolves.toMatchObject(
+        action === "rebuild" ? { paused, rebuild: { state: "queued" } } : { paused },
+      );
+      if (action === "rebuild") {
+        await expect(page.getByText(/Rebuild: Queued/)).toBeVisible();
+        await expect(page.getByRole("button", { name: label, exact: true })).toHaveAttribute(
+          "aria-disabled",
+          "true",
+        );
+      }
+    }
   } finally {
     await delegated.close();
     await fixture.cleanup();

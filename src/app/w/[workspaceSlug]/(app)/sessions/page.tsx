@@ -4,6 +4,7 @@ import Link from "next/link";
 import { WorkspaceScopeHandoff } from "@/components/app-shell/workspace-scope-context";
 import { loadWorkspaceRouteScope } from "@/components/app-shell/workspace-scope.server";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
+import { BrowseScopeRevalidation } from "@/features/factories/browse-scope-revalidation";
 import { FACTORY_QUERY_PARAM } from "@/features/factories/factory-selection";
 import { FactorySelector } from "@/features/factories/factory-selector";
 import { SessionsViewTitle } from "@/features/sessions/components/sessions-view-navigation";
@@ -37,7 +38,7 @@ export default async function SessionsRoutePage({ params, searchParams }: Sessio
         selectedValue={selection.kind === "factory" ? selection.factory.id : selection.kind}
       />
     ) : null;
-  if (selection.kind === "unavailable" || factories.length === 0)
+  if (selection.kind === "unavailable")
     return (
       <PageContainer className="pt-5 sm:pt-10">
         {handoff}
@@ -56,14 +57,21 @@ export default async function SessionsRoutePage({ params, searchParams }: Sessio
               ? "Choose a factory you can access, or view sessions across accessible factories."
               : "No factories are available to your account. Ask a workspace admin for access."}
           </p>
-          {factories.length > 0 ? (
-            <Link
-              className="ui-button mt-4"
-              href={workspaceSessionsPath(workspaceSlug, { factory: "all" })}
-            >
-              View accessible sessions
-            </Link>
-          ) : null}
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            {factories.length > 0 ? (
+              <Link
+                className="ui-button"
+                href={workspaceSessionsPath(workspaceSlug, { factory: "all" })}
+              >
+                View accessible sessions
+              </Link>
+            ) : null}
+            {snapshot.manageFactoriesHref ? (
+              <Link className="ui-button" href={snapshot.manageFactoriesHref}>
+                Manage factories
+              </Link>
+            ) : null}
+          </div>
         </section>
       </PageContainer>
     );
@@ -92,13 +100,14 @@ export default async function SessionsRoutePage({ params, searchParams }: Sessio
   const data = await loadSessionListPageData(
     workspaceSlug,
     { ...browseSearch, factory: factoryQuery },
-    factory?.id,
+    factory ? [factory] : factories,
   );
   const initialNow = new Date().toISOString();
 
   return (
     <>
       {handoff}
+      <BrowseScopeRevalidation />
       <SessionsPage
         factoryQuery={factoryQuery}
         factoryId={factory?.id}

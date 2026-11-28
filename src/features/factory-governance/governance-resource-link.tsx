@@ -18,16 +18,19 @@ export function governanceSourceQuery(source: FactoryAuditSource | undefined) {
 }
 
 export function GovernanceResourceLink({
+  archived,
   children,
   factoryId,
   source,
   workspaceSlug,
 }: {
+  archived?: boolean;
   children: ReactNode;
   factoryId: string;
   source: FactoryAuditSource;
   workspaceSlug: string;
 }) {
+  if (archived && source.kind !== "grant" && source.kind !== "event") return <>{children}</>;
   return (
     <Link
       className="font-medium text-foreground underline decoration-border underline-offset-4 hover:text-accent hover:decoration-current [overflow-wrap:anywhere]"

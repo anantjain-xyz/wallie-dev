@@ -5,6 +5,11 @@ const mocked = vi.hoisted(() => ({
   loadPipelineDashboardLanePage: vi.fn(),
   loadPipelineDashboardSnapshot: vi.fn(),
   requireWorkspaceAccessById: vi.fn(),
+  readActiveBrowseFactories: vi.fn(),
+}));
+
+vi.mock("@/lib/factories/browse", () => ({
+  readActiveBrowseFactories: mocked.readActiveBrowseFactories,
 }));
 
 vi.mock("@/features/pipeline/data", async (importOriginal) => ({
@@ -26,6 +31,7 @@ const WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
 const PIPELINE_ID = "10000000-0000-4000-8000-000000000001";
 const STAGE_ID = "20000000-0000-4000-8000-000000000001";
 const FACTORY_ID = "40000000-0000-4000-8000-000000000001";
+const factories = [{ id: FACTORY_ID, name: "Default" }];
 
 function routeContext() {
   return { params: Promise.resolve({ workspaceId: WORKSPACE_ID }) };
@@ -48,6 +54,7 @@ function request(
 }
 
 function grantAccess() {
+  mocked.readActiveBrowseFactories.mockResolvedValue(factories);
   mocked.requireWorkspaceAccessById.mockResolvedValue({
     context: {
       supabase: { rpc: vi.fn() },
@@ -165,6 +172,7 @@ describe("GET /api/workspaces/[workspaceId]/pipeline-dashboard", () => {
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     await expect(response.json()).resolves.toEqual({ lanes: [], hasAnySession: true });
     expect(mocked.loadPipelineDashboardSnapshot).toHaveBeenCalledWith({
+      factories,
       supabase: expect.any(Object),
       workspaceId: WORKSPACE_ID,
     });
@@ -192,6 +200,7 @@ describe("GET /api/workspaces/[workspaceId]/pipeline-dashboard", () => {
     );
     expect(response.status).toBe(200);
     expect(mocked.loadPipelineDashboardSnapshot).toHaveBeenCalledWith({
+      factories,
       factoryId: FACTORY_ID,
       filters: { query: "OP-353", status: "awaiting_review" },
       supabase: expect.any(Object),
@@ -217,6 +226,18 @@ describe("GET /api/workspaces/[workspaceId]/pipeline-dashboard", () => {
     mocked.loadPipelineDashboardSnapshot.mockRejectedValue(new Error("database unavailable"));
     const response = await GET(new Request("http://localhost/pipeline-dashboard"), routeContext());
     expect(response.status).toBe(500);
+  });
+
+  it("does not reroute or read an explicitly unavailable factory", async () => {
+    grantAccess();
+    mocked.readActiveBrowseFactories.mockResolvedValue([]);
+    const response = await GET(
+      new Request(`http://localhost/pipeline-dashboard?factory=${FACTORY_ID}`),
+      routeContext(),
+    );
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toMatchObject({ code: "factory_unavailable" });
+    expect(mocked.loadPipelineDashboardSnapshot).not.toHaveBeenCalled();
   });
 });
 

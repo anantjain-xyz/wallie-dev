@@ -33,7 +33,6 @@ export function AgentFactoryRecovery({
                     href={workspaceAgentsPath(workspaceSlug, { factory: factory.id })}
                   >
                     {factory.name}
-                    {factory.status === "archived" ? " (archived)" : ""}
                   </Link>
                 </li>
               ))}

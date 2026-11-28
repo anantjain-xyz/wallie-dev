@@ -49,7 +49,7 @@ export default async function ScorerDetailPage({
   const revision = uuid.optional().safeParse(query.revision);
   const before = revisionNumber.optional().safeParse(query.before);
   if (!scorerKey.success || !revision.success || !before.success) notFound();
-  const scope = await loadScorerPageScope(workspaceSlug, query.factory);
+  const scope = await loadScorerPageScope(workspaceSlug, query.factory, true);
   if (!scope) return <FactoryUnavailable title="Scorers" workspaceSlug={workspaceSlug} />;
   const data = await loadScorerDetail(scope, {
     scorerId: scorerKey.data,

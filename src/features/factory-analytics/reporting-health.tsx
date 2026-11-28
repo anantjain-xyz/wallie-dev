@@ -2,29 +2,15 @@ import "server-only";
 
 import type { ReactNode } from "react";
 
-import { Status, type StatusValue } from "@/components/ui/status";
+import { Status } from "@/components/ui/status";
 import { durationLabel, timeLabel } from "@/features/factory-analytics/analytics-view-shared";
 import { ProjectionControls } from "@/features/factory-overview/projection-controls";
+import { projectionHealthSchema } from "@/features/factory-overview/projection-health-contracts";
 import {
-  projectionHealthSchema,
-  type ProjectionHealth,
-} from "@/features/factory-overview/projection-health-contracts";
+  projectionRebuildLabels,
+  projectionStatuses,
+} from "@/features/factory-overview/projection-health-labels";
 import type { AuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
-
-const statuses = {
-  ready: { label: "Current", value: "healthy" },
-  building: { label: "Updating", value: "in_progress" },
-  paused: { label: "Paused", value: "blocked" },
-  failed: { label: "Failed", value: "failed" },
-  unavailable: { label: "No snapshot", value: "not_started" },
-} satisfies Record<ProjectionHealth["status"], { label: string; value: StatusValue }>;
-
-const rebuildLabels = {
-  idle: "No rebuild requested",
-  queued: "Queued",
-  building: "Rebuilding",
-  completed: "Completed",
-} satisfies Record<ProjectionHealth["rebuild"]["state"], string>;
 
 export async function ReportingHealth({
   supabase,
@@ -48,7 +34,7 @@ export async function ReportingHealth({
   const health =
     result && !result.error ? projectionHealthSchema.safeParse(result.data).data : undefined;
   const status = health
-    ? statuses[health.status]
+    ? projectionStatuses[health.status]
     : { label: "Health unavailable", value: "needs_attention" as const };
   const rebuild = health?.rebuild;
   return (
@@ -89,7 +75,7 @@ export async function ReportingHealth({
             />
             <HealthField
               label="Rebuild"
-              text={rebuild ? rebuildLabels[rebuild.state] : "Unknown"}
+              text={rebuild ? projectionRebuildLabels[rebuild.state] : "Unknown"}
             />
             {rebuild?.requestedAt && (
               <HealthField label="Rebuild requested" text={timeLabel(rebuild.requestedAt)} />

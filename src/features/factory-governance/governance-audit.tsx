@@ -93,7 +93,11 @@ function AuditEventCard({
       : undefined;
   const actor = data.memberOptions.find(({ id }) => id === event.actor_member_id);
   const label = action?.label ?? "Governance operation";
-  const linkProps = { factoryId: factory.id, workspaceSlug };
+  const linkProps = {
+    archived: factory.status === "archived",
+    factoryId: factory.id,
+    workspaceSlug,
+  };
   const principalId = detail?.service_principal_id ?? detail?.servicePrincipalId;
   const grantId =
     detail?.executionGrantId ??
@@ -167,12 +171,16 @@ function AuditEventCard({
         <MetadataItem
           label="Source factory"
           value={
-            <Link
-              className="font-medium underline underline-offset-4"
-              href={workspaceGovernancePath(workspaceSlug, { factory: event.factory_id })}
-            >
-              {factory.name}
-            </Link>
+            linkProps.archived ? (
+              factory.name
+            ) : (
+              <Link
+                className="font-medium underline underline-offset-4"
+                href={workspaceGovernancePath(workspaceSlug, { factory: event.factory_id })}
+              >
+                {factory.name}
+              </Link>
+            )
           }
         />
         <MetadataItem

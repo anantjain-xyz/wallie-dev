@@ -6,7 +6,7 @@ import {
   workspaceScopeHref,
   type WorkspaceDestination,
   type WorkspaceRoute,
-  type WorkspaceScope,
+  type WorkspaceNavigationScope,
 } from "@/components/app-shell/workspace-location";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 import { parseSessionBrowseReturn } from "@/lib/sessions/browse-return";
@@ -41,7 +41,7 @@ export function getGroupedWorkspaceNavigation({
   pathname: string;
   preferRememberedScope?: boolean;
   returnTo?: string | null;
-  scope: WorkspaceScope;
+  scope: WorkspaceNavigationScope;
   workspaceSlug: string;
 }) {
   const location = matchWorkspaceLocation(pathname, workspaceSlug);
@@ -51,10 +51,7 @@ export function getGroupedWorkspaceNavigation({
       : null;
   const fromInbox = browseReturn?.label === "Inbox";
   const destination = fromInbox ? "inbox" : location?.destination;
-  const managed = factories.some((factory) => factory.canManage);
-  const activeManaged = factories.some(
-    (factory) => factory.canManage && factory.status === "active",
-  );
+  const managed = factories.some((factory) => factory.canManage && factory.status === "active");
   const definition = canManageDefinition && factories.some(({ status }) => status === "active");
   const factoryEntry = definition ? "definition" : "agents";
   const unresolvedScope = scope.kind === "global" || scope.kind === "resource-pending";
@@ -103,11 +100,11 @@ export function getGroupedWorkspaceNavigation({
   } else if (destination === "factory") {
     tabs = [
       ...(definition ? [routeTab("definition", "Pipeline")] : []),
-      ...(activeManaged ? [routeTab("workflows", "Graph workflows")] : []),
+      ...(managed ? [routeTab("workflows", "Graph workflows")] : []),
       routeTab("agents", "Agents"),
       ...(managed ? [routeTab("context", "Context"), routeTab("memory", "Memory")] : []),
       routeTab("scorers", "Scorers"),
-      ...(activeManaged ? [routeTab("automations", "Automations")] : []),
+      ...(managed ? [routeTab("automations", "Automations")] : []),
       ...(managed ? [routeTab("governance", "Access")] : []),
     ];
   }

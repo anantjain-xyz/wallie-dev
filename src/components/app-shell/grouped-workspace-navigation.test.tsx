@@ -147,7 +147,7 @@ describe("grouped workspace navigation", () => {
         scope: { kind: "factory", factory },
       }).tabs.map(({ label }) => label);
     expect(labels([reader], false)).toEqual(["Agents", "Scorers"]);
-    expect(labels([retired], true)).toEqual(["Agents", "Context", "Memory", "Scorers", "Access"]);
+    expect(labels([retired], true)).toEqual(["Agents", "Scorers"]);
     expect(labels([mobile], false)).toEqual([
       "Graph workflows",
       "Agents",

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { AppShell } from "@/components/app-shell/app-shell";
 import { loadWorkspaceSwitcherOptions } from "@/components/app-shell/workspace-switcher-data";
 import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
+import { activeFactoryOptions } from "@/features/factories/factory-selection";
 import { isWorkspaceOperator } from "@/features/workspaces/authenticated-context";
 import { loadWorkspaceLayoutContext } from "@/features/workspaces/workspace-layout-data";
 
@@ -27,7 +28,7 @@ export default async function WorkspaceAppLayout({ children, params }: Workspace
   return (
     <AppShell
       canManageFactoryDefinition={isWorkspaceOperator(currentMember)}
-      factories={factories}
+      factories={activeFactoryOptions(factories)}
       onboarding={onboarding}
       viewerAvatarUrl={viewerAvatarUrl}
       viewerEmail={user.email ?? null}

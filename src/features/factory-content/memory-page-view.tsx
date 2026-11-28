@@ -22,7 +22,6 @@ import type {
   MemoryEligibility,
   MemoryIdentity,
 } from "@/features/factory-content/content-data";
-import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 import type { GovernanceScope } from "@/features/factory-governance/governance-data";
 import {
   workspaceMemoryPath,
@@ -86,13 +85,11 @@ export function MemoryPageView({
   scope,
   data,
   factorySelector,
-  activeFactory,
   query,
 }: {
   scope: Pick<GovernanceScope, "workspaceId" | "workspaceSlug" | "factory">;
   data: Awaited<ReturnType<typeof loadMemoryPage>> | null;
   factorySelector?: ReactNode;
-  activeFactory?: FactorySelectionOption;
   query: Parameters<typeof loadMemoryPage>[1];
 }) {
   const { workspaceSlug } = scope;
@@ -135,7 +132,7 @@ export function MemoryPageView({
       : !detail?.body
         ? "This revision’s note is unavailable. Save a correction with a note before approving."
         : undefined;
-  const list = data?.list;
+  const list = canChange ? data?.list : null;
   const browseRuns = (
     <Link
       className="underline underline-offset-4"
@@ -169,14 +166,6 @@ export function MemoryPageView({
               You can still inspect memory revisions and decisions. This factory’s memory can’t be
               imported, changed, or used in new runs.
             </p>
-            {activeFactory && (
-              <Link
-                className="ui-button"
-                href={workspaceMemoryPath(workspaceSlug, { factory: activeFactory.id })}
-              >
-                Open memory in an active factory
-              </Link>
-            )}
           </section>
         )}
         {!detail && !list ? (
@@ -191,9 +180,11 @@ export function MemoryPageView({
             <PageSection
               title={detail.memory.title ?? "Forgotten memory"}
               actions={
-                <BackLink className="ui-button" href={listPath}>
-                  All memory
-                </BackLink>
+                canChange ? (
+                  <BackLink className="ui-button" href={listPath}>
+                    All memory
+                  </BackLink>
+                ) : undefined
               }
             >
               <div className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">

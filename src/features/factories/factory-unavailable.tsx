@@ -7,11 +7,13 @@ import { workspaceSessionsPath } from "@/lib/routes";
 export function FactoryUnavailable({
   actions,
   description,
+  manageFactoriesHref,
   title,
   workspaceSlug,
 }: {
   actions?: ReactNode;
   description?: string;
+  manageFactoriesHref?: string;
   title: string;
   workspaceSlug: string;
 }) {
@@ -23,12 +25,19 @@ export function FactoryUnavailable({
         <p className="mt-2 text-sm text-muted">
           {description ?? "Return to sessions to choose a factory you can access."}
         </p>
-        <Link
-          className="ui-button mt-4"
-          href={workspaceSessionsPath(workspaceSlug, { factory: "all" })}
-        >
-          View accessible sessions
-        </Link>
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
+          <Link
+            className="ui-button"
+            href={workspaceSessionsPath(workspaceSlug, { factory: "all" })}
+          >
+            View accessible sessions
+          </Link>
+          {manageFactoriesHref ? (
+            <Link className="ui-button" href={manageFactoriesHref}>
+              Manage factories
+            </Link>
+          ) : null}
+        </div>
       </section>
     </PageContainer>
   );

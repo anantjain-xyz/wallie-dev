@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
-import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
+import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { FactorySelector } from "@/features/factories/factory-selector";
 import { BenchmarkCatalogEditor } from "@/features/factory-benchmarks/benchmark-catalog-editor";
 import { BenchmarkCatalogFilters } from "@/features/factory-benchmarks/benchmark-catalog-filters";
@@ -41,7 +41,7 @@ async function BenchmarksPage({
     query.purpose === "holdout" || query.purpose === "regression" ? query.purpose : undefined;
   const [scope, factories] = await Promise.all([
     loadBenchmarkScope(workspaceSlug, query.factory),
-    loadWorkspaceFactoryOptions(workspaceSlug),
+    loadActiveWorkspaceFactoryOptions(workspaceSlug),
   ]);
   if (!scope) {
     return (

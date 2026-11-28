@@ -196,7 +196,7 @@ it("keeps approval and current eligibility distinct on the index", () => {
   expect(screen.getByText("Eligible for future runs")).toBeTruthy();
 });
 
-it("offers recovery for archived and failed proposal links without claiming import occurred", () => {
+it("keeps an archived view read-only and offers retry for active proposal errors", () => {
   const query = { proposal: id("09"), version: 3 };
   const data = {
     asOf,
@@ -205,7 +205,6 @@ it("offers recovery for archived and failed proposal links without claiming impo
   };
   const fixture = render(
     <MemoryPageView
-      activeFactory={scope.factory}
       data={data}
       query={query}
       scope={{
@@ -215,7 +214,8 @@ it("offers recovery for archived and failed proposal links without claiming impo
     />,
   );
   expect(screen.getByRole("heading", { name: "Archived · read-only" })).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Open memory in an active factory" })).toBeTruthy();
+  expect(screen.queryByRole("searchbox", { name: "Search memory titles" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /import/i })).toBeNull();
   expect(screen.queryByText(/already imported/)).toBeNull();
   fixture.rerender(
     <MemoryPageView

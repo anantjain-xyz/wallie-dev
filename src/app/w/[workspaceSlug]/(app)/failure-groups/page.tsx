@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
-import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
+import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { FactorySelector } from "@/features/factories/factory-selector";
 import { FactoryUnavailable } from "@/features/factories/factory-unavailable";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
@@ -86,7 +86,7 @@ async function FailureGroupsPage({
   );
   const [scope, factories] = await Promise.all([
     loadFailureGroupScope(workspaceSlug, search.factory),
-    loadWorkspaceFactoryOptions(workspaceSlug),
+    loadActiveWorkspaceFactoryOptions(workspaceSlug),
   ]);
   if (!scope) return <UnavailableFactory factories={factories} workspaceSlug={workspaceSlug} />;
   const factorySelector = (

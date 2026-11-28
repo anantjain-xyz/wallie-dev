@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { withFactoryQuery } from "@/features/factories/factory-selection";
 import { pipelineLaneKey } from "@/features/pipeline/model";
 import type { PipelineBoardLane } from "@/features/pipeline/types";
-import type { SessionBrowseFactory } from "@/features/sessions/browse-pipeline-owners";
+import type { BrowseFactory } from "@/lib/factories/browse";
 import { workspaceBasePath } from "@/lib/routes";
 
 export function PipelineFactoryOverview({
@@ -16,20 +16,17 @@ export function PipelineFactoryOverview({
   workspaceSlug,
 }: {
   busy: boolean;
-  factories: readonly SessionBrowseFactory[];
+  factories: readonly BrowseFactory[];
   filtersActive: boolean;
   lanes: readonly PipelineBoardLane[];
   renderStage: (lane: PipelineBoardLane) => ReactNode;
   workspaceSlug: string;
 }) {
-  const groups = new Map<string, { factory: SessionBrowseFactory; lanes: PipelineBoardLane[] }>();
+  const groups = new Map<string, { factory: BrowseFactory; lanes: PipelineBoardLane[] }>();
   for (const factory of factories) groups.set(factory.id, { factory, lanes: [] });
   for (const lane of lanes) {
     if (!lane.factory) continue;
-    const group = groups.get(lane.factory.id) ?? { factory: lane.factory, lanes: [] };
-    group.factory = lane.factory;
-    group.lanes.push(lane);
-    groups.set(lane.factory.id, group);
+    groups.get(lane.factory.id)?.lanes.push(lane);
   }
   const visibleGroups = [...groups.values()].filter(
     (group) => !filtersActive || group.lanes.some((lane) => lane.totalCount > 0),
@@ -55,9 +52,6 @@ export function PipelineFactoryOverview({
                 >
                   {factory.name}
                 </h2>
-                {factory.status === "archived" ? (
-                  <span className="text-xs text-muted">Archived</span>
-                ) : null}
               </div>
               <Link
                 aria-label={`Open board for ${factory.name}`}

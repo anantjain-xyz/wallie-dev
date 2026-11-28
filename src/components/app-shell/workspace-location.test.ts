@@ -165,7 +165,7 @@ describe("workspace location contract", () => {
   it("keeps managed factory selection on Governance, Context and Memory", () => {
     for (const route of ["governance", "context", "memory"] as const) {
       expect(browse(route, mobile.id)).toEqual({ kind: "unavailable" });
-      expect(browse(route, archived.id)).toEqual(chosen(archived));
+      expect(browse(route, archived.id)).toEqual({ kind: "unavailable" });
     }
     expect(browse("agents", mobile.id)).toEqual(chosen(mobile));
   });
@@ -179,11 +179,20 @@ describe("workspace location contract", () => {
     expect(workspaceScopePreferenceKey("viewer", "workspace")).not.toBe(
       workspaceScopePreferenceKey("other-viewer", "workspace"),
     );
-    expect(restoreWorkspaceScope(mobile.id, [platform])).toEqual({ kind: "global" });
-    expect(restoreWorkspaceScope(archived.id, factories)).toEqual({ kind: "global" });
+    expect(restoreWorkspaceScope(mobile.id, [platform])).toEqual({
+      kind: "remembered",
+      value: mobile.id,
+    });
+    expect(restoreWorkspaceScope(archived.id, factories)).toEqual({
+      kind: "remembered",
+      value: archived.id,
+    });
+    expect(
+      workspaceScopeHref("inbox", slug, restoreWorkspaceScope(archived.id, [platform]), true),
+    ).toBe(`/w/tandem/inbox?lastFactory=${archived.id}`);
     expect(restoreWorkspaceScope("all", factories)).toEqual({ kind: "all" });
     expect(workspaceScopePreference(chosen(archived))).toBeNull();
-    expect(browse("sessions", archived.id)).toEqual(chosen(archived));
+    expect(browse("sessions", archived.id)).toEqual({ kind: "unavailable" });
   });
 
   it("revalidates a remembered link on the server before giving it an explicit factory", () => {
@@ -194,7 +203,10 @@ describe("workspace location contract", () => {
     expect(
       resolveWorkspaceScopeHint(route, { lastFactory: mobile.id, kind: "review" }, factories),
     ).toBe(`/w/tandem/inbox?kind=review&factory=${mobile.id}`);
-    for (const value of [archived.id, forbidden, [mobile.id, "all"]]) {
+    expect(resolveWorkspaceScopeHint(route, { lastFactory: archived.id }, factories)).toBe(
+      `/w/tandem/inbox?factory=${archived.id}`,
+    );
+    for (const value of [forbidden, [mobile.id, "all"]]) {
       expect(resolveWorkspaceScopeHint(route, { lastFactory: value }, factories)).toBe(
         "/w/tandem/inbox",
       );
@@ -216,6 +228,9 @@ describe("workspace location contract", () => {
     expect(resolveWorkspaceScope(location, factories, "all", mobile.id)).toEqual(chosen(mobile));
     expect(resolveWorkspaceScope(location, factories, undefined, archived.id)).toEqual(
       chosen(archived),
+    );
+    expect(workspaceScopeHref("runs", slug, chosen(archived))).toBe(
+      "/w/tandem/runs?factory=unavailable",
     );
     expect(resolveWorkspaceScope(location, factories, mobile.id, forbidden)).toEqual({
       kind: "unavailable",

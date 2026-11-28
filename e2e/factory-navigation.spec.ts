@@ -219,14 +219,6 @@ test("a factory switch wins before its route commits and an unconfirmed draft re
         p_slug: "legacy-studio",
       }),
     );
-    await write(
-      admin.rpc("archive_factory", {
-        p_workspace_id: workspaceId,
-        p_factory_id: archive.id,
-        p_actor_user_id: ownerId,
-        p_reason: "Verify draft recovery from read-only browsing",
-      }),
-    );
     await seedFactoryWork(admin, {
       workspaceId,
       factoryId: original.id,
@@ -283,7 +275,7 @@ test("a factory switch wins before its route commits and an unconfirmed draft re
       page.waitForRequest((request) => isArchivedSessions(new URL(request.url())), {
         timeout: 5_000,
       }),
-      selectFactory(page, "Legacy studio (archived)"),
+      selectFactory(page, "Legacy studio"),
     ]);
     await expect(page).toHaveURL(source);
     await expect(preview).toBeHidden();
@@ -291,10 +283,19 @@ test("a factory switch wins before its route commits and an unconfirmed draft re
     const recover = page.getByRole("button", { name: "Open draft", exact: true });
     await expect(recover).toBeVisible();
     await expect(composer).toBeHidden();
+    await write(
+      admin.rpc("archive_factory", {
+        p_workspace_id: workspaceId,
+        p_factory_id: archive.id,
+        p_actor_user_id: ownerId,
+        p_reason: "Verify draft recovery after the destination is archived",
+      }),
+    );
     archiveResponse.resolve();
 
     await expect(page).toHaveURL(archived);
-    await expect(workspaceFactoryPicker(page)).toHaveText("Legacy studio (archived)");
+    await expect(page.getByRole("heading", { name: "Factory unavailable" })).toBeVisible();
+    await expect(workspaceFactoryPicker(page)).toHaveText("Factory unavailable");
     await expect(page.getByRole("button", { name: "New session", exact: true })).toBeEnabled();
     await expect(preview).toBeHidden();
     await capture(page, info, "archived-browse-with-draft-recovery");
@@ -883,6 +884,80 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     await expect(destination).toHaveText("Choose a factory");
     await expect(composer.getByRole("button", { name: "Start session" })).toBeDisabled();
     await expect(page).toHaveURL(settingsUrl);
+
+    const liveGrant = await read(
+      admin.rpc("approve_factory_execution_grant", {
+        p_workspace_id: workspace.id,
+        p_factory_id: visibleFactory.id,
+        p_actor_user_id: ownerId,
+        p_service_principal_id: principal.id,
+        p_github_repository_id: repository.id,
+        p_read_context_repository_ids: [],
+        p_tool_ids: [],
+        p_command_scopes: ["sessions:read"],
+        p_execution_policy_revision_id: budget.id,
+        p_budget_payer_member_id: current.id,
+        p_expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+        p_expected_version: 0,
+      }),
+    );
+    for (const factory of [visibleFactory, restrictedFactory]) {
+      await write(
+        admin.rpc("archive_additional_factory", {
+          p_workspace_id: workspace.id,
+          p_factory_id: factory.id,
+          p_actor_user_id: ownerId,
+        }),
+      );
+    }
+    await page.goto(eventHref);
+    await expect(page).toHaveURL(eventHref);
+    await expect(
+      page.getByRole("list", { name: "Selected audit event" }).getByRole("listitem"),
+    ).toHaveCount(1);
+    await expect(main.getByText("Rotate the release policy", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Governance audit" })).toHaveCount(0);
+    await expect(workspaceFactoryPicker(page)).toHaveCount(0);
+
+    const liveGrantHref = `${governancePath}?factory=${visibleFactory.id}&grant=${liveGrant.id}`;
+    await page.goto(liveGrantHref);
+    await expect(main.getByRole("heading", { name: "Execution grant", exact: true })).toBeVisible();
+    await expect(main.getByRole("button", { name: "Revoke grant", exact: true })).toHaveCount(0);
+    await expect(main.getByRole("heading", { name: "Machine tokens", exact: true })).toHaveCount(0);
+    await page.goto(`${governancePath}?factory=${visibleFactory.id}`);
+    await expect(main.getByRole("heading", { name: "Factory unavailable" })).toBeVisible();
+    await expect(main.getByText(visibleFactory.name, { exact: true })).toHaveCount(0);
+
+    await write(
+      admin.rpc("grant_factory_membership", {
+        p_workspace_id: workspace.id,
+        p_factory_id: defaultFactory.id,
+        p_actor_user_id: ownerId,
+        p_member_id: current.id,
+        p_role: "manager",
+      }),
+    );
+    await page.goto(`${governancePath}?factory=${restrictedFactory.id}&event=${event.id}`);
+    await expect(main.getByRole("heading", { name: "Factory unavailable" })).toBeVisible();
+    await expect(main.getByText(/Rotate the release policy|Restricted factory/)).toHaveCount(0);
+    await write(
+      admin.rpc("revoke_factory_membership", {
+        p_workspace_id: workspace.id,
+        p_factory_id: visibleFactory.id,
+        p_actor_user_id: ownerId,
+        p_member_id: current.id,
+      }),
+    );
+    await page.goto(liveGrantHref);
+    await expect(main.getByRole("heading", { name: "Factory unavailable" })).toBeVisible();
+    await expect(main.getByRole("heading", { name: "Execution grant", exact: true })).toHaveCount(
+      0,
+    );
+
+    await signInViaMagicLink(page, sessionsPath, { baseURL: app, email: ownerEmail });
+    await page.goto(`${governancePath}?factory=${restrictedFactory.id}&event=${event.id}`);
+    await expect(main.getByRole("heading", { name: "Factory unavailable" })).toBeVisible();
+    await expect(main.getByRole("list", { name: "Selected audit event" })).toHaveCount(0);
   } finally {
     if (workspaceId) await write(admin.from("workspaces").delete().eq("id", workspaceId));
     if (memberId) await write(admin.auth.admin.deleteUser(memberId));

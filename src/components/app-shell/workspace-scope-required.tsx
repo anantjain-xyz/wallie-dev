@@ -68,6 +68,11 @@ export function WorkspaceScopeRequired({
             View accessible sessions
           </Link>
         ) : null}
+        {unavailable && snapshot.manageFactoriesHref ? (
+          <Link className="ui-button mt-2 ml-2" href={snapshot.manageFactoriesHref}>
+            Manage factories
+          </Link>
+        ) : null}
       </section>
     </PageContainer>
   );

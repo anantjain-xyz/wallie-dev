@@ -1,6 +1,7 @@
 import "server-only";
 
 import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
+import { activeFactoryOptions } from "@/features/factories/factory-selection";
 import {
   isWorkspaceOperator,
   loadAuthenticatedWorkspaceContext,
@@ -19,12 +20,20 @@ import { readVerifiedFactoryDefinition } from "@/lib/factory-definitions/stored-
 
 import { resolveAgentFactory } from "./agent-navigation";
 
-export async function loadAgentPageScope(workspaceSlug: string, factoryQuery?: string | string[]) {
-  const [{ currentMember, supabase, workspace }, factories] = await Promise.all([
+export async function loadAgentPageScope(
+  workspaceSlug: string,
+  factoryQuery?: string | string[],
+  exactDetail = false,
+) {
+  const [{ currentMember, supabase, workspace }, visible] = await Promise.all([
     loadAuthenticatedWorkspaceContext(workspaceSlug),
     loadWorkspaceFactoryOptions(workspaceSlug),
   ]);
-  const selected = resolveAgentFactory(factories, factoryQuery);
+  const factories = activeFactoryOptions(visible);
+  const selected = resolveAgentFactory(
+    exactDetail && typeof factoryQuery === "string" && factoryQuery !== "all" ? visible : factories,
+    factoryQuery,
+  );
   if (selected.kind !== "factory") return { factories, selection: selected.kind, scope: null };
 
   const { factory } = selected;

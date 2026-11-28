@@ -1,5 +1,14 @@
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useTransition,
+  type FormEvent,
+} from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
@@ -23,6 +32,11 @@ import type { FactoryManagementCommand, FactoryRecord } from "@/lib/factories/sc
 
 const roleLabel = { manager: "Manager", member: "Member" } as const;
 const unconfirmed = "Could not confirm the update. Reload Settings before trying again.";
+const ArchivedReporting = lazy(() =>
+  import("@/features/settings/archived-factory-reporting").then(({ ArchivedFactoryReporting }) => ({
+    default: ArchivedFactoryReporting,
+  })),
+);
 
 function patchFactory(endpoint: string, command: FactoryManagementCommand) {
   return fetch(endpoint, {
@@ -45,6 +59,7 @@ export function WorkspaceFactoryManagementPanel({
   const [lifecycleOpen, setLifecycleOpen] = useState(false);
   const [message, setMessage] = useState<FlashMessage | null>(null);
   const [refreshing, startRefresh] = useTransition();
+  const [reportingBusy, setReportingBusy] = useState(false);
   const archived = factory.status === "archived";
   const statusAction = archived ? "restore" : "archive";
   const statusLabel = archived ? "Restore factory" : "Archive factory";
@@ -67,8 +82,12 @@ export function WorkspaceFactoryManagementPanel({
     successText: (_payload, [command]) =>
       command.action === "archive" ? "Factory archived." : "Factory restored.",
   });
-  const navigating = useFactoryManagementGuard(false, mutation.isBusy || refreshing);
-  const busy = mutation.isBusy || refreshing || navigating;
+  const navigating = useFactoryManagementGuard(
+    false,
+    mutation.isBusy || refreshing || reportingBusy,
+  );
+  const lifecycleBusy = mutation.isBusy || refreshing || navigating;
+  const busy = lifecycleBusy || reportingBusy;
 
   return (
     <div className="space-y-6">
@@ -87,6 +106,15 @@ export function WorkspaceFactoryManagementPanel({
         factoryId={factory.id}
         members={members}
       />
+      {archived ? (
+        <ArchivedReportingDisclosure
+          busy={reportingBusy}
+          disabled={lifecycleBusy}
+          factoryId={factory.id}
+          onBusyChange={setReportingBusy}
+          workspaceId={workspaceId}
+        />
+      ) : null}
       {factory.isDefault && !archived ? (
         <p className="type-secondary text-muted">The workspace default cannot be archived.</p>
       ) : (
@@ -122,6 +150,55 @@ export function WorkspaceFactoryManagementPanel({
         />
       )}
     </div>
+  );
+}
+
+function ArchivedReportingDisclosure({
+  busy,
+  disabled,
+  factoryId,
+  onBusyChange,
+  workspaceId,
+}: {
+  busy: boolean;
+  disabled: boolean;
+  factoryId: string;
+  onBusyChange: (busy: boolean) => void;
+  workspaceId: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const locked = busy || disabled;
+  return (
+    <details
+      className="rounded-md border border-border"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary
+        aria-disabled={locked || undefined}
+        className="type-secondary min-h-11 cursor-pointer rounded-md px-4 py-3 font-medium marker:text-muted hover:bg-control-muted focus-visible:outline-2 focus-visible:outline-accent sm:px-5"
+        onClick={(event) => {
+          if (locked) event.preventDefault();
+        }}
+      >
+        Reporting
+      </summary>
+      {open ? (
+        <Suspense
+          fallback={
+            <p className="type-secondary px-4 py-3 text-muted" role="status">
+              Loading reporting status…
+            </p>
+          }
+        >
+          <ArchivedReporting
+            disabled={disabled}
+            factoryId={factoryId}
+            onBusyChange={onBusyChange}
+            workspaceId={workspaceId}
+          />
+        </Suspense>
+      ) : null}
+    </details>
   );
 }
 

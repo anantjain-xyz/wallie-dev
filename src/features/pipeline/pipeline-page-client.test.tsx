@@ -260,6 +260,7 @@ function snapshotResponse(data: PipelineDashboardData) {
       lanes: data.lanes,
       hasAnySession: data.hasAnySession,
       onboarding: data.onboarding,
+      overviewFactories: data.overviewFactories,
     }),
     {
       status: 200,
@@ -1139,6 +1140,82 @@ describe("PipelinePageClient", () => {
       `/api/workspaces/${WORKSPACE_ID}/pipeline-dashboard?status=awaiting_review`,
       expect.objectContaining({ cache: "no-store" }),
     );
+  });
+
+  it("shows a restored factory from the All factories filter receipt before any route refresh", async () => {
+    vi.useFakeTimers();
+    const platform = { id: "platform", name: "Platform" };
+    const restored = { id: "restored", name: "Restored factory" };
+    const data = {
+      ...initialData(),
+      aggregateFactories: true,
+      overviewFactories: [platform],
+    };
+    const lane = {
+      ...data.lanes[0]!,
+      cards: [card(2, PLAN_STAGE_ID, { title: "Restored ticket" })],
+      cursor: null,
+      factory: restored,
+      totalCount: 1,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        snapshotResponse({
+          ...data,
+          lanes: [lane],
+          overviewFactories: [platform, restored],
+        }),
+      ),
+    );
+    render(<PipelinePageClient enableRealtime={false} initialData={data} />);
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search active board" }), {
+      target: { value: "Restored" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+
+    const group = screen.getByRole("region", { name: restored.name });
+    expect(within(group).getByText("Restored ticket")).toBeTruthy();
+    expect(screen.getByText("1 matching session")).toBeTruthy();
+    expect(mocked.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not let an older filter receipt rediscover a factory removed during recovery", async () => {
+    vi.useFakeTimers();
+    const supabase = installSupabaseMock();
+    const factory = { id: "former", name: "Former factory" };
+    const data = { ...initialData(), aggregateFactories: true, overviewFactories: [factory] };
+    const pendingFilter = deferredResponse();
+    const empty = { ...data, lanes: [], overviewFactories: [], hasAnySession: false };
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockImplementationOnce(() => pendingFilter.promise)
+      .mockImplementation(async () => snapshotResponse(empty));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PipelinePageClient initialData={data} />);
+    await act(async () => vi.dynamicImportSettled());
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search active board" }), {
+      target: { value: "Former" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    act(() => supabase.getStatusHandler()("SUBSCRIBED"));
+    await act(async () => vi.advanceTimersByTimeAsync(200));
+    expect(mocked.refresh).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("region", { name: factory.name })).toBeNull();
+
+    await act(async () =>
+      pendingFilter.resolve(
+        snapshotResponse({ ...data, lanes: data.lanes.map((lane) => ({ ...lane, factory })) }),
+      ),
+    );
+    expect(screen.queryByRole("region", { name: factory.name })).toBeNull();
+    expect(screen.getByText("0 matching sessions")).toBeTruthy();
+    expect(mocked.refresh).toHaveBeenCalledTimes(1);
   });
 
   it("filters cards by search and status without duplicating card DOM", async () => {

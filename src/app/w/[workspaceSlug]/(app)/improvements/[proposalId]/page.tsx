@@ -57,6 +57,8 @@ export default async function ImprovementPage({
           beforeEvent: before.data,
         })
       : null;
+  if (scope.factory.status === "archived" && !data)
+    return <FactoryUnavailable title="Improvement proposal" workspaceSlug={workspaceSlug} />;
   const listQuery = {
     ...factoryQuery,
     cohort: cohort.success && cohort.data === data?.cohortId ? cohort.data : undefined,

@@ -1,7 +1,10 @@
 import "server-only";
 
 import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
-import { resolveGovernanceFactorySelection } from "@/features/factories/factory-selection";
+import {
+  activeFactoryOptions,
+  resolveGovernanceFactorySelection,
+} from "@/features/factories/factory-selection";
 import {
   isWorkspaceOperator,
   loadAuthenticatedWorkspaceContext,
@@ -15,18 +18,26 @@ import {
 import { readVerifiedFactoryDefinition } from "@/lib/factory-definitions/stored-definition";
 import { mcpOperationScopeId } from "@/lib/factory-mcp/manifest";
 import { governancePolicy, loadGovernanceEvidence } from "./governance-evidence-data";
+import { auditDetailSchema } from "./governance-audit-detail";
 
 const pageSize = 20;
 const principalColumns = "id, name, slug, created_by_member_id, created_at";
 const grantColumns =
   "id, service_principal_id, github_repository_id, read_context_repository_ids, tool_ids, command_scopes, execution_policy_revision_id, budget_payer_member_id, expires_at, version, approved_by_member_id, approved_at, revoked_at, revoked_by_member_id, revocation_reason";
 
-export async function loadGovernanceScope(workspaceSlug: string, factoryQuery?: string | string[]) {
+export async function loadGovernanceScope(
+  workspaceSlug: string,
+  factoryQuery?: string | string[],
+  exactArchived = false,
+) {
   const [{ currentMember, supabase, user, workspace }, factories] = await Promise.all([
     loadAuthenticatedWorkspaceContext(workspaceSlug),
     loadWorkspaceFactoryOptions(workspaceSlug),
   ]);
-  const selection = resolveGovernanceFactorySelection(factories, factoryQuery);
+  const selection = resolveGovernanceFactorySelection(
+    exactArchived && typeof factoryQuery === "string" ? factories : activeFactoryOptions(factories),
+    factoryQuery,
+  );
   if (selection.kind !== "factory") return null;
   return {
     factory: selection.factory,
@@ -99,6 +110,7 @@ export async function loadGovernance(
 ) {
   const { factory, supabase, workspaceId } = scope;
   const asOf = Date.now();
+  const canApprove = factory.status === "active";
   const principalsQuery = () =>
     supabase
       .from("service_principals")
@@ -118,7 +130,7 @@ export async function loadGovernance(
     .order("id")
     .limit(pageSize + 1);
   const tokenPage =
-    source?.kind === "grant"
+    canApprove && source?.kind === "grant"
       ? supabase
           .from("factory_machine_tokens")
           .select(
@@ -130,7 +142,6 @@ export async function loadGovernance(
           .order("id")
           .limit(pageSize + 1)
       : null;
-  const canApprove = factory.status === "active";
   const showApproval = canApprove && (!source || source.kind === "principal");
   const principalChoices = async () => {
     const pageLength = 500;
@@ -147,7 +158,7 @@ export async function loadGovernance(
       (left, right) => left.label.localeCompare(right.label) || left.id.localeCompare(right.id),
     );
   };
-  const currentAuthority = loadCurrentAuthority(scope);
+  const currentAuthority = canApprove ? loadCurrentAuthority(scope) : Promise.resolve(null);
   const selectedBindingId = source?.kind === "binding" ? source.id : null;
   const credentialScope = { p_workspace_id: workspaceId, p_factory_id: factory.id };
   const readCredential = (id: string) =>
@@ -170,8 +181,8 @@ export async function loadGovernance(
     authority,
     audit,
   ] = await Promise.all([
-    afterPrincipal ? principalPage.gt("id", afterPrincipal) : principalPage,
-    afterGrant ? grantPage.gt("id", afterGrant) : grantPage,
+    canApprove ? (afterPrincipal ? principalPage.gt("id", afterPrincipal) : principalPage) : null,
+    canApprove ? (afterGrant ? grantPage.gt("id", afterGrant) : grantPage) : null,
     source?.kind === "principal" ? principalsQuery().eq("id", source.id).maybeSingle() : null,
     source?.kind === "grant" ? grantsQuery().eq("id", source.id).maybeSingle() : null,
     tokenPage && (afterToken ? tokenPage.gt("id", afterToken) : tokenPage),
@@ -188,15 +199,17 @@ export async function loadGovernance(
           authority?.bindingId ? readCredential(authority.bindingId) : null,
         )
       : null,
-    supabase
-      .from("workspace_members")
-      .select("id, full_name, email, is_active")
-      .eq("workspace_id", workspaceId)
-      .eq("kind", "human")
-      .order("full_name")
-      .order("id"),
+    canApprove
+      ? supabase
+          .from("workspace_members")
+          .select("id, full_name, email, is_active")
+          .eq("workspace_id", workspaceId)
+          .eq("kind", "human")
+          .order("full_name")
+          .order("id")
+      : null,
     showApproval ? principalChoices() : [],
-    loadFactoryDefinitionRepositories(supabase, workspaceId, factory.id),
+    canApprove ? loadFactoryDefinitionRepositories(supabase, workspaceId, factory.id) : [],
     showApproval
       ? supabase
           .from("execution_policy_revisions")
@@ -224,12 +237,14 @@ export async function loadGovernance(
           .limit(100)
       : null,
     currentAuthority,
-    readFactoryAuditPage(supabase, workspaceId, factory.id, {
-      cursor: auditCursor,
-      facet: "governance",
-      source,
-      limit: pageSize,
-    }),
+    canApprove || source?.kind === "event"
+      ? readFactoryAuditPage(supabase, workspaceId, factory.id, {
+          cursor: auditCursor,
+          facet: "governance",
+          source,
+          limit: pageSize,
+        })
+      : { events: [], nextCursor: null },
   ]);
   for (const response of [
     principals,
@@ -272,8 +287,28 @@ export async function loadGovernance(
     revokedAt: row.revoked_at,
   }));
 
-  const principalList = resourcePage(principals.data ?? [], selectedPrincipal?.data ?? null);
-  const grantList = resourcePage(grants.data ?? [], selectedGrant?.data ?? null);
+  const principalList = resourcePage(principals?.data ?? [], selectedPrincipal?.data ?? null);
+  const grantList = resourcePage(grants?.data ?? [], selectedGrant?.data ?? null);
+  const grant = grantList.selected;
+  const historicalIds = canApprove
+    ? []
+    : [
+        ...audit.events.flatMap((event) => [
+          event.actor_member_id,
+          auditDetailSchema.safeParse(event.detail).data?.budget_payer_member_id,
+        ]),
+        grant?.approved_by_member_id,
+        grant?.revoked_by_member_id,
+        grant?.budget_payer_member_id,
+      ].filter((id): id is string => Boolean(id));
+  const historicalMembers = historicalIds.length
+    ? await supabase
+        .from("workspace_members")
+        .select("id, full_name, email, is_active")
+        .eq("workspace_id", workspaceId)
+        .eq("kind", "human")
+        .in("id", [...new Set(historicalIds)])
+    : null;
   const evidence = await loadGovernanceEvidence(scope, {
     asOf,
     bindings,
@@ -294,7 +329,7 @@ export async function loadGovernance(
     tokenList: resourcePage(tokens?.data ?? [], null),
     principalList,
     principalOptions: approvalPrincipals,
-    memberOptions: (members.data ?? []).map((row) => ({
+    memberOptions: (members?.data ?? historicalMembers?.data ?? []).map((row) => ({
       id: row.id,
       label: row.full_name?.trim() || row.email || "Workspace member (name unavailable)",
       choiceLabel:

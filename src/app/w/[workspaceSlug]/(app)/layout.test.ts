@@ -57,7 +57,7 @@ describe("workspace app route group layout", () => {
       managesFactory: true,
     },
   ])(
-    "supplies authorized factory options and workspace capabilities for $role/$status",
+    "supplies active factory options and workspace capabilities for $role/$status",
     async ({ role, isDefault, status, canManage, managesFactory }) => {
       const workspace = { id: "workspace-1", name: "Northwind", slug: "northwind" };
       const onboarding = { currentStep: "repository", status: "in_progress" };
@@ -95,7 +95,7 @@ describe("workspace app route group layout", () => {
       expect(element.type).toBe(mocked.AppShell);
       expect(element.props).toMatchObject({
         canManageFactoryDefinition: canManage,
-        factories,
+        factories: status === "active" ? factories : [],
         children: "app-page",
         onboarding,
         viewerAvatarUrl: "https://cdn.example.com/owner.png",

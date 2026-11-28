@@ -1,7 +1,7 @@
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
 import { ContextPageView } from "@/features/factory-content/context-page-view";
 import { loadContextPage, parseContextQuery } from "@/features/factory-content/content-data";
-import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
+import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { FactorySelector } from "@/features/factories/factory-selector";
 import { loadGovernanceScope } from "@/features/factory-governance/governance-data";
 import { FactoryUnavailable } from "@/features/factories/factory-unavailable";
@@ -25,7 +25,7 @@ async function ContextPage({
   const [{ workspaceSlug }, { factory, ...rawQuery }] = await Promise.all([params, searchParams]);
   const [scope, factories] = await Promise.all([
     loadGovernanceScope(workspaceSlug, factory),
-    loadWorkspaceFactoryOptions(workspaceSlug),
+    loadActiveWorkspaceFactoryOptions(workspaceSlug),
   ]);
   const managedFactories = factories.filter(({ canManage }) => canManage);
   if (!scope)
@@ -61,6 +61,18 @@ async function ContextPage({
 }
 
 export default scopeFactoryIndex(ContextPage, {
+  async archivedEvidence({ search, workspaceSlug }) {
+    const { factory, ...raw } = search;
+    const parsed = parseContextQuery(raw);
+    if (!parsed.success || !parsed.data.source) return null;
+    const scope = await loadGovernanceScope(workspaceSlug, factory, true);
+    if (!scope) return null;
+    const { source, revision, before } = parsed.data;
+    const query = { source, revision, before };
+    const data = await loadContextPage(scope, query);
+    if (!data.source || (revision && !data.revision)) return null;
+    return <ContextPageView data={data} query={query} scope={scope} />;
+  },
   route: "context",
   title: "Context",
   resetParams: CONTEXT_FACTORY_RESET_PARAMS,

@@ -25,9 +25,9 @@ export function WorkspaceFactoryPicker({
 }) {
   if (scope.kind === "global" || scope.kind === "resource-pending") return null;
   if (
-    scope.kind === "factory" &&
     visibleFactoryCount <= 1 &&
-    scope.factory.status === "active" &&
+    ((scope.kind === "factory" && scope.factory.status === "active") ||
+      (scope.kind === "all" && visibleFactoryCount === 1)) &&
     !(manageFactoriesHref && choices.length && (!locked || guardTarget))
   )
     return null;
