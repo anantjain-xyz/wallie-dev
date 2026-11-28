@@ -6,9 +6,9 @@ BASE="$BASE/workspaces/$WALLIE_WORKSPACE_ID/factories/$WALLIE_FACTORY_ID"`;
 export const listSessionsCommand = `${factoryApiBaseCommand}
 
 printf 'Authorization: Bearer %s\\n' "$WALLIE_API_TOKEN" |
-  curl -q -fsS --header @- "$BASE/sessions?limit=1"`;
+  curl -q -fsS --proto '=https' --header @- "$BASE/sessions?limit=1"`;
 
 export const getSessionCommand = `SESSION_ID=${exampleSessionId}
 
 printf 'Authorization: Bearer %s\\n' "$WALLIE_API_TOKEN" |
-  curl -q -fsS --header @- "$BASE/sessions/$SESSION_ID"`;
+  curl -q -fsS --proto '=https' --header @- "$BASE/sessions/$SESSION_ID"`;

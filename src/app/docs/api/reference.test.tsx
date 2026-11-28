@@ -176,3 +176,11 @@ it("renders each operation anchor and keeps example HTML literal", () => {
   expect(html).toContain("&lt;p&gt;Check service health.&lt;/p&gt;");
   expect(html).not.toContain("<p>Check service health.</p>");
 });
+
+it("restricts each curl example to HTTPS and reads the token from a file descriptor", () => {
+  const html = renderToStaticMarkup(<FactoryApiReferencePage />);
+
+  expect(html.match(/--proto &#x27;=https&#x27;/g)).toHaveLength(reads.length + writes.length);
+  expect(html.match(/--header @&lt;\(/g)).toHaveLength(reads.length + writes.length);
+  expect(html).not.toContain("--header &quot;Authorization: Bearer");
+});

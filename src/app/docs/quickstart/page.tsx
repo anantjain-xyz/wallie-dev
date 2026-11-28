@@ -74,8 +74,8 @@ export WALLIE_FACTORY_ID=22222222-2222-4222-8222-222222222222`}</code>
         </p>
         <p>
           The commands default to <code>https://www.wallie.dev</code>. For a self-hosted instance
-          that supports the Factory API, set <code>WALLIE_API_ORIGIN</code> to its origin, such as{" "}
-          <code>https://wallie.example.com</code>, without a trailing slash.
+          that supports the Factory API, set <code>WALLIE_API_ORIGIN</code> to its trusted HTTPS
+          origin, such as <code>https://wallie.example.com</code>, without a trailing slash.
         </p>
       </section>
 

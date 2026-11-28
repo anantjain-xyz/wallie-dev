@@ -214,6 +214,19 @@ async function verify() {
       WALLIE_FACTORY_ID: factory.id,
       WALLIE_API_TOKEN: credential,
     };
+    for (const command of [listSessionsCommand, `${factoryApiBaseCommand}\n${getSessionCommand}`]) {
+      const result = spawnSync("bash", ["--noprofile", "--norc", "-euc", command], {
+        env: {
+          NODE_ENV: "test",
+          PATH: process.env.PATH,
+          ...env,
+          WALLIE_API_TOKEN: "example-not-a-token",
+        },
+        stdio: "ignore",
+        timeout: 10_000,
+      });
+      assert.equal(result.status, 1, "Expected the published curl command to reject plain HTTP.");
+    }
     const empty = factoryReadRoutes.sessions.response.safeParse(
       readWithCurl(app, listSessionsCommand, env, "Empty list"),
     );
@@ -301,6 +314,7 @@ async function verify() {
   console.log(
     "HTTP 200: empty list, nonempty list, detail by listed UUID. HTTP 401: no token, Bearer challenge.",
   );
+  console.log("The unmodified published curl commands reject plain HTTP.");
 }
 
 verify().catch((error: unknown) => {

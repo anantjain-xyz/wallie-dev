@@ -64,8 +64,8 @@ function requestExample({ suffix, query, body }: ReferenceOperation) {
   );
   const url = `$BASE${path}${query ? `?${new URLSearchParams(query)}` : ""}`;
   const curl = [
-    `curl -sS${body ? " --request POST" : ""} \\`,
-    '  --header "Authorization: Bearer $WALLIE_API_TOKEN" \\',
+    `curl -q -sS --proto '=https'${body ? " --request POST" : ""} \\`,
+    `  --header @<(printf 'Authorization: Bearer %s\\n' "$WALLIE_API_TOKEN") \\`,
   ];
   if (body) {
     curl.push(
@@ -185,10 +185,11 @@ export default function FactoryApiReferencePage() {
           <code>number</code>. Detail reads and writes take no query parameters.
         </p>
         <p>
-          Set <code>WALLIE_API_TOKEN</code> privately. Replace the example UUIDs and cursor strings
-          with values from your own Wallie instance; the samples are independent. For a qualified
-          self-hosted instance, set <code>WALLIE_API_ORIGIN</code> to its origin. The default uses
-          the final hosted origin so bearer requests do not need to follow a redirect.
+          Use Bash and curl for these examples. Set <code>WALLIE_API_TOKEN</code> privately and keep
+          shell tracing off. Replace the example UUIDs and cursor strings with values from your own
+          Wallie instance; the samples are independent. For a qualified self-hosted instance, set{" "}
+          <code>WALLIE_API_ORIGIN</code> to its trusted HTTPS origin. The default uses the final
+          hosted origin so bearer requests do not need to follow a redirect.
         </p>
         <CodeExample label="Shell variables with example UUIDs">{shellSetup}</CodeExample>
         <p>
