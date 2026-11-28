@@ -228,6 +228,7 @@ function SessionWalliePanelContent({
   const [runs, setRuns] = useState(initialData.runs);
   const [nextRunCursor, setNextRunCursor] = useState(initialData.nextRunCursor);
   const [flashMessage, setFlashMessage] = useState<FlashMessage | null>(null);
+  const noticeAwaitingReload = useRef<FlashMessage | null>(null);
   const [pendingActionId, setPendingActionId] = useState<string | null>(null);
   const actionPendingRef = useRef(false);
   const [expandedRunId, setExpandedRunId] = useState<string | null>(null);
@@ -348,6 +349,7 @@ function SessionWalliePanelContent({
     messageGenerationRef.current += 1;
     messageRequestsRef.current.forEach(({ controller }) => controller.abort());
     messageRequestsRef.current.clear();
+    noticeAwaitingReload.current = null;
     setRuns(initialData.runs);
     setNextRunCursor(initialData.nextRunCursor);
     setFlashMessage(null);
@@ -511,6 +513,7 @@ function SessionWalliePanelContent({
   const reconcileLatestRuns = useEffectEvent(async (signal: AbortSignal) => {
     const requestSessionId = session.id;
     const generation = ++reconcileGenerationRef.current;
+    const notice = noticeAwaitingReload.current;
     const response = await fetch(`/api/sessions/${requestSessionId}/runs`, {
       signal,
       cache: "no-store",
@@ -529,6 +532,18 @@ function SessionWalliePanelContent({
       return;
     setRuns((currentRuns) => mergeWallieRuns(currentRuns, payload.runs));
     if (!pagedRunsRef.current) setNextRunCursor(payload.nextCursor);
+    if (notice && noticeAwaitingReload.current === notice) {
+      noticeAwaitingReload.current = null;
+      setFlashMessage((current) =>
+        current === notice
+          ? {
+              kind: "info",
+              reload: true,
+              text: "Run history reloaded. Check the latest attempt before trying again.",
+            }
+          : current,
+      );
+    }
   });
 
   useEffect(() => {
@@ -968,6 +983,7 @@ function SessionWalliePanelContent({
             <button
               className="ui-button mt-2"
               onClick={() => {
+                noticeAwaitingReload.current = flashMessage;
                 recovery.retry();
                 recovery.invalidate();
               }}

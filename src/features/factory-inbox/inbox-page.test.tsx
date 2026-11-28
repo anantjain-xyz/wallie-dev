@@ -197,6 +197,46 @@ describe("FactoryInboxPage", () => {
     );
   });
 
+  it("waits for a refreshed catalog before widening after a factory denial", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      Response.json({ code: "factory_unavailable" }, { status: 404 }),
+    );
+    const view = renderInbox(empty, happenedAt, { kind: "clarification" });
+    const widen = () => screen.queryByRole("link", { name: "View Inbox across factories" });
+    expect(widen()).toBeVisible();
+
+    const source = recoverySource();
+    await act(async () => {
+      await expect(source.refresh(new AbortController().signal)).rejects.toThrow(
+        "Inbox unavailable.",
+      );
+    });
+    expect(router.refresh).toHaveBeenCalledOnce();
+    expect(screen.getByText("This factory’s Inbox isn’t available.")).toBeVisible();
+    expect(widen()).toBeNull();
+
+    view.rerender(
+      <FactoryInboxUnavailable
+        factorySelector={null}
+        hasActiveFactories={false}
+        kind="clarification"
+        workspaceSlug="acme"
+      />,
+    );
+    expect(screen.getByText(/No active factories are available to you/)).toBeVisible();
+    expect(widen()).toBeNull();
+
+    view.rerender(
+      <FactoryInboxUnavailable
+        factorySelector={null}
+        hasActiveFactories
+        kind="clarification"
+        workspaceSlug="acme"
+      />,
+    );
+    expect(widen()).toHaveAttribute("href", "/w/acme/inbox?factory=all&kind=clarification");
+  });
+
   it("acknowledges only the manual read, keeps rows visible, and prevents duplicate refreshes", async () => {
     const snapshot = { items: [review], counts: { review: 1, clarification: 0 }, nextCursor: null };
     const automatic = Promise.withResolvers<Response>();

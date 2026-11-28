@@ -520,6 +520,48 @@ describe("SessionWalliePanel run history lifecycle", () => {
     );
   });
 
+  it("replaces the uncertain retry warning only after manually reloading run history", async () => {
+    const failed = run(1, { status: "error", canRetry: true, stageId: "build" });
+    const fake = fakeSupabase();
+    let readStatus = 200;
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") return Response.json({}, { status: 503 });
+      return Response.json({ runs: [failed], nextCursor: null }, { status: readStatus });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    panel(data([failed]), fake.supabase, {
+      currentStage: { id: "build", name: "Build", phaseStatus: "rejected" },
+      stopControl: undefined,
+    });
+    await act(async () => idleCallback?.());
+    await subscribeChannels(fake);
+    fireEvent.click(screen.getByRole("button", { name: "Retry Build" }));
+
+    const unconfirmed = "Rerun not confirmed. Check run history before trying again.";
+    expect(await screen.findByText(unconfirmed)).toBeTruthy();
+    const reload = screen.getByRole("button", { name: "Reload run history" });
+    reload.focus();
+    readStatus = 503;
+    const reads = fetchMock.mock.calls.length;
+    fireEvent.click(reload);
+    await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(reads));
+    expect(screen.getByText(unconfirmed)).toBeTruthy();
+    await settleRecovery();
+
+    readStatus = 200;
+    fireEvent.click(reload);
+    expect(
+      await screen.findByText(
+        "Run history reloaded. Check the latest attempt before trying again.",
+        {},
+        { timeout: 2_500 },
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(unconfirmed)).toBeNull();
+    expect(screen.queryByText("Retry queued.")).toBeNull();
+    expect(document.activeElement).toBe(reload);
+  });
+
   it("keeps the recorded cause visible while loading and collapsing agent test output", async () => {
     const failed = run(1, {
       status: "error",

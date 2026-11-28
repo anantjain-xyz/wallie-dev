@@ -338,4 +338,38 @@ describe("SessionReviewEvidence", () => {
     );
     expect(await screen.findByText(/Verification queued/)).toBeTruthy();
   });
+
+  it.each(["pending", "claimed"] as const)(
+    "polls a %s verification after losing the enqueue acknowledgement",
+    async (status) => {
+      const previous = delivery();
+      const queued = delivery({ refresh: { ...previous.refresh, status } });
+      const current = delivery({ sourceObservationId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" });
+      let submitted = false;
+      let observed = false;
+      const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).endsWith("/pr-verification/refresh")) {
+          submitted = true;
+          return jsonResponse({}, 503);
+        }
+        return jsonResponse({ delivery: submitted ? (observed ? current : queued) : previous });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      renderPanel();
+      fireEvent.click(await screen.findByRole("button", { name: "Refresh verification" }));
+      const waitingCopy = status === "pending" ? "Verification queued." : "Verifying…";
+      expect(await screen.findByText(waitingCopy, { exact: true })).toBeVisible();
+      expect(screen.queryByText(/Verification request not confirmed/)).not.toBeInTheDocument();
+      observed = true;
+      await waitFor(() => expect(screen.queryByText(waitingCopy, { exact: true })).toBeNull(), {
+        timeout: 3_000,
+      });
+      expect(screen.getByRole("button", { name: "Refresh verification" })).toBeEnabled();
+      expect(
+        fetchMock.mock.calls.filter(([input]) =>
+          String(input).endsWith("/pr-verification/refresh"),
+        ),
+      ).toHaveLength(1);
+    },
+  );
 });

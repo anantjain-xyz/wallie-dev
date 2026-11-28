@@ -332,9 +332,10 @@ export function SessionReviewEvidenceView({
           "Verification request not confirmed. Check the evidence before trying again.",
         );
         const latest = await refresh();
+        const queued = latest?.refresh.status === "pending" || latest?.refresh.status === "claimed";
+        if (queued) setPolling(true);
         if (
-          latest?.refresh.status === "pending" ||
-          latest?.refresh.status === "claimed" ||
+          queued ||
           (latest?.sourceObservationId && latest.sourceObservationId !== pollBaselineRef.current)
         ) {
           setRefreshError(null);

@@ -272,7 +272,6 @@ export function FactoryInboxPage({
   ]);
 
   const pending = manualRefresh === "pending";
-  const unavailableFactory = view.kind === "factory_unavailable";
   return (
     <PageContainer className="pt-5 sm:pt-10">
       <PageHeader
@@ -336,13 +335,7 @@ export function FactoryInboxPage({
             </nav>
           ) : null}
         </div>
-        {unavailableFactory ? (
-          <InboxScopeRecovery
-            hasActiveFactories={false}
-            message={HIDDEN_INBOX_MESSAGES.factory_unavailable}
-            workspaceSlug={workspaceSlug}
-          />
-        ) : view.kind !== "ready" ? (
+        {view.kind !== "ready" ? (
           <p role="status" className="px-4 py-8 text-sm text-muted sm:px-5">
             {HIDDEN_INBOX_MESSAGES[view.kind]}
           </p>
