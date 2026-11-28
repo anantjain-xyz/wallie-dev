@@ -77,7 +77,7 @@ export function ConsentForm({
           value="deny"
         >
           <ActionButtonLabel
-            idle="Deny"
+            idle="Deny access"
             pending={pending === "deny"}
             pendingLabel="Denying access…"
           />

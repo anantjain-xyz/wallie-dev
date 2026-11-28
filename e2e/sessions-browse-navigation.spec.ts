@@ -156,7 +156,7 @@ test("archived list filters and deep links return intact without carrying search
   await board.click();
   await expect(currentView(page)).toHaveText("Board");
   await expect(page.getByRole("heading", { name: "Factory unavailable" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "View accessible sessions" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "View all sessions" })).toHaveAttribute(
     "href",
     `${listPath}?factory=all`,
   );

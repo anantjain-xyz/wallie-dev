@@ -153,9 +153,9 @@ export const STATUS_DEFINITIONS = {
 } satisfies Record<StatusValue, StatusDefinition>;
 
 const UNKNOWN_STATUS_DEFINITION: StatusDefinition = {
-  description: "The application received a status it does not recognize.",
+  description: "Wallie couldn’t identify this status.",
   icon: "neutral",
-  label: "Unknown status",
+  label: "Status unavailable",
   tone: "neutral",
 };
 

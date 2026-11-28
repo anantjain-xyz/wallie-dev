@@ -9,19 +9,34 @@ import {
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { sanitizeAuthSessionNext } from "@/lib/workspace-return-path";
 
+function signOutFailure(request: NextRequest, switchAccount = false, next = "/") {
+  const recovery = new URL("/recovery", request.url);
+  recovery.searchParams.set("signOut", "failed");
+  if (switchAccount) {
+    recovery.searchParams.set("switchAccount", "1");
+    if (next !== "/") recovery.searchParams.set("next", next);
+  }
+  return NextResponse.redirect(recovery, {
+    status: 303,
+    headers: { "cache-control": "no-store" },
+  });
+}
+
 export async function POST(request: NextRequest) {
   const formData = await request.formData().catch(() => null);
-  const next = sanitizeAuthSessionNext(normalizeNextPath(String(formData?.get("next") ?? "")));
-  const switchAccount = formData?.get("switchAccount") === "1";
+  if (!formData) return signOutFailure(request);
+  const scope = formData.getAll("switchAccount");
+  const switchAccount = scope.length === 1 && scope[0] === "1";
+  if (scope.length > 0 && !switchAccount) return signOutFailure(request);
+
+  const next = sanitizeAuthSessionNext(normalizeNextPath(String(formData.get("next") ?? "")));
   const result = await createSupabaseServerClient()
     .then((supabase) =>
       switchAccount ? supabase.auth.signOut({ scope: "local" }) : supabase.auth.signOut(),
     )
     .catch(() => null);
   if (!result || result.error) {
-    return NextResponse.redirect(new URL("/recovery?signOut=failed", request.url), {
-      status: 303,
-    });
+    return signOutFailure(request, switchAccount, next);
   }
 
   const response = NextResponse.redirect(new URL(loginPath(next), request.url), { status: 303 });

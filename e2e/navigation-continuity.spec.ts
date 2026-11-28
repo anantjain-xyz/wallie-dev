@@ -212,7 +212,7 @@ test("mobile keyboard navigation reaches every destination and header action", a
   await expect(account).toBeFocused();
   await account.press("Enter");
   const accountMenu = page.getByRole("menu", { name: "Account", exact: true });
-  await expect(accountMenu.getByRole("menuitem", { name: "Sign out" })).toBeFocused();
+  await expect(accountMenu.getByRole("menuitem", { name: "Sign out everywhere" })).toBeFocused();
   await accountMenu.press("Escape");
   await expect(account).toBeFocused();
 

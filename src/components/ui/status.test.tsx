@@ -142,8 +142,9 @@ describe("product status grammar", () => {
     const definition = resolveStatusDefinition("future_state");
     render(<Status value={"future_state" as StatusValue} />);
 
-    expect(definition.label).toBe("Unknown status");
-    expect(screen.getByText("Unknown status").closest(".ui-status")).toHaveAttribute(
+    expect(definition.label).toBe("Status unavailable");
+    expect(definition.description).toBe("Wallie couldn’t identify this status.");
+    expect(screen.getByText("Status unavailable").closest(".ui-status")).toHaveAttribute(
       "data-tone",
       "neutral",
     );

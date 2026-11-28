@@ -32,7 +32,7 @@ it("blocks empty Allow in place and leaves Deny available with pending feedback"
   expect(document.activeElement).toBe(error);
   expect(submissions).toEqual([]);
 
-  fireEvent.click(screen.getByRole("button", { name: "Deny" }));
+  fireEvent.click(screen.getByRole("button", { name: "Deny access" }));
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.getByRole("status").textContent).toBe("Denying access…");
   expect(submissions).toEqual(["deny"]);
@@ -46,6 +46,6 @@ it("clears the selection prompt, submits once, and announces Allow separately", 
 
   fireEvent.click(screen.getByRole("button", { name: "Allow access" }));
   expect(screen.getByRole("status").textContent).toBe("Allowing access…");
-  fireEvent.click(screen.getByRole("button", { name: "Deny" }));
+  fireEvent.click(screen.getByRole("button", { name: "Deny access" }));
   expect(submissions).toEqual(["allow"]);
 });

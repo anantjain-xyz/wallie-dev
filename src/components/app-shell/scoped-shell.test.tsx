@@ -295,13 +295,13 @@ describe("scoped application shell", () => {
     );
   });
 
-  it("keeps All read-only when the authenticated creation catalog is empty", async () => {
+  it("shows a noninteractive no-access label when the active catalog is empty", async () => {
     const load = vi.fn(async () => Response.json({ factories: [] }));
     vi.stubGlobal("fetch", load);
     router.query = new URLSearchParams("factory=all&create=1");
     const archived: FactorySelectionOption[] = [{ ...mobile, status: "archived" }];
     render(shell({ options: archived, snapshot: receipt(archived) }));
-    expect(header().getByText("All factories", { exact: true })).toBeVisible();
+    expect(header().getByText("No factory access", { exact: true })).toBeVisible();
     expect(header().queryByRole("combobox", { name: "Factory" })).toBeNull();
     expect(screen.queryByRole("dialog", { name: "New session" })).toBeNull();
     fireEvent.click(header().getByRole("button", { name: "New session" }));
@@ -318,7 +318,8 @@ describe("scoped application shell", () => {
     router.query = new URLSearchParams("factory=all");
     render(shell({ snapshot: receipt() }));
     const chooser = await header().findByRole("combobox", { name: "Factory" });
-    expect(chooser).toHaveTextContent("Choose factory");
+    expect(chooser).toHaveAccessibleName("Factory");
+    expect(chooser).toHaveAccessibleDescription("Choose a factory");
     fireEvent.click(chooser);
     expect(screen.getByRole("option", { name: "Mobile app" })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "All factories" })).toBeNull();
