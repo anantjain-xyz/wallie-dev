@@ -63,7 +63,7 @@ export async function PUT(request: Request, context: RouteContext) {
   if (error) {
     if (error.code === "PT409") {
       return NextResponse.json(
-        { error: "The execution policy changed. Reload it before saving again." },
+        { error: "The execution policy changed. Reload the saved policy before editing again." },
         { status: 409 },
       );
     }

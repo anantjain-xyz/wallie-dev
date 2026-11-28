@@ -10,7 +10,7 @@ const limitLabels: Record<
     audience: "workspace member",
     description: "Shared across proposal creation, review, and other proposal actions.",
   },
-  maintenance: { action: "Run maintenance", audience: "workspace member" },
+  maintenance: { action: "Run maintenance", audience: "workspace owner or admin" },
   phaseAction: {
     action: "Approve, reject, or act on a session",
     audience: "workspace member",
