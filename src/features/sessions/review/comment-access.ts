@@ -19,17 +19,17 @@ export function sessionReviewReadOnlyReason({
 export function reviewReadOnlyMessage(reason: ReviewReadOnlyReason): string {
   switch (reason) {
     case "archived":
-      return "Archived · Comments are read-only.";
+      return "Comments are read-only in this archived session.";
     case "approved":
-      return "Approved · Comments are read-only.";
+      return "Comments are read-only in this completed session.";
     case "historical_review":
-      return "Linked review · Comments are read-only.";
+      return "Comments are read-only in this linked review.";
     case "unauthorized":
       return "You don’t have permission to comment.";
     case "loading":
       return "Checking comment permissions…";
     case "unavailable":
-      return "Couldn’t verify comment permissions. Retry loading.";
+      return "Couldn’t check whether you can comment.";
     default: {
       const exhaustive: never = reason;
       return exhaustive;

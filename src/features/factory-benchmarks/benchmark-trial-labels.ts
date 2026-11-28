@@ -11,7 +11,7 @@ export const benchmarkRuntimeNames: Record<string, string> = {
   node: "Node.js",
   workerd: "Cloudflare Workers",
 };
-export const benchmarkTrialStatuses = {
+const benchmarkTrialStatuses = {
   excluded: { label: "Excluded", value: "skipped" },
   pending: { label: "Pending", value: "queued" },
   running: { label: "Running", value: "running" },
@@ -21,6 +21,15 @@ export const benchmarkTrialStatuses = {
   canceled: { label: "Canceled", value: "canceled" },
   unavailable: { label: "Unavailable", value: "blocked" },
 } satisfies Record<BenchmarkComparisonTrial["status"], { label: string; value: StatusValue }>;
+
+export function benchmarkTrialDisplayState(
+  trial: Pick<BenchmarkComparisonTrial, "status" | "reason">,
+) {
+  const notScheduled = trial.status === "pending" && trial.reason === "schedule_unconfigured";
+  const status = benchmarkTrialStatuses[trial.status];
+  return { ...status, label: notScheduled ? "Not scheduled" : status.label, notScheduled };
+}
+
 export function benchmarkReasonLabel(reason: string) {
   return /^[a-z][a-z_]+$/.test(reason)
     ? reason.charAt(0).toUpperCase() + reason.slice(1).replaceAll("_", " ")

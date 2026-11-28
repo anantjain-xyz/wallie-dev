@@ -133,7 +133,7 @@ export function formatDeliveryBlocker(blocker: DeliveryBlocker): string {
     case "github_review_threads_unresolved":
       return "Unresolved GitHub review threads remain.";
     case "artifact_blocking_feedback_open":
-      return "Open blocking artifact feedback remains in Comments.";
+      return "Resolve open blocking requests in Comments.";
     case "evidence_missing":
       return `Validation evidence${requirement} is missing for the accepted commit.`;
     case "evidence_stale":
@@ -183,7 +183,7 @@ export function deliveryBlockerSource(
     blocker.code === "artifact_blocking_feedback_open" ||
     blocker.code === "review_revision_changed"
   )
-    return { kind: "comments", label: "Open Comments" };
+    return { kind: "comments", label: "Open blocking request" };
   if (blocker.code.startsWith("evidence_"))
     return { kind: "anchor", href: context.evidenceHref, label: "Review evidence" };
   if (REFRESH_CODES.has(blocker.code)) {

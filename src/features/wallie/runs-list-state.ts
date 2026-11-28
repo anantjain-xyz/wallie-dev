@@ -80,7 +80,7 @@ export function runCatalogActivityWarning(run: WorkspaceRunCatalogItem) {
     }
     return null;
   }
-  return isWallieRunTerminalStatus(run.status) ? "Activity unavailable" : null;
+  return isWallieRunTerminalStatus(run.status) ? "No transcript entries." : null;
 }
 
 export function runCatalogRecoveryLabel(run: WorkspaceRunCatalogItem): string | null {
@@ -90,7 +90,7 @@ export function runCatalogRecoveryLabel(run: WorkspaceRunCatalogItem): string | 
   if (recovery.publication?.status === "pending" || recovery.publication?.status === "claimed") {
     return recovery.publication.deadlineExpired
       ? "Publication recovery expired"
-      : "Recovering publication";
+      : "Publishing saved output";
   }
   if (recovery.queue.state === "retry_scheduled") return "Retry scheduled";
   if (run.newerRunId || recovery.queue.state === "superseded") return "Newer attempt exists";

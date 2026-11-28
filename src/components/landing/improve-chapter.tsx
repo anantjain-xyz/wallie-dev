@@ -112,13 +112,13 @@ export function ImproveChapter() {
             <h3 id="comparison-title">Test the fix. Check for regressions.</h3>
           </div>
           <p className={styles.smallNote}>
-            <strong>Configured benchmark path.</strong> Replay the same tasks against both
-            revisions. Use a separate set of tasks to catch regressions.
+            When benchmarks are configured, run the same tasks on both revisions. Use a separate set
+            to check for regressions.
           </p>
         </div>
         <figure className={styles.evidencePlate}>
           <figcaption className={`${styles.plateCap} ${styles.technical}`}>
-            <span>Matched run bench</span>
+            <span>Benchmark comparison</span>
             <span>Example comparison / Before adoption</span>
           </figcaption>
           <table

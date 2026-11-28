@@ -43,7 +43,7 @@ describe("analytics export controls", () => {
     );
     expect(fetch).not.toHaveBeenCalled();
 
-    const capture = screen.getByRole("button", { name: "Create export snapshot" });
+    const capture = screen.getByRole("button", { name: "Create snapshot" });
     fireEvent.click(capture);
     expect(await screen.findByRole("alert")).toHaveTextContent("Connection interrupted");
     fireEvent.click(capture);
@@ -78,7 +78,7 @@ describe("analytics export controls", () => {
     render(
       <AnalyticsExportControls workspaceId={workspaceId} factoryId={factoryId} filters={filters} />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Create export snapshot" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create snapshot" }));
     if (state === "unavailable") {
       fireEvent.click(await screen.findByRole("link", { name: "Download JSON" }));
       expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -87,7 +87,7 @@ describe("analytics export controls", () => {
     } else {
       expect(await screen.findByRole("status")).toHaveTextContent("Snapshot expired");
     }
-    expect(screen.getByRole("button", { name: "Create a new snapshot" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Create new snapshot" })).toBeVisible();
     expect(screen.queryByRole("link", { name: "Download CSV" })).not.toBeInTheDocument();
   });
   it("does not let a replaced receipt's expiry timer expire the new receipt", async () => {
@@ -113,7 +113,7 @@ describe("analytics export controls", () => {
     render(
       <AnalyticsExportControls workspaceId={workspaceId} factoryId={factoryId} filters={filters} />,
     );
-    const capture = screen.getByRole("button", { name: "Create export snapshot" });
+    const capture = screen.getByRole("button", { name: "Create snapshot" });
     await act(async () => {
       fireEvent.click(capture);
     });
@@ -152,7 +152,7 @@ describe("analytics export controls", () => {
       vi.advanceTimersByTime(1);
     });
     expect(screen.getByRole("status")).toHaveTextContent("Snapshot expired");
-    expect(screen.getByRole("button", { name: "Create a new snapshot" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Create new snapshot" })).toBeVisible();
     expect(screen.queryByRole("link", { name: "Download CSV" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Download JSON" })).not.toBeInTheDocument();
   });

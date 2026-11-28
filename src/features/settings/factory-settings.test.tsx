@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { AgentConfigSection } from "@/features/settings/agent-config-section";
@@ -177,7 +177,11 @@ it("saves two sections edited in the same tab and publishes their combined draft
   expect(repairs()).toHaveValue(8);
   expect(screen.getByRole("button", { name: "Publish draft" })).toBeDisabled();
 
-  fireEvent.click(screen.getByRole("button", { name: "Save execution policy draft" }));
+  fireEvent.click(
+    within(screen.getByRole("form", { name: "Execution policy" })).getByRole("button", {
+      name: "Save to draft",
+    }),
+  );
   await waitFor(() => expect(commands).toHaveLength(2));
   expect(commands[0]).toMatchObject({
     action: "save",
@@ -226,7 +230,11 @@ it("keeps a conflict when another dirty section changed before the first draft w
   const repairs = screen.getByRole("spinbutton", { name: /^Maximum repair attempts/ });
   fireEvent.change(model, { target: { value: "gpt-local" } });
   fireEvent.change(repairs, { target: { value: "8" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save execution policy draft" }));
+  fireEvent.click(
+    within(screen.getByRole("form", { name: "Execution policy" })).getByRole("button", {
+      name: "Save to draft",
+    }),
+  );
 
   expect(await screen.findByRole("button", { name: "Discard coding agent edits" })).toBeEnabled();
   expect(screen.getByRole("textbox", { name: "Model" })).toHaveValue("gpt-local");
@@ -274,7 +282,11 @@ it("preserves two dirty sections on reload and saves only against the version ea
   expect(repairs).toHaveValue(8);
   expect(screen.getAllByRole("button", { name: /Discard .* edits/ })).toHaveLength(2);
 
-  fireEvent.click(screen.getByRole("button", { name: "Save execution policy draft" }));
+  fireEvent.click(
+    within(screen.getByRole("form", { name: "Execution policy" })).getByRole("button", {
+      name: "Save to draft",
+    }),
+  );
   await waitFor(() => expect(commands).toHaveLength(1));
   expect(commands[0]).toMatchObject({
     action: "save",

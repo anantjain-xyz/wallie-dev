@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { ARROW_LEFT_PATH } from "@/components/shared/icons/arrow-left-icon";
+import { switchAccountLabel } from "@/lib/auth-copy";
 import { loginPath, workspaceBasePath } from "@/lib/routes";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
@@ -28,9 +29,7 @@ type AcceptWorkspaceInvitationResult =
       };
     }
   | {
-      actor_email?: string;
       error_code?: string;
-      invited_email?: string;
       ok?: false;
     };
 
@@ -57,13 +56,13 @@ function invitationErrorCopy(errorCode: string | undefined) {
       return {
         status: 409,
         title: "Invitation already accepted",
-        body: "Go back to Wallie and open the workspace with the account that received the invitation.",
+        body: "Open the workspace in Wallie using the account that accepted the invitation.",
       };
     case "email_mismatch":
       return {
         status: 403,
-        title: "Use the invited email",
-        body: "Sign out, then sign in with the email address the invitation was sent to.",
+        title: "This invitation is for a different email address",
+        body: "Sign in with the email address that received the invitation.",
       };
     case "expired":
       return {
@@ -141,7 +140,8 @@ function invitationErrorResponse({ errorCode, token }: { errorCode?: string; tok
             errorCode === "email_mismatch"
               ? `<form action="/auth/signout" method="post">
             <input type="hidden" name="next" value="${next}" />
-            <button type="submit">Use a different account</button>
+            <input type="hidden" name="switchAccount" value="1" />
+            <button type="submit">${htmlEscape(switchAccountLabel)}</button>
           </form>`
               : ""
           }
@@ -157,7 +157,11 @@ function invitationErrorResponse({ errorCode, token }: { errorCode?: string; tok
   </body>
 </html>`,
     {
-      headers: { "content-type": "text/html; charset=utf-8" },
+      headers: {
+        "cache-control": "no-store",
+        "content-type": "text/html; charset=utf-8",
+        "referrer-policy": "same-origin",
+      },
       status: copy.status,
     },
   );

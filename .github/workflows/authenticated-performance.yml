@@ -10,7 +10,7 @@ on:
       - "supabase/**"
       - "src/**"
       - "public/**"
-      - "middleware.ts"
+      - "src/proxy.ts"
       - "next.config.ts"
       - "postcss.config.mjs"
       - "tsconfig.json"

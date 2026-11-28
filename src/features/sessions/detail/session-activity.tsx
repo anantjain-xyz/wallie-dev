@@ -76,8 +76,8 @@ export async function SessionActivity({
 export function SessionActivityFallback() {
   return (
     <SessionActivityPlaceholder>
-      <div aria-label="Loading run activity" className="py-3 text-sm text-muted" role="status">
-        <ShimmerText>Loading activity…</ShimmerText>
+      <div aria-label="Loading run history" className="py-3 text-sm text-muted" role="status">
+        <ShimmerText>Loading run history…</ShimmerText>
       </div>
     </SessionActivityPlaceholder>
   );

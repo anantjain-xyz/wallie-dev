@@ -24,12 +24,15 @@ export function BenchmarkTrialTranscriptRetry({
   const request = useRef<AbortController | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const transcript = useRef<HTMLDivElement>(null);
+  const unavailable = useRef<HTMLParagraphElement>(null);
   const restoreFocus = useRef(false);
 
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
-    if (typeof state === "string" || !restoreFocus.current) return;
-    transcript.current?.focus({ preventScroll: true });
+    if (!restoreFocus.current) return;
+    (state === "unavailable" ? unavailable.current : transcript.current)?.focus({
+      preventScroll: true,
+    });
   }, [state]);
 
   async function retry() {
@@ -40,19 +43,12 @@ export function BenchmarkTrialTranscriptRetry({
     setState("loading");
     try {
       const response = await fetch(endpoint, { signal, cache: "no-store" });
-      if ([401, 403, 404, 410].includes(response.status)) {
-        setState("unavailable");
-        return;
-      }
-      if (!response.ok) throw new Error();
-      const page: RunTranscriptPage = await response.json();
+      const noLongerAvailable = [401, 403, 404, 410].includes(response.status);
+      if (!response.ok && !noLongerAvailable) throw new Error();
+      const page: RunTranscriptPage | null = noLongerAvailable ? null : await response.json();
       signal.throwIfAborted();
-      if (page.runId !== runId || page.attemptCount !== attemptCount) {
-        setState("unavailable");
-        return;
-      }
       restoreFocus.current = document.activeElement === button.current;
-      setState(page);
+      setState(page?.runId === runId && page.attemptCount === attemptCount ? page : "unavailable");
     } catch {
       if (!controller.signal.aborted) setState("retry");
     } finally {
@@ -76,24 +72,26 @@ export function BenchmarkTrialTranscriptRetry({
   return (
     <PageSection title="Transcript">
       <div className="ui-sheet space-y-2 p-4 sm:p-5">
-        <p role="status" className="type-secondary text-muted">
+        <p role="status" className="type-secondary text-muted" ref={unavailable} tabIndex={-1}>
           {state === "unavailable"
-            ? "This transcript is no longer available for this attempt. Refresh trial evidence to check again."
+            ? "This attempt’s transcript isn’t available. Refresh trial evidence to check again."
             : pending
               ? "Loading transcript…"
               : "Couldn’t load the transcript."}
         </p>
-        <button
-          ref={button}
-          type="button"
-          aria-disabled={pending || state === "unavailable"}
-          className="ui-button aria-disabled:opacity-60"
-          onClick={() => {
-            if (state === "retry") void retry();
-          }}
-        >
-          <ActionButtonLabel idle="Retry transcript" pending={pending} pendingLabel="Retrying…" />
-        </button>
+        {state !== "unavailable" ? (
+          <button
+            ref={button}
+            type="button"
+            aria-disabled={pending}
+            className="ui-button aria-disabled:opacity-60"
+            onClick={() => {
+              if (state === "retry") void retry();
+            }}
+          >
+            <ActionButtonLabel idle="Retry transcript" pending={pending} pendingLabel="Retrying…" />
+          </button>
+        ) : null}
       </div>
     </PageSection>
   );

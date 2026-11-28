@@ -728,9 +728,9 @@ describe("PipelinePageClient", () => {
       );
       await act(async () => vi.advanceTimersByTimeAsync(1_000));
       expect(fetchMock).toHaveBeenCalledTimes(2);
-      expect(screen.getByRole("button", { name: "Load more Plan sessions" }).textContent).toContain(
-        event === "UNARCHIVE" ? "of 31" : "of 29",
-      );
+      expect(
+        screen.getByRole("button", { name: /^Load(?:ing)? more Plan sessions$/ }).textContent,
+      ).toContain(event === "UNARCHIVE" ? "of 31" : "of 29");
       if (event === "MOVE" || event === "UNARCHIVE")
         expect(screen.getByText("Session 9")).toBeTruthy();
       await act(async () => vi.advanceTimersByTimeAsync(10_000));
@@ -766,8 +766,11 @@ describe("PipelinePageClient", () => {
     await act(async () => vi.advanceTimersByTimeAsync(200));
     expect(mocked.suspendedRenders).toBeGreaterThan(0);
     expect(
-      (screen.getByRole("button", { name: "Load more Plan sessions" }) as HTMLButtonElement)
-        .disabled,
+      (
+        screen.getByRole("button", {
+          name: /^Load(?:ing)? more Plan sessions$/,
+        }) as HTMLButtonElement
+      ).disabled,
     ).toBe(true);
     act(() =>
       supabase.getSessionsHandler()?.({
@@ -796,7 +799,7 @@ describe("PipelinePageClient", () => {
     });
     await act(async () => vi.advanceTimersByTimeAsync(200));
     const button = screen.getByRole("button", {
-      name: "Load more Plan sessions",
+      name: /^Load(?:ing)? more Plan sessions$/,
     }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     act(() => button.click());
@@ -822,7 +825,7 @@ describe("PipelinePageClient", () => {
       vi.stubGlobal("fetch", fetchMock);
       render(<PipelinePageClient initialData={initialData()} />);
       await act(async () => vi.dynamicImportSettled());
-      act(() => screen.getByRole("button", { name: "Load more Plan sessions" }).click());
+      act(() => screen.getByRole("button", { name: /^Load(?:ing)? more Plan sessions$/ }).click());
       act(() =>
         supabase.getSessionsHandler()?.(
           event === "DELETE"
@@ -1134,7 +1137,9 @@ describe("PipelinePageClient", () => {
     await screen.findByText("0 matching sessions");
     const planLane = screen.getByRole("heading", { name: "Plan" }).closest("section")!;
     expect(within(planLane).getByText("No matching sessions in this stage")).toBeTruthy();
-    expect(within(planLane).queryByRole("button", { name: "Load more Plan sessions" })).toBeNull();
+    expect(
+      within(planLane).queryByRole("button", { name: /^Load(?:ing)? more Plan sessions$/ }),
+    ).toBeNull();
     expect(screen.getByRole("tab", { name: "Plan, 0 matching sessions" })).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
       `/api/workspaces/${WORKSPACE_ID}/pipeline-dashboard?status=awaiting_review`,
@@ -1170,7 +1175,7 @@ describe("PipelinePageClient", () => {
     );
     render(<PipelinePageClient enableRealtime={false} initialData={data} />);
 
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search active board" }), {
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search Board sessions" }), {
       target: { value: "Restored" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
@@ -1197,7 +1202,7 @@ describe("PipelinePageClient", () => {
     render(<PipelinePageClient initialData={data} />);
     await act(async () => vi.dynamicImportSettled());
 
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search active board" }), {
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search Board sessions" }), {
       target: { value: "Former" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
@@ -1277,7 +1282,7 @@ describe("PipelinePageClient", () => {
 
     await userEvent.click(status);
     await userEvent.click(screen.getByRole("option", { name: "All statuses" }));
-    const search = screen.getByRole("searchbox", { name: "Search active board" });
+    const search = screen.getByRole("searchbox", { name: "Search Board sessions" });
     await userEvent.type(search, "changes{Enter}");
     expect(await screen.findByText("Needs changes")).toBeTruthy();
     expect(screen.getAllByRole("article")).toHaveLength(1);
@@ -1351,7 +1356,9 @@ describe("PipelinePageClient", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     render(<PipelinePageClient initialData={initialData()} />);
-    await userEvent.click(screen.getByRole("button", { name: "Load more Plan sessions" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: /^Load(?:ing)? more Plan sessions$/ }),
+    );
 
     await waitFor(() => expect(screen.getByText("Session 2")).toBeTruthy());
     expect(screen.getByText("Session 1")).toBeTruthy();
@@ -1364,7 +1371,7 @@ describe("PipelinePageClient", () => {
       seenIds: [card(1, PLAN_STAGE_ID).id],
       stageId: PLAN_STAGE_ID,
     });
-    expect(screen.queryByRole("button", { name: "Load more Plan sessions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Load(?:ing)? more Plan sessions$/ })).toBeNull();
   });
 
   it("starts search and publishes refreshed results while realtime events keep arriving", async () => {
@@ -1384,7 +1391,7 @@ describe("PipelinePageClient", () => {
     render(<PipelinePageClient initialData={data} />);
     await act(async () => vi.dynamicImportSettled());
 
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search active board" }), {
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search Board sessions" }), {
       target: { value: "Ticket" },
     });
     const emitRunChange = () =>
@@ -1443,7 +1450,7 @@ describe("PipelinePageClient", () => {
     vi.stubGlobal("fetch", fetchMock);
     const view = render(<PipelinePageClient enableRealtime={false} initialData={data} />);
 
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search active board" }), {
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search Board sessions" }), {
       target: { value: "Ticket" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
@@ -1453,7 +1460,7 @@ describe("PipelinePageClient", () => {
     );
     await act(async () => vi.advanceTimersByTimeAsync(200));
     const loadMore = () =>
-      screen.getByRole<HTMLButtonElement>("button", { name: "Load more Plan sessions" });
+      screen.getByRole<HTMLButtonElement>("button", { name: /^Load(?:ing)? more Plan sessions$/ });
 
     expect(screen.getByText("Ticket before refresh")).toBeTruthy();
     expect(
@@ -1512,13 +1519,13 @@ describe("PipelinePageClient", () => {
     render(<PipelinePageClient initialData={data} />);
     await act(async () => vi.dynamicImportSettled());
 
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search active board" }), {
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search Board sessions" }), {
       target: { value: "Ticket" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
     await act(async () => vi.advanceTimersByTimeAsync(200));
     const loadMore = () =>
-      screen.getByRole<HTMLButtonElement>("button", { name: "Load more Plan sessions" });
+      screen.getByRole<HTMLButtonElement>("button", { name: /^Load(?:ing)? more Plan sessions$/ });
     await act(async () => {
       fireEvent.click(loadMore());
     });
@@ -1586,12 +1593,12 @@ describe("PipelinePageClient", () => {
     vi.stubGlobal("fetch", fetchMock);
     const view = render(<PipelinePageClient enableRealtime={false} initialData={data} />);
 
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search active board" }), {
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search Board sessions" }), {
       target: { value: "Session" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
     await act(async () => vi.advanceTimersByTimeAsync(200));
-    fireEvent.click(screen.getByRole("button", { name: "Load more Plan sessions" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Load(?:ing)? more Plan sessions$/ }));
     view.rerender(<PipelinePageClient enableRealtime={false} initialData={initialData()} />);
     await act(async () => vi.advanceTimersByTimeAsync(200));
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -1840,7 +1847,7 @@ describe("PipelinePageClient", () => {
     mocked.laneStatusRenders.length = 0;
 
     // Changing loadingLaneKey on Plan only re-renders the Plan lane.
-    fireEvent.click(screen.getByRole("button", { name: "Load more Plan sessions" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Load(?:ing)? more Plan sessions$/ }));
     expect(mocked.laneStatusRenders).toEqual(["awaiting_review"]);
 
     mocked.laneStatusRenders.length = 0;
@@ -1911,7 +1918,7 @@ describe("PipelinePageClient", () => {
     expect(screen.getByText("Beta item")).toBeTruthy();
     expect(screen.getByText("Gamma task")).toBeTruthy();
 
-    const search = screen.getByRole("searchbox", { name: "Search active board" });
+    const search = screen.getByRole("searchbox", { name: "Search Board sessions" });
     await userEvent.type(search, "  OP-353 ");
 
     expect((search as HTMLInputElement).value).toBe("  OP-353 ");
@@ -1950,7 +1957,7 @@ describe("PipelinePageClient", () => {
     render(<PipelinePageClient enableRealtime={false} initialData={initialData()} />);
 
     const query = `${"A".repeat(199)}İ`;
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search active board" }), {
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search Board sessions" }), {
       target: { value: query },
     });
     fireEvent.click(screen.getByRole("button", { name: "Search" }));

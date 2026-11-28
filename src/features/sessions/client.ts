@@ -4,6 +4,11 @@ import type {
   SessionTitleMutationResult,
 } from "@/features/sessions/mutation-contracts";
 import { updateSessionTitleClientInputSchema } from "@/features/sessions/update-title";
+import {
+  SessionWriteResponseError,
+  isUnconfirmedSessionWrite,
+  sessionWriteRejection,
+} from "@/features/sessions/write-outcome";
 import type {
   SessionCreationStageOption,
   SessionRepositoryOption,
@@ -52,6 +57,51 @@ export class SessionAttachmentsChangedError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "SessionAttachmentsChangedError";
+  }
+}
+
+function sessionCreationErrorCopy(
+  code: string | undefined,
+  status: number,
+  setupHref: string | undefined,
+  fallback: string,
+) {
+  switch (code) {
+    case "session_request_conflict":
+      return "A session was already created for that request. Check Sessions before starting another.";
+    case "factory_access_denied":
+      return "You can’t start a session with these factory settings.";
+    case "factory_archived":
+      return "This factory is archived.";
+    case "factory_definition_required":
+      return (
+        "This factory needs a published definition before it can start sessions." +
+        (setupHref ? "" : " Ask a workspace admin to publish it.")
+      );
+    case "factory_repository_unavailable":
+      return "This factory needs a writable repository to start a session.";
+    case "factory_pipeline_unavailable":
+      return "This pipeline has no stages. Ask a workspace admin to configure it.";
+    case "workspace_setup_required":
+      return "Set up this workspace before starting a session.";
+    case "factory_execution_unready":
+    case "factory_profile_unavailable":
+      return "This factory isn’t ready to start sessions.";
+    case "factory_credential_unavailable":
+      return "This factory’s agent credential isn’t available.";
+    case "sandbox_connection_missing":
+    case "sandbox_connection_invalid":
+      return "Connect a sandbox before starting this session.";
+    case "sandbox_capability_check_stale":
+      return "Verify the sandbox connection before starting this session.";
+    case "repository_archived":
+    case "repository_unavailable":
+      return "Choose a repository that’s available to this factory.";
+    case "execution_budget_exhausted":
+      return "The execution budget is exhausted.";
+    default:
+      if (status === 404) return "This factory’s session options aren’t available.";
+      return sessionWriteRejection(new SessionWriteResponseError(status)) ?? fallback;
   }
 }
 
@@ -184,7 +234,7 @@ export function isSessionPhaseMutationResult(
 
   return Boolean(
     payload &&
-    typeof payload.archivedAt !== "undefined" &&
+    (payload.archivedAt === null || typeof payload.archivedAt === "string") &&
     typeof payload.artifactVersion === "number" &&
     typeof payload.currentStageId === "string" &&
     stage &&
@@ -195,7 +245,9 @@ export function isSessionPhaseMutationResult(
     typeof stage.slug === "string" &&
     stage.id === payload.currentStageId &&
     typeof payload.id === "string" &&
-    typeof payload.phaseStatus === "string" &&
+    ["in_progress", "approved", "awaiting_review", "rejected"].includes(
+      payload.phaseStatus ?? "",
+    ) &&
     typeof payload.rejectionCount === "number" &&
     typeof payload.updatedAt === "string",
   );
@@ -215,6 +267,7 @@ export async function loadSessionRepositoryOptionsFromClient(input: {
   );
   const responsePayload = (await response.json().catch(() => null)) as {
     canDraftSpecification?: boolean;
+    code?: string;
     defaultGithubRepositoryId?: string | null;
     error?: string;
     factoryDefinitionDigest?: string;
@@ -228,10 +281,17 @@ export async function loadSessionRepositoryOptionsFromClient(input: {
   } | null;
 
   if (!response.ok) {
+    const setupHref = readSessionSetupHref(responsePayload?.setupHref);
     throw new SessionCreationRejectedError(
-      responsePayload?.error ?? "Failed to load session options.",
+      sessionCreationErrorCopy(
+        responsePayload?.code,
+        response.status,
+        setupHref,
+        "Couldn’t load session options.",
+      ),
       response.status,
-      readSessionSetupHref(responsePayload?.setupHref),
+      setupHref,
+      responsePayload?.code,
     );
   }
 
@@ -274,6 +334,7 @@ export class SessionCreationRejectedError extends Error {
     message: string,
     readonly status?: number,
     readonly setupHref?: string,
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -324,30 +385,37 @@ export async function createSessionFromClient(
   } | null;
 
   if (!response.ok) {
-    if (responsePayload?.code === "session_attachments_changed") {
+    if (response.status === 409 && responsePayload?.code === "session_attachments_changed") {
       throw new SessionAttachmentsChangedError(
-        responsePayload.error ?? "Session images changed. Refresh and try again.",
+        "Some images changed or expired. Remove them and upload them again.",
       );
     }
-    if (responsePayload?.code === "session_options_changed") {
+    if (response.status === 409 && responsePayload?.code === "session_options_changed") {
       throw new SessionOptionsChangedError(
-        responsePayload.error ?? "The workspace pipeline changed. Refresh and try again.",
+        "Session options changed. Review the refreshed options, then start again.",
       );
     }
-    const message = responsePayload?.error ?? "Failed to create session.";
-    if (
-      response.status >= 400 &&
-      response.status < 500 &&
-      response.status !== 408 &&
-      responsePayload?.code !== "session_request_conflict"
-    ) {
+    if (response.status >= 400 && response.status < 500 && response.status !== 408) {
+      const setupHref = readSessionSetupHref(responsePayload?.setupHref);
+      const code =
+        responsePayload?.code === "session_request_conflict" && response.status !== 409
+          ? undefined
+          : responsePayload?.code;
       throw new SessionCreationRejectedError(
-        message,
+        sessionCreationErrorCopy(
+          code,
+          response.status,
+          setupHref,
+          linearIssueUrl
+            ? "Check the Linear issue link or start from a prompt."
+            : "Check your session options before starting again.",
+        ),
         response.status,
-        readSessionSetupHref(responsePayload?.setupHref),
+        setupHref,
+        code,
       );
     }
-    throw new Error(message);
+    throw new Error("No session creation receipt.");
   }
 
   if (
@@ -402,7 +470,6 @@ export async function updateSessionTitleFromClient(
 async function mutateSessionArchive(
   sessionId: string,
   method: "DELETE" | "POST",
-  fallbackError: string,
   expectedArchivedAt?: string,
 ): Promise<SessionArchiveResult> {
   const response = await fetch(`/api/sessions/${sessionId}/archive`, {
@@ -416,6 +483,7 @@ async function mutateSessionArchive(
   });
   const responsePayload = (await response.json().catch(() => null)) as {
     archivedAt?: string | null;
+    code?: string;
     error?: string;
     id?: string;
     phaseStatus?: SessionArchiveResult["phaseStatus"];
@@ -423,11 +491,12 @@ async function mutateSessionArchive(
   } | null;
 
   if (!response.ok) {
-    throw new Error(responsePayload?.error ?? fallbackError);
+    throw new SessionWriteResponseError(response.status, responsePayload?.code);
   }
 
   if (
-    typeof responsePayload?.id !== "string" ||
+    responsePayload?.id !== sessionId ||
+    (responsePayload.archivedAt !== null && typeof responsePayload.archivedAt !== "string") ||
     typeof responsePayload.phaseStatus !== "string" ||
     typeof responsePayload.updatedAt !== "string"
   ) {
@@ -442,20 +511,27 @@ async function mutateSessionArchive(
   };
 }
 
+export function describeArchiveError(error: unknown, action: "archive" | "unarchive") {
+  if (isUnconfirmedSessionWrite(error)) {
+    return action === "archive"
+      ? "Archive not confirmed. Refresh the list or session to check."
+      : "Unarchive not confirmed. Refresh the list or session to check.";
+  }
+  if (error instanceof SessionWriteResponseError && error.code === "retained_content_erased") {
+    return "This session can’t be unarchived because its retained content was erased.";
+  }
+  return sessionWriteRejection(error) ?? "Refresh the session before trying again.";
+}
+
 export async function archiveSessionFromClient(input: {
   sessionId: string;
 }): Promise<SessionArchiveResult> {
-  return mutateSessionArchive(input.sessionId, "POST", "Failed to archive session.");
+  return mutateSessionArchive(input.sessionId, "POST");
 }
 
 export async function unarchiveSessionFromClient(input: {
   expectedArchivedAt?: string;
   sessionId: string;
 }): Promise<SessionArchiveResult> {
-  return mutateSessionArchive(
-    input.sessionId,
-    "DELETE",
-    "Failed to unarchive session.",
-    input.expectedArchivedAt,
-  );
+  return mutateSessionArchive(input.sessionId, "DELETE", input.expectedArchivedAt);
 }

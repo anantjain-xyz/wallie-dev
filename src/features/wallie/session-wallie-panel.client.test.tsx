@@ -363,18 +363,16 @@ describe("SessionWalliePanel run history lifecycle", () => {
     const history = within(article as HTMLElement);
     expect(history.getByText("Attempt 2")).toBeTruthy();
     expect(article?.querySelector('time[data-time-display="absolute"]')).not.toBeNull();
-    expect(history.queryByRole("button", { name: /Retry .* stage/ })).toBeNull();
+    expect(history.queryByRole("button", { name: /Retry (Build|Plan)/ })).toBeNull();
     fireEvent.click(
       history.getByRole("button", {
         name: /^Failed Plan run Attempt 2\b/,
         expanded: false,
       }),
     );
-    expect(Boolean(history.queryByRole("button", { name: "Retry Build stage" }))).toBe(
-      scenario.eligible,
-    );
+    expect(Boolean(history.queryByRole("button", { name: "Retry Build" }))).toBe(scenario.eligible);
     if (!scenario.eligible)
-      expect(screen.queryByRole("button", { name: /Retry .* stage/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /Retry (Build|Plan)/ })).toBeNull();
     if (scenario.phaseStatus === "approved")
       expect(screen.getByText(/Historical attempts are read-only/)).toBeTruthy();
     if (scenario.archivedAt)
@@ -387,7 +385,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
       data([run(1, { status: "error", canRetry: true })]),
       fakeSupabase().supabase,
     );
-    expect(screen.queryByRole("button", { name: /Retry .* stage/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Retry (Build|Plan)/ })).toBeNull();
     expect(
       view.getByText(/Refresh the session to load the current stage before retrying/),
     ).toBeTruthy();
@@ -426,19 +424,18 @@ describe("SessionWalliePanel run history lifecycle", () => {
       const history = within(source);
       expect(screen.queryByText(/Setup needed before/)).toBeNull();
       fireEvent.click(history.getByRole("button", { expanded: false }));
-      const retry = history.getByRole("button", { name: "Retry Build stage" });
+      const retry = history.getByRole("button", { name: "Retry Build" });
       expect(retry.hasAttribute("disabled")).toBe(blocked);
       const descriptionId = retry.getAttribute("aria-describedby");
       if (!descriptionId) throw new Error("Retry is missing its effect description");
       const description = document.getElementById(descriptionId);
-      expect(description?.textContent).toContain(
-        `Starts a new Build attempt. Requires setup for this run’s ${sourceMode} mode.`,
+      expect(description?.textContent).toContain("Queues another attempt for Build.");
+      expect(description?.textContent).toContain("Earlier attempts stay in history.");
+      expect(description?.textContent).toContain("Completed stages won’t rerun.");
+      fireEvent.click(history.getByText("Run details"));
+      expect(history.getByText(/Requires setup for this run/).textContent).toContain(
+        `Requires setup for this run’s ${sourceMode} mode. Execution uses code mode if a repository is linked when the attempt starts, otherwise project mode.`,
       );
-      expect(description?.textContent).toContain(
-        "Execution uses code mode if a repository is linked when the attempt starts, otherwise project mode.",
-      );
-      expect(description?.textContent).toContain("Run run-2 (attempt 2) stays in history.");
-      expect(description?.textContent).toContain("Completed stages are not rerun.");
       expect(description?.textContent).toContain(
         "The current review closes when the retry starts.",
       );
@@ -479,7 +476,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
         article.querySelector('time[data-time-display="absolute"]')?.getAttribute("datetime"),
       ).toBeTruthy();
     }
-    expect(screen.queryByRole("button", { name: /Retry .* stage/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Retry (Build|Plan)/ })).toBeNull();
   });
 
   it("locks duplicate retry submits and displays authoritative server refusal", async () => {
@@ -500,7 +497,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
         stopControl: undefined,
       },
     );
-    const button = screen.getByRole("button", { name: "Retry Build stage" });
+    const button = screen.getByRole("button", { name: "Retry Build" });
     fireEvent.click(button);
     fireEvent.click(button);
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
@@ -508,17 +505,61 @@ describe("SessionWalliePanel run history lifecycle", () => {
     await act(async () =>
       complete?.(
         Response.json(
-          { error: "This session is complete. There is nothing left to run." },
+          { code: "session_not_runnable", error: "Private diagnostic." },
           { status: 409 },
         ),
       ),
     );
     expect(
-      await screen.findByText("This session is complete. There is nothing left to run."),
+      await screen.findByText(
+        "This run can’t be retried. Reload run history to check the latest attempt.",
+      ),
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Retry Build stage" }).hasAttribute("disabled")).toBe(
+    expect(screen.getByRole("button", { name: "Retry Build" }).hasAttribute("disabled")).toBe(
       false,
     );
+  });
+
+  it("replaces the uncertain retry warning only after manually reloading run history", async () => {
+    const failed = run(1, { status: "error", canRetry: true, stageId: "build" });
+    const fake = fakeSupabase();
+    let readStatus = 200;
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") return Response.json({}, { status: 503 });
+      return Response.json({ runs: [failed], nextCursor: null }, { status: readStatus });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    panel(data([failed]), fake.supabase, {
+      currentStage: { id: "build", name: "Build", phaseStatus: "rejected" },
+      stopControl: undefined,
+    });
+    await act(async () => idleCallback?.());
+    await subscribeChannels(fake);
+    fireEvent.click(screen.getByRole("button", { name: "Retry Build" }));
+
+    const unconfirmed = "Rerun not confirmed. Check run history before trying again.";
+    expect(await screen.findByText(unconfirmed)).toBeTruthy();
+    const reload = screen.getByRole("button", { name: "Reload run history" });
+    reload.focus();
+    readStatus = 503;
+    const reads = fetchMock.mock.calls.length;
+    fireEvent.click(reload);
+    await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(reads));
+    expect(screen.getByText(unconfirmed)).toBeTruthy();
+    await settleRecovery();
+
+    readStatus = 200;
+    fireEvent.click(reload);
+    expect(
+      await screen.findByText(
+        "Run history reloaded. Check the latest attempt before trying again.",
+        {},
+        { timeout: 2_500 },
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(unconfirmed)).toBeNull();
+    expect(screen.queryByText("Retry queued.")).toBeNull();
+    expect(document.activeElement).toBe(reload);
   });
 
   it("keeps the recorded cause visible while loading and collapsing agent test output", async () => {
@@ -554,7 +595,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
     fireEvent.click(toggle);
     expect(screen.getByText(/^Timeout: The run exceeded/)).toBeTruthy();
     expect(screen.queryByText("Activity error details")).toBeNull();
-    expect(screen.queryByText("Failure cause unavailable")).toBeNull();
+    expect(screen.queryByText("Failure cause wasn’t recorded")).toBeNull();
   });
 
   it("learns terminal failure metadata live without treating agent errors as its cause", async () => {
@@ -566,7 +607,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
       entry.name.startsWith("wallie-summary-messages:"),
     );
     expect(channel).toBeDefined();
-    expect(screen.getByText("Failure cause unavailable")).toBeTruthy();
+    expect(screen.getByText("Failure cause wasn’t recorded")).toBeTruthy();
 
     await act(async () => {
       channel?.changeCallbacks.get("agent_run_events")?.({
@@ -577,7 +618,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
         }),
       });
     });
-    expect(screen.getByText("Failure cause unavailable")).toBeTruthy();
+    expect(screen.getByText("Failure cause wasn’t recorded")).toBeTruthy();
     await act(async () => {
       channel?.changeCallback?.({
         eventType: "INSERT",
@@ -593,7 +634,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
     });
     expect(screen.getByText(/^Publication: Wallie could not preserve/)).toBeTruthy();
     expect(screen.getByText(/Check retained source recovery/)).toBeTruthy();
-    expect(screen.queryByText("Failure cause unavailable")).toBeNull();
+    expect(screen.queryByText("Failure cause wasn’t recorded")).toBeNull();
     expect(document.body.textContent).not.toContain("private-value");
     expect(screen.queryByText("Tests failed during execution")).toBeNull();
   });
@@ -665,7 +706,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
     const toggle = view.container.querySelector('[data-run-id="run-1"] button[aria-expanded]')!;
     fireEvent.click(toggle);
 
-    await screen.findByText("Could not load run messages. Collapse and expand this run to retry.");
+    await screen.findByText("Couldn’t load this run’s messages. Close and reopen it to retry.");
     deferredClient.load.mockResolvedValue(fake.supabase);
     fireEvent.click(toggle);
     fireEvent.click(toggle);
@@ -796,13 +837,13 @@ describe("SessionWalliePanel run history lifecycle", () => {
       workspaceSlug: "acme",
     };
     const view = render(<SessionWalliePanel {...props} />);
-    expect(screen.getByRole("button", { name: "Cancel run" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Stop run" })).toBeTruthy();
     view.rerender(
       <SessionWalliePanel {...props} presentation={{ ...props.presentation, stopControl: null }} />,
     );
-    expect(screen.queryByRole("button", { name: "Cancel run" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Stop run" })).toBeNull();
     view.rerender(<SessionWalliePanel {...props} />);
-    fireEvent.click(screen.getByRole("button", { name: "Cancel run" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop run" }));
     await screen.findByText("Canceled");
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/agent-runs/run-1/cancel",
@@ -1062,7 +1103,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
       finishedAt: null,
     });
     const fetchMock = vi.fn(async () =>
-      Response.json({ created: true, processScheduled: true, run: freshRun }),
+      Response.json({ created: true, jobId: "queued-job", processScheduled: true, run: freshRun }),
     );
     vi.stubGlobal("fetch", fetchMock);
     render(
@@ -1078,7 +1119,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
         workspaceSlug="acme"
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: /Retry .* stage/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Retry (Build|Plan)/ }));
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(
         "/api/agent-runs/run-1/retry",
@@ -1089,7 +1130,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
       ),
     );
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: /Retry .* stage/ })).toBeNull(),
+      expect(screen.queryByRole("button", { name: /Retry (Build|Plan)/ })).toBeNull(),
     );
   });
 
@@ -1120,7 +1161,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
         workspaceSlug="acme"
       />,
     );
-    expect(screen.queryByRole("button", { name: /Retry .* stage/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Retry (Build|Plan)/ })).toBeNull();
   });
 
   it("retries the selected paginated row and inserts the returned run without refresh", async () => {
@@ -1140,7 +1181,12 @@ describe("SessionWalliePanel run history lifecycle", () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === "POST") {
         return new Response(
-          JSON.stringify({ created: true, processScheduled: true, run: retriedRun }),
+          JSON.stringify({
+            created: true,
+            jobId: "queued-job",
+            processScheduled: true,
+            run: retriedRun,
+          }),
           { status: 200 },
         );
       }
@@ -1160,11 +1206,11 @@ describe("SessionWalliePanel run history lifecycle", () => {
     );
     const olderArticle = view.container.querySelector('[data-run-id="run-21"]');
     expect(
-      within(olderArticle as HTMLElement).queryByRole("button", { name: /Retry .* stage/ }),
+      within(olderArticle as HTMLElement).queryByRole("button", { name: /Retry (Build|Plan)/ }),
     ).toBeNull();
     fireEvent.click(within(olderArticle as HTMLElement).getByRole("button", { expanded: false }));
     fireEvent.click(
-      within(olderArticle as HTMLElement).getByRole("button", { name: "Retry Build stage" }),
+      within(olderArticle as HTMLElement).getByRole("button", { name: "Retry Build" }),
     );
 
     await waitFor(() =>
@@ -1210,7 +1256,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
       ([, init]) => init?.method !== "POST",
     ).length;
 
-    fireEvent.click(screen.getByRole("button", { name: /Retry .* stage/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Retry (Build|Plan)/ }));
 
     await waitFor(() =>
       expect(
@@ -1378,7 +1424,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
       expect(view.container.querySelector('[data-run-id="run-21"]')).not.toBeNull(),
     );
     const olderArticle = view.container.querySelector('[data-run-id="run-21"]') as HTMLElement;
-    fireEvent.click(within(olderArticle).getByRole("button", { name: "Cancel run" }));
+    fireEvent.click(within(olderArticle).getByRole("button", { name: "Stop run" }));
 
     await waitFor(() => {
       const updatedArticle = view.container.querySelector('[data-run-id="run-21"]');
@@ -1606,7 +1652,7 @@ describe("SessionWalliePanel activity states", () => {
       />,
     );
 
-    expect(screen.getByText("Waiting in queue")).not.toBeNull();
+    expect(screen.getByText("Queued")).not.toBeNull();
     expect(screen.getByText("Attempt 3")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "View full log", expanded: false }));
     expect(screen.getByText("Attempt 3")).not.toBeNull();

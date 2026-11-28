@@ -64,28 +64,31 @@ export function RunsList({
         workspaceSlug={workspaceSlug}
       />
 
+      <p className="sr-only" role="status">
+        {state.kind === "ready"
+          ? `${runs.length} ${runs.length === 1 ? "run" : "runs"} on this page`
+          : ""}
+      </p>
       {state.kind !== "ready" ? (
         <section className="ui-sheet px-6 py-12 text-center" role="alert">
           <h2 className="text-sm font-semibold text-foreground">
             {state.kind === "error"
               ? "Runs couldn’t load"
-              : "This run list link is no longer valid"}
-          </h2>
-          <p className="mt-2 text-sm text-muted">
-            {state.kind === "error"
-              ? "Try again to load the runs."
               : state.kind === "invalid-query"
-                ? "Clear the filters to load the latest runs."
-                : "Start with the latest runs for these filters."}
-          </p>
-          <div className="mt-5 flex flex-wrap justify-center gap-2">
-            {state.kind === "error" ? <RunsListRefresh label="Try again" /> : null}
-            {state.kind === "invalid-cursor" ? (
-              <Link className="ui-button" href={latestHref}>
-                Latest runs
-              </Link>
-            ) : null}
-          </div>
+                ? "Invalid run filters"
+                : "This page of runs is unavailable"}
+          </h2>
+          {state.kind !== "invalid-query" ? (
+            <div className="mt-5">
+              {state.kind === "error" ? (
+                <RunsListRefresh label="Try again" />
+              ) : (
+                <Link className="ui-button" href={latestHref}>
+                  View latest runs
+                </Link>
+              )}
+            </div>
+          ) : null}
         </section>
       ) : runs.length === 0 ? (
         <section className="ui-sheet border-dashed px-6 py-14 text-center">
@@ -109,9 +112,6 @@ export function RunsList({
         </section>
       ) : (
         <>
-          <p className="sr-only" role="status">
-            {runs.length} {runs.length === 1 ? "run" : "runs"} on this page
-          </p>
           <ol
             aria-label={factoryName ? `Runs in ${factoryName}` : "Runs"}
             className="ui-sheet divide-y divide-border"

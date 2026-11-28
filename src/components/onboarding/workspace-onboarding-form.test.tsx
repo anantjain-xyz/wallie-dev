@@ -25,7 +25,13 @@ afterEach(() => {
 describe("workspace address", () => {
   it("previews the derived route and leaves allocation and collision handling to the server", async () => {
     fetchMock.mockResolvedValueOnce(
-      Response.json({ redirectTo: "/w/northwind-studio-1/onboarding" }, { status: 201 }),
+      Response.json(
+        {
+          redirectTo: "/w/northwind-studio-1/onboarding",
+          workspace: { slug: "northwind-studio-1" },
+        },
+        { status: 201 },
+      ),
     );
     render(<WorkspaceOnboardingForm />);
     fireEvent.change(screen.getByRole("textbox", { name: "Workspace name" }), {
@@ -54,10 +60,7 @@ describe("workspace address", () => {
 
   it("focuses address errors, keeps a rejected custom address, and lets the user reset it", async () => {
     fetchMock.mockResolvedValueOnce(
-      Response.json(
-        { error: "Wallie could not create that workspace right now." },
-        { status: 500 },
-      ),
+      Response.json({ error: "internal response detail" }, { status: 400 }),
     );
     render(<WorkspaceOnboardingForm />);
     const name = screen.getByRole("textbox", { name: "Workspace name" });
@@ -84,6 +87,9 @@ describe("workspace address", () => {
       }),
     );
     expect(screen.getByRole("alert")).toHaveFocus();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Couldn’t create the workspace. Try again.",
+    );
     expect(name).toHaveValue("Northwind Studio");
     expect(slug).toHaveValue("studio-team");
     expect(submit).toBeEnabled();
@@ -91,5 +97,61 @@ describe("workspace address", () => {
     fireEvent.click(screen.getByRole("button", { name: "Use suggested address" }));
     expect(screen.queryByRole("textbox", { name: "Custom address" })).not.toBeInTheDocument();
     expect(screen.getByText("/w/northwind-studio")).toBeVisible();
+  });
+
+  it.each([
+    ["lost response", () => Promise.reject(new Error("private network detail"))],
+    [
+      "server error",
+      () => Promise.resolve(Response.json({ error: "private database detail" }, { status: 500 })),
+    ],
+    [
+      "incomplete receipt",
+      () =>
+        Promise.resolve(Response.json({ redirectTo: "/w/mosslight/onboarding" }, { status: 201 })),
+    ],
+    [
+      "mismatched receipt",
+      () =>
+        Promise.resolve(
+          Response.json(
+            { redirectTo: "/w/other/onboarding", workspace: { slug: "mosslight" } },
+            { status: 201 },
+          ),
+        ),
+    ],
+  ])(
+    "asks the user to check Wallie home before another create after a %s",
+    async (_label, respond) => {
+      fetchMock.mockImplementationOnce(respond);
+      const { container } = render(<WorkspaceOnboardingForm />);
+      const name = screen.getByRole("textbox", { name: "Workspace name" });
+      fireEvent.change(name, { target: { value: "Mosslight" } });
+      await act(async () =>
+        fireEvent.click(screen.getByRole("button", { name: "Create workspace" })),
+      );
+
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "We couldn’t confirm whether your workspace was created. Check Wallie home before trying again.",
+      );
+      expect(screen.getByRole("alert")).toHaveFocus();
+      expect(screen.getByRole("link", { name: "Check Wallie home" })).toHaveAttribute("href", "/");
+      expect(screen.queryByRole("button", { name: "Create workspace" })).not.toBeInTheDocument();
+      expect(name).toHaveValue("Mosslight");
+      fireEvent.submit(container.querySelector("form")!);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(router.replace).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps the creation continuation when sign-in is required", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    render(<WorkspaceOnboardingForm />);
+    const name = screen.getByRole("textbox", { name: "Workspace name" });
+    fireEvent.change(name, { target: { value: "Mosslight" } });
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Create workspace" })),
+    );
+    expect(router.replace).toHaveBeenCalledWith("/login?next=%2Fonboarding%2Fworkspace");
   });
 });

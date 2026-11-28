@@ -83,7 +83,7 @@ describe("inline artifact review entry", () => {
     const user = userEvent.setup();
     subject();
     selectText("keyUp");
-    const action = screen.getByRole("button", { name: "Comment on selection" });
+    const action = screen.getByRole("button", { name: "Add comment on selected text" });
     action.focus();
     window.getSelection()?.removeAllRanges();
     fireEvent(document, new Event("selectionchange"));
@@ -95,7 +95,7 @@ describe("inline artifact review entry", () => {
   it("does not recapture a cleared native selection from the action's pointerup", async () => {
     subject();
     selectText();
-    const action = screen.getByRole("button", { name: "Comment on selection" });
+    const action = screen.getByRole("button", { name: "Add comment on selected text" });
     fireEvent.pointerDown(action);
     window.getSelection()?.removeAllRanges();
     fireEvent.pointerUp(action);
@@ -109,7 +109,7 @@ describe("inline artifact review entry", () => {
       subject();
       await user.click(screen.getByRole("button", { name: "Comments" }));
       selectText(entryPoint);
-      await user.click(screen.getByRole("button", { name: "Comment on selection" }));
+      await user.click(screen.getByRole("button", { name: "Add comment on selected text" }));
       expect(screen.getByText("Retain", { selector: "aside p" })).toBeTruthy();
     },
   );
@@ -124,11 +124,11 @@ describe("inline artifact review entry", () => {
     expect(await screen.findByText("Saved comments")).toBeTruthy();
   });
   it.each([
-    ["approved", "Approved · Comments are read-only."],
-    ["archived", "Archived · Comments are read-only."],
+    ["approved", "Comments are read-only in this completed session."],
+    ["archived", "Comments are read-only in this archived session."],
     ["unauthorized", "You don’t have permission to comment."],
     ["loading", "Checking comment permissions…"],
-    ["unavailable", "Couldn’t verify comment permissions. Retry loading."],
+    ["unavailable", "Couldn’t check whether you can comment."],
   ] satisfies [ReviewReadOnlyReason, string][])(
     "disables keyboard and selection authoring for %s permissions",
     async (reason, message) => {
@@ -140,9 +140,9 @@ describe("inline artifact review entry", () => {
       selectText();
       selectText("keyUp");
       if (reason === "loading") {
-        expect(screen.getByRole("button", { name: "Comment on selection" })).toBeDisabled();
+        expect(screen.getByRole("button", { name: "Add comment on selected text" })).toBeDisabled();
       } else {
-        expect(screen.queryByRole("button", { name: "Comment on selection" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Add comment on selected text" })).toBeNull();
       }
       expect(screen.getByText("Saved comments")).toBeVisible();
       if (reason !== "archived") expect(screen.queryByText(/This session is archived/)).toBeNull();
@@ -155,13 +155,13 @@ describe("inline artifact review entry", () => {
     const view = subject();
     await user.click(screen.getByRole("button", { name: "Comments" }));
     selectText();
-    expect(screen.getByRole("button", { name: "Comment on selection" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Add comment on selected text" })).toBeEnabled();
     view.rerender(
       <InlineArtifactReview {...props} readOnlyReason="archived">
         {content()}
       </InlineArtifactReview>,
     );
-    expect(screen.queryByRole("button", { name: "Comment on selection" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add comment on selected text" })).toBeNull();
     expect(screen.getByText("Read only")).toBeTruthy();
   });
   it("verifies selection permissions before enabling the lazily loaded comment action", async () => {
@@ -169,15 +169,15 @@ describe("inline artifact review entry", () => {
     permission.reason = "loading";
     const view = subject();
     selectText("keyUp");
-    const action = screen.getByRole("button", { name: "Comment on selection" });
+    const action = screen.getByRole("button", { name: "Add comment on selected text" });
     expect(action).toBeDisabled();
     expect(action).toHaveAccessibleDescription("Checking comment permissions…");
     await user.click(action);
     expect(screen.queryByRole("button", { name: "Close comments" })).toBeNull();
     permission.reason = null;
     view.rerender(<InlineArtifactReview {...props}>{content()}</InlineArtifactReview>);
-    expect(screen.getByRole("button", { name: "Comment on selection" })).toBeEnabled();
-    await user.click(screen.getByRole("button", { name: "Comment on selection" }));
+    expect(screen.getByRole("button", { name: "Add comment on selected text" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Add comment on selected text" }));
     expect(screen.getByText("Retain", { selector: "aside p" })).toBeVisible();
     // The real panel focuses its composer; this double has only a close control.
     screen.getByRole("button", { name: "Close comments" }).focus();

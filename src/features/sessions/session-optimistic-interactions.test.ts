@@ -254,7 +254,7 @@ describe("optimistic session interactions", () => {
     ];
     render(
       createElement(SessionDetailPageClient, {
-        activity: createElement(SessionActivityPlaceholder, null, "Loading activity…"),
+        activity: createElement(SessionActivityPlaceholder, null, "Loading run history…"),
         initialData: data,
         initialFormattedArtifact: null,
         initialFormattedArtifactKey: null,
@@ -269,7 +269,7 @@ describe("optimistic session interactions", () => {
     expect((screen.getByRole("button", { name: /Approving/ }) as HTMLButtonElement).disabled).toBe(
       true,
     );
-    const archive = screen.getByRole("button", { name: "Archive" }) as HTMLButtonElement;
+    const archive = screen.getByRole("button", { name: "Archive session" }) as HTMLButtonElement;
     expect(archive.disabled).toBe(true);
     fireEvent.click(archive);
     expect(mocked.fetch).toHaveBeenCalledTimes(1);
@@ -329,7 +329,7 @@ describe("optimistic session interactions", () => {
 
     render(
       createElement(SessionDetailPageClient, {
-        activity: createElement(SessionActivityPlaceholder, null, "Loading activity…"),
+        activity: createElement(SessionActivityPlaceholder, null, "Loading run history…"),
         initialData: data,
         initialFormattedArtifact: null,
         initialFormattedArtifactKey: null,
@@ -338,9 +338,9 @@ describe("optimistic session interactions", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Approve Build" }));
 
-    expect(screen.queryByRole("button", { name: "Unarchive" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Unarchive session" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Session complete" })).toBeNull();
-    const archive = screen.getByRole("button", { name: "Archive" }) as HTMLButtonElement;
+    const archive = screen.getByRole("button", { name: "Archive session" }) as HTMLButtonElement;
     expect(archive.disabled).toBe(true);
     expect(mocked.fetch).toHaveBeenCalledTimes(1);
     fireEvent.click(archive);
@@ -349,7 +349,7 @@ describe("optimistic session interactions", () => {
     await act(async () => releaseResponse());
     await waitFor(() =>
       expect(
-        (screen.getByRole("button", { name: "Unarchive" }) as HTMLButtonElement).disabled,
+        (screen.getByRole("button", { name: "Unarchive session" }) as HTMLButtonElement).disabled,
       ).toBe(false),
     );
   });
@@ -383,7 +383,7 @@ describe("optimistic session interactions", () => {
 
     render(
       createElement(SessionDetailPageClient, {
-        activity: createElement(SessionActivityPlaceholder, null, "Loading activity…"),
+        activity: createElement(SessionActivityPlaceholder, null, "Loading run history…"),
         initialData: data,
         initialFormattedArtifact: null,
         initialFormattedArtifactKey: null,
@@ -523,7 +523,11 @@ describe("optimistic session interactions", () => {
       expect(screen.getByText("Could not unarchive session #1.", { exact: true })).toBeTruthy(),
     );
     // Toast description + inline archiveError both surface the failure once the row restores.
-    expect(screen.getAllByText("Network down", { exact: true }).length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getAllByText("Unarchive not confirmed. Refresh the list or session to check.", {
+        exact: true,
+      }).length,
+    ).toBeGreaterThanOrEqual(1);
     expect(screen.getByRole("link", { name: /Open session #1/ })).toBeTruthy();
   });
 
@@ -591,7 +595,7 @@ describe("optimistic session interactions", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Archive session" }));
     fireEvent.click(screen.getByRole("button", { name: "Archive session" }));
 
-    await screen.findByText("Session #1 remains active.");
+    await screen.findByText("Session #1 is not archived.");
     expect(screen.getByRole("link", { name: /Open session #1/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });
@@ -610,7 +614,7 @@ describe("optimistic session interactions", () => {
         OverlayProvider,
         null,
         createElement(SessionDetailPageClient, {
-          activity: createElement(SessionActivityPlaceholder, null, "Loading activity…"),
+          activity: createElement(SessionActivityPlaceholder, null, "Loading run history…"),
           initialData: makeDetailData(),
           initialFormattedArtifact: null,
           initialFormattedArtifactKey: null,
@@ -618,10 +622,10 @@ describe("optimistic session interactions", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    fireEvent.click(screen.getByRole("button", { name: "Archive session" }));
 
-    await screen.findByText("Session #1 remains active.");
-    expect(screen.getByRole("button", { name: "Archive" })).toBeTruthy();
+    await screen.findByText("Session #1 is not archived.");
+    expect(screen.getByRole("button", { name: "Archive session" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });
 
@@ -696,7 +700,7 @@ describe("optimistic session interactions", () => {
         OverlayProvider,
         null,
         createElement(SessionDetailPageClient, {
-          activity: createElement(SessionActivityPlaceholder, null, "Loading activity…"),
+          activity: createElement(SessionActivityPlaceholder, null, "Loading run history…"),
           initialData: makeDetailData(),
           initialFormattedArtifact: null,
           initialFormattedArtifactKey: null,
@@ -704,18 +708,18 @@ describe("optimistic session interactions", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
-    await screen.findByRole("button", { name: "Unarchive" });
-    fireEvent.click(screen.getByRole("button", { name: "Unarchive" }));
-    await screen.findByRole("button", { name: "Archive" });
-    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    fireEvent.click(screen.getByRole("button", { name: "Archive session" }));
+    await screen.findByRole("button", { name: "Unarchive session" });
+    fireEvent.click(screen.getByRole("button", { name: "Unarchive session" }));
+    await screen.findByRole("button", { name: "Archive session" });
+    fireEvent.click(screen.getByRole("button", { name: "Archive session" }));
     await waitFor(() => expect(mocked.fetch).toHaveBeenCalledTimes(3));
 
     const undoButtons = await screen.findAllByRole("button", { name: "Undo" });
     fireEvent.click(undoButtons[0]!);
 
     expect(mocked.fetch).toHaveBeenCalledTimes(3);
-    expect(screen.getByRole("button", { name: "Unarchive" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Unarchive session" })).toBeTruthy();
   });
 
   it("keeps detail Undo valid after an unrelated title update", async () => {
@@ -743,7 +747,7 @@ describe("optimistic session interactions", () => {
         OverlayProvider,
         null,
         createElement(SessionDetailPageClient, {
-          activity: createElement(SessionActivityPlaceholder, null, "Loading activity…"),
+          activity: createElement(SessionActivityPlaceholder, null, "Loading run history…"),
           initialData: data,
           initialFormattedArtifact: null,
           initialFormattedArtifactKey: null,
@@ -751,14 +755,14 @@ describe("optimistic session interactions", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    fireEvent.click(screen.getByRole("button", { name: "Archive session" }));
     const undo = await screen.findByRole("button", { name: "Undo" });
     view.rerender(
       createElement(
         OverlayProvider,
         null,
         createElement(SessionDetailPageClient, {
-          activity: createElement(SessionActivityPlaceholder, null, "Loading activity…"),
+          activity: createElement(SessionActivityPlaceholder, null, "Loading run history…"),
           initialData: {
             ...data,
             session: {
@@ -794,7 +798,7 @@ describe("optimistic session interactions", () => {
 
     render(
       createElement(SessionDetailPageClient, {
-        activity: createElement(SessionActivityPlaceholder, null, "Loading activity…"),
+        activity: createElement(SessionActivityPlaceholder, null, "Loading run history…"),
         initialData: makeDetailData(),
         initialFormattedArtifact: null,
         initialFormattedArtifactKey: null,
@@ -846,14 +850,14 @@ describe("optimistic session interactions", () => {
         OverlayProvider,
         null,
         createElement(SessionDetailPageClient, {
-          activity: createElement(SessionActivityPlaceholder, null, "Loading activity…"),
+          activity: createElement(SessionActivityPlaceholder, null, "Loading run history…"),
           initialData: makeDetailData(),
           initialFormattedArtifact: null,
           initialFormattedArtifactKey: null,
         }),
       ),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    fireEvent.click(screen.getByRole("button", { name: "Archive session" }));
     const undo = await screen.findByRole("button", { name: "Undo" });
 
     view.rerender(
@@ -924,7 +928,7 @@ describe("optimistic session interactions", () => {
         OverlayProvider,
         null,
         createElement(SessionDetailPageClient, {
-          activity: createElement(SessionActivityPlaceholder, null, "Loading activity…"),
+          activity: createElement(SessionActivityPlaceholder, null, "Loading run history…"),
           initialData: detailData,
           initialFormattedArtifact: null,
           initialFormattedArtifactKey: null,
@@ -932,9 +936,9 @@ describe("optimistic session interactions", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Unarchive" }));
-    await screen.findByRole("button", { name: "Archive" });
-    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unarchive session" }));
+    await screen.findByRole("button", { name: "Archive session" });
+    fireEvent.click(screen.getByRole("button", { name: "Archive session" }));
     await waitFor(() => expect(mocked.fetch).toHaveBeenCalledTimes(3));
 
     const undoButtons = await screen.findAllByRole("button", { name: "Undo" });
@@ -945,7 +949,7 @@ describe("optimistic session interactions", () => {
       body: JSON.stringify({ expectedArchivedAt: firstArchivedAt }),
       method: "DELETE",
     });
-    expect(screen.getByRole("button", { name: "Unarchive" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Unarchive session" })).toBeTruthy();
   });
 
   it("keeps a newer server title when an older save response arrives late", async () => {

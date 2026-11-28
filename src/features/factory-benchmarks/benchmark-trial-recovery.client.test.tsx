@@ -84,8 +84,12 @@ describe("trial-local evidence controls", () => {
         endpoint={endpoint}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Retry transcript" }));
-    await screen.findByText(/This transcript is no longer available/);
+    const retry = screen.getByRole("button", { name: "Retry transcript" });
+    retry.focus();
+    fireEvent.click(retry);
+    const message = await screen.findByText(/This attempt’s transcript isn’t available/);
+    expect(message).toBe(document.activeElement);
+    expect(screen.queryByRole("button", { name: "Retry transcript" })).toBeNull();
     expect(screen.queryByText("Recovered trial activity")).toBeNull();
   });
 

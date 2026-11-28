@@ -6078,6 +6078,7 @@ describe("handleApproval", () => {
     expect(await handleApproval({ admin, ...approvalInput })).toEqual({
       success: false,
       error: "configuration unavailable",
+      errorCode: "approval_preparation_failed",
     });
     expect(rpc).not.toHaveBeenCalled();
   });

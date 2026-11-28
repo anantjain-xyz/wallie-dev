@@ -47,11 +47,11 @@ describe("the fictional factory tour", () => {
       screen.getByRole("region", { name: "Add a dry-run mode to the deploy CLI." }),
     );
 
-    const sendToPlan = line.getByRole("button", { name: "Send to Plan" });
-    sendToPlan.focus();
+    const openPlan = line.getByRole("button", { name: "Open Plan" });
+    openPlan.focus();
     await user.keyboard("{Enter}");
     expect(line.getByRole("heading", { name: "A plan for the flag." })).toHaveFocus();
-    await user.click(line.getByRole("button", { name: "Approve plan & continue" }));
+    await user.click(line.getByRole("button", { name: "Approve plan and open Build" }));
     expect(line.getByRole("heading", { name: "It prints a preview. But when?" })).toHaveFocus();
     expect(line.getByRole("status")).toHaveTextContent("Plan v1 approved.");
     expect(line.queryByRole("button", { name: "Approve Build v2" })).not.toBeInTheDocument();
@@ -90,11 +90,11 @@ describe("the fictional factory tour", () => {
     await user.click(line.getByRole("button", { name: "Replay the work order" }));
     expect(line.getByRole("heading", { name: "A task becomes a session." })).toHaveFocus();
     await user.click(line.getByRole("button", { name: "Build" }));
-    expect(line.getByRole("heading", { name: "Build takes an approved plan." })).toBeVisible();
+    expect(line.getByRole("heading", { name: "Build needs an approved plan" })).toBeVisible();
     expect(line.queryByRole("button", { name: "Request changes" })).not.toBeInTheDocument();
     await user.click(line.getByRole("button", { name: "Go to Plan" }));
     expect(line.getByRole("heading", { name: "A plan for the flag." })).toHaveFocus();
-    await user.click(line.getByRole("button", { name: "Approve plan & continue" }));
+    await user.click(line.getByRole("button", { name: "Approve plan and open Build" }));
     expect(line.getByRole("button", { name: "Request changes" })).toBeVisible();
     expect(line.queryByRole("group", { name: "Build artifact versions" })).not.toBeInTheDocument();
   });

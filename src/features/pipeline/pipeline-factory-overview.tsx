@@ -35,7 +35,7 @@ export function PipelineFactoryOverview({
     <div aria-busy={busy} aria-label="All factories overview" className="space-y-6" role="region">
       {visibleGroups.length === 0 ? (
         <p className="ui-sheet border-dashed px-6 py-12 text-center text-sm text-muted">
-          {filtersActive ? "No matching sessions" : "No factories available"}
+          {filtersActive ? "No matching sessions" : "No active factories available"}
         </p>
       ) : null}
       {visibleGroups.map(({ factory, lanes }) => {
@@ -63,7 +63,7 @@ export function PipelineFactoryOverview({
             </header>
             <div className="ui-sheet divide-y divide-border">
               {stages.length === 0 ? (
-                <p className="px-4 py-3 text-sm text-muted">No active sessions</p>
+                <p className="px-4 py-3 text-sm text-muted">No unarchived sessions</p>
               ) : (
                 stages.map((lane) => {
                   const key = pipelineLaneKey(lane);

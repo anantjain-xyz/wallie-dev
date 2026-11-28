@@ -59,8 +59,10 @@ export async function POST(request: Request, { params }: RouteContext): Promise<
     const code = (error as { code?: string } | null)?.code;
     return errorResponse(
       code === "P0011"
-        ? "Restore the archived factory before granting membership."
-        : "Could not grant factory membership.",
+        ? "Restore the factory before changing access."
+        : code === "23514"
+          ? "Assign another factory manager before removing or changing this role."
+          : "Couldn’t save factory access. Reload Settings before trying again.",
       factoryErrorStatus(code),
     );
   }
@@ -85,9 +87,11 @@ export async function DELETE(request: Request, { params }: RouteContext): Promis
   } catch (error) {
     const code = (error as { code?: string } | null)?.code;
     return errorResponse(
-      code === "23514"
-        ? "A factory must retain at least one manager."
-        : "Could not revoke factory membership.",
+      code === "P0011"
+        ? "Restore the factory before changing access."
+        : code === "23514"
+          ? "Assign another factory manager before removing or changing this role."
+          : "Couldn’t remove factory access. Reload Settings before trying again.",
       factoryErrorStatus(code),
     );
   }

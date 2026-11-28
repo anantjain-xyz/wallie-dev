@@ -81,11 +81,13 @@ it("shows the exact offered scopes next to each selectable factory", async () =>
   const html = renderToStaticMarkup(await authorization());
   expect(html).toContain("Signed in as");
   expect(html).toContain("member@example.test");
-  expect(html).toContain("Use a different account");
+  expect(html).toContain("Sign out and switch accounts");
   expect(html).toContain("Choose factories");
-  expect(html).toContain("The app gets all listed actions for each factory you select.");
+  expect(html).toContain(
+    "The app can take all listed actions on your behalf in each factory you select.",
+  );
   expect(html).not.toContain("What this app can do");
-  expect(html).toContain("If you deny, no access is granted.");
+  expect(html).toContain("Denying won’t grant access from this request.");
   expect(html).toContain(`aria-describedby="scopes-${readFactory}"`);
   expect(html).toMatch(new RegExp(`id="scopes-${readFactory}"[^>]*>.*?Read sessions.*?</ul>`));
   expect(html).toContain(`aria-describedby="scopes-${cancelFactory}"`);
@@ -184,7 +186,9 @@ it("sends invalid_target only after the exact registered callback passes databas
     });
 
   const invalid = [target, target];
-  expect(renderToStaticMarkup(await authorization(invalid))).toContain("Start authorization again");
+  expect(renderToStaticMarkup(await authorization(invalid))).toContain(
+    "Couldn’t open the access request",
+  );
   expect(mocks.redirect).not.toHaveBeenCalled();
   await expect(authorization(invalid)).rejects.toThrow("redirect");
   expect(mocks.rpc).toHaveBeenLastCalledWith(
@@ -230,9 +234,9 @@ it("composes the unavailable render inside one focusable main landmark", async (
   const html = renderToStaticMarkup(<AuthorizeLayout>{await authorization()}</AuthorizeLayout>);
   expect(html.match(/id="main-content"/g)).toHaveLength(1);
   expect(html).toContain('tabindex="-1"');
-  expect(html).toContain("Start authorization again");
+  expect(html).toContain("Couldn’t open the access request");
   expect(html).toContain("Return to the app that requested access and connect again.");
-  expect(html).toContain("Use a different account");
+  expect(html).toContain("Sign out and switch accounts");
   expect(html).toContain('action="/auth/signout"');
   expect(html).toContain('name="switchAccount" value="1"');
   expect(html).toContain('name="next" value="/oauth/authorize?');
@@ -243,9 +247,9 @@ it("tells people how to restart a malformed request without offering a redirect"
   const html = renderToStaticMarkup(
     await FactoryOAuthAuthorizePage({ searchParams: Promise.resolve({}) }),
   );
-  expect(html).toContain("Start authorization again");
+  expect(html).toContain("Couldn’t open the access request");
   expect(html).toContain("Return to the app that requested access and connect again.");
-  expect(html).not.toContain("Use a different account");
+  expect(html).not.toContain("Sign out and switch accounts");
   expect(html).not.toContain('href="');
   expect(mocks.actor).not.toHaveBeenCalled();
   expect(mocks.rpc).not.toHaveBeenCalled();
@@ -255,8 +259,8 @@ it("offers sign-in without inventing an OAuth resume target after sign-out", asy
   const html = renderToStaticMarkup(
     await OAuthRecoveryPage({ searchParams: Promise.resolve({ reason: "signed_out" }) }),
   );
-  expect(html).toContain("Start authorization again");
+  expect(html).toContain("Couldn’t open the access request");
   expect(html).toMatch(/href="\/login"[^>]*>Sign in to Wallie/);
-  expect(html).not.toContain("Use a different account");
+  expect(html).not.toContain("Sign out and switch accounts");
   expect(html).not.toContain('name="next"');
 });

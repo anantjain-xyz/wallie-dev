@@ -1540,7 +1540,11 @@ export async function handleApproval(input: {
       workspace_id: input.expectedWorkspaceId,
     });
   } catch (error) {
-    return { error: getErrorMessage(error, "Failed to prepare the next stage."), success: false };
+    return {
+      error: getErrorMessage(error, "Failed to prepare the next stage."),
+      errorCode: "approval_preparation_failed",
+      success: false,
+    };
   }
   // Server-owned PR readiness: evaluate and persist a decision bound to the
   // current canonical identity right before the gated approval RPC. The

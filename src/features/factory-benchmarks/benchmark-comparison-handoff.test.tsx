@@ -42,12 +42,14 @@ it("offers no browser mutations and only hands off the exact authorized schedule
   const { rerender } = render(
     <BenchmarkComparisonSchedule state="unconfigured" handoff={denied} />,
   );
-  expect(screen.getByRole("heading", { name: "Trials haven’t started" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "No schedule" })).toBeVisible();
   expect(screen.queryByText(endpoint)).not.toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: /runbook/ })).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("link", { name: "Scheduling instructions (API)" }),
+  ).not.toBeInTheDocument();
 
   rerender(<BenchmarkComparisonSchedule state="unconfigured" handoff={allowed} />);
-  expect(screen.getByRole("link", { name: /runbook/ })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Scheduling instructions (API)" })).toBeVisible();
   expect(screen.getByText(/not a hard cap on provider charges/)).toBeVisible();
   expect(screen.getByText(pin.live_inference_connection_revision)).toBeInTheDocument();
   expect(screen.queryByRole("button")).not.toBeInTheDocument();

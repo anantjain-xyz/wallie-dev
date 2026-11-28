@@ -46,7 +46,7 @@ test("Analytics downloads both formats from the same authorized frozen cohort", 
     const exports = page.getByRole("region", { name: "Export analytics" });
     await expect(exports).toBeVisible();
     await expect(exports.getByRole("link", { name: "Download JSON" })).toHaveCount(0);
-    await exports.getByRole("button", { name: "Create export snapshot" }).click();
+    await exports.getByRole("button", { name: "Create snapshot" }).click();
     const jsonLink = exports.getByRole("link", { name: "Download JSON" });
     const csvLink = exports.getByRole("link", { name: "Download CSV" });
     await expect(jsonLink).toBeVisible();

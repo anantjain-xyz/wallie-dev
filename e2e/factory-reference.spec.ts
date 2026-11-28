@@ -71,11 +71,11 @@ for (const viewport of viewports) {
         await expectAccessible(page);
 
         await page.goto("/dev/pipeline-layout?loading=1");
-        await expect(page.getByRole("status", { name: "Loading pipeline" })).toBeVisible();
+        await expect(page.getByRole("status", { name: "Loading Sessions Board" })).toBeVisible();
         await capture(page, info, "pipeline-loading");
 
         await page.goto("/dev/pipeline-layout?empty=1");
-        await expect(page.getByText("No active sessions", { exact: true })).toBeVisible();
+        await expect(page.getByText("No unarchived sessions", { exact: true })).toBeVisible();
         await capture(page, info, "pipeline-empty");
 
         await page.route("**/api/workspaces/proof-workspace/pipeline-dashboard", (route) =>

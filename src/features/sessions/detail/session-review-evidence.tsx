@@ -5,6 +5,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { TimeDisplay } from "@/components/shared/time-display";
+import {
+  isUnconfirmedSessionWrite,
+  SessionWriteResponseError,
+  sessionWriteRejection,
+} from "@/features/sessions/write-outcome";
 import { cn } from "@/lib/utils";
 import type { ReviewEvidenceDelivery } from "./review-evidence-contracts";
 import {
@@ -276,7 +281,6 @@ export function SessionReviewEvidenceView({
       const next = await refresh();
       if (cancelled) return;
       if (next?.refresh.status === "error") {
-        setRefreshError("GitHub verification refresh failed. Retry to collect a new observation.");
         setPolling(false);
         return;
       }
@@ -317,14 +321,28 @@ export function SessionReviewEvidenceView({
       const response = await fetch(`/api/sessions/${sessionId}/pr-verification/refresh`, {
         method: "POST",
       });
-      const payload = (await response.json().catch(() => null)) as { error?: string } | null;
-      if (!response.ok) throw new Error(payload?.error ?? "Couldn’t queue verification.");
+      if (!response.ok) throw new SessionWriteResponseError(response.status);
+      const receipt = (await response.json()) as { queued?: unknown } | null;
+      if (receipt?.queued !== true) throw new Error("Missing verification receipt.");
       setPolling(true);
       await refresh();
     } catch (cause) {
-      setRefreshError(
-        cause instanceof Error ? cause.message : "Couldn’t queue verification. Retry.",
-      );
+      if (isUnconfirmedSessionWrite(cause)) {
+        setRefreshError(
+          "Verification request not confirmed. Check the evidence before trying again.",
+        );
+        const latest = await refresh();
+        const queued = latest?.refresh.status === "pending" || latest?.refresh.status === "claimed";
+        if (queued) setPolling(true);
+        if (
+          queued ||
+          (latest?.sourceObservationId && latest.sourceObservationId !== pollBaselineRef.current)
+        ) {
+          setRefreshError(null);
+        }
+      } else {
+        setRefreshError(sessionWriteRejection(cause) ?? "Verification wasn’t queued.");
+      }
     } finally {
       setRefreshPending(false);
     }
@@ -345,7 +363,7 @@ export function SessionReviewEvidenceView({
         <div className="rounded-[4px] border border-danger/20 bg-danger-soft p-3" role="alert">
           <p className="text-xs text-danger">{error}</p>
           <button type="button" className="ui-button mt-2 min-h-11" onClick={() => void refresh()}>
-            Retry
+            Reload evidence
           </button>
         </div>
       </section>
@@ -430,27 +448,28 @@ export function SessionReviewEvidenceView({
           className="mt-3 rounded-[4px] border border-warning/20 bg-warning-soft px-3 py-2 text-xs text-warning"
           role="status"
         >
-          The last GitHub observation belongs to an earlier or unconfirmed PR epoch. Current
-          canonical PR identity is shown without predecessor head, checks, or review detail. Refresh
-          verification to collect the current PR.
+          Saved verification couldn’t be matched to the current pull request.
+          {delivery.refresh.canRefresh
+            ? " Refresh verification to load its checks and reviews."
+            : ""}
         </p>
       ) : null}
 
       {delivery.finalStage && !delivery.approvalGated ? (
         <p className="mt-3 text-xs text-muted">
-          This policy does not require readiness for final approval. The summary stays advisory.
+          This policy doesn’t require delivery readiness for approval.
         </p>
       ) : null}
 
       {terminal ? (
         <p className="mt-3 rounded-[4px] border border-accent/20 bg-accent-soft px-3 py-2 text-xs text-accent">
-          GitHub reports this pull request as {delivery.evaluation.state}. Wallie does not infer a
-          deployment from approval or merge state.
+          GitHub shows this pull request as {delivery.evaluation.state}. That doesn’t confirm
+          deployment.
         </p>
       ) : blockers.length ? (
         <div className="mt-4">
           <h3 className="text-sm font-semibold text-foreground">
-            Blocking delivery ({blockers.length})
+            Delivery blockers ({blockers.length})
           </h3>
           <ul className="mt-2 space-y-2">
             {blockers.map((blocker) => {
@@ -506,11 +525,8 @@ export function SessionReviewEvidenceView({
       ) : null}
       {delivery.refresh.status === "error" ? (
         <p className="mt-3 text-xs text-warning" role="status">
-          The last GitHub verification refresh failed
-          {delivery.refresh.lastErrorCode
-            ? ` (${delivery.refresh.lastErrorCode.replaceAll("_", " ")})`
-            : ""}
-          . Use Refresh verification to retry.
+          GitHub verification couldn’t refresh.
+          {delivery.refresh.canRefresh ? " Try Refresh verification again." : ""}
         </p>
       ) : null}
 
@@ -524,7 +540,7 @@ export function SessionReviewEvidenceView({
                 <span className="sr-only"> (opens in a new tab)</span>
               </a>
             ) : (
-              "Not created"
+              "No pull request linked"
             )}
           </dd>
         </div>
@@ -658,7 +674,7 @@ export function SessionReviewEvidenceView({
               disabled={!delivery.artifactBlockingTarget}
               onClick={(event) => openBlockingComments(event.currentTarget)}
             >
-              Open Comments
+              Open blocking request
             </button>
           ) : null}
         </section>
@@ -666,14 +682,15 @@ export function SessionReviewEvidenceView({
 
       {delivery.artifactBlockingCount > 0 && !delivery.artifactBlockingTarget ? (
         <p className="mt-3 text-xs text-warning">
-          Refresh delivery readiness to locate the blocking feedback.
+          {delivery.refresh.canRefresh
+            ? "Refresh verification to find the blocking request."
+            : "The blocking request couldn’t be located."}
         </p>
       ) : null}
       {commentsTarget ? (
-        <section className="mt-5" aria-label="Blocking artifact feedback" hidden={!commentsOpen}>
+        <section className="mt-5" aria-label="Blocking request" hidden={!commentsOpen}>
           <p className="mb-2 text-xs text-muted">
-            Blocking feedback on {commentsTarget.stageSlug} · Version{" "}
-            {commentsTarget.artifactVersion}
+            Blocking request · {commentsTarget.stageSlug} v{commentsTarget.artifactVersion}
           </p>
           <BlockingArtifactReviewPanel
             key={commentsTarget.threadId}

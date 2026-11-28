@@ -95,11 +95,7 @@ export function WorkspaceAvatarSection({
   );
 
   return (
-    <Section
-      anchorId="workspace"
-      tagline="Shown in navigation, notifications, and PRs."
-      title="Workspace"
-    >
+    <Section anchorId="workspace" title="Workspace details">
       <div className="flex flex-wrap items-center gap-4">
         {canManage ? (
           <div className="relative shrink-0">
@@ -167,7 +163,7 @@ export function WorkspaceAvatarSection({
 
         {canManage ? null : (
           <p className="text-xs leading-5 text-muted">
-            Workspace admins can change the name and avatar.
+            Workspace owners and admins can edit these details.
           </p>
         )}
       </div>
@@ -236,7 +232,7 @@ function EditableWorkspaceName({
         headers: { "content-type": "application/json" },
         method: "PATCH",
       }),
-    errorText: "Workspace name update failed.",
+    errorText: "Couldn’t save the workspace name. Try again.",
     onError: (message) => {
       setError(message);
     },
@@ -247,7 +243,7 @@ function EditableWorkspaceName({
       setIsEditing(false);
     },
     setFlashMessage,
-    successText: "Workspace name updated.",
+    successText: "Workspace name saved.",
   });
 
   function startEditing() {
@@ -273,7 +269,7 @@ function EditableWorkspaceName({
     const normalizedName = draftName.trim();
 
     if (!normalizedName) {
-      setError("Workspace name is required.");
+      setError("Enter a workspace name.");
       return;
     }
 
@@ -331,7 +327,7 @@ function EditableWorkspaceName({
             <button
               type="button"
               className="ui-icon-button h-8 w-8"
-              aria-label="Cancel workspace name edit"
+              aria-label="Discard name change"
               disabled={saveName.isBusy}
               onClick={cancelEditing}
             >

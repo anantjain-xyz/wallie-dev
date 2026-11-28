@@ -242,15 +242,15 @@ describe("SessionReviewEvidence", () => {
       "href",
       "#review-evidence-evidence",
     );
-    fireEvent.click(screen.getAllByRole("button", { name: "Open Comments" })[0]!);
+    fireEvent.click(screen.getAllByRole("button", { name: "Open blocking request" })[0]!);
     const comments = await screen.findByTestId("blocking-comments-panel");
     expect(comments).toHaveAttribute("data-artifact-id", "88888888-8888-4888-8888-888888888888");
     expect(comments).toHaveAttribute("data-artifact-version", "2");
     expect(comments).toHaveAttribute("data-thread-id", "77777777-7777-4777-8777-777777777777");
-    expect(screen.getByText(/Blocking feedback on plan/)).toBeTruthy();
+    expect(screen.getByText(/Blocking request · plan/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Close comments" }));
     expect(comments).not.toBeVisible();
-    fireEvent.click(screen.getAllByRole("button", { name: "Open Comments" })[0]!);
+    fireEvent.click(screen.getAllByRole("button", { name: "Open blocking request" })[0]!);
     expect(comments).toBeVisible();
     expect(screen.getByRole("note")).toHaveTextContent("historical artifact");
   });
@@ -266,9 +266,9 @@ describe("SessionReviewEvidence", () => {
     );
     renderPanel();
     expect(
-      await screen.findByText(/Refresh delivery readiness to locate the blocking feedback/),
+      await screen.findByText(/Refresh verification to find the blocking request/),
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Open Comments" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Open blocking request" })).toBeDisabled();
     expect(screen.queryByTestId("blocking-comments-panel")).toBeNull();
   });
 
@@ -287,7 +287,7 @@ describe("SessionReviewEvidence", () => {
     });
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ delivery: stale })));
     renderPanel();
-    expect(await screen.findByText(/belongs to an earlier or unconfirmed PR epoch/)).toBeTruthy();
+    expect(await screen.findByText(/couldn’t be matched to the current pull request/)).toBeTruthy();
     expect(screen.getByText("Not yet observed")).toBeTruthy();
     expect(screen.getByText(/No review details recorded/)).toBeTruthy();
   });
@@ -299,8 +299,8 @@ describe("SessionReviewEvidence", () => {
       .mockResolvedValueOnce(jsonResponse({ delivery: delivery() }));
     vi.stubGlobal("fetch", fetchMock);
     renderPanel();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Evidence unavailable");
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load delivery evidence.");
+    fireEvent.click(screen.getByRole("button", { name: "Reload evidence" }));
     expect(await screen.findByRole("heading", { name: "Delivery readiness" })).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -321,7 +321,7 @@ describe("SessionReviewEvidence", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     renderPanel();
-    expect(await screen.findByText(/The last GitHub verification refresh failed/)).toBeTruthy();
+    expect(await screen.findByText(/GitHub verification couldn’t refresh/)).toBeTruthy();
     current = delivery({
       refresh: {
         status: "pending",
@@ -338,4 +338,38 @@ describe("SessionReviewEvidence", () => {
     );
     expect(await screen.findByText(/Verification queued/)).toBeTruthy();
   });
+
+  it.each(["pending", "claimed"] as const)(
+    "polls a %s verification after losing the enqueue acknowledgement",
+    async (status) => {
+      const previous = delivery();
+      const queued = delivery({ refresh: { ...previous.refresh, status } });
+      const current = delivery({ sourceObservationId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" });
+      let submitted = false;
+      let observed = false;
+      const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).endsWith("/pr-verification/refresh")) {
+          submitted = true;
+          return jsonResponse({}, 503);
+        }
+        return jsonResponse({ delivery: submitted ? (observed ? current : queued) : previous });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      renderPanel();
+      fireEvent.click(await screen.findByRole("button", { name: "Refresh verification" }));
+      const waitingCopy = status === "pending" ? "Verification queued." : "Verifying…";
+      expect(await screen.findByText(waitingCopy, { exact: true })).toBeVisible();
+      expect(screen.queryByText(/Verification request not confirmed/)).not.toBeInTheDocument();
+      observed = true;
+      await waitFor(() => expect(screen.queryByText(waitingCopy, { exact: true })).toBeNull(), {
+        timeout: 3_000,
+      });
+      expect(screen.getByRole("button", { name: "Refresh verification" })).toBeEnabled();
+      expect(
+        fetchMock.mock.calls.filter(([input]) =>
+          String(input).endsWith("/pr-verification/refresh"),
+        ),
+      ).toHaveLength(1);
+    },
+  );
 });

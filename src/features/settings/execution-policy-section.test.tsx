@@ -51,9 +51,15 @@ describe("execution policy settings", () => {
     expect(screen.getByRole("spinbutton", { name: /^Maximum total tokens/ })).toHaveValue(250000);
     expect(screen.getByRole("spinbutton", { name: /^Maximum cost/ })).toHaveValue(9.75);
     expect(screen.getByText("Revision 3")).toBeInTheDocument();
-    expect(screen.getByText(/revisions? pins to new sessions only/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /New sessions use the saved limits. Existing sessions keep their current limits./,
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByText(/excluding review idle/i)).toBeInTheDocument();
-    expect(screen.getByText(/unavailable finalized measurements/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/can’t measure final usage for a set limit, the session can’t run again/i),
+    ).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch.mock.calls[0]?.[1]?.method).toBeUndefined();
     expect(
@@ -101,7 +107,7 @@ describe("execution policy settings", () => {
       ),
     );
     expect(await screen.findByText("Revision 1")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("revision saved");
+    expect(screen.getByRole("status")).toHaveTextContent("Execution policy saved.");
   });
 
   it("converts edited minutes to milliseconds and sends cleared optional limits as null", async () => {
@@ -134,7 +140,7 @@ describe("execution policy settings", () => {
     fireEvent.change(screen.getByRole("spinbutton", { name: /^Maximum cost/ }), {
       target: { value: "" },
     });
-    await user.click(screen.getByRole("button", { name: "Save new revision" }));
+    await user.click(screen.getByRole("button", { name: "Save execution policy" }));
     expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({
       expectedRevision: 3,
       requirements: savedRequirements,
@@ -155,17 +161,17 @@ describe("execution policy settings", () => {
     mount();
     const repairs = await screen.findByRole("spinbutton", { name: /^Maximum repair attempts/ });
     fireEvent.change(repairs, { target: { value: "7" } });
-    await user.click(screen.getByRole("button", { name: "Save new revision" }));
+    await user.click(screen.getByRole("button", { name: "Save execution policy" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Policy changed. Reload before retrying.",
+      "The execution policy changed. Reload the saved policy before editing again.",
     );
     expect(repairs).toHaveValue(7);
-    expect(screen.getByRole("button", { name: "Save new revision" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save execution policy" })).toBeDisabled();
     expect(JSON.parse(fetch.mock.calls[1][1].body).expectedRevision).toBe(3);
-    await user.click(screen.getByRole("button", { name: "Reload saved policy" }));
+    await user.click(screen.getByRole("button", { name: "Discard edits and reload" }));
     expect(await screen.findByText("Revision 4")).toBeInTheDocument();
     expect(screen.getByRole("spinbutton", { name: /^Maximum repair attempts/ })).toHaveValue(2);
-    expect(screen.getByRole("button", { name: "Save new revision" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save execution policy" })).toBeEnabled();
   });
 
   it("does not expose a default draft after a failed or malformed load", async () => {
@@ -192,7 +198,7 @@ describe("execution policy settings", () => {
       await screen.findByRole("spinbutton", { name: /^Maximum repair attempts/ }),
     ).toBeDisabled();
     expect(screen.getByRole("spinbutton", { name: /^Maximum total tokens/ })).toBeDisabled();
-    expect(screen.queryByRole("button", { name: "Save new revision" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save execution policy" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reload saved policy" })).toBeEnabled();
   });
 });

@@ -10,7 +10,7 @@ describe("PipelineLoadingSkeleton", () => {
 
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain("data-route-loading");
-    expect(html).toContain('aria-label="Loading pipeline"');
+    expect(html).toContain('aria-label="Loading Sessions Board"');
     expect(html).toContain(
       "min-h-[calc(100svh-3rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col bg-sheet",
     );

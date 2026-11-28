@@ -74,6 +74,7 @@ export async function GET(request: Request, context: RouteContext) {
   const factoryError = (error: string, status: number, code?: string) =>
     NextResponse.json(
       {
+        code,
         error,
         setupHref: factoryId
           ? browserSessionSetupHref(code, {

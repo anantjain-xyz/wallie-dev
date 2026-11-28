@@ -144,6 +144,7 @@ function show(
   routingDecision?: RunInspectorRoutingDecision,
   canOpenRoutingPolicy = false,
   options: {
+    archivedFactory?: boolean;
     executionProfileAttempt?: number;
     frozenContext?: RunInspectorContext;
     newerRunHref?: string;
@@ -188,6 +189,17 @@ function routingPanel() {
 }
 
 describe("RunInspector", () => {
+  it("keeps the exact session and stopped run history without suggesting an archived retry", () => {
+    show({ status: "error" }, undefined, undefined, undefined, undefined, false, {
+      archivedFactory: true,
+    });
+    expect(screen.getByText(/Archived factory · Read-only run history/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open session #42" }).getAttribute("href")).toBe(
+      run.sessionRunHref,
+    );
+    expect(screen.queryByText("Review before retrying")).toBeNull();
+  });
+
   it("shows the original routing policy and exact frozen benchmark qualification", () => {
     show(
       { modelName: "actual-execution-model" },
@@ -385,7 +397,9 @@ describe("RunInspector", () => {
     expect(screen.getByRole("link", { name: "Evidence" }).getAttribute("href")).toBe(
       "#run-evidence",
     );
-    expect(screen.getByText("Cost unavailable")).toBeTruthy();
+    expect(
+      within(screen.getByText("Cost", { exact: true }).parentElement!).getByText("Unavailable"),
+    ).toBeTruthy();
     expect(screen.queryByText("$0.00")).toBeNull();
   });
 
@@ -394,7 +408,7 @@ describe("RunInspector", () => {
     vi.stubGlobal("fetch", fetch);
     show({}, artifact);
 
-    const disclosure = screen.getByRole("button", { name: "Inspect artifact provenance" });
+    const disclosure = screen.getByRole("button", { name: "Run artifacts" });
     expect(disclosure.getAttribute("aria-expanded")).toBe("false");
     expect(fetch).not.toHaveBeenCalled();
 
@@ -467,7 +481,9 @@ describe("RunInspector", () => {
     expect(screen.getByLabelText("Canceled. Work was canceled.")).toBeTruthy();
     expect(screen.getByText("This attempt was canceled.")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "A newer attempt exists" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Next attempt" }).getAttribute("href")).toBe(next);
+    expect(screen.getByRole("link", { name: "Open newer attempt" }).getAttribute("href")).toBe(
+      next,
+    );
     expect(screen.queryByLabelText("Running. Work is in progress.")).toBeNull();
   });
 

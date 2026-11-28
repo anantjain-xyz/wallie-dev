@@ -120,7 +120,7 @@ export function AnalyticsReportingFilters({
           )}
           {showPeriod && (
             <label className="type-label flex min-w-0 flex-col gap-1.5">
-              From date (UTC)
+              Start date (UTC)
               <input
                 aria-describedby={errors?.range ? "analytics-range-error" : undefined}
                 aria-invalid={Boolean(errors?.range)}
@@ -136,7 +136,7 @@ export function AnalyticsReportingFilters({
           )}
           {showPeriod && (
             <label className="type-label flex min-w-0 flex-col gap-1.5">
-              To date (UTC, exclusive)
+              End date (UTC, not included)
               <input
                 aria-describedby={errors?.range ? "analytics-range-error" : undefined}
                 aria-invalid={Boolean(errors?.range)}
@@ -173,15 +173,15 @@ export function AnalyticsReportingFilters({
                 errors?.environment
                   ? "analytics-environment-error"
                   : missingEnvironment
-                    ? "analytics-environment-help analytics-environment-missing"
-                    : "analytics-environment-help"
+                    ? "analytics-environment-missing"
+                    : undefined
               }
               aria-invalid={errors?.environment ? true : undefined}
               className="min-w-44 max-w-full"
               defaultValue={mode === "recovery" ? environment : undefined}
               emptyOption={{ label: "All environments", value: "" }}
               key={mode === "recovery" ? environment : undefined}
-              label="Deployment environment"
+              label="Environment for deployment timing"
               labelClassName="type-label"
               name="environment"
               onValueChange={
@@ -246,11 +246,6 @@ export function AnalyticsReportingFilters({
             </Link>
           )}
         </div>
-        {showEnvironment && (
-          <p className="type-label text-muted" id="analytics-environment-help">
-            Environment applies to deployment timing only.
-          </p>
-        )}
         {showEnvironment && missingEnvironment && (
           <p className="type-secondary text-muted" id="analytics-environment-missing">
             The saved environment <code className="break-all">{environment}</code> has no recorded

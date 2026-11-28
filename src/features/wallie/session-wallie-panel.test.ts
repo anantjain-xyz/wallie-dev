@@ -162,7 +162,7 @@ describe("SessionWalliePanel", () => {
     expect(html).not.toContain("Code mode");
     expect(html).not.toContain("Run With Wallie");
     expect(html).not.toContain("Required:");
-    expect(html).not.toContain("Retry Run");
+    expect(html).not.toContain("Retry run");
     expect(html).not.toContain("Unknown member");
     expect(html).not.toContain("Codex session completed");
   });
@@ -184,7 +184,7 @@ describe("SessionWalliePanel", () => {
   it("allows retry only when the run is retryable", () => {
     const html = renderPanel(data({ runs: [run({ canRetry: true, status: "error" })] }));
 
-    expect(html).toContain("Retry Product stage");
+    expect(html).toContain("Retry Product");
   });
 
   it("hides retry and explains why when the session is archived", () => {
@@ -194,7 +194,7 @@ describe("SessionWalliePanel", () => {
     );
 
     expect(html).toContain("Wallie is inactive in this archived session.");
-    expect(html).not.toContain("Retry Product stage");
+    expect(html).not.toContain("Retry Product");
   });
 
   it("keeps setup problems out of archived history without enabling retry", () => {
@@ -205,7 +205,7 @@ describe("SessionWalliePanel", () => {
     expect(html).not.toContain("Setup needed before");
     expect(html).not.toContain("Open Workspace Settings");
     expect(html).toContain("Wallie is inactive in this archived session.");
-    expect(html).not.toContain("Retry Product stage");
+    expect(html).not.toContain("Retry Product");
   });
 
   it.each([
@@ -224,7 +224,7 @@ describe("SessionWalliePanel", () => {
       expect(html).not.toContain("Open Workspace Settings");
     }
     if (runs[0]?.canRetry) {
-      expect(html).toMatch(/<button[^>]*\bdisabled\b[^>]*>\s*Retry Product stage\s*<\/button>/);
+      expect(html).toMatch(/<button[^>]*\bdisabled\b[^>]*>\s*Retry Product\s*<\/button>/);
       expect(html).toContain("This run requires a linked repository.");
     }
   });
@@ -338,7 +338,7 @@ describe("SessionWalliePanel", () => {
 
   it("renders queued, failed, canceled, and completed status fixtures with shared grammar", () => {
     const fixtures: Array<{ status: WallieRun["status"]; label: string }> = [
-      { status: "queued", label: "Waiting in queue" },
+      { status: "queued", label: "Queued" },
       { status: "error", label: "Failed" },
       { status: "canceled", label: "Canceled" },
       { status: "success", label: "Complete" },
@@ -386,7 +386,7 @@ describe("SessionWalliePanel", () => {
 
     expect(html).toContain("No recent activity");
     expect(html).toContain(">Stop run</button>");
-    expect(html).toContain("This run may be stalled. Cancel it before retrying.");
+    expect(html).toContain("This run may be stalled. Stop it before retrying.");
     expect(html).not.toContain("Wallie is working…");
   });
 

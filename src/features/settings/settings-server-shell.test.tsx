@@ -147,11 +147,7 @@ describe("Settings server shell", () => {
   });
 
   it.each([
-    [
-      "pending invitations",
-      "workspaceInvitations",
-      ["Workspace members island", "Danger zone island"],
-    ],
+    ["invitations", "workspaceInvitations", ["Workspace members island", "Danger zone island"]],
     ["active members", "setupData", ["No pending invitations.", "Danger zone island"]],
   ] as const)(
     "isolates failure of %s from the other workspace reads",
@@ -160,7 +156,7 @@ describe("Settings server shell", () => {
         settingsCategory("workspace", true, { [key]: rejected(label) }),
       );
       expect(html).toContain('id="members"');
-      expect(html).toContain(">Team access<");
+      expect(html).toContain(">Members<");
       expect(html.replaceAll(/<!--.*?-->/g, "")).toContain(`Could not load ${label}.`);
       for (const text of healthy) expect(html).toContain(text);
       if (key === "workspaceInvitations") expect(html).not.toContain("No pending invitations.");
@@ -191,7 +187,7 @@ describe("Settings server shell", () => {
       const chunk = await reader.read();
       const html = new TextDecoder().decode(chunk.value);
       expect(html).toContain('id="members"');
-      expect(html).toContain(">Team access<");
+      expect(html).toContain(">Members<");
       expect(html.replaceAll(/<!--.*?-->/g, "")).toContain("Loading active members…");
     } finally {
       setup.resolve(await settingsCategory("workspace").props.setupData);
@@ -207,20 +203,12 @@ describe("Settings server shell", () => {
     const html = await renderSettingsCategory("advanced");
 
     expect(html).toContain("Runs started");
-    expect(html).toContain(
-      "All-time usage for this workspace, including failed runs. Cost is based on reported or estimated usage, not your provider bill.",
-    );
     expect(html).toContain("Run cost (USD)");
     expect(html).toContain(">3<");
     expect(html).toContain('id="maintenance"');
     expect(html).toContain(">Maintenance<");
     expect(html).toContain(">Retention and exports<");
-    expect(html).toContain(
-      "Manage how long this workspace keeps run content and request private exports.",
-    );
-    expect(html).not.toContain("Recover stalled work and refresh linked Linear and GitHub state.");
-    expect(html).toContain("These are configured request limits, not your remaining allowance.");
-    expect(html).toContain("3 requests per minute per workspace member");
+    expect(html).toContain("3 requests per minute per workspace owner or admin");
     expect(html).toContain("<summary");
     expect(html).toContain("POST /api/workspaces/:id/maintenance/tick");
     expect(html).toContain("Maintenance island");
@@ -268,15 +256,15 @@ describe("Settings server shell", () => {
       }),
     );
     expect(partial).not.toContain("No runs have started yet.");
-    expect(partial).toContain("Provider did not report");
-    expect(partial).toContain("Partial · includes estimates");
+    expect(partial).toContain("No reliable usage data");
+    expect(partial).toContain("Partial total with estimates.");
   });
 
   it("does not render invitations for ordinary members", async () => {
     const html = await renderSettingsCategory("workspace", false);
     expect(html).toContain("Workspace members island");
     expect(html).not.toContain("Edit profile");
-    expect(html).not.toContain("Pending invitations");
+    expect(html).not.toContain(">Invitations<");
     expect(html).not.toContain("Invite member");
   });
 
@@ -293,9 +281,7 @@ describe("Settings server shell", () => {
     ]);
 
     expect(workspace).toContain('id="members"');
-    expect(workspace.indexOf('id="members"')).toBeLessThan(
-      workspace.indexOf("Pending invitations"),
-    );
+    expect(workspace.indexOf('id="members"')).toBeLessThan(workspace.indexOf(">Invitations<"));
     expect(workspace).toContain("Restricted workspace registration");
     expect(workspace).not.toContain('id="profile"');
     expect(workspace).not.toContain("Personal provider access");
@@ -319,6 +305,19 @@ describe("Settings server shell", () => {
     expect(html).toContain("GitHub integration island");
     expect(html).toContain("Selected factory connectors");
     expect(html.replaceAll(/<!--.*?-->/gu, "")).toContain("Couldn’t load integration details.");
+  });
+
+  it("explains the scope of Usage, Retention, and configured request limits", async () => {
+    const html = await renderSettingsCategory("advanced");
+
+    expect(html).toContain(
+      "All-time usage for this workspace, including failed runs. Cost is based on reported or estimated usage, not your provider bill.",
+    );
+    expect(html).toContain(
+      "Manage how long this workspace keeps run content and request private exports.",
+    );
+    expect(html).not.toContain("Recover stalled work and refresh linked Linear and GitHub state.");
+    expect(html).toContain("These are configured request limits, not your remaining allowance.");
   });
 
   it("uses geometry-stable section loading and error states", () => {

@@ -4,7 +4,6 @@ import { useRef, useState } from "react";
 
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { Section } from "@/features/settings/settings-ui";
-import { readResponseJson } from "@/features/settings/use-api-action";
 
 type DeleteWorkspaceResponse = {
   deleted: boolean;
@@ -14,6 +13,12 @@ type DeleteWorkspaceResponse = {
 type LeaveWorkspaceResponse = {
   redirectTo: string;
 };
+
+function accessNotice(status: number) {
+  if (status === 401) return "Sign in to Wallie, then try this action again.";
+  if (status === 404) return "This workspace isn’t available to your account.";
+  return null;
+}
 
 export function DangerZoneSection({
   canDelete,
@@ -45,22 +50,36 @@ export function DangerZoneSection({
         headers: { "content-type": "application/json" },
         method: "DELETE",
       });
-      const payload = await readResponseJson<DeleteWorkspaceResponse>(response);
-      if (response.status === 202 && payload.deleted === false) {
+      if (!response.ok) {
+        const notice = accessNotice(response.status);
+        if (notice || response.status === 400 || response.status === 403) {
+          setDialogError(
+            notice ??
+              (response.status === 400
+                ? "Type the workspace name exactly to confirm deletion."
+                : "Only the workspace owner can perform this action."),
+          );
+          return;
+        }
+        throw new Error();
+      }
+      const payload = (await response.json()) as DeleteWorkspaceResponse;
+      if (response.status === 202 && payload?.deleted === false) {
         setAcceptedConfirmation(confirmation);
         return;
       }
-      if (!payload.deleted || !payload.redirectTo) {
-        throw new Error("Wallie could not confirm workspace deletion.");
-      }
+      if (response.status !== 200 || payload?.deleted !== true || !payload.redirectTo)
+        throw new Error();
 
       // Full navigation: the current route belongs to a workspace that no longer
       // exists, so a hard load drops any stale client state cleanly.
       window.location.assign(payload.redirectTo);
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Wallie could not delete this workspace.";
-      setDialogError(deletionStarted ? `Could not retry cleanup. ${message}` : message);
+    } catch {
+      setDialogError(
+        deletionStarted
+          ? "Couldn’t confirm cleanup. Wallie will retry cleanup automatically."
+          : "Couldn’t confirm deletion. Check your workspace list before trying again.",
+      );
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -76,13 +95,22 @@ export function DangerZoneSection({
       const response = await fetch(`/api/workspaces/${workspaceId}/leave`, {
         method: "POST",
       });
-      const payload = await readResponseJson<LeaveWorkspaceResponse>(response);
-
+      if (!response.ok) {
+        const notice = accessNotice(response.status);
+        if (notice || response.status === 403) {
+          setDialogError(notice ?? "The workspace owner can’t leave the workspace.");
+          setBusy(false);
+          return;
+        }
+        throw new Error();
+      }
+      const payload = (await response.json()) as LeaveWorkspaceResponse;
+      if (!payload?.redirectTo) throw new Error();
       window.location.assign(payload.redirectTo);
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Wallie could not remove you from this workspace.";
-      setDialogError(message);
+    } catch {
+      setDialogError(
+        "Couldn’t confirm whether you left. Check your workspace list before trying again.",
+      );
       setBusy(false);
     }
   }
@@ -96,15 +124,7 @@ export function DangerZoneSection({
   const confirmed = confirmation.trim() === workspaceName;
 
   return (
-    <Section
-      anchorId="danger-zone"
-      tagline={
-        canDelete
-          ? "Deleting a workspace is permanent and removes every session, artifact, integration, and secret it owns."
-          : "Leaving a workspace revokes your access immediately. An admin can re-invite you later."
-      }
-      title="Danger zone"
-    >
+    <Section anchorId="danger-zone" title="Danger zone">
       <div className="space-y-4 rounded-[6px] border border-danger/30 bg-danger-soft/40 p-5">
         {canDelete ? (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -118,8 +138,8 @@ export function DangerZoneSection({
                 ) : (
                   <>
                     Permanently delete{" "}
-                    <span className="font-medium text-foreground">{workspaceName}</span> and all of
-                    its data. This cannot be undone.
+                    <span className="font-medium text-foreground">{workspaceName}</span> and its
+                    data.
                   </>
                 )}
               </p>
@@ -127,16 +147,18 @@ export function DangerZoneSection({
             <DestructiveConfirmationDialog
               actionDisabled={!deletionStarted && !confirmed}
               actionLabel={deletionStarted ? "Retry cleanup" : "Delete workspace"}
-              cancelLabel={deletionStarted ? "Close" : "Cancel"}
+              cancelLabel={deletionStarted ? "Close" : "Keep workspace"}
               description={
                 deletionStarted ? (
                   <>
-                    Wallie will retry cleanup for <strong>{workspaceName}</strong> automatically.
+                    <strong>{workspaceName}</strong> is being deleted. You can retry cleanup now or
+                    let Wallie retry automatically.
                   </>
                 ) : (
                   <>
-                    This permanently deletes <strong>{workspaceName}</strong> and everything in it —
-                    members, sessions, artifacts, integrations, and secrets. This cannot be undone.
+                    This permanently removes <strong>{workspaceName}</strong>, its member access,
+                    sessions, artifacts, integration settings, and secrets from Wallie. You can’t
+                    undo this.
                   </>
                 )
               }
@@ -173,6 +195,7 @@ export function DangerZoneSection({
                     autoComplete="off"
                     className="ui-input"
                     disabled={busy}
+                    name="confirmation"
                     onChange={(event) => setConfirmation(event.target.value)}
                     spellCheck={false}
                     value={confirmation}
@@ -193,10 +216,11 @@ export function DangerZoneSection({
             </div>
             <DestructiveConfirmationDialog
               actionLabel="Leave workspace"
+              cancelLabel="Stay in workspace"
               description={
                 <>
-                  Leaving <strong>{workspaceName}</strong> revokes your access immediately. An admin
-                  can re-invite you later.
+                  You’ll lose access to <strong>{workspaceName}</strong> immediately. A workspace
+                  owner or admin can invite you again.
                 </>
               }
               errorMessage={dialogError}

@@ -10,13 +10,20 @@ import {
 import { Section } from "@/features/settings/settings-ui";
 import { factoryCommandLabels } from "@/lib/factory-machine-tokens/contracts";
 
-type ResourceProps = { data: GovernanceOAuthData; navigation?: ReactNode; workspaceId: string };
+type ResourceProps = {
+  data: GovernanceOAuthData;
+  navigation?: ReactNode;
+  paged: boolean;
+  workspaceId: string;
+};
 
-export function RegisteredOAuthClients({ data, navigation, workspaceId }: ResourceProps) {
+export function RegisteredOAuthClients({ data, navigation, paged, workspaceId }: ResourceProps) {
   return (
     <Section anchorId="oauth-clients" title="OAuth clients">
       <div className="space-y-4">
-        <p className="type-secondary text-muted">A registration can cover more than one factory.</p>
+        <p className="type-secondary text-muted">
+          Register an app before members can connect it. A client can cover several factories.
+        </p>
         {data.registered.length ? (
           <div className="ui-sheet divide-y divide-border">
             {data.registered.map((client) => (
@@ -70,7 +77,9 @@ export function RegisteredOAuthClients({ data, navigation, workspaceId }: Resour
             ))}
           </div>
         ) : (
-          <p className="type-secondary text-muted">No OAuth clients on this page.</p>
+          <p className="type-secondary text-muted">
+            {paged ? "No OAuth clients on this page." : "No OAuth clients registered yet."}
+          </p>
         )}
         {navigation}
         <RegisterWorkspaceOAuthClient options={data.grantOptions} workspaceId={workspaceId} />
@@ -83,6 +92,7 @@ export function ConnectedOAuthClients({
   data,
   memberOptions,
   navigation,
+  paged,
   workspaceId,
 }: ResourceProps & {
   memberOptions: Array<{ id: string; label: string }>;
@@ -90,13 +100,16 @@ export function ConnectedOAuthClients({
   return (
     <Section
       anchorId="workspace-oauth-connections"
-      tagline="Connections authorized by workspace members."
-      title="OAuth connections"
+      tagline="Apps that workspace members have authorized to act on their behalf."
+      title="App connections"
     >
       {data.connected.length ? (
         <div className="ui-sheet divide-y divide-border">
           {data.connected.map((grant) => {
             const name = grant.client?.name ?? "OAuth client";
+            const authorizer = memberOptions.find(
+              ({ id }) => id === grant.consenting_member_id,
+            )?.label;
             const revoked = grant.revoked_at || grant.client?.revoked_at;
             const expired = Date.parse(grant.expires_at) <= Date.parse(data.asOf);
             return (
@@ -109,6 +122,7 @@ export function ConnectedOAuthClients({
                     </span>
                   ) : (
                     <RevokeWorkspaceOAuthAccess
+                      authorizer={authorizer}
                       command={{ action: "revoke-grant", grantId: grant.id }}
                       factories={grant.factories.map(({ name }) => name)}
                       name={name}
@@ -123,7 +137,7 @@ export function ConnectedOAuthClients({
                     value={<span className="[overflow-wrap:anywhere]">{grant.id}</span>}
                   />
                   <MetadataItem
-                    label="Factories and scopes"
+                    label="Factory permissions"
                     value={
                       grant.factories.length ? (
                         <ul className="space-y-1">
@@ -141,13 +155,7 @@ export function ConnectedOAuthClients({
                       )
                     }
                   />
-                  <MetadataItem
-                    label="Authorized by"
-                    value={
-                      memberOptions.find(({ id }) => id === grant.consenting_member_id)?.label ??
-                      "Unavailable"
-                    }
-                  />
+                  <MetadataItem label="Authorized by" value={authorizer ?? "Unavailable"} />
                   <MetadataItem
                     label="Connected"
                     value={<GovernanceTime value={grant.created_at} />}
@@ -162,7 +170,9 @@ export function ConnectedOAuthClients({
           })}
         </div>
       ) : (
-        <p className="type-secondary text-muted">No connected clients on this page.</p>
+        <p className="type-secondary text-muted">
+          {paged ? "No app connections on this page." : "No app connections recorded yet."}
+        </p>
       )}
       {navigation}
     </Section>

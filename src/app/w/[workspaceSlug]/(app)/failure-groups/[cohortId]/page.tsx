@@ -208,7 +208,15 @@ export default async function FailureGroupPage({
     return (
       <PageContainer>
         {resourceScope}
-        <PageHeader title="Failure group unavailable" eyebrow={back} eyebrowAsPlain />
+        <PageHeader
+          title={
+            query.success && evidenceQuery.success
+              ? "Failure group unavailable"
+              : "Invalid group filters"
+          }
+          eyebrow={back}
+          eyebrowAsPlain
+        />
         {!evidenceQuery.success || !query.success ? (
           <Link
             className="ui-button"
@@ -315,7 +323,7 @@ export default async function FailureGroupPage({
           </p>
           {cohort.qualification === "qualified" ? (
             <p className="type-secondary text-muted">
-              Enough comparable evidence to investigate; not a confirmed cause.
+              The evidence meets the threshold. The cause isn’t confirmed.
             </p>
           ) : null}
           <FailureGroupLimits cohort={cohort} />
@@ -435,9 +443,7 @@ export default async function FailureGroupPage({
               </ul>
             ) : (
               <p className="type-secondary px-4 py-6 text-muted">
-                {after
-                  ? "There are no more members on this page."
-                  : "No run evidence matches these filters."}
+                {after ? "No more run evidence" : "No run evidence matches these filters."}
               </p>
             )}
             {firstPage || nextPage ? (

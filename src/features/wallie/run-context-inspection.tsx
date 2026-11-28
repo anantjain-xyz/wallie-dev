@@ -44,7 +44,7 @@ export function RunContextInspection({
       actions={
         memoryProposalHref ? (
           <Link className="ui-button" href={memoryProposalHref}>
-            Import memory proposal
+            Review memory proposal
           </Link>
         ) : undefined
       }
@@ -58,8 +58,8 @@ export function RunContextInspection({
               value={<TimeDisplay value={createdAt} initialNow={initialNow} />}
             />
             <MetadataItem
-              label="Context budget"
-              value={`${manifest.budget.usedUtf8Bytes.toLocaleString("en")} of ${manifest.budget.maxEstimatedTokens.toLocaleString("en")} estimated tokens`}
+              label="Context token estimate"
+              value={`${manifest.budget.estimatedTokens.toLocaleString("en")} estimated tokens · limit ${manifest.budget.maxEstimatedTokens.toLocaleString("en")}`}
             />
             {originRunId && (
               <MetadataItem

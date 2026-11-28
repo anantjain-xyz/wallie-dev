@@ -34,8 +34,9 @@ export function SessionCompletionSummary({
             Session complete
           </h2>
           <p className="mt-1 text-sm leading-6 text-muted">
-            The final stage is approved. Approval does not merge the pull request or deploy the
-            code; confirm the current merge state in GitHub.
+            {linkedPullRequests.length > 0
+              ? "The final stage is approved. Approval doesn’t merge or deploy. Check GitHub for the pull request’s status."
+              : "The final stage is approved."}
           </p>
           {linkedPullRequests.length > 0 ? (
             <div className="mt-3 flex flex-wrap gap-2" aria-label="Related pull requests">

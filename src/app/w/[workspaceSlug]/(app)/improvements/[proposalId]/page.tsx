@@ -83,7 +83,12 @@ export default async function ImprovementPage({
     return (
       <PageContainer>
         {resourceScope}
-        <PageHeader title="Proposal revision unavailable" eyebrow={back} eyebrowAsPlain />
+        <PageHeader
+          title="Proposal revision unavailable"
+          description="Return to Improvements to choose an available revision."
+          eyebrow={back}
+          eyebrowAsPlain
+        />
       </PageContainer>
     );
   }
@@ -208,7 +213,8 @@ export default async function ImprovementPage({
             </dl>
             {!proposal.baseCurrent ? (
               <p className="type-secondary text-muted">
-                The active definition changed. This revision keeps its original comparison.
+                The active definition changed. This revision still compares against the recorded
+                base.
               </p>
             ) : null}
             {proposal.status === "compiled" ? (

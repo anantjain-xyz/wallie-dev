@@ -204,7 +204,7 @@ export function RoutingCanaryComparison({
           Observed as of {timeLabel(window.asOf)}.
         </p>
         <p className="type-secondary text-muted">
-          Minimum support of {count(canary.minimumSupport)} sessions per group.{" "}
+          Needs at least {count(canary.minimumSupport)} sessions per group.{" "}
           {count(outsideClassSessions)} sessions outside this task class.
         </p>
         {reasons.length ? (

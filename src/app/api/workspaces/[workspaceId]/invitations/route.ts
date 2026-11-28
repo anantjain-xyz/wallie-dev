@@ -27,10 +27,6 @@ type RouteContext = {
   params: Promise<{ workspaceId: string }>;
 };
 
-function errorMessage(error: unknown, fallback: string) {
-  return error instanceof Error && error.message ? error.message : fallback;
-}
-
 export async function POST(request: Request, context: RouteContext) {
   const parsedParams = workspaceInvitationParamsSchema.safeParse(await context.params);
 
@@ -87,7 +83,7 @@ export async function POST(request: Request, context: RouteContext) {
 
   if (activeMember) {
     return NextResponse.json(
-      { error: "That email is already an active member of this workspace." },
+      { error: "Someone with this email already belongs to the workspace." },
       { status: 409 },
     );
   }
@@ -127,7 +123,7 @@ export async function POST(request: Request, context: RouteContext) {
 
   if (!savedInvitation) {
     return NextResponse.json(
-      { error: "That invitation changed. Refresh and try again." },
+      { error: "This invitation changed. Refresh the invitations before trying again." },
       { status: 409 },
     );
   }
@@ -138,11 +134,11 @@ export async function POST(request: Request, context: RouteContext) {
       admin,
       email,
     });
-  } catch (error) {
+  } catch {
     await undoInvitationDelivery({ admin, previous: existingInvitation, saved: savedInvitation });
 
     return NextResponse.json(
-      { error: errorMessage(error, "Wallie could not send that invitation email.") },
+      { error: "Couldn’t confirm the invitation email. Check Invitations before trying again." },
       { status: 502 },
     );
   }

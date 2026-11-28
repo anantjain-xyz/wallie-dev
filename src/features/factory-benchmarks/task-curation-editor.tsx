@@ -94,8 +94,8 @@ export function TaskCurationEditor({
           >
             <legend className="type-label text-foreground">Task criteria</legend>
             <p className="type-secondary text-muted">
-              Editing task revision {draftBase.revision_number}. The suite keeps its saved revision
-              until you change its membership.
+              Editing task revision {draftBase.revision_number}. This suite keeps its saved task
+              version until you select a new one.
             </p>
             <label className="block space-y-1.5">
               <span className="type-label">Task name</span>
@@ -150,7 +150,7 @@ export function TaskCurationEditor({
                     router.refresh();
                   }}
                 >
-                  Reload latest revision
+                  Discard edits and reload
                 </button>
               ) : (
                 <button className="ui-button" type="button" onClick={closeDraft}>

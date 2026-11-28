@@ -77,6 +77,7 @@ type ArtifactPanelProps = {
   onViewingHistoricalChange?: (viewingHistorical: boolean) => void;
   /** Identity of the body actually presented, including cached or lazily loaded output. */
   onDisplayedArtifactChange?: (artifact: DisplayedArtifactIdentity | null) => void;
+  onRefreshSession?: () => void;
   sessionId: string;
   stageSlug: string;
 };
@@ -299,6 +300,7 @@ function ArtifactPanelStage({
   metadataCache,
   onViewingHistoricalChange,
   onDisplayedArtifactChange,
+  onRefreshSession,
   pendingAuthorRefreshByStage,
   persistStageInUrl = false,
   rejectionCount,
@@ -801,7 +803,7 @@ function ArtifactPanelStage({
         setLatestBody(null);
         setLatestLoading(false);
         setLatestError(
-          "The current artifact is unavailable. Use Retry Run to generate a new reviewable artifact.",
+          "Couldn’t confirm the current artifact. Refresh this session before reviewing.",
         );
       });
       return;
@@ -1193,14 +1195,18 @@ function ArtifactPanelStage({
   );
   const bodyLoading = useLatestBody ? latestLoading : selectedBodyLoading;
   const bodyError = useLatestBody ? latestError : selectedBodyError;
-  const retryBody = () => {
-    if (useLatestBody) setLatestRetry((value) => value + 1);
-    else setSelectedBodyRetry((value) => value + 1);
-  };
+  const refreshSession = useLatestBody && currentArtifactId === null ? onRefreshSession : undefined;
+  const retryBody =
+    refreshSession ??
+    (() => {
+      if (useLatestBody) setLatestRetry((value) => value + 1);
+      else setSelectedBodyRetry((value) => value + 1);
+    });
+  const retryBodyLabel = refreshSession ? "Refresh session" : undefined;
 
   const tabLabels: Record<Exclude<ArtifactTab, "compare">, string> = {
     brief: "Review brief",
-    raw: "Raw",
+    raw: visibleBody && typeof visibleBody.payload !== "string" ? "Source" : "Markdown",
     rendered: hasReviewBrief ? "Full artifact" : "Rendered",
     versions: "Versions",
   };
@@ -1218,7 +1224,7 @@ function ArtifactPanelStage({
           view={activeTab}
         />
       ) : bodyError ? (
-        <FailureHint message={bodyError} onRetry={retryBody} />
+        <FailureHint message={bodyError} onRetry={retryBody} retryLabel={retryBodyLabel} />
       ) : (
         <ProgressHint text="Loading artifact identity for comparison." />
       )
@@ -1331,7 +1337,7 @@ function ArtifactPanelStage({
           >
             Compare versions
           </button>
-          {metadataLoading ? <ProgressHint text="Loading version history." /> : null}
+          {metadataLoading ? <ProgressHint text="Loading versions…" /> : null}
           {metadataError ? (
             <FailureHint
               message={metadataError}
@@ -1435,8 +1441,10 @@ function ArtifactPanelStage({
           {isDrafting && visibleBody ? (
             <ProgressHint text="Waiting for the next artifact version. Follow progress in Runs below." />
           ) : null}
-          {bodyError ? <FailureHint message={bodyError} onRetry={retryBody} /> : null}
-          {bodyLoading && !visibleBody ? <ProgressHint text="Loading the artifact." /> : null}
+          {bodyError ? (
+            <FailureHint message={bodyError} onRetry={retryBody} retryLabel={retryBodyLabel} />
+          ) : null}
+          {bodyLoading && !visibleBody ? <ProgressHint text="Loading artifact…" /> : null}
           {visibleBody ? (
             <ArtifactBodyView
               motionRef={bodyHasContent ? bodyMotionRef : undefined}
@@ -1454,7 +1462,7 @@ function ArtifactPanelStage({
                 } else {
                   pushToast({
                     priority: "assertive",
-                    title: "Could not copy Markdown.",
+                    title: "Couldn’t copy Markdown. Select the text to copy it.",
                     tone: "danger",
                   });
                 }
@@ -1656,7 +1664,15 @@ function EmptyHint({ text }: { text: string }) {
   );
 }
 
-function FailureHint({ message, onRetry }: { message: string; onRetry: () => void }) {
+function FailureHint({
+  message,
+  onRetry,
+  retryLabel = "Retry",
+}: {
+  message: string;
+  onRetry: () => void;
+  retryLabel?: string;
+}) {
   return (
     <div
       className="mb-3 flex items-center justify-between gap-3 rounded-[4px] border border-warning/20 bg-warning-soft px-3 py-2 text-xs text-warning"
@@ -1668,7 +1684,7 @@ function FailureHint({ message, onRetry }: { message: string; onRetry: () => voi
         onClick={onRetry}
         type="button"
       >
-        Retry
+        {retryLabel}
       </button>
     </div>
   );

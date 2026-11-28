@@ -122,7 +122,7 @@ test("reviews exact proposal revisions and preserves discussion after dismissal"
 
     await page.goto(`${workspacePath}/improvements?factory=${fixture.factoryId}`);
     await expect(
-      main.getByText(/Improvement proposals come from completed failure diagnoses/),
+      main.getByText("Proposals appear after a failure diagnosis finishes."),
     ).toBeVisible();
     await expect(
       main.getByRole("link", { name: "View failure groups", exact: true }),
@@ -367,7 +367,7 @@ test("reviews exact proposal revisions and preserves discussion after dismissal"
     });
     await page.reload({ waitUntil: "domcontentloaded" });
     const unconfirmed = discussion.getByText(unconfirmedNote, { exact: true });
-    const retryReview = discussion.getByRole("button", { name: "Retry review", exact: true });
+    const retryReview = discussion.getByRole("button", { name: "Retry same review", exact: true });
     await expect(unconfirmed).toHaveCount(1);
     await expect(retryReview).toBeVisible();
     await expect(discussion.getByRole("button", { name: "Add comment", exact: true })).toHaveCount(
@@ -460,9 +460,9 @@ test("reviews exact proposal revisions and preserves discussion after dismissal"
     await page
       .getByRole("textbox", { name: "Review note" })
       .fill("Retain the evidence and close this proposal.");
-    const dismiss = page.getByRole("button", { name: "Dismiss proposal", exact: true });
+    const dismiss = page.getByRole("button", { name: "Dismiss revision", exact: true });
     await dismiss.press("Enter");
-    const dialog = page.getByRole("alertdialog", { name: "Dismiss this revision?" });
+    const dialog = page.getByRole("alertdialog", { name: "Dismiss revision 2?" });
     await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
     await expect(dialog).toContainText("prevents publication of revision 2");
     await capture(page, info, "07-dismiss-confirmation-dark-mobile");
@@ -486,7 +486,7 @@ test("reviews exact proposal revisions and preserves discussion after dismissal"
       30_000,
     );
     await page.goto(latestPath, { waitUntil: "domcontentloaded" });
-    await expect(main.getByText("Stale base", { exact: true })).toBeVisible();
+    await expect(main.getByText("Base changed", { exact: true })).toBeVisible();
 
     const archive = await page.request.post(`/api/sessions/${source.sessionId}/archive`);
     expect(archive.ok()).toBe(true);

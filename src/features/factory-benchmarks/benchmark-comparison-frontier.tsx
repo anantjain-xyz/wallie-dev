@@ -8,7 +8,7 @@ import type {
   BenchmarkFrontierCandidate,
 } from "@/lib/factory-benchmarks/frontier-contracts";
 
-import { ApplyToRoutingButton, BenchmarkRoutingDraft } from "./benchmark-routing-draft";
+import { BenchmarkRoutingDraft, DraftRoutingChangeButton } from "./benchmark-routing-draft";
 import {
   benchmarkCandidateRole,
   benchmarkHarnessNames,
@@ -466,7 +466,7 @@ function CandidateRows({
                   {number.format(counts.excluded)} excluded
                 </span>
                 {canApplyRouting && status !== "excluded" && candidate.position !== null ? (
-                  <ApplyToRoutingButton
+                  <DraftRoutingChangeButton
                     candidate={{ key: candidateKey, label: candidateLabel(candidate) }}
                   />
                 ) : null}
@@ -479,7 +479,7 @@ function CandidateRows({
                 </p>
                 <p className="text-muted">
                   {number.format(counts.pass)} passed /{" "}
-                  {number.format(frontier.cohort.eligibleSlotCount)} shared
+                  {number.format(frontier.cohort.eligibleSlotCount)} shared eligible trials
                 </p>
                 <p className="text-muted">
                   {number.format(counts.resolved)} resolved · {number.format(counts.unresolved)}{" "}

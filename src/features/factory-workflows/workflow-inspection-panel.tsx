@@ -313,7 +313,7 @@ export function WorkflowInspectionPanel({
                 </AlertDialogTrigger>
                 <AlertDialogContent
                   title="Cancel this workflow?"
-                  description="Cancellation ends active work for the workflow and its children. Existing receipts remain available."
+                  description="Stops active work in this workflow and its child sessions. Existing receipts stay available."
                 >
                   <AlertDialogFooter>
                     <AlertDialogCancel className="ui-button">Keep workflow</AlertDialogCancel>
@@ -341,7 +341,7 @@ export function WorkflowInspectionPanel({
             {view.readError}
           </p>
           <button className="ui-button" disabled={working} onClick={view.refresh} type="button">
-            Retry workflow read
+            Reload workflow
           </button>
         </div>
       ) : null}

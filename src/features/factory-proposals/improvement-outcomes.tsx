@@ -27,7 +27,7 @@ const statusLabels = {
 const spendLabels = {
   no_attempts: "No attempts",
   unavailable: "Unavailable",
-  partial: "Partial",
+  partial: "Partial cost coverage",
   estimated: "Includes estimates",
   measured: "Measured",
 } satisfies Record<Cohort["spend"]["state"], string>;
@@ -73,7 +73,7 @@ const metrics: Metric[] = [
       cohort.approvalRateBps === null ? "Unavailable" : percent(cohort.approvalRateBps),
   },
   {
-    label: "Approval limits",
+    label: "Possible approval range",
     value: ({ approvalLimitsBps }) =>
       approvalLimitsBps
         ? `${percent(approvalLimitsBps.lower)}–${percent(approvalLimitsBps.upper)}`
@@ -182,7 +182,7 @@ export async function ImprovementOutcomes({
         </table>
         <div className="space-y-3 px-4 py-3 sm:px-5">
           <p className="type-secondary text-muted">
-            Approval limits account for unresolved admissions.
+            The range accounts for admitted sessions without a final outcome.
           </p>
           {restore.receipt ? (
             <div className="space-y-1 border-t border-border pt-3">

@@ -231,8 +231,8 @@ test("qualifies an exact benchmark candidate and rolls back its canary while an 
       await expect(row.getByText("$0.08–$0.08 across 5 repeats")).toBeVisible();
       await capture(page, section, info, "routing-frozen-comparison-before-review");
 
-      await row.getByRole("button", { name: "Apply to routing" }).click();
-      const dialog = page.getByRole("dialog", { name: "Apply to routing" });
+      await row.getByRole("button", { name: /^Draft routing change for / }).click();
+      const dialog = page.getByRole("dialog", { name: "Draft routing change", exact: true });
       await dialog.getByRole("textbox", { name: "Task class name" }).fill(taskClassSource.name);
       await dialog.getByRole("textbox", { name: "Task class slug" }).fill(taskClassSource.slug);
       await expect(dialog.getByRole("spinbutton", { name: "Quality floor (%)" })).toHaveValue("80");
@@ -252,7 +252,9 @@ test("qualifies an exact benchmark candidate and rolls back its canary while an 
         dialog.getByRole("button", { name: "Create routing draft" }).click(),
       ]);
       const saved = routingDraftResponseSchema.parse(await checkedJson(response, 201));
-      await expect(dialog.getByRole("status")).toHaveText("Routing draft created.");
+      await expect(dialog.getByRole("status")).toHaveText(
+        "Routing draft saved. Live routing hasn’t changed.",
+      );
       return saved;
     });
     const candidate = await activate(
@@ -344,12 +346,24 @@ test("qualifies an exact benchmark candidate and rolls back its canary while an 
       await expect(routing.getByText(taskClassSource.name, { exact: true })).toBeVisible({
         timeout: 75_000,
       });
-      await expect(routing.getByText(/Reviewed routing recorded at admission/)).toBeVisible();
+      await expect(routing.getByText("Policy decision at admission.")).toBeVisible();
+      await routing
+        .locator("summary")
+        .filter({ hasText: /^Technical details$/ })
+        .click();
       await expect(routing.getByText(candidate.ruleId, { exact: true })).toBeVisible();
       await expect(
         routing.getByText(seeded.accuracyScorerRevisionId, { exact: true }),
       ).toBeVisible();
-      await expect(routing.getByRole("link", { name: candidate.revisionId })).toBeVisible();
+      await expect(
+        routing.getByRole("link", { name: "Open recorded policy revision" }),
+      ).toHaveAttribute(
+        "href",
+        workspaceFactoryDefinitionPath(fixture.slug, {
+          factory: fixture.factoryId,
+          revision: candidate.revisionId,
+        }),
+      );
       await expect(
         routing.getByRole("link", { name: "Open exact comparison configuration" }),
       ).toHaveAttribute("href", comparisonHref);
@@ -404,6 +418,10 @@ test("qualifies an exact benchmark candidate and rolls back its canary while an 
       await expect(evidence.getByText("$0.20 · 5 supporting sessions")).toBeVisible();
       await expect(evidence.getByText("$0.40 · 5 supporting sessions")).toBeVisible();
       await expect(evidence.getByText("At least 25% higher")).toBeVisible();
+      await evidence
+        .locator("summary")
+        .filter({ hasText: /^Technical details$/ })
+        .click();
       await expect(evidence.getByText(candidate.ruleId, { exact: true })).toBeVisible();
       await expect(
         evidence.getByText(seeded.accuracyScorerRevisionId, { exact: true }),

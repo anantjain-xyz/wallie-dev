@@ -172,7 +172,7 @@ it("keeps missing and unavailable distinct and does not read evidence for viewer
 });
 
 it.each([
-  ["inconclusive", true, "Benchmark work is still pending."],
+  ["inconclusive", true, "Benchmark qualification is pending."],
   ["inconclusive", false, "Inconclusive"],
   ["failed", true, "Failed"],
   ["stale", true, "A newer proposal revision exists."],

@@ -83,7 +83,7 @@ test("desktop uses the document scroller and keeps overlays above sticky chrome"
 
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "New session" }).click();
-  const dialog = await page.getByRole("dialog", { name: "Start a new session" });
+  const dialog = await page.getByRole("dialog", { name: "New session" });
   expect(
     await dialog.evaluate((element) => element.closest("[data-wallie-overlay-root]")?.id),
   ).toBe("wallie-overlay-root");

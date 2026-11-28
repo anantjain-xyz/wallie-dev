@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { runRetentionSchema } from "@/lib/run-exports/contracts";
+import { retentionChangedCode, runRetentionSaveSchema } from "@/lib/run-exports/contracts";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
@@ -50,21 +50,39 @@ export async function PUT(request: Request, { params }: RouteContext) {
     return Response.json({ error: access.error }, { status: access.status, headers });
   }
 
-  const retention = runRetentionSchema.safeParse(await request.json().catch(() => null));
-  if (!retention.success) {
+  const update = runRetentionSaveSchema.safeParse(await request.json().catch(() => null));
+  if (!update.success) {
     return Response.json(
-      { error: "Enter a whole number of days for each limit, or leave it blank." },
+      { error: "Reload Settings and review the retention limits before saving." },
       { status: 400, headers },
     );
   }
 
+  const { expected, retention, confirmShortening } = update.data;
   const { data, error } = await createSupabaseAdminClient().rpc("save_workspace_run_retention", {
     p_workspace_id: access.context.workspace.id,
     p_actor_user_id: access.context.user.id,
-    p_transcript_days: retention.data.transcriptDays ?? undefined,
-    p_evidence_days: retention.data.evidenceDays ?? undefined,
-    p_context_days: retention.data.contextDays ?? undefined,
+    p_expected_limits: expected,
+    p_confirm_shortening: confirmShortening,
+    p_transcript_days: retention.transcriptDays ?? undefined,
+    p_evidence_days: retention.evidenceDays ?? undefined,
+    p_context_days: retention.contextDays ?? undefined,
   });
+  if (error?.code === "PT409") {
+    return Response.json(
+      {
+        code: retentionChangedCode,
+        error: "Retention limits changed. Reload the saved limits and review before saving.",
+      },
+      { status: 409, headers },
+    );
+  }
+  if (error?.code === "PT422") {
+    return Response.json(
+      { error: "Review and confirm the shorter retention limits before saving." },
+      { status: 422, headers },
+    );
+  }
   if (error?.code === "42501") {
     return Response.json(
       { error: "Workspace admin access is required." },

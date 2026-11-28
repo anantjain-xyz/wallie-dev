@@ -147,7 +147,7 @@ test("unavailable selections still offer scoped recovery", async ({ page }) => {
   await expect(backToAutomations.locator('svg[aria-hidden="true"]')).toBeVisible();
   for (const path of [runs, definition]) {
     await page.goto(`${path}?factory=unavailable`);
-    await expect(main.getByRole("link", { name: "View accessible sessions" })).toHaveAttribute(
+    await expect(main.getByRole("link", { name: "View all sessions" })).toHaveAttribute(
       "href",
       `${sessions}?factory=all`,
     );

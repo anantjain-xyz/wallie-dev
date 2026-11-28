@@ -99,7 +99,7 @@ export function RunSessionFilter({
         onValueChange={setSearch}
         open={open}
         options={options}
-        placeholder={open ? "Search by title or #number…" : undefined}
+        placeholder={open ? "Search by title or session number…" : undefined}
         preventUnmatchedEnter
         selectedValue={selection.value}
         status={
@@ -108,8 +108,10 @@ export function RunSessionFilter({
             : loading
               ? "Searching sessions…"
               : options.length === 1
-                ? "No matching sessions."
-                : "Search by title or session number to narrow the list."
+                ? query
+                  ? "No matching sessions."
+                  : "No sessions to show."
+                : undefined
         }
         value={open ? search : selection.label}
       />
