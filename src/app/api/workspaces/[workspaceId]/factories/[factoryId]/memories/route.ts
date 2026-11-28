@@ -35,10 +35,13 @@ function commandFailure(
     return failure("Choose a future expiry, or leave it blank.", status);
   }
   if (action === "propose") {
-    if (status === 409)
+    if (code === "PT409" && message === "This artifact already proposed factory memory.")
       return failure("This proposal was already imported. Search Memory for the note.", status);
     if (status === 404)
-      return failure("This proposal is no longer available. Return to the source run.", status);
+      return failure(
+        "This proposal can’t be imported here. Check Memory for an existing note.",
+        status,
+      );
     return failure("Could not import the memory proposal.", status);
   }
   if (
@@ -47,7 +50,7 @@ function commandFailure(
     message === "Pending factory memory is unavailable or expired."
   ) {
     return failure(
-      "This revision expired or its note is unavailable. Save a correction before approving.",
+      "This revision expired or its note is unavailable. Save a new revision before approving.",
       status,
     );
   }

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useState, useTransition, type FormEvent, type Ref } from "react";
+import { useCallback, useId, useState, useTransition, type FormEvent, type Ref } from "react";
 import { z } from "zod";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
@@ -51,6 +51,17 @@ function useContentCommand(
     null,
   );
   const [pendingCommand, setPendingCommand] = useState<ContextCommand | MemoryCommand>();
+  function unconfirmed(command: ContextCommand | MemoryCommand): never {
+    if (command.action === "sync") {
+      setContextRecovery({ code: "sync_result_unavailable" });
+      throw new Error("Couldn’t confirm the sync result. Refresh before trying again.");
+    }
+    throw new Error(
+      command.action === "register"
+        ? "Couldn’t confirm the source was added. Check Context before trying again."
+        : "Couldn’t confirm the change. Reload this page before trying again.",
+    );
+  }
   const action = useApiAction<unknown, [ContextCommand | MemoryCommand]>({
     call: async (command) => {
       setPendingCommand(command);
@@ -61,14 +72,15 @@ function useContentCommand(
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(command),
         },
-      );
+      ).catch(() => unconfirmed(command));
+      if (response.status >= 500) unconfirmed(command);
+      const payload: unknown = await response
+        .clone()
+        .json()
+        .catch(() => null);
+      if (!payload || typeof payload !== "object" || Array.isArray(payload)) unconfirmed(command);
       if (resource === "context-sources" && !response.ok) {
-        const failure = contextFailure.safeParse(
-          await response
-            .clone()
-            .json()
-            .catch(() => null),
-        );
+        const failure = contextFailure.safeParse(payload);
         if (failure.success) {
           setContextRecovery(failure.data);
           if (
@@ -86,17 +98,21 @@ function useContentCommand(
     errorText: "Could not save the change.",
     setFlashMessage: setMessage,
     onSuccess(payload, [command]) {
-      setConfirm(false);
       if (command.action === "register") {
-        const parsed = z.object({ source: resultId }).parse(payload);
+        const parsed = z.object({ source: resultId }).safeParse(payload);
+        if (!parsed.success) return unconfirmed(command);
         router.push(
           workspaceContextPath(scope.workspaceSlug, {
             factory: scope.factoryId,
-            source: parsed.source.id,
+            source: parsed.data.source.id,
           }),
         );
       } else if (command.action === "propose" || command.action === "correct") {
-        const { memory } = pendingMemoryResult.parse(payload);
+        const parsed = pendingMemoryResult.safeParse(payload);
+        if (!parsed.success) return unconfirmed(command);
+        const { memory } = parsed.data;
+        if (command.action === "correct" && memory.id !== command.memoryId)
+          return unconfirmed(command);
         router.push(
           workspaceMemoryPath(scope.workspaceSlug, {
             factory: scope.factoryId,
@@ -107,10 +123,17 @@ function useContentCommand(
         );
         pushToast({
           title:
-            command.action === "propose" ? "Memory imported for review" : "Pending revision saved",
+            command.action === "propose"
+              ? "Memory imported for review"
+              : "Revision saved for review",
           tone: "success",
         });
       } else {
+        if (command.action === "review" || command.action === "forget") {
+          const parsed = z.object({ memory: resultId }).safeParse(payload);
+          if (!parsed.success || parsed.data.memory.id !== command.memoryId)
+            return unconfirmed(command);
+        }
         if (command.action === "review") {
           pushToast({
             title: command.decision === "approve" ? "Revision approved" : "Revision rejected",
@@ -118,16 +141,25 @@ function useContentCommand(
           });
         } else if (command.action === "forget") {
           pushToast({ title: "Memory forgotten", tone: "success" });
+        } else if (command.action === "remove") {
+          const parsed = z
+            .object({ source: resultId.extend({ status: z.literal("deleted") }) })
+            .safeParse(payload);
+          if (!parsed.success || parsed.data.source.id !== command.sourceId)
+            return unconfirmed(command);
+          pushToast({ title: "Source removed", tone: "success" });
         }
-        router.refresh();
         if (command.action === "sync") {
-          const status = z.object({ source: z.object({ status: z.string() }) }).parse(payload)
-            .source.status;
-          switch (status) {
+          const parsed = z
+            .object({ source: resultId.extend({ status: z.string() }) })
+            .safeParse(payload);
+          if (!parsed.success || parsed.data.source.id !== command.sourceId)
+            return unconfirmed(command);
+          switch (parsed.data.source.status) {
             case "synced":
               setMessage({
                 kind: "success",
-                text: "Source synced. Published pins have not changed.",
+                text: "Source synced. Published pins are unchanged.",
               });
               break;
             case "stale":
@@ -145,7 +177,7 @@ function useContentCommand(
             case "access_revoked":
               setMessage({
                 kind: "error",
-                text: "Sync lost repository access. Review the grant and connection in Governance.",
+                text: "Couldn’t sync: repository access is unavailable. Review the execution grant in Access.",
               });
               break;
             default:
@@ -155,7 +187,9 @@ function useContentCommand(
               });
           }
         }
+        router.refresh();
       }
+      setConfirm(false);
     },
   });
   function clearFeedback() {
@@ -224,7 +258,7 @@ export function ContextRegistration({
               source: action.contextRecovery.existingSourceId,
             })}
           >
-            Open existing source and grant
+            Open existing source
           </Link>
         )}
       {(action.contextRecovery?.code === "registration_access_unavailable" ||
@@ -263,7 +297,7 @@ export function ContextRegistration({
           wrap
         />
         <label className="block space-y-1.5">
-          <span className="type-label">Document path</span>
+          <span className="type-label">File path in repository</span>
           <input
             className="ui-input w-full"
             name="path"
@@ -273,12 +307,15 @@ export function ContextRegistration({
             required
           />
         </label>
-        <button className="ui-button ui-button-primary" type="submit">
-          <ActionButtonLabel
-            idle="Register source"
-            pending={action.isBusy}
-            pendingLabel="Registering…"
-          />
+        <p className="type-secondary text-muted" id="context-add-effect">
+          Adding the source doesn’t sync it. Sync it from its detail page.
+        </p>
+        <button
+          aria-describedby="context-add-effect"
+          className="ui-button ui-button-primary"
+          type="submit"
+        >
+          <ActionButtonLabel idle="Add source" pending={action.isBusy} pendingLabel="Adding…" />
         </button>
       </fieldset>
     </form>
@@ -288,22 +325,36 @@ export function ContextRegistration({
 export function ContextSourceActions({
   scope,
   sourceId,
+  filePath,
+  repository,
+  isPinned,
   canSync,
 }: {
   scope: Scope;
   sourceId: string;
+  filePath: string;
+  repository?: string;
+  isPinned: boolean;
   canSync: boolean;
 }) {
   const router = useRouter();
+  const [refreshing, startRefresh] = useTransition();
   const action = useContentCommand(scope, "context-sources");
   const recovery = action.contextRecovery?.code;
+  const needsRefresh = recovery === "sync_in_progress" || recovery === "sync_result_unavailable";
   return (
     <div className="space-y-3">
       <InlineActionMessage message={action.confirm ? null : action.message} />
+      {canSync && !needsRefresh && (
+        <p className="type-secondary text-muted" id="context-sync-effect">
+          Sync can save a revision. Published pins stay the same.
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         <button
+          aria-describedby={canSync && !needsRefresh ? "context-sync-effect" : undefined}
           className="ui-button ui-button-primary"
-          disabled={!canSync || action.isBusy}
+          disabled={!canSync || action.isBusy || needsRefresh || refreshing}
           onClick={() => void action.run({ action: "sync", sourceId })}
           type="button"
         >
@@ -313,21 +364,47 @@ export function ContextSourceActions({
             pendingLabel="Syncing…"
           />
         </button>
-        {(recovery === "sync_in_progress" || recovery === "sync_result_unavailable") && (
-          <button className="ui-button" onClick={() => router.refresh()} type="button">
-            Refresh source
+        {(needsRefresh || refreshing) && (
+          <button
+            className="ui-button"
+            disabled={refreshing}
+            onClick={() =>
+              startRefresh(() => {
+                router.refresh();
+                action.clearFeedback();
+              })
+            }
+            type="button"
+          >
+            <ActionButtonLabel
+              idle="Refresh source"
+              pending={refreshing}
+              pendingLabel="Refreshing…"
+            />
           </button>
         )}
         <DestructiveConfirmationDialog
           actionLabel="Remove source"
-          description="New runs will stop using this source. Earlier receipt identities remain in run history."
+          cancelLabel="Keep source"
+          description={
+            <>
+              {repository ? (
+                <>
+                  Repository: <span className="[overflow-wrap:anywhere]">{repository}</span>.{" "}
+                </>
+              ) : null}
+              Wallie removes the saved source text, not the repository file.{" "}
+              {isPinned ? "The published pin and past run records stay" : "Past run records stay"},
+              but future runs can’t read this source.
+            </>
+          }
           errorMessage={action.message?.kind === "error" ? action.message.text : null}
           onConfirm={() => void action.run({ action: "remove", sourceId })}
           onOpenChange={action.setConfirm}
           open={action.confirm}
           pending={action.isBusy}
           pendingLabel="Removing…"
-          title="Remove context source?"
+          title={<span className="[overflow-wrap:anywhere]">Remove {filePath}?</span>}
           trigger={
             <button className="ui-button" disabled={action.isBusy} type="button">
               Remove source
@@ -353,16 +430,24 @@ function localExpiryValue(instant: string) {
 }
 
 function ExpiryField({ inputRef }: { inputRef?: Ref<HTMLInputElement> }) {
+  const id = useId();
   return (
-    <label className="block min-w-0 space-y-1.5">
-      <span className="type-label">Expiry in your local time</span>
+    <div className="min-w-0 space-y-1.5">
+      <label className="type-label block" htmlFor={id}>
+        Expiry (optional)
+      </label>
       <input
+        aria-describedby={`${id}-help`}
         ref={inputRef}
+        id={id}
         className="ui-input w-full sm:w-auto"
         type="datetime-local"
         name="expiry"
       />
-    </label>
+      <p className="type-secondary text-muted" id={`${id}-help`}>
+        Uses your local time. Leave blank for no expiry.
+      </p>
+    </div>
   );
 }
 
@@ -430,7 +515,14 @@ export function MemoryProposalForm({
           <input className="ui-input w-full" name="title" required maxLength={120} />
         </label>
         <ExpiryField />
-        <button className="ui-button ui-button-primary" type="submit">
+        <p className="type-secondary text-muted" id="memory-import-effect">
+          Creates a pending revision. Future runs can’t use it until it’s approved.
+        </p>
+        <button
+          aria-describedby="memory-import-effect"
+          className="ui-button ui-button-primary"
+          type="submit"
+        >
           <ActionButtonLabel
             idle="Import for review"
             pending={action.isBusy}
@@ -445,6 +537,7 @@ export function MemoryProposalForm({
 export function MemoryRevisionActions({
   scope,
   memory,
+  title,
   body,
   expiresAt,
   canReview,
@@ -453,6 +546,7 @@ export function MemoryRevisionActions({
 }: {
   scope: Scope;
   memory: MemoryIdentity;
+  title?: string | null;
   body: string | null;
   expiresAt: string | null;
   canReview: boolean;
@@ -489,7 +583,7 @@ export function MemoryRevisionActions({
     if (!command.success) {
       action.setMessage({
         kind: "error",
-        text: "Enter up to 4 KiB of nonempty Markdown and an optional valid expiry.",
+        text: "Enter a Markdown note of up to 4,096 bytes. Use a valid expiry or leave it blank.",
       });
       return;
     }
@@ -545,14 +639,21 @@ export function MemoryRevisionActions({
         )}
         <DestructiveConfirmationDialog
           actionLabel="Forget memory"
-          description="Wallie will remove the stored note and stop using it in future runs. Earlier approval and revision receipts remain visible."
+          cancelLabel="Keep memory"
+          description="Wallie deletes the title and saved note text from every revision. Future runs won’t use it. Revision and review records remain."
           errorMessage={action.message?.kind === "error" ? action.message.text : null}
           onConfirm={() => void action.run({ action: "forget", ...expected })}
           onOpenChange={action.setConfirm}
           open={action.confirm}
           pending={action.isBusy}
           pendingLabel="Forgetting…"
-          title="Forget this memory?"
+          title={
+            title ? (
+              <span className="[overflow-wrap:anywhere]">Forget “{title}”?</span>
+            ) : (
+              "Forget this memory?"
+            )
+          }
           trigger={
             <button className="ui-button" disabled={action.isBusy} type="button">
               Forget memory
@@ -562,7 +663,7 @@ export function MemoryRevisionActions({
       </div>
       <form onSubmit={submit}>
         <fieldset className="min-w-0 space-y-4" aria-busy={action.isBusy} disabled={action.isBusy}>
-          <legend className="type-label mb-3">Propose a correction or change expiry</legend>
+          <legend className="type-label mb-3">Edit note or expiry</legend>
           <label className="block space-y-1.5">
             <span className="type-label">Memory note</span>
             <textarea
@@ -576,12 +677,13 @@ export function MemoryRevisionActions({
           </label>
           <ExpiryField inputRef={expiryInput} />
           <p className="type-secondary text-muted" id="memory-correction-effect">
-            Saving withdraws any current approval. The new revision can’t be used in future runs
-            until it’s approved.
+            {memory.current_revision_id
+              ? "Saving withdraws the current approval, even if you only change the expiry. Future runs can use the note only after approval."
+              : "The new revision needs approval before future runs can use it."}
           </p>
           <button aria-describedby="memory-correction-effect" className="ui-button" type="submit">
             <ActionButtonLabel
-              idle="Save pending revision"
+              idle="Save for review"
               pending={action.pendingCommand?.action === "correct"}
               pendingLabel="Saving…"
             />

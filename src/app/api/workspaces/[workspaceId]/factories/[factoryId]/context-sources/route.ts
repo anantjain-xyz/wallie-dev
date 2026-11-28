@@ -97,7 +97,11 @@ export async function POST(request: Request, { params }: RouteContext) {
       })
       .select(sourceColumns)
       .single();
-    if (error?.code === "PT409") {
+    if (
+      error?.code === "PT409" &&
+      error.message ===
+        "Remove the prior context source before registering a new connection or grant."
+    ) {
       const scope = { workspace_id: context.workspaceId, factory_id: context.factoryId };
       const viewer = context.access.supabase;
       const repository = await viewer
@@ -121,8 +125,7 @@ export async function POST(request: Request, { params }: RouteContext) {
       return Response.json(
         {
           code: "registration_conflict",
-          error:
-            "That path already has a source under a different connection or grant. Review that source before registering it again.",
+          error: "This path is already registered under a different connection or grant.",
           ...(existing?.data && !existing.error ? { existingSourceId: existing.data.id } : {}),
         },
         { status: 409, headers },
@@ -130,12 +133,14 @@ export async function POST(request: Request, { params }: RouteContext) {
     }
     if (error?.code === "42501")
       return failure(
-        "Could not register under this grant. Check factory access and the repository’s read grant in Governance.",
+        "Couldn’t add the source. Review the repository’s read access in Factory → Access.",
         403,
         { code: "registration_access_unavailable" },
       );
     if (error?.code === "P0011")
-      return failure("This factory is archived and cannot register sources.", 409);
+      return failure("This factory is archived. Restore it before adding sources.", 409);
+    if (error?.code === "PT409")
+      return failure("Repository access changed. Reload Context before trying again.", 409);
     if (error)
       return failure("Could not register the context source.", factoryErrorStatus(error.code));
     return Response.json({ source: data }, { headers });
@@ -156,9 +161,13 @@ export async function POST(request: Request, { params }: RouteContext) {
     .rpc("claim_factory_context_source_sync", sourceInput)
     .single();
   if (claimError) {
-    if (claimError.code === "PT409")
+    if (claimError.code === "PT409" && claimError.message === "A context sync is already running.")
       return failure("A sync is already running. Wait for it to finish, then refresh.", 409, {
         code: "sync_in_progress",
+      });
+    if (claimError.code === "PT409")
+      return failure("Repository access changed. Refresh the source before trying again.", 409, {
+        code: "sync_result_unavailable",
       });
     if (claimError.code === "P0011")
       return failure("This factory is archived and cannot sync sources.", 409, {
@@ -182,7 +191,7 @@ export async function POST(request: Request, { params }: RouteContext) {
         error:
           sync.status === "deleted"
             ? "This source was removed. Return to All sources."
-            : "This source’s exact grant or repository connection is unavailable. Review access in Governance.",
+            : "Couldn’t sync: repository access is unavailable. Review the execution grant in Access.",
       },
       { status: sync.status === "deleted" ? 410 : 403, headers },
     );

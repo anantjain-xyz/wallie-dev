@@ -20,16 +20,24 @@ import type { GovernanceScope } from "@/features/factory-governance/governance-d
 import { factoryContextPinHref } from "@/lib/factory-definitions/context-handoff";
 import { workspaceContextPath, workspaceGovernancePath, workspaceSettingsPath } from "@/lib/routes";
 
-function sourceStatus(saved: string, access: string | undefined): [StatusValue, string] {
-  if (saved === "deleted") return ["archived", "Source removed"];
+const sourceStatuses = {
+  deleted: ["archived", "Source removed"],
+  access_revoked: ["blocked", "Grant unavailable"],
+  unverified: ["needs_attention", "Couldn’t verify access"],
+  upstream_deleted: ["blocked", "Upstream file removed"],
+  stale: ["needs_attention", "Stale revision"],
+  pending: ["not_started", "Not synced yet"],
+  synced: ["healthy", "Synced"],
+  unavailable: ["needs_attention", "Source unavailable"],
+} as const satisfies Record<string, readonly [StatusValue, string]>;
+
+function sourceStatus(saved: string, access: string | undefined): keyof typeof sourceStatuses {
+  if (saved === "deleted") return "deleted";
   if (access === "access_revoked" || (access === undefined && saved === "access_revoked"))
-    return ["blocked", "Grant unavailable"];
-  if (access === undefined) return ["needs_attention", "Source access not verified"];
-  if (saved === "upstream_deleted") return ["blocked", "Upstream file removed"];
-  if (saved === "stale") return ["needs_attention", "Stale revision"];
-  if (saved === "pending") return ["not_started", "Awaiting sync"];
-  if (saved === "synced" && access === "available") return ["healthy", "Synced"];
-  return ["needs_attention", "Source unavailable"];
+    return "access_revoked";
+  if (access === undefined) return "unverified";
+  if (saved === "upstream_deleted" || saved === "stale" || saved === "pending") return saved;
+  return saved === "synced" && access === "available" ? "synced" : "unavailable";
 }
 
 function ContextAccessRecovery({
@@ -44,7 +52,7 @@ function ContextAccessRecovery({
       <p className="type-secondary text-muted">
         {scope.isOperator
           ? "Check that GitHub is connected and this factory has an approved read grant for the repository."
-          : "Check this factory’s read grants in Governance. Ask a workspace owner or admin to fix the GitHub connection if needed."}
+          : "Check this factory’s read grants in Access. Ask a workspace owner or admin to fix the GitHub connection if needed."}
       </p>
       <div className="flex flex-wrap gap-2">
         <Link
@@ -54,7 +62,7 @@ function ContextAccessRecovery({
             grant: grantId,
           })}
         >
-          {grantId ? "Review execution grant" : "View Governance"}
+          {grantId ? "Review execution grant" : "View factory access"}
         </Link>
         {scope.isOperator && (
           <Link
@@ -101,9 +109,8 @@ export function ContextPageView({
     access === "available" &&
     revision?.source_id === source.id &&
     !revision.content_purged_at;
-  const [sourceValue, sourceLabel] = source
-    ? sourceStatus(source.status, access)
-    : (["not_started", ""] as const);
+  const status = source ? sourceStatus(source.status, access) : "unavailable";
+  const [sourceValue, sourceLabel] = sourceStatuses[status];
 
   return (
     <PageContainer className="pt-5 sm:pt-10">
@@ -112,13 +119,12 @@ export function ContextPageView({
         actionsRightOnDesktop
         title="Context"
         eyebrow={factorySelector ? undefined : scope.factory.name}
-        description="Synced means Wallie saved a revision. Pinned means the published factory definition selects an exact revision for new sessions. Syncing does not change pins. Open a run’s Frozen inputs to see what it actually used, omitted, or could not access."
       />
       <div className="space-y-8">
         {!canChange && (
           <p className="type-secondary text-muted">
-            This factory is archived. You can inspect its sources and history, but cannot register,
-            sync, remove, or propose revisions.
+            Archived factory · read-only. You’re viewing a retained source. Changes are unavailable
+            here.
           </p>
         )}
         {!data || (query.source && !source) ? (
@@ -218,27 +224,27 @@ export function ContextPageView({
                   />
                 </MetadataList>
                 {canChange &&
-                  (sourceLabel === "Grant unavailable" ||
+                  (status === "access_revoked" ||
                     source.status === "access_revoked" ||
                     !data.sourceGrant) && (
                     <ContextAccessRecovery scope={scope} grantId={source.grant_id} />
                   )}
-                {sourceLabel === "Source access not verified" && (
+                {status === "unverified" && canChange && (
                   <p className="type-secondary text-muted">
                     Reload this page before syncing or proposing a revision.
                   </p>
                 )}
-                {sourceLabel === "Stale revision" && (
+                {status === "stale" && canChange && (
                   <p className="type-secondary text-muted">
                     The last verified revision is retained. Sync to check for a newer version.
                   </p>
                 )}
-                {sourceLabel === "Upstream file removed" && (
+                {status === "upstream_deleted" && canChange && (
                   <p className="type-secondary text-muted">
                     Check the document path in the repository before syncing again.
                   </p>
                 )}
-                {sourceLabel === "Source unavailable" && canChange && (
+                {status === "unavailable" && canChange && (
                   <p className="type-secondary text-muted">
                     Check that the file is readable at this path, then sync again.
                   </p>
@@ -248,6 +254,9 @@ export function ContextPageView({
                     key={source.id}
                     scope={actionScope}
                     sourceId={source.id}
+                    filePath={source.file_path}
+                    repository={data.repositoryNames[source.id]}
+                    isPinned={Boolean(publishedPin)}
                     canSync={access === "available" || access === "unavailable"}
                   />
                 )}
@@ -297,7 +306,7 @@ export function ContextPageView({
                       />
                       {revision.content_purged_at ? (
                         <MetadataItem
-                          label="Body removed"
+                          label="Saved text removed"
                           value={
                             <TimeDisplay value={revision.content_purged_at} initialNow={now} />
                           }
@@ -313,9 +322,19 @@ export function ContextPageView({
                             ? "The published definition pins a different revision of this source."
                             : "This revision is not pinned in the published definition."}
                     </p>
+                    {canChange && (
+                      <p className="type-secondary text-muted">
+                        A pin selects an exact revision for new sessions. To see what a run used,
+                        open Frozen inputs on that run.
+                      </p>
+                    )}
                     {canPropose ? (
                       scope.isOperator ? (
                         <div className="space-y-2">
+                          <p className="type-secondary text-muted">
+                            Opens an unsaved proposal in Pipeline. Add the pin, save a draft, then
+                            publish it to select this revision for new sessions.
+                          </p>
                           <Link
                             className="ui-button ui-button-primary"
                             href={factoryContextPinHref(workspaceSlug, scope.factory.id, {
@@ -323,12 +342,8 @@ export function ContextPageView({
                               revisionId: revision.id,
                             })}
                           >
-                            Propose revision in Factory Definition
+                            Open pin proposal
                           </Link>
-                          <p className="type-secondary text-muted">
-                            The editor checks the source’s exact grant and version. Opening the
-                            proposal does not add a pin, save a draft, or publish.
-                          </p>
                         </div>
                       ) : (
                         <p className="type-secondary text-muted">
@@ -349,7 +364,7 @@ export function ContextPageView({
                     ) : canChange ? (
                       <p className="type-secondary text-muted">
                         {revision.content_purged_at
-                          ? "This revision’s body was removed. Choose a retained revision."
+                          ? "This revision’s saved text was removed. Choose a retained revision."
                           : "This revision is not currently eligible for a pin. Check source and grant access above."}
                       </p>
                     ) : null}
@@ -397,7 +412,7 @@ export function ContextPageView({
                         </Link>
                         <span className="type-annotation text-muted">
                           {item.content_purged_at ? (
-                            "Body removed"
+                            "Saved text removed"
                           ) : (
                             <TimeDisplay value={item.created_at} initialNow={now} />
                           )}
@@ -406,9 +421,7 @@ export function ContextPageView({
                     ))}
                   </ul>
                 ) : (
-                  <p className="type-secondary px-4 py-5 text-muted sm:px-5">
-                    No source revisions have been retained.
-                  </p>
+                  <p className="type-secondary px-4 py-5 text-muted sm:px-5">No saved revisions.</p>
                 )}
                 {data.nextRevision && (
                   <div className="p-4">
@@ -437,7 +450,8 @@ export function ContextPageView({
               {data.items.length ? (
                 <ul className="divide-y divide-border">
                   {data.items.map((item) => {
-                    const [value, label] = sourceStatus(item.status, data.access[item.id]);
+                    const [value, label] =
+                      sourceStatuses[sourceStatus(item.status, data.access[item.id])];
                     const repository = data.repositoryNames[item.id] ?? "Repository unavailable";
                     const pin = data.publishedDocuments?.some(
                       ({ sourceId }) => sourceId === item.id,
@@ -473,9 +487,27 @@ export function ContextPageView({
                   })}
                 </ul>
               ) : (
-                <p className="type-secondary px-4 py-5 text-muted sm:px-5">
-                  No context sources on this page.
-                </p>
+                <div className="space-y-2 px-4 py-5 sm:px-5">
+                  <h2 className="type-label">
+                    {query.after ? "No more sources." : "No context sources yet."}
+                  </h2>
+                  {query.after ? (
+                    <Link
+                      className="ui-button"
+                      href={workspaceContextPath(workspaceSlug, {
+                        factory: scope.factory.id,
+                        grantAfter: query.grantAfter,
+                        repoAfter: query.repoAfter,
+                      })}
+                    >
+                      Back to first page
+                    </Link>
+                  ) : canChange && data.options.length > 0 ? (
+                    <p className="type-secondary text-muted">
+                      Add a file from a repository to get started.
+                    </p>
+                  ) : null}
+                </div>
               )}
               {data.nextSource && (
                 <div className="p-4">
@@ -492,7 +524,7 @@ export function ContextPageView({
               )}
             </section>
             {canChange && (
-              <PageSection title="Register a source">
+              <PageSection title="Add a source">
                 {data.options.length ? (
                   <>
                     <ContextRegistration
@@ -518,17 +550,25 @@ export function ContextPageView({
                   <div className="ui-sheet space-y-3 p-4 sm:p-5">
                     <p className="type-secondary text-muted">
                       {data.optionsUnavailable
-                        ? "Repository access could not be verified. Reload to try again."
+                        ? "Couldn’t check repository access. Reload this page to try again."
                         : query.grantAfter
-                          ? "No authorized repositories remain on this page."
-                          : "No repository has verified read access for this factory."}
+                          ? "No more repository choices."
+                          : "No repositories with verified read access."}
                     </p>
                     {query.grantAfter ? (
-                      <Link className="ui-button" href={rootPath}>
+                      <Link
+                        className="ui-button"
+                        href={workspaceContextPath(workspaceSlug, {
+                          factory: scope.factory.id,
+                          after: query.after,
+                        })}
+                      >
                         Back to first repository choices
                       </Link>
                     ) : null}
-                    {!data.optionsUnavailable && <ContextAccessRecovery scope={scope} />}
+                    {!data.optionsUnavailable && !query.grantAfter && (
+                      <ContextAccessRecovery scope={scope} />
+                    )}
                   </div>
                 )}
               </PageSection>

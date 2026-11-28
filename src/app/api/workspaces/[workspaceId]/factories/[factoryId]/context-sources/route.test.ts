@@ -64,14 +64,18 @@ function setup({
   visible = true,
   claim = syncClaim,
   claimError,
+  claimMessage = "private SQL detail",
   registrationConflict = false,
+  registrationMessage = "Remove the prior context source before registering a new connection or grant.",
   existingSourceVisible = true,
   savedStatus = "synced",
 }: {
   visible?: boolean;
   claim?: unknown;
   claimError?: string;
+  claimMessage?: string;
   registrationConflict?: boolean;
+  registrationMessage?: string;
   existingSourceVisible?: boolean;
   savedStatus?: string;
 } = {}) {
@@ -112,7 +116,7 @@ function setup({
         order.push(name);
         if (name === "claim_factory_context_source_sync") {
           return claimError
-            ? Response.json({ code: claimError, message: "private SQL detail" }, { status: 400 })
+            ? Response.json({ code: claimError, message: claimMessage }, { status: 400 })
             : Response.json(claim);
         }
         if (name === "settle_factory_context_source_sync") {
@@ -120,7 +124,7 @@ function setup({
         }
         if (name === "register_factory_context_source") {
           if (registrationConflict) {
-            return Response.json({ code: "PT409", message: "private SQL detail" }, { status: 409 });
+            return Response.json({ code: "PT409", message: registrationMessage }, { status: 409 });
           }
           return Response.json(selected(url, { ...sourceRow, status: "pending" }));
         }
@@ -215,7 +219,7 @@ describe("factory context source routes", () => {
       expect(response.status).toBe(409);
       expect(body).toMatchObject({
         code: "registration_conflict",
-        error: expect.stringMatching(/already has a source/),
+        error: expect.stringMatching(/already registered/),
       });
       expect(body.existingSourceId).toBe(existingSourceVisible ? sourceId : undefined);
       expect(body.error).not.toContain("private SQL detail");
@@ -234,7 +238,10 @@ describe("factory context source routes", () => {
   );
 
   it("reports a busy sync distinctly from a registration or settle conflict", async () => {
-    const { order } = setup({ claimError: "PT409" });
+    const { order } = setup({
+      claimError: "PT409",
+      claimMessage: "A context sync is already running.",
+    });
     const response = await POST(post(sync), route);
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({
@@ -242,6 +249,27 @@ describe("factory context source routes", () => {
       error: expect.stringMatching(/already running/),
     });
     expect(order).toEqual(["claim_factory_context_source_sync"]);
+    expect(github).not.toHaveBeenCalled();
+  });
+
+  it("does not look up a duplicate or start a sync when repository access changes", async () => {
+    const { reads } = setup({
+      claimError: "PT409",
+      registrationConflict: true,
+      registrationMessage: "private SQL detail",
+    });
+    const added = await POST(post(register), route);
+    expect(added.status).toBe(409);
+    expect(await added.json()).toEqual({
+      error: "Repository access changed. Reload Context before trying again.",
+    });
+    expect(reads.some(({ pathname }) => pathname.endsWith("/factory_context_sources"))).toBe(false);
+    const synced = await POST(post(sync), route);
+    expect(synced.status).toBe(409);
+    expect(await synced.json()).toEqual({
+      code: "sync_result_unavailable",
+      error: "Repository access changed. Refresh the source before trying again.",
+    });
     expect(github).not.toHaveBeenCalled();
   });
 

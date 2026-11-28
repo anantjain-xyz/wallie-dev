@@ -2,6 +2,8 @@
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import "@testing-library/jest-dom/vitest";
+import { OverlayProvider } from "@/components/ui/overlay-provider";
 
 import { MemoryRevisionActions } from "./content-actions";
 
@@ -47,10 +49,13 @@ function renderCorrection(expiry: string | null) {
       listQuery={{ q: "checklist", after: memory.id }}
     />,
   );
-  const field = screen.getByLabelText<HTMLInputElement>("Expiry in your local time");
-  async function correctNote() {
-    fireEvent.change(screen.getByLabelText("Memory note"), { target: { value: correction.body } });
-    fireEvent.click(screen.getByRole("button", { name: "Save pending revision" }));
+  const field = screen.getByLabelText<HTMLInputElement>("Expiry (optional)");
+  async function correctNote(changeNote = true) {
+    if (changeNote)
+      fireEvent.change(screen.getByLabelText("Memory note"), {
+        target: { value: correction.body },
+      });
+    fireEvent.click(screen.getByRole("button", { name: "Save for review" }));
     await waitFor(() => expect(mocks.push).toHaveBeenCalledOnce());
     const target = new URL(mocks.push.mock.calls[0][0], "https://wallie.example.test");
     expect(Object.fromEntries(target.searchParams)).toEqual({
@@ -127,13 +132,13 @@ describe("memory review", () => {
       Response.json(
         {
           error:
-            "This revision expired or its note is unavailable. Save a correction before approving.",
+            "This revision expired or its note is unavailable. Save a new revision before approving.",
         },
         { status: 409 },
       ),
     );
     expect((await screen.findByRole("alert")).textContent).toMatch(
-      /Save a correction before approving/,
+      /Save a new revision before approving/,
     );
     expect(mocks.refresh).not.toHaveBeenCalled();
   });
@@ -164,5 +169,52 @@ describe("memory correction expiry", () => {
     expect(field.value).toBe("");
     await correctNote();
     expect(requests).toEqual([correction]);
+  });
+
+  it("warns on an expiry-only edit and sends the exact current approval target for replacement", async () => {
+    const { field, requests, correctNote } = renderCorrection(expiresAt);
+    expect(screen.getByRole("button", { name: "Save for review" })).toHaveAccessibleDescription(
+      /withdraws the current approval, even if you only change the expiry/,
+    );
+    fireEvent.change(field, { target: { value: "" } });
+    await correctNote(false);
+    expect(requests).toEqual([{ ...correction, body: "Original checklist" }]);
+  });
+});
+
+it("names what forgetting removes and preserves the exact revision guards", async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+    Response.json({
+      memory: { id: memory.id, title: null, forgotten_at: "2026-11-28T10:00:00Z" },
+    }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  render(
+    <OverlayProvider>
+      <MemoryRevisionActions
+        scope={scope}
+        memory={memory}
+        title="Release checklist"
+        body="Original checklist"
+        expiresAt={null}
+        canReview={false}
+        listQuery={{}}
+      />
+    </OverlayProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Forget memory" }));
+  const dialog = screen.getByRole("alertdialog", { name: "Forget “Release checklist”?" });
+  expect(dialog).toHaveAccessibleDescription(
+    /deletes the title and saved note text from every revision.*Revision and review records remain/,
+  );
+  expect(screen.getByRole("button", { name: "Keep memory" })).toHaveFocus();
+  expect(fetch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Forget memory" }));
+  await waitFor(() => expect(mocks.refresh).toHaveBeenCalledOnce());
+  expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toEqual({
+    action: "forget",
+    memoryId: memory.id,
+    expectedCurrentRevisionId: memory.current_revision_id,
+    expectedPendingRevisionId: null,
   });
 });
