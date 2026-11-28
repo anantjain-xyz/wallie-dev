@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { SelectField } from "@/components/ui/select";
+import { workspaceActionError } from "@/features/settings/workspace-action-error";
 import type {
   VercelProjectOption,
   VercelSandboxConnectionPreview,
@@ -76,6 +77,7 @@ export function VercelTargetPicker({
     requestRef.current = controller;
     setPending(scope);
     setError(null);
+    const fallback = `Couldn’t load ${scope}. Try again or enter IDs manually.`;
     try {
       const response = await fetch(
         `/api/workspaces/${workspaceId}/sandbox-connections/vercel/targets`,
@@ -93,7 +95,7 @@ export function VercelTargetPicker({
       const items = body[scope];
       if (!response.ok || !Array.isArray(items)) {
         setError({
-          message: body.error ?? "Couldn’t load Vercel targets. Retry or enter IDs manually.",
+          message: workspaceActionError(response.status, body) ?? fallback,
           scope,
         });
         return;
@@ -101,7 +103,7 @@ export function VercelTargetPicker({
       onResult(items);
     } catch {
       if (!controller.signal.aborted) {
-        setError({ message: "Couldn’t load Vercel targets. Retry or enter IDs manually.", scope });
+        setError({ message: fallback, scope });
       }
     } finally {
       if (!controller.signal.aborted) setPending(null);
@@ -159,7 +161,7 @@ export function VercelTargetPicker({
     >
       <h3 className="text-[13px] font-semibold text-foreground">Connect Vercel Sandbox</h3>
       <label className="block space-y-1.5">
-        <span className="text-xs font-medium text-foreground">Token</span>
+        <span className="text-xs font-medium text-foreground">Vercel token</span>
         <input
           autoComplete="off"
           className="ui-input"
@@ -276,7 +278,7 @@ export function VercelTargetPicker({
                   onClick={() => chooseTeam(team.id, team.id === connection?.teamId)}
                   type="button"
                 >
-                  Retry projects
+                  Load projects again
                 </button>
               ) : null}
             </div>
@@ -286,7 +288,7 @@ export function VercelTargetPicker({
               {teams?.length === 0
                 ? "No teams found for this token."
                 : "No projects found in this team."}{" "}
-              Check access or enter IDs manually.
+              Check what this token can access, or enter the team and project IDs manually.
             </p>
           ) : null}
           {savedUnavailable ? (

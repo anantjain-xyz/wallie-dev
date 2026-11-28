@@ -12,6 +12,7 @@ export default function PipelineStep({
   data,
   isSaving,
   onDraftStateChange,
+  onCompleteStep,
   onKeepPipeline,
   onPipelineCompleted,
 }: OnboardingStepProps) {
@@ -39,7 +40,7 @@ export default function PipelineStep({
     return (
       <div className="space-y-3">
         <p className="text-[13px] leading-5 text-muted">
-          Keep the default Plan → Build order. Your saved prompts and approvers stay as they are.
+          Keep the saved prompts and approvers for Plan → Build.
         </p>
         <div className="flex flex-wrap gap-2">
           <button
@@ -48,7 +49,7 @@ export default function PipelineStep({
             onClick={onKeepPipeline}
             type="button"
           >
-            <ActionButtonLabel idle="Use Plan → Build" pending={isSaving} pendingLabel="Saving…" />
+            <ActionButtonLabel idle="Keep Plan → Build" pending={isSaving} pendingLabel="Saving…" />
           </button>
           <button
             className="ui-button min-h-11"
@@ -68,6 +69,7 @@ export default function PipelineStep({
       canManage={data.canManage}
       navigationPending={isSaving}
       onCompleted={onPipelineCompleted}
+      onRetryProgress={() => onCompleteStep("pipeline:save", "Pipeline saved.")}
       onDraftStateChange={onDraftStateChange}
       pipeline={data.pipeline}
       workspaceId={data.workspace.id}

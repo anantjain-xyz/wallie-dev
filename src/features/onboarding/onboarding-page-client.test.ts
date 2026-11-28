@@ -101,9 +101,9 @@ function renderVerifyStep(data: WorkspaceOnboardingData) {
       data,
       initialNow: "2026-09-06T19:05:00.000Z",
       isSaving: false,
-      onCompleteStep: async () => undefined,
+      onCompleteStep: async () => true,
       onDataChange: () => undefined,
-      onPipelineCompleted: async () => undefined,
+      onPipelineCompleted: async () => true,
       onRefresh: async () => undefined,
       onRepositoryOnboardingChange: () => undefined,
       onRepositorySetupMessage: () => undefined,
@@ -346,7 +346,7 @@ describe("OnboardingPageClient", () => {
       expect(rail).not.toContain("Running");
       expect(rail).not.toContain("Queued");
       expect(rail).toMatch(
-        /Repository<\/p>.*?GitHub.*?Repository.*?Task setup<\/p>.*?Pipeline.*?Linear.*?Execution access<\/p>.*?Sandbox.*?Agent.*?Verification<\/p>.*?Verify/,
+        /Repository<\/p>.*?GitHub.*?Repository.*?Session setup<\/p>.*?Pipeline.*?Linear.*?Execution access<\/p>.*?Sandbox.*?Agent.*?Verification<\/p>.*?Verify/,
       );
     }
   });
@@ -461,8 +461,8 @@ describe("OnboardingPageClient", () => {
     );
 
     expect(html).not.toContain('href="https://github.com/acme/repo-a"');
-    expect(html).not.toContain("Install skills");
-    expect(html).not.toContain("Mark skills as installed");
+    expect(html).not.toContain("Prepare Wallie skills");
+    expect(html).not.toContain("Confirm manual installation");
     expect(primarySetupButton(html)).not.toContain("disabled");
   });
 
@@ -617,8 +617,8 @@ describe("OnboardingPageClient", () => {
       }),
     );
 
-    expect(blocked.match(/>Install skills<\/button>/g) ?? []).toHaveLength(1);
-    expect(blocked).toContain("Mark skills as installed");
+    expect(blocked.match(/>Prepare Wallie skills<\/button>/g) ?? []).toHaveLength(1);
+    expect(blocked).toContain("Confirm manual installation");
     expect(primarySetupButton(blocked)).toContain("disabled");
     expect(primarySetupButton(readyToAdvance)).not.toContain("disabled");
   });
@@ -678,7 +678,7 @@ describe("OnboardingPageClient", () => {
     expect(desktopRailButton(linearHtml, "Linear")).toContain('aria-current="step"');
     expect(linearHtml).toContain(">Connect Linear (optional)</h2>");
     expect(desktopRailButton(runtimeHtml, "Agent")).toContain('aria-current="step"');
-    expect(runtimeHtml).toContain(">Connect Agent</h2>");
+    expect(runtimeHtml).toContain(">Set up your agent</h2>");
     expect(runtimeHtml).toContain(">Agent</span>");
     expect(runtimeHtml).not.toContain(">Runtime</span>");
   });
@@ -725,8 +725,8 @@ describe("OnboardingPageClient", () => {
       }),
     );
 
-    expect(html.match(/>Install skills<\/button>/g) ?? []).toHaveLength(2);
-    expect(html).toContain("Mark skills as installed");
+    expect(html.match(/>Prepare Wallie skills<\/button>/g) ?? []).toHaveLength(2);
+    expect(html).toContain("Confirm manual installation");
   });
 
   it("renders repository setup controls in the analysis step", () => {
@@ -771,8 +771,8 @@ describe("OnboardingPageClient", () => {
     );
 
     expect(html).toContain("Prepare repository");
-    expect(html).toContain("Install skills");
-    expect(html).toContain("Mark skills as installed");
+    expect(html).toContain("Prepare Wallie skills");
+    expect(html).toContain("Confirm manual installation");
     expect(html).not.toContain(">Analyze repository</button>");
     expect(primarySetupButton(html)).toContain("disabled");
   });
@@ -835,8 +835,8 @@ describe("OnboardingPageClient", () => {
 
     expect(html).toContain(">Analyze repository</button>");
     expect(html).toContain('gap-2 sm:justify-end"><button class="ui-button-primary"');
-    expect(html).not.toContain("Install skills");
-    expect(html).not.toContain("Mark skills as installed");
+    expect(html).not.toContain("Prepare Wallie skills");
+    expect(html).not.toContain("Confirm manual installation");
   });
 
   it("offers skill updates for ready repositories with stale installed skills", () => {
@@ -897,7 +897,7 @@ describe("OnboardingPageClient", () => {
 
     expect(html).toContain("Update skills");
     expect(html).toContain(">Analyze repository</button>");
-    expect(html).not.toContain("Mark skills as installed");
+    expect(html).not.toContain("Confirm manual installation");
   });
 
   it("allows repository analysis progression when legacy state has an is_primary profile but no selected repo id", () => {
@@ -966,7 +966,7 @@ describe("OnboardingPageClient", () => {
       }),
     );
 
-    expect(html).toContain(">Re-analyze</span>");
+    expect(html).toContain(">Analyze again</span>");
     expect(html).toContain("<span>Saving…</span>");
     expect(html).not.toContain("<span>Analyzing…</span>");
   });
@@ -1077,10 +1077,10 @@ describe("OnboardingPageClient", () => {
       }),
     );
 
-    expect(html).toContain("Linear API key configured");
+    expect(html).toContain("Test key");
     expect(html).toContain("Replace Linear API key");
     expect(html).toContain('type="password"');
-    expect(html).toContain("Save key");
+    expect(html).toContain("Replace and test key");
     expect(html).not.toContain("Test connection");
     expect(html).not.toContain("Remove");
     expect(html).not.toContain("lin_api_plaintext");
@@ -1107,7 +1107,7 @@ describe("OnboardingPageClient", () => {
       }),
     );
 
-    expect(html).toContain("Provider access");
+    expect(html).toContain("Agent access");
     expect(html).toContain("Choose the coding agent Wallie uses for runs.");
     expect(html).toContain("Model identifier passed to the selected provider.");
     expect(html).toContain("Reasoning effort passed to the selected provider.");
@@ -1122,7 +1122,7 @@ describe("OnboardingPageClient", () => {
     expect(html).not.toContain("Not configured");
     expect(html).toContain("Sessions run with the Codex credential saved by the session creator");
     expect(html).toContain("Checking connection");
-    const access = html.indexOf(">Provider access</h3>");
+    const access = html.indexOf(">Agent access</h3>");
     expect(access).toBeGreaterThan(-1);
     expect(html.indexOf("Concurrency")).toBeGreaterThan(access);
     expect(html.indexOf("Stall timeout")).toBeGreaterThan(access);
@@ -1138,7 +1138,8 @@ describe("OnboardingPageClient", () => {
     expect(html).toContain('type="password"');
     expect(html).not.toContain('<textarea aria-label="Value for NEXT_PUBLIC_APP_URL"');
     expect(html).not.toContain("ui-textarea min-h-20");
-    expect(html.match(/>Save config<\/span>/g) ?? []).toHaveLength(2);
+    expect(html).toContain(">Save agent settings</span>");
+    expect(html).toContain(">Save variables</span>");
     expect(html).not.toContain('aria-label="Save NEXT_PUBLIC_APP_URL"');
     expect(html).toContain("Add variable");
     expect(html).not.toContain('aria-label="New variable name"');
@@ -1154,7 +1155,7 @@ describe("OnboardingPageClient", () => {
     expect(html).not.toContain("truncate font-mono");
   });
 
-  it("selects the connected sandbox provider inline from the Connect Sandbox step", () => {
+  it("selects the connected sandbox provider inline from the Connect a sandbox step", () => {
     const html = renderToStaticMarkup(
       createElement(OnboardingPageClient, {
         initialData: onboardingData({
@@ -1181,7 +1182,7 @@ describe("OnboardingPageClient", () => {
     expect(html).not.toContain('href="/w/northwind/settings#vercel"');
   });
 
-  it("blocks Connect Agent completion and links back to Connect Sandbox", () => {
+  it("blocks Set up your agent completion and links back to Connect a sandbox", () => {
     const sandboxSettings = onboardingData().sandboxSettings;
     const connectedCodex = {
       accountEmail: null,
@@ -1214,9 +1215,9 @@ describe("OnboardingPageClient", () => {
     );
     expect(primarySetupButton(blockedHtml)).toContain("disabled");
     expect(blockedHtml).toContain('data-sandbox-connection-href="#sandbox"');
-    expect(blockedHtml.indexOf(">Provider access</h3>")).toBeGreaterThan(-1);
-    expect(blockedHtml.indexOf(">Provider access</h3>")).toBeLessThan(
-      blockedHtml.indexOf(">Agent config</h3>"),
+    expect(blockedHtml.indexOf(">Agent access</h3>")).toBeGreaterThan(-1);
+    expect(blockedHtml.indexOf(">Agent access</h3>")).toBeLessThan(
+      blockedHtml.indexOf(">Agent settings</h3>"),
     );
     expect(blockedHtml).not.toContain('href="/w/northwind/settings#vercel"');
 
@@ -1303,7 +1304,7 @@ describe("OnboardingPageClient", () => {
 
     expect(html).toContain("ANTHROPIC_API_KEY");
     expect(html).toContain("NEXT_PUBLIC_APP_URL");
-    expect(html).toContain("Provider access");
+    expect(html).toContain("Agent access");
     expect(html).toContain("Claude Code");
     expect(html).not.toContain(">claude-code<");
     expect(html).toContain("Sessions run with the Anthropic API key saved by the session creator");
@@ -1351,7 +1352,7 @@ describe("OnboardingPageClient", () => {
 
     expect(html).toContain("OpenCode");
     expect(html).toContain("OpenCode Zen API key");
-    expect(html).toContain("Connect the current user&#x27;s OpenCode Zen API key");
+    expect(html).toContain("Save an OpenCode Zen API key for your account.");
     expect(primarySetupButton(html)).toContain("disabled");
   });
 
@@ -1367,9 +1368,9 @@ describe("OnboardingPageClient", () => {
       }),
     );
 
-    expect(html).toContain("Runtime readiness");
+    expect(html).toContain("Agent checks");
     expect(html).not.toMatch(
-      /Runtime readiness<\/h3><p[^>]*>Provider-specific requirements must pass before this step can complete\.<\/p><\/div><span class="ui-status/,
+      /Agent checks<\/h3><p[^>]*>Provider-specific requirements must pass before this step can complete\.<\/p><\/div><span class="ui-status/,
     );
   });
 
@@ -1406,12 +1407,12 @@ describe("OnboardingPageClient", () => {
     expect(html).toContain('data-step-link="repository"');
     expect(html).toContain("Select a repository before saving a repository profile.");
     expect(checkRow(html, "Linear (optional)")).toContain("Not finished");
-    expect(checkRow(html, "Runtime completed")).toContain("Not finished");
+    expect(checkRow(html, "Agent settings")).toContain("Not finished");
     expect(html).not.toContain('form="onboarding-verification"');
-    expect(html).not.toContain("Create your first task");
+    expect(html).not.toContain("Finish setup and open a new session");
   });
 
-  it("routes the Vercel Sandbox blocker back into the Connect Sandbox step", () => {
+  it("routes the Vercel Sandbox blocker back into the Connect a sandbox step", () => {
     const data = verificationData();
     data.sandboxSettings.enabledProviders = ["e2b", "daytona"];
     data.setupHealth.sandboxConnection = deriveActiveSandboxConnectionHealth(data.sandboxSettings);
@@ -1421,7 +1422,7 @@ describe("OnboardingPageClient", () => {
     expect(html).not.toContain('href="/w/northwind/settings#vercel"');
     expect(html).not.toContain("Open Vercel");
     expect(html).toContain('data-step-link="sandbox"');
-    expect(primarySetupButton(html)).toContain("Fix sandbox connection");
+    expect(primarySetupButton(html)).toContain("Review sandbox connection");
   });
 
   it("has no Verify blockers when every requirement passes", () => {
@@ -1508,7 +1509,7 @@ describe("OnboardingPageClient", () => {
     data.setupHealth.latestSandboxCapabilityCheck = verificationCheck("error");
     const failed = renderVerifyStep(data);
     expect(failed).toContain("Verification failed");
-    expect(failed).toContain("Agent sign-in expired. Reconnect your agent and try again.");
+    expect(failed).toContain("Agent CLI didn’t pass. Open All checks for details.");
   });
 
   it("disables sandbox capability checks for non-managers", () => {
@@ -1517,10 +1518,8 @@ describe("OnboardingPageClient", () => {
     data.currentMember.role = "member";
     const html = renderToStaticMarkup(createElement(OnboardingPageClient, { initialData: data }));
     expect(html).not.toContain('form="onboarding-verification"');
-    expect(html).not.toContain("Create your first task");
-    expect(html).toContain(
-      "Read only. Ask a workspace owner or admin to verify the current setup.",
-    );
+    expect(html).not.toContain("Finish setup and open a new session");
+    expect(html).toContain("Ask a workspace owner or admin to verify the current setup.");
   });
 
   it("normalizes agent config drafts before dirty comparison", () => {
@@ -1624,14 +1623,14 @@ describe("All checks pipeline review status", () => {
     data.onboarding.completedSteps = data.onboarding.completedSteps.filter(
       (step) => step !== "pipeline",
     );
-    const row = checkRow(renderVerifyStep(data), "Pipeline completed");
+    const row = checkRow(renderVerifyStep(data), "Pipeline review");
     expect(row).toContain("Not finished");
     expect(row).toContain('data-tone="neutral"');
     expect(row).not.toContain("saved stage");
   });
 
   it("checks off the pipeline after it has been reviewed and saved", () => {
-    const row = checkRow(renderVerifyStep(verificationData()), "Pipeline completed");
+    const row = checkRow(renderVerifyStep(verificationData()), "Pipeline review");
     expect(row).toContain("1 saved stage");
     expect(row).toContain('data-tone="success"');
   });

@@ -1,15 +1,20 @@
 "use client";
 
+import { useState } from "react";
 import { ArchiveIcon } from "@/components/shared/icons/archive-icon";
 import { BranchIcon } from "@/components/shared/icons/branch-icon";
 import { CodeIcon } from "@/components/shared/icons/code-icon";
 import { GlobeIcon } from "@/components/shared/icons/globe-icon";
 import { LockIcon } from "@/components/shared/icons/lock-icon";
 import { Status, type StatusValue } from "@/components/ui/status";
+import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import type { WorkspaceGitHubRepository } from "@/features/github/data";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { useApiAction } from "@/features/settings/use-api-action";
-import { CURRENT_WALLIE_SKILL_VERSION } from "@/lib/repo-onboarding/contracts";
+import {
+  CURRENT_WALLIE_SKILL_VERSION,
+  REPOSITORY_SETUP_PR_RESULT_HEADER,
+} from "@/lib/repo-onboarding/contracts";
 import type {
   RepositoryOnboardingResponse,
   RepositoryOnboardingState,
@@ -19,8 +24,9 @@ import type {
 type RepositorySetupControlsProps = {
   canManage: boolean;
   onChange: (repositoryId: string, onboarding: RepositoryOnboardingState) => void;
+  onPendingChange?: (pending: boolean) => void;
   repository: WorkspaceGitHubRepository;
-  setMessage?: (message: FlashMessage) => void;
+  setMessage?: (message: FlashMessage | null) => void;
   showManualSetupComplete?: boolean;
   workspaceId: string;
 };
@@ -139,47 +145,87 @@ export function RepositorySetupMessages({ repository }: { repository: WorkspaceG
     <>
       {repository.onboarding.status === "conflict" ? (
         <div className="rounded-[6px] border border-warning/20 bg-warning-soft px-3 py-2 text-xs leading-5 text-warning">
-          <p className="font-semibold">Existing skill files need review.</p>
+          <p className="font-semibold">
+            Review the listed skill files in GitHub, then retry setup.
+          </p>
           <ul className="mt-1 space-y-1">
             {repository.onboarding.conflictReport.map((conflict) => (
               <li key={conflict.path}>
-                <span className="font-mono">{conflict.path}</span>: {conflict.message}
+                <span className="font-mono [overflow-wrap:anywhere]">{conflict.path}</span>:{" "}
+                {conflict.reason === "github_read_failed"
+                  ? "Wallie couldn’t read this file."
+                  : "This file differs from the Wallie version."}
               </li>
             ))}
           </ul>
         </div>
       ) : null}
-      {repository.onboarding.lastError ? (
-        <p className="text-xs leading-5 text-danger">{repository.onboarding.lastError}</p>
+      {repository.onboarding.status === "error" ? (
+        <p className="text-xs leading-5 text-danger">
+          Check the setup pull request or GitHub access, then try again.
+        </p>
       ) : null}
     </>
   );
 }
 
+const setupKnownErrors = {
+  "Repository not found.": "This repository isn’t available. Choose another repository.",
+  "Wallie setup is unavailable for archived repositories.":
+    "Archived repositories can’t be used for setup. Choose an active repository.",
+  "GitHub installation not found for repository.":
+    "This repository’s GitHub installation isn’t available. Check the workspace’s GitHub connection.",
+};
+
+export function repositorySetupReceipt(
+  onboarding: RepositoryOnboardingState,
+  prResult: string | null,
+) {
+  if (onboarding.status === "ready") {
+    return hasCurrentWallieSkills(onboarding)
+      ? "Repository already has the current Wallie skills."
+      : "Repository setup is marked ready.";
+  }
+  if (onboarding.status !== "pr_open") return null;
+  if (!onboarding.setupPrUrl)
+    return "A setup pull request is recorded. Check GitHub before retrying.";
+  if (prResult === "created") return "Setup pull request opened. Review it in GitHub.";
+  if (prResult === "existing") return "Existing setup pull request is open. Review it in GitHub.";
+  return "Setup pull request ready for review.";
+}
+
 export function RepositorySetupControls({
   canManage,
   onChange,
+  onPendingChange,
   repository,
   setMessage = noopMessage,
   showManualSetupComplete = true,
   workspaceId,
 }: RepositorySetupControlsProps) {
+  const [confirmManual, setConfirmManual] = useState(false);
   const startOnboarding = useApiAction<RepositoryOnboardingResponse, [repositoryId: string]>({
     call: (repositoryId) =>
       fetch(`/api/workspaces/${workspaceId}/repositories/${repositoryId}/onboarding`, {
         method: "POST",
       }),
-    errorText: "Wallie setup failed.",
-    onSuccess: (payload, [repositoryId]) => {
+    errorText: "Couldn’t prepare Wallie skills. Check GitHub access and try again.",
+    safeError: {
+      messages: setupKnownErrors,
+      unconfirmed:
+        "Couldn’t confirm repository setup. Check GitHub for a setup pull request before trying again.",
+    },
+    onSuccess: (payload, [repositoryId], response) => {
+      if (payload.onboarding?.githubRepositoryId !== repositoryId)
+        throw new Error("Missing repository setup");
       onChange(repositoryId, payload.onboarding);
+      const message = repositorySetupReceipt(
+        payload.onboarding,
+        response.headers.get(REPOSITORY_SETUP_PR_RESULT_HEADER),
+      );
+      if (message) setMessage({ kind: "success", text: message });
     },
     setFlashMessage: setMessage,
-    successText: (payload) =>
-      payload.onboarding.status === "conflict"
-        ? "Wallie setup found existing skill conflicts."
-        : payload.onboarding.status === "ready"
-          ? "Repository already has the current Wallie skills."
-          : "Wallie setup PR created.",
   });
 
   const markOnboardingReady = useApiAction<RepositoryOnboardingResponse, [repositoryId: string]>({
@@ -191,8 +237,19 @@ export function RepositorySetupControls({
         },
         method: "PATCH",
       }),
-    errorText: "Manual Wallie setup confirmation failed.",
+    errorText: "Couldn’t mark the repository ready. Try again.",
+    safeError: {
+      messages: setupKnownErrors,
+      unconfirmed: "Couldn’t confirm the repository was marked ready. Refresh before trying again.",
+    },
     onSuccess: (payload, [repositoryId]) => {
+      if (
+        payload.onboarding?.githubRepositoryId !== repositoryId ||
+        payload.onboarding.status !== "ready"
+      ) {
+        throw new Error("Missing manual setup confirmation");
+      }
+      setConfirmManual(false);
       onChange(repositoryId, payload.onboarding);
     },
     setFlashMessage: setMessage,
@@ -204,14 +261,16 @@ export function RepositorySetupControls({
     repository.onboarding.status !== "ready" || !setupSkillsAreCurrent;
   const showManualSetupAction = showManualSetupComplete && repository.onboarding.status !== "ready";
   const setupActionBusy = startOnboarding.isBusy || markOnboardingReady.isBusy;
-  const setupActionText =
-    repository.onboarding.status === "ready"
-      ? startOnboarding.isBusy
-        ? "Updating…"
-        : "Update skills"
-      : startOnboarding.isBusy
-        ? "Installing…"
-        : "Install skills";
+  async function runSetupAction(action: typeof startOnboarding.run) {
+    if (setupActionBusy) return;
+    setMessage(null);
+    onPendingChange?.(true);
+    try {
+      await action(repository.id);
+    } finally {
+      onPendingChange?.(false);
+    }
+  }
 
   return (
     <>
@@ -222,28 +281,59 @@ export function RepositorySetupControls({
           rel="noreferrer"
           target="_blank"
         >
-          View setup PR
+          Review setup pull request
         </a>
       ) : null}
       {showInstallSkillsAction ? (
-        <button
-          className="ui-button-primary"
-          disabled={!canManage || repository.isArchived || setupActionBusy}
-          onClick={() => void startOnboarding.run(repository.id)}
-          type="button"
-        >
-          {setupActionText}
-        </button>
+        <>
+          {canManage && !repository.isArchived ? (
+            <p className="w-full text-xs text-muted">
+              Wallie checks the skill files and may open a setup pull request. It won’t merge it.
+            </p>
+          ) : null}
+          <button
+            className="ui-button-primary"
+            disabled={!canManage || repository.isArchived || setupActionBusy}
+            onClick={() => void runSetupAction(startOnboarding.run)}
+            type="button"
+          >
+            {startOnboarding.isBusy
+              ? "Checking skill files…"
+              : repository.onboarding.status === "ready"
+                ? "Update skills"
+                : "Prepare Wallie skills"}
+          </button>
+        </>
       ) : null}
       {showManualSetupAction ? (
-        <button
-          className="ui-button"
-          disabled={!canManage || repository.isArchived || setupActionBusy}
-          onClick={() => void markOnboardingReady.run(repository.id)}
-          type="button"
-        >
-          {markOnboardingReady.isBusy ? "Marking installed…" : "Mark skills as installed"}
-        </button>
+        <DestructiveConfirmationDialog
+          actionDisabled={!canManage || repository.isArchived}
+          actionLabel="Mark ready"
+          cancelLabel="Keep reviewing"
+          description="Only continue if the Wallie skills are already installed. Wallie won’t check the files or merge a setup pull request."
+          errorMessage={
+            markOnboardingReady.feedback.status === "error"
+              ? markOnboardingReady.feedback.message
+              : null
+          }
+          onConfirm={() => void runSetupAction(markOnboardingReady.run)}
+          onOpenChange={setConfirmManual}
+          open={confirmManual}
+          pending={markOnboardingReady.isBusy}
+          pendingLabel="Marking ready…"
+          title={
+            <span className="[overflow-wrap:anywhere]">Mark {repository.fullName} ready?</span>
+          }
+          trigger={
+            <button
+              className="ui-button"
+              disabled={!canManage || repository.isArchived || setupActionBusy}
+              type="button"
+            >
+              Confirm manual installation
+            </button>
+          }
+        />
       ) : null}
     </>
   );

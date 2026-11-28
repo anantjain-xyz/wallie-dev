@@ -69,7 +69,9 @@ describe("SandboxProviderSection", () => {
     expect(html).toContain("Project ID");
     expect(html).toContain("prj_123");
     expect(html).toContain("Replace connection");
-    expect(html).toContain("Switch to another connected provider before disconnecting this one.");
+    expect(html).toContain(
+      "Set another connected provider as the workspace default before disconnecting this one.",
+    );
     expect(html).not.toContain("Connect Vercel Sandbox");
     expect(html).not.toContain('type="password"');
   });
@@ -107,7 +109,7 @@ describe("SandboxProviderSection", () => {
     );
 
     expect(html).toContain("Vercel Sandbox saved");
-    expect(html).toContain("Vercel rejected the saved token.");
+    expect(html).toContain("Wallie couldn’t validate the saved connection.");
     expect(html).toContain("vca_…1234");
     expect(html).not.toContain("Vercel Sandbox connected");
     expect(html).not.toContain('type="password"');

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import type { OnboardingStepDraftState } from "@/features/onboarding/steps/types";
 import type { SessionPipeline } from "@/features/sessions/types";
@@ -14,9 +14,9 @@ type OnboardingLinearStepProps = {
   linearKeyConfigured: boolean;
   linearRouting: LinearRoutingConfig;
   linearSecret: WorkspaceSecretPreview | null;
-  onCompleted: (action: string) => Promise<void>;
+  onCompleted: (action: string, savedMessage?: string) => Promise<boolean>;
   onDraftStateChange?: (state: OnboardingStepDraftState) => void;
-  onRefresh: (action: string) => Promise<void>;
+  onRefresh: (action: string) => Promise<boolean | void>;
   pipeline: SessionPipeline | null;
   workspaceId: string;
 };
@@ -35,11 +35,35 @@ export function OnboardingLinearStep({
   const [keySavedInSession, setKeySavedInSession] = useState(false);
   const [routingSavedSignature, setRoutingSavedSignature] = useState<string | null>(null);
   const [testPassed, setTestPassed] = useState(false);
+  const [progressPending, setProgressPending] = useState(false);
+  const keyDraft = useRef<OnboardingStepDraftState>({ dirty: false, pending: false });
+  const routingDraft = useRef<OnboardingStepDraftState>({ dirty: false, pending: false });
   const completedRef = useRef(false);
   const stages = pipeline?.stages ?? [];
   const stageSignature = stages.map((stage) => stage.slug).join("\u0000");
   const keyPresent = linearKeyConfigured || Boolean(linearSecret) || keySavedInSession;
   const routingSaved = routingSavedSignature === stageSignature;
+
+  const reportDraft = useCallback(() => {
+    onDraftStateChange?.({
+      dirty: keyDraft.current.dirty || routingDraft.current.dirty,
+      pending: keyDraft.current.pending || routingDraft.current.pending,
+    });
+  }, [onDraftStateChange]);
+  const reportKeyDraft = useCallback(
+    (state: OnboardingStepDraftState) => {
+      keyDraft.current = state;
+      reportDraft();
+    },
+    [reportDraft],
+  );
+  const reportRoutingDraft = useCallback(
+    (state: OnboardingStepDraftState) => {
+      routingDraft.current = state;
+      reportDraft();
+    },
+    [reportDraft],
+  );
 
   async function completeIfReady(next: {
     keyPresent: boolean;
@@ -51,24 +75,27 @@ export function OnboardingLinearStep({
     }
 
     completedRef.current = true;
-    try {
-      await onCompleted("linear:complete");
-    } catch (error) {
-      completedRef.current = false;
-      throw error;
-    }
+    completedRef.current = await onCompleted(
+      "linear:complete",
+      "Linear key tested and routing saved.",
+    );
+    setProgressPending(!completedRef.current);
   }
 
   return (
     <div className="space-y-5">
       <div className="rounded-[6px] border border-border bg-sheet p-4">
-        <h3 className="text-[14px] font-semibold text-foreground">Linear key</h3>
+        <h3 className="text-[14px] font-semibold text-foreground">Linear API key</h3>
         <div className="mt-3">
+          {!canManage ? (
+            <p className="text-[13px] text-muted">{keyPresent ? "Key saved" : "No key saved"}</p>
+          ) : null}
           <LinearKeyControls
             allowDelete={false}
             allowReplace
             canManage={canManage}
             linearSecret={linearSecret}
+            onDraftStateChange={reportKeyDraft}
             onSecretSaved={async () => {
               setKeySavedInSession(true);
               setTestPassed(false);
@@ -78,6 +105,7 @@ export function OnboardingLinearStep({
               setTestPassed(true);
               await completeIfReady({ keyPresent: true, routingSaved, testPassed: true });
             }}
+            showRoleHint={false}
             workspaceId={workspaceId}
           />
         </div>
@@ -88,7 +116,8 @@ export function OnboardingLinearStep({
         <div className="mt-4">
           <LinearRoutingControls
             canManage={canManage}
-            onDraftStateChange={onDraftStateChange}
+            onDraftStateChange={reportRoutingDraft}
+            onReloadOptions={() => onRefresh("linear:routing-options")}
             onSaved={async () => {
               setRoutingSavedSignature(stageSignature);
               await onRefresh("linear:routing");
@@ -100,6 +129,15 @@ export function OnboardingLinearStep({
           />
         </div>
       </div>
+      {canManage && progressPending && keyPresent && routingSaved && testPassed ? (
+        <button
+          className="ui-button-primary"
+          onClick={() => void completeIfReady({ keyPresent, routingSaved, testPassed })}
+          type="button"
+        >
+          Retry updating progress
+        </button>
+      ) : null}
     </div>
   );
 }

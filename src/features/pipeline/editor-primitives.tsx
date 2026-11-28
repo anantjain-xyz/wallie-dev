@@ -854,22 +854,23 @@ export function RemoveStageDialog({
   onOpenChange,
   open,
   restoreFocusRef,
+  requiresPublish = false,
   stageLabel,
 }: {
   onConfirm: () => void;
   onOpenChange: (open: boolean) => void;
   open: boolean;
   restoreFocusRef?: RefObject<HTMLElement | null>;
+  requiresPublish?: boolean;
   stageLabel: string;
 }) {
   return (
     <DestructiveConfirmationDialog
-      actionLabel={`Archive ${stageLabel}`}
+      actionLabel="Mark for archive"
       description={
-        <>
-          Archive <strong>{stageLabel}</strong>? New sessions will no longer include it. Existing
-          sessions keep the stage and continue normally, and you can restore it later from Settings.
-        </>
+        requiresPublish
+          ? "After you save and publish, new sessions won’t use this stage. Existing sessions keep it. You can restore it in Settings."
+          : "After you save, new sessions won’t use this stage. Existing sessions keep it. You can restore it in Settings."
       }
       onConfirm={onConfirm}
       onOpenChange={onOpenChange}
@@ -877,7 +878,7 @@ export function RemoveStageDialog({
       pending={false}
       pendingLabel="Archiving…"
       restoreFocusRef={restoreFocusRef}
-      title={`Archive ${stageLabel}?`}
+      title={`Archive ${stageLabel} when you save?`}
     />
   );
 }

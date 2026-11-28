@@ -42,19 +42,19 @@ describe("onboarding flow helpers", () => {
     );
     expect(ONBOARDING_GROUPS).toEqual([
       { title: "Repository", steps: ["github", "repository"] },
-      { title: "Task setup", steps: ["pipeline", "linear"] },
+      { title: "Session setup", steps: ["pipeline", "linear"] },
       { title: "Execution access", steps: ["sandbox", "runtime"] },
       { title: "Verification", steps: ["verify"] },
     ]);
   });
-  it("uses Connect terminology for Linear and agent provider setup labels", () => {
+  it("names the optional Linear integration and agent setup separately", () => {
     expect(
       ONBOARDING_STEPS.filter((step) => step.id === "linear" || step.id === "runtime").map(
         ({ id, shortTitle, title }) => [id, title, shortTitle],
       ),
     ).toEqual([
       ["linear", "Connect Linear (optional)", "Linear"],
-      ["runtime", "Connect Agent", "Agent"],
+      ["runtime", "Set up your agent", "Agent"],
     ]);
   });
 

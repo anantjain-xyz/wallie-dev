@@ -14,10 +14,10 @@ describe("LinearKeyControls", () => {
       }),
     );
 
-    expect(html).toContain("Linear API Key");
+    expect(html).toContain("Linear API key");
     expect(html).toContain('placeholder="lin_api_…"');
     expect(html).toContain('type="password"');
-    expect(html).toContain("Save key");
+    expect(html).toContain("Save and test key");
     expect(html).not.toContain("Test connection");
   });
 
@@ -38,7 +38,7 @@ describe("LinearKeyControls", () => {
       }),
     );
 
-    expect(html).toContain("Linear API key configured");
+    expect(html).toContain("Test key");
     expect(html).toContain("••••1234");
     expect(html).not.toContain("Test connection");
     expect(html).not.toContain("lin_api_plaintext");
@@ -68,7 +68,7 @@ describe("LinearKeyControls", () => {
     expect(html).toContain("Replace Linear API key");
     expect(html).toContain('placeholder="lin_api_…"');
     expect(html).toContain('type="password"');
-    expect(html).toContain("Save key");
+    expect(html).toContain("Replace and test key");
     expect(html).not.toContain("Test connection");
     expect(html).not.toContain("Remove");
     expect(html).not.toContain("lin_api_plaintext");

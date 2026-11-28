@@ -9,9 +9,13 @@ type WorkspaceOnboardingPageProps = {
   params: Promise<{
     workspaceSlug: string;
   }>;
+  searchParams?: Promise<{ github?: string | string[] }>;
 };
 
-export default async function WorkspaceOnboardingPage({ params }: WorkspaceOnboardingPageProps) {
+export default async function WorkspaceOnboardingPage({
+  params,
+  searchParams,
+}: WorkspaceOnboardingPageProps) {
   const { workspaceSlug } = await params;
   const authenticatedContext = await loadAuthenticatedWorkspaceContext(workspaceSlug);
   const result = await loadWorkspaceOnboardingDataForContext(authenticatedContext);
@@ -26,6 +30,7 @@ export default async function WorkspaceOnboardingPage({ params }: WorkspaceOnboa
 
   return (
     <OnboardingPageClient
+      githubStatus={(await searchParams)?.github}
       initialData={result.data}
       initialNow={new Date().toISOString()}
       key={`${authenticatedContext.user.id}:${result.data.workspace.id}`}

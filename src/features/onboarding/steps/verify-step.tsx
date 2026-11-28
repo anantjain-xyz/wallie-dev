@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { TimeDisplay } from "@/components/shared/time-display";
 import { Status, configurationStatusFromTone } from "@/components/ui/status";
+import { capabilityNames, sandboxCapabilityDetail } from "@/features/onboarding/check-presentation";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import { ONBOARDING_GROUPS } from "@/features/onboarding/flow";
 import {
@@ -15,6 +16,7 @@ import { SetupCheck } from "@/features/onboarding/setup-check";
 import {
   getSetupVerificationChecklist,
   getVerificationRecovery,
+  onboardingWorkspaceActionError,
 } from "@/features/onboarding/verification-presentation";
 import { cn } from "@/lib/utils";
 import type {
@@ -37,17 +39,6 @@ export function updateSandboxCapabilityCheckInData(
     },
   };
 }
-
-const capabilityNames: Record<string, string> = {
-  git: "Git",
-  node: "Node.js",
-  packageManager: "Package manager",
-  agentCli: "Agent CLI",
-  codexExternalSandbox: "Codex external sandbox",
-  playwrightPackage: "Playwright",
-  chromium: "Chromium",
-  screenshotSmoke: "Screenshot test",
-};
 
 const sandboxNames = {
   daytona: "Daytona",
@@ -110,13 +101,15 @@ export default function VerifyStep({
   onDataChange,
   onVerificationPendingChange,
   verificationActions,
+  verificationChecklist,
+  verificationNeedsRefresh,
 }: OnboardingStepProps) {
   const check = data.setupHealth.latestSandboxCapabilityCheck;
   const [isStarting, setIsStarting] = useState(false);
   const startingRef = useRef(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
   const primaryRepositoryId = data.setupHealth.primaryRepositoryProfile.repositoryId;
-  const checklist = getSetupVerificationChecklist(data);
+  const checklist = verificationChecklist ?? getSetupVerificationChecklist(data);
   const firstBlocker = checklist.find((item) => !item.passed);
   const needsRepair = getVerificationRecovery(data, firstBlocker);
   const isPolling = check?.status === "running";
@@ -124,6 +117,7 @@ export default function VerifyStep({
     data.canManage &&
     Boolean(primaryRepositoryId) &&
     !needsRepair &&
+    !verificationNeedsRefresh &&
     !isSaving &&
     !isStarting &&
     !isPolling;
@@ -140,32 +134,39 @@ export default function VerifyStep({
     (firstBlocker.statusLabel === "Stale" ||
       (firstBlocker.statusLabel === "Not started" && Boolean(check)));
   const firstFailedCapability = failed
-    ? Object.values(check?.capabilities ?? {}).find((result) => result?.ok === false)
+    ? Object.entries(check?.capabilities ?? {}).find(
+        ([, result]) => result?.ok === false && result.detail,
+      )
     : null;
-  const statusTitle = needsRepair
-    ? needsRepair.title
-    : checking
-      ? "Checking your setup…"
-      : failed
-        ? "Verification failed"
-        : stale
-          ? "Setup has changed"
-          : firstBlocker
-            ? "Verification required"
-            : "Setup is ready";
-  const statusDetail =
-    needsRepair && firstBlocker
+  const statusTitle = verificationNeedsRefresh
+    ? "Refresh verification checks"
+    : needsRepair
+      ? needsRepair.title
+      : checking
+        ? "Checking your setup…"
+        : failed
+          ? "Verification failed"
+          : stale
+            ? "Setup has changed"
+            : firstBlocker
+              ? "Setup isn’t verified yet"
+              : "Setup is ready";
+  const statusDetail = verificationNeedsRefresh
+    ? "Refresh the checks to see what still needs attention."
+    : needsRepair && firstBlocker
       ? describeCheck(firstBlocker, data)
       : checking
         ? "Checking the repository, agent, and sandbox."
         : failed
-          ? check?.errorText || firstFailedCapability?.detail || firstBlocker.detail
+          ? firstFailedCapability
+            ? `${capabilityNames[firstFailedCapability[0] as keyof typeof capabilityNames] ?? "A capability"} didn’t pass. Open All checks for details.`
+            : "Verification didn’t pass. Open All checks to see what failed."
           : stale
             ? isPolling
               ? "The previous check is still running. Verify again when it finishes."
               : "The previous result doesn’t verify the current repository, agent, and sandbox."
             : firstBlocker
-              ? "Run a check for the current repository, agent, and sandbox."
+              ? "Verify the current repository, agent, and sandbox."
               : "The current repository, agent, and sandbox have passed verification.";
   const adminHandoff =
     needsRepair?.handoff ??
@@ -178,37 +179,41 @@ export default function VerifyStep({
   useEffect(() => {
     if (!data.canManage || !primaryRepositoryId || check?.status !== "running") return;
 
-    let cancelled = false;
+    const controller = new AbortController();
+    let polling = false;
     const timer = window.setInterval(async () => {
+      if (polling) return;
+      polling = true;
+      const fallback = "Couldn’t refresh verification status. Wallie will check again.";
       try {
         const response = await fetch(
           `/api/workspaces/${data.workspace.id}/sandbox-capability-check?repositoryId=${encodeURIComponent(primaryRepositoryId)}`,
-          { cache: "no-store" },
+          { cache: "no-store", signal: controller.signal },
         );
         const body = (await response.json().catch(() => null)) as
           | (SandboxCapabilityCheckLatestResponse & { error?: string })
           | null;
-        if (!response.ok || !body) {
-          throw new Error(body?.error ?? "Could not check verification progress.");
+        if (!response.ok || !body?.check) {
+          if (!controller.signal.aborted)
+            setVerifyError(onboardingWorkspaceActionError(response.status, body) ?? fallback);
+          return;
         }
-        if (cancelled || !body.check) return;
+        if (controller.signal.aborted) return;
         const nextCheck = body.check;
         setVerifyError(null);
         onDataChange((currentData) => updateSandboxCapabilityCheckInData(currentData, nextCheck));
         if (nextCheck.status === "success" || nextCheck.status === "error") {
           window.clearInterval(timer);
         }
-      } catch (error) {
-        if (!cancelled) {
-          setVerifyError(
-            error instanceof Error ? error.message : "Could not check verification progress.",
-          );
-        }
+      } catch {
+        if (!controller.signal.aborted) setVerifyError(fallback);
+      } finally {
+        polling = false;
       }
     }, 2000);
 
     return () => {
-      cancelled = true;
+      controller.abort();
       window.clearInterval(timer);
     };
   }, [check?.status, data.canManage, data.workspace.id, onDataChange, primaryRepositoryId]);
@@ -232,12 +237,16 @@ export default function VerifyStep({
       const body = (await response.json().catch(() => null)) as
         | (SandboxCapabilityCheckResponse & { error?: string })
         | null;
-      if (!response.ok || !body) {
-        throw new Error(body?.error ?? "Could not start verification.");
+      if (!response.ok || !body?.check) {
+        setVerifyError(
+          onboardingWorkspaceActionError(response.status, body) ??
+            "Couldn’t start verification. Try again.",
+        );
+        return;
       }
       onDataChange((currentData) => updateSandboxCapabilityCheckInData(currentData, body.check));
-    } catch (error) {
-      setVerifyError(error instanceof Error ? error.message : "Could not start verification.");
+    } catch {
+      setVerifyError("Couldn’t start verification. Try again.");
     } finally {
       startingRef.current = false;
       setIsStarting(false);
@@ -274,7 +283,7 @@ export default function VerifyStep({
         </p>
         {!data.canManage && (firstBlocker || !isComplete) ? (
           <p className="text-[13px] leading-5 text-muted">
-            Read only. Ask a workspace owner or admin to {adminHandoff}.
+            Ask a workspace owner or admin to {adminHandoff}.
           </p>
         ) : null}
       </div>
@@ -285,24 +294,22 @@ export default function VerifyStep({
         </p>
       ) : null}
       {verificationActions}
-      {hasCompletedBefore ? (
+      {hasCompletedBefore && firstBlocker && data.onboarding.completedAt ? (
         <p className="type-annotation text-muted">
-          Setup was completed previously
-          {data.onboarding.completedAt ? (
-            <>
-              {" · "}
-              <TimeDisplay
-                initialNow={initialNow}
-                value={data.onboarding.completedAt}
-                variant="relative"
-              />
-            </>
-          ) : null}
+          Setup completed{" "}
+          <TimeDisplay
+            initialNow={initialNow}
+            value={data.onboarding.completedAt}
+            variant="relative"
+          />
           .
         </p>
       ) : null}
 
-      <details className="group border-t border-border">
+      <details
+        className="group border-t border-border"
+        open={verificationNeedsRefresh || undefined}
+      >
         <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-sm text-[13px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 [&::-webkit-details-marker]:hidden">
           <span aria-hidden="true" className="text-muted group-open:rotate-90">
             ›
@@ -383,15 +390,17 @@ export default function VerifyStep({
                     <li className="flex items-start gap-3 py-3" key={name}>
                       {result?.ok ? (
                         <SetupCheck label="Passed" />
-                      ) : (
+                      ) : result?.detail ? (
                         <span className="text-xs text-danger">Failed</span>
+                      ) : (
+                        <span className="text-xs text-muted">Not recorded</span>
                       )}
                       <div className="min-w-0">
                         <p className="text-[13px] font-medium text-foreground">
-                          {capabilityNames[name] ?? name}
+                          {capabilityNames[name as keyof typeof capabilityNames] ?? name}
                         </p>
                         <p className="text-[13px] leading-5 text-muted [overflow-wrap:anywhere]">
-                          {result?.detail ?? "No detail recorded."}
+                          {sandboxCapabilityDetail(result)}
                         </p>
                       </div>
                     </li>

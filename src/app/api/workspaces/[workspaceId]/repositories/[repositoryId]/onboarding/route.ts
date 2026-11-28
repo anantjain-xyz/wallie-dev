@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import {
+  REPOSITORY_SETUP_PR_RESULT_HEADER,
   repositoryOnboardingManualReadyPayloadSchema,
   repositoryOnboardingParamsSchema,
 } from "@/lib/repo-onboarding/contracts";
@@ -36,7 +37,7 @@ async function authorize(context: RouteContext) {
   return { parsed: parsed.data, status: 200 as const };
 }
 
-function manualReadyErrorResponse(error: unknown) {
+function repositorySetupErrorResponse(error: unknown) {
   if (error instanceof WorkspaceDeletingError) {
     return NextResponse.json({ error: error.message }, { status: 409 });
   }
@@ -62,17 +63,22 @@ export async function POST(_request: Request, context: RouteContext) {
 
   const admin = createSupabaseAdminClient();
   try {
-    const result = await startRepositoryOnboarding({
+    const { onboarding, pullRequestResult } = await startRepositoryOnboarding({
       admin,
       repositoryId: authorized.parsed.repositoryId,
       workspaceId: authorized.parsed.workspaceId,
     });
-    return NextResponse.json(result, { status: 200 });
+    return NextResponse.json(
+      { onboarding },
+      {
+        status: 200,
+        headers: pullRequestResult
+          ? { [REPOSITORY_SETUP_PR_RESULT_HEADER]: pullRequestResult }
+          : undefined,
+      },
+    );
   } catch (error) {
-    if (error instanceof WorkspaceDeletingError) {
-      return NextResponse.json({ error: error.message }, { status: 409 });
-    }
-    throw error;
+    return repositorySetupErrorResponse(error);
   }
 }
 
@@ -106,7 +112,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       workspaceId: authorized.parsed.workspaceId,
     });
   } catch (caught) {
-    return manualReadyErrorResponse(caught);
+    return repositorySetupErrorResponse(caught);
   }
 
   return NextResponse.json(result, { status: 200 });
