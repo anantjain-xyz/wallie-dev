@@ -27,14 +27,15 @@ import { FilterSelectTrigger, ClearFilters } from "@/components/ui/filter-contro
 import { Select, SelectContent, SelectItem } from "@/components/ui/select";
 import {
   sessionDisplayStatus,
+  stoppedRunLabel,
   type SessionDisplayStatus,
 } from "@/features/sessions/display-status";
 import { TimeDisplay } from "@/components/shared/time-display";
 import { CommandBar, PageHeader } from "@/components/ui/page-shell";
 import {
   STATUS_DEFINITIONS,
-  Status,
   sessionPhaseStatusValue,
+  Status,
   type StatusValue,
 } from "@/components/ui/status";
 import { withFactoryQuery } from "@/features/factories/factory-selection";
@@ -124,6 +125,7 @@ const STATUS_FILTER_OPTIONS: { key: StatusFilter; label: string }[] = [
 ];
 
 const STATUS_SUMMARY_ORDER: DashboardCardStatus[] = [
+  "canceled",
   "awaiting_review",
   "in_progress",
   "failed",
@@ -232,18 +234,29 @@ function summarizeLaneStatuses(
   return STATUS_SUMMARY_ORDER.flatMap((status) => {
     const count = counts.get(status) ?? 0;
     if (count === 0) return [];
-    const value = status === "failed" ? status : sessionPhaseStatusValue(status);
-    return [{ count, label: STATUS_DEFINITIONS[value].label.toLowerCase(), value }];
+    const value =
+      status === "canceled" || status === "failed" ? status : sessionPhaseStatusValue(status);
+    const label =
+      status === "canceled"
+        ? count === 1
+          ? "stopped run"
+          : "stopped runs"
+        : STATUS_DEFINITIONS[value].label.toLowerCase();
+    return [{ count, label, value }];
   });
 }
 
 export function formatLaneStateSummary(
   cards: readonly PipelineDashboardCard[],
-  options?: { isPartial?: boolean },
+  options?: { isPartial?: boolean; hasMore?: boolean },
 ) {
   const parts = summarizeLaneStatuses(cards).map(({ count, label }) => `${count} ${label}`);
   if (parts.length === 0) {
-    return options?.isPartial ? "No sessions loaded" : "No active sessions";
+    return options?.hasMore
+      ? "More sessions are available."
+      : options?.isPartial
+        ? "No sessions loaded"
+        : "No unarchived sessions";
   }
   const summary = parts.join(" · ");
   return options?.isPartial ? `Loaded: ${summary}` : summary;
@@ -1205,12 +1218,7 @@ function PipelinePageContent({
         <div>
           {initialData.showCreationOnboarding === false ? (
             <section className="ui-sheet border-dashed px-6 py-14 text-center">
-              <p className="text-sm font-semibold text-foreground">No active sessions</p>
-              {initialData.creationFactoryName ? (
-                <p className="mt-1 text-sm text-muted">
-                  New sessions start in {initialData.creationFactoryName}.
-                </p>
-              ) : null}
+              <p className="text-sm font-semibold text-foreground">No unarchived sessions</p>
             </section>
           ) : (
             <SessionsZeroState
@@ -1335,9 +1343,9 @@ const PipelineFilters = memo(function PipelineFilters({
 
   return (
     <>
-      <CommandBar aria-label="Pipeline filters" className={pipelineLayout.controls}>
+      <CommandBar aria-label="Board filters" className={pipelineLayout.controls}>
         <SessionsSearchForm
-          accessibleLabel="Search active board"
+          accessibleLabel="Search Board sessions"
           appliedQuery={searchQuery}
           description="Find a session by title, session number, Linear issue key, or PR number."
           draft={search.draft}
@@ -1351,7 +1359,7 @@ const PipelineFilters = memo(function PipelineFilters({
             updateFilters(query, statusFilter);
           }}
           pending={pending}
-          placeholder="Title, #, Linear key, or PR…"
+          placeholder="Title, session #, Linear key, or PR #…"
           showClear={Boolean(search.draft || searchQuery)}
         />
         <Select
@@ -1378,7 +1386,9 @@ const PipelineFilters = memo(function PipelineFilters({
       >
         {pending ? <span>Updating results… </span> : null}
         {searchUnapplied ? (
-          <span>{pending ? "New edits not searched." : "Press Enter to search."} </span>
+          <span>
+            {pending ? "Latest edits aren’t applied yet." : "Select Search or press Enter."}{" "}
+          </span>
         ) : null}
         {!pending && matchCount !== undefined ? (
           <span>{matchCount === 1 ? "1 matching session" : `${matchCount} matching sessions`}</span>
@@ -1417,13 +1427,10 @@ const PipelineLane = memo(
     const key = pipelineLaneKey(lane);
     const headingId = `pipeline-lane-${key}`;
     const isPartialSummary = lane.cardIds.length < lane.totalCount || Boolean(lane.cursor);
-    const stateSummary =
-      filtersActive && lane.totalCount === 0
-        ? "No matches"
-        : formatLaneStateSummary(visibleCards, { isPartial: isPartialSummary });
-    const emptyCopy = lane.description.trim()
-      ? lane.description.trim()
-      : `Sessions enter ${lane.name} as they advance through the pipeline.`;
+    const stateSummary = visibleCards.length
+      ? formatLaneStateSummary(visibleCards, { isPartial: isPartialSummary })
+      : null;
+    const emptyCopy = lane.description.trim();
 
     return (
       <section
@@ -1449,9 +1456,11 @@ const PipelineLane = memo(
             {context ? (
               <p className="mt-1 break-words type-annotation font-medium text-muted">{context}</p>
             ) : null}
-            <p className={cn(pipelineLayout.laneSummary, "type-annotation leading-4 text-muted")}>
-              {stateSummary}
-            </p>
+            {stateSummary ? (
+              <p className={cn(pipelineLayout.laneSummary, "type-annotation leading-4 text-muted")}>
+                {stateSummary}
+              </p>
+            ) : null}
           </div>
         </header>
 
@@ -1459,26 +1468,20 @@ const PipelineLane = memo(
           {visibleCards.length === 0 ? (
             <p className="border-border/80 px-0 py-6 text-xs leading-5 text-muted">
               {filtersActive && lane.totalCount === 0 ? (
-                <>
-                  <span className="block font-medium text-foreground">
-                    No matching sessions in this stage
-                  </span>
-                  <span className="mt-1 block">
-                    Adjust the search or status filter to see more sessions.
-                  </span>
-                </>
+                <span className="block font-medium text-foreground">
+                  No matching sessions in this stage
+                </span>
               ) : lane.totalCount === 0 ? (
                 <>
                   <span className="block font-medium text-foreground">
                     No sessions in this stage
                   </span>
-                  <span className="mt-1 block">{emptyCopy}</span>
+                  {emptyCopy ? <span className="mt-1 block">{emptyCopy}</span> : null}
                 </>
               ) : (
-                <>
-                  <span className="block font-medium text-foreground">No sessions loaded</span>
-                  <span className="mt-1 block">{emptyCopy}</span>
-                </>
+                <span className="block font-medium text-foreground">
+                  {formatLaneStateSummary([], { isPartial: true, hasMore: Boolean(lane.cursor) })}
+                </span>
               )}
             </p>
           ) : null}
@@ -1577,7 +1580,7 @@ const PipelineLanePagination = memo(function PipelineLanePagination({
       ) : null}
       {cursor ? (
         <button
-          aria-label={`Load more ${laneName} sessions`}
+          aria-label={`${state === "loading" ? "Loading" : "Load"} more ${laneName} sessions`}
           className="ui-button w-full"
           disabled={state !== "idle"}
           onClick={() => void onLoadMore(laneKey)}
@@ -1782,6 +1785,7 @@ export const PipelineCard = memo(function PipelineCard({
         heading
       )}
       <Status
+        label={displayStatus === "canceled" ? stoppedRunLabel : undefined}
         className={overview ? "justify-self-start" : undefined}
         compact
         value={displayStatus}

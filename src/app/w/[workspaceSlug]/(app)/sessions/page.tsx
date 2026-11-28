@@ -51,11 +51,13 @@ export default async function SessionsRoutePage({ params, searchParams }: Sessio
           titleAsChild
         />
         <section className="ui-sheet px-6 py-12 text-center">
-          <h2 className="text-sm font-semibold text-foreground">Factory unavailable</h2>
+          <h2 className="text-sm font-semibold text-foreground">
+            {factories.length > 0 ? "Factory unavailable" : "No active factories available"}
+          </h2>
           <p className="mt-2 text-sm text-muted">
             {factories.length > 0
-              ? "Choose a factory you can access, or view sessions across accessible factories."
-              : "No factories are available to your account. Ask a workspace admin for access."}
+              ? "Choose another factory or view sessions across factories."
+              : "Ask a workspace admin for access."}
           </p>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
             {factories.length > 0 ? (
@@ -63,7 +65,7 @@ export default async function SessionsRoutePage({ params, searchParams }: Sessio
                 className="ui-button"
                 href={workspaceSessionsPath(workspaceSlug, { factory: "all" })}
               >
-                View accessible sessions
+                View sessions across active factories
               </Link>
             ) : null}
             {snapshot.manageFactoriesHref ? (
@@ -109,6 +111,9 @@ export default async function SessionsRoutePage({ params, searchParams }: Sessio
       {handoff}
       <BrowseScopeRevalidation />
       <SessionsPage
+        emptyFactoryScope={
+          factories.length === 0 ? { manageHref: snapshot.manageFactoriesHref } : undefined
+        }
         factoryQuery={factoryQuery}
         factoryId={factory?.id}
         factoryName={factory?.name}

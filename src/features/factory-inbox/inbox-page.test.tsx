@@ -113,7 +113,7 @@ describe("FactoryInboxPage", () => {
       );
       expect(screen.getByRole("link", { name: "Reviews 1" })).toBeVisible();
       expect(screen.getByRole("link", { name: "Clarifications 1" })).toBeVisible();
-      expect(screen.getByText("Blocking feedback")).toBeVisible();
+      expect(screen.getByText("Open blocking request")).toBeVisible();
       expect(screen.getAllByText("Payments · Verify · Version 3")).toHaveLength(2);
       expect(screen.getAllByText(/Release agent/)).toHaveLength(2);
       const reviewLink = screen.getByRole("link", { name: "Payment integration" });
@@ -175,13 +175,13 @@ describe("FactoryInboxPage", () => {
     const view = renderInbox(empty, happenedAt, { cursor: "older", kind: "clarification" });
     expect(screen.getByText("No items on this page.")).toBeVisible();
     expect(screen.getByRole("link", { name: "Back to newest" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "View all factories" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "View Inbox across factories" })).toHaveAttribute(
       "href",
       "/w/acme/inbox?factory=all&kind=clarification",
     );
     view.unmount();
     renderInbox(empty, happenedAt, { allFactories: true });
-    expect(screen.getByText("You’re all caught up.")).toBeVisible();
+    expect(screen.getByText("No pending items.")).toBeVisible();
     expect(screen.getByRole("link", { name: "View sessions" })).toHaveAttribute(
       "href",
       "/w/acme/sessions?factory=all",
@@ -190,8 +190,8 @@ describe("FactoryInboxPage", () => {
 
   it("offers an in-Inbox exit from an unavailable initial selection", () => {
     render(<FactoryInboxUnavailable factorySelector={null} kind="review" workspaceSlug="acme" />);
-    expect(screen.getByRole("status")).toHaveTextContent("Factory unavailable.");
-    expect(screen.getByRole("link", { name: "View all factories" })).toHaveAttribute(
+    expect(screen.getByRole("status")).toHaveTextContent("This factory’s Inbox isn’t available.");
+    expect(screen.getByRole("link", { name: "View Inbox across factories" })).toHaveAttribute(
       "href",
       "/w/acme/inbox?factory=all&kind=review",
     );
@@ -300,7 +300,7 @@ describe("FactoryInboxPage", () => {
     });
     expect(screen.queryByRole("heading", { name: review.title })).toBeNull();
     expect(screen.queryByRole("navigation", { name: "Inbox item type" })).toBeNull();
-    expect(screen.getByText("Factory unavailable.")).toBeVisible();
+    expect(screen.getByText("Can’t show Inbox right now. Refresh to try again.")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     expect(recovery.retry).toHaveBeenCalledOnce();
   });
@@ -375,7 +375,7 @@ describe("FactoryInboxPage", () => {
 
     expect(screen.getByText("You’re offline. Reconnect to refresh your Inbox.")).toBeVisible();
     expect(screen.queryByText("Checking Inbox access…")).toBeNull();
-    expect(screen.queryByText("Factory unavailable.")).toBeNull();
+    expect(screen.queryByText("This factory’s Inbox isn’t available.")).toBeNull();
     expect(recovery.invalidate).toHaveBeenCalledTimes(1);
 
     act(() => {
@@ -419,7 +419,7 @@ describe("FactoryInboxPage", () => {
           "Inbox unavailable.",
         );
       });
-      expect(screen.getByText("Factory unavailable.")).toBeVisible();
+      expect(screen.getByText("Can’t show Inbox right now. Refresh to try again.")).toBeVisible();
       expect(screen.queryByRole("heading", { name: review.title })).toBeNull();
     },
   );
@@ -443,7 +443,7 @@ describe("FactoryInboxPage", () => {
       );
     });
     expect(screen.getByText("Couldn’t load Inbox. Refresh to try again.")).toBeVisible();
-    expect(screen.queryByText("Factory unavailable.")).toBeNull();
+    expect(screen.queryByText("This factory’s Inbox isn’t available.")).toBeNull();
 
     await act(() => source.refresh(new AbortController().signal));
     expect(screen.getByRole("heading", { name: review.title })).toBeVisible();
@@ -476,7 +476,7 @@ describe("FactoryInboxPage", () => {
     renderInbox(null);
     const source = recoverySource();
 
-    expect(screen.getByText("Factory unavailable.")).toBeVisible();
+    expect(screen.getByText("Can’t show Inbox right now. Refresh to try again.")).toBeVisible();
 
     let refresh!: Promise<void>;
     await act(async () => {

@@ -414,9 +414,18 @@ describe("SessionsPage accessibility", () => {
       "true",
     );
     expect(screen.queryByText(/^Scope:/)).toBeNull();
-    expect(
-      screen.getByRole("link", { name: "Search all sessions in accessible factories" }),
-    ).toHaveAttribute("href", "/w/acme/sessions?q=%2342&scope=all&factory=all");
+    const recovery = screen.getByRole<HTMLAnchorElement>("link", {
+      name: "Search across factories",
+    });
+    const target = new URL(recovery.href);
+    expect(target.pathname).toBe("/w/acme/sessions");
+    expect(Object.fromEntries(target.searchParams)).toEqual({
+      factory: "all",
+      q: "#42",
+      scope: "active",
+      stage: "build",
+      status: "failed",
+    });
   });
 
   it("retains all applied filters and the cursor in the detail return link", () => {

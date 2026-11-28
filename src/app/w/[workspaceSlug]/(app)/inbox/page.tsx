@@ -30,8 +30,11 @@ export default async function InboxPage({
         {handoff}
         <FactoryInboxUnavailable
           factorySelector={
-            <FactorySelector allowAll factories={factories} selectedValue="unavailable" />
+            factories.length > 0 ? (
+              <FactorySelector allowAll factories={factories} selectedValue="unavailable" />
+            ) : null
           }
+          hasActiveFactories={factories.length > 0}
           kind={kind}
           manageFactoriesHref={snapshot.manageFactoriesHref}
           workspaceSlug={workspace.slug}
@@ -62,8 +65,11 @@ export default async function InboxPage({
         cursor={cursor}
         factoryId={factoryId}
         factoryScopeKey={browseFactoryScopeKey(factoryIds)}
+        hasActiveFactories={factories.length > 0}
         factorySelector={
-          <FactorySelector allowAll factories={factories} selectedValue={factoryId ?? "all"} />
+          factories.length > 0 ? (
+            <FactorySelector allowAll factories={factories} selectedValue={factoryId ?? "all"} />
+          ) : null
         }
         initialInbox={inbox}
         initialNow={new Date().toISOString()}

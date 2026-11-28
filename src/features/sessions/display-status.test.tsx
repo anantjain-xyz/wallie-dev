@@ -90,6 +90,8 @@ describe("shared session status", () => {
     );
     expect(view.container.querySelectorAll('.ui-status[data-status="approved"]')).toHaveLength(2);
     view.rerender(surfaces({ ...session, phaseStatus: "rejected", latestRunStatus: "canceled" }));
-    expect(view.container.querySelectorAll('.ui-status[data-status="rejected"]')).toHaveLength(2);
+    const stopped = view.container.querySelectorAll('.ui-status[data-status="canceled"]');
+    expect(stopped).toHaveLength(2);
+    expect([...stopped].map((pill) => pill.textContent)).toEqual(["Run stopped", "Run stopped"]);
   });
 });

@@ -36,21 +36,25 @@ const INBOX_VIEWS = [
 
 type InboxView =
   | { inbox: FactoryInbox; kind: "ready" }
-  | { kind: "checking" | "offline" | "unavailable" | "error" };
+  | { kind: "checking" | "offline" | "unavailable" | "factory_unavailable" | "error" };
 
 type HiddenInboxKind = Exclude<InboxView["kind"], "ready">;
 
 const HIDDEN_INBOX_MESSAGES: Record<HiddenInboxKind, string> = {
   checking: "Checking Inbox access…",
   offline: "You’re offline. Reconnect to refresh your Inbox.",
-  unavailable: "Inbox unavailable. Refresh to check your access.",
+  unavailable: "Can’t show Inbox right now. Refresh to try again.",
+  factory_unavailable: "This factory’s Inbox isn’t available.",
   error: "Couldn’t load Inbox. Refresh to try again.",
 };
 
 class InboxRefreshError extends Error {
   readonly status: number;
 
-  constructor(status: number) {
+  constructor(
+    status: number,
+    readonly factoryUnavailable = false,
+  ) {
     super("Inbox unavailable.");
     this.status = status;
   }
@@ -69,6 +73,7 @@ export function FactoryInboxPage({
   factoryId,
   factoryScopeKey,
   factorySelector,
+  hasActiveFactories = true,
   initialInbox,
   initialNow,
   kind,
@@ -80,6 +85,7 @@ export function FactoryInboxPage({
   factoryId: string | null;
   factoryScopeKey: string;
   factorySelector?: ReactNode;
+  hasActiveFactories?: boolean;
   initialInbox: FactoryInbox | null;
   initialNow: string;
   kind?: FactoryInboxKind;
@@ -146,8 +152,10 @@ export function FactoryInboxPage({
           if (!response.ok) {
             if (response.status === 404 && factoryId && isCurrent() && !signal.aborted) {
               const reason = await response.json().catch(() => null);
-              if (reason?.code === "factory_unavailable" && isCurrent() && !signal.aborted)
+              if (reason?.code === "factory_unavailable" && isCurrent() && !signal.aborted) {
                 router.refresh();
+                throw new InboxRefreshError(response.status, true);
+              }
             }
             throw new InboxRefreshError(response.status);
           }
@@ -166,9 +174,11 @@ export function FactoryInboxPage({
                 ? { kind: "offline" }
                 : signal.aborted
                   ? { kind: "checking" }
-                  : isInboxAccessDenied(error)
-                    ? { kind: "unavailable" }
-                    : { kind: "error" },
+                  : error instanceof InboxRefreshError && error.factoryUnavailable
+                    ? { kind: "factory_unavailable" }
+                    : isInboxAccessDenied(error)
+                      ? { kind: "unavailable" }
+                      : { kind: "error" },
             );
           }
           throw error;
@@ -262,7 +272,7 @@ export function FactoryInboxPage({
   ]);
 
   const pending = manualRefresh === "pending";
-  const unavailableFactory = view.kind === "unavailable" && factoryId !== null;
+  const unavailableFactory = view.kind === "factory_unavailable";
   return (
     <PageContainer className="pt-5 sm:pt-10">
       <PageHeader
@@ -299,7 +309,7 @@ export function FactoryInboxPage({
       <section aria-labelledby="inbox-pending" className="ui-sheet">
         <div className="border-b border-border px-4 py-4 sm:px-5">
           <h2 className="text-sm font-semibold text-foreground" id="inbox-pending">
-            Needs your attention
+            Pending items
           </h2>
           {inbox ? (
             <nav aria-label="Inbox item type" className="mt-3 flex flex-wrap gap-2">
@@ -328,8 +338,8 @@ export function FactoryInboxPage({
         </div>
         {unavailableFactory ? (
           <InboxScopeRecovery
-            kind={kind}
-            message="Factory unavailable."
+            hasActiveFactories={false}
+            message={HIDDEN_INBOX_MESSAGES.factory_unavailable}
             workspaceSlug={workspaceSlug}
           />
         ) : view.kind !== "ready" ? (
@@ -337,7 +347,11 @@ export function FactoryInboxPage({
             {HIDDEN_INBOX_MESSAGES[view.kind]}
           </p>
         ) : view.inbox.items.length === 0 ? (
-          factoryId ? (
+          !hasActiveFactories ? (
+            <p className="px-4 py-8 text-sm text-muted sm:px-5">
+              No active factories are available to you. Ask a workspace admin for access.
+            </p>
+          ) : factoryId ? (
             <InboxScopeRecovery
               kind={kind}
               message={
@@ -360,11 +374,11 @@ export function FactoryInboxPage({
                   ? "No pending reviews."
                   : kind === "clarification"
                     ? "No pending clarifications."
-                    : "You’re all caught up."}
+                    : "No pending items."}
               </p>
-              <p className="mt-1 text-muted">
-                Reviews and clarification requests appear here when a session needs your attention.
-              </p>
+              {!kind ? (
+                <p className="mt-1 text-muted">Reviews and clarification requests appear here.</p>
+              ) : null}
               <Link
                 className="ui-button mt-4"
                 href={workspaceSessionsPath(workspaceSlug, { factory: "all" })}
@@ -421,11 +435,13 @@ export function FactoryInboxPage({
 
 export function FactoryInboxUnavailable({
   factorySelector,
+  hasActiveFactories = true,
   kind,
   manageFactoriesHref,
   workspaceSlug,
 }: {
   factorySelector: ReactNode;
+  hasActiveFactories?: boolean;
   kind?: FactoryInboxKind;
   manageFactoriesHref?: string;
   workspaceSlug: string;
@@ -435,9 +451,14 @@ export function FactoryInboxUnavailable({
       <PageHeader actions={factorySelector} actionsRightOnDesktop title="Inbox" />
       <section aria-label="Inbox availability" className="ui-sheet">
         <InboxScopeRecovery
+          hasActiveFactories={hasActiveFactories}
           kind={kind}
           manageFactoriesHref={manageFactoriesHref}
-          message="Factory unavailable."
+          message={
+            hasActiveFactories
+              ? HIDDEN_INBOX_MESSAGES.factory_unavailable
+              : "No active factories are available to you. Ask a workspace admin for access."
+          }
           workspaceSlug={workspaceSlug}
         />
       </section>
@@ -446,12 +467,14 @@ export function FactoryInboxUnavailable({
 }
 
 function InboxScopeRecovery({
+  hasActiveFactories = true,
   kind,
   manageFactoriesHref,
   message,
   workspaceSlug,
 }: {
   kind?: FactoryInboxKind;
+  hasActiveFactories?: boolean;
   manageFactoriesHref?: string;
   message: string;
   workspaceSlug: string;
@@ -462,12 +485,14 @@ function InboxScopeRecovery({
         {message}
       </p>
       <div className="mt-4 flex flex-wrap gap-2">
-        <Link
-          className="ui-button"
-          href={workspaceInboxPath(workspaceSlug, { factory: "all", kind })}
-        >
-          View all factories
-        </Link>
+        {hasActiveFactories ? (
+          <Link
+            className="ui-button"
+            href={workspaceInboxPath(workspaceSlug, { factory: "all", kind })}
+          >
+            View Inbox across factories
+          </Link>
+        ) : null}
         {manageFactoriesHref ? (
           <Link className="ui-button" href={manageFactoriesHref}>
             Manage factories
@@ -523,7 +548,7 @@ function InboxRow({
           value="awaiting_review"
         />
         {item.hasBlockingFeedback ? (
-          <Status compact label="Blocking feedback" value="blocked" />
+          <Status compact label="Open blocking request" value="blocked" />
         ) : null}
       </div>
     </li>

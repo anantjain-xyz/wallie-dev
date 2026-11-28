@@ -18,6 +18,7 @@ import { useOptionalToast } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
 import {
   archiveSessionFromClient,
+  describeArchiveError,
   unarchiveSessionFromClient,
   updateSessionTitleFromClient,
 } from "@/features/sessions/client";
@@ -34,7 +35,8 @@ import {
 } from "@/features/sessions/list/sessions-list-mutations";
 import { useSessionsLedgerVisibility } from "@/features/sessions/list/sessions-ledger-visibility";
 import type { SessionFilterKey, SessionListItem } from "@/features/sessions/types";
-import { sessionDisplayStatus } from "@/features/sessions/display-status";
+import { sessionDisplayStatus, stoppedRunLabel } from "@/features/sessions/display-status";
+import { isUnconfirmedSessionWrite } from "@/features/sessions/write-outcome";
 import { cn } from "@/lib/utils";
 
 /** Mutation + display fields only — keep the hydrated payload off full list RPC rows. */
@@ -103,6 +105,18 @@ export function SessionRowIsland({
 
   const displayTitle = resolveOptimisticTitle(session, titleOverride);
   const { archivedAt, phaseStatus } = resolveOptimisticArchive(session, archiveOverride);
+  const displayStatus = sessionDisplayStatus({
+    phaseStatus,
+    latestRunStatus: session.latestRunStatus,
+  });
+  const statusLabel =
+    displayStatus === "canceled"
+      ? stoppedRunLabel
+      : displayStatus === "rejected" &&
+          archiveOverride?.authoritativeUpdatedAt === session.updatedAt &&
+          session.phaseStatus === "in_progress"
+        ? "Not running"
+        : undefined;
   const isArchived = Boolean(archivedAt);
   const hiddenFromCurrentScope =
     (scope !== "archived" && archivePending === "archive") ||
@@ -163,7 +177,7 @@ export function SessionRowIsland({
           );
           pushToast({
             priority: "polite",
-            title: `Session #${session.number} remains active.`,
+            title: `Session #${session.number} is not archived.`,
           });
           router.refresh();
           return;
@@ -181,6 +195,8 @@ export function SessionRowIsland({
             altText: `Undo archive for session #${session.number}`,
             label: "Undo",
             onClick: () => {
+              if (archiveInFlightRef.current) return;
+              archiveInFlightRef.current = true;
               void (async () => {
                 try {
                   const archivedAtBeforeUndo = latestSessionRef.current.archivedAt;
@@ -188,13 +204,20 @@ export function SessionRowIsland({
                     expectedArchivedAt: archivedAtResult,
                     sessionId: session.id,
                   });
-                  if (undoResult.archivedAt !== null) return;
+                  if (undoResult.archivedAt !== null) {
+                    pushToast({
+                      description: "Refresh the list to check the current archive.",
+                      title: "Could not undo archive.",
+                      tone: "danger",
+                    });
+                    router.refresh();
+                    return;
+                  }
                   const latestAfterUndo = latestSessionRef.current;
                   if (
                     !shouldApplyArchiveResult(undoResult, latestAfterUndo, archivedAtBeforeUndo)
                   ) {
                     setArchiveOverride(null);
-                    archiveInFlightRef.current = false;
                     return;
                   }
                   setArchiveOverride(
@@ -203,7 +226,6 @@ export function SessionRowIsland({
                       phaseStatus: undoResult.phaseStatus,
                     }),
                   );
-                  archiveInFlightRef.current = false;
                   pushToast({
                     priority: "polite",
                     title: `Archive undone for session #${session.number}.`,
@@ -213,14 +235,14 @@ export function SessionRowIsland({
                   router.refresh();
                 } catch (errorValue) {
                   pushToast({
-                    description:
-                      errorValue instanceof Error
-                        ? errorValue.message
-                        : "The session remains archived.",
+                    description: describeArchiveError(errorValue, "unarchive"),
                     priority: "assertive",
                     title: `Could not undo archive for session #${session.number}.`,
                     tone: "danger",
                   });
+                  if (isUnconfirmedSessionWrite(errorValue)) router.refresh();
+                } finally {
+                  archiveInFlightRef.current = false;
                 }
               })();
             },
@@ -228,6 +250,7 @@ export function SessionRowIsland({
           duration: 7000,
           priority: "polite",
           title: `Session #${session.number} archived.`,
+          description: "Undo unarchives the session. It doesn’t restart work.",
           tone: "success",
         });
       })
@@ -236,12 +259,14 @@ export function SessionRowIsland({
         setArchivePending(null);
         dismissToast(pendingToastId);
         pushToast({
-          description:
-            errorValue instanceof Error ? errorValue.message : "The session was restored.",
+          description: describeArchiveError(errorValue, "archive"),
           priority: "assertive",
-          title: `Could not archive session #${session.number}.`,
+          title: isUnconfirmedSessionWrite(errorValue)
+            ? `Check session #${session.number}.`
+            : `Could not archive session #${session.number}.`,
           tone: "danger",
         });
+        if (isUnconfirmedSessionWrite(errorValue)) router.refresh();
       });
   }
 
@@ -279,8 +304,7 @@ export function SessionRowIsland({
       // Override clears once refreshed props diverge from the keyed authoritative snapshot.
       router.refresh();
     } catch (errorValue) {
-      const message =
-        errorValue instanceof Error ? errorValue.message : "Failed to unarchive session.";
+      const message = describeArchiveError(errorValue, "unarchive");
       setArchiveOverride(null);
       // Toast survives even if this island was unmounted while the last archived row was hidden.
       pushToast({
@@ -290,6 +314,7 @@ export function SessionRowIsland({
         tone: "danger",
       });
       setArchiveError(message);
+      if (isUnconfirmedSessionWrite(errorValue)) router.refresh();
     } finally {
       setArchivePending(null);
     }
@@ -329,7 +354,7 @@ export function SessionRowIsland({
     const normalizedTitle = draftTitle.trim();
 
     if (!normalizedTitle) {
-      setError("Title is required.");
+      setError("Enter a title.");
       return;
     }
 
@@ -493,14 +518,7 @@ export function SessionRowIsland({
               </span>
               <span className="sessions-ledger-title-flow-separator">·</span>
               <span className="sessions-ledger-title-flow-status">
-                {
-                  resolveStatusDefinition(
-                    sessionDisplayStatus({
-                      phaseStatus,
-                      latestRunStatus: session.latestRunStatus,
-                    }),
-                  ).label
-                }
+                {statusLabel ?? resolveStatusDefinition(displayStatus).label}
               </span>
               <span className="sessions-ledger-title-flow-separator">·</span>
               <span className="sessions-ledger-title-flow-updated">Updated {updated}</span>
@@ -529,10 +547,7 @@ export function SessionRowIsland({
 
       <div className="sessions-ledger-cell sessions-ledger-cell-status" role="cell">
         <span className="sessions-ledger-cell-label">Status</span>
-        <Status
-          compact
-          value={sessionDisplayStatus({ phaseStatus, latestRunStatus: session.latestRunStatus })}
-        />
+        <Status compact label={statusLabel} value={displayStatus} />
       </div>
 
       <div
@@ -585,7 +600,7 @@ export function SessionRowIsland({
             {archiveDialogRequested || archiveDialogOpen || archivePending === "archive" ? (
               <DestructiveConfirmationDialog
                 actionLabel="Archive session"
-                description={`Archive session #${session.number}? You can undo this for a few seconds afterward.`}
+                description="Any running or queued work will stop. Undo unarchives the session but won’t restart work."
                 onConfirm={requestArchive}
                 onOpenChange={setArchiveDialogOpen}
                 open={archiveDialogOpen}

@@ -288,7 +288,7 @@ export function SessionsCommandBar({
           onDraftChange={(draft) => setSearch({ ...search, draft })}
           onSearch={handleSearchSubmit}
           pending={isPending}
-          placeholder="Title, prompt, #, or Linear key…"
+          placeholder="Title, prompt, session #, or Linear key…"
           showClear={Boolean(search.draft || optimisticQuery.query)}
         />
 
@@ -392,7 +392,7 @@ export function SessionsCommandBar({
         {isPending ? <span>{search.submitted !== null ? "Searching…" : "Updating…"} </span> : null}
         {searchUnapplied ? (
           <span className="font-medium text-foreground">
-            {isPending ? "New edits not searched." : "Press Enter to search."}{" "}
+            {isPending ? "Latest edits aren’t applied yet." : "Select Search or press Enter."}{" "}
           </span>
         ) : null}
         {!isPending ? <span>{appliedSearchSummary}</span> : null}

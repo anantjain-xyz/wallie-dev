@@ -128,7 +128,11 @@ describe("Sessions ledger factory selection", () => {
     mocked.factories.mockResolvedValue([{ ...defaultFactory, status: "archived" }]);
     await renderRoute();
     expect(mocked.load).toHaveBeenCalledWith("acme", { factory: "all", q: "#42" }, []);
-    expect(mocked.page.mock.calls[0]?.[0]).toMatchObject({ factoryQuery: "all", readOnly: true });
+    expect(mocked.page.mock.calls[0]?.[0]).toMatchObject({
+      emptyFactoryScope: {},
+      factoryQuery: "all",
+      readOnly: true,
+    });
   });
 
   it("rejects an explicit archived factory without loading the active default", async () => {
@@ -145,7 +149,7 @@ describe("Sessions ledger factory selection", () => {
       mocked.factories.mockResolvedValue([payments]);
       const html = await renderRoute(factory);
       expect(html).toContain("Factory unavailable");
-      expect(html).toContain("View accessible sessions");
+      expect(html).toContain("View sessions across active factories");
       expect(html).not.toContain("restricted-id");
       expect(mocked.load).not.toHaveBeenCalled();
     },
@@ -158,7 +162,7 @@ describe("Sessions ledger factory selection", () => {
       const html = await renderRoute(factory);
       expect(html).toContain("Ledger results");
       expect(html).not.toContain("Factory unavailable");
-      expect(html).not.toContain("View accessible sessions");
+      expect(html).not.toContain("View sessions across active factories");
       expect(mocked.load).toHaveBeenCalledWith("acme", { factory: "all", q: "#42" }, []);
     },
   );

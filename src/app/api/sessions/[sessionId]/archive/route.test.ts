@@ -159,7 +159,8 @@ describe("/api/sessions/[sessionId]/archive", () => {
 
     expect(response.status).toBe(409);
     await expect(response.json()).resolves.toEqual({
-      error: "An archive with erased content cannot be restored.",
+      code: "retained_content_erased",
+      error: "This session can’t be unarchived because its retained content was erased.",
     });
   });
 

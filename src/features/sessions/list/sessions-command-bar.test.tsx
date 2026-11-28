@@ -310,10 +310,10 @@ describe("SessionsCommandBar sticky filters", () => {
 
     expect(screen.getByRole("button", { name: "Search" })).toBeEnabled();
     expect(screen.getByRole("status", { name: "Sessions search status" })).toHaveTextContent(
-      "Press Enter to search.",
+      "Select Search or press Enter.",
     );
     expect(screen.getByRole("status", { name: "Sessions search status" })).toHaveTextContent(
-      /^Press Enter to search\.$/,
+      /^Select Search or press Enter\.$/,
     );
     expect(mocked.push).not.toHaveBeenCalled();
   });
@@ -351,7 +351,7 @@ describe("SessionsCommandBar sticky filters", () => {
         "Results for “auth”",
       );
       expect(screen.getByRole("status", { name: "Sessions search status" })).not.toHaveTextContent(
-        "Press Enter to search.",
+        "Select Search or press Enter.",
       );
       expect(screen.getByRole("button", { name: "Search" })).toBeDisabled();
       await user.click(search);
@@ -375,13 +375,13 @@ describe("SessionsCommandBar sticky filters", () => {
     expect(status).not.toHaveTextContent("Results for");
     expect(screen.getByRole("button", { name: "Search" })).toBeDisabled();
     await user.type(search, "entication");
-    expect(status).toHaveTextContent("New edits not searched.");
+    expect(status).toHaveTextContent("Latest edits aren’t applied yet.");
     expect(status).not.toHaveTextContent("Press Enter");
 
     mocked.pending = false;
     rerenderQueryState({ ...initial, query: "auth" });
     expect(search).toHaveValue("authentication");
-    expect(status).toHaveTextContent("Press Enter to search. Results for “auth”");
+    expect(status).toHaveTextContent("Select Search or press Enter. Results for “auth”");
     expect(mocked.push).toHaveBeenCalledTimes(1);
   });
 
@@ -397,7 +397,7 @@ describe("SessionsCommandBar sticky filters", () => {
 
     expect(screen.getByRole("button", { name: "Search" })).toBeDisabled();
     expect(screen.getByRole("status", { name: "Sessions search status" })).not.toHaveTextContent(
-      "Press Enter to search.",
+      "Select Search or press Enter.",
     );
     expect(mocked.push).not.toHaveBeenCalled();
   });
@@ -415,7 +415,7 @@ describe("SessionsCommandBar sticky filters", () => {
     expect(search).toHaveValue("");
     expect(search).toHaveFocus();
     expect(screen.getByRole("status", { name: "Sessions search status" })).not.toHaveTextContent(
-      "Press Enter to search.",
+      "Select Search or press Enter.",
     );
     expect(screen.getByRole("radio", { name: "All sessions 5" })).toHaveAttribute(
       "aria-checked",
@@ -463,7 +463,7 @@ describe("SessionsCommandBar sticky filters", () => {
 
     await user.clear(search);
     expect(screen.getByRole("status", { name: "Sessions search status" })).toHaveTextContent(
-      "Press Enter to search.",
+      "Select Search or press Enter.",
     );
     expect(screen.getByRole("status", { name: "Sessions search status" })).toHaveTextContent(
       "Results for “auth”",
@@ -512,7 +512,7 @@ describe("SessionsCommandBar sticky filters", () => {
       "Results for “old”",
     );
     expect(screen.getByRole("status", { name: "Sessions search status" })).not.toHaveTextContent(
-      "Press Enter to search.",
+      "Select Search or press Enter.",
     );
     expect(mocked.push).not.toHaveBeenCalled();
   });
@@ -536,7 +536,7 @@ describe("SessionsCommandBar sticky filters", () => {
       "Results for “history”",
     );
     expect(screen.getByRole("status", { name: "Sessions search status" })).not.toHaveTextContent(
-      "Press Enter to search.",
+      "Select Search or press Enter.",
     );
     expect(mocked.push).not.toHaveBeenCalled();
   });
@@ -556,7 +556,7 @@ describe("SessionsCommandBar sticky filters", () => {
       "Results for “history”",
     );
     expect(screen.getByRole("status", { name: "Sessions search status" })).not.toHaveTextContent(
-      "Press Enter to search.",
+      "Select Search or press Enter.",
     );
     expect(mocked.push).toHaveBeenCalledTimes(1);
   });
@@ -573,7 +573,7 @@ describe("SessionsCommandBar sticky filters", () => {
 
     expect(search).toHaveValue("authentication");
     expect(screen.getByRole("status", { name: "Sessions search status" })).toHaveTextContent(
-      "Press Enter to search.",
+      "Select Search or press Enter.",
     );
     expect(screen.getByRole("status", { name: "Sessions search status" })).toHaveTextContent(
       "Results for “auth”",
