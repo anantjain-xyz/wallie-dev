@@ -109,7 +109,7 @@ export async function ImprovementQualification({
               : state === "qualified"
                 ? "Both benchmark comparisons met the recorded thresholds."
                 : state === "active"
-                  ? "Benchmark work is still pending."
+                  ? "Benchmark qualification is pending."
                   : (reason ?? "Open the exact comparisons to inspect the recorded evidence.")}
         </p>
         {comparisons.length ? (

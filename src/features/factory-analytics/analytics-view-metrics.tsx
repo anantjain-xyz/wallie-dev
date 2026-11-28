@@ -217,7 +217,7 @@ function FlowPanel({ periods, href }: MetricViewProps) {
               null,
               { metric: "flow", facet: phase },
               durationLabel,
-              summary ? "No covered time" : "Flow read unavailable",
+              summary ? "No phase time available for these dates" : "Flow read unavailable",
             );
           }
           return {
@@ -561,7 +561,7 @@ function CostPanel({ periods, href }: MetricViewProps) {
       }),
     },
     {
-      label: "Cost denominator",
+      label: "Merges used for cost per PR",
       rows: [
         comparedRow("cost-denominator", "Observed canonical merges", periods, (period) =>
           measuredPoint(ready(period.cost)?.mergeCohort.observedMergeCount ?? null, {
@@ -804,7 +804,7 @@ function RevertPanel({ periods, href }: MetricViewProps) {
             result.revertRate,
             evidence,
             (value) => percentFormat.format(value),
-            "No covered mature merges",
+            "No merges with a complete revert window",
           );
           return {
             ...point,
@@ -931,7 +931,7 @@ export function AnalyticsHighlights({
               value:
                 flowZeroCovered(flow) || flowTotal(flow, "segments") > 0
                   ? durationLabel(flowTotal(flow, "seconds"))
-                  : "No covered time",
+                  : "No phase time available for these dates",
               note: [flowNote, snapshotNote].filter(Boolean).join(" · "),
             },
           ]
@@ -994,10 +994,10 @@ export function AnalyticsHighlights({
             {
               value:
                 revert.revertRate === null
-                  ? "No covered mature merges"
+                  ? "No merges with a complete revert window"
                   : percentFormat.format(revert.revertRate),
               note: [
-                revert.revertRate !== null ? "Of covered mature merges" : "",
+                revert.revertRate !== null ? "Of merges with a complete revert window" : "",
                 revert.coverage.partial ? "Partial revert coverage" : "",
               ]
                 .filter(Boolean)

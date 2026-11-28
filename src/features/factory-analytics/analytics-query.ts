@@ -164,7 +164,7 @@ export function recoverAnalyticsFilters(search: Record<string, string | string[]
 
   const errors: AnalyticsFilterErrors = {
     range: !datesOnly.success
-      ? "Choose a UTC range of 1 to 366 days. The end must be later than the start."
+      ? "Choose 1 to 366 days. The end date must be after the start date and isn’t included."
       : undefined,
     compare:
       !fields.compare.safeParse(compare).success || (datesOnly.success && !datesWithCompare.success)

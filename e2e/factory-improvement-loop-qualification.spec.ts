@@ -714,7 +714,7 @@ liveTest.describe("Live reviewed qualification", () => {
       const retry = Boolean(progress.adoptionRequest);
       await adoptionPanel.getByRole("button", { name: "Adopt configuration" }).press("Enter");
       const confirm = page.getByRole("alertdialog", {
-        name: "Adopt the reviewed configuration?",
+        name: "Adopt this configuration?",
       });
       await expect(confirm).toBeVisible();
       try {
@@ -726,7 +726,7 @@ liveTest.describe("Live reviewed qualification", () => {
             progress = await store.save({ ...progress, adoptionRequest });
           },
           () =>
-            confirm.getByRole("button", { name: "Verify GitHub and adopt" }).press("Enter", {
+            confirm.getByRole("button", { name: "Verify and adopt" }).press("Enter", {
               timeout: qualificationSubmitTimeout,
             }),
         );

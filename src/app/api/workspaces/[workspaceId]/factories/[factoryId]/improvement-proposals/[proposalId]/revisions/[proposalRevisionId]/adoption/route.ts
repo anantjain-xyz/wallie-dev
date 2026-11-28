@@ -119,7 +119,7 @@ function adoptionFailure(error: unknown) {
     case "P0011":
     case "PT409":
       return failure(
-        "The proposal, active base, or reviewed merge changed. Reload and retry.",
+        "The proposal, active base, or reviewed merge changed. Reload and review the current details before retrying.",
         409,
       );
     case "22023":

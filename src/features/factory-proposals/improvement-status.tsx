@@ -42,9 +42,9 @@ export function ImprovementStatus({
       <Status
         compact
         value={status === "compiled" ? "complete" : "blocked"}
-        label={status === "compiled" ? "Compiled" : "Invalid candidate"}
+        label={status === "compiled" ? "Candidate compiled" : "Invalid candidate"}
       />
-      {!baseCurrent ? <Status compact value="needs_attention" label="Stale base" /> : null}
+      {!baseCurrent ? <Status compact value="needs_attention" label="Base changed" /> : null}
       <Status compact {...improvementReviewStates[disposition]} />
     </div>
   );

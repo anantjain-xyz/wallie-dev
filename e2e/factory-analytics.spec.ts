@@ -67,16 +67,18 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
     await expect(page).toHaveURL(new RegExp(`[?&]factory=${fixture.factoryId}(?:&|$)`));
     const editDates = () => page.getByText("Reporting filters", { exact: true }).click();
     await editDates();
-    await page.getByLabel("From date (UTC)", { exact: true }).fill(fixture.from);
-    await page.getByLabel("To date (UTC, exclusive)", { exact: true }).fill(fixture.to);
+    await page.getByLabel("Start date (UTC)", { exact: true }).fill(fixture.from);
+    await page.getByLabel("End date (UTC, not included)", { exact: true }).fill(fixture.to);
     await page.getByRole("checkbox", { name: "Compare with previous period" }).check();
     await page.getByRole("button", { name: "Apply filters", exact: true }).click();
     await expect(page).toHaveURL(/[?&]compare=previous(?:&|$)/);
-    await page.getByRole("combobox", { name: "Deployment environment", exact: true }).click();
+    await page
+      .getByRole("combobox", { name: "Environment for deployment timing", exact: true })
+      .click();
     await page.getByRole("option", { name: "production", exact: true }).click();
     await expect(page).toHaveURL(/[?&]environment=production(?:&|#|$)/);
-    await expect(page.getByLabel("From date (UTC)", { exact: true })).toHaveValue(fixture.from);
-    await expect(page.getByLabel("To date (UTC, exclusive)", { exact: true })).toHaveValue(
+    await expect(page.getByLabel("Start date (UTC)", { exact: true })).toHaveValue(fixture.from);
+    await expect(page.getByLabel("End date (UTC, not included)", { exact: true })).toHaveValue(
       fixture.to,
     );
     const invalidEnvironment = new URLSearchParams(analyticsFilter);
@@ -85,7 +87,7 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
     await expect(
       page.getByRole("region", { name: "Reporting filters" }).getByRole("alert"),
     ).toContainText("Choose a deployment environment");
-    await expect(page.getByLabel("From date (UTC)", { exact: true })).toHaveValue(fixture.from);
+    await expect(page.getByLabel("Start date (UTC)", { exact: true })).toHaveValue(fixture.from);
     await expect(page.getByRole("combobox", { name: "Factory", exact: true })).toHaveAttribute(
       "data-value",
       fixture.factoryId,

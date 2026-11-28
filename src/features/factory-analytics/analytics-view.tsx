@@ -156,8 +156,8 @@ async function AnalyticsOutcomeBody({
             </>
           ) : (
             <>
-              <Status compact label="Flow and delivery delayed" value="needs_attention" />
-              <span>{delay}. Sessions and outcome capture continue.</span>
+              <Status compact label="Flow and delivery reports delayed" value="needs_attention" />
+              <span>{delay}. Session work and data capture continue.</span>
             </>
           )}
         </div>

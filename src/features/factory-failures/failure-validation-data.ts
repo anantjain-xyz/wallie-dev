@@ -12,7 +12,10 @@ export async function loadFailureValidation(
 ) {
   const { source, session_id: sessionId, run_attempt_count: attempt } = member;
   const { workspaceId, factoryId, currentMember, supabase } = scope;
-  const unavailable = (state: "unavailable" | "withheld") => ({ state, evidence: null });
+  const unavailable = (state: "unavailable" | "not_viewable" | "withheld" | "expired") => ({
+    state,
+    evidence: null,
+  });
   if (source.kind !== "validation" || currentMember.kind !== "human" || !currentMember.is_active) {
     return unavailable("unavailable");
   }
@@ -25,7 +28,8 @@ export async function loadFailureValidation(
     .maybeSingle();
   if (sessionError) throw sessionError;
   if (!session) return unavailable("unavailable");
-  if (source.evidence_state !== "available") return unavailable(source.evidence_state);
+  if (source.evidence_state !== "available")
+    return unavailable(source.evidence_state === "withheld" ? "not_viewable" : "unavailable");
   if (!source.validation_record_key || !source.target_commit_sha || !source.target_tree_sha) {
     return unavailable("unavailable");
   }
@@ -69,9 +73,8 @@ export async function loadFailureValidation(
         signal: AbortSignal.timeout(2500),
       })
     : null;
-  if (logRead?.status === "expired" || logRead?.status === "redacted") {
-    return unavailable("withheld");
-  }
+  if (logRead?.status === "expired") return unavailable("expired");
+  if (logRead?.status === "redacted") return unavailable("withheld");
   const logPreview =
     logRead?.status === "available"
       ? new TextDecoder().decode(logRead.bytes.subarray(0, 16_384))

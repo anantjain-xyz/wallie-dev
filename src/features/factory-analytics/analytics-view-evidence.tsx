@@ -484,10 +484,10 @@ export function AnalyticsEvidence({
       {!result || rows.length === 0 ? (
         <p className="type-secondary border-t border-border p-4 text-muted sm:px-6">
           {result ? (
-            "No retained facts match this selection."
+            "No saved evidence matches these filters."
           ) : (
             <>
-              Evidence unavailable.{" "}
+              Couldn’t load this evidence.{" "}
               <a className="text-accent underline underline-offset-4" href={href(selection)}>
                 Try again
               </a>
