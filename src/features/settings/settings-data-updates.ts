@@ -2,10 +2,7 @@ import type { AgentConfigEntry } from "@/app/api/agent-config/route";
 import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
 import { configuredAgentConfigKeys } from "@/features/onboarding/runtime-readiness";
 import { deriveActiveSandboxConnectionHealth } from "@/features/onboarding/sandbox-connection-health";
-import type { ClaudeCodeConnectionStatus } from "@/features/settings/claude-code-connection-panel";
-import type { CodexConnectionStatus } from "@/features/settings/codex-connection-panel";
 import type { CursorConnectionStatus } from "@/features/settings/cursor-connection-panel";
-import type { OpenCodeConnectionStatus } from "@/features/settings/opencode-connection-panel";
 import type { SettingsPageData } from "@/features/settings/data";
 import type { SandboxSettingsResponse } from "@/lib/sandbox-connections/contracts";
 
@@ -139,48 +136,6 @@ export function updateAgentConfigInSettingsData(
   };
 }
 
-export function updateCodexConnectionInSettingsData(
-  currentData: SettingsPageData,
-  status: CodexConnectionStatus,
-): SettingsPageData {
-  const expiredOrReconnect = Boolean(status.expired || status.reconnectRequired);
-  return {
-    ...currentData,
-    setupHealth: {
-      ...currentData.setupHealth,
-      codexConnection: {
-        accountEmail: status.accountEmail ?? null,
-        checkedAt: status.checkedAt,
-        connected: status.connected,
-        credentialType: status.credentialType ?? null,
-        expiresAt: status.expiresAt ?? null,
-        reconnectReason: status.reconnectReason ?? null,
-        reconnectRequired: status.reconnectRequired ?? false,
-        status: status.connected ? "connected" : expiredOrReconnect ? "expired" : "missing",
-        updatedAt: status.updatedAt ?? null,
-      },
-    },
-  };
-}
-
-export function updateClaudeCodeConnectionInSettingsData(
-  currentData: SettingsPageData,
-  status: ClaudeCodeConnectionStatus,
-): SettingsPageData {
-  return {
-    ...currentData,
-    setupHealth: {
-      ...currentData.setupHealth,
-      claudeCodeConnection: {
-        checkedAt: status.checkedAt,
-        connected: status.connected,
-        status: status.connected ? "connected" : "missing",
-        updatedAt: status.updatedAt ?? null,
-      },
-    },
-  };
-}
-
 export function updateCursorConnectionInSettingsData(
   currentData: SettingsPageData,
   status: CursorConnectionStatus,
@@ -201,25 +156,6 @@ export function updateCursorConnectionInSettingsData(
           : status.expired || status.reconnectRequired
             ? "expired"
             : "missing",
-        updatedAt: status.updatedAt ?? null,
-      },
-    },
-  };
-}
-
-export function updateOpenCodeConnectionInSettingsData(
-  currentData: SettingsPageData,
-  status: OpenCodeConnectionStatus,
-): SettingsPageData {
-  return {
-    ...currentData,
-    setupHealth: {
-      ...currentData.setupHealth,
-      openCodeConnection: {
-        checkedAt: status.checkedAt,
-        connected: status.connected,
-        providers: status.providers ?? currentData.setupHealth.openCodeConnection.providers,
-        status: status.connected ? "connected" : "missing",
         updatedAt: status.updatedAt ?? null,
       },
     },

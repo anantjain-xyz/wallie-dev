@@ -12,8 +12,8 @@ import {
   buildOnboardingStepCompletionPatch,
   getOnboardingStepRailItems,
   mapOnboardingResumeState,
-  shouldShowOnboardingResumeCta,
 } from "@/features/onboarding/flow";
+import { shouldShowOnboardingResumeCta } from "@/features/onboarding/resume";
 import type { WorkspaceOnboardingState } from "@/lib/onboarding/contracts";
 
 function onboardingState(

@@ -4,10 +4,7 @@ import type {
   WorkspaceOnboardingUpdatePayload,
 } from "@/lib/onboarding/contracts";
 import type { OnboardingResumeState } from "@/features/onboarding/resume";
-export {
-  shouldShowOnboardingResumeCta,
-  type OnboardingResumeState,
-} from "@/features/onboarding/resume";
+export type { OnboardingResumeState } from "@/features/onboarding/resume";
 import {
   WORKSPACE_ONBOARDING_STEPS,
   workspaceOnboardingStatusSchema,
