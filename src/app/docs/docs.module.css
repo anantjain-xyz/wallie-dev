@@ -157,11 +157,30 @@
   font-size: inherit;
 }
 
+.main :where(figure) {
+  margin-block-start: 1rem;
+}
+
+.main :where(figcaption, caption) {
+  color: var(--muted);
+  text-align: start;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.main :where(figure pre) {
+  margin-block-start: 0.45rem;
+}
+
 .main :where(table) {
   width: 100%;
   border-collapse: collapse;
   text-align: start;
   font-size: 0.9375rem;
+}
+
+.main :where(caption) {
+  padding-block-end: 0.4rem;
 }
 
 .main :where(th, td) {
@@ -174,6 +193,10 @@
 .main :where(th) {
   font-weight: 650;
   background: var(--control-hover);
+}
+
+.main :where(th, table:has(thead th:nth-child(3)) td:nth-child(2)) {
+  overflow-wrap: normal;
 }
 
 .eyebrow {
