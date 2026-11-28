@@ -87,3 +87,57 @@ it("shows the eligible selector for an ordinary unselected leaf", () => {
   expect(html).not.toContain("Select a factory to open");
   expect(html).not.toContain("View all sessions");
 });
+
+it.each(["analytics", "failures", "improvements", "benchmarks"] as const)(
+  "lets the Insights index %s recover with its eligible picker instead of Sessions",
+  (route) => {
+    const html = renderToStaticMarkup(
+      <WorkspaceScopeRequired
+        route={route}
+        snapshot={{ ...basic, factories: [factory] }}
+        title="Insights"
+        workspaceSlug="acme"
+      />,
+    );
+    expect(html).toContain("Factory unavailable");
+    expect(html).toContain("Choose another factory.");
+    expect(html).toContain("Factory picker");
+    expect(html).not.toContain("View all sessions");
+  },
+);
+
+it("keeps the Sessions fallback for other routes with an eligible picker", () => {
+  const html = renderToStaticMarkup(
+    <WorkspaceScopeRequired
+      route="agents"
+      snapshot={{ ...basic, factories: [factory] }}
+      title="Agents"
+      workspaceSlug="acme"
+    />,
+  );
+  expect(html).toContain("Factory picker");
+  expect(html).toMatch(/href="\/w\/acme\/sessions\?factory=all"[^>]*>View all sessions/);
+});
+
+it("preserves access and authorized management recovery when Insights has no picker choices", () => {
+  const manageFactoriesHref = "/w/acme/settings?category=workspace#factories";
+  for (const snapshot of [basic, { ...basic, manageFactoriesHref }]) {
+    const html = renderToStaticMarkup(
+      <WorkspaceScopeRequired
+        route="analytics"
+        snapshot={snapshot}
+        title="Analytics"
+        workspaceSlug="acme"
+      />,
+    );
+    expect(html).not.toContain("Factory picker");
+    expect(html).not.toContain("View all sessions");
+    if ("manageFactoriesHref" in snapshot) {
+      expect(html).toContain(`href="${manageFactoriesHref}"`);
+      expect(html).toContain("Manage factories");
+    } else {
+      expect(html).toContain("No factory access");
+      expect(html).toContain("Ask a workspace admin for access to a factory.");
+    }
+  }
+});

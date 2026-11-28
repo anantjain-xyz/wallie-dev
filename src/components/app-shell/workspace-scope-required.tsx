@@ -73,7 +73,7 @@ export function WorkspaceScopeRequired({
           <BackLink className="ui-button mt-2" href={workspaceAutomationPreviewPath(workspaceSlug)}>
             Back to automations
           </BackLink>
-        ) : unavailable && canChoose ? (
+        ) : unavailable && canChoose && location.destination !== "insights" ? (
           <Link
             className="ui-button mt-2"
             href={workspaceSessionsPath(workspaceSlug, { factory: "all" })}

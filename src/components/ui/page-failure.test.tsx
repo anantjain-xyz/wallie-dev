@@ -39,6 +39,23 @@ it("keeps the public support action a plain link, not a back link", () => {
   expect(help.querySelector("svg")).toBeNull();
 });
 
+it("supports a route-owned failure title without replacing shared recovery actions", () => {
+  render(
+    <PageFailure
+      reset={vi.fn()}
+      returnHref="/w/acme/analytics"
+      returnLabel="Back to analytics"
+      title="Analytics couldn’t load"
+    />,
+  );
+  const heading = screen.getByRole("heading", { level: 1, name: "Analytics couldn’t load" });
+  expect(document.activeElement).toBe(heading);
+  expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Back to analytics" }).getAttribute("href")).toBe(
+    "/w/acme/analytics",
+  );
+});
+
 it("returns unavailable detail to its task and keeps supported browse filters", () => {
   mocked.pathname = "/w/acme/benchmarks/suite/comparisons/experiment";
   const view = render(<WorkspaceErrorPage reset={vi.fn()} />);
