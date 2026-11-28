@@ -48,20 +48,20 @@ export function AgentBindings({
           <p className="font-semibold text-foreground">
             {hasPublishedDefinition
               ? "This agent is not selected in the published definition"
-              : "No definition published"}
+              : "No factory definition published"}
           </p>
           {!hasPublishedDefinition && isDefault && (
             <p className="type-secondary text-muted">
-              Legacy execution without a pinned implementation prompt uses this factory default’s
-              initial prompt (Revision 1), not its latest saved revision.
+              For runs without a pinned prompt, this factory uses Revision 1 of its default agent,
+              even if a newer prompt is saved.
             </p>
           )}
           <p className="type-secondary text-muted">
             {archived
               ? "This archived factory keeps prompt history but cannot publish changes."
               : canEditDefinition
-                ? "To use this agent, configure a saved revision below, then publish from Factory Definition."
-                : "A workspace operator can choose a prompt and publish a definition."}
+                ? "Select a saved prompt below, then publish the definition in Pipeline."
+                : "Ask a workspace owner or admin to select a prompt and publish the definition in Pipeline."}
           </p>
         </div>
       </PageSection>
@@ -83,7 +83,7 @@ export function AgentBindings({
       actions={
         readinessHref ? (
           <Link className="ui-button" href={readinessHref}>
-            Review readiness
+            Check execution readiness
           </Link>
         ) : undefined
       }
@@ -101,8 +101,8 @@ export function AgentBindings({
             {archived
               ? "This factory is archived. Readiness not checked on this page."
               : readinessHref
-                ? "Readiness not checked on this page. Review readiness in Factory Definition to check credentials and repository access."
-                : "Readiness not checked on this page. A workspace operator can check credentials and repository access in Factory Definition."}
+                ? "Readiness isn’t checked here. See Pipeline for credentials and repository access."
+                : "Readiness isn’t checked here. A workspace owner or admin can check credentials and repository access in Pipeline."}
           </p>
           {[profile.unavailableReason, grantIssue].filter(Boolean).map((issue) => (
             <p className="type-secondary text-danger" key={issue}>

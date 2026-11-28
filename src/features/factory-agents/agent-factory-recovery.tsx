@@ -18,12 +18,14 @@ export function AgentFactoryRecovery({
       <PageHeader title="Agents" />
       <section className="ui-sheet space-y-3 p-4 sm:p-5">
         <h2 className="font-semibold text-foreground">
-          {choose ? "Choose a factory to view its agents" : "Factory unavailable"}
+          {choose ? "Choose a factory" : "Factory unavailable"}
         </h2>
         {factories.length ? (
           <>
             {!choose && (
-              <p className="type-secondary text-muted">Choose a factory you can access.</p>
+              <p className="type-secondary text-muted">
+                Choose another factory to view its agents.
+              </p>
             )}
             <ul className="flex flex-wrap gap-2">
               {factories.map((factory) => (
@@ -40,7 +42,7 @@ export function AgentFactoryRecovery({
           </>
         ) : (
           <p className="type-secondary text-muted">
-            Ask a workspace operator for access to a factory.
+            No factories are available here. Ask a workspace owner or admin for access.
           </p>
         )}
       </section>
