@@ -1287,9 +1287,10 @@ describe("ShellHeader", () => {
   });
 
   it("focuses Try again after a failed load and retries without closing", async () => {
+    const firstLoad = Promise.withResolvers();
     const load = vi
       .fn()
-      .mockRejectedValueOnce(new Error("chunk unavailable"))
+      .mockReturnValueOnce(firstLoad.promise)
       .mockImplementationOnce(() => new Promise(() => undefined));
     const onClose = vi.fn();
     render(
@@ -1299,15 +1300,19 @@ describe("ShellHeader", () => {
         createElement(CreateSessionDialogRequest, { load, onClose }),
       ),
     );
-    const retry = await screen.findByRole("button", { name: "Try again" });
-    const dialog = screen.getByRole("dialog");
+    const dialog = screen.getByRole("dialog", { name: /^New session$/ });
+    expect(within(dialog).getByRole("status")).toHaveTextContent("Loading session form");
+    await act(async () => firstLoad.reject(new Error("chunk unavailable")));
+    const retry = within(dialog).getByRole("button", { name: "Try again" });
+    expect(dialog).toHaveAccessibleName("New session");
     expect(within(dialog).getByRole("alert")).toHaveTextContent("Couldn’t load the session form");
     expect(retry).toHaveFocus();
     fireEvent.click(retry);
     await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
     expect(within(dialog).getByRole("status")).toHaveTextContent("Loading session form");
+    expect(dialog).toHaveAccessibleName("New session");
     expect(onClose).not.toHaveBeenCalled();
-    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    fireEvent.keyDown(dialog, { key: "Escape" });
     expect(onClose).toHaveBeenCalledOnce();
   });
 });

@@ -101,7 +101,7 @@ export function CreateSessionDialogLoading({
         if (!open) onClose?.();
       }}
     >
-      <DialogContent onCloseAutoFocus={onCloseAutoFocus} title="Start a new session">
+      <DialogContent onCloseAutoFocus={onCloseAutoFocus} title="New session">
         {onRetry ? (
           <div className="space-y-4">
             <p className="text-sm text-foreground" role="alert">

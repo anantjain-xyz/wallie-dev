@@ -724,7 +724,7 @@ describe("CreateSessionDialog accessibility", () => {
       </OverlayProvider>,
     );
 
-    expect(await screen.findByRole("dialog", { name: "Start a new session" })).toBeVisible();
+    expect(await screen.findByRole("dialog", { name: /^New session$/ })).toBeVisible();
     const loadingStatus = screen.getByText("Loading session form…").closest('[role="status"]');
     expect(loadingStatus).toHaveAttribute("aria-busy", "true");
     expect(loadingStatus).toHaveTextContent("Loading session form…");
@@ -740,7 +740,7 @@ describe("CreateSessionDialog accessibility", () => {
       </OverlayProvider>,
     );
 
-    expect(await screen.findByRole("dialog", { name: "Start a new session" })).toBeVisible();
+    expect(await screen.findByRole("dialog", { name: /^New session$/ })).toBeVisible();
 
     await user.keyboard("{Escape}");
 
