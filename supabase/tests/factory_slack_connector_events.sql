@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(96);
+select plan(98);
 
 \set op651_fixture_namespace 67700000
 \ir fixtures/factory_automation_dry_run.psql
@@ -184,6 +184,21 @@ select is((select message.body_md from slack_linked_session linked join public.s
   E'Slack message edited:\n\nUse the corrected root request.', 'the admitted conversation retains the preserved corrected root text');
 select is((select count(*) from slack_linked_session linked join public.agent_jobs job on job.session_id = linked.session_id),
   1::bigint, 'Slack replies, edits and deletions cannot queue another root job');
+
+select is(pg_temp.enqueue_slack('factory-revoked-author', 'created', 29, 29, 20,
+  p_actor => 'U67700003', p_body => 'Factory access changes before settlement.'),
+  'queued', 'a factory member can queue a reply');
+create temp table slack_factory_revoked_claim as select * from public.claim_slack_connector_event(pg_temp.op651_id(11));
+reset role;
+select public.revoke_factory_membership(scope.workspace_id, scope.factory_id, pg_temp.op651_id(1), pg_temp.op651_id(22))
+from slack_event_scope scope;
+set local role service_role;
+select is((select public.settle_slack_connector_event(queue_id,lease_id,'verified',team_id,app_id,channel_id,bot_user_id)
+  from slack_factory_revoked_claim),'actor_denied','connector settlement cannot append for a revoked factory member');
+reset role;
+select public.grant_factory_membership(scope.workspace_id, scope.factory_id, pg_temp.op651_id(1), pg_temp.op651_id(22), 'member')
+from slack_event_scope scope;
+set local role service_role;
 
 select is(pg_temp.enqueue_slack('revoked-author', 'created', 30, 30, 20,
   p_actor => 'U67700003', p_body => 'This actor loses access before settlement.'), 'queued',

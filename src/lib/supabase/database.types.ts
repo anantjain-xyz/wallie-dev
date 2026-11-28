@@ -10649,23 +10649,6 @@ export type Database = {
         }
         Returns: boolean
       }
-      append_session_conversation_message_once: {
-        Args: {
-          p_actor_member_id: string
-          p_body_md: string
-          p_external_actor_id?: string
-          p_external_message_id?: string
-          p_factory_id: string
-          p_request_id: string
-          p_session_id: string
-          p_source_id?: string
-          p_workspace_id: string
-        }
-        Returns: {
-          replayed: boolean
-          sequence: number
-        }[]
-      }
       apply_github_pull_request_event: {
         Args: {
           source_head_repository_matches?: boolean
@@ -17172,32 +17155,6 @@ export type Database = {
           resource_kind: string
           to_state_id: string
         }[]
-      }
-      resolve_session_conversation_source: {
-        Args: {
-          p_external_thread_id: string
-          p_provider: string
-          p_source_namespace: string
-          p_workspace_id: string
-        }
-        Returns: {
-          created_at: string
-          external_thread_id: string
-          factory_id: string
-          id: string
-          label: string | null
-          provider: string
-          session_id: string
-          source_namespace: string
-          source_url: string | null
-          workspace_id: string
-        }[]
-        SetofOptions: {
-          from: "*"
-          to: "session_conversation_sources"
-          isOneToOne: false
-          isSetofReturn: true
-        }
       }
       resolve_slack_connector_delivery: {
         Args: { p_delivery_id: string; p_lease_id: string }

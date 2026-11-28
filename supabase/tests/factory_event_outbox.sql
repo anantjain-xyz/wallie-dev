@@ -3,6 +3,7 @@ create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 select no_plan();
 set request.jwt.claim.role='service_role';
+\ir fixtures/session_conversation_append.psql
 
 create function pg_temp.outbox_id(slot integer) returns uuid language sql immutable as $$
   select ('57400000-0000-4000-8000-' || lpad(slot::text,12,'0'))::uuid
@@ -348,8 +349,10 @@ values (pg_temp.outbox_id(55),pg_temp.outbox_id(3),pg_temp.outbox_factory(),55,'
   pg_temp.outbox_id(10),pg_temp.outbox_id(11),pg_temp.outbox_id(4),pg_temp.outbox_id(22));
 insert into public.session_git_roots(session_id,workspace_id,repository_id,repository_full_name,base_branch,initial_base_sha)
 values (pg_temp.outbox_id(55),pg_temp.outbox_id(3),pg_temp.outbox_id(22),'fixture/alternate','main',repeat('a',40));
-select public.append_session_conversation_message_once(pg_temp.outbox_id(3),pg_temp.outbox_factory(),
-  pg_temp.outbox_id(55),pg_temp.outbox_id(4),pg_temp.outbox_id(56),'Never queue an alternate repository');
+select pg_temp.append_conversation_fixture(pg_temp.outbox_id(55),pg_temp.outbox_id(4),pg_temp.outbox_id(56),
+  'Never queue an alternate repository');
+select ok(exists(select 1 from public.session_conversation_messages where session_id=pg_temp.outbox_id(55)
+  and body_md='Never queue an alternate repository'), 'the alternate repository append committed a message');
 select is((select count(*) from internal.factory_outbound_events where session_id=pg_temp.outbox_id(55)),0::bigint,
   'an approved read-context repository does not authorize subscriptions to its sessions');
 

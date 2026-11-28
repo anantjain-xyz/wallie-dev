@@ -1,10 +1,11 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 import { expect, type Page, test } from "@playwright/test";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { createSessionPayloadSchema } from "@/features/sessions/create";
+import { workspaceInboxPath } from "@/lib/routes";
 import {
   answerSpecificationSchema,
   specificationAnswerReceiptSchema,
@@ -28,9 +29,8 @@ import {
   registerSharedWorkOutbox,
   seedSharedWork,
 } from "./helpers/factory-shared-work";
+import { bindSlackConversationFixture } from "./helpers/slack-conversation";
 
-type Admin = SupabaseClient<Database>;
-type Fixture = Awaited<ReturnType<typeof seedSharedWork>>;
 type Session = FactoryResponse<"getFactorySession">;
 type Review = NonNullable<Session["review"]>;
 type Receipt = FactoryResponse<"createFactorySession">;
@@ -116,39 +116,6 @@ function postResponse(page: Page, path: string) {
   );
 }
 
-async function addSourceMessage(admin: Admin, fixture: Fixture, sessionId: string) {
-  const scope = {
-    p_workspace_id: fixture.workspaceId,
-    p_factory_id: fixture.factoryId,
-    p_session_id: sessionId,
-    p_actor_member_id: fixture.ownerMemberId,
-  };
-  const source = await row(
-    admin
-      .rpc("bind_session_conversation_source_once", {
-        ...scope,
-        p_provider: "fixture",
-        p_source_namespace: "qualification",
-        p_external_thread_id: "rehearsal-42",
-        p_label: sourceLabel,
-        p_source_url: `${sourcePath}?fixture=omit-on-machine-surfaces#private-fragment`,
-      })
-      .single(),
-  );
-  await row(
-    admin
-      .rpc("append_session_conversation_message_once", {
-        ...scope,
-        p_request_id: randomUUID(),
-        p_body_md: sourceMessage,
-        p_source_id: source.id,
-        p_external_message_id: "rehearsal-message-1",
-        p_external_actor_id: "rehearsal-coordinator",
-      })
-      .single(),
-  );
-}
-
 test.use({ actionTimeout: 10_000, screenshot: "off", trace: "off" });
 
 test("one exact factory session survives browser, API and MCP handoffs", async ({
@@ -209,11 +176,18 @@ test("one exact factory session survives browser, API and MCP handoffs", async (
     const readApi = new FactoryClient({ ...scope, token: witness.token });
     const writeMcp = factoryMcpFixture({ ...scope, token: writer.token });
     const readMcp = factoryMcpFixture({ ...scope, token: witness.token });
+    const inboxReviewHref = (review: Review) => {
+      const url = new URL(review.href, app);
+      url.searchParams.set("returnTo", workspaceInboxPath(slug, { factory: fixture.factoryId }));
+      return `${url.pathname}${url.search}`;
+    };
 
     await page.setViewportSize({ width: 1440, height: 960 });
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await signInViaMagicLink(page, `/w/${slug}/sessions`, { baseURL: app, email });
-    const inbox = page.getByRole("link", { name: "Inbox", exact: true });
+    const inbox = page
+      .getByLabel("Workspace navigation", { exact: true })
+      .getByRole("link", { name: "Inbox", exact: true });
 
     const creation =
       await test.step("Replay the browser's exact create intent over the API and MCP", async () => {
@@ -292,7 +266,16 @@ test("one exact factory session survives browser, API and MCP handoffs", async (
           runId: creation.runId,
           credentialPrincipalId: fixture.writer.principalId,
         });
-        await addSourceMessage(admin, fixture, sessionId);
+        const source = await bindSlackConversationFixture(admin, {
+          workspaceId: fixture.workspaceId,
+          factoryId: fixture.factoryId,
+          sessionId,
+          ownerUserId: data.user.id,
+          ownerMemberId: fixture.ownerMemberId,
+          sourceLabel,
+          sourceUrl: `${sourcePath}?fixture=omit-on-machine-surfaces#private-fragment`,
+        });
+        await source.deliver(1, sourceMessage);
         await proveSharedWorkOutboxRestart(database, fixture, {
           sessionId,
           artifactId: first.artifactId,
@@ -360,7 +343,7 @@ test("one exact factory session survives browser, API and MCP handoffs", async (
         await expect(
           page.getByRole("listitem").filter({ has: link }).getByText("Clarification needed"),
         ).toBeVisible();
-        await expect(link).toHaveAttribute("href", originalReview.href);
+        await expect(link).toHaveAttribute("href", inboxReviewHref(originalReview));
         await link.click();
         const clarification = page.getByRole("region", { name: "Specification clarification" });
         await expect(clarification.getByText(question)).toBeVisible();
@@ -405,7 +388,9 @@ test("one exact factory session survives browser, API and MCP handoffs", async (
     const { second, currentReview } =
       await test.step("Reconcile a new exact review after offline transport and revocation", async () => {
         await inbox.click();
-        await expect(page.getByText("You’re all caught up.")).toBeVisible();
+        await expect(
+          page.getByText("No pending reviews or clarifications in this factory."),
+        ).toBeVisible();
         await context.setOffline(true);
         try {
           await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
@@ -460,7 +445,7 @@ test("one exact factory session survives browser, API and MCP handoffs", async (
             context.setOffline(false),
           ]);
           const link = page.getByRole("link", { name: title, exact: true });
-          await expect(link).toHaveAttribute("href", currentReview.href);
+          await expect(link).toHaveAttribute("href", inboxReviewHref(currentReview));
           const row = page.getByRole("listitem").filter({ has: link });
           await expect(row.getByText("Awaiting review")).toBeVisible();
           await expect(row.getByText("Clarification needed")).toHaveCount(0);

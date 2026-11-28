@@ -8,6 +8,7 @@ import type { SessionConversationPage } from "@/lib/sessions/conversation-contra
 import type { Database } from "@/lib/supabase/database.types";
 
 import { signInViaMagicLink } from "./helpers/auth";
+import { bindSlackConversationFixture } from "./helpers/slack-conversation";
 
 test.use({ screenshot: "off", trace: "off" });
 
@@ -147,50 +148,38 @@ test("shares a scoped conversation, catches up in order and hides revoked histor
         .select("id, number")
         .single(),
     );
-    const scope = {
-      p_workspace_id: workspace.id,
-      p_session_id: session.id,
-      p_factory_id: factory.id,
-      p_actor_member_id: member.id,
-    };
-    const source = await row(
+    const source = await bindSlackConversationFixture(admin, {
+      workspaceId: workspace.id,
+      factoryId: factory.id,
+      sessionId: session.id,
+      ownerUserId: owner.id,
+      ownerMemberId: member.id,
+      sourceLabel,
+      sourceUrl,
+      contributorUserIds: [reader.id],
+    });
+    for (let index = 1; index <= 22; index++) {
+      await source.deliver(index, `Conversation entry ${index}.`);
+    }
+    const sourceBody = `${sourced}\n\n![Hidden external image](https://assets.invalid/example.png)`;
+    const sent = await source.deliver(23, sourceBody, reader.id);
+    expect(await source.deliver(23, sourceBody, reader.id)).toEqual({
+      status: "replayed",
+      actorId: sent.actorId,
+    });
+    const retained = await row(
       admin
-        .rpc("bind_session_conversation_source_once", {
-          ...scope,
-          p_provider: "fixture",
-          p_source_namespace: "project",
-          p_external_thread_id: "discussion-42",
-          p_label: sourceLabel,
-          p_source_url: sourceUrl,
-        })
+        .from("session_conversation_messages")
+        .select("sequence, originating_member_id, external_actor_id")
+        .eq("session_id", session.id)
+        .eq("source_id", source.sourceId)
+        .eq("body_md", sourceBody)
         .single(),
     );
-    const append = (body: string, request = randomUUID()) =>
-      row(
-        admin
-          .rpc("append_session_conversation_message_once", {
-            ...scope,
-            p_request_id: request,
-            p_body_md: body,
-          })
-          .single(),
-      );
-    for (let index = 1; index <= 22; index++) {
-      await append(`Conversation entry ${index}.`);
-    }
-    const sourceRequest = {
-      ...scope,
-      p_actor_member_id: readerMember.id,
-      p_request_id: randomUUID(),
-      p_body_md: `${sourced}\n\n![Hidden external image](https://assets.invalid/example.png)`,
-      p_source_id: source.id,
-      p_external_message_id: "message-23",
-      p_external_actor_id: "source-author",
-    };
-    const publishSource = () =>
-      row(admin.rpc("append_session_conversation_message_once", sourceRequest).single());
-    const sent = await publishSource();
-    expect(await publishSource()).toEqual({ sequence: sent.sequence, replayed: true });
+    expect(retained).toMatchObject({
+      originating_member_id: readerMember.id,
+      external_actor_id: sent.actorId,
+    });
 
     const sessionPath = workspaceSessionDetailPath(slug, session.number);
     const endpoint = `/api/sessions/${session.id}/conversation`;
@@ -202,7 +191,7 @@ test("shares a scoped conversation, catches up in order and hides revoked histor
     await expect(region.getByText(sourced)).toBeVisible();
     await expect(region.getByText(sourced)).toHaveCount(1);
     await expect(
-      region.getByRole("listitem").filter({ hasText: sourced }).getByText("Project collaborator"),
+      region.getByRole("listitem").filter({ hasText: sourced }).getByText("Slack contributor"),
     ).toBeVisible();
     await expect(region.locator("img")).toHaveCount(0);
     await expect(region.getByRole("link", { name: new RegExp(sourceLabel) })).toHaveAttribute(
@@ -215,7 +204,7 @@ test("shares a scoped conversation, catches up in order and hides revoked histor
     await expect(region.getByRole("button", { name: "Load older messages" })).toHaveCount(0);
 
     await disclosure.click();
-    await append(reconnect);
+    await source.deliver(24, reconnect);
     await disclosure.click();
     await expect(region.getByText(reconnect)).toBeVisible();
     await expect(region.getByText(original)).toHaveCount(1);
@@ -223,7 +212,7 @@ test("shares a scoped conversation, catches up in order and hides revoked histor
     expect(desktopResponse.status()).toBe(200);
     expect(desktopResponse.headers()["cache-control"]).toBe("private, no-store");
     const desktop: SessionConversationPage = await desktopResponse.json();
-    expect(desktop.messages.at(-1)?.sequence).toBeGreaterThan(sent.sequence);
+    expect(desktop.messages.at(-1)?.sequence).toBeGreaterThan(retained.sequence);
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({
       path: testInfo.outputPath("01-conversation-desktop.png"),
@@ -244,7 +233,7 @@ test("shares a scoped conversation, catches up in order and hides revoked histor
       const readerResponse = await collaborator.request.get(endpoint);
       expect(readerResponse.status()).toBe(200);
       const readerView: SessionConversationPage = await readerResponse.json();
-      expect(readerView.sources.map(({ id }) => id)).toEqual([source.id]);
+      expect(readerView.sources.map(({ id }) => id)).toEqual([source.sourceId]);
       expect(readerView.messages.map(({ sequence }) => sequence)).toEqual(
         desktop.messages.map(({ sequence }) => sequence),
       );

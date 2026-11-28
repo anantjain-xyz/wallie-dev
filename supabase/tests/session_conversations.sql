@@ -2,6 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
 set local request.jwt.claim.role = 'service_role';
+\ir fixtures/session_conversation_append.psql
 
 insert into public.sessions(id, workspace_id, number, title, prompt_md, creator_member_id, pipeline_id, current_stage_id)
 select 'af100000-0000-4000-8000-000000000001', stage.workspace_id, 99005000, 'Conversation fixture', 'The initial prompt.',
@@ -29,10 +30,11 @@ select ok(not has_table_privilege('service_role', 'public.session_conversation_m
   'ordinary and service callers write conversation history only through scoped operations');
 
 create function pg_temp.bind_conversation_source(
-  target_session uuid, p_url text default 'https://example.test/thread/123', p_thread text default 'thread:123'
+  target_session uuid, p_url text default 'https://example.test/thread/123', p_thread text default 'thread:123',
+  p_actor uuid default 'c1b2c3d4-0001-4000-8000-000000000001'
 ) returns setof public.session_conversation_sources language sql as $$
   select source.* from public.sessions owner cross join lateral public.bind_session_conversation_source_once(
-    owner.workspace_id, owner.factory_id, owner.id, 'c1b2c3d4-0001-4000-8000-000000000001',
+    owner.workspace_id, owner.factory_id, owner.id, p_actor,
     'integration', 'tenant:container', p_thread, 'Safe label', p_url) source
   where owner.id = target_session;
 $$;
@@ -50,17 +52,15 @@ select throws_ok($q$select * from pg_temp.bind_conversation_source('af100000-000
 
 create function pg_temp.conversation_message(
   p_request uuid, p_body text, p_source uuid default null, p_external_message text default null,
-  p_external_actor text default null, p_actor uuid default 'c1b2c3d4-0001-4000-8000-000000000001'
+  p_external_actor text default null
 ) returns table(sequence integer, replayed boolean) language sql as $$
-  select written.* from public.sessions owner cross join lateral public.append_session_conversation_message_once(
-    owner.workspace_id, owner.factory_id, owner.id, p_actor, p_request, p_body,
-    p_source, p_external_message, p_external_actor) written
-  where owner.id = 'af100000-0000-4000-8000-000000000001';
+  select * from pg_temp.append_conversation_fixture('af100000-0000-4000-8000-000000000001',
+    'c1b2c3d4-0001-4000-8000-000000000001', p_request, p_body, p_source, p_external_message, p_external_actor);
 $$;
 select results_eq($q$select * from pg_temp.conversation_message('af100000-0000-4000-8000-000000000003', 'Native message')$q$,
   'values (2, false)', 'a second surface appends to the initial conversation');
-select results_eq($q$select * from pg_temp.conversation_message('af100000-0000-4000-8000-000000000003', ' Native message ')$q$,
-  'values (2, true)', 'an equivalent native request reuses the committed sequence');
+select results_eq($q$select * from pg_temp.conversation_message('af100000-0000-4000-8000-000000000003', 'Native message')$q$,
+  'values (2, true)', 'an equivalent append receipt reuses the committed sequence');
 select throws_ok($q$select * from pg_temp.conversation_message('af100000-0000-4000-8000-000000000003','Changed')$q$,
   'P0005', 'This message receipt was already used for different input.', 'a receipt cannot silently change its body');
 select results_eq($q$select * from pg_temp.conversation_message('af100000-0000-4000-8000-000000000004',
@@ -103,8 +103,9 @@ select throws_ok($q$select * from pg_temp.bind_conversation_source('af100000-000
 set local role authenticated;
 set local request.jwt.claim.role = 'authenticated';
 set local request.jwt.claim.sub = 'a1b2c3d4-0002-4000-8000-000000000002';
-select is((select session_id from public.resolve_session_conversation_source(
-  'b1b2c3d4-0001-4000-8000-000000000001', 'integration', 'tenant:container', 'thread:123')),
+select is((select session_id from public.session_conversation_sources
+  where (workspace_id, provider, source_namespace, external_thread_id) =
+    ('b1b2c3d4-0001-4000-8000-000000000001', 'integration', 'tenant:container', 'thread:123')),
   'af100000-0000-4000-8000-000000000001'::uuid,
   'an authorized member resolves the shared external thread to the canonical session');
 select is((select count(*) from public.session_conversation_messages where session_id = 'af100000-0000-4000-8000-000000000001'),
@@ -114,13 +115,14 @@ set local request.jwt.claim.role = 'service_role';
 select public.revoke_factory_membership(
   'b1b2c3d4-0001-4000-8000-000000000001', (select factory_id from thread_link),
   'a1b2c3d4-0001-4000-8000-000000000001', 'c1b2c3d4-0002-4000-8000-000000000002');
-select throws_ok($q$select * from pg_temp.conversation_message(gen_random_uuid(), 'Denied message', null, null, null,
-  'c1b2c3d4-0002-4000-8000-000000000002')$q$,
-  '42501', 'The service execution invoker no longer has factory access.', 'a revoked actor cannot append through the privileged route');
+select throws_ok($q$select * from pg_temp.bind_conversation_source('af100000-0000-4000-8000-000000000001',
+  p_actor => 'c1b2c3d4-0002-4000-8000-000000000002')$q$,
+  '42501', 'The service execution invoker no longer has factory access.', 'a revoked actor cannot bind a source through the privileged route');
 set local role authenticated;
 set local request.jwt.claim.role = 'authenticated';
-select is((select count(*) from public.resolve_session_conversation_source(
-  'b1b2c3d4-0001-4000-8000-000000000001', 'integration', 'tenant:container', 'thread:123')),
+select is((select count(*) from public.session_conversation_sources
+  where (workspace_id, provider, source_namespace, external_thread_id) =
+    ('b1b2c3d4-0001-4000-8000-000000000001', 'integration', 'tenant:container', 'thread:123')),
   0::bigint, 'removing factory access hides source associations and their previews');
 select is((select count(*) from public.session_conversation_messages where session_id = 'af100000-0000-4000-8000-000000000001'),
   0::bigint, 'removing factory access hides all conversation messages');
