@@ -99,8 +99,10 @@ $$;
 
 create function pg_temp.factory_activation_save(p_base bigint,p_definition text)
 returns public.factory_definition_drafts language sql as $$
-  select public.save_factory_definition_draft(s.workspace_id,s.factory_id,s.owner_id,p_base,
-    p_definition,encode(sha256(convert_to(p_definition,'UTF8')),'hex')) from factory_activation_scope s;
+  select public.save_settings_factory_definition_draft(s.workspace_id,s.factory_id,s.owner_id,p_base,
+    p_definition,encode(sha256(convert_to(p_definition,'UTF8')),'hex'),'{}'::jsonb,
+    internal.latest_factory_draft_id(s.workspace_id,s.factory_id,p_base))
+  from factory_activation_scope s;
 $$;
 
 -- Fixture completions represent provider output. They exercise the same durable
@@ -206,7 +208,6 @@ select ok(bool_and(has_function_privilege('service_role',signature,'EXECUTE')
   and not has_function_privilege('authenticated',signature,'EXECUTE')),
   'only a service caller can invoke factory mutation RPCs')
 from (values
-  ('public.save_factory_definition_draft(uuid,uuid,uuid,bigint,text,text)'),
   ('public.publish_factory_definition_draft(uuid,uuid,uuid,bigint,uuid,text[],text[])'),
   ('public.rollback_factory_definition(uuid,uuid,uuid,bigint,uuid,text[],text[])')
 ) as commands(signature);
@@ -216,12 +217,12 @@ select ok(has_function_privilege('service_role',signature,'EXECUTE')
   'only a service caller can reserve a prospective capability check')
 from (values ('public.start_factory_definition_capability_check(uuid,uuid,uuid,text,text,text,text)'))
   as commands(signature);
-select throws_ok($$select public.save_factory_definition_draft(s.workspace_id,s.factory_id,s.member_user_id,
-  0,d.bytes,encode(sha256(convert_to(d.bytes,'UTF8')),'hex')) from factory_activation_scope s
+select throws_ok($$select public.save_settings_factory_definition_draft(s.workspace_id,s.factory_id,s.member_user_id,
+  0,d.bytes,encode(sha256(convert_to(d.bytes,'UTF8')),'hex'),'{}'::jsonb) from factory_activation_scope s
   cross join (select pg_temp.factory_activation_bundle('Denied') bytes) d$$,
   '42501',null,'a regular member cannot save a factory draft');
-select throws_ok($$select public.save_factory_definition_draft(s.workspace_id,f.id,s.owner_id,
-  0,d.bytes,encode(sha256(convert_to(d.bytes,'UTF8')),'hex')) from factory_activation_scope s
+select throws_ok($$select public.save_settings_factory_definition_draft(s.workspace_id,f.id,s.owner_id,
+  0,d.bytes,encode(sha256(convert_to(d.bytes,'UTF8')),'hex'),'{}'::jsonb) from factory_activation_scope s
   cross join (select id from public.factories where workspace_id='54200000-0001-4000-8000-000000000002') f
   cross join (select pg_temp.factory_activation_bundle('Foreign') bytes) d$$,
   'P0002',null,'a factory reference cannot cross workspace boundaries');
@@ -427,10 +428,17 @@ select throws_ok(pg_temp.factory_admission_command('54200000-0007-4000-8000-0000
   p_stage_ids => array['54200000-0004-4000-8000-000000000002']::uuid[]),
   'P0003','The active factory no longer matches the requested session options.','a pinned create must confirm every compiled stage');
 
+insert into public.pipeline_stages(id,pipeline_id,workspace_id,position,slug,name) values
+  ('54200000-0004-4000-8000-000000009999','54200000-0003-4000-8000-000000000001',
+   '54200000-0001-4000-8000-000000000001',30,'candidate-only','Candidate-only stage');
 create temp table factory_activation_missing_stage as
-select id from pg_temp.factory_activation_save(1,jsonb_set(pg_temp.factory_activation_bundle('Unknown stage')::jsonb,
+select id from pg_temp.factory_activation_save(1,jsonb_set(pg_temp.factory_activation_bundle('Retired stage')::jsonb,
   '{stages,0,id}','"54200000-0004-4000-8000-000000009999"')::text);
-select throws_ok(pg_temp.factory_activation_command('publish',1,(select id from factory_activation_missing_stage)),
+select pg_temp.seed_factory_smoke('draft',1,id) from factory_activation_missing_stage;
+delete from public.pipeline_stages where id='54200000-0004-4000-8000-000000009999';
+select throws_ok($$select public.publish_settings_factory_definition_draft(s.workspace_id,s.factory_id,s.owner_id,1,
+  d.id,array['e2b'],pg_temp.factory_activation_probes()) from factory_activation_scope s
+  cross join factory_activation_missing_stage d$$,
   'PT422','The factory definition has stages unavailable in its pipeline.','a definition needs stable backing stage identities before activation');
 
 select ok(has_table_privilege('service_role','public.session_factory_admission_inputs','SELECT')
@@ -760,7 +768,7 @@ create temp table factory_activation_live_candidate as
 select id from pg_temp.factory_activation_save(3,pg_temp.factory_activation_bundle('Live-compatible candidate'));
 select pg_temp.seed_factory_smoke('draft',3,id) from factory_activation_live_candidate;
 select is((select a.activation_number from factory_activation_scope s cross join factory_activation_live_candidate d
-  cross join lateral public.publish_factory_definition_draft(s.workspace_id,s.factory_id,s.owner_id,3,d.id,
+  cross join lateral public.publish_settings_factory_definition_draft(s.workspace_id,s.factory_id,s.owner_id,3,d.id,
     array['e2b'],pg_temp.factory_activation_probes()) a),
   4::bigint,'a newer prospective check does not mask the current live capability check');
 
@@ -1012,8 +1020,8 @@ cross join lateral (
       'anyoneCanApprove',true,'previousStageIds','[]'::jsonb,'approverMemberIds','[]'::jsonb))
   ))::text as definition
 ) body
-cross join lateral public.save_factory_definition_draft(factory.workspace_id,factory.factory_id,factory.owner_id,
-  0,body.definition,encode(sha256(convert_to(body.definition,'UTF8')),'hex')) draft;
+cross join lateral public.save_settings_factory_definition_draft(factory.workspace_id,factory.factory_id,factory.owner_id,
+  0,body.definition,encode(sha256(convert_to(body.definition,'UTF8')),'hex'),'{}'::jsonb) draft;
 
 select (public.grant_factory_membership(workspace_id,factory_id,owner_id,
   '54200000-0002-4000-8000-000000000002','member')).id from selected_factory;
@@ -1055,7 +1063,7 @@ select is((select public.read_factory_candidate_activation_eligibility(factory.w
     from selected_factory_smoke), 'the selected factory reports current eligibility and its exact smoke receipt');
 create temp table selected_factory_activation as
 select activation.* from selected_factory factory cross join selected_factory_draft draft
-cross join lateral public.publish_factory_definition_draft(factory.workspace_id,factory.factory_id,factory.owner_id,
+cross join lateral public.publish_settings_factory_definition_draft(factory.workspace_id,factory.factory_id,factory.owner_id,
   0,draft.id,array['e2b'],pg_temp.factory_activation_probes()) activation;
 select ok((select activation.activation_number=1 and stored.source_draft_id=draft.id
     and stored.definition_json::jsonb #>> '{implementationAgent,promptRevisionId}'=revision.id::text
@@ -1106,8 +1114,8 @@ cross join (select '{"qualityFloorBps":8500,"maxMeanCostUsd":0.375,"maxLatencyMs
 
 create function pg_temp.save_routing_policy(p_base bigint, p_policy jsonb)
 returns public.factory_definition_drafts language sql as $$
-  select public.save_factory_definition_draft(factory.workspace_id,factory.factory_id,factory.owner_id,
-    p_base,body.definition,encode(sha256(convert_to(body.definition,'UTF8')),'hex'))
+  select public.save_settings_factory_definition_draft(factory.workspace_id,factory.factory_id,factory.owner_id,
+    p_base,body.definition,encode(sha256(convert_to(body.definition,'UTF8')),'hex'),'{}'::jsonb)
   from selected_factory factory cross join selected_factory_draft prior
   cross join lateral (select (prior.definition_json::jsonb || jsonb_build_object('modelRouting',p_policy))::text definition) body;
 $$;
@@ -1192,8 +1200,8 @@ select throws_ok($$select public.start_factory_definition_capability_check(facto
     '54200000-0006-4000-8000-000000000019',factory.owner_id,'e2b','codex','gpt-5',draft.canonical_digest)
   from selected_factory factory cross join selected_factory_draft draft$$,
   'P0002', null, 'archiving the factory prevents a new candidate probe');
-select throws_ok($$select public.save_factory_definition_draft(factory.workspace_id,factory.factory_id,
-    factory.owner_id,3,draft.definition_json,draft.canonical_digest)
+select throws_ok($$select public.save_settings_factory_definition_draft(factory.workspace_id,factory.factory_id,
+    factory.owner_id,3,draft.definition_json,draft.canonical_digest,'{}'::jsonb)
   from selected_factory factory cross join selected_factory_draft draft$$,
   'P0002', 'Factory is unavailable.', 'the shared definition write lock rejects an archived factory');
 

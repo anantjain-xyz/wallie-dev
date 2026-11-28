@@ -159,11 +159,25 @@ reset role;
 set local request.jwt.claim.role = 'service_role';
 set local request.jwt.claim.sub = '';
 
+insert into public.pipelines(id, workspace_id, factory_id, name)
+select '60100000-6000-4000-8000-000000000001', workspace_id, factory_id, 'Scorer pipeline'
+from scorer_scope where key = 'primary';
+insert into public.pipeline_stages(id, workspace_id, pipeline_id, slug, name, position)
+select '60100000-7000-4000-8000-000000000001', workspace_id,
+  '60100000-6000-4000-8000-000000000001', 'build', 'Build', 1
+from scorer_scope where key = 'primary';
+
 create function pg_temp.save_scorer_candidate(p_definition jsonb)
 returns public.factory_definition_drafts language sql as $$
-  select public.save_factory_definition_draft(scope.workspace_id, scope.factory_id, scope.owner_id, 0,
-    p_definition::text, encode(sha256(convert_to(p_definition::text, 'UTF8')), 'hex'))
-  from scorer_scope scope where scope.key = 'primary';
+  select public.save_settings_factory_definition_draft(scope.workspace_id, scope.factory_id, scope.owner_id, 0,
+    candidate.definition, encode(sha256(convert_to(candidate.definition, 'UTF8')), 'hex'), '{}'::jsonb,
+    (select d.id from public.factory_definition_drafts d where (d.workspace_id, d.factory_id) =
+      (scope.workspace_id, scope.factory_id) and d.base_activation_number is null
+      order by d.created_at desc, d.id desc limit 1))
+  from scorer_scope scope join public.pipeline_stages stage on stage.workspace_id = scope.workspace_id
+  cross join lateral (select (p_definition || jsonb_build_object('pipelineId', stage.pipeline_id,
+    'stages', jsonb_build_array(jsonb_build_object('id', stage.id))))::text as definition) candidate
+  where scope.key = 'primary' and stage.id = '60100000-7000-4000-8000-000000000001';
 $$;
 
 create function pg_temp.scorer_candidate(p_revision_ids jsonb) returns jsonb language sql immutable as $$
@@ -174,26 +188,30 @@ set local role service_role;
 select is((pg_temp.save_scorer_candidate('{"schemaVersion":1,"kind":"serial"}')).schema_version, 1,
   'version 1 serial candidates can be stored without scorer references');
 select throws_ok($$select pg_temp.save_scorer_candidate(
-  '{"schemaVersion":1,"kind":"serial","scorerRevisionIds":[]}')$$, 'PT422', null,
+  '{"schemaVersion":1,"kind":"serial","scorerRevisionIds":[]}')$$, 'PT422',
+  'Scorer bindings require a version 2 serial definition.',
   'a version 1 candidate cannot introduce scorer references');
 select throws_ok($$select pg_temp.save_scorer_candidate('{"schemaVersion":2,"kind":"serial"}')$$,
-  'PT422', null, 'a version 2 candidate must explicitly declare its scorer references');
+  'PT422', 'Scorer bindings require a version 2 serial definition.',
+  'a version 2 candidate must explicitly declare its scorer references');
 select throws_ok($$select pg_temp.save_scorer_candidate('{"schemaVersion":3,"kind":"serial","scorerRevisionIds":[]}')$$,
-  '22023', null, 'unrecognized compiled schema versions cannot be saved');
+  '22023', 'Invalid factory settings draft.', 'unrecognized compiled schema versions cannot be saved');
 select throws_ok($$select pg_temp.save_scorer_candidate(pg_temp.scorer_candidate('["not-a-uuid"]'))$$,
-  'PT422', null, 'a malformed scorer reference is rejected at the draft RPC');
+  'PT422', 'Invalid scorer revision bindings.', 'a malformed scorer reference is rejected at the draft RPC');
 select throws_ok($$select pg_temp.save_scorer_candidate(pg_temp.scorer_candidate(
   jsonb_build_array(revision_id, revision_id))) from scorer_fixture where key = 'original'$$,
-  'PT422', null, 'a scorer revision may be pinned only once in a candidate');
+  'PT422', 'Scorer revision bindings must be unique and sorted.', 'a scorer revision may be pinned only once in a candidate');
 select throws_ok($$select pg_temp.save_scorer_candidate(pg_temp.scorer_candidate(
-  '["60100000-4000-4000-8000-000000000001"]'))$$, 'PT422', null,
+  '["60100000-4000-4000-8000-000000000001"]'))$$, 'PT422', 'A bound scorer revision is unavailable in this factory.',
   'an unresolved version 2 scorer reference is rejected at the draft RPC');
 select throws_ok($$select pg_temp.save_scorer_candidate(pg_temp.scorer_candidate(
   jsonb_build_array(revision_id))) from scorer_fixture where key = 'restricted'$$,
-  'PT422', null, 'a version 2 definition cannot borrow scorer revisions from a restricted sibling factory');
+  'PT422', 'A bound scorer revision is unavailable in this factory.',
+  'a version 2 definition cannot borrow scorer revisions from a restricted sibling factory');
 select throws_ok($$select pg_temp.save_scorer_candidate(pg_temp.scorer_candidate(
   jsonb_build_array(revision_id))) from scorer_fixture where key = 'foreign'$$,
-  'PT422', null, 'a version 2 definition cannot borrow scorer revisions from another workspace');
+  'PT422', 'A bound scorer revision is unavailable in this factory.',
+  'a version 2 definition cannot borrow scorer revisions from another workspace');
 select is((pg_temp.save_scorer_candidate(pg_temp.scorer_candidate('[]'))).schema_version, 2,
   'a version 2 definition can explicitly opt out of scorers');
 reset role;

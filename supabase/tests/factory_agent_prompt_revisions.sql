@@ -79,12 +79,23 @@ create function pg_temp.agent_snapshot(p_revision_id uuid) returns jsonb languag
     'promptMd', prompt_md, 'promptSha256', prompt_sha256)
   from public.factory_agent_prompt_revisions where id = p_revision_id;
 $$;
+
+insert into public.pipelines(id, workspace_id, name) values
+  ('55200000-3000-4000-8000-000000000001', '55200000-1000-4000-8000-000000000001', 'Custom stage pipeline');
+insert into public.pipeline_stages(id, workspace_id, pipeline_id, slug, name, position) values
+  ('55200000-4000-4000-8000-000000000001', '55200000-1000-4000-8000-000000000001',
+    '55200000-3000-4000-8000-000000000001', 'inspect', 'Inspect', 1);
+
 create function pg_temp.save_agent_candidate(p_snapshot jsonb) returns uuid language sql as $$
-  select (public.save_factory_definition_draft(
-    '55200000-1000-4000-8000-000000000001', (select id from agent_fixture where key = 'factory'),
-    '55200000-0000-4000-8000-000000000001', 0,
-    candidate.definition, encode(sha256(convert_to(candidate.definition, 'UTF8')), 'hex'))).id
-  from (select jsonb_build_object('schemaVersion', 1, 'kind', 'serial', 'implementationAgent', p_snapshot)::text as definition) candidate;
+  select (public.save_settings_factory_definition_draft(
+    stage.workspace_id, factory.id, '55200000-0000-4000-8000-000000000001', 0,
+    candidate.definition, encode(sha256(convert_to(candidate.definition, 'UTF8')), 'hex'), '{}'::jsonb,
+    internal.latest_factory_draft_id(stage.workspace_id, factory.id, 0))).id
+  from public.pipeline_stages stage cross join agent_fixture factory
+  cross join lateral (select jsonb_build_object('schemaVersion', 1, 'kind', 'serial',
+    'pipelineId', stage.pipeline_id, 'stages', jsonb_build_array(jsonb_build_object('id', stage.id)),
+    'implementationAgent', p_snapshot)::text as definition) candidate
+  where stage.id = '55200000-4000-4000-8000-000000000001' and factory.key = 'factory';
 $$;
 select lives_ok($sql$select pg_temp.save_agent_candidate(pg_temp.agent_snapshot(
   (select id from agent_fixture where key = 'named-prompt')))$sql$,
@@ -107,11 +118,6 @@ select throws_ok($sql$select pg_temp.save_agent_candidate(jsonb_set(pg_temp.agen
   'PT422', 'The implementation agent snapshot must match a prompt revision in this factory.',
   'a compiled prompt snapshot requires string values');
 
-insert into public.pipelines(id, workspace_id, name) values
-  ('55200000-3000-4000-8000-000000000001', '55200000-1000-4000-8000-000000000001', 'Custom stage pipeline');
-insert into public.pipeline_stages(id, workspace_id, pipeline_id, slug, name, position) values
-  ('55200000-4000-4000-8000-000000000001', '55200000-1000-4000-8000-000000000001',
-    '55200000-3000-4000-8000-000000000001', 'inspect', 'Inspect', 1);
 insert into public.sessions(id, workspace_id, number, title, pipeline_id, current_stage_id) values
   ('55200000-5000-4000-8000-000000000001', '55200000-1000-4000-8000-000000000001', 1, 'Custom execution',
     '55200000-3000-4000-8000-000000000001', '55200000-4000-4000-8000-000000000001');

@@ -1346,11 +1346,12 @@ it("preserves reviewed source and one PR across stages, rejection, pause, recove
     const publishCandidate = async (bundle: CompiledFactoryDefinition, base: number) => {
       const { definitionJson, canonicalDigest } = serializeFactoryDefinition({ ...bundle });
       const draft = await checked(
-        admin.rpc("save_factory_definition_draft", {
+        admin.rpc("save_settings_factory_definition_draft", {
           ...activationScope,
           p_expected_activation_number: base,
           p_definition_json: definitionJson,
           p_canonical_digest: canonicalDigest,
+          p_settings_metadata: {},
         }),
       );
       const testId = await recordCandidateTest({

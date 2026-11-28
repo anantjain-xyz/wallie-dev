@@ -47,13 +47,13 @@ insert into public.workspace_secrets(id, workspace_id, key, encrypted_value) val
   ('ba130000-6000-4000-8000-000000000001','ba130000-1000-4000-8000-000000000001','FIXTURE_ONLY','fixture-ciphertext');
 
 select (
-  public.save_factory_definition_draft(
-    s.workspace_id, f.id, s.owner_id, 0, d.payload, encode(sha256(convert_to(d.payload, 'UTF8')), 'hex')
+  public.save_settings_factory_definition_draft(
+    s.workspace_id, f.id, s.owner_id, 0, d.payload, encode(sha256(convert_to(d.payload, 'UTF8')), 'hex'), '{}'::jsonb
   )
 ).id
 from setup_scope s
 join public.factories f on f.workspace_id = s.workspace_id and f.is_default
-cross join (values ('{"kind":"serial","schemaVersion":1,"pipelineId":"ba130000-4000-4000-8000-000000000001","repositoryId":"ba130000-3000-4000-8000-000000000001","readContextRepositoryIds":["ba130000-3000-4000-8000-000000000003"]}')) d(payload);
+cross join (values ('{"kind":"serial","schemaVersion":1,"pipelineId":"ba130000-4000-4000-8000-000000000001","repositoryId":"ba130000-3000-4000-8000-000000000001","readContextRepositoryIds":["ba130000-3000-4000-8000-000000000003"],"stages":[{"id":"ba130000-5000-4000-8000-000000000001"}]}')) d(payload);
 
 grant select on setup_scope to authenticated;
 set local role authenticated;
