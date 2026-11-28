@@ -77,18 +77,20 @@ function ExportEntry({
   receipt: BenchmarkComparisonExportReceipt;
 }) {
   const [timedOut, setTimedOut] = useState(false);
-  const deadline = Date.parse(receipt.expiresAt);
-  const expired = timedOut || deadline <= Date.parse(initialNow);
+  const clientDeadline = useRef(Infinity);
+  const remaining = Date.parse(receipt.expiresAt) - Date.parse(initialNow);
+  const expired = timedOut || remaining <= 0;
   const href = `${endpoint}/${encodeURIComponent(receipt.exportId)}`;
   const capturedAt = dateTime.format(new Date(receipt.capturedAt));
   useEffect(() => {
     if (expired) return;
-    const timer = window.setTimeout(() => setTimedOut(true), Math.max(deadline - Date.now(), 0));
+    clientDeadline.current = performance.now() + remaining;
+    const timer = window.setTimeout(() => setTimedOut(true), remaining);
     return () => window.clearTimeout(timer);
-  }, [deadline, expired]);
+  }, [expired, remaining]);
 
   const guardExpiry: MouseEventHandler<HTMLAnchorElement> = (event) => {
-    if (Date.now() < deadline) return;
+    if (!expired && performance.now() < clientDeadline.current) return;
     event.preventDefault();
     setTimedOut(true);
   };

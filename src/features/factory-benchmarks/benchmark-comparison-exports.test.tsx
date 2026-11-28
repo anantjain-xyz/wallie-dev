@@ -21,17 +21,18 @@ const deadline = Date.parse(receipt.expiresAt);
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
 it("shows the saved count but removes manifest and part downloads at expiry without a reload", async () => {
   vi.useFakeTimers();
-  vi.setSystemTime(deadline - 500);
+  vi.setSystemTime(deadline + 60_000);
   render(
     <BenchmarkComparisonExports
       endpoint={endpoint}
-      initialNow={new Date().toISOString()}
+      initialNow={new Date(deadline - 500).toISOString()}
       initialReceipts={[receipt]}
     />,
   );
@@ -39,13 +40,49 @@ it("shows the saved count but removes manifest and part downloads at expiry with
   expect(manifest).toHaveAttribute("href", `${endpoint}/${receipt.exportId}`);
   expect(screen.getByText("Trial rows · 1 part")).toBeVisible();
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(500);
+    await vi.advanceTimersByTimeAsync(499);
+  });
+  expect(manifest).toBeVisible();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1);
   });
   expect(screen.getByText(/2 trials · Expired/)).toBeVisible();
   expect(screen.getByText("Create a new snapshot to download these results.")).toBeVisible();
   expect(screen.queryByRole("link", { name: /Download result manifest/ })).toBeNull();
   expect(screen.queryByText("Trial rows · 1 part")).toBeNull();
   expect(screen.queryByText("Configuration rows · 1 part")).toBeNull();
+});
+
+it("guards a download when the server-relative deadline passes before its timer runs", () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(deadline + 60_000);
+  const now = vi.spyOn(performance, "now").mockReturnValue(1_000);
+  render(
+    <BenchmarkComparisonExports
+      endpoint={endpoint}
+      initialNow={new Date(deadline - 500).toISOString()}
+      initialReceipts={[receipt]}
+    />,
+  );
+  const manifest = screen.getByRole("link", { name: /Download result manifest captured/ });
+  const click = () => {
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+    let defaultPrevented;
+    document.addEventListener(
+      "click",
+      () => {
+        defaultPrevented = event.defaultPrevented;
+        event.preventDefault();
+      },
+      { once: true },
+    );
+    fireEvent(manifest, event);
+    return defaultPrevented;
+  };
+  expect(click()).toBe(false);
+  now.mockReturnValue(1_500);
+  expect(click()).toBe(true);
+  expect(screen.queryByRole("link", { name: /Download result manifest/ })).toBeNull();
 });
 
 it("replays an unconfirmed creation with the same request before exposing the receipt", async () => {

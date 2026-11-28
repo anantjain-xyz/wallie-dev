@@ -346,7 +346,7 @@ test("qualifies an exact benchmark candidate and rolls back its canary while an 
       await expect(routing.getByText(taskClassSource.name, { exact: true })).toBeVisible({
         timeout: 75_000,
       });
-      await expect(routing.getByText(/Reviewed routing recorded at admission/)).toBeVisible();
+      await expect(routing.getByText("Policy decision at admission.")).toBeVisible();
       await expect(routing.getByText(candidate.ruleId, { exact: true })).toBeVisible();
       await expect(
         routing.getByText(seeded.accuracyScorerRevisionId, { exact: true }),

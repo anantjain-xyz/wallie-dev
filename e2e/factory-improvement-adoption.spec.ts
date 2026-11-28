@@ -153,7 +153,11 @@ test("adopts the exact reviewed revision and retains a read-only receipt", async
     expect(await replay.json()).toEqual({ adoption: saved, replay: true });
     await page.getByRole("link", { name: "Revision 1", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`revision=${fixture.previousRevisionId}`));
-    await expect(section.getByText("This revision has no GitHub publication.")).toBeVisible();
+    await expect(section.getByText("This is an earlier revision.")).toBeVisible();
+    await expect(
+      section.getByRole("link", { name: "Review the latest proposal revision" }),
+    ).toHaveAttribute("href", path);
+    await expect(section.getByRole("link", { name: /GitHub pull request/ })).toHaveCount(0);
     await page.getByRole("link", { name: "Revision 2", exact: true }).click();
     await expect(section.getByText("Adopted", { exact: true })).toBeVisible();
   } catch (error) {
