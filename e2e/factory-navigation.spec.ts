@@ -725,7 +725,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     await expect(
       page.getByRole("heading", { name: "Choose a factory", exact: true }),
     ).toBeVisible();
-    await expectFactoryOptions(page, ["Choose factory", visibleFactory.name]);
+    await expectFactoryOptions(page, ["Choose a factory", visibleFactory.name]);
     await selectFactory(page, visibleFactory.name);
     await expect(factory).toHaveText(visibleFactory.name);
     await expect(factory).toHaveAttribute("data-value", visibleFactory.id);
@@ -916,6 +916,10 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
       page.getByRole("list", { name: "Selected audit event" }).getByRole("listitem"),
     ).toHaveCount(1);
     await expect(main.getByText("Rotate the release policy", { exact: true })).toBeVisible();
+    await expect(main.getByText("This factory is archived.", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText(`${visibleFactory.name} (archived)`, { exact: true }),
+    ).toBeVisible();
     await expect(page.getByRole("heading", { name: "Governance audit" })).toHaveCount(0);
     await expect(workspaceFactoryPicker(page)).toHaveCount(0);
 
@@ -926,6 +930,11 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     await expect(main.getByRole("heading", { name: "Machine tokens", exact: true })).toHaveCount(0);
     await page.goto(`${governancePath}?factory=${visibleFactory.id}`);
     await expect(main.getByRole("heading", { name: "Factory unavailable" })).toBeVisible();
+    await expect(main.getByRole("link", { name: "Manage factories" })).toHaveAttribute(
+      "href",
+      `${workspacePath}/settings?category=workspace#factories`,
+    );
+    await expect(main.getByRole("link", { name: "View all sessions" })).toHaveCount(0);
     await expect(main.getByText(visibleFactory.name, { exact: true })).toHaveCount(0);
 
     await write(

@@ -25,12 +25,31 @@ export function WorkspaceScopeRequired({
   title: string;
   workspaceSlug: string;
 }) {
-  const choices = workspaceScopeOptions(
-    workspaceLocationForRoute(route, workspaceSlug),
-    snapshot.factories,
-  );
+  const location = workspaceLocationForRoute(route, workspaceSlug);
+  const choices = workspaceScopeOptions(location, snapshot.factories);
   const unavailable = snapshot.scope.kind === "unavailable";
   const automations = route === "automations";
+  const canChoose = choices.length > 0;
+  const manageHref = unavailable ? snapshot.manageFactoriesHref : undefined;
+  const needsManager =
+    !canChoose &&
+    !manageHref &&
+    (location.access === "managed" || location.access === "active-managed") &&
+    snapshot.factories.some(({ status }) => status === "active");
+  const heading = needsManager
+    ? "Factory manager access needed"
+    : canChoose || manageHref
+      ? unavailable
+        ? "Factory unavailable"
+        : "Choose a factory"
+      : "No factory access";
+  const detail = needsManager
+    ? "Ask a workspace admin for access to manage a factory."
+    : !canChoose && !manageHref
+      ? "Ask a workspace admin for access to a factory."
+      : unavailable && canChoose && !automations
+        ? "Choose another factory."
+        : null;
   return (
     <PageContainer>
       <WorkspaceScopeHandoff snapshot={snapshot} />
@@ -38,38 +57,32 @@ export function WorkspaceScopeRequired({
         title={title}
         actionsRightOnDesktop
         actions={
-          !automations && choices.length ? (
+          !automations && canChoose ? (
             <FactorySelector
               factories={choices}
               resetParams={snapshot.resetParams}
-              selectedValue="unavailable"
+              selectedValue={unavailable ? "unavailable" : "pick"}
             />
           ) : undefined
         }
       />
       <section className="ui-sheet space-y-2 px-6 py-10 text-center">
-        <h2 className="type-section-title">
-          {unavailable ? "Factory unavailable" : "Choose a factory"}
-        </h2>
-        <p className="type-secondary text-muted">
-          {choices.length
-            ? "Select a factory to open this view."
-            : "You don’t have access to a factory for this view. Ask a workspace admin for access."}
-        </p>
-        {unavailable && automations ? (
+        <h2 className="type-section-title">{heading}</h2>
+        {detail ? <p className="type-secondary text-muted">{detail}</p> : null}
+        {unavailable && canChoose && automations ? (
           <BackLink className="ui-button mt-2" href={workspaceAutomationPreviewPath(workspaceSlug)}>
             Back to automations
           </BackLink>
-        ) : unavailable ? (
+        ) : unavailable && canChoose ? (
           <Link
             className="ui-button mt-2"
             href={workspaceSessionsPath(workspaceSlug, { factory: "all" })}
           >
-            View accessible sessions
+            View all sessions
           </Link>
         ) : null}
-        {unavailable && snapshot.manageFactoriesHref ? (
-          <Link className="ui-button mt-2 ml-2" href={snapshot.manageFactoriesHref}>
+        {manageHref ? (
+          <Link className="ui-button mt-2 ml-2" href={manageHref}>
             Manage factories
           </Link>
         ) : null}
