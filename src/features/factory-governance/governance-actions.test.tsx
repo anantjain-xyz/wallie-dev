@@ -171,7 +171,8 @@ it.each([
     await user.click(screen.getByRole("button", { name: "New service principal" }));
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Release runner");
     await user.click(screen.getByRole("button", { name: "Create service principal" }));
-    const feedback = await screen.findByRole("alert");
+    const dialog = within(screen.getByRole("dialog", { name: "New service principal" }));
+    const feedback = await dialog.findByRole("alert");
     expect(feedback).toHaveTextContent(message);
     expect(feedback).not.toHaveTextContent(/already in use|private diagnostic/);
     expect(screen.getByRole("textbox", { name: "Identifier" })).toHaveValue("release-runner");
@@ -436,7 +437,8 @@ it("retries the failed older delivery page rather than silently returning to the
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: /View deliveries/ }));
   await user.click(await screen.findByRole("button", { name: "Older deliveries" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load deliveries");
+  const history = within(screen.getByRole("region", { name: "Delivery history" }));
+  expect(await history.findByRole("alert")).toHaveTextContent("Couldn’t load deliveries");
   expect(screen.queryByText(/private diagnostic/)).not.toBeInTheDocument();
   expect(screen.queryByText("No older deliveries.")).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Load deliveries" }));

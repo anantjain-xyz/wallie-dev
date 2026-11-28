@@ -207,7 +207,7 @@ it("names what forgetting removes and preserves the exact revision guards", asyn
     </OverlayProvider>,
   );
   fireEvent.click(screen.getByRole("button", { name: "Save for review" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent(staleEdit);
+  expect(await screen.findByText(staleEdit)).toHaveAttribute("role", "alert");
   fireEvent.click(screen.getByRole("button", { name: "Forget memory" }));
   const dialog = screen.getByRole("alertdialog", { name: "Forget “Release checklist”?" });
   expect(dialog).toHaveAccessibleDescription(
