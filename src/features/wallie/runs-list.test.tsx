@@ -536,7 +536,7 @@ describe("Runs list", () => {
       />,
     );
     expect(screen.getByRole("alert")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Latest runs" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "View latest runs" }).getAttribute("href")).toBe(
       "/w/acme/runs?status=error",
     );
   });
@@ -584,7 +584,7 @@ describe("Runs list state", () => {
   it("surfaces missing or interrupted capture without repeating routine activity states", () => {
     expect(
       runCatalogActivityWarning({ ...run, transcript: { ...run.transcript, hasEvents: false } }),
-    ).toBe("Activity unavailable");
+    ).toBe("No transcript entries.");
     expect(
       runCatalogActivityWarning({
         ...run,

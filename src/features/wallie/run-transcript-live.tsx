@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { formatUtcTimestamp } from "@/components/shared/time-format";
-import { Status, agentRunStatusValue } from "@/components/ui/status";
 import { LiveConnectionNotice } from "@/features/wallie/live-connection-notice";
 import { useRealtimeRecovery } from "@/features/wallie/realtime-recovery-context";
 import type {
@@ -70,8 +69,12 @@ function TranscriptPanel({ workspaceId, runId, initialPage, trialEndpoint }: Pro
   const [olderError, setOlderError] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const accessLost = useRef(false);
+  const panel = useRef<HTMLElement>(null);
+  const unavailableMessage = useRef<HTMLParagraphElement>(null);
+  const restoreFocus = useRef(false);
   const olderRequest = useRef<AbortController | null>(null);
   const endpoint = trialEndpoint ?? `/api/workspaces/${workspaceId}/runs/${runId}/transcript`;
+  const exactTrialAttempt = trialEndpoint ? initialPage.attemptCount : undefined;
   const getSupabase = useCallback(
     () => loadSupabaseBrowserClient(supabaseConfig),
     [supabaseConfig],
@@ -91,10 +94,14 @@ function TranscriptPanel({ workspaceId, runId, initialPage, trialEndpoint }: Pro
       if (!response.ok) throw new Error("Could not read the transcript.");
       const page: RunTranscriptPage = await response.json();
       signal.throwIfAborted();
-      if (page.runId !== runId) throw new Error("The transcript belongs to a different run.");
+      if (
+        page.runId !== runId ||
+        (exactTrialAttempt !== undefined && page.attemptCount !== exactTrialAttempt)
+      )
+        throw new TranscriptAccessError();
       return page;
     },
-    [endpoint, runId],
+    [endpoint, exactTrialAttempt, runId],
   );
 
   const apply = useCallback(
@@ -156,9 +163,14 @@ function TranscriptPanel({ workspaceId, runId, initialPage, trialEndpoint }: Pro
 
   const clearAccess = useCallback(() => {
     accessLost.current = true;
+    restoreFocus.current = Boolean(panel.current?.contains(document.activeElement));
     olderRequest.current?.abort();
     setUnavailable(true);
   }, []);
+
+  useEffect(() => {
+    if (unavailable && restoreFocus.current) unavailableMessage.current?.focus();
+  }, [unavailable]);
 
   const refresh = useCallback(
     async (signal: AbortSignal) => {
@@ -261,19 +273,22 @@ function TranscriptPanel({ workspaceId, runId, initialPage, trialEndpoint }: Pro
 
   if (unavailable)
     return (
-      <p role="alert" className="type-body text-muted">
-        This transcript is unavailable.
+      <p role="alert" className="type-body text-muted" ref={unavailableMessage} tabIndex={-1}>
+        {trialEndpoint
+          ? "This attempt’s transcript isn’t available. Refresh trial evidence to check again."
+          : "This transcript is no longer available here."}
       </p>
     );
 
   return (
-    <section className="ui-sheet min-w-0 p-4 sm:p-6" aria-labelledby="run-transcript-heading">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="run-transcript-heading" className="type-heading text-foreground">
-          Transcript
-        </h2>
-        <Status value={agentRunStatusValue(state.runStatus)} />
-      </div>
+    <section
+      className="ui-sheet min-w-0 p-4 sm:p-6"
+      aria-labelledby="run-transcript-heading"
+      ref={panel}
+    >
+      <h2 id="run-transcript-heading" className="type-heading text-foreground">
+        Transcript
+      </h2>
       {needsLive ? <LiveConnectionNotice state={connection} onRetry={recovery.retry} /> : null}
       <TranscriptCoverage state={state} />
       {!state.expiredAt && (state.hasOlder || earlierVisited) ? (
@@ -354,7 +369,7 @@ function TranscriptCoverage({ state }: { state: TranscriptState }) {
       {incomplete ? <p>Capture is incomplete. Some activity may be missing or shortened.</p> : null}
       {coverage ? (
         <p>
-          {coverage.toolCalls} tool calls · {coverage.toolResults} results
+          Tool calls: {coverage.toolCalls} · Results: {coverage.toolResults}
         </p>
       ) : null}
       {coverage?.limitations?.length ? (

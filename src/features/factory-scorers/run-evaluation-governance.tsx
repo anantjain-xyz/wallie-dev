@@ -382,7 +382,9 @@ export function RunEvaluationControls({
               Resume this scorer to admit a re-evaluation.
             </p>
           ) : receipt.evidence_availability === "withheld" ? (
-            <p className="type-secondary text-muted">The source evidence is withheld.</p>
+            <p className="type-secondary text-muted">
+              Can’t re-evaluate: source evidence is withheld.
+            </p>
           ) : data.targets.length ? (
             <ReevaluationForm endpoint={endpoint} revisions={data.targets} />
           ) : (

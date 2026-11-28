@@ -1,10 +1,12 @@
+import Link from "next/link";
+
 import { WORKSPACE_SCOPE_HINT } from "@/components/app-shell/workspace-location";
 import { WorkspaceScopeHandoff } from "@/components/app-shell/workspace-scope-context";
 import { loadWorkspaceRouteScope } from "@/components/app-shell/workspace-scope.server";
+import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { BrowseScopeRevalidation } from "@/features/factories/browse-scope-revalidation";
 import { FACTORY_QUERY_PARAM } from "@/features/factories/factory-selection";
 import { FactorySelector } from "@/features/factories/factory-selector";
-import { FactoryUnavailable } from "@/features/factories/factory-unavailable";
 import { RunsList } from "@/features/wallie/runs-list";
 import { loadRunsListData } from "@/features/wallie/runs-list-data";
 import type { RunsListSearchParams } from "@/features/wallie/runs-list-state";
@@ -30,23 +32,43 @@ export default async function RunsPage({
   delete search[WORKSPACE_SCOPE_HINT];
   const { factories, scope: selection } = snapshot;
   const handoff = <WorkspaceScopeHandoff snapshot={snapshot} />;
-  if (selection.kind === "unavailable")
+  if (selection.kind === "unavailable" || factories.length === 0)
     return (
       <>
         {handoff}
-        <FactoryUnavailable
-          actions={
-            <FactorySelector
-              allowAll
-              factories={factories}
-              resetParams={factoryResetParams}
-              selectedValue="unavailable"
-            />
-          }
-          manageFactoriesHref={snapshot.manageFactoriesHref}
-          title="Runs"
-          workspaceSlug={workspaceSlug}
-        />
+        <BrowseScopeRevalidation />
+        <PageContainer className="pt-5 sm:pt-10">
+          <PageHeader
+            actionsRightOnDesktop
+            title="Runs"
+            actions={
+              factories.length ? (
+                <FactorySelector
+                  allowAll
+                  factories={factories}
+                  resetParams={factoryResetParams}
+                  selectedValue="unavailable"
+                />
+              ) : undefined
+            }
+          />
+          <section className="ui-sheet space-y-2 px-6 py-12 text-center">
+            <h2 className="type-section-title">
+              {factories.length ? "Factory unavailable" : "No active factories available to you"}
+            </h2>
+            {factories.length ? (
+              <p className="type-secondary text-muted">Choose another factory.</p>
+            ) : snapshot.manageFactoriesHref ? (
+              <Link className="ui-button mt-2" href={snapshot.manageFactoriesHref}>
+                Manage factories
+              </Link>
+            ) : (
+              <p className="type-secondary text-muted">
+                Ask a workspace admin to check setup or access.
+              </p>
+            )}
+          </section>
+        </PageContainer>
       </>
     );
 

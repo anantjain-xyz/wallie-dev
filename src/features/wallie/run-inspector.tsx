@@ -34,6 +34,7 @@ import { workspaceAgentDetailPath, workspaceRunsPath } from "@/lib/routes";
 
 export function RunInspector({
   run,
+  archivedFactory = false,
   artifact,
   canOpenRoutingPolicy = false,
   credential,
@@ -56,6 +57,7 @@ export function RunInspector({
   names,
 }: {
   run: WorkspaceRunCatalogItem;
+  archivedFactory?: boolean;
   artifact: RunInspectorArtifact;
   canOpenRoutingPolicy?: boolean;
   credential?: RunInspectorCredential | null;
@@ -138,6 +140,7 @@ export function RunInspector({
             ) : (
               `Attempt ${run.stageOrdinal}`
             )}
+            {archivedFactory ? " · Archived factory · Read-only run history" : null}
           </>
         }
         eyebrow={
@@ -159,7 +162,7 @@ export function RunInspector({
               <div className="grid gap-x-6 gap-y-4 px-4 py-4 sm:grid-cols-2 sm:px-5">
                 {cause ? (
                   <div className="min-w-0">
-                    <h3 className="type-label text-foreground">Stop cause</h3>
+                    <h3 className="type-label text-foreground">Why it stopped</h3>
                     <p className="mt-1 text-sm text-muted">{cause}</p>
                   </div>
                 ) : null}
@@ -177,7 +180,7 @@ export function RunInspector({
                 ) : null}
                 {showArtifact ? (
                   <div className="min-w-0">
-                    <h3 className="type-label text-foreground">Accepted artifact</h3>
+                    <h3 className="type-label text-foreground">Accepted run output</h3>
                     <p className="mt-1 text-sm text-muted [overflow-wrap:anywhere]">
                       {artifact.kind === "available" ? (
                         <Link
@@ -213,7 +216,7 @@ export function RunInspector({
                   href={recovery.href}
                   prefetch={false}
                 >
-                  Next attempt
+                  Open newer attempt
                 </Link>
               ) : null}
               <a
@@ -332,7 +335,7 @@ export function RunInspector({
               }
             />
             <MetadataItem label="Tokens" value={tokenLabel(run)} />
-            <MetadataItem label="Cost" value={cost ?? "Cost unavailable"} />
+            <MetadataItem label="Cost" value={cost ?? "Unavailable"} />
           </MetadataList>
           <RunTechnicalDetails
             entries={[
@@ -379,8 +382,7 @@ export function RunInspector({
                 </p>
               ) : null}
               <p className="mb-3 text-xs text-muted">
-                Agent and member names reflect current records. The IDs and revision below are from
-                this attempt.
+                Agent and member names are current. IDs and revisions are from this attempt.
               </p>
               <MetadataList>
                 <ExecutionProfileFields profile={recorded} />
@@ -396,7 +398,7 @@ export function RunInspector({
                   value={
                     recorded.agentId
                       ? (names?.agents[recorded.agentId] ?? "Recorded agent unavailable")
-                      : "Unrecorded"
+                      : "Not recorded"
                   }
                 />
                 <MetadataItem
@@ -416,7 +418,7 @@ export function RunInspector({
                     ) : recorded.promptRevisionId ? (
                       "Recorded revision unavailable"
                     ) : (
-                      "Unrecorded"
+                      "Not recorded"
                     )
                   }
                 />
@@ -425,7 +427,7 @@ export function RunInspector({
                   value={
                     recorded.invokingMemberId
                       ? (names?.members[recorded.invokingMemberId] ?? "Member details unavailable")
-                      : "Unrecorded"
+                      : "Not recorded"
                   }
                 />
                 {recorded.triggeredByMemberId &&
@@ -473,7 +475,7 @@ export function RunInspector({
                     )}
                   </>
                 ) : (
-                  <MetadataItem label="Credential authority" value="Unrecorded" />
+                  <MetadataItem label="Credential authority" value="Not recorded" />
                 )}
               </MetadataList>
               <RunTechnicalDetails
@@ -659,8 +661,7 @@ function recoveryNotice(
   if (recovery?.sourceRecoveryRequired)
     return {
       title: "Source recovery needed",
-      description:
-        "The session needs source recovery before it can continue. Review its recovery options.",
+      description: "Check recovery options in the session before retrying.",
     };
   const publication = recovery?.publication;
   if (publication?.status === "pending" || publication?.status === "claimed")
@@ -670,7 +671,7 @@ function recoveryNotice(
         : "Publishing saved output",
       description: publication.deadlineExpired
         ? "The saved output could not be accepted before its recovery deadline. Review the session before retrying."
-        : "Wallie is recovering publication of this attempt’s saved output. Its artifact will appear once publication is accepted.",
+        : "Wallie is trying to publish this attempt’s saved output. It isn’t available for review yet.",
     };
   if (recovery?.queue.state === "retry_scheduled")
     return {

@@ -385,7 +385,9 @@ describe("RunInspector", () => {
     expect(screen.getByRole("link", { name: "Evidence" }).getAttribute("href")).toBe(
       "#run-evidence",
     );
-    expect(screen.getByText("Cost unavailable")).toBeTruthy();
+    expect(
+      within(screen.getByText("Cost", { exact: true }).parentElement!).getByText("Unavailable"),
+    ).toBeTruthy();
     expect(screen.queryByText("$0.00")).toBeNull();
   });
 
@@ -394,7 +396,7 @@ describe("RunInspector", () => {
     vi.stubGlobal("fetch", fetch);
     show({}, artifact);
 
-    const disclosure = screen.getByRole("button", { name: "Inspect artifact provenance" });
+    const disclosure = screen.getByRole("button", { name: "Run artifacts" });
     expect(disclosure.getAttribute("aria-expanded")).toBe("false");
     expect(fetch).not.toHaveBeenCalled();
 
@@ -467,7 +469,9 @@ describe("RunInspector", () => {
     expect(screen.getByLabelText("Canceled. Work was canceled.")).toBeTruthy();
     expect(screen.getByText("This attempt was canceled.")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "A newer attempt exists" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Next attempt" }).getAttribute("href")).toBe(next);
+    expect(screen.getByRole("link", { name: "Open newer attempt" }).getAttribute("href")).toBe(
+      next,
+    );
     expect(screen.queryByLabelText("Running. Work is in progress.")).toBeNull();
   });
 
