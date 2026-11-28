@@ -335,7 +335,7 @@ describe("SettingsCategoryNav hash routing", () => {
       links: [
         ["Profile", "profile"],
         ["Provider access", "provider-access"],
-        ["Connected clients", "connected-clients"],
+        ["App connections", "connected-clients"],
       ],
     },
   ])("nests only the $category outline inside its active parent", ({ category, parent, links }) => {
@@ -384,7 +384,7 @@ describe("SettingsCategoryNav hash routing", () => {
     await waitFor(() => expect(jump()).not.toBeInTheDocument());
 
     rerender(<NavWithSections category="personal" sections={["connected-clients"]} />);
-    await expect(nav.findByRole("link", { name: "Connected clients" })).resolves.toHaveAttribute(
+    await expect(nav.findByRole("link", { name: "App connections" })).resolves.toHaveAttribute(
       "href",
       "#connected-clients",
     );
@@ -406,7 +406,7 @@ describe("SettingsCategoryNav hash routing", () => {
     expect(getByRole("link", { name: "Factories" })).toHaveAttribute("href", "#factories");
     expect(queryByRole("link", { name: "OAuth clients" })).toBeNull();
     expect(queryByRole("link", { name: "OAuth connections" })).toBeNull();
-    expect(queryByRole("link", { name: "Connected clients" })).toBeNull();
+    expect(queryByRole("link", { name: "App connections" })).toBeNull();
     expect(resolveSettingsHashRoute("#connected-clients")).toEqual({
       anchor: "connected-clients",
       category: "personal",

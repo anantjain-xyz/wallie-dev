@@ -67,7 +67,7 @@ describe("workspace personal OAuth connections", () => {
     expect(result.grants).toMatchObject([
       {
         status: "Active",
-        clientName: "Client name unavailable",
+        clientName: "App name unavailable",
         connectedAt: createdAt,
         factories: [{ name: "Docs Factory", scopes: ["sessions:read"] }],
       },

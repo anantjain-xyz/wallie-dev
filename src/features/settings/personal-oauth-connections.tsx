@@ -30,21 +30,29 @@ function scopeLabels(scopes: PersonalOAuthGrant["scopes"]) {
   return scopes.map((scope) => factoryCommandLabels[scope]).join(", ");
 }
 
-function ConnectionMetadata({ grant }: { grant: PersonalOAuthGrant }) {
+function ConnectionMetadata({
+  grant,
+  permissionsId,
+}: {
+  grant: PersonalOAuthGrant;
+  permissionsId?: string;
+}) {
   return (
     <span className="block space-y-1 type-secondary text-muted [overflow-wrap:anywhere]">
-      {grant.factories.length ? (
-        grant.factories.map((factory) => (
-          <span className="block" key={factory.id}>
-            <span className="font-medium text-foreground">{factory.name}</span> ·{" "}
-            {scopeLabels(factory.scopes)}
+      <span className="block space-y-1" id={permissionsId}>
+        {grant.factories.length ? (
+          grant.factories.map((factory) => (
+            <span className="block" key={factory.id}>
+              <span className="font-medium text-foreground">{factory.name}</span> ·{" "}
+              {scopeLabels(factory.scopes)}
+            </span>
+          ))
+        ) : (
+          <span className="block">
+            Factory details unavailable · Approved permissions: {scopeLabels(grant.scopes)}
           </span>
-        ))
-      ) : (
-        <span className="block">
-          Factory details unavailable · Approved scopes: {scopeLabels(grant.scopes)}
-        </span>
-      )}
+        )}
+      </span>
       <span className="block">
         Connected <time dateTime={grant.connectedAt}>{timeLabel(grant.connectedAt)}</time>
       </span>
@@ -75,8 +83,8 @@ export async function PersonalOAuthConnections({
     });
   } catch {
     return (
-      <Section anchorId="connected-clients" title="Connected clients">
-        <WorkspaceSettingsLoadError label="connected clients" />
+      <Section anchorId="connected-clients" title="App connections">
+        <WorkspaceSettingsLoadError label="app connections" />
       </Section>
     );
   }
@@ -86,10 +94,10 @@ export async function PersonalOAuthConnections({
   return (
     <Section
       anchorId="connected-clients"
-      tagline={`Clients you’ve authorized to act as you in ${workspace.name}, within the factory permissions listed below.`}
-      title="Connected clients"
+      tagline={`Apps you’ve authorized to act for you in ${workspace.name}.`}
+      title="App connections"
     >
-      <nav aria-label="Connected client views" className="flex flex-wrap gap-2">
+      <nav aria-label="App connection views" className="flex flex-wrap gap-2">
         <Link
           aria-current={!history ? "page" : undefined}
           className="ui-button aria-[current=page]:bg-control-hover"
@@ -111,15 +119,19 @@ export async function PersonalOAuthConnections({
             <li className="space-y-3 p-4 sm:p-5" key={grant.id}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 space-y-1">
-                  <h4 className="font-semibold text-foreground [overflow-wrap:anywhere]">
+                  <h3 className="font-semibold text-foreground [overflow-wrap:anywhere]">
                     {grant.clientName}
-                  </h4>
-                  <ConnectionMetadata grant={grant} />
+                  </h3>
+                  <ConnectionMetadata
+                    grant={grant}
+                    permissionsId={`connection-permissions-${grant.id}`}
+                  />
                 </div>
                 {grant.status === "Active" ? (
                   <DisconnectPersonalClient
+                    describedBy={`connection-permissions-${grant.id}`}
                     grantId={grant.id}
-                    identity={`${grant.clientName}, connected ${timeLabel(grant.connectedAt)}, ${grant.factories.map((factory) => `${factory.name}: ${scopeLabels(factory.scopes)}`).join("; ") || scopeLabels(grant.scopes)}`}
+                    identity={`${grant.clientName}, connected ${timeLabel(grant.connectedAt)}`}
                     metadata={<ConnectionMetadata grant={grant} />}
                     name={grant.clientName}
                     workspaceId={workspace.id}
@@ -129,7 +141,11 @@ export async function PersonalOAuthConnections({
                 )}
               </div>
               <p className="type-secondary text-muted">
-                {grant.status === "Expired" ? "Expired on" : "Expires"}{" "}
+                {grant.status === "Expired"
+                  ? "Expired on"
+                  : grant.status === "Disconnected"
+                    ? "Original expiry"
+                    : "Expires"}{" "}
                 <time dateTime={grant.expiresAt}>{timeLabel(grant.expiresAt)}</time>
               </p>
               <ConnectionSupportDetails grantId={grant.id} />
@@ -141,7 +157,7 @@ export async function PersonalOAuthConnections({
           {afterOAuthGrant
             ? "No connections on this page."
             : history
-              ? "No expired or disconnected clients."
+              ? "No expired or disconnected app connections."
               : "No active connections."}
         </p>
       )}

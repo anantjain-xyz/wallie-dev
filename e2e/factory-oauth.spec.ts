@@ -535,29 +535,39 @@ test("registers a client, consents with PKCE, rotates credentials and disconnect
       .getByRole("navigation", { name: "Settings categories" })
       .locator(`a[href="/w/${workspace.slug}/settings?category=personal"]`)
       .click();
-    await memberPage.getByRole("link", { name: "Connected clients", exact: true }).click();
+    await memberPage.getByRole("link", { name: "App connections", exact: true }).click();
     const connections = memberPage.locator("#connected-clients");
     await expect(connections.getByText(clientName, { exact: true }).first()).toBeVisible();
     await memberPage.screenshot({
       path: testInfo.outputPath("03-oauth-connection.png"),
       fullPage: true,
     });
-    await connections.getByRole("button", { name: /^Disconnect client: / }).click();
+    const disconnectApp = connections.getByRole("button", { name: /^Disconnect app: / });
+    await disconnectApp.click();
     const dialog = memberPage.getByRole("alertdialog");
+    await expect(dialog).toHaveAccessibleName(`Disconnect ${clientName}?`);
+    await expect(dialog.getByRole("button", { name: "Keep connection" })).toBeFocused();
+    await memberPage.screenshot({
+      path: testInfo.outputPath("04-oauth-disconnect-confirmation.png"),
+    });
     const disconnected = memberPage.waitForResponse(
       (response) =>
         response.request().method() === "POST" && response.url().endsWith("/oauth-clients"),
       { timeout: 10_000 },
     );
-    await dialog.getByRole("button", { name: "Disconnect client", exact: true }).click();
+    await dialog.getByRole("button", { name: "Disconnect app", exact: true }).click();
     expect((await disconnected).status()).toBe(200);
     await expect(dialog).toHaveCount(0);
-    await expect(connections.getByRole("button", { name: /^Disconnect client: / })).toHaveCount(0);
+    await expect(disconnectApp).toHaveCount(0);
+    await expect(connections.getByRole("heading", { name: "App connections" })).toBeFocused();
     expect((await readSessions(active.access_token)).status()).toBe(401);
     await memberPage.screenshot({
-      path: testInfo.outputPath("04-oauth-disconnected.png"),
+      path: testInfo.outputPath("05-oauth-disconnected.png"),
       fullPage: true,
     });
+    await connections.getByRole("link", { name: "Connection history" }).click();
+    await expect(connections.getByText("Original expiry", { exact: false }).first()).toBeVisible();
+    await expect(disconnectApp).toHaveCount(0);
   } finally {
     await memberContext?.close();
     if (listener.listening) await once(listener.close(), "close");

@@ -8,7 +8,6 @@ import { Dialog, DialogContent, DialogFooter, DialogTrigger } from "@/components
 import type { SettingsWorkspaceProfile } from "@/features/settings/data";
 import { useIslandFeedback } from "@/features/settings/islands/island-feedback";
 import { ProfileAvatar } from "@/features/settings/profile-avatar";
-import { readResponseJson } from "@/features/settings/use-api-action";
 import { validateProfileAvatarFile } from "@/lib/storage/profile-avatar-contracts";
 import type { ProfileAvatarAction } from "@/lib/workspace-members/contracts";
 
@@ -32,6 +31,7 @@ export function WorkspaceProfileSection({
   const [profileAvatarPreviewUrl, setProfileAvatarPreviewUrl] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const photoButtonRef = useRef<HTMLButtonElement>(null);
   const profileFileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -70,6 +70,7 @@ export function WorkspaceProfileSection({
     setProfileAvatarPreviewUrl(null);
     setProfileError(null);
     if (profileFileInputRef.current) profileFileInputRef.current.value = "";
+    photoButtonRef.current?.focus();
   }
 
   async function updateProfile(event: FormEvent<HTMLFormElement>) {
@@ -91,20 +92,27 @@ export function WorkspaceProfileSection({
         body: formData,
         method: "PATCH",
       });
-      const payload = await readResponseJson<ProfileUpdateResponse>(response);
+      if (response.status === 401) {
+        setProfileError("Sign in to Wallie to save your profile.");
+        return;
+      }
+      if (response.status === 400) {
+        setProfileError("Check your name and photo, then try again.");
+        return;
+      }
+      const payload = (await response.json().catch(() => null)) as ProfileUpdateResponse | null;
+      if (!response.ok || !payload?.profile) throw new Error();
 
       setProfile(payload.profile);
       clearProfilePhotoDraft();
       setProfileOpen(false);
       setFlashMessage({
         kind: "success",
-        text: "Your profile was updated across all workspaces.",
+        text: "Profile saved across all your workspaces.",
       });
       router.refresh();
-    } catch (error) {
-      setProfileError(
-        error instanceof Error ? error.message : "Wallie could not update your profile.",
-      );
+    } catch {
+      setProfileError("Wallie couldn’t confirm your profile was saved. Try again.");
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -130,14 +138,11 @@ export function WorkspaceProfileSection({
             name={profile.fullName ?? ""}
             url={profile.avatarUrl}
           />
-          <div className="min-w-0">
-            {profile.fullName ? (
-              <p className="type-body font-medium text-foreground [overflow-wrap:anywhere]">
-                {profile.fullName}
-              </p>
-            ) : null}
-            <p className="type-secondary text-muted">Changes apply across all your workspaces.</p>
-          </div>
+          {profile.fullName ? (
+            <p className="min-w-0 type-body font-medium text-foreground [overflow-wrap:anywhere]">
+              {profile.fullName}
+            </p>
+          ) : null}
         </div>
         <DialogTrigger asChild>
           <button className="ui-button min-h-9" type="button">
@@ -166,6 +171,7 @@ export function WorkspaceProfileSection({
                 className="ui-button"
                 disabled={busy}
                 onClick={() => profileFileInputRef.current?.click()}
+                ref={photoButtonRef}
                 type="button"
               >
                 {profileAvatarAction !== "remove" && (profileAvatarPreviewUrl || profile.avatarUrl)
@@ -194,6 +200,11 @@ export function WorkspaceProfileSection({
                 type="file"
               />
               <p className="w-full text-xs leading-5 text-muted">PNG, JPEG, or WebP. Up to 2 MB.</p>
+              {profileAvatarAction === "remove" && profile.avatarUrl ? (
+                <p className="w-full text-xs leading-5 text-muted" role="status">
+                  Photo will be removed when you save.
+                </p>
+              ) : null}
             </div>
           </div>
           <label className="block space-y-1.5">
@@ -204,6 +215,7 @@ export function WorkspaceProfileSection({
               className="ui-input"
               disabled={busy}
               maxLength={100}
+              name="fullName"
               onChange={(event) => setProfileDraft(event.target.value)}
               required
               type="text"

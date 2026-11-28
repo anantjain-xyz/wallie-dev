@@ -1,20 +1,21 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
-import type { FlashMessage } from "@/features/settings/settings-types";
-import { useApiAction } from "@/features/settings/use-api-action";
+import { useOptionalToast } from "@/components/ui/toast";
 import type { FactoryOAuthManagementCommand } from "@/lib/factory-oauth/management-contracts";
 
 export function DisconnectPersonalClient({
+  describedBy,
   grantId,
   identity,
   metadata,
   name,
   workspaceId,
 }: {
+  describedBy: string;
   grantId: string;
   identity: string;
   metadata: ReactNode;
@@ -23,51 +24,85 @@ export function DisconnectPersonalClient({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [feedback, setFeedback] = useState<FlashMessage | null>(null);
-  const action = useApiAction<{ revoked: true }>({
-    call: () =>
-      fetch(`/api/workspaces/${workspaceId}/oauth-clients`, {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false);
+  const disconnected = useRef(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const { pushToast } = useOptionalToast();
+
+  async function disconnect() {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setPending(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/workspaces/${workspaceId}/oauth-clients`, {
         body: JSON.stringify({
           action: "revoke-grant",
           grantId,
         } satisfies FactoryOAuthManagementCommand),
         headers: { "content-type": "application/json" },
         method: "POST",
-      }),
-    errorText: "Could not disconnect this client.",
-    onSuccess: () => {
+      });
+      if (response.status === 401) {
+        setError("Sign in to Wallie to disconnect this app.");
+        return;
+      }
+      const receipt = (await response.json().catch(() => null)) as { revoked?: boolean } | null;
+      if (!response.ok || receipt?.revoked !== true) throw new Error();
+      disconnected.current = true;
       setOpen(false);
+      pushToast({ priority: "polite", title: `${name} disconnected.`, tone: "success" });
       router.refresh();
-    },
-    setFlashMessage: setFeedback,
-  });
+    } catch {
+      setError("Wallie couldn’t confirm this app was disconnected. Try again.");
+    } finally {
+      inFlight.current = false;
+      setPending(false);
+    }
+  }
 
   return (
     <DestructiveConfirmationDialog
-      actionLabel="Disconnect client"
+      actionLabel="Disconnect app"
+      cancelLabel="Keep connection"
       description={
         <>
-          This connection will lose read and command access.
+          This removes the factory access granted by this connection. Other connections are
+          unchanged.
           <span className="mt-2 block">{metadata}</span>
         </>
       }
-      errorMessage={feedback?.text}
-      onConfirm={() => void action.run()}
+      errorMessage={error}
+      onConfirm={() => void disconnect()}
       onOpenChange={(value) => {
         setOpen(value);
-        setFeedback(null);
+        setError(null);
+        if (value) disconnected.current = false;
       }}
       open={open}
-      pending={action.isBusy}
+      pending={pending}
       pendingLabel="Disconnecting…"
-      title={`Disconnect ${name}?`}
+      restoreFocusRef={{
+        get current() {
+          return disconnected.current
+            ? (document
+                .getElementById("connected-clients")
+                ?.querySelector<HTMLElement>("[data-settings-heading]") ?? null)
+            : triggerRef.current;
+        },
+      }}
+      title={<span className="[overflow-wrap:anywhere]">Disconnect {name}?</span>}
       trigger={
         <button
-          aria-label={`Disconnect client: ${identity}`}
-          className="ui-button-danger"
+          aria-describedby={describedBy}
+          aria-label={`Disconnect app: ${identity}`}
+          className="ui-button-danger min-h-9"
+          ref={triggerRef}
           type="button"
         >
-          Disconnect client
+          Disconnect app
         </button>
       }
     />

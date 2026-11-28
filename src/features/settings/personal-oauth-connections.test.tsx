@@ -2,7 +2,7 @@
 
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -19,7 +19,7 @@ vi.mock("@/features/settings/personal-oauth-data", () => ({
 vi.mock("@/features/workspaces/authenticated-context", () => ({
   loadAuthenticatedWorkspaceContext: () => ({
     currentMember: { id: "self", is_active: true, kind: "human" },
-    workspace: { id: "workspace-1", slug: "seeded" },
+    workspace: { id: "workspace-1", name: "Northwind", slug: "seeded" },
   }),
 }));
 
@@ -47,7 +47,7 @@ afterEach(() => {
   mocks.refresh.mockReset();
 });
 
-describe("personal connected clients", () => {
+describe("personal app connections", () => {
   it("repeats the chosen connection's factory, scope and time before revoking the exact grant", async () => {
     const user = userEvent.setup();
     mocks.loadConnections.mockResolvedValue({ grants: [recent, older] });
@@ -63,15 +63,20 @@ describe("personal connected clients", () => {
       "page",
     );
     const [recentTrigger, olderTrigger] = screen.getAllByRole("button", {
-      name: /Disconnect client: Publishing client/,
+      name: /Disconnect app: Publishing client/,
     });
-    expect(recentTrigger).toHaveAccessibleName(expect.stringContaining("Docs Factory"));
-    expect(olderTrigger).toHaveAccessibleName(expect.stringContaining("App Factory"));
+    expect(recentTrigger).toHaveAccessibleName(expect.stringContaining("May 3"));
+    expect(olderTrigger).toHaveAccessibleName(expect.stringContaining("May 1"));
+    expect(recentTrigger).toHaveAccessibleDescription(expect.stringContaining("Docs Factory"));
+    expect(olderTrigger).toHaveAccessibleDescription(expect.stringContaining("App Factory"));
     await user.click(olderTrigger);
     const dialog = await screen.findByRole("alertdialog", {
       name: "Disconnect Publishing client?",
     });
     expect(dialog).toHaveAccessibleDescription(expect.stringContaining("App Factory"));
+    expect(dialog).toHaveAccessibleDescription(
+      expect.stringContaining("Other connections are unchanged."),
+    );
     expect(within(dialog).getByText("App Factory")).toBeVisible();
     expect(dialog).toHaveTextContent(factoryCommandLabels[readScope]);
     expect(within(dialog).getByText(/May 1, 2026.*UTC/)).toHaveAttribute(
@@ -79,7 +84,8 @@ describe("personal connected clients", () => {
       older.connectedAt,
     );
     expect(within(dialog).queryByText("Docs Factory")).not.toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Disconnect client" }));
+    expect(fetch).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Disconnect app" }));
     expect(fetch).toHaveBeenCalledWith(
       "/api/workspaces/workspace-1/oauth-clients",
       expect.objectContaining({
@@ -88,6 +94,43 @@ describe("personal connected clients", () => {
       }),
     );
     expect(mocks.refresh).toHaveBeenCalledOnce();
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "App connections" })).toHaveFocus(),
+    );
+  });
+
+  it("keeps the connection when dismissed or when its removal acknowledgement is missing", async () => {
+    const user = userEvent.setup();
+    mocks.loadConnections.mockResolvedValue({ grants: [recent] });
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        Response.json({ error: "fixture unconfirmed app response" }, { status: 200 }),
+      );
+    render(
+      <OverlayProvider>
+        {await PersonalOAuthConnections({ workspaceSlug: "seeded" })}
+      </OverlayProvider>,
+    );
+
+    const trigger = screen.getByRole("button", { name: /Disconnect app: Publishing client/ });
+    await user.click(trigger);
+    const safeAction = within(screen.getByRole("alertdialog")).getByRole("button", {
+      name: "Keep connection",
+    });
+    expect(safeAction).toHaveFocus();
+    await user.click(safeAction);
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(fetch).not.toHaveBeenCalled();
+
+    await user.click(trigger);
+    const dialog = screen.getByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Disconnect app" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("couldn’t confirm");
+    expect(dialog).not.toHaveTextContent("fixture unconfirmed app response");
+    expect(mocks.refresh).not.toHaveBeenCalled();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
   });
 
   it("shows history without disconnect actions and keeps a nameless record recognizable", async () => {
@@ -95,7 +138,8 @@ describe("personal connected clients", () => {
     const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
     mocks.loadConnections.mockResolvedValue({
       grants: [
-        { ...older, clientName: "Client name unavailable", factories: [], status: "Expired" },
+        { ...older, clientName: "App name unavailable", factories: [], status: "Expired" },
+        { ...recent, status: "Disconnected" },
       ],
     });
     render(await PersonalOAuthConnections({ history: true, workspaceSlug: "seeded" }));
@@ -104,15 +148,19 @@ describe("personal connected clients", () => {
       "aria-current",
       "page",
     );
-    expect(screen.getByRole("heading", { name: "Client name unavailable" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "App name unavailable" })).toBeVisible();
     expect(screen.getByText("Expired", { exact: true })).toBeVisible();
-    expect(screen.getByText(/Factory details unavailable · Approved scopes:/)).toHaveTextContent(
-      factoryCommandLabels[readScope],
+    expect(
+      screen.getByText(/Factory details unavailable · Approved permissions:/),
+    ).toHaveTextContent(factoryCommandLabels[readScope]);
+    expect(screen.queryByRole("button", { name: /Disconnect app/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/Original expiry/)).toBeVisible();
+    const nameless = within(
+      screen.getByRole("heading", { name: "App name unavailable" }).closest("li")!,
     );
-    expect(screen.queryByRole("button", { name: /Disconnect client/ })).not.toBeInTheDocument();
-    await user.click(screen.getByText("Support details"));
-    await user.click(screen.getByRole("button", { name: "Copy connection ID" }));
+    await user.click(nameless.getByText("Support details"));
+    await user.click(nameless.getByRole("button", { name: "Copy connection ID" }));
     expect(copy).toHaveBeenCalledWith(older.id);
-    expect(screen.getByRole("status")).toHaveTextContent("Connection ID copied.");
+    expect(nameless.getByRole("status")).toHaveTextContent("Connection ID copied.");
   });
 });

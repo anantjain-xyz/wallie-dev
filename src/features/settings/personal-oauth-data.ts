@@ -69,7 +69,7 @@ export async function loadPersonalOAuthConnections({
   return {
     grants: page.map((grant) => ({
       id: grant.id,
-      clientName: grant.factory_oauth_clients?.name ?? "Client name unavailable",
+      clientName: grant.factory_oauth_clients?.name ?? "App name unavailable",
       connectedAt: grant.created_at,
       expiresAt: grant.expires_at,
       status: grant.revoked_at

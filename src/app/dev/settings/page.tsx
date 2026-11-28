@@ -183,7 +183,7 @@ export default async function SettingsPreviewPage({
         initialData={data}
         personalConnections={
           selectedCategory === "personal" ? (
-            <Section anchorId="connected-clients" title="Connected clients">
+            <Section anchorId="connected-clients" title="App connections">
               <p className="type-secondary text-muted">No active connections.</p>
             </Section>
           ) : undefined
