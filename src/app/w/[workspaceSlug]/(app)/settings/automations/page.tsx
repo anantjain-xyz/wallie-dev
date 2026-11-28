@@ -57,6 +57,7 @@ import {
   factoryAutomationApiPath,
   workspaceAutomationPreviewPath,
   workspaceFactoryDefinitionPath,
+  workspaceSessionsPath,
   workspaceSettingsPath,
 } from "@/lib/routes";
 
@@ -109,15 +110,14 @@ function defaultEvent(
   }
 }
 
-function UnavailableSelection({ href }: { href: string }) {
+function UnavailableSelection({ href, malformed }: { href: string; malformed: boolean }) {
   return (
     <PageContainer className="max-w-5xl">
       <PageHeader title="Automations" />
-      <PageSection title="Selection unavailable">
+      <PageSection
+        title={malformed ? "Automation link unavailable" : "Rule or revision unavailable"}
+      >
         <div className="ui-sheet space-y-3 p-4 sm:p-6">
-          <p className="text-sm text-muted">
-            This selection is unavailable. Choose a factory or rule you can manage.
-          </p>
           <BackLink className="ui-button" href={href}>
             Back to automations
           </BackLink>
@@ -177,7 +177,47 @@ export default async function AutomationSettingsPage({
     workspaceLocationForRoute("automations", workspaceSlug),
     snapshot.factories,
   );
-  if (!factories.length) notFound();
+  if (!factories.length) {
+    const requested = typeof search.factory === "string" ? search.factory.toLowerCase() : null;
+    const knownRoleBlock = snapshot.factories.some(
+      ({ id, status, canManage }) =>
+        status === "active" && !canManage && (snapshot.scope.kind === "pick" || requested === id),
+    );
+    return (
+      <>
+        <WorkspaceScopeHandoff snapshot={snapshot} />
+        <PageContainer className="max-w-5xl">
+          <PageHeader title="Automations" />
+          <PageSection
+            title={
+              knownRoleBlock
+                ? "Factory manager access required"
+                : snapshot.scope.kind === "unavailable"
+                  ? "Factory unavailable"
+                  : "No factories are available for this view"
+            }
+          >
+            <div className="ui-sheet space-y-3 p-4 sm:p-6">
+              {knownRoleBlock && (
+                <p className="text-sm text-muted">Ask a workspace owner or admin for access.</p>
+              )}
+              <Link
+                className="ui-button"
+                href={workspaceSessionsPath(workspaceSlug, { factory: "all" })}
+              >
+                View accessible sessions
+              </Link>
+              {snapshot.manageFactoriesHref && (
+                <Link className="ui-button ml-2" href={snapshot.manageFactoriesHref}>
+                  Manage factories
+                </Link>
+              )}
+            </div>
+          </PageSection>
+        </PageContainer>
+      </>
+    );
+  }
   if (snapshot.scope.kind !== "factory") {
     return (
       <WorkspaceScopeRequired
@@ -206,17 +246,20 @@ export default async function AutomationSettingsPage({
       </>
     );
   }
-  function unavailableSelection() {
+  function unavailableSelection(malformed = false) {
     return inFactory(
       <AutomationDraftNavigation>
         {picker}
-        <UnavailableSelection href={workspaceAutomationPreviewPath(workspaceSlug)} />
+        <UnavailableSelection
+          href={workspaceAutomationPreviewPath(workspaceSlug)}
+          malformed={malformed}
+        />
       </AutomationDraftNavigation>,
     );
   }
 
   const parsed = selectionSchema.safeParse(search);
-  if (!parsed.success) return unavailableSelection();
+  if (!parsed.success) return unavailableSelection(true);
   const query = parsed.data;
   const { supabase, currentMember } = await loadAuthenticatedWorkspaceContext(workspaceSlug);
   const canDiscover = isWorkspaceOperator(currentMember);
@@ -341,12 +384,14 @@ export default async function AutomationSettingsPage({
                   }))}
                 />
               ) : (
-                <p className="text-sm text-muted">No saved automations on this page.</p>
+                <p className="text-sm text-muted">
+                  {query.afterId ? "No more rules." : "No rules yet."}
+                </p>
               )}
               {automation ? (
                 <>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-                    <h3 className="text-base font-semibold break-words">
+                    <h3 className="min-w-0 text-base font-semibold [overflow-wrap:anywhere]">
                       {automation.revision.definition.name}
                     </h3>
                     <span className="text-muted">
@@ -369,7 +414,9 @@ export default async function AutomationSettingsPage({
                           automation: automation.automationId,
                         })}
                       >
-                        Edit draft
+                        {automation.draftRevisionId !== automation.publishedRevisionId
+                          ? "Edit draft"
+                          : "Edit rule"}
                       </Link>
                     ) : null}
                     {automation.publishedRevisionId &&
@@ -389,7 +436,7 @@ export default async function AutomationSettingsPage({
                   <Suspense
                     fallback={
                       <p className="text-sm text-muted" role="status">
-                        Loading live admission…
+                        Loading rule status…
                       </p>
                     }
                   >
@@ -408,7 +455,7 @@ export default async function AutomationSettingsPage({
                 </>
               ) : null}
               {query.afterId || list.nextCursor ? (
-                <nav aria-label="Automation pages" className="flex flex-wrap gap-2">
+                <nav aria-label="Rule pages" className="flex flex-wrap gap-2">
                   {query.afterId ? (
                     <Link
                       className="ui-button"
@@ -429,9 +476,6 @@ export default async function AutomationSettingsPage({
                     </Link>
                   ) : null}
                 </nav>
-              ) : null}
-              {list.nextCursor || query.afterId ? (
-                <p className="text-xs text-muted">The rule picker searches the current page.</p>
               ) : null}
             </div>
           </PageSection>

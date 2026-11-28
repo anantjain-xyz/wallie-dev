@@ -218,7 +218,7 @@ export function AutomationLinearCatalog({
     <LinearCatalog.Provider value={{ canDiscover, state, team, project, setEditorEnabled }}>
       {enabled ? (
         <div className="ui-sheet min-w-0 space-y-3 p-4 text-sm sm:p-6">
-          <h3 className="type-label">Linear choices</h3>
+          <h3 className="type-label">Linear filter options</h3>
           {!canDiscover || (data && !data.canConfigure) ? (
             <p className="text-muted">
               Only workspace owners and admins can look up or change Linear choices here. Ask one to
@@ -240,13 +240,13 @@ export function AutomationLinearCatalog({
           ) : scope ? (
             <>
               <p className="text-muted">
-                The mapping limits states and teams. Projects come from the same connected Linear
-                workspace. Changing the lookup scope does not change saved filters or sample values.
+                This mapping limits states and teams. Projects come from the connected Linear
+                workspace. Switching mappings doesn’t change saved filters or sample values.
               </p>
               {mappings.length > 1 ? (
                 <SelectField
                   className="max-w-md"
-                  label="Linear lookup scope"
+                  label="Linear mapping"
                   options={mappings.map(({ id, kind }, index) => ({
                     value: id,
                     label: labels[id]
@@ -260,13 +260,11 @@ export function AutomationLinearCatalog({
               ) : null}
             </>
           ) : (
-            <p className="text-muted">
-              No connected, enabled Linear team or project mapping is available for this factory.
-            </p>
+            <p className="text-muted">No active Linear mapping for this factory.</p>
           )}
           {canDiscover ? (
             <Link className="text-accent underline underline-offset-4" href={integrationsHref}>
-              Check Linear in Integrations
+              Review Linear mappings
             </Link>
           ) : null}
         </div>
@@ -279,7 +277,7 @@ export function AutomationLinearCatalog({
 export function LinearChoiceStatus({ kind }: { kind: LinearKind }) {
   const { catalog, options } = useAutomationLinearCatalog()[kind];
   if (!catalog) return null;
-  const label = `Linear ${kind}s`;
+  const label = { state: "Linear states", team: "Linear teams", project: "Linear projects" }[kind];
   if (!catalog.loadFailed && !catalog.loading && !catalog.catalog?.nextCursor && !options.length) {
     return <p className="text-xs text-muted">No {label} found in this scope.</p>;
   }

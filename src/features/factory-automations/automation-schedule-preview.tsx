@@ -36,7 +36,7 @@ export function AutomationSchedulePreview({
             Could not load the schedule. Refresh this page to try again.
           </p>
         ) : !preview.available ? (
-          <p className="text-danger">The schedule or timezone is unavailable.</p>
+          <p className="text-danger">This schedule or time zone is unavailable.</p>
         ) : (
           <>
             <div className="space-y-1.5">
@@ -58,14 +58,14 @@ export function AutomationSchedulePreview({
             {preview.catchUp ? (
               <div className="space-y-1.5 border-t border-border pt-4">
                 <h3 className="type-label">
-                  {preview.paused ? "Paused · Catch-up preview" : "Resume pending"}
+                  {preview.paused ? "Catch-up preview on resume" : "Resume pending"}
                 </h3>
                 {preview.catchUp.occurrenceAt ? (
                   <p className="text-muted">
-                    One missed occurrence will be queued for {time(preview.catchUp.occurrenceAt)}.
+                    Would queue one missed event for {time(preview.catchUp.occurrenceAt)}.
                   </p>
                 ) : (
-                  <p className="text-muted">No missed occurrence will be queued.</p>
+                  <p className="text-muted">Wouldn’t queue a missed event.</p>
                 )}
                 <p className="type-secondary text-muted">
                   Calculated through {time(preview.catchUp.through)}.
@@ -77,10 +77,10 @@ export function AutomationSchedulePreview({
                 <h3 className="type-label">Last resume at {time(preview.lastResume.through)}</h3>
                 {preview.lastResume.occurrenceAt ? (
                   <p className="text-muted">
-                    Queued missed occurrence for {time(preview.lastResume.occurrenceAt)}.
+                    Queued one missed event for {time(preview.lastResume.occurrenceAt)}.
                   </p>
                 ) : (
-                  <p className="text-muted">No missed occurrence was queued.</p>
+                  <p className="text-muted">No missed event was queued.</p>
                 )}
               </div>
             ) : null}

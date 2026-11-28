@@ -38,7 +38,7 @@ export function rebaseAutomationDraft(
   const name = choose("Rule name", original.name, edited.name, saved.name);
   const event = choose("Trigger and filters", original.event, edited.event, saved.event);
   const assignment = choose(
-    "Assigned target",
+    "Agent or workflow",
     original.assignment,
     edited.assignment,
     saved.assignment,

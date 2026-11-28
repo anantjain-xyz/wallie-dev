@@ -51,7 +51,7 @@ it("posts the exact revision and removes the prior decision when the event chang
     />,
   );
 
-  await user.click(screen.getByRole("button", { name: "Run preview" }));
+  await user.click(screen.getByRole("button", { name: "Test sample event" }));
   const decision = await screen.findByRole("region", { name: "Dry run results" });
   expect(within(decision).getByRole("heading", { name: "Event matches" })).toBeVisible();
   expect(within(decision).getByText("Release reviewer")).toBeVisible();
@@ -75,13 +75,13 @@ it("posts the exact revision and removes the prior decision when the event chang
       checks: [{ field: "baseBranch", actual: "other-branch", expected: ["main"], passed: false }],
     }),
   );
-  await user.click(screen.getByRole("button", { name: "Run preview" }));
+  await user.click(screen.getByRole("button", { name: "Test sample event" }));
   expect(await screen.findByRole("heading", { name: "Event does not match" })).toBeVisible();
   expect(screen.getByText("Actual other-branch. Expected main.")).toBeVisible();
 });
 
-it("shows the reason a matching event cannot use the assignment", async () => {
-  const message = "Approve an execution grant for this automation.";
+it("shows the known reason a matching event cannot use the assignment", async () => {
+  const message = "Check the assigned service principal, sessions:create grant, and budget payer.";
   vi.stubGlobal(
     "fetch",
     vi.fn().mockResolvedValue(
@@ -100,9 +100,11 @@ it("shows the reason a matching event cannot use the assignment", async () => {
     />,
   );
 
-  await userEvent.setup().click(screen.getByRole("button", { name: "Run preview" }));
+  await userEvent.setup().click(screen.getByRole("button", { name: "Test sample event" }));
   expect(await screen.findByRole("heading", { name: "Event matches" })).toBeVisible();
-  expect(screen.getByText(message)).toBeVisible();
+  expect(
+    screen.getByText(/Target unavailable.*Create sessions \(sessions:create\) permission/),
+  ).toBeVisible();
 });
 
 it("explains an invalid scheduled time before sending a preview request", async () => {
@@ -119,9 +121,9 @@ it("explains an invalid scheduled time before sending a preview request", async 
 
   await userEvent.setup().click(screen.getByRole("button", { name: "Check target eligibility" }));
   expect(screen.getByRole("alert")).toHaveTextContent(
-    "Enter an ISO timestamp with seconds and a timezone",
+    "Enter an ISO timestamp with seconds and a time zone",
   );
-  expect(screen.getByLabelText("Sample tick (ISO timestamp with time zone)")).toHaveFocus();
+  expect(screen.getByLabelText("Sample time (ISO 8601)")).toHaveFocus();
   expect(fetch).not.toHaveBeenCalled();
 });
 
@@ -137,13 +139,9 @@ it("reports schedule eligibility without claiming the sample matched the cron", 
       defaults={event}
     />,
   );
-  expect(screen.getByLabelText("Sample tick (ISO timestamp with time zone)")).toHaveValue(
-    event.scheduledFor,
-  );
+  expect(screen.getByLabelText("Sample time (ISO 8601)")).toHaveValue(event.scheduledFor);
   await userEvent.setup().click(screen.getByRole("button", { name: "Check target eligibility" }));
-  expect(
-    await screen.findByRole("heading", { name: "Target eligible for sample tick" }),
-  ).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Target eligible" })).toBeVisible();
   expect(screen.queryByText("Event matches")).not.toBeInTheDocument();
   expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({ revisionId, event });
 });

@@ -23,6 +23,7 @@ type Snapshot = z.infer<typeof factoryAutomationSnapshotSchema>;
 type Feedback =
   | { kind: "success" | "error"; message: string }
   | { kind: "conflict"; message: string }
+  | { kind: "unconfirmed"; message: string; automationId?: string }
   | null;
 type RebaseOptions = ReturnType<typeof rebaseAutomationDraft> & { latest: Snapshot };
 
@@ -129,25 +130,32 @@ export function AutomationEditor({
       if (kind === "loading") {
         setFeedback({
           kind: "conflict",
-          message: "Could not load the current revision. Your field values are still here.",
+          message: "Couldn’t load the saved draft. Your edits are still here.",
         });
       } else if (error instanceof RuleRequestError && error.status === 409) {
         setFeedback({
           kind: "conflict",
           message:
-            "This rule changed before your request finished. Your field values are still here.",
+            "This rule changed. Your edits are still here. Review the saved draft before retrying.",
         });
       } else {
         const status = error instanceof RuleRequestError ? error.status : 0;
-        setFeedback({
-          kind: "error",
-          message:
-            status === 403 || status === 404
-              ? "You no longer have access to this automation."
-              : status === 422
+        if (status === 403 || status === 404 || status === 422) {
+          setFeedback({
+            kind: "error",
+            message:
+              status === 422
                 ? "The definition, schedule, or execution target is no longer valid. Check the fields and factory setup."
-                : "Could not complete this request. Your field values are still here.",
-        });
+                : "This rule is unavailable. Your edits are still here.",
+          });
+        } else {
+          setFeedback({
+            kind: "unconfirmed",
+            automationId: snapshot?.automationId ?? createAttempt.current?.id,
+            message:
+              "Couldn’t confirm the update. Your edits are still here. Check the saved draft before trying again.",
+          });
+        }
       }
     } finally {
       inFlight.current = false;
@@ -213,8 +221,13 @@ export function AutomationEditor({
         action: "publish",
         expectedRevisionId: snapshot.draftRevisionId,
       });
-      if (published.automationId !== snapshot.automationId)
-        throw new Error("Unexpected automation");
+      if (
+        published.automationId !== snapshot.automationId ||
+        published.revision.id !== snapshot.draftRevisionId ||
+        published.publishedRevisionId !== snapshot.draftRevisionId
+      ) {
+        throw new Error("Unexpected published revision");
+      }
       setSnapshot(published);
       setFeedback({
         kind: "success",
@@ -234,7 +247,7 @@ export function AutomationEditor({
     setFeedback({
       kind: "success",
       message: hasChanges
-        ? `Revision ${latest.revision.revision} is current. Review the merged draft before saving.`
+        ? `Merged with revision ${latest.revision.revision}. Review and save the draft.`
         : `Revision ${latest.revision.revision} is current.`,
     });
   }
@@ -248,7 +261,7 @@ export function AutomationEditor({
       setSnapshot(latest);
       setFeedback({
         kind: "error",
-        message: "This automation has been archived. Your field values are still here.",
+        message: "This rule is archived. Your edits are still here.",
       });
       return;
     }
@@ -260,7 +273,7 @@ export function AutomationEditor({
     setRebaseOptions({ latest, ...options });
     setFeedback({
       kind: "conflict",
-      message: `Both drafts changed the same sections (${options.conflicts.join(", ")}). Choose which values to keep.`,
+      message: `Both drafts changed: ${new Intl.ListFormat("en").format(options.conflicts)}. Choose which values to keep.`,
     });
   }
 
@@ -290,12 +303,12 @@ export function AutomationEditor({
         {setupFailed
           ? "Could not check approved targets. Refresh this page to try again."
           : setupHref
-            ? "No approved target is available. Review the published factory definition, its execution grant, and its credential binding."
-            : "No approved target is available. Ask a workspace owner or admin to check the published factory definition and its execution access."}
+            ? "No approved agent or workflow is available. Check the published definition, its execution grant, and its credential binding."
+            : "No approved agent or workflow is available. Ask a workspace owner or admin to check Pipeline setup."}
       </p>
       {!setupFailed && setupHref ? (
         <Link href={setupHref} className="text-accent underline underline-offset-4">
-          Review Factory definition
+          Review Pipeline setup
         </Link>
       ) : null}
     </div>
@@ -303,22 +316,20 @@ export function AutomationEditor({
 
   if (!canSave) {
     return (
-      <PageSection
-        title="Set up a rule"
-        tagline="An approved execution target is required before you can create a rule."
-      >
+      <PageSection title="New rule">
         <div className="ui-sheet p-4 sm:p-6">{setupNotice}</div>
       </PageSection>
     );
   }
 
+  const hasUnpublishedDraft = snapshot && snapshot.draftRevisionId !== snapshot.publishedRevisionId;
   return (
     <PageSection
-      title={snapshot ? "Edit draft" : "Set up a rule"}
+      title={snapshot ? (hasUnpublishedDraft ? "Edit draft" : "Edit rule") : "New rule"}
       tagline={
         snapshot
-          ? `Draft revision ${snapshot.revision.revision}`
-          : "Choose what starts work and which target runs it."
+          ? `${hasUnpublishedDraft ? "Draft" : "Published"} revision ${snapshot.revision.revision}`
+          : undefined
       }
     >
       <form
@@ -337,6 +348,13 @@ export function AutomationEditor({
           changed={changed}
           disabled={action !== null || archived || rebaseOptions !== null}
         />
+        {hasUnpublishedDraft && (
+          <p id="automation-publish-effect" className="text-sm text-muted">
+            {snapshot.publishedRevisionId
+              ? "Publishing replaces the active revision. Pending events for the previous revision won’t start sessions. Publishing doesn’t resume a paused rule."
+              : "Publishing enables this rule for matching events."}
+          </p>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           <button
             className="ui-button ui-button-primary"
@@ -349,10 +367,11 @@ export function AutomationEditor({
               pendingLabel="Saving…"
             />
           </button>
-          {snapshot && snapshot.draftRevisionId !== snapshot.publishedRevisionId ? (
+          {hasUnpublishedDraft ? (
             <button
               type="button"
               className="ui-button"
+              aria-describedby="automation-publish-effect"
               onClick={publish}
               disabled={!canPublish || archived || action !== null || feedback?.kind === "conflict"}
             >
@@ -386,7 +405,7 @@ export function AutomationEditor({
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Compare current draft (new tab)
+                  Open saved draft (new tab)
                 </Link>
                 {rebaseOptions ? (
                   <>
@@ -395,7 +414,7 @@ export function AutomationEditor({
                       type="button"
                       onClick={() => applyRebase(rebaseOptions.latest, rebaseOptions.keepEdits)}
                     >
-                      Keep my conflicting edits
+                      Keep my values for conflicts
                     </button>
                     <button
                       className="ui-button"
@@ -412,10 +431,20 @@ export function AutomationEditor({
                     onClick={useLatestRevision}
                     disabled={action !== null}
                   >
-                    Use latest revision and keep edits
+                    Merge with saved draft
                   </button>
                 )}
               </div>
+            ) : null}
+            {feedback.kind === "unconfirmed" && feedback.automationId ? (
+              <Link
+                className="ui-button"
+                href={rulePath(feedback.automationId)}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Open saved draft (new tab)
+              </Link>
             ) : null}
           </div>
         ) : null}
