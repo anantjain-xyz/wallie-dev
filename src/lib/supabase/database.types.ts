@@ -6760,7 +6760,6 @@ export type Database = {
           kind: Database["public"]["Enums"]["session_conversation_message_kind"]
           originating_member_id: string | null
           originating_service_principal_id: string | null
-          provenance_version: number
           run_id: string | null
           sequence: number
           session_id: string
@@ -6782,7 +6781,6 @@ export type Database = {
           kind: Database["public"]["Enums"]["session_conversation_message_kind"]
           originating_member_id?: string | null
           originating_service_principal_id?: string | null
-          provenance_version?: number
           run_id?: string | null
           sequence: number
           session_id: string
@@ -6804,7 +6802,6 @@ export type Database = {
           kind?: Database["public"]["Enums"]["session_conversation_message_kind"]
           originating_member_id?: string | null
           originating_service_principal_id?: string | null
-          provenance_version?: number
           run_id?: string | null
           sequence?: number
           session_id?: string
@@ -10651,23 +10648,6 @@ export type Database = {
           p_truncated: boolean
         }
         Returns: boolean
-      }
-      append_session_conversation_message_once: {
-        Args: {
-          p_actor_member_id: string
-          p_body_md: string
-          p_external_actor_id?: string
-          p_external_message_id?: string
-          p_factory_id: string
-          p_request_id: string
-          p_session_id: string
-          p_source_id?: string
-          p_workspace_id: string
-        }
-        Returns: {
-          replayed: boolean
-          sequence: number
-        }[]
       }
       apply_github_pull_request_event: {
         Args: {
@@ -17175,32 +17155,6 @@ export type Database = {
           resource_kind: string
           to_state_id: string
         }[]
-      }
-      resolve_session_conversation_source: {
-        Args: {
-          p_external_thread_id: string
-          p_provider: string
-          p_source_namespace: string
-          p_workspace_id: string
-        }
-        Returns: {
-          created_at: string
-          external_thread_id: string
-          factory_id: string
-          id: string
-          label: string | null
-          provider: string
-          session_id: string
-          source_namespace: string
-          source_url: string | null
-          workspace_id: string
-        }[]
-        SetofOptions: {
-          from: "*"
-          to: "session_conversation_sources"
-          isOneToOne: false
-          isSetofReturn: true
-        }
       }
       resolve_slack_connector_delivery: {
         Args: { p_delivery_id: string; p_lease_id: string }

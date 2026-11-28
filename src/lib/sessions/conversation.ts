@@ -12,7 +12,6 @@ import type { Database } from "@/lib/supabase/database.types";
 
 type Client = SupabaseClient<Database>;
 type FactoryScope = { workspaceId: string; factoryId: string };
-type ConversationActor = FactoryScope & { memberId: string };
 type ConversationWindow = { direction: "before" | "after"; cursor: string };
 type MarkdownPage = Omit<SessionConversationPage, "messages"> & {
   messages: (Omit<SessionConversationMessage, "bodyHtml"> & { bodyMarkdown: string })[];
@@ -144,77 +143,4 @@ export async function readSessionConversation(input: {
     newerCursor: writeCursor(scope, page.at(-1)?.sequence ?? cursor?.sequence ?? 0),
     hasMoreNewer: forward && hasMore,
   };
-}
-
-type SourceAddress = { provider: string; namespace: string; threadId: string };
-
-function sourceParams(address: SourceAddress) {
-  return {
-    p_provider: address.provider,
-    p_source_namespace: address.namespace,
-    p_external_thread_id: address.threadId,
-  };
-}
-
-export async function bindSessionConversationSource(input: {
-  admin: Pick<Client, "rpc">;
-  actor: ConversationActor;
-  sessionId: string;
-  source: SourceAddress & { label?: string; url?: string };
-}) {
-  const { actor, source } = input;
-  const { data, error } = await input.admin
-    .rpc("bind_session_conversation_source_once", {
-      p_workspace_id: actor.workspaceId,
-      p_factory_id: actor.factoryId,
-      p_actor_member_id: actor.memberId,
-      p_session_id: input.sessionId,
-      ...sourceParams(source),
-      p_label: source.label,
-      p_source_url: source.url,
-    })
-    .single();
-  if (error) throw error;
-  return data;
-}
-
-export async function resolveSessionConversationSource(input: {
-  reader: Pick<Client, "rpc">;
-  workspaceId: string;
-  source: SourceAddress;
-}) {
-  const { data, error } = await input.reader
-    .rpc("resolve_session_conversation_source", {
-      p_workspace_id: input.workspaceId,
-      ...sourceParams(input.source),
-    })
-    .maybeSingle();
-  if (error) throw error;
-  return data;
-}
-
-export async function appendSessionConversationMessage(input: {
-  admin: Pick<Client, "rpc">;
-  actor: ConversationActor;
-  sessionId: string;
-  requestId: string;
-  bodyMarkdown: string;
-  origin?: { sourceId: string; messageId: string; actorId: string };
-}) {
-  const { actor, origin } = input;
-  const { data, error } = await input.admin
-    .rpc("append_session_conversation_message_once", {
-      p_workspace_id: actor.workspaceId,
-      p_factory_id: actor.factoryId,
-      p_session_id: input.sessionId,
-      p_actor_member_id: actor.memberId,
-      p_request_id: input.requestId,
-      p_body_md: input.bodyMarkdown,
-      p_source_id: origin?.sourceId,
-      p_external_message_id: origin?.messageId,
-      p_external_actor_id: origin?.actorId,
-    })
-    .single();
-  if (error) throw error;
-  return data;
 }

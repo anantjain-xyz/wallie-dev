@@ -3,6 +3,7 @@ create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 select no_plan();
 set local request.jwt.claim.role = 'service_role';
+\ir fixtures/session_conversation_append.psql
 
 insert into public.sessions(id, workspace_id, number, title, prompt_md, creator_member_id, pipeline_id, current_stage_id)
 select 'af110000-0000-4000-8000-000000000001', stage.workspace_id, 99005100, 'Concurrent conversation fixture',
@@ -19,18 +20,13 @@ select extensions.dblink_connect('conversation_second', coalesce(nullif(current_
 select extensions.dblink_exec('conversation_second',
   'set application_name = ''conversation_reconnect_contender''; set statement_timeout = ''15s''');
 select extensions.dblink_exec('conversation_first', 'begin');
-select is((select sequence from extensions.dblink('conversation_first', $query$
-  select appended.* from public.sessions owner cross join lateral public.append_session_conversation_message_once(
-    owner.workspace_id, owner.factory_id, owner.id, 'c1b2c3d4-0001-4000-8000-000000000001',
-    'af110000-0000-4000-8000-000000000002', 'First concurrent write.') appended
-  where owner.id = 'af110000-0000-4000-8000-000000000001'
-$query$) as result(sequence integer, replayed boolean)), 2, 'the held writer allocates the next sequence');
-select extensions.dblink_send_query('conversation_second', $query$
-  select appended.* from public.sessions owner cross join lateral public.append_session_conversation_message_once(
-    owner.workspace_id, owner.factory_id, owner.id, 'c1b2c3d4-0001-4000-8000-000000000001',
-    'af110000-0000-4000-8000-000000000003', 'Second concurrent write.') appended
-  where owner.id = 'af110000-0000-4000-8000-000000000001'
-$query$);
+select is((select sequence from extensions.dblink('conversation_first',
+  pg_temp.conversation_append_sql('af110000-0000-4000-8000-000000000001', 'c1b2c3d4-0001-4000-8000-000000000001',
+    'af110000-0000-4000-8000-000000000002', 'First concurrent write.')) as result(sequence integer, replayed boolean)),
+  2, 'the held writer allocates the next sequence');
+select extensions.dblink_send_query('conversation_second',
+  pg_temp.conversation_append_sql('af110000-0000-4000-8000-000000000001', 'c1b2c3d4-0001-4000-8000-000000000001',
+    'af110000-0000-4000-8000-000000000003', 'Second concurrent write.'));
 create function pg_temp.wait_conversation_writer() returns boolean language plpgsql as $$
 declare deadline timestamptz := clock_timestamp() + interval '5 seconds';
 begin

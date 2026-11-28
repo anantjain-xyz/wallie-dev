@@ -3,6 +3,7 @@ create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 select no_plan();
 set request.jwt.claim.role = 'service_role';
+\ir fixtures/session_conversation_append.psql
 create temp table read_saved_release as select * from internal.git_continuity_release_control;
 select public.set_git_continuity_release(true, revision, 'Versioned read fixture') from read_saved_release;
 
@@ -150,8 +151,7 @@ select run_id,pg_temp.read_id(2) from producer;
 create temp table read_source as select bound.* from review_session target
 cross join lateral public.bind_session_conversation_source_once(pg_temp.read_id(2),pg_temp.read_factory(),target.session_id,
   pg_temp.read_id(3),'linear','opaque-provider-namespace','private-provider-thread','Related issue','https://linear.test/issue/read') bound;
-select public.append_session_conversation_message_once(pg_temp.read_id(2),pg_temp.read_factory(),
-  (select session_id from review_session),pg_temp.read_id(3),pg_temp.read_id(71),'A linked message',
+select pg_temp.append_conversation_fixture((select session_id from review_session),pg_temp.read_id(3),pg_temp.read_id(71),'A linked message',
   (select id from read_source),'private-provider-message','private-provider-actor');
 
 create function pg_temp.scoped_read(p_operation public.factory_session_read_operation, p_session_id uuid default null,
