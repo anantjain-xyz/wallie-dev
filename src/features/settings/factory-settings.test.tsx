@@ -77,6 +77,14 @@ function renderSettings() {
   );
 }
 
+function runtimeDraftSaveButton() {
+  const buttons = screen
+    .getAllByRole("button", { name: "Save to draft", exact: true })
+    .filter((button) => !button.closest("form"));
+  expect(buttons).toHaveLength(1);
+  return buttons[0]!;
+}
+
 const allDrafts = [firstDraft, secondDraft, acceptedDraft];
 const testId = "00000000-0000-4000-8000-000000000008";
 
@@ -163,7 +171,7 @@ it("saves two sections edited in the same tab and publishes their combined draft
   fireEvent.change(model, { target: { value: "gpt-local" } });
   fireEvent.change(repairs(), { target: { value: "8" } });
 
-  fireEvent.click(screen.getByRole("button", { name: "Save to draft" }));
+  fireEvent.click(runtimeDraftSaveButton());
   const revisedDraft = await screen.findByText(secondDraft.digest);
   expect(revisedDraft.closest("details")).not.toHaveAttribute("open");
   expect(repairs()).toHaveValue(8);
@@ -274,13 +282,13 @@ it("preserves two dirty sections on reload and saves only against the version ea
     expectedDraftId: firstDraft.id,
     patch: { kind: "execution-policy", requirements: { maxRepairAttempts: 8 } },
   });
-  await waitFor(() => expect(screen.getByRole("button", { name: "Save to draft" })).toBeEnabled());
+  await waitFor(() => expect(runtimeDraftSaveButton()).toBeEnabled());
 
   fireEvent.click(screen.getByRole("button", { name: "Discard coding agent edits" }));
   expect(model).toHaveValue("gpt-5.6");
   expect(repairs).toHaveValue(8);
   fireEvent.change(model, { target: { value: "gpt-reapplied" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save to draft" }));
+  fireEvent.click(runtimeDraftSaveButton());
   expect(await screen.findByText(acceptedDraft.digest)).toBeInTheDocument();
   expect(commands[1]).toMatchObject({
     action: "save",
@@ -329,7 +337,7 @@ it("requires a passing test for the current saved draft before publishing from S
   fireEvent.change(model, { target: { value: "gpt-local" } });
   expect(publish).toBeDisabled();
   expect(screen.queryByText("Ready to publish this draft.")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Save to draft" }));
+  fireEvent.click(runtimeDraftSaveButton());
   expect(
     await screen.findByText(
       "A current passing smoke test is required for the exact factory candidate.",

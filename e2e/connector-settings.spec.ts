@@ -115,11 +115,12 @@ async function selectProviderResource(panel: Locator, provider: Provider, resour
     .getByRole("listbox")
     .getByRole("option", { name: provider, exact: true })
     .click();
-  const resourcePicker = panel.getByRole("combobox", { name: "Provider resource", exact: true });
+  const resourceLabel = provider === "GitHub" ? "Mapped repository" : "Mapped Linear resource";
+  const resourcePicker = panel.getByRole("combobox", { name: resourceLabel, exact: true });
   await resourcePicker.click();
   await panel
     .page()
-    .getByRole("listbox", { name: "Provider resource", exact: true })
+    .getByRole("listbox", { name: resourceLabel, exact: true })
     .locator(`[role="option"][data-value="${resourceId}"]`)
     .click();
   await expect(resourcePicker).toHaveAttribute("data-value", resourceId);
@@ -149,7 +150,7 @@ async function retryFromPanel(
     (candidate) =>
       new URL(candidate.url()).pathname === endpoint && candidate.request().method() === "POST",
   );
-  const action = expected.mode === "observe" ? "Check provider status" : "Schedule retry";
+  const action = expected.mode === "observe" ? "Schedule status check" : "Schedule retry";
   await panel.getByRole("button", { name: action, exact: true }).click();
   const result = await response;
   expect(result.request().postDataJSON()).toEqual(expected);
@@ -160,7 +161,7 @@ async function retryFromPanel(
 async function provePaginationRecovers(page: Page, panel: Locator, endpoint: string) {
   const matches = (url: URL) =>
     url.pathname === endpoint && url.searchParams.get("lane") === "ingress";
-  const failure = "Delivery page unavailable.";
+  const failure = "Couldn’t load more deliveries. Try again.";
   let pageAttempts = 0;
   let releaseRetry: () => void = () => {};
   const heldRetry = new Promise<void>((resolve) => {
@@ -172,7 +173,8 @@ async function provePaginationRecovers(page: Page, panel: Locator, endpoint: str
       url.searchParams.set("limit", "3");
       return route.continue({ url: url.toString() });
     }
-    if (pageAttempts++ === 0) return route.fulfill({ status: 503, json: { error: failure } });
+    if (pageAttempts++ === 0)
+      return route.fulfill({ status: 503, json: { error: "Delivery page unavailable." } });
     await heldRetry;
     return route.continue();
   }
@@ -217,7 +219,7 @@ async function proveStaleModeRefreshes(
     (result) =>
       new URL(result.url()).pathname === retryEndpoint && result.request().method() === "POST",
   );
-  await panel.getByRole("button", { name: "Check provider status", exact: true }).click();
+  await panel.getByRole("button", { name: "Schedule status check", exact: true }).click();
   expect((await response).status()).toBe(409);
   expect((await refreshed).ok()).toBe(true);
   await expect(
@@ -226,7 +228,7 @@ async function proveStaleModeRefreshes(
   await expect(panel.getByText("Provider status check scheduled.")).toHaveCount(0);
 }
 
-async function expectFocusRestored(page: Page, button: Locator, title: string) {
+async function expectFocusRestored(page: Page, button: Locator, title: string | RegExp) {
   await button.press("Enter");
   const dialog = page.getByRole("alertdialog", { name: title, exact: true });
   await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
@@ -339,17 +341,17 @@ test("qualified operators can inspect and retry exact connector receipts from Se
       await expect(panel.getByText(/Last scan failed/u)).toBeVisible();
       await expect(panel.getByText(/Wallie could not reach or read from Linear/u)).toBeVisible();
       await expect(
-        panel.getByRole("button", { name: "Check provider status", exact: true }),
+        panel.getByRole("button", { name: "Schedule status check", exact: true }),
       ).toBeVisible();
       await screenshot(page, `linear-${variant.name}`);
 
       if (variant.name === "desktop-light") {
         await panel.getByText("Linear routing and outcomes", { exact: true }).click();
         await expect(
-          panel.getByRole("checkbox", { name: "Discover issues on this resource" }),
+          panel.getByRole("checkbox", { name: "Start sessions from matching issues" }),
         ).toBeChecked();
         const selectedStates = panel.getByRole("button", {
-          name: "Workflow states 1 selected",
+          name: "Linear statuses 1 selected",
           exact: true,
         });
         await selectedStates.press("Enter");
@@ -357,7 +359,7 @@ test("qualified operators can inspect and retry exact connector receipts from Se
           panel.getByRole("checkbox", { name: "In progress (Platform · started)" }),
         ).toBeChecked();
         await expect(
-          panel.getByRole("checkbox", { name: "Post updates to linked issues" }),
+          panel.getByRole("checkbox", { name: "Post comments on linked issues" }),
         ).toBeChecked();
         await expect(
           panel.getByRole("checkbox", { name: "Change issue status after final approval" }),
@@ -375,10 +377,10 @@ test("qualified operators can inspect and retry exact connector receipts from Se
         await screenshot(page, "empty-mobile-dark");
         await panel.getByText("Linear routing and outcomes", { exact: true }).click();
         await expect(
-          panel.getByRole("checkbox", { name: "Discover issues on this resource" }),
+          panel.getByRole("checkbox", { name: "Start sessions from matching issues" }),
         ).not.toBeChecked();
         const stateChoices = panel.getByRole("button", {
-          name: "Workflow states Choose workflow states",
+          name: "Linear statuses Choose statuses",
           exact: true,
         });
         await stateChoices.press("Enter");
@@ -386,7 +388,7 @@ test("qualified operators can inspect and retry exact connector receipts from Se
           panel.getByRole("checkbox", { name: "In progress (Platform · started)" }),
         ).not.toBeChecked();
         await expect(
-          panel.getByRole("checkbox", { name: "Post updates to linked issues" }),
+          panel.getByRole("checkbox", { name: "Post comments on linked issues" }),
         ).not.toBeChecked();
         await expect(
           panel.getByRole("checkbox", { name: "Change issue status after final approval" }),
@@ -403,12 +405,12 @@ test("qualified operators can inspect and retry exact connector receipts from Se
     await expectFocusRestored(
       owner.page,
       owner.panel.getByRole("button", { name: "Disable mapping", exact: true }),
-      "Disable this resource mapping?",
+      /^Disable mapping for .+\?$/u,
     );
     await expectFocusRestored(
       owner.page,
       owner.panel.getByRole("button", { name: "Disconnect connector", exact: true }),
-      "Disconnect this connector?",
+      "Disconnect GitHub from this workspace?",
     );
     const wrongScope = await owner.page.request.post(
       `${factoryApi}/${fixture.siblingFactoryId}/connectors/${fixture.githubResourceId}/deliveries/retry`,
@@ -438,7 +440,9 @@ test("qualified operators can inspect and retry exact connector receipts from Se
     });
     expect([403, 404]).toContain(unauthorized.status());
     await expect(
-      viewer.panel.getByText("Factory managers and workspace admins can view connector resources."),
+      viewer.panel.getByText(
+        "You can link your Slack account here. A factory manager manages mappings.",
+      ),
     ).toBeVisible();
     await expect(
       viewer.panel.getByRole("button", { name: "Schedule retry", exact: true }),
@@ -491,7 +495,7 @@ test("qualified operators can inspect and retry exact connector receipts from Se
       manager.page.keyboard.press("Enter"),
     ]);
     expect(ingress.ok()).toBe(true);
-    await expect(direction).toHaveText("Ingress");
+    await expect(direction).toHaveText("Incoming");
     await expect(direction).toBeFocused();
     await expect(manager.panel.getByText("Rejected", { exact: true })).toBeVisible();
     await expect(manager.panel.getByText(/^Outbound delivery/)).toHaveCount(0);
@@ -515,10 +519,10 @@ test("qualified operators can inspect and retry exact connector receipts from Se
     await direction.click();
     const [outbound] = await Promise.all([
       manager.page.waitForResponse(`${app}${linearHistory}?lane=outbound`),
-      directionOptions.getByRole("option", { name: "Outbound", exact: true }).click(),
+      directionOptions.getByRole("option", { name: "Outgoing", exact: true }).click(),
     ]);
     expect(outbound.ok()).toBe(true);
-    await expect(direction).toHaveText("Outbound");
+    await expect(direction).toHaveText("Outgoing");
     await proveStaleModeRefreshes(manager.page, manager.panel, linearHistory, linearRetry);
     expect(
       findDelivery(await readHistory(manager.page, linearHistory), fixture.linearRetryId),
@@ -567,7 +571,7 @@ test("qualified operators can inspect and retry exact connector receipts from Se
     await manager.page.reload();
     await expect(
       manager.panel.getByText(
-        "Factory managers and workspace admins can view connector resources.",
+        "You can link your Slack account here. A factory manager manages mappings.",
       ),
     ).toBeVisible();
     await expect(
@@ -657,8 +661,11 @@ test("GitHub intake keeps independent rules for each request source", async ({
     const issue = sourceOptions.getByRole("option", { name: "Issue", exact: true });
     const pullRequest = sourceOptions.getByRole("option", { name: "Pull request", exact: true });
     const disableIssue = ruleOwner.panel.getByRole("button", { name: "Stop issue requests" });
-    const label = ruleOwner.panel.getByRole("combobox", { name: "Intake label", exact: true });
-    const labelOptions = ruleOwner.page.getByRole("listbox", { name: "Intake label", exact: true });
+    const label = ruleOwner.panel.getByRole("combobox", { name: "Request label", exact: true });
+    const labelOptions = ruleOwner.page.getByRole("listbox", {
+      name: "Request label",
+      exact: true,
+    });
     const alternateLabel = labelOptions.getByRole("option", {
       name: "Alternate intake",
       exact: true,
@@ -708,12 +715,13 @@ test("GitHub intake keeps independent rules for each request source", async ({
     await expect(ruleOwner.page).toHaveURL(settingsUrl);
     expect(writes).toEqual([]);
 
-    const saveError = "The fixture rejected the intake label.";
+    const saveError = "Couldn’t save the request label. Reload resources and try again.";
     await label.click();
     await alternateLabel.click();
     await ruleOwner.page.route(
       setupUrl,
-      (route) => route.fulfill({ status: 409, json: { error: saveError } }),
+      (route) =>
+        route.fulfill({ status: 409, json: { error: "The fixture rejected the intake label." } }),
       { times: 1 },
     );
     await save.click();
@@ -742,10 +750,14 @@ test("GitHub intake keeps independent rules for each request source", async ({
     expect(writes).toHaveLength(1);
 
     const disablePullRequest = ruleOwner.panel.getByRole("button", {
-      name: "Disable pull request intake",
+      name: "Stop pull request requests",
       exact: true,
     });
-    await expectFocusRestored(ruleOwner.page, disablePullRequest, "Disable pull request intake?");
+    await expectFocusRestored(
+      ruleOwner.page,
+      disablePullRequest,
+      "Stop new sessions from pull request requests?",
+    );
     await disablePullRequest.press("Enter");
     const disabled = ruleOwner.page.waitForResponse(
       (result) =>
@@ -753,8 +765,11 @@ test("GitHub intake keeps independent rules for each request source", async ({
         result.request().method() === "POST",
     );
     await ruleOwner.page
-      .getByRole("alertdialog", { name: "Disable pull request intake?", exact: true })
-      .getByRole("button", { name: "Disable pull request intake", exact: true })
+      .getByRole("alertdialog", {
+        name: "Stop new sessions from pull request requests?",
+        exact: true,
+      })
+      .getByRole("button", { name: "Stop new sessions", exact: true })
       .click();
     const result = await disabled;
     expect(result.ok()).toBe(true);
@@ -765,7 +780,9 @@ test("GitHub intake keeps independent rules for each request source", async ({
       expectedRevision: 1,
     });
     await expect(
-      ruleOwner.panel.getByText("Intake is disabled for this request source."),
+      ruleOwner.panel
+        .getByText("New sessions are off for this request type.", { exact: true })
+        .first(),
     ).toBeVisible();
     await expect(source).toBeEnabled();
     await expect(disablePullRequest).toHaveCount(0);
