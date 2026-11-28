@@ -412,6 +412,7 @@ test("a benchmark trial shares exact private evidence and rechecks access at del
       expect([403, 404]).toContain((await managerPage.request.get(evidence)).status());
       expect([403, 404]).toContain((await managerPage.request.get(assetUrl)).status());
       await managerPage.goto(trialPath);
+      await expect(managerPage.getByRole("heading", { name: "Trial unavailable" })).toBeVisible();
       await expect(managerPage.getByRole("link", { name: "Back to Benchmarks" })).toBeVisible();
       await expect(
         managerPage.getByRole("heading", { name: "Verify invoice reconciliation" }),

@@ -12,6 +12,7 @@ export default function BenchmarkTrialNotFound() {
       notFound
       returnHref={workspaceBenchmarksPath(workspaceSlug)}
       returnLabel="Back to Benchmarks"
+      title="Trial unavailable"
     />
   );
 }
