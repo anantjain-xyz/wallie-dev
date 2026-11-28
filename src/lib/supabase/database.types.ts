@@ -18118,8 +18118,10 @@ export type Database = {
       save_workspace_run_retention: {
         Args: {
           p_actor_user_id: string
+          p_confirm_shortening: boolean
           p_context_days?: number
           p_evidence_days?: number
+          p_expected_limits: Json
           p_transcript_days?: number
           p_workspace_id: string
         }

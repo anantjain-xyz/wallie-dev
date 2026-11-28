@@ -277,14 +277,14 @@ test("the 320px settings fixture separates workspace and personal actions", asyn
   for (const role of ["owner", "admin", "member"] as const) {
     await page.goto(`/dev/settings?category=workspace&role=${role}#members`);
     const team = page.locator("#members");
-    await expect(team.getByRole("heading", { name: "Team access" })).toBeFocused();
+    await expect(team.getByRole("heading", { name: "Members", exact: true })).toBeFocused();
     const invite = team.getByRole("button", { name: "Invite member" });
     if (role === "member") await expect(invite).toHaveCount(0);
     else {
       await expect(invite).toBeVisible();
       await expect(team).toContainText("jordan@example.test");
       await invite.press("Enter");
-      await expect(page.getByRole("dialog", { name: "Invite a workspace member" })).toBeVisible();
+      await expect(page.getByRole("dialog", { name: "Invite member" })).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(invite).toBeFocused();
     }

@@ -255,7 +255,7 @@ describe("WorkspaceAvatarSection identity editing", () => {
     await waitFor(() =>
       expect(setFlashMessage).toHaveBeenCalledWith({
         kind: "success",
-        text: "Workspace name updated.",
+        text: "Workspace name saved.",
       }),
     );
     expect(onWorkspaceNameChange).toHaveBeenCalledWith("Acme Labs");
@@ -275,7 +275,7 @@ describe("WorkspaceAvatarSection identity editing", () => {
 
     await user.click(screen.getByRole("button", { name: "Edit workspace name" }));
     await user.type(screen.getByRole("textbox", { name: "Workspace name" }), " draft");
-    await user.click(screen.getByRole("button", { name: "Cancel workspace name edit" }));
+    await user.click(screen.getByRole("button", { name: "Discard name change" }));
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Edit workspace name" })).toHaveFocus(),
     );
@@ -292,7 +292,7 @@ describe("WorkspaceAvatarSection identity editing", () => {
     await user.clear(screen.getByRole("textbox", { name: "Workspace name" }));
     await user.click(screen.getByRole("button", { name: "Save workspace name" }));
 
-    expect(screen.getByText("Workspace name is required.")).toHaveAttribute("role", "alert");
+    expect(screen.getByText("Enter a workspace name.")).toHaveAttribute("role", "alert");
     expect(screen.getByRole("textbox", { name: "Workspace name" })).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -304,7 +304,7 @@ describe("WorkspaceAvatarSection identity editing", () => {
     expect(screen.getByText("/w/acme")).toBeInTheDocument();
     expect(screen.getByText("A")).toBeInTheDocument();
     expect(
-      screen.getByText("Workspace admins can change the name and avatar."),
+      screen.getByText("Workspace owners and admins can edit these details."),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Change workspace avatar" }),

@@ -141,7 +141,7 @@ describe("factory lifecycle route", () => {
   });
 
   it.each([
-    ["PT409", "The factory name changed. Reload and try again.", 409],
+    ["PT409", "The factory name changed. Discard your edit to load the saved name.", 409],
     ["P0011", "Restore the factory before renaming it.", 409],
     ["42501", "Could not rename the factory.", 403],
   ])(
@@ -195,7 +195,10 @@ describe("factory lifecycle route", () => {
     [
       "PT409",
       409,
-      { code: "factory_slug_changed", error: "The factory slug changed. Reload and try again." },
+      {
+        code: "factory_slug_changed",
+        error: "The factory slug changed. Discard your edit to load the saved slug.",
+      },
     ],
     ["P0011", 409, { error: "Restore the factory before editing its slug." }],
     ["42501", 403, { error: "Could not save the factory slug." }],

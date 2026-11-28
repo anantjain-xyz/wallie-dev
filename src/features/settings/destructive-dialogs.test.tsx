@@ -203,7 +203,7 @@ describe("destructive settings dialogs", () => {
       const inviteTrigger = screen.getByRole("button", { name: "Invite member" });
       await user.click(inviteTrigger);
       const inviteDialog = await screen.findByRole("dialog", {
-        name: "Invite a workspace member",
+        name: "Invite member",
       });
       await waitFor(() => expect(screen.getByLabelText("Name")).toHaveFocus());
       expect((await axe.run(document.body, axeOptions)).violations).toEqual([]);
@@ -212,13 +212,13 @@ describe("destructive settings dialogs", () => {
       expect(inviteTrigger).toHaveFocus();
 
       const roleTrigger = screen.getByRole("button", {
-        name: "Change role (Member) for Ada (ada@example.com)",
+        name: "Change workspace role (Member) for Ada (ada@example.com)",
       });
       await user.click(roleTrigger);
       expect(
         await screen.findByRole("dialog", { name: "Change role for Ada" }),
       ).toHaveAccessibleDescription(
-        "ada@example.com Choose Ada's access. Changing an admin to member removes workspace management access.",
+        "ada@example.com Admins can manage this workspace. Changing an admin to Member removes that access.",
       );
       expect((await axe.run(document.body, axeOptions)).violations).toEqual([]);
       await user.keyboard("{Escape}");
@@ -242,7 +242,7 @@ describe("destructive settings dialogs", () => {
     expect(screen.getByText("ada.second@example.com")).toBeVisible();
     await user.click(
       screen.getByRole("button", {
-        name: "Change role (Member) for Ada (ada.second@example.com)",
+        name: "Change workspace role (Member) for Ada (ada.second@example.com)",
       }),
     );
     const roleDialog = await screen.findByRole("dialog", { name: "Change role for Ada" });
@@ -252,10 +252,16 @@ describe("destructive settings dialogs", () => {
     expect(within(roleDialog).queryByText("ada@example.com")).not.toBeInTheDocument();
     await user.keyboard("{Escape}");
 
-    await user.click(screen.getByRole("button", { name: "Remove Ada (ada.second@example.com)" }));
-    const removeDialog = await screen.findByRole("alertdialog", { name: "Remove Ada?" });
+    await user.click(
+      screen.getByRole("button", {
+        name: "Remove Ada (ada.second@example.com) from the workspace",
+      }),
+    );
+    const removeDialog = await screen.findByRole("alertdialog", {
+      name: "Remove Ada from the workspace?",
+    });
     expect(removeDialog).toHaveAccessibleDescription(
-      "ada.second@example.com Removing this member revokes their workspace access immediately. You can re-invite them later.",
+      "ada.second@example.com They’ll lose workspace access immediately. You can invite them again later.",
     );
     await user.click(within(removeDialog).getByRole("button", { name: "Remove member" }));
     expect(fetchMock).toHaveBeenCalledWith(`/api/workspaces/${workspaceId}/members/member-2`, {
@@ -282,7 +288,7 @@ describe("destructive settings dialogs", () => {
       { method: "POST" },
     );
     expect(
-      await screen.findByRole("button", { name: "Resend for invitee@example.com" }),
+      await screen.findByRole("button", { name: "Resend invitation for invitee@example.com" }),
     ).toBeVisible();
     expect(screen.queryByText("Expired")).not.toBeInTheDocument();
   });
@@ -300,7 +306,7 @@ describe("destructive settings dialogs", () => {
     );
     const { rerender } = render(invitationsView(initial));
     await user.click(screen.getByRole("button", { name: "Send new link for invitee@example.com" }));
-    await screen.findByRole("button", { name: "Resend for invitee@example.com" });
+    await screen.findByRole("button", { name: "Resend invitation for invitee@example.com" });
 
     rerender(
       invitationsView({
@@ -311,7 +317,9 @@ describe("destructive settings dialogs", () => {
         ],
       }),
     );
-    expect(screen.getByRole("button", { name: "Resend for invitee@example.com" })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Resend invitation for invitee@example.com" }),
+    ).toBeVisible();
     expect(screen.getByText("another@example.com")).toBeVisible();
 
     rerender(invitationsView({ asOf: asOf + 2, invitations: [extraInvitation] }));
@@ -349,10 +357,10 @@ describe("destructive settings dialogs", () => {
       screen.getByRole("button", { name: "Revoke invitation for invitee@example.com" }),
     );
     const dialog = await screen.findByRole("alertdialog", {
-      name: "Revoke invitee@example.com's invitation?",
+      name: "Revoke invitation for invitee@example.com?",
     });
     expect(dialog).toHaveAccessibleDescription(
-      "Revoking the invitation for invitee@example.com prevents that invitation link from granting workspace access.",
+      "This invitation link will no longer grant access to the workspace.",
     );
     await user.click(within(dialog).getByRole("button", { name: "Revoke invitation" }));
     await screen.findByText("No pending invitations.");
@@ -368,10 +376,14 @@ describe("destructive settings dialogs", () => {
     const invitation = { ...pendingInvitation, expiresAt: new Date(deadline).toISOString() };
     const { rerender } = render(invitationsView({ asOf, invitations: [invitation] }));
 
-    expect(screen.getByRole("button", { name: "Resend for invitee@example.com" })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Resend invitation for invitee@example.com" }),
+    ).toBeVisible();
     act(() => vi.advanceTimersByTime(999));
     vi.setSystemTime(asOf - 86_400_000);
-    expect(screen.getByRole("button", { name: "Resend for invitee@example.com" })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Resend invitation for invitee@example.com" }),
+    ).toBeVisible();
     act(() => vi.advanceTimersByTime(1));
     expect(
       screen.getByRole("button", { name: "Send new link for invitee@example.com" }),
@@ -383,7 +395,9 @@ describe("destructive settings dialogs", () => {
         invitations: [{ ...invitation, expiresAt: new Date(deadline + 11_000).toISOString() }],
       }),
     );
-    expect(screen.getByRole("button", { name: "Resend for invitee@example.com" })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Resend invitation for invitee@example.com" }),
+    ).toBeVisible();
     act(() => vi.advanceTimersByTime(1_000));
     expect(
       screen.getByRole("button", { name: "Send new link for invitee@example.com" }),
@@ -437,8 +451,10 @@ describe("destructive settings dialogs", () => {
     expect(within(confirm).getByRole("button", { name: "Delete workspace" })).toBeDisabled();
     await user.type(within(confirm).getByRole("textbox", { name: "Type Acme to confirm" }), "Acme");
     await user.click(within(confirm).getByRole("button", { name: "Delete workspace" }));
-    expect(await within(confirm).findByRole("alert")).toHaveTextContent("Please try again.");
-    expect(within(confirm).getByRole("button", { name: "Cancel" })).toBeVisible();
+    expect(await within(confirm).findByRole("alert")).toHaveTextContent(
+      "Couldn’t confirm deletion. Check your workspace list before trying again.",
+    );
+    expect(within(confirm).getByRole("button", { name: "Keep workspace" })).toBeVisible();
     await user.click(within(confirm).getByRole("button", { name: "Delete workspace" }));
 
     const progress = await screen.findByRole("alertdialog", { name: "Deletion in progress" });
@@ -456,7 +472,7 @@ describe("destructive settings dialogs", () => {
     const reopened = await screen.findByRole("alertdialog", { name: "Deletion in progress" });
     await user.click(within(reopened).getByRole("button", { name: "Retry cleanup" }));
     expect(await within(reopened).findByRole("alert")).toHaveTextContent(
-      "Could not retry cleanup. Cleanup service unavailable.",
+      "Couldn’t confirm cleanup. Wallie will retry cleanup automatically.",
     );
     expect(within(reopened).getByRole("status")).toHaveTextContent("Deletion started.");
     expect(fetchMock).toHaveBeenNthCalledWith(
@@ -594,7 +610,7 @@ describe("destructive settings dialogs", () => {
     renderSettingsDestructiveFlows();
 
     await user.click(screen.getByRole("button", { name: "Invite member" }));
-    const dialog = await screen.findByRole("dialog", { name: "Invite a workspace member" });
+    const dialog = await screen.findByRole("dialog", { name: "Invite member" });
     await user.type(within(dialog).getByLabelText("Name"), "New Person");
     await user.type(within(dialog).getByLabelText("Email"), "new@example.com");
     await user.click(within(dialog).getByRole("button", { name: "Send invitation" }));
@@ -618,8 +634,8 @@ describe("destructive settings dialogs", () => {
   it.each([
     ["Delete workspace", "Delete Acme?"],
     ["Leave workspace", "Leave Acme?"],
-    ["Remove Ada (ada@example.com)", "Remove Ada?"],
-    ["Revoke invitation for invitee@example.com", "Revoke invitee@example.com's invitation?"],
+    ["Remove Ada (ada@example.com) from the workspace", "Remove Ada from the workspace?"],
+    ["Revoke invitation for invitee@example.com", "Revoke invitation for invitee@example.com?"],
     ["Remove Linear API key", "Remove Linear API key?"],
     ["Delete DEPLOY_TOKEN", "Delete DEPLOY_TOKEN?"],
   ])(

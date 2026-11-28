@@ -141,7 +141,7 @@ function ExecutionPolicyControls({
         setConflict(true);
         return Response.json(
           {
-            error: "Policy changed. Reload before retrying.",
+            error: "The execution policy changed. Reload the saved policy before editing again.",
           },
           { status: 409 },
         );
@@ -156,7 +156,7 @@ function ExecutionPolicyControls({
       setDraft(toDraft(saved.requirements));
     },
     setFlashMessage: setMessage,
-    successText: "Execution policy revision saved. New sessions will use this revision.",
+    successText: "Execution policy saved. New sessions use these limits.",
   });
 
   function reload() {
@@ -173,14 +173,10 @@ function ExecutionPolicyControls({
   }
 
   const isBusy = save.isBusy || Boolean(revision?.busy);
-  useBlockPersonalSettings(
-    canManage &&
-      !factory &&
-      (save.isBusy ||
-        (loadState === "ready" &&
-          JSON.stringify(draft) !==
-            JSON.stringify(toDraft(policy?.requirements ?? newRequirements)))),
-  );
+  const dirty =
+    loadState === "ready" &&
+    JSON.stringify(draft) !== JSON.stringify(toDraft(policy?.requirements ?? newRequirements));
+  useBlockPersonalSettings(canManage && !factory && (save.isBusy || dirty));
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -244,11 +240,11 @@ function ExecutionPolicyControls({
         </div>
         <p className="text-[13px] leading-5 text-muted" id={descriptionId}>
           {factory
-            ? "Publishing applies these limits to new sessions. "
-            : "Each saved revision pins to new sessions only; existing sessions keep their pinned revision. "}
-          Repair-attempt and elapsed-time limits are always enforceable. Token and spend limits are
-          reactive where provider telemetry permits; unavailable finalized measurements block later
-          execution rather than counting them as zero.
+            ? "Publish the factory draft to apply these limits to new sessions. "
+            : "New sessions use the saved limits. Existing sessions keep their current limits. "}
+          Wallie enforces repair and run-time limits. A run may cross a token or cost limit before
+          Wallie can measure it. If Wallie can’t measure final usage for a set limit, the session
+          can’t run again.
         </p>
       </div>
 
@@ -258,7 +254,12 @@ function ExecutionPolicyControls({
         </p>
       ) : null}
       {loadState === "ready" ? (
-        <form aria-describedby={descriptionId} className="space-y-5" onSubmit={submit}>
+        <form
+          aria-describedby={descriptionId}
+          aria-label="Execution policy"
+          className="space-y-5"
+          onSubmit={submit}
+        >
           {!canManage ? (
             <p className="text-[13px] text-muted">
               Only workspace owners and admins can change execution policies.
@@ -273,6 +274,7 @@ function ExecutionPolicyControls({
                   className="ui-input"
                   max={100}
                   min={0}
+                  name="maxRepairAttempts"
                   onChange={(event) => update("maxRepairAttempts", event.target.value)}
                   required
                   step={1}
@@ -289,6 +291,7 @@ function ExecutionPolicyControls({
                   className="ui-input"
                   max={1440}
                   min={1 / 60}
+                  name="maxExecutionMinutes"
                   onChange={(event) => update("maxExecutionMinutes", event.target.value)}
                   required
                   step="any"
@@ -306,6 +309,7 @@ function ExecutionPolicyControls({
                   className="ui-input"
                   max={1_000_000_000_000}
                   min={1}
+                  name="maxTotalTokens"
                   onChange={(event) => update("maxTotalTokens", event.target.value)}
                   placeholder="No token limit"
                   step={1}
@@ -322,6 +326,7 @@ function ExecutionPolicyControls({
                   className="ui-input"
                   max={1_000_000}
                   min={0.000001}
+                  name="maxCostUsd"
                   onChange={(event) => update("maxCostUsd", event.target.value)}
                   placeholder="No spend limit"
                   step="any"
@@ -340,9 +345,9 @@ function ExecutionPolicyControls({
                 <ActionButtonLabel
                   idle={
                     factory
-                      ? "Save execution policy draft"
+                      ? "Save to draft"
                       : policy
-                        ? "Save new revision"
+                        ? "Save execution policy"
                         : "Create execution policy"
                   }
                   pending={save.isBusy || savingDraft}
@@ -357,7 +362,7 @@ function ExecutionPolicyControls({
                 onClick={reload}
                 type="button"
               >
-                Reload saved policy
+                {dirty ? "Discard edits and reload" : "Reload saved policy"}
               </button>
             ) : null}
           </div>

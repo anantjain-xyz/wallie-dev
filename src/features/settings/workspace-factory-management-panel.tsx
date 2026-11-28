@@ -31,19 +31,32 @@ import {
 import type { FactoryManagementCommand, FactoryRecord } from "@/lib/factories/scope";
 
 const roleLabel = { manager: "Manager", member: "Member" } as const;
-const unconfirmed = "Could not confirm the update. Reload Settings before trying again.";
+const unconfirmed = "Couldn’t confirm the update. Reload Settings before trying again.";
+const keepManager = "Assign another factory manager before removing or changing this role.";
 const ArchivedReporting = lazy(() =>
   import("@/features/settings/archived-factory-reporting").then(({ ArchivedFactoryReporting }) => ({
     default: ArchivedFactoryReporting,
   })),
 );
 
-function patchFactory(endpoint: string, command: FactoryManagementCommand) {
-  return fetch(endpoint, {
+async function patchFactory(endpoint: string, command: FactoryManagementCommand) {
+  const response = await fetch(endpoint, {
     body: JSON.stringify(command),
     headers: { "Content-Type": "application/json" },
     method: "PATCH",
-  });
+  }).catch(() => null);
+  if (
+    !response ||
+    response.status >= 500 ||
+    (response.ok &&
+      !(await response
+        .clone()
+        .json()
+        .catch(() => null)))
+  ) {
+    throw new Error(unconfirmed);
+  }
+  return response;
 }
 
 export function WorkspaceFactoryManagementPanel({
@@ -120,10 +133,11 @@ export function WorkspaceFactoryManagementPanel({
       ) : (
         <DestructiveConfirmationDialog
           actionLabel={statusLabel}
+          cancelLabel={archived ? "Keep archived" : "Keep active"}
           description={
             archived
-              ? "Restoring makes the factory selectable again and allows new sessions when setup is ready. Existing access stays the same."
-              : "Archiving removes the factory from active pickers and blocks new sessions. Existing sessions and access records are kept."
+              ? "This returns the factory to pickers and browse lists. New sessions can start when setup is ready. Existing access stays the same."
+              : "This hides the factory from pickers and browse lists and stops new sessions. Session history and access records are kept. You can restore it in Settings → Workspace → Factories."
           }
           errorMessage={message?.kind === "error" ? message.text : undefined}
           onConfirm={() => void mutation.run({ action: statusAction })}
@@ -217,15 +231,18 @@ function FactoryIdentityField({
   const slugField = field === "slug";
   const current = factory[field] ?? "";
   const [draft, setDraft] = useState<{ expected: string; value: string } | null>(null);
-  const [stale, setStale] = useState(false);
+  const [recovery, setRecovery] = useState<"stale" | "unconfirmed" | null>(null);
   const [invalid, setInvalid] = useState(false);
   const [message, setMessage] = useState<FlashMessage | null>(null);
   const [refreshing, startRefresh] = useTransition();
   const value = draft?.value ?? current;
-  const conflict = stale || (draft !== null && draft.expected !== current);
+  const conflict = recovery !== null || (draft !== null && draft.expected !== current);
   const feedback =
     conflict && message?.kind !== "error"
-      ? { kind: "error" as const, text: `The factory ${field} changed. Reload and try again.` }
+      ? {
+          kind: "error" as const,
+          text: `The factory ${field} changed. Discard your edit to load the saved ${field}.`,
+        }
       : message;
 
   const mutation = useApiAction<
@@ -236,7 +253,7 @@ function FactoryIdentityField({
       const response = await patchFactory(endpoint, command);
       if (response.status !== 409) return response;
       if (command.action === "rename") {
-        setStale(true);
+        setRecovery("stale");
       } else {
         const payload = (await response
           .clone()
@@ -244,7 +261,7 @@ function FactoryIdentityField({
           .catch(() => null)) as {
           code?: unknown;
         } | null;
-        if (payload?.code === FACTORY_SLUG_CHANGED) setStale(true);
+        if (payload?.code === FACTORY_SLUG_CHANGED) setRecovery("stale");
         if (payload?.code === FACTORY_SLUG_TAKEN) {
           setInvalid(true);
           input.current?.focus();
@@ -253,6 +270,9 @@ function FactoryIdentityField({
       return response;
     },
     errorText: unconfirmed,
+    onError: (_message, error) => {
+      if (error instanceof Error && error.message === unconfirmed) setRecovery("unconfirmed");
+    },
     onSuccess: ({ factory: saved }, [command]) => {
       if (
         saved?.id !== factory.id ||
@@ -337,8 +357,8 @@ function FactoryIdentityField({
       </div>
       {slugField ? (
         <p className="type-annotation text-muted" id={`${id}-hint`}>
-          Shown in Settings and the factory list API. Links use the factory ID; old slugs stay
-          reserved.
+          Used in Settings and the factory list API. Changing it won’t break factory links. Old
+          slugs stay reserved.
         </p>
       ) : null}
       <div id={`${id}-feedback`}>
@@ -351,13 +371,13 @@ function FactoryIdentityField({
           onClick={() => {
             setDraft(null);
             setMessage(null);
-            setStale(false);
+            setRecovery(null);
             setInvalid(false);
             startRefresh(() => router.refresh());
           }}
           type="button"
         >
-          Discard draft and reload
+          Discard edit and reload
         </button>
       ) : null}
     </form>
@@ -410,22 +430,32 @@ function FactoryMembers({
     },
     [string, "manager" | "member" | null]
   >({
-    call: (memberId, role) =>
-      fetch(`${endpoint}/members`, {
+    call: async (memberId, role) => {
+      const response = await fetch(`${endpoint}/members`, {
         body: JSON.stringify(role ? { memberId, role } : { memberId }),
         headers: { "Content-Type": "application/json" },
         method: role ? "POST" : "DELETE",
-      }),
-    errorText: "Could not confirm the access change. Reload Settings before trying again.",
+      }).catch(() => null);
+      if (
+        !response ||
+        (response.ok &&
+          !(await response
+            .clone()
+            .json()
+            .catch(() => null)))
+      ) {
+        throw new Error("Couldn’t confirm the access change. Reload Settings before trying again.");
+      }
+      return response;
+    },
+    errorText: "Couldn’t confirm the access change. Reload Settings before trying again.",
     onSuccess: ({ membership }, [memberId, nextRole]) => {
       if (
         membership?.factory_id !== factoryId ||
         membership.member_id !== memberId ||
         (nextRole ? membership.role !== nextRole || membership.revoked_at : !membership.revoked_at)
       ) {
-        throw new Error(
-          "Could not confirm the access change. Reload Settings before trying again.",
-        );
+        throw new Error("Couldn’t confirm the access change. Reload Settings before trying again.");
       }
       restoreFocus.current = null;
       focusMember.current = true;
@@ -476,7 +506,9 @@ function FactoryMembers({
   return (
     <div className="space-y-3 border-t border-border pt-4">
       <h3 className="type-label">Factory members</h3>
-      <p className="type-secondary text-muted">Workspace owners and admins already have access.</p>
+      <p className="type-secondary text-muted">
+        Workspace owners and admins can manage this factory without an assigned role.
+      </p>
       {assigned.length ? (
         <ul className="divide-y divide-border rounded border border-border">
           {assigned.map((member) => (
@@ -502,14 +534,17 @@ function FactoryMembers({
                   }}
                   type="button"
                 >
-                  Remove
+                  Remove access
                 </button>
+              ) : null}
+              {!archived && member.factoryRole === "manager" && managers.length === 1 ? (
+                <p className="col-span-full type-secondary text-muted">{keepManager}</p>
               ) : null}
             </li>
           ))}
         </ul>
       ) : (
-        <p className="type-secondary text-muted">No assigned members.</p>
+        <p className="type-secondary text-muted">No members assigned to this factory.</p>
       )}
       {archived ? (
         <p className="type-secondary text-muted">Restore the factory to change access.</p>
@@ -559,6 +594,7 @@ function FactoryMembers({
             />
           </div>
           <SelectField
+            aria-describedby={current ? `${id}-role-help` : undefined}
             disabled={busy}
             label="Factory role"
             labelClassName="type-label"
@@ -579,22 +615,25 @@ function FactoryMembers({
             type="submit"
           >
             <ActionButtonLabel
-              idle="Save access"
+              idle={current?.factoryRole ? "Save role" : "Grant access"}
               pending={mutation.isBusy && !removing}
               pendingLabel="Saving…"
             />
           </button>
+          {current ? (
+            <p className="col-span-full type-secondary text-muted" id={`${id}-role-help`}>
+              {lastManager
+                ? keepManager
+                : "Member: access this factory. Manager: also manage this factory’s access."}
+            </p>
+          ) : null}
         </form>
-      )}
-      {lastManager && !archived && (
-        <p className="type-secondary text-muted">
-          A factory must keep at least one assigned manager.
-        </p>
       )}
       {!removing && <InlineActionMessage message={message} />}
       <DestructiveConfirmationDialog
         actionLabel="Remove factory access"
-        description={`${removing?.label ?? ""} will lose access to this factory. Their workspace membership and access to other factories stay the same.`}
+        cancelLabel="Keep access"
+        description="They’ll lose access to this factory only. Their workspace membership and other factory access stay the same."
         errorMessage={message?.kind === "error" ? message.text : undefined}
         onConfirm={() => {
           if (removing) void mutation.run(removing.id, null);
@@ -609,7 +648,7 @@ function FactoryMembers({
         pending={mutation.isBusy}
         pendingLabel="Removing access…"
         restoreFocusRef={restoreFocus}
-        title="Remove factory access?"
+        title={`Remove access for ${removing?.label ?? ""}?`}
       />
     </div>
   );

@@ -81,7 +81,7 @@ describe("POST /api/workspaces/[workspaceId]/leave", () => {
 
     expect(response.status).toBe(403);
     await expect(response.json()).resolves.toEqual({
-      error: "The workspace owner cannot leave. Delete the workspace instead.",
+      error: "The workspace owner can’t leave the workspace.",
     });
     expect(mocked.createSupabaseAdminClient).not.toHaveBeenCalled();
   });

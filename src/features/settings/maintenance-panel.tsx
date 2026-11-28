@@ -11,6 +11,9 @@ import {
   type MaintenanceTickResponse,
 } from "@/lib/maintenance/contracts";
 
+const unconfirmed =
+  "Couldn’t confirm maintenance. Check Runs and Sessions for changes before running it again.";
+
 function resultMessage({
   cleanup,
   reconciliation,
@@ -21,7 +24,7 @@ function resultMessage({
   if (!reconciliation || reconciliation.incomplete)
     issues.push("Some Linear checks did not finish.");
   if (reconciliation?.skipped) {
-    issues.push("Linear skipped linked sessions because this workspace has no connection.");
+    issues.push("No Linear connection. Connect Linear in Integrations to check linked sessions.");
   }
   if (reconciliation?.rateLimited) {
     issues.push(
@@ -48,10 +51,13 @@ function resultMessage({
     return { kind: "error", text: "Maintenance could not finish any checks. Try again later." };
   }
   if (issues.length)
-    return { kind: "info", text: `Maintenance returned partial results. ${issues.join(" ")}` };
+    return {
+      kind: "info",
+      text: `Maintenance finished with incomplete checks. ${issues.join(" ")}`,
+    };
   return {
     kind: "success",
-    text: "Maintenance pass finished. See what it checked and changed below.",
+    text: "Maintenance finished. Open Maintenance results to see what changed.",
   };
 }
 
@@ -78,14 +84,37 @@ export function MaintenancePanel({
   const [result, setResult] = useState<MaintenanceTickResponse | null>(null);
   const [message, setMessage] = useState<FlashMessage | null>(null);
   const runMaintenance = useApiAction<unknown>({
-    call: () =>
-      fetch(`/api/workspaces/${workspaceId}/maintenance/tick`, {
+    call: async () => {
+      const response = await fetch(`/api/workspaces/${workspaceId}/maintenance/tick`, {
         method: "POST",
-      }),
-    errorText: "Could not run maintenance. Try again later.",
+      }).catch(() => null);
+      if (
+        !response ||
+        response.status >= 500 ||
+        (response.ok &&
+          !(await response
+            .clone()
+            .json()
+            .catch(() => null)))
+      ) {
+        throw new Error(unconfirmed);
+      }
+      if (response.status === 429) {
+        const seconds = Number(response.headers.get("Retry-After"));
+        const error =
+          Number.isSafeInteger(seconds) && seconds > 0
+            ? `Too many requests. Try again in ${countFormat.format(seconds)} ${seconds === 1 ? "second" : "seconds"}.`
+            : "Too many requests. Try again later.";
+        return Response.json({ error }, { status: 429 });
+      }
+      return response;
+    },
+    errorText: unconfirmed,
     onSuccess: (payload) => {
       const parsed = maintenanceTickResponseSchema.safeParse(payload);
-      if (!parsed.success) throw new Error("Maintenance results are unavailable. Try again later.");
+      if (!parsed.success) {
+        throw new Error(unconfirmed);
+      }
       setResult(parsed.data);
       setMessage(resultMessage(parsed.data));
     },
@@ -95,11 +124,9 @@ export function MaintenancePanel({
   return (
     <div className="space-y-4 rounded-[6px] border border-border bg-sheet px-5 py-4">
       <p className="max-w-2xl break-words text-[13px] leading-5 text-muted">
-        This pass runs only in{" "}
-        <strong className="font-medium text-foreground">{workspaceName}</strong>. It can retry
+        In <strong className="font-medium text-foreground">{workspaceName}</strong>, this can retry
         stalled jobs, mark jobs as failed, stop their sandboxes, and archive sessions linked to
-        closed Linear issues. It also verifies linked GitHub pull requests in batches. The scheduled
-        worker handles orphaned sandboxes separately.
+        closed Linear issues. It also checks linked GitHub pull requests.
       </p>
       <button
         type="button"

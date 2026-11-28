@@ -21,7 +21,7 @@ import type {
 } from "@/lib/workspace-invitations/contracts";
 
 function formatDate(value: string | null) {
-  if (!value) return "Not sent";
+  if (!value) return "No send recorded";
   return dateFormatter.format(new Date(value));
 }
 
@@ -193,7 +193,7 @@ export function WorkspaceInvitationsSection({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-[14px] font-semibold text-foreground">Pending invitations</h3>
+        <h3 className="text-[14px] font-semibold text-foreground">Invitations</h3>
         <Dialog
           open={inviteOpen}
           onOpenChange={(open) => {
@@ -209,9 +209,9 @@ export function WorkspaceInvitationsSection({
             </button>
           </DialogTrigger>
           <DialogContent
-            description="Choose access and invite a teammate."
+            description="Choose the role they’ll have when they accept."
             dismissible={busyAction !== "create"}
-            title="Invite a workspace member"
+            title="Invite member"
           >
             <form className="space-y-4" onSubmit={inviteMember}>
               <label className="block space-y-1.5">
@@ -223,7 +223,7 @@ export function WorkspaceInvitationsSection({
                   disabled={busyAction === "create"}
                   maxLength={100}
                   onChange={(event) => setFullName(event.target.value)}
-                  placeholder="Teammate name"
+                  name="fullName"
                   required
                   type="text"
                   value={fullName}
@@ -236,6 +236,7 @@ export function WorkspaceInvitationsSection({
                   className="ui-input"
                   disabled={busyAction === "create"}
                   inputMode="email"
+                  name="email"
                   onChange={(event) => setEmail(event.target.value)}
                   placeholder="teammate@company.com"
                   required
@@ -246,7 +247,8 @@ export function WorkspaceInvitationsSection({
               </label>
               <SelectField
                 disabled={busyAction === "create"}
-                label="Role"
+                label="Workspace role"
+                name="role"
                 onValueChange={(value) => setRole(value as WorkspaceInvitationRole)}
                 options={ROLE_OPTIONS}
                 value={role}
@@ -290,7 +292,7 @@ export function WorkspaceInvitationsSection({
         <ul className="divide-y divide-border overflow-hidden rounded-[6px] border border-border bg-sheet">
           {invitations.map((invitation) => {
             const expired = Date.parse(invitation.expiresAt) <= now;
-            const resendLabel = expired ? "Send new link" : "Resend";
+            const resendLabel = expired ? "Send new link" : "Resend invitation";
             const resendBusy = busyAction === `resend:${invitation.id}`;
             const revokeBusy = busyAction === `revoke:${invitation.id}`;
 
@@ -318,7 +320,7 @@ export function WorkspaceInvitationsSection({
                   <p className="mt-1 text-xs leading-5 text-muted">
                     {invitation.lastSentAt
                       ? `Sent ${formatDate(invitation.lastSentAt)}.`
-                      : "Not sent."}{" "}
+                      : "No send recorded."}{" "}
                     {expired ? "Expired on" : "Expires"} {formatDate(invitation.expiresAt)}.
                   </p>
                 </div>
@@ -338,12 +340,8 @@ export function WorkspaceInvitationsSection({
                   </button>
                   <DestructiveConfirmationDialog
                     actionLabel="Revoke invitation"
-                    description={
-                      <>
-                        Revoking the invitation for <strong>{invitation.email}</strong> prevents
-                        that invitation link from granting workspace access.
-                      </>
-                    }
+                    cancelLabel="Keep invitation"
+                    description="This invitation link will no longer grant access to the workspace."
                     errorMessage={
                       invitationPendingRevocation?.id === invitation.id ? dialogError : null
                     }
@@ -355,7 +353,7 @@ export function WorkspaceInvitationsSection({
                     open={invitationPendingRevocation?.id === invitation.id}
                     pending={revokeBusy}
                     pendingLabel="Revoking…"
-                    title={`Revoke ${invitation.email}'s invitation?`}
+                    title={`Revoke invitation for ${invitation.email}?`}
                     trigger={
                       <button
                         aria-label={`Revoke invitation for ${invitation.email}`}

@@ -59,7 +59,7 @@ export async function POST(
       return Response.json(
         {
           error:
-            "Could not register the client. Confirm its redirects and current execution grants.",
+            "Couldn’t register the OAuth client. Check its redirect URIs and confirm the selected execution grants are still current.",
         },
         { status: factoryErrorStatus(error?.code), headers },
       );
