@@ -631,11 +631,8 @@ export default scopeFactoryIndex(GovernancePage, {
         <PageHeader
           title="Access"
           eyebrow={factory.name}
-          description="Archived factory · read-only"
+          description="Retained record · read-only"
         />
-        <p className="type-secondary mb-4 text-muted">
-          You’re viewing a retained record. Changes are unavailable here.
-        </p>
         {grant ? (
           <PageSection anchorId="execution-grants" title="Execution grant">
             <div className="ui-sheet">

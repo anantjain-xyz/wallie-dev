@@ -200,6 +200,8 @@ function useContentCommand(
     clearFeedback();
     return action.run(command);
   };
+  const lastCommandWasConfirmation =
+    pendingCommand?.action === (resource === "context-sources" ? "remove" : "forget");
   return {
     ...action,
     run,
@@ -207,7 +209,12 @@ function useContentCommand(
     message,
     setMessage,
     confirm,
-    setConfirm,
+    confirmationError:
+      lastCommandWasConfirmation && message?.kind === "error" ? message.text : null,
+    setConfirm(open: boolean) {
+      if (lastCommandWasConfirmation) setMessage(null);
+      setConfirm(open);
+    },
     contextRecovery,
     pendingCommand: action.isBusy ? pendingCommand : undefined,
   };
@@ -398,7 +405,7 @@ export function ContextSourceActions({
               but future runs can’t read this source.
             </>
           }
-          errorMessage={action.message?.kind === "error" ? action.message.text : null}
+          errorMessage={action.confirmationError}
           onConfirm={() => void action.run({ action: "remove", sourceId })}
           onOpenChange={action.setConfirm}
           open={action.confirm}
@@ -641,7 +648,7 @@ export function MemoryRevisionActions({
           actionLabel="Forget memory"
           cancelLabel="Keep memory"
           description="Wallie deletes the title and saved note text from every revision. Future runs won’t use it. Revision and review records remain."
-          errorMessage={action.message?.kind === "error" ? action.message.text : null}
+          errorMessage={action.confirmationError}
           onConfirm={() => void action.run({ action: "forget", ...expected })}
           onOpenChange={action.setConfirm}
           open={action.confirm}

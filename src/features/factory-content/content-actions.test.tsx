@@ -183,11 +183,15 @@ describe("memory correction expiry", () => {
 });
 
 it("names what forgetting removes and preserves the exact revision guards", async () => {
-  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
-    Response.json({
-      memory: { id: memory.id, title: null, forgotten_at: "2026-11-28T10:00:00Z" },
-    }),
-  );
+  const staleEdit = "This memory changed. Reload it before trying again.";
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json({ error: staleEdit }, { status: 409 }))
+    .mockResolvedValueOnce(
+      Response.json({
+        memory: { id: memory.id, title: null, forgotten_at: "2026-11-28T10:00:00Z" },
+      }),
+    );
   vi.stubGlobal("fetch", fetch);
   render(
     <OverlayProvider>
@@ -202,16 +206,22 @@ it("names what forgetting removes and preserves the exact revision guards", asyn
       />
     </OverlayProvider>,
   );
+  fireEvent.click(screen.getByRole("button", { name: "Save for review" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(staleEdit);
   fireEvent.click(screen.getByRole("button", { name: "Forget memory" }));
   const dialog = screen.getByRole("alertdialog", { name: "Forget “Release checklist”?" });
   expect(dialog).toHaveAccessibleDescription(
     /deletes the title and saved note text from every revision.*Revision and review records remain/,
   );
   expect(screen.getByRole("button", { name: "Keep memory" })).toHaveFocus();
-  expect(fetch).not.toHaveBeenCalled();
+  expect(dialog).not.toHaveTextContent(staleEdit);
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(
+    `/api/workspaces/${scope.workspaceId}/factories/${scope.factoryId}/memories`,
+    expect.objectContaining({ body: expect.stringContaining('"action":"correct"') }),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Forget memory" }));
   await waitFor(() => expect(mocks.refresh).toHaveBeenCalledOnce());
-  expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toEqual({
+  expect(JSON.parse(String(fetch.mock.calls[1]?.[1]?.body))).toEqual({
     action: "forget",
     memoryId: memory.id,
     expectedCurrentRevisionId: memory.current_revision_id,
