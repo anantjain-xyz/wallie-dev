@@ -153,7 +153,7 @@ for (const width of [1440, 390]) {
     await name.fill("Concise pipeline");
     await page.getByRole("button", { name: "Save pipeline", exact: true }).click();
     await expect(page.locator("main [role=alert]")).toContainText(
-      "Couldn’t save pipeline. Edits kept.",
+      "Couldn’t confirm the pipeline was saved. Your edits are still here.",
     );
     await expect(name).toHaveValue("Concise pipeline");
     await capture(page, info, "pipeline-save-error");
@@ -336,9 +336,20 @@ for (const width of [1440, 390]) {
     });
     // Stop at a failed step acknowledgement: this also checks that the saved
     // pipeline survives a later onboarding failure, without an external write.
-    await page.route("**/api/workspaces/workspace-1/onboarding", (route) =>
-      route.fulfill({ status: 503, json: { error: "Step save unavailable." } }),
-    );
+    let progressWrites = 0;
+    await page.route("**/api/workspaces/workspace-1/onboarding", (route) => {
+      progressWrites++;
+      if (progressWrites === 1)
+        return route.fulfill({ status: 503, json: { error: "Step save unavailable." } });
+      const { changes } = route.request().postDataJSON();
+      return route.fulfill({
+        json: {
+          kind: "onboarding-mutation",
+          onboarding: changes,
+          updatedAt: "2026-11-08T12:00:00Z",
+        },
+      });
+    });
     await page.goto("/dev/copy-states?state=onboarding");
     const name = page.getByRole("textbox", { name: "Pipeline name" });
     await name.fill("");
@@ -349,19 +360,32 @@ for (const width of [1440, 390]) {
     await page.getByRole("radio", { name: "Anyone in the workspace", exact: true }).check();
     await page.getByRole("button", { name: "Save pipeline", exact: true }).click();
     await expect(
-      page.locator("main [role=alert]").filter({ hasText: "Couldn’t save pipeline. Edits kept." }),
+      page
+        .locator("main [role=alert]")
+        .filter({ hasText: "Couldn’t confirm the pipeline was saved. Your edits are still here." }),
     ).toBeVisible();
     await expect(name).toHaveValue("Review pipeline");
     await capture(page, info, "onboarding-save-error");
     fail = false;
     await page.getByRole("button", { name: "Save pipeline", exact: true }).click();
     await expect.poll(() => saves).toBe(2);
-    await expect(page.getByText("Step save unavailable.", { exact: true }).first()).toBeVisible();
+    await expect(
+      page.getByText("Pipeline saved. Setup progress wasn’t confirmed. Retry updating progress.", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(page.getByText("Step save unavailable.", { exact: true })).toHaveCount(0);
     await expect(name).toHaveValue("Review pipeline");
     await capture(page, info, "onboarding-pipeline-saved-step-error");
+    await page.getByRole("button", { name: "Retry updating progress", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Retry updating progress", exact: true }),
+    ).toHaveCount(0);
+    expect(progressWrites).toBe(2);
+    expect(saves).toBe(2);
     await page.goto("/dev/copy-states?state=onboarding-verify");
     await expect(
-      page.getByText("Verify repository, agent, and sandbox.", { exact: true }),
+      page.getByText("Verify the current repository, agent, and sandbox.", { exact: true }),
     ).toBeVisible();
     await capture(page, info, "onboarding-verification");
   });

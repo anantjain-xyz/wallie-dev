@@ -208,15 +208,18 @@ describe("Settings server shell", () => {
 
     expect(html).toContain("Runs started");
     expect(html).toContain(
-      "All time · Runs that started in this workspace, including failed runs.",
+      "All-time usage for this workspace, including failed runs. Cost is based on reported or estimated usage, not your provider bill.",
     );
     expect(html).toContain("Run cost (USD)");
     expect(html).toContain(">3<");
     expect(html).toContain('id="maintenance"');
     expect(html).toContain(">Maintenance<");
     expect(html).toContain(">Retention and exports<");
-    expect(html).toContain("Recover stalled work and refresh linked Linear and GitHub state.");
-    expect(html).toContain("Configured request caps are read-only.");
+    expect(html).toContain(
+      "Manage how long this workspace keeps run content and request private exports.",
+    );
+    expect(html).not.toContain("Recover stalled work and refresh linked Linear and GitHub state.");
+    expect(html).toContain("These are configured request limits, not your remaining allowance.");
     expect(html).toContain("3 requests per minute per workspace member");
     expect(html).toContain("<summary");
     expect(html).toContain("POST /api/workspaces/:id/maintenance/tick");
@@ -233,7 +236,9 @@ describe("Settings server shell", () => {
     expect(html).not.toContain('id="maintenance"');
     expect(html).not.toContain(">Maintenance<");
     expect(html).not.toContain(">Retention and exports<");
-    expect(html).not.toContain("Recover stalled work and refresh linked Linear and GitHub state.");
+    expect(html).not.toContain(
+      "Manage how long this workspace keeps run content and request private exports.",
+    );
     expect(html).not.toContain("Maintenance island");
   });
 
@@ -313,7 +318,7 @@ describe("Settings server shell", () => {
 
     expect(html).toContain("GitHub integration island");
     expect(html).toContain("Selected factory connectors");
-    expect(html.replaceAll(/<!--.*?-->/gu, "")).toContain("Integration details unavailable");
+    expect(html.replaceAll(/<!--.*?-->/gu, "")).toContain("Couldn’t load integration details.");
   });
 
   it("uses geometry-stable section loading and error states", () => {

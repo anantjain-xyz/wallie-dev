@@ -163,7 +163,7 @@ it("saves two sections edited in the same tab and publishes their combined draft
   fireEvent.change(model, { target: { value: "gpt-local" } });
   fireEvent.change(repairs(), { target: { value: "8" } });
 
-  fireEvent.click(screen.getByRole("button", { name: "Save agent draft" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save to draft" }));
   const revisedDraft = await screen.findByText(secondDraft.digest);
   expect(revisedDraft.closest("details")).not.toHaveAttribute("open");
   expect(repairs()).toHaveValue(8);
@@ -274,15 +274,13 @@ it("preserves two dirty sections on reload and saves only against the version ea
     expectedDraftId: firstDraft.id,
     patch: { kind: "execution-policy", requirements: { maxRepairAttempts: 8 } },
   });
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Save agent draft" })).toBeEnabled(),
-  );
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save to draft" })).toBeEnabled());
 
   fireEvent.click(screen.getByRole("button", { name: "Discard coding agent edits" }));
   expect(model).toHaveValue("gpt-5.6");
   expect(repairs).toHaveValue(8);
   fireEvent.change(model, { target: { value: "gpt-reapplied" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save agent draft" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save to draft" }));
   expect(await screen.findByText(acceptedDraft.digest)).toBeInTheDocument();
   expect(commands[1]).toMatchObject({
     action: "save",
@@ -331,14 +329,14 @@ it("requires a passing test for the current saved draft before publishing from S
   fireEvent.change(model, { target: { value: "gpt-local" } });
   expect(publish).toBeDisabled();
   expect(screen.queryByText("Ready to publish this draft.")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Save agent draft" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save to draft" }));
   expect(
     await screen.findByText(
       "A current passing smoke test is required for the exact factory candidate.",
     ),
   ).toBeVisible();
   expect(publish).toBeDisabled();
-  expect(screen.getByRole("link", { name: "Review configuration tests" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Open configuration tests" })).toHaveAttribute(
     "href",
     "/w/demo/settings/factory-definition#candidate-tests",
   );

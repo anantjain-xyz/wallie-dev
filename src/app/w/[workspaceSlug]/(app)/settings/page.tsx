@@ -63,12 +63,11 @@ export default async function SettingsPage({ params, searchParams }: SettingsPag
           </Suspense>
         ) : undefined
       }
-      defaultFactoryName={
+      defaultFactory={
         category === "integrations"
           ? loadWorkspaceFactoryOptions(workspaceSlug)
-              .then(
-                (factories) =>
-                  factories.find(({ isDefault, status }) => isDefault && status === "active")?.name,
+              .then((factories) =>
+                factories.find(({ isDefault, status }) => isDefault && status === "active"),
               )
               .catch(() => undefined)
           : undefined

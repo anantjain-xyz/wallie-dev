@@ -131,12 +131,12 @@ function DeliveryPolicyControls({
         setDraft(toDraft(saved?.requirements ?? newRequirements));
         setConflict(false);
         setLoadState("ready");
-      } catch (error) {
+      } catch {
         if (controller.signal.aborted) return;
         setLoadState("error");
         setMessage({
           kind: "error",
-          text: error instanceof Error ? error.message : "Delivery policy could not be loaded.",
+          text: "Couldn’t load the delivery policy. Try again.",
         });
       }
     }
@@ -159,14 +159,22 @@ function DeliveryPolicyControls({
         setConflict(true);
         return Response.json(
           {
-            error: "Policy changed. Reload before retrying.",
+            code: "stale_delivery_policy",
           },
           { status: 409 },
         );
       }
       return response;
     },
-    errorText: "Delivery policy could not be saved.",
+    errorText: "Couldn’t save the delivery policy. Check your settings and try again.",
+    safeError: {
+      messages: {
+        stale_delivery_policy:
+          "The delivery policy changed. Reload the saved policy before editing again.",
+      },
+      unconfirmed:
+        "Couldn’t confirm the policy was saved. Reload the saved policy before trying again.",
+    },
     onSuccess: (payload) => {
       const saved = readPolicy(payload, workspaceId, pipelineId);
       if (!saved) throw new Error("The saved delivery policy was missing from the response.");
@@ -174,7 +182,7 @@ function DeliveryPolicyControls({
       setDraft(toDraft(saved.requirements));
     },
     setFlashMessage: setMessage,
-    successText: "Policy saved. Refresh earlier verifications.",
+    successText: "Delivery policy saved. Rerun readiness checks that used the previous policy.",
   });
 
   function reload() {
@@ -220,6 +228,10 @@ function DeliveryPolicyControls({
       const saved = await revision.save({ kind: "delivery-policy", requirements: parsed.data });
       setDraft(toDraft(saved.deliveryPolicy ?? newRequirements));
       revision.setDirty(false);
+      setMessage({
+        kind: "success",
+        text: "Delivery policy saved to draft. Publish it to use these rules for new sessions.",
+      });
     } catch (error) {
       setMessage({
         kind: "error",
@@ -250,8 +262,8 @@ function DeliveryPolicyControls({
           </span>
         </div>
         <p className="text-[13px] leading-5 text-muted" id={descriptionId}>
-          Define this pipeline’s requirements for verified PR readiness. Saving prepares the policy
-          for verification; it does not mark existing sessions Ready. Merge stays manual.
+          Set what Wallie checks before marking a pull request Ready. Saving doesn’t update existing
+          readiness checks or merge a pull request.
         </p>
       </div>
 

@@ -17,6 +17,7 @@ type LinearConfigurationSectionProps = {
   loadingStages?: boolean;
   isLoadingSecrets: boolean;
   linearSecret: WorkspaceSecretPreview | null;
+  onReloadOptions?: () => Promise<boolean | void>;
   onRoutingSaved?: (routing: SettingsPageData["linearRouting"]) => void;
   routing: SettingsPageData["linearRouting"];
   setSecrets: Dispatch<SetStateAction<WorkspaceSecretPreview[]>>;
@@ -30,6 +31,7 @@ export function LinearConfigurationSection({
   loadingStages,
   isLoadingSecrets,
   linearSecret,
+  onReloadOptions,
   onRoutingSaved,
   routing,
   setSecrets,
@@ -37,9 +39,9 @@ export function LinearConfigurationSection({
   workspaceId,
 }: LinearConfigurationSectionProps) {
   const statusBadge = linearSecret ? (
-    <Status label="Connected" value="healthy" />
+    <Status label="Key saved" value="not_started" />
   ) : (
-    <Status label="Not connected" value="not_started" />
+    <Status label="No key saved" value="not_started" />
   );
 
   return (
@@ -47,7 +49,15 @@ export function LinearConfigurationSection({
       anchorId="linear"
       heading="h3"
       statusBadge={canManage ? statusBadge : null}
-      tagline="Connect Linear and route workspace sessions to pipeline stages. This is separate from factory connector mappings."
+      tagline={
+        <>
+          Workspace key and session routing. For factory-specific rules, use{" "}
+          <a className="underline" href="#connector-resources">
+            Factory connectors
+          </a>
+          .
+        </>
+      }
       title="Linear"
     >
       <div className="space-y-8">
@@ -59,6 +69,7 @@ export function LinearConfigurationSection({
             </p>
           </div>
           <LinearKeyControls
+            allowReplace
             canManage={canManage}
             isLoadingSecrets={isLoadingSecrets}
             linearSecret={linearSecret}
@@ -75,13 +86,11 @@ export function LinearConfigurationSection({
         <div className="space-y-4 border-t border-border pt-6">
           <div className="min-w-0">
             <h4 className="text-[14px] font-semibold text-foreground">Linear routing</h4>
-            <p className="mt-1 text-xs leading-5 text-muted">
-              Map Linear workflow states to pipeline stages so Wallie syncs status correctly.
-            </p>
           </div>
           <LinearRoutingEditor
             canManage={canManage && !loadingStages}
             factoryRevisionId={factoryRevisionId}
+            onReloadOptions={onReloadOptions}
             onSaved={onRoutingSaved}
             routing={routing}
             stages={stages}

@@ -157,7 +157,7 @@ test("changing connector selection never retargets or drops the default factory 
   );
   await providerAccess.click();
   await expect(
-    page.getByText("Save or discard your changes before opening Personal settings."),
+    page.getByText("Save or discard your unsaved changes before opening Personal."),
   ).toBeVisible();
 
   await connectors.getByRole("combobox", { name: "Factory", exact: true }).click();
@@ -185,25 +185,25 @@ test("every Personal entry preserves another runtime section's unsaved edits", a
   await expect(
     page
       .getByRole("navigation", { name: "Settings categories" })
-      .getByText("Save or discard your changes before opening Personal settings."),
+      .getByText("Save or discard your unsaved changes before opening Personal."),
   ).toBeVisible();
   await expect(page).toHaveURL((url) => url.pathname === "/dev/settings" && !url.hash);
   await expect(attempts).toHaveValue(expected);
   for (const [region, name] of [
     [runtime, "Provider access"],
-    [page.locator("#verify"), "Open provider access"],
+    [page.locator("#verify"), "Manage my provider access"],
     [page.getByRole("navigation", { name: "Settings categories" }), "Personal"],
   ] as const) {
     await region.getByRole("link", { name, exact: true }).click();
     await expect(
-      region.getByText("Save or discard your changes before opening Personal settings."),
+      region.getByText("Save or discard your unsaved changes before opening Personal."),
     ).toBeVisible();
     await expect(page).toHaveURL((url) => url.pathname === "/dev/settings");
     await expect(attempts).toHaveValue(expected);
   }
   await attempts.fill(initial);
   await expect(
-    page.getByText("Save or discard your changes before opening Personal settings."),
+    page.getByText("Save or discard your unsaved changes before opening Personal."),
   ).toHaveCount(0);
 });
 

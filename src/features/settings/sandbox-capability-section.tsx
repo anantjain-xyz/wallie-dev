@@ -1,14 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { SelectField } from "@/components/ui/select";
 import { Status, type StatusValue } from "@/components/ui/status";
+import {
+  capabilityNames,
+  sandboxCapabilityDetail,
+  sandboxCheckCredentialExpired,
+} from "@/features/onboarding/check-presentation";
 import type { SettingsPageData } from "@/features/settings/data";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { dateFormatter } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
+import { workspaceActionError } from "@/features/settings/workspace-action-error";
 import type {
   SandboxCapabilityCheckLatestResponse,
   SandboxCapabilityCheckResponse,
@@ -27,6 +33,7 @@ type SandboxCapabilitySectionProps = {
   definitionTarget?: DefinitionTarget;
   canManage: boolean;
   initialCheck: SettingsPageData["latestSandboxCapabilityCheck"];
+  matchesCurrentSetup?: (check: SandboxCapabilityCheckState) => boolean;
   onCheckChange?: (check: NonNullable<SettingsPageData["latestSandboxCapabilityCheck"]>) => void;
   onDefinitionRepositoryChange?: (repositoryId: string) => void;
   preferredRepositoryId?: string | null;
@@ -70,17 +77,13 @@ export function resolveSandboxRepositorySelection({
   return selectableRepositories[0]?.id ?? "";
 }
 
-export function markSandboxCapabilityCheckPollingFailed(
-  check: SandboxCapabilityCheckState,
-  message: string,
-  checkedAt = new Date().toISOString(),
-): SandboxCapabilityCheckState {
-  return {
-    ...check,
-    checkedAt,
-    errorText: message,
-    status: "error",
-  };
+function failedCheckMessage(check: SandboxCapabilityCheckState) {
+  if (sandboxCheckCredentialExpired(check)) {
+    return "Agent access expired. Reconnect it in Personal → Provider access, then run the sandbox check again.";
+  }
+  return Object.values(check.capabilities).some((result) => result?.ok === false && result.detail)
+    ? "Sandbox check failed. Review the failed capabilities below."
+    : "Sandbox check didn’t pass. Review the sandbox connection before trying again.";
 }
 
 export function SandboxCapabilitySection({
@@ -88,6 +91,7 @@ export function SandboxCapabilitySection({
   definitionTarget,
   definitionEndpoint,
   initialCheck,
+  matchesCurrentSetup,
   onCheckChange,
   onDefinitionRepositoryChange,
   preferredRepositoryId,
@@ -110,6 +114,7 @@ export function SandboxCapabilitySection({
   );
   const [loadedCheck, setCheck] = useState(initialCheck);
   const [loadedTargetQuery, setLoadedTargetQuery] = useState<string | null>(null);
+  const [pollError, setPollError] = useState<string | null>(null);
   const endpoint = definitionTarget
     ? (definitionEndpoint ?? `/api/workspaces/${workspaceId}/factory-definition/capability-check`)
     : `/api/workspaces/${workspaceId}/sandbox-capability-check`;
@@ -125,12 +130,18 @@ export function SandboxCapabilitySection({
       ? loadedCheck
       : null;
   const repository = selectableRepositories.find(({ id }) => id === definitionTarget?.repositoryId);
-  const latestCheckRef = useRef(check);
+  const checkedRepository = selectableRepositories.find(
+    ({ id }) => id === check?.githubRepositoryId,
+  );
+  const previousCheck = Boolean(
+    check &&
+    check.status !== "running" &&
+    ((!definitionTarget &&
+      selectedRepositoryId &&
+      check.githubRepositoryId !== selectedRepositoryId) ||
+      (check.status === "success" && matchesCurrentSetup && !matchesCurrentSetup(check))),
+  );
   const repositoryIdsKey = selectableRepositories.map((repository) => repository.id).join("|");
-
-  useEffect(() => {
-    latestCheckRef.current = check;
-  }, [check]);
 
   useEffect(() => {
     setSelectedRepositoryId((currentRepositoryId) =>
@@ -156,7 +167,10 @@ export function SandboxCapabilitySection({
         if (!controller.signal.aborted) setCheck(body.check);
       } catch {
         if (!controller.signal.aborted) {
-          setFlashMessage({ kind: "error", text: "Could not load the factory capability check." });
+          setFlashMessage({
+            kind: "error",
+            text: "Couldn’t load the factory sandbox check. Refresh to try again.",
+          });
         }
       } finally {
         if (!controller.signal.aborted) setLoadedTargetQuery(targetQuery);
@@ -181,18 +195,29 @@ export function SandboxCapabilitySection({
         headers: { "Content-Type": "application/json" },
         method: "POST",
       }),
-    errorText: "Sandbox capability check failed.",
+    errorText:
+      "Couldn’t start the sandbox check. Review the selected repository and sandbox connection.",
+    safeError: {
+      messages: {
+        "Sandbox connection update is already in progress. Try again shortly.":
+          "Sandbox connection update is already in progress. Try again shortly.",
+      },
+      unconfirmed:
+        "Couldn’t confirm the sandbox check started. Refresh to check its status before trying again.",
+    },
     onSuccess: (payload) => {
+      if (!payload.check?.id) throw new Error("Missing sandbox check receipt");
       setCheck(payload.check);
       onCheckChange?.(payload.check);
+      setPollError(null);
     },
     setFlashMessage,
     successText: (payload) =>
       payload.check.status === "running"
-        ? "Sandbox capability check started."
-        : payload.check.status === "success"
-          ? "Sandbox capability check passed."
-          : "Sandbox capability check finished with failures.",
+        ? "Sandbox check started."
+        : payload.check.status === "success" && (matchesCurrentSetup?.(payload.check) ?? true)
+          ? "Sandbox check passed."
+          : null,
   });
 
   const isPolling = check?.status === "running";
@@ -200,57 +225,56 @@ export function SandboxCapabilitySection({
   useEffect(() => {
     const repositoryId = check?.githubRepositoryId;
     if (!isPolling || !repositoryId) return;
-    let cancelled = false;
+    const controller = new AbortController();
+    let polling = false;
     const timer = window.setInterval(async () => {
+      if (polling) return;
+      polling = true;
+      const fallback = "Couldn’t refresh sandbox check status. Wallie will check again.";
       try {
         const response = await fetch(
           `${endpoint}?${targetQuery ?? new URLSearchParams({ repositoryId })}`,
-          { cache: "no-store" },
+          { cache: "no-store", signal: controller.signal },
         );
         const body = (await response.json().catch(() => null)) as
           | (SandboxCapabilityCheckLatestResponse & { error?: string })
           | null;
         if (!response.ok || !body?.check) {
-          throw new Error(body?.error ?? "Capability check polling failed.");
+          if (!controller.signal.aborted)
+            setPollError(workspaceActionError(response.status, body) ?? fallback);
+          return;
         }
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         const nextCheck = body.check;
+        setPollError(null);
         setCheck(nextCheck);
         onCheckChange?.(nextCheck);
         if (nextCheck.status !== "running") {
           window.clearInterval(timer);
-          if (nextCheck.status === "success") {
-            setFlashMessage({ kind: "success", text: "Sandbox capability check passed." });
-          } else if (nextCheck.status === "error") {
-            setFlashMessage({
-              kind: "error",
-              text: "Sandbox capability check finished with failures.",
-            });
+          if (nextCheck.status === "success" && (matchesCurrentSetup?.(nextCheck) ?? true)) {
+            setFlashMessage({ kind: "success", text: "Sandbox check passed." });
           }
         }
-      } catch (error) {
-        if (cancelled) return;
-        const message = error instanceof Error ? error.message : "Capability check polling failed.";
-        const currentCheck = latestCheckRef.current;
-        if (
-          currentCheck?.status === "running" &&
-          currentCheck.githubRepositoryId === repositoryId
-        ) {
-          const nextCheck = markSandboxCapabilityCheckPollingFailed(currentCheck, message);
-          latestCheckRef.current = nextCheck;
-          setCheck(nextCheck);
-          onCheckChange?.(nextCheck);
-        }
-        setFlashMessage({ kind: "error", text: message });
-        window.clearInterval(timer);
+      } catch {
+        if (!controller.signal.aborted) setPollError(fallback);
+      } finally {
+        polling = false;
       }
     }, 2000);
 
     return () => {
-      cancelled = true;
+      controller.abort();
       window.clearInterval(timer);
     };
-  }, [check?.githubRepositoryId, endpoint, isPolling, onCheckChange, setFlashMessage, targetQuery]);
+  }, [
+    check?.githubRepositoryId,
+    endpoint,
+    isPolling,
+    matchesCurrentSetup,
+    onCheckChange,
+    setFlashMessage,
+    targetQuery,
+  ]);
 
   return (
     <div className="space-y-6">
@@ -293,7 +317,7 @@ export function SandboxCapabilitySection({
           type="button"
         >
           <ActionButtonLabel
-            idle="Run capability check"
+            idle="Run sandbox check"
             pending={runCheck.isBusy || isPolling}
             pendingLabel={runCheck.isBusy ? "Starting…" : "Checking…"}
           />
@@ -302,6 +326,11 @@ export function SandboxCapabilitySection({
       {!sandboxConnected ? (
         <p className="text-xs leading-5 text-warning">
           Connect a sandbox provider before running a capability check.
+        </p>
+      ) : null}
+      {pollError ? (
+        <p className="text-xs text-danger" role="alert">
+          {pollError}
         </p>
       ) : null}
 
@@ -313,13 +342,24 @@ export function SandboxCapabilitySection({
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <p className="text-[13px] font-medium text-foreground">Latest check</p>
-              <Status compact value={sandboxStatusValues[check.status]} />
+              <p className="text-[13px] font-medium text-foreground [overflow-wrap:anywhere]">
+                {previousCheck ? "Previous check" : "Latest check"}
+                {checkedRepository ? ` for ${checkedRepository.fullName}` : ""}
+              </p>
+              {previousCheck ? (
+                <Status compact label="Stale" value="needs_attention" />
+              ) : (
+                <Status compact value={sandboxStatusValues[check.status]} />
+              )}
             </div>
             <p className="text-xs text-muted">{dateFormatter.format(new Date(check.checkedAt))}</p>
           </div>
-          {check.errorText ? (
-            <p className="text-xs leading-5 text-danger">{check.errorText}</p>
+          {previousCheck ? (
+            <p className="text-xs text-muted">This result doesn’t verify the selected setup.</p>
+          ) : check.status === "error" ? (
+            <p className="text-xs leading-5 text-danger" role="alert">
+              {failedCheckMessage(check)}
+            </p>
           ) : null}
           <div className="grid gap-2 md:grid-cols-2">
             {Object.entries(check.capabilities).map(([name, result]) => {
@@ -331,11 +371,13 @@ export function SandboxCapabilitySection({
               return (
                 <div className="rounded-[6px] border border-border px-3 py-2" key={name}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs font-semibold text-foreground">{name}</p>
+                    <p className="text-xs font-semibold text-foreground">
+                      {capabilityNames[name as keyof typeof capabilityNames] ?? name}
+                    </p>
                     <Status compact value={value} />
                   </div>
                   <p className="mt-1 text-xs leading-5 text-muted">
-                    {result?.detail ?? "No detail recorded."}
+                    {sandboxCapabilityDetail(result)}
                   </p>
                 </div>
               );

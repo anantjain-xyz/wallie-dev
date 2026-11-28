@@ -691,10 +691,11 @@ describe("destructive settings dialogs", () => {
       }),
     );
     const alertDialog = screen.getByRole("alertdialog");
-    expect(await within(alertDialog).findByText("Temporary Linear outage.")).toHaveAttribute(
-      "role",
-      "alert",
-    );
+    expect(
+      await within(alertDialog).findByText(
+        "Couldn’t confirm the key was removed. Refresh and check before trying again.",
+      ),
+    ).toHaveAttribute("role", "alert");
     expect(alertDialog).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Remove Linear API key" }));

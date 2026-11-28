@@ -159,29 +159,42 @@ describe("SettingsCategoryNav hash routing", () => {
   });
 
   it("keeps Personal blocked until every independent draft blocker clears", () => {
-    function Editor({ dirty }: { dirty: boolean }) {
-      useBlockPersonalSettings(dirty);
+    function Editor({ dirty, pending }: { dirty: boolean; pending?: boolean }) {
+      useBlockPersonalSettings(dirty, pending);
       return null;
     }
 
-    function Example({ agent, policy }: { agent: boolean; policy: boolean }) {
+    function Example({
+      agent,
+      saving = false,
+      policy,
+    }: {
+      agent: boolean;
+      saving?: boolean;
+      policy: boolean;
+    }) {
       return (
         <PersonalSettingsNavigation>
-          <Editor dirty={agent} />
+          <Editor dirty={agent} pending={saving} />
           <Editor dirty={policy} />
           <SettingsCategoryNav activeCategory="integrations" canManage workspaceSlug="acme" />
         </PersonalSettingsNavigation>
       );
     }
 
-    const { getByRole, queryByRole, rerender } = render(<Example agent policy />);
+    const { getByRole, queryByRole, rerender } = render(<Example agent policy saving />);
     const personal = getByRole("link", { name: "Personal" });
     fireEvent.click(personal);
-    expect(getByRole("status")).toHaveTextContent("Save or discard your changes");
+    expect(getByRole("status")).toHaveTextContent("Wait for your changes to finish saving");
+    expect(navigate).not.toHaveBeenCalled();
+
+    rerender(<Example agent policy />);
+    expect(getByRole("status")).toHaveTextContent("Save or discard your unsaved changes");
     expect(navigate).not.toHaveBeenCalled();
 
     rerender(<Example agent={false} policy />);
     fireEvent.click(personal);
+    expect(getByRole("status")).toHaveTextContent("Finish your changes before opening Personal.");
     expect(navigate).not.toHaveBeenCalled();
 
     rerender(<Example agent={false} policy={false} />);

@@ -107,7 +107,7 @@ describe("delivery policy settings", () => {
     );
     expect(await screen.findByText("Revision 1")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Policy saved. Refresh earlier verifications.",
+      "Delivery policy saved. Rerun readiness checks that used the previous policy.",
     );
   });
 
@@ -125,7 +125,7 @@ describe("delivery policy settings", () => {
     await user.type(checks, "new-check");
     await user.click(screen.getByRole("button", { name: "Save new revision" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Policy changed. Reload before retrying.",
+      "The delivery policy changed. Reload the saved policy before editing again.",
     );
     expect(checks).toHaveValue("new-check");
     expect(screen.getByRole("button", { name: "Save new revision" })).toBeDisabled();
@@ -144,12 +144,16 @@ describe("delivery policy settings", () => {
     vi.stubGlobal("fetch", fetch);
     const user = userEvent.setup();
     mount();
-    expect(await screen.findByRole("alert")).toHaveTextContent("No access");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn’t load the delivery policy. Try again.",
+    );
     expect(
       screen.queryByRole("button", { name: "Create delivery policy" }),
     ).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Retry loading policy" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("invalid delivery policy");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn’t load the delivery policy. Try again.",
+    );
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
