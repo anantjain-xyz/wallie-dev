@@ -10,36 +10,6 @@ type Provider = Database["public"]["Enums"]["connector_provider"];
 type Settlement = Database["public"]["Functions"]["settle_connector_outbound_delivery"]["Args"];
 const rpcTimeoutMs = 5_000;
 
-type EnqueueInput = {
-  workspaceId: string;
-  factoryId: string;
-  resourceId: string;
-  sessionId: string;
-  sourceId: string;
-  logicalKey: string;
-  actorLinkId?: string;
-  content: Record<string, Json>;
-} & ({ operation: "reply" | "linear_status" } | { operation: "edit"; editedDeliveryId: string });
-
-export async function enqueueConnectorOutboundDelivery(admin: Admin, input: EnqueueInput) {
-  const { data, error } = await admin
-    .rpc("enqueue_connector_outbound_delivery", {
-      p_workspace_id: input.workspaceId,
-      p_factory_id: input.factoryId,
-      p_resource_id: input.resourceId,
-      p_session_id: input.sessionId,
-      p_source_id: input.sourceId,
-      p_logical_key: input.logicalKey,
-      p_operation: input.operation,
-      p_content: input.content,
-      ...(input.actorLinkId ? { p_actor_link_id: input.actorLinkId } : {}),
-      ...(input.operation === "edit" ? { p_edited_delivery_id: input.editedDeliveryId } : {}),
-    })
-    .abortSignal(AbortSignal.timeout(rpcTimeoutMs));
-  if (error) throw error;
-  return z.uuid().parse(data);
-}
-
 const providerId = z
   .string()
   .min(1)

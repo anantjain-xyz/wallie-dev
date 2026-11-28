@@ -77,10 +77,10 @@ Slack workspace administrators manage the app's installation in Slack.
   ID, the current installation must be disconnected or unavailable. Enabled
   mappings can resume their saved cursors. Disabled mappings require a new
   enabled revision.
-- Workers resolve live subscriptions with `readConnectorSubscription` before
-  use. Cursor writes require the exact installation generation, mapping
-  revision, and cursor generation from that read. A stale worker must reload
-  before advancing a cursor.
+- Connector database operations resolve live subscriptions with
+  `read_connector_subscription` before use. Cursor writes require the exact
+  installation generation, mapping revision, and cursor generation from that
+  read. A stale worker must reload before advancing a cursor.
 
 ## External actors
 

@@ -3,11 +3,7 @@ import { expect, it, vi } from "vitest";
 
 import type { Database } from "@/lib/supabase/database.types";
 
-import {
-  drainConnectorOutboundDeliveries,
-  enqueueConnectorOutboundDelivery,
-  type ConnectorOutboundAdapter,
-} from "./outbound";
+import { drainConnectorOutboundDeliveries, type ConnectorOutboundAdapter } from "./outbound";
 
 const id = (slot: number) => `67100000-0000-4000-8000-${String(slot).padStart(12, "0")}`;
 
@@ -35,9 +31,6 @@ function fixture(permits: object[], authorized: Array<boolean | (() => boolean)>
   const rpc = vi.fn().mockImplementation((name: string) => {
     let data: unknown;
     switch (name) {
-      case "enqueue_connector_outbound_delivery":
-        data = id(1);
-        break;
       case "claim_connector_outbound_delivery": {
         const active = permits.shift();
         data = active ? [active] : [];
@@ -73,38 +66,6 @@ function adapter() {
       .mockResolvedValue({ kind: "inconclusive" }),
   } satisfies ConnectorOutboundAdapter;
 }
-
-it("queues the original source, actor, and edit receipt without a provider call", async () => {
-  const { admin, calls } = fixture([]);
-  expect(
-    await enqueueConnectorOutboundDelivery(admin, {
-      workspaceId: id(11),
-      factoryId: id(12),
-      resourceId: id(13),
-      sessionId: id(14),
-      sourceId: id(15),
-      logicalKey: "progress:edit",
-      actorLinkId: id(16),
-      editedDeliveryId: id(17),
-      operation: "edit",
-      content: { purpose: "progress" },
-    }),
-  ).toBe(id(1));
-  expect(calls("enqueue_connector_outbound_delivery")).toEqual([
-    {
-      p_workspace_id: id(11),
-      p_factory_id: id(12),
-      p_resource_id: id(13),
-      p_session_id: id(14),
-      p_source_id: id(15),
-      p_logical_key: "progress:edit",
-      p_actor_link_id: id(16),
-      p_edited_delivery_id: id(17),
-      p_operation: "edit",
-      p_content: { purpose: "progress" },
-    },
-  ]);
-});
 
 it("retries a proven pre-write failure with the same provider correlation ID", async () => {
   const { admin, calls } = fixture([permit("sending", 10), permit("sending", 11)]);

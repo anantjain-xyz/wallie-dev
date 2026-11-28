@@ -10,7 +10,6 @@ import { it, vi } from "vitest";
 import { z } from "zod/v4";
 
 import { createGitHubConnectorOutboundAdapter } from "@/features/github/connector-outbound";
-import { readConnectorSubscription } from "@/lib/connectors/installations";
 import { reconcileLinearIssueDiscovery } from "@/lib/connectors/linear-discovery";
 import { reconcileLinearLinkedOutcomes } from "@/lib/connectors/linear-outcomes";
 import { drainConnectorOutboundDeliveries } from "@/lib/connectors/outbound";
@@ -351,12 +350,18 @@ it("qualifies signed GitHub and scoped Linear conversation continuity through Wa
       assert.equal(originalSend.result, "uncertain");
       assert.equal(transport.writes.filter(({ intentId }) => intentId === uncertain.id).length, 1);
 
-      const scopedResource = {
-        workspaceId: scope.workspaceId,
-        factoryId: scope.factoryId,
-        resourceId: scope[provider].resourceId,
+      const readSubscription = async () => {
+        const { data, error } = await admin
+          .rpc("read_connector_subscription", {
+            p_workspace_id: scope.workspaceId,
+            p_factory_id: scope.factoryId,
+            p_resource_id: scope[provider].resourceId,
+          })
+          .maybeSingle();
+        if (error) throw error;
+        return data;
       };
-      const subscription = await readConnectorSubscription(admin, scopedResource);
+      const subscription = await readSubscription();
       assert(subscription);
       const setupScope = {
         p_workspace_id: scope.workspaceId,
@@ -372,7 +377,7 @@ it("qualifies signed GitHub and scoped Linear conversation continuity through Wa
         }),
         { disconnected: true },
       );
-      assert.equal(await readConnectorSubscription(admin, scopedResource), null);
+      assert.equal(await readSubscription(), null);
       await advanceConnectorClock(db, scope, { kind: "outbox", deliveryId: uncertain.id });
       await sweep();
       transport.assertHealthy();
@@ -404,7 +409,7 @@ it("qualifies signed GitHub and scoped Linear conversation continuity through Wa
         installationId: subscription.installation_id,
         generation: disconnectedGeneration + 1,
       });
-      const restored = await readConnectorSubscription(admin, scopedResource);
+      const restored = await readSubscription();
       assert(restored);
       assert.equal(restored.installation_generation, disconnectedGeneration + 1);
       assert.equal(restored.mapping_revision, subscription.mapping_revision);
