@@ -115,8 +115,6 @@ export async function persistValidationEvidence(input: {
         if (error) throw new Error("Upload unavailable.");
       } catch {
         signal?.throwIfAborted();
-        if (finalizationDeadlineMs !== undefined && asset.required)
-          throw new AttemptHandoffError("validation_incomplete");
         continue;
       }
       manifests.push({
@@ -181,6 +179,7 @@ export async function persistValidationEvidence(input: {
     signal,
   );
   if (error) throw new Error("Validation evidence could not be recorded.");
+  return missing.size === 0;
 }
 
 type ValidationHandoff = {
@@ -190,7 +189,7 @@ type ValidationHandoff = {
   finalizationDeadlineMs: number;
   signal: AbortSignal;
   timings: AttemptTimings;
-  beginFinalization: () => Promise<void>;
+  beginFinalization: (outcome?: "completed" | "failed") => Promise<void>;
 };
 
 export function requireValidationRunway(input: {
@@ -260,6 +259,7 @@ export async function validateCheckpoint(input: {
   const { captureValidationEvidence, readValidationIdentity } = await import("./capture");
   const { captureSourceCheckpoint } = await import("@/lib/pipeline/source-checkpoint");
   let evidence: CapturedEvidence | null = null;
+  let requiredCheckFailed = false;
   let browser: {
     identity: import("./browser-contract").BrowserRunIdentity;
     plan: import("./browser-contract").BrowserVerificationPlan;
@@ -341,17 +341,14 @@ export async function validateCheckpoint(input: {
           evidence.records.some((record) => record.status === "error" || record.status === "stale"))
       )
         throw new AttemptHandoffError("validation_incomplete");
-      if (
-        required &&
-        evidence.records.some(
+      if (required)
+        requiredCheckFailed = evidence.records.some(
           (record) =>
             record.missingRequiredReports.length > 0 ||
             (required.has(record.key) && record.status !== "passed"),
-        )
-      )
-        throw new AttemptHandoffError("validation_failed");
+        );
     }
-    if (handoff && browser) {
+    if (handoff && browser && !requiredCheckFailed) {
       const identity = await readValidationIdentity(
         input.sandbox,
         validationSignal,
@@ -388,7 +385,7 @@ export async function validateCheckpoint(input: {
     // Provider failures may contain secrets, so never log their text.
   }
   validationSignal?.throwIfAborted();
-  await handoff?.beginFinalization();
+  await handoff?.beginFinalization(requiredCheckFailed ? "failed" : "completed");
   input.signal?.throwIfAborted();
   if (handoff && !evidence) return input.checkpoint;
   const checkpoint = await untilAbort(
@@ -429,12 +426,14 @@ export async function validateCheckpoint(input: {
       }
     }
     try {
-      if (evidence)
-        await persistValidationEvidence({
+      if (evidence) {
+        const allReportsPersisted = await persistValidationEvidence({
           ...input,
           evidence,
           finalizationDeadlineMs: handoff?.finalizationDeadlineMs,
         });
+        if (handoff && !allReportsPersisted) requiredCheckFailed = true;
+      }
     } catch (error) {
       input.signal?.throwIfAborted();
       if (handoff)
@@ -445,6 +444,7 @@ export async function validateCheckpoint(input: {
       // an immutable receipt and therefore cannot pass when this write is absent.
     }
   }
+  if (requiredCheckFailed) throw new AttemptHandoffError("validation_failed");
   if (browser) {
     try {
       let sourceMatches = checkpoint.headSha === browser.identity.commitSha;

@@ -55,6 +55,7 @@ function fixture(
   options: {
     timeoutSeconds?: number;
     blockSecond?: boolean;
+    failSecond?: boolean;
     emptyPlan?: boolean;
     unchanged?: boolean;
     requireEvidenceOnUnchanged?: boolean;
@@ -79,14 +80,14 @@ function fixture(
   const checkpointOutput = options.unchanged
     ? `UNCHANGED\n${commitSha}`
     : `BUNDLE\n${commitSha}\n${bundle.length}\n${bundle.toString("base64")}`;
-  const commandOutput = JSON.stringify({
+  const commandOutput = {
     exitCode: 0,
     error: false,
     timedOut: false,
     truncated: false,
     log: "b2sK",
     reports: [],
-  });
+  };
   const writeFile = vi.fn().mockResolvedValue(undefined);
   const sandbox = {
     id: "fixture-sandbox",
@@ -101,7 +102,12 @@ function fixture(
         if (launches.length === 2 && options.blockSecond) {
           stdout = finishSecond.promise;
           enteredSecond.resolve();
-        } else stdout = commandOutput;
+        } else {
+          stdout = JSON.stringify({
+            ...commandOutput,
+            exitCode: options.failSecond && launches.length === 2 ? 7 : 0,
+          });
+        }
       } else stdout = JSON.stringify({ commitSha, treeSha, clean: true });
       return {
         output: async () => ({ stdout: await stdout, stderr: "" }),
@@ -331,6 +337,30 @@ export function testAttemptHandoff() {
     } finally {
       vi.unstubAllGlobals();
       vi.useRealTimers();
+    }
+  });
+
+  it("retains a completed failing check on the exact source without preparing publication", async () => {
+    try {
+      const f = fixture({ failSecond: true });
+      const finalization = vi.fn().mockResolvedValue(undefined);
+      await expect(f.validate(new AbortController().signal, finalization)).rejects.toMatchObject({
+        code: "validation_failed",
+      });
+      expect(finalization).toHaveBeenCalledWith("failed");
+      expect(f.requests).toContainEqual({
+        path: "record_session_validation_evidence",
+        body: expect.objectContaining({
+          p_commit_sha: headSha,
+          p_validation_tree_sha: treeSha,
+          p_records: expect.arrayContaining([
+            expect.objectContaining({ key: "types", status: "failed", exitCode: 7 }),
+          ]),
+        }),
+      });
+      expect(f.requests.some(({ path }) => path.includes("publication"))).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 

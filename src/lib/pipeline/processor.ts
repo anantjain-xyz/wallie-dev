@@ -301,11 +301,14 @@ async function runStage(input: {
   const workerRuntime = input.workerRuntime ?? "node";
   let specificationStage = session.specification_stage_id === stage.id;
   const supervisorSignal = input.signal;
-  let signal = input.signal;
-  let budgetController: AbortController | undefined;
+  const attemptTimeout = new AttemptHandoffError("attempt_timeout");
+  using attemptWindow = input.deadlineAt
+    ? handoffSignal(Date.parse(input.deadlineAt), supervisorSignal, attemptTimeout)
+    : undefined;
+  const attemptSignal = attemptWindow?.signal ?? supervisorSignal;
+  let signal = attemptSignal;
   let budgetTimer: ReturnType<typeof setTimeout> | undefined;
   let budgetExpired = false;
-  let forwardSupervisorAbort: (() => void) | undefined;
 
   let runId: string | null = null;
   let reviewRepair: Awaited<ReturnType<typeof loadWorkflowReviewRepairInput>> = null;
@@ -376,7 +379,7 @@ async function runStage(input: {
   const onAbort = () => {
     void stopSandbox();
   };
-  supervisorSignal?.addEventListener("abort", onAbort, { once: true });
+  attemptSignal?.addEventListener("abort", onAbort, { once: true });
   let github: {
     installationId: number;
     repo: { default_branch: string | null; full_name: string; id: string };
@@ -571,12 +574,10 @@ async function runStage(input: {
       throw new ExecutionBudgetExhaustedError(executionBudget.exhaustionCode);
     }
     if (executionBudget && executionBudget.remainingExecutionMs !== null) {
-      budgetController = new AbortController();
-      const controller = budgetController;
-      forwardSupervisorAbort = () => controller.abort(supervisorSignal?.reason);
-      if (supervisorSignal?.aborted) forwardSupervisorAbort();
-      else supervisorSignal?.addEventListener("abort", forwardSupervisorAbort, { once: true });
-      signal = controller.signal;
+      const controller = new AbortController();
+      signal = attemptSignal
+        ? AbortSignal.any([attemptSignal, controller.signal])
+        : controller.signal;
       signal.addEventListener("abort", onAbort, { once: true });
       const remainingMs = Math.max(0, executionBudget.remainingExecutionMs);
       budgetTimer = setTimeout(() => {
@@ -1369,16 +1370,7 @@ async function runStage(input: {
     agentWindow?.check();
     agentWindow?.[Symbol.dispose]();
 
-    using finalizationWindow =
-      executionDeadlineMs === undefined
-        ? undefined
-        : handoffSignal(
-            executionDeadlineMs,
-            signal,
-            new AttemptHandoffError("finalization_timeout"),
-          );
-    const finalizationSignal = finalizationWindow?.signal ?? signal;
-    await endPhase("completed", finalizationSignal);
+    await endPhase("completed", signal);
     using validationWindow =
       handoff && validationProfile
         ? handoffSignal(
@@ -1387,15 +1379,15 @@ async function runStage(input: {
             new AttemptHandoffError("validation_timeout"),
           )
         : undefined;
-    const beginFinalization = async () => {
+    const beginFinalization = async (outcome: "completed" | "failed" = "completed") => {
       validationWindow?.check();
       validationWindow?.[Symbol.dispose]();
-      await endPhase("completed", finalizationSignal);
-      finalizationWindow?.check();
-      await startPhase("finalization", executionDeadlineMs ?? 0, finalizationSignal);
+      await endPhase(outcome, signal);
+      attemptWindow?.check();
+      await startPhase("finalization", executionDeadlineMs ?? 0, signal);
     };
     if (validationWindow) {
-      await startPhase("validation", handoff!.validationDeadlineMs, finalizationSignal);
+      await startPhase("validation", handoff!.validationDeadlineMs, signal);
       validationWindow.check();
     } else {
       await beginFinalization();
@@ -1407,7 +1399,7 @@ async function runStage(input: {
     try {
       // Specification output is Markdown only. Bind publication to the
       // previously pinned input, never to the sandbox's post-run source.
-      const captureSignal = validationWindow?.signal ?? finalizationSignal;
+      const captureSignal = validationWindow?.signal ?? signal;
       const source = specificationStage
         ? { kind: "unchanged" as const, baseSha: sourceBase, headSha: sourceBase }
         : await untilAbort(
@@ -1440,7 +1432,7 @@ async function runStage(input: {
             checkpoint: source,
             secrets: sensitiveValues(),
             ...(scopedBindingId ? { scopedCredential: true } : {}),
-            signal: finalizationSignal,
+            signal,
             ...(validationWindow && handoff && timings && executionDeadlineMs !== undefined
               ? {
                   handoff: {
@@ -1465,7 +1457,7 @@ async function runStage(input: {
       if (context?.memoryProposalsEnabled && optionalDeadlineMs > Date.now()) {
         using optional = handoffSignal(
           optionalDeadlineMs,
-          finalizationSignal,
+          signal,
           new AttemptHandoffError("validation_timeout"),
         );
         const currentSandbox = sandbox;
@@ -1480,7 +1472,7 @@ async function runStage(input: {
             }),
           optional.signal,
         ).catch(() => {
-          finalizationSignal?.throwIfAborted();
+          signal?.throwIfAborted();
           console.warn("Could not save the optional factory memory proposal.", { runId });
         });
       }
@@ -1493,7 +1485,7 @@ async function runStage(input: {
             checkpoint,
             onDurable: () => {
               retainSource = false;
-              if (finalizationSignal?.aborted) void stopSandbox();
+              if (signal?.aborted) void stopSandbox();
             },
             publication: {
               expectedArtifactVersion: session.current_artifact_version,
@@ -1503,11 +1495,11 @@ async function runStage(input: {
             },
             repositoryId: github!.repo.id,
             runId: runId!,
-            signal: finalizationSignal,
+            signal,
             title: `${stage.name}: ${session.title}`,
             workspaceId: session.workspace_id,
           }),
-        finalizationSignal,
+        signal,
       );
       if (!prepared) return { jobId: job.id, processed: true, result: "idle", runId };
       // Preparation clears the recovery marker in the same database transaction
@@ -1517,7 +1509,7 @@ async function runStage(input: {
         error instanceof ExecutionOwnershipLostError ||
         error instanceof AttemptHandoffError ||
         isScopedCredentialCleanupError(error) ||
-        finalizationSignal?.aborted
+        signal?.aborted
       )
         throw error;
       throw new SourcePreservationError(
@@ -1534,8 +1526,8 @@ async function runStage(input: {
       );
     }
     if (scopedCleanupFailed) throw new ScopedCredentialCleanupError();
-    finalizationWindow?.check();
-    throwIfAborted(finalizationSignal);
+    attemptWindow?.check();
+    throwIfAborted(signal);
 
     const published = await untilAbort(
       () =>
@@ -1546,15 +1538,21 @@ async function runStage(input: {
           runId: runId!,
           session,
           deadlineAt: executionDeadlineAt,
-          signal: finalizationSignal,
+          signal,
           stage,
         }),
-      finalizationSignal,
+      signal,
     );
     if (published === "idle") {
       return { jobId: job.id, processed: true, result: "idle", runId };
     }
-  } catch (error) {
+  } catch (failure) {
+    const localDeadlineExpired = signal?.reason === attemptTimeout && !supervisorSignal?.aborted;
+    const error = localDeadlineExpired
+      ? activePhase === "finalization"
+        ? new AttemptHandoffError("finalization_timeout")
+        : attemptTimeout
+      : failure;
     const unsafeCredentialCleanup = isScopedCredentialCleanupError(error);
     if (unsafeCredentialCleanup) await discardUnsafeScopedSandbox();
     const recoveringPublication =
@@ -1593,7 +1591,7 @@ async function runStage(input: {
     }
     // The supervising worker owns its own timeout recovery. A session-budget
     // deadline instead retires this exact attempt here, with no automatic repair.
-    if (signal?.aborted) {
+    if (signal?.aborted && !localDeadlineExpired) {
       if (budgetExpired && !supervisorSignal?.aborted) {
         await failPipelineJob(admin, job, "Session elapsed execution budget exhausted.", {
           maxRetries: pinned?.agent.maxRetries,
@@ -1665,10 +1663,7 @@ async function runStage(input: {
     clearTimeout(budgetTimer);
     clearTimeout(retryCheckpointTimer);
     retryCheckpointController?.abort();
-    if (forwardSupervisorAbort) {
-      supervisorSignal?.removeEventListener("abort", forwardSupervisorAbort);
-    }
-    supervisorSignal?.removeEventListener("abort", onAbort);
+    attemptSignal?.removeEventListener("abort", onAbort);
     signal?.removeEventListener("abort", onAbort);
     await stopSandbox();
   }

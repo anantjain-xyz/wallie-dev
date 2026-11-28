@@ -1426,10 +1426,14 @@ describe("processPipelineJob (generic stage runner)", () => {
       const { signal, onDurable } = await prepareStarted.promise;
       await vi.advanceTimersByTimeAsync(30 * 60_000);
       await expect(operation).resolves.toMatchObject({ result: "error" });
-      expect(signal.reason).toMatchObject({ code: "finalization_timeout" });
+      expect(signal.reason).toMatchObject({ code: "attempt_timeout" });
       expect(rpc).toHaveBeenCalledWith(
         "record_session_attempt_timing",
         expect.objectContaining({ p_phase: "finalization", p_outcome: "timeout" }),
+      );
+      expect(rpc).toHaveBeenCalledWith(
+        "fail_stalled_session_job_attempt",
+        expect.objectContaining({ p_error: "Wallie finalization exceeded the attempt deadline." }),
       );
       const sandbox = await mocked.createSessionSandbox.mock.results[0].value;
       expect(sandbox.stop).not.toHaveBeenCalled();
@@ -1439,6 +1443,34 @@ describe("processPipelineJob (generic stage runner)", () => {
       expect(sandbox.stop).toHaveBeenCalledOnce();
       expect(mocked.publishSessionCheckpoint).not.toHaveBeenCalled();
       expect(insertedArtifacts).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("bounds a stalled validation policy lookup before creating a sandbox", async () => {
+    vi.useFakeTimers();
+    try {
+      const { admin, rpc } = buildAdminMock({ session: baseSession() });
+      const lookupStarted = Promise.withResolvers<AbortSignal>();
+      mocked.loadValidationProfile.mockImplementationOnce((...args) => {
+        lookupStarted.resolve(args[4]);
+        return new Promise(() => undefined);
+      });
+      const deadlineAt = new Date(Date.now() + 60_000).toISOString();
+      const operation = processPipelineJob({ admin, job: baseJob(), deadlineAt });
+      const signal = await lookupStarted.promise;
+      await vi.advanceTimersByTimeAsync(60_000);
+      await expect(operation).resolves.toMatchObject({ result: "error" });
+      expect(signal.reason).toMatchObject({ code: "attempt_timeout" });
+      expect(rpc).toHaveBeenCalledWith(
+        "fail_session_job_attempt",
+        expect.objectContaining({
+          p_error: "Wallie attempt exceeded its deadline.",
+          p_retry: false,
+        }),
+      );
+      expect(mocked.createSessionSandbox).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }

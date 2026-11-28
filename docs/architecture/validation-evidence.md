@@ -252,6 +252,9 @@ checkpoint cannot reuse an earlier success merely
 because its command key matches. Consumers must compare both the intended
 checkpoint SHA and validation tree before accepting evidence. An incomplete
 check leaves timing diagnostics and never counts as passing.
+When a required command finishes but fails on the exact source, Wallie saves
+its non-passing receipt and any retained redacted diagnostics before rejecting
+the checkpoint. The failed receipt does not authorize adoption.
 
 Analysis-only delivery skips command execution. Wallie does not invent a test
 run for a prose-only artifact. A missing, invalid, or unsaved plan never becomes

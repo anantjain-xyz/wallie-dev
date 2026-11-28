@@ -9,6 +9,7 @@ const FINALIZATION_RESERVE_MS = 2 * 60_000;
 export const VALIDATION_IO_MS = 15_000;
 
 const failureMessages = {
+  attempt_timeout: "Wallie attempt exceeded its deadline.",
   agent_timeout: "Agent exceeded its handoff deadline; time was reserved for Wallie.",
   insufficient_runway: "The frozen validation plan cannot fit before the finalization reserve.",
   validation_timeout: "Wallie validation exceeded its deadline.",
@@ -111,6 +112,7 @@ export function handoffOutcome(error: unknown, interrupted = false): PhaseOutcom
   if (error instanceof WorkerAttemptDeadlineError) return "timeout";
   if (!(error instanceof AttemptHandoffError)) return interrupted ? "interrupted" : "failed";
   if (
+    error.code === "attempt_timeout" ||
     error.code === "agent_timeout" ||
     error.code === "validation_timeout" ||
     error.code === "finalization_timeout"
