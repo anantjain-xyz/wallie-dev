@@ -183,7 +183,9 @@ test("Reporting health keeps projection actions scoped through stale, paused, an
     await signInViaMagicLink(page, analytics, { baseURL: fixture.app, email: fixture.ownerEmail });
     await fixture.observePendingRequest();
     await page.reload();
-    await expect(outcomes.getByText("Flow and delivery delayed", { exact: true })).toBeVisible();
+    await expect(
+      outcomes.getByText("Flow and delivery reports delayed", { exact: true }),
+    ).toBeVisible();
     await expect(outcomes).toContainText("Sessions and outcome capture continue.");
     await expect(health.getByText("Updating", { exact: true })).toBeVisible();
     await expect(flow).toContainText("Updating · snapshot may be stale");

@@ -56,7 +56,10 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
       baseURL: fixture.app,
       email: fixture.viewerEmail,
     });
-    await page.getByRole("link", { name: "Analytics", exact: true }).click();
+    await page
+      .getByRole("navigation", { name: "Workspace navigation", exact: true })
+      .getByRole("link", { name: "Insights", exact: true })
+      .click();
     await waitForAnalytics(page);
 
     await page.getByRole("combobox", { name: "Factory", exact: true }).click();
@@ -237,10 +240,10 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
     await waitForAnalytics(page);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await capture(page, info, "03-analytics-mobile-dark");
-    const menu = page.getByRole("button", { name: "Workspace navigation: Analytics" });
+    const menu = page.getByRole("button", { name: "Workspace navigation: Insights" });
     await menu.press("Enter");
     const drawer = page.getByRole("dialog", { name: "Workspace pages" });
-    await expect(drawer.getByRole("link", { name: "Analytics", exact: true })).toHaveAttribute(
+    await expect(drawer.getByRole("link", { name: "Insights", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
     );

@@ -92,9 +92,11 @@ test("refreshing an active benchmark trial updates its transcript and status", a
       email: fixture.ownerEmail,
     });
     const refresh = page.getByRole("button", { name: "Refresh trial evidence" });
+    const main = page.locator("#main-content:visible");
+    const transcript = main.getByRole("region", { name: "Transcript", exact: true });
     await expect(refresh).toBeVisible();
-    await expect(page.getByText("Not available yet.").first()).toBeVisible();
-    await expect(page.getByText("No activity has been recorded for this run.")).toBeVisible();
+    await expect(main.getByText("No accepted output yet.", { exact: true })).toBeVisible();
+    await expect(transcript.getByText("No activity has been recorded for this run.")).toBeVisible();
     const activity = "Verified the active trial’s new invoice step.";
     expect(
       checked(
@@ -110,7 +112,7 @@ test("refreshing an active benchmark trial updates its transcript and status", a
       ),
     ).toBe(true);
     await refresh.press("Enter");
-    await expect(page.getByText(activity, { exact: true })).toBeVisible();
+    await expect(transcript.getByText(activity, { exact: true })).toBeVisible();
     await expect(refresh).toBeFocused();
     expect(
       checked(
@@ -126,10 +128,11 @@ test("refreshing an active benchmark trial updates its transcript and status", a
     await refresh.press("Enter");
     await expect(page.getByRole("status").filter({ hasText: /^Failed$/ })).toBeVisible();
     await expect(refresh).toBeFocused();
-    await expect(page.getByText("No accepted output.", { exact: true })).toBeVisible();
-    await expect(page.getByText(activity, { exact: true })).toBeVisible();
-    const transcript = page.getByRole("region", { name: "Transcript" });
-    await expect(transcript.getByText("Failed", { exact: true })).toBeVisible();
+    await expect(main.getByText("No accepted output.", { exact: true })).toBeVisible();
+    await expect(transcript.getByText(activity, { exact: true })).toBeVisible();
+    await expect(
+      transcript.getByText("Capture is incomplete. Some activity may be missing or shortened."),
+    ).toBeVisible();
   } finally {
     await fixture.cleanup();
   }
@@ -361,7 +364,9 @@ test("a benchmark trial shares exact private evidence and rechecks access at del
     await expect(
       page.getByRole("heading", { name: "Verify notification recovery", exact: true }),
     ).toBeVisible();
-    await expect(page.getByText("No accepted output.", { exact: true })).toBeVisible();
+    await expect(
+      page.locator("#main-content:visible").getByText("No accepted output.", { exact: true }),
+    ).toBeVisible();
     await expect(
       page.getByText("An exact output diff was not retained for this trial.", { exact: true }),
     ).toBeVisible();

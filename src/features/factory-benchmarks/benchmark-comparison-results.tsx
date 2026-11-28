@@ -139,13 +139,17 @@ function SpendBreakdown({ spend }: { spend: Spend }) {
                     : "No reported cost"}
                 </dd>
               </div>
-              <div>
-                <dt className="sr-only">Unsettled costs</dt>
-                <dd>
-                  {usd(axis.reservedUsd)} reserved for budgeting, including{" "}
-                  {usd(axis.unavailableHoldUsd)} held because cost is unavailable
-                </dd>
-              </div>
+              {Number(axis.reservedUsd) > 0 ? (
+                <div>
+                  <dt className="sr-only">Budget reserve</dt>
+                  <dd>
+                    {usd(axis.reservedUsd)} reserved for budgeting
+                    {Number(axis.unavailableHoldUsd) > 0
+                      ? `, including ${usd(axis.unavailableHoldUsd)} held because cost is unavailable`
+                      : null}
+                  </dd>
+                </div>
+              ) : null}
               <div>
                 <dt className="sr-only">Attempt status</dt>
                 <dd>

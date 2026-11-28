@@ -122,7 +122,7 @@ test("reviews exact proposal revisions and preserves discussion after dismissal"
 
     await page.goto(`${workspacePath}/improvements?factory=${fixture.factoryId}`);
     await expect(
-      main.getByText(/Improvement proposals come from completed failure diagnoses/),
+      main.getByText("Proposals appear after a failure diagnosis finishes."),
     ).toBeVisible();
     await expect(
       main.getByRole("link", { name: "View failure groups", exact: true }),

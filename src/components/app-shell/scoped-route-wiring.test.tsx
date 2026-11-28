@@ -415,7 +415,7 @@ describe("workspace scope route wiring", () => {
     async ({ query, retained }) => {
       const markup = await renderPage(groupPage({ factory: mobile.id.toUpperCase(), ...query }));
 
-      expect(markup).toContain("Failure group unavailable");
+      expect(markup).toContain("Invalid group filters");
       expect(markup).toContain(`href="${groupsPath}?factory=${mobile.id}${retained}"`);
       expect(markup).toContain(`href="${groupPath}?factory=${mobile.id}${retained}"`);
       expect(markup).toContain("Reset group filters");

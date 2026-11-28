@@ -80,7 +80,7 @@ export function RunInspector({
   names?: RunInspectorNames;
 }) {
   const active = run.status === "started" || run.status === "running";
-  const recovery = recoveryNotice(run, newerRunHref);
+  const recovery = recoveryNotice(run, archivedFactory, newerRunHref);
   const cause =
     run.status === "error"
       ? (run.failure?.cause ?? "This attempt stopped without a recorded cause.")
@@ -650,6 +650,7 @@ function tokenLabel(run: WorkspaceRunCatalogItem) {
 
 function recoveryNotice(
   run: WorkspaceRunCatalogItem,
+  archivedFactory: boolean,
   newerRunHref?: string,
 ): {
   title: string;
@@ -661,7 +662,9 @@ function recoveryNotice(
   if (recovery?.sourceRecoveryRequired)
     return {
       title: "Source recovery needed",
-      description: "Check recovery options in the session before retrying.",
+      description: archivedFactory
+        ? "Runs can’t be retried while this factory is archived."
+        : "Check recovery options in the session before retrying.",
     };
   const publication = recovery?.publication;
   if (publication?.status === "pending" || publication?.status === "claimed")
@@ -670,7 +673,8 @@ function recoveryNotice(
         ? "Publication recovery expired"
         : "Publishing saved output",
       description: publication.deadlineExpired
-        ? "The saved output could not be accepted before its recovery deadline. Review the session before retrying."
+        ? "The saved output could not be accepted before its recovery deadline." +
+          (archivedFactory ? "" : " Review the session before retrying.")
         : "Wallie is trying to publish this attempt’s saved output. It isn’t available for review yet.",
     };
   if (recovery?.queue.state === "retry_scheduled")
@@ -688,23 +692,27 @@ function recoveryNotice(
   if (!recovery?.metadataAvailable)
     return {
       title: "Recovery details unavailable",
-      description:
-        "Current recovery details could not be loaded. Open the session to check its available actions.",
+      description: archivedFactory
+        ? "Recovery details for this attempt could not be loaded."
+        : "Current recovery details could not be loaded. Open the session to check its available actions.",
     };
   if (run.status === "running" || run.status === "started") {
     if (recovery.worker.state === "deadline_expired")
       return {
         title: "Worker deadline exceeded",
-        description: "The recorded worker deadline has passed. Check the session before retrying.",
+        description:
+          "The recorded worker deadline has passed." +
+          (archivedFactory ? "" : " Check the session before retrying."),
       };
     if (recovery.activity.state === "stale")
       return {
         title: "No recent activity",
         description:
-          "No activity has been saved recently. This alone does not confirm that the worker stopped. Check the session before taking action.",
+          "No activity has been saved recently. This alone does not confirm that the worker stopped." +
+          (archivedFactory ? "" : " Check the session before taking action."),
       };
   }
-  if (run.status === "error" || run.status === "canceled")
+  if (!archivedFactory && (run.status === "error" || run.status === "canceled"))
     return {
       title: "Review before retrying",
       description:

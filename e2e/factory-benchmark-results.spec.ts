@@ -60,7 +60,7 @@ test("comparison pages and immutable exports reconcile every frozen trial", asyn
       page.getByText("Invoice benchmark snapshot · Revision 1", { exact: true }),
     ).toBeVisible();
 
-    const configurations = page.getByRole("table", { name: "Configuration results" });
+    const configurations = page.getByRole("table", { name: "Configuration results", exact: true });
     await expect(configurations.getByRole("row")).toHaveCount(3);
     await expect(configurations.getByText(sourceModel, { exact: true })).toBeVisible();
     await expect(configurations.getByText(candidateModel, { exact: true })).toBeVisible();

@@ -144,6 +144,7 @@ function show(
   routingDecision?: RunInspectorRoutingDecision,
   canOpenRoutingPolicy = false,
   options: {
+    archivedFactory?: boolean;
     executionProfileAttempt?: number;
     frozenContext?: RunInspectorContext;
     newerRunHref?: string;
@@ -188,6 +189,17 @@ function routingPanel() {
 }
 
 describe("RunInspector", () => {
+  it("keeps the exact session and stopped run history without suggesting an archived retry", () => {
+    show({ status: "error" }, undefined, undefined, undefined, undefined, false, {
+      archivedFactory: true,
+    });
+    expect(screen.getByText(/Archived factory · Read-only run history/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open session #42" }).getAttribute("href")).toBe(
+      run.sessionRunHref,
+    );
+    expect(screen.queryByText("Review before retrying")).toBeNull();
+  });
+
   it("shows the original routing policy and exact frozen benchmark qualification", () => {
     show(
       { modelName: "actual-execution-model" },
