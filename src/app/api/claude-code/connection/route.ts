@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { removePersonalCredential } from "@/lib/agent-credentials/remove-personal";
 import { encryptSecretValue } from "@/lib/secrets/crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
@@ -27,7 +28,7 @@ export async function GET() {
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin
     .from("user_claude_code_credentials")
-    .select("updated_at")
+    .select("credential_generation, updated_at")
     .eq("user_id", user.id)
     .maybeSingle();
 
@@ -43,6 +44,7 @@ export async function GET() {
   return NextResponse.json({
     checkedAt,
     connected: true,
+    credentialTag: data.credential_generation,
     updatedAt: data.updated_at,
   });
 }
@@ -81,7 +83,7 @@ export async function POST(request: Request) {
       },
       { onConflict: "user_id" },
     )
-    .select("updated_at")
+    .select("credential_generation, updated_at")
     .single();
 
   if (error) {
@@ -91,26 +93,22 @@ export async function POST(request: Request) {
   return NextResponse.json({
     checkedAt: new Date().toISOString(),
     connected: true,
+    credentialTag: data.credential_generation,
     updatedAt: data.updated_at,
   });
 }
 
-export async function DELETE() {
+export async function DELETE(request: Request) {
   const supabase = await createSupabaseServerClient();
   const user = await getSupabaseUserOrNull(supabase);
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const admin = createSupabaseAdminClient();
-  const { error } = await admin
-    .from("user_claude_code_credentials")
-    .delete()
-    .eq("user_id", user.id);
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  return new NextResponse(null, { status: 204 });
+  return removePersonalCredential(
+    createSupabaseAdminClient(),
+    user.id,
+    { table: "user_claude_code_credentials" },
+    request,
+  );
 }

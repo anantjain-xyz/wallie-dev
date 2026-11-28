@@ -3,9 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Status } from "@/components/ui/status";
+import { withAccessDeadline } from "@/features/settings/access-request-deadline";
 import { isProviderStatusStale } from "@/features/settings/provider-status-cache";
 
-type ConnectionStatus = { checkedAt: string; connected: boolean };
+type ConnectionStatus = {
+  checkedAt: string;
+  connected: boolean;
+  credentialTag?: string;
+  updatedAt?: string | null;
+};
 type CheckState = "checking" | "ready" | "unavailable" | "signed-out";
 
 export class ProviderRequestError extends Error {
@@ -41,6 +47,7 @@ export function useProviderAccessStatus<T extends ConnectionStatus>(
 ) {
   const [revalidate] = useState(() => isProviderStatusStale(initialStatus?.checkedAt));
   const [lastStatus, setLastStatus] = useState(initialStatus ?? null);
+  const latest = useRef(initialStatus ?? null);
   const [check, setCheck] = useState<CheckState>(revalidate ? "checking" : "ready");
   const checkId = useRef(0);
   const onStatusChangeRef = useRef(onStatusChange);
@@ -49,31 +56,73 @@ export function useProviderAccessStatus<T extends ConnectionStatus>(
     onStatusChangeRef.current = onStatusChange;
   }, [onStatusChange]);
 
-  const applyStatus = useCallback((next: T) => {
+  const adoptStatus = useCallback((next: T) => {
+    checkId.current += 1;
+    latest.current = next;
     setLastStatus(next);
     setCheck("ready");
-    onStatusChangeRef.current?.(next);
   }, []);
 
-  const refresh = useCallback(async () => {
-    const id = ++checkId.current;
-    setCheck("checking");
-    try {
-      const data = await readProviderJson<T>(await fetch(endpoint, { cache: "no-store" }));
-      if (typeof data.connected !== "boolean" || typeof data.checkedAt !== "string") {
-        throw new Error();
+  const applyStatus = useCallback(
+    (next: T) => {
+      adoptStatus(next);
+      onStatusChangeRef.current?.(next);
+    },
+    [adoptStatus],
+  );
+
+  const updateStatus = useCallback(
+    (update: (current: T) => T) => {
+      if (latest.current) applyStatus(update(latest.current));
+    },
+    [applyStatus],
+  );
+
+  const receiveExternalStatus = useCallback(
+    (next: T) => {
+      const current = latest.current;
+      if (
+        current &&
+        (Date.parse(next.checkedAt) < Date.parse(current.checkedAt) ||
+          (next.checkedAt === current.checkedAt &&
+            next.connected === current.connected &&
+            next.credentialTag === current.credentialTag &&
+            next.updatedAt === current.updatedAt))
+      ) {
+        return;
       }
-      if (id === checkId.current) applyStatus(data);
-    } catch (error) {
-      if (id === checkId.current) {
-        setCheck(
-          error instanceof ProviderRequestError && error.status === 401
-            ? "signed-out"
-            : "unavailable",
+      adoptStatus(next);
+    },
+    [adoptStatus],
+  );
+
+  const refresh = useCallback(
+    async (keepVisible = false) => {
+      const id = ++checkId.current;
+      if (!keepVisible) setCheck("checking");
+      try {
+        const data = await withAccessDeadline(async (signal) =>
+          readProviderJson<T>(await fetch(endpoint, { cache: "no-store", signal })),
         );
+        if (typeof data.connected !== "boolean" || typeof data.checkedAt !== "string") {
+          throw new Error();
+        }
+        if (id !== checkId.current) return null;
+        applyStatus(data);
+        return data;
+      } catch (error) {
+        if (id === checkId.current) {
+          setCheck(
+            error instanceof ProviderRequestError && error.status === 401
+              ? "signed-out"
+              : "unavailable",
+          );
+        }
+        return null;
       }
-    }
-  }, [applyStatus, endpoint]);
+    },
+    [applyStatus, endpoint],
+  );
 
   useEffect(() => {
     if (revalidate) void refresh();
@@ -85,9 +134,10 @@ export function useProviderAccessStatus<T extends ConnectionStatus>(
   return {
     applyStatus,
     check,
+    receiveExternalStatus,
     refresh,
-    setLastStatus,
     status: check === "ready" ? lastStatus : null,
+    updateStatus,
   };
 }
 

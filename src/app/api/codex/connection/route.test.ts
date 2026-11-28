@@ -26,6 +26,7 @@ vi.mock("@/lib/secrets/crypto", () => ({
 import { DELETE, GET, POST } from "./route";
 
 const USER_ID = "user-1";
+const GENERATION = "11111111-1111-4111-8111-111111111111";
 
 function request(body: unknown) {
   return new Request("http://localhost/api/codex/connection", {
@@ -62,8 +63,9 @@ describe("/api/codex/connection", () => {
         auth_cache_last_refresh: null,
         auth_reconnect_reason: null,
         auth_reconnect_required: false,
-        credential_generation: expect.any(String),
+        credential_generation: GENERATION,
         credential_type: "platform_api_key",
+        credential_version: 3,
         updated_at: "2026-05-18T00:00:00.000Z",
       },
       error: null,
@@ -79,6 +81,7 @@ describe("/api/codex/connection", () => {
       authCacheLastRefresh: null,
       checkedAt: expect.any(String),
       connected: true,
+      credentialTag: `${GENERATION}.3`,
       credentialType: "platform_api_key",
       expired: false,
       expiresAt: null,
@@ -96,8 +99,9 @@ describe("/api/codex/connection", () => {
         auth_cache_last_refresh: null,
         auth_reconnect_reason: null,
         auth_reconnect_required: false,
-        credential_generation: expect.any(String),
+        credential_generation: GENERATION,
         credential_type: "codex_access_token",
+        credential_version: 1,
         updated_at: "2026-05-18T00:00:00.000Z",
       },
       error: null,
@@ -125,6 +129,8 @@ describe("/api/codex/connection", () => {
         auth_reconnect_reason: null,
         auth_reconnect_required: false,
         credential_type: "platform_api_key",
+        credential_generation: GENERATION,
+        credential_version: 4,
         updated_at: "2026-05-18T00:00:00.000Z",
       },
       error: null,
@@ -155,6 +161,7 @@ describe("/api/codex/connection", () => {
       { onConflict: "user_id" },
     );
     const payload = await response.json();
+    expect(payload.credentialTag).toBe(`${GENERATION}.4`);
     expect(JSON.stringify(payload)).not.toContain("sk-proj");
   });
 
@@ -167,6 +174,8 @@ describe("/api/codex/connection", () => {
         auth_reconnect_reason: null,
         auth_reconnect_required: false,
         credential_type: "codex_access_token",
+        credential_generation: GENERATION,
+        credential_version: 1,
         updated_at: "2026-05-18T00:00:00.000Z",
       },
       error: null,
@@ -222,14 +231,27 @@ describe("/api/codex/connection", () => {
     expect(mocked.createSupabaseAdminClient).not.toHaveBeenCalled();
   });
 
-  it("deletes the current user's saved credential", async () => {
-    const eq = vi.fn().mockResolvedValue({ error: null });
-    const deleteFn = vi.fn(() => ({ eq }));
+  it("deletes only the confirmed generation and version for the current user", async () => {
+    const query = {
+      eq: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: { user_id: USER_ID }, error: null }),
+    };
+    const deleteFn = vi.fn(() => query);
     mocked.createSupabaseAdminClient.mockReturnValue({ from: () => ({ delete: deleteFn }) });
 
-    const response = await DELETE();
+    const response = await DELETE(
+      new Request("http://localhost", {
+        method: "DELETE",
+        headers: { "If-Match": `"${GENERATION}.7"` },
+      }),
+    );
 
     expect(response.status).toBe(204);
-    expect(eq).toHaveBeenCalledWith("user_id", USER_ID);
+    expect(query.eq.mock.calls).toEqual([
+      ["user_id", USER_ID],
+      ["credential_version", 7],
+      ["credential_generation", GENERATION],
+    ]);
   });
 });

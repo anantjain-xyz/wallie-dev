@@ -945,7 +945,7 @@ describe("Codex device auth", () => {
         flowId: "00000000-0000-0000-0000-000000000123",
         userId: "user-1",
       }),
-    ).resolves.toBe(true);
+    ).resolves.toBe(false);
 
     expect(rows[0]).toMatchObject({
       encrypted_auth_json: `encrypted:${authJson}`,

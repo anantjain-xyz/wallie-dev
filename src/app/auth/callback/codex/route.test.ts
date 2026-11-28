@@ -166,7 +166,9 @@ describe("GET /auth/callback/codex", () => {
       data: {
         account_email: "person@example.com",
         auth_cache_last_refresh: "2026-05-19T00:00:00.000Z",
+        credential_generation: "11111111-1111-4111-8111-111111111111",
         credential_type: "chatgpt_auth_json",
+        credential_version: 3,
         updated_at: "2026-05-19T00:01:00.000Z",
       },
       error: null,
@@ -197,7 +199,9 @@ describe("GET /auth/callback/codex", () => {
       flowId: "flow-1",
       userId: "user-123",
     });
-    expect(JSON.stringify(await response.json())).not.toContain("auth_mode");
+    const receipt = await response.json();
+    expect(receipt.credentialTag).toBe("11111111-1111-4111-8111-111111111111.3");
+    expect(JSON.stringify(receipt)).not.toContain("auth_mode");
   });
 
   it("keeps the completed auth flow when credential persistence fails", async () => {

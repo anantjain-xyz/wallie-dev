@@ -131,6 +131,8 @@ describe("personal app connections", () => {
     expect(mocks.refresh).not.toHaveBeenCalled();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(trigger).toHaveFocus());
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
   it("shows history without disconnect actions and keeps a nameless record recognizable", async () => {

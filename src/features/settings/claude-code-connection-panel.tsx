@@ -18,6 +18,7 @@ const endpoint = "/api/claude-code/connection";
 export interface ClaudeCodeConnectionStatus {
   checkedAt: string;
   connected: boolean;
+  credentialTag?: string;
   updatedAt?: string | null;
 }
 
@@ -43,7 +44,7 @@ export function ClaudeCodeConnectionPanel({
   const actionInFlightRef = useRef(false);
   const keyInputRef = useRef<HTMLInputElement>(null);
   const { pushToast } = useOptionalToast();
-  const removal = useProviderRemoval("Claude Code");
+  const removal = useProviderRemoval("Claude Code", status, refresh);
   const isBusy = saving || removal.pending;
 
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
@@ -108,23 +109,29 @@ export function ClaudeCodeConnectionPanel({
             ) : null}
           </div>
           <ProviderRemovalMenu
+            action="key"
             disabled={isBusy}
             label="Claude Code credential actions"
             onRequest={removal.request}
-            removal={{
-              action: "key",
-              description:
-                "This removes the key from your Wallie account. Claude Code sessions you start with personal access will need another key.",
-              endpoint,
-              fallbackFocusRef: keyInputRef,
-              onRemoved: () => {
-                applyStatus({ checkedAt: new Date().toISOString(), connected: false });
-                setCredential("");
-                setError(null);
-              },
-              successMessage: "Anthropic API key removed.",
-              title: "Remove your Anthropic API key?",
-            }}
+            removal={(current) =>
+              current.connected
+                ? {
+                    action: "key",
+                    description:
+                      "This removes the key from your Wallie account. Claude Code sessions you start with personal access will need another key.",
+                    endpoint,
+                    fallbackFocusRef: keyInputRef,
+                    tag: current.credentialTag,
+                    onRemoved: () => {
+                      applyStatus({ checkedAt: new Date().toISOString(), connected: false });
+                      setCredential("");
+                      setError(null);
+                    },
+                    successMessage: "Anthropic API key removed.",
+                    title: "Remove your Anthropic API key?",
+                  }
+                : null
+            }
           />
         </div>
       ) : (
@@ -162,6 +169,7 @@ export function ClaudeCodeConnectionPanel({
           </button>
         </div>
       </form>
+      {removal.feedback}
       {removal.dialog}
     </div>
   );

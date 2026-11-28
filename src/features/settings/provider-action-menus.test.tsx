@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
@@ -12,6 +12,10 @@ import { ClaudeCodeConnectionPanel } from "@/features/settings/claude-code-conne
 import { CodexConnectionPanel } from "@/features/settings/codex-connection-panel";
 import { CursorConnectionPanel } from "@/features/settings/cursor-connection-panel";
 import { OpenCodeConnectionPanel } from "@/features/settings/opencode-connection-panel";
+import { ACCESS_REQUEST_TIMEOUT_MS } from "@/features/settings/access-request-deadline";
+
+const generation = "11111111-1111-4111-8111-111111111111";
+const replacementGeneration = "22222222-2222-4222-8222-222222222222";
 
 beforeEach(() => {
   class ResizeObserverStub {
@@ -41,6 +45,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -200,8 +205,16 @@ describe("provider action menus", () => {
       response: {
         connected: false,
         providers: [
-          { providerId: "openrouter", updatedAt: "2026-07-18T12:00:00.000Z" },
-          { providerId: "opencode-go", updatedAt: "2026-07-18T12:00:00.000Z" },
+          {
+            credentialTag: replacementGeneration,
+            providerId: "openrouter",
+            updatedAt: "2026-07-18T12:00:00.000Z",
+          },
+          {
+            credentialTag: generation,
+            providerId: "opencode-go",
+            updatedAt: "2026-07-18T12:00:00.000Z",
+          },
         ],
       },
       surrounding: ["OpenCode Go", "Key saved"],
@@ -213,9 +226,13 @@ describe("provider action menus", () => {
   it.each(providers)(
     "opens $label on its first enabled item without hiding Settings",
     async ({ action, label, response, surrounding, view }) => {
-      const fetchMock = vi
-        .fn()
-        .mockResolvedValue(Response.json({ checkedAt: new Date().toISOString(), ...response }));
+      const fetchMock = vi.fn().mockResolvedValue(
+        Response.json({
+          checkedAt: new Date().toISOString(),
+          credentialTag: generation,
+          ...response,
+        }),
+      );
       vi.stubGlobal("fetch", fetchMock);
       const user = userEvent.setup();
       render(
@@ -264,12 +281,31 @@ describe("provider action menus", () => {
       view,
     }) => {
       let finishRemoval: (receipt: Response) => void = () => {};
+      const tag = endpoint === "/api/codex/connection" ? `${generation}.1` : generation;
+      const saved = {
+        checkedAt: new Date().toISOString(),
+        credentialTag: tag,
+        ...response,
+      };
+      let removed = false;
       const fetchMock = vi.fn((_input: RequestInfo | URL, init?: RequestInit) =>
         init?.method === "DELETE"
           ? new Promise<Response>((resolve) => {
               finishRemoval = resolve;
             })
-          : Promise.resolve(Response.json({ checkedAt: new Date().toISOString(), ...response })),
+          : Promise.resolve(
+              Response.json(
+                removed
+                  ? {
+                      ...saved,
+                      connected: false,
+                      providers: saved.providers?.filter(
+                        ({ providerId }) => providerId !== "opencode-go",
+                      ),
+                    }
+                  : saved,
+              ),
+            ),
       );
       vi.stubGlobal("fetch", fetchMock);
       const user = userEvent.setup();
@@ -299,7 +335,15 @@ describe("provider action menus", () => {
 
       dialog = await showConfirmation();
       await user.click(within(dialog).getByRole("button", { name: action }));
-      expect(deletions()).toEqual([[endpoint, { method: "DELETE" }]]);
+      expect(deletions()).toEqual([
+        [
+          endpoint,
+          expect.objectContaining({
+            headers: { "If-Match": `"${tag}"` },
+            method: "DELETE",
+          }),
+        ],
+      ]);
       expect(dialog).toHaveAttribute("aria-busy", "true");
       expect(within(dialog).getByRole("button", { name: pending })).toBeDisabled();
       expect(within(dialog).getByRole("button", { name: keep })).toBeDisabled();
@@ -310,13 +354,17 @@ describe("provider action menus", () => {
       finishRemoval(Response.json({ error: "fixture internal detail" }, { status: 503 }));
       expect(await within(dialog).findByRole("alert")).toHaveTextContent("couldn’t confirm");
       expect(dialog).not.toHaveTextContent("fixture internal detail");
-      await user.click(within(dialog).getByRole("button", { name: keep }));
+      expect(within(dialog).queryByRole("button", { name: action })).not.toBeInTheDocument();
+      await user.click(within(dialog).getByRole("button", { name: "Close and check access" }));
       await waitFor(() => expect(trigger).toHaveFocus());
+      expect(fetchMock.mock.calls.filter(([, init]) => !init?.method)).toHaveLength(2);
+      expect(deletions()).toHaveLength(1);
       expect(screen.getAllByText(surrounding[0])[0]).toBeVisible();
 
       dialog = await showConfirmation();
       await user.click(within(dialog).getByRole("button", { name: action }));
       expect(deletions()).toHaveLength(2);
+      removed = true;
       finishRemoval(new Response(null, { status: 204 }));
       await waitFor(() => expect(fallback()).toHaveFocus());
       expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
@@ -324,4 +372,140 @@ describe("provider action menus", () => {
       if (endpoint.includes("/providers/")) expect(screen.getByText("OpenRouter")).toBeVisible();
     },
   );
+
+  it("checks a wizard seed without a version and names the account it actually read", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn().mockResolvedValue(
+      Response.json({
+        accountEmail: "confirmed@example.test",
+        checkedAt: new Date().toISOString(),
+        connected: true,
+        credentialTag: generation,
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <OverlayProvider>
+        <CursorConnectionPanel
+          initialStatus={{
+            accountEmail: "cached@example.test",
+            checkedAt: new Date().toISOString(),
+            connected: true,
+          }}
+        />
+      </OverlayProvider>,
+    );
+    const menu = screen.getByRole("button", { name: "Cursor credential actions" });
+    expect(fetchMock).not.toHaveBeenCalled();
+    await user.click(menu);
+    await user.click(screen.getByRole("menuitem", { name: "Disconnect Cursor" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Disconnect Cursor?" });
+    expect(dialog).toHaveAccessibleDescription(expect.stringContaining("confirmed@example.test"));
+    expect(dialog).not.toHaveTextContent("cached@example.test");
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("requires fresh confirmation when another tab replaces the named Cursor account", async () => {
+    const user = userEvent.setup();
+    const saved = {
+      accountEmail: "original@example.test",
+      checkedAt: new Date().toISOString(),
+      connected: true,
+      credentialTag: generation,
+    };
+    const latest = {
+      ...saved,
+      accountEmail: "replacement@example.test",
+      credentialTag: replacementGeneration,
+    };
+    const fetchMock = vi.fn((_endpoint: string, init?: RequestInit) =>
+      Promise.resolve(
+        init?.method === "DELETE"
+          ? (init.headers as Record<string, string>)["If-Match"] === `"${generation}"`
+            ? new Response(null, { status: 412 })
+            : new Response(null, { status: 204 })
+          : Response.json(latest),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <OverlayProvider>
+        <CursorConnectionPanel initialStatus={saved} />
+      </OverlayProvider>,
+    );
+    const open = async () => {
+      await user.click(screen.getByRole("button", { name: "Cursor credential actions" }));
+      await user.click(screen.getByRole("menuitem", { name: "Disconnect Cursor" }));
+      return screen.findByRole("alertdialog", { name: "Disconnect Cursor?" });
+    };
+    const original = await open();
+    expect(original).toHaveTextContent("original@example.test");
+    await user.click(within(original).getByRole("button", { name: "Disconnect Cursor" }));
+    expect(await within(original).findByRole("alert")).toHaveTextContent(
+      "The saved credential changed",
+    );
+    expect(
+      within(original).queryByRole("button", { name: "Disconnect Cursor" }),
+    ).not.toBeInTheDocument();
+    const recheck = within(original).getByRole("button", { name: "Close and check access" });
+    expect(recheck).toHaveFocus();
+    await user.click(recheck);
+    expect(await screen.findByText("replacement@example.test")).toBeInTheDocument();
+    expect(fetchMock.mock.calls.filter(([, options]) => options?.method === "DELETE")).toHaveLength(
+      1,
+    );
+    const confirmed = await open();
+    expect(confirmed).toHaveTextContent("replacement@example.test");
+    await user.click(within(confirmed).getByRole("button", { name: "Disconnect Cursor" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Sign in with Cursor" })).toHaveFocus(),
+    );
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "/api/cursor/connection",
+      expect.objectContaining({
+        method: "DELETE",
+        headers: { "If-Match": `"${replacementGeneration}"` },
+      }),
+    );
+  });
+
+  it("leaves a held DELETE unconfirmed at the deadline and does not replay it", async () => {
+    const user = userEvent.setup();
+    const seed = {
+      checkedAt: new Date().toISOString(),
+      connected: true,
+      credentialTag: generation,
+    };
+    const held = Promise.withResolvers<Response>();
+    const fetchMock = vi.fn((_url: string, init?: RequestInit) =>
+      init?.method === "DELETE"
+        ? held.promise
+        : Promise.resolve(Response.json({ ...seed, connected: false })),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <OverlayProvider>
+        <ClaudeCodeConnectionPanel initialStatus={seed} />
+      </OverlayProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "Claude Code credential actions" }));
+    await user.click(screen.getByRole("menuitem", { name: "Remove API key" }));
+    const dialog = await screen.findByRole("alertdialog");
+    vi.useFakeTimers();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove API key" }));
+    await act(async () => vi.advanceTimersByTimeAsync(ACCESS_REQUEST_TIMEOUT_MS));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("couldn’t confirm");
+    expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    await act(async () => held.resolve(new Response(null, { status: 204 })));
+    expect(
+      within(dialog).queryByRole("button", { name: "Remove API key" }),
+    ).not.toBeInTheDocument();
+    vi.useRealTimers();
+    await user.click(within(dialog).getByRole("button", { name: "Close and check access" }));
+    expect(await screen.findByText("No key saved")).toBeVisible();
+    expect(fetchMock.mock.calls.map(([, options]) => options?.method ?? "GET")).toEqual([
+      "DELETE",
+      "GET",
+    ]);
+  });
 });

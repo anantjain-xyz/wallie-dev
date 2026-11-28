@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { removePersonalCredential } from "@/lib/agent-credentials/remove-personal";
 import type { CursorConnectionStatus } from "@/lib/cursor/contracts";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
@@ -37,7 +38,9 @@ export async function GET(request: Request) {
 
   const { data, error } = await admin
     .from("user_cursor_credentials")
-    .select("account_email, api_key_expires_at, reconnect_required, reconnect_reason, updated_at")
+    .select(
+      "account_email, api_key_expires_at, credential_generation, reconnect_required, reconnect_reason, updated_at",
+    )
     .eq("user_id", auth.userId)
     .maybeSingle();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -96,19 +99,14 @@ export async function DELETE(request: Request) {
       .eq("user_id", auth.userId)
       .in("status", ["starting", "processing", "prompted"]);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  } else {
-    await admin
-      .from("cursor_auth_flows")
-      .update({ canceled_at: new Date().toISOString(), status: "canceled" })
-      .eq("user_id", auth.userId)
-      .in("status", ["starting", "processing", "prompted"]);
-    const { error } = await admin
-      .from("user_cursor_credentials")
-      .delete()
-      .eq("user_id", auth.userId);
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return new NextResponse(null, { status: 204 });
   }
-  return new NextResponse(null, { status: 204 });
+  return removePersonalCredential(
+    admin,
+    auth.userId,
+    { table: "user_cursor_credentials" },
+    request,
+  );
 }
 
 async function authenticatedUser() {
@@ -121,6 +119,7 @@ function connectionStatus(
   data: {
     account_email: string | null;
     api_key_expires_at: string;
+    credential_generation: string;
     reconnect_reason: string | null;
     reconnect_required: boolean;
     updated_at: string;
@@ -133,6 +132,7 @@ function connectionStatus(
     accountEmail: data.account_email,
     checkedAt,
     connected: !expired && !data.reconnect_required,
+    credentialTag: data.credential_generation,
     expired,
     expiresAt: data.api_key_expires_at,
     reconnectReason: data.reconnect_reason,

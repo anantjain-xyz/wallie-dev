@@ -10,6 +10,7 @@ import { ClaudeCodeConnectionPanel } from "@/features/settings/claude-code-conne
 import { CodexConnectionPanel } from "@/features/settings/codex-connection-panel";
 import { CursorConnectionPanel } from "@/features/settings/cursor-connection-panel";
 import { OpenCodeConnectionPanel } from "@/features/settings/opencode-connection-panel";
+import { ACCESS_REQUEST_TIMEOUT_MS } from "@/features/settings/access-request-deadline";
 import {
   isProviderStatusStale,
   PROVIDER_STATUS_STALE_AFTER_MS,
@@ -152,10 +153,14 @@ describe("provider status cache", () => {
     );
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(fetchMock).toHaveBeenCalledWith("/api/codex/connection", { cache: "no-store" });
-    expect(fetchMock).toHaveBeenCalledWith("/api/claude-code/connection", {
-      cache: "no-store",
-    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/codex/connection",
+      expect.objectContaining({ cache: "no-store" }),
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/claude-code/connection",
+      expect.objectContaining({ cache: "no-store" }),
+    );
   });
 
   it.each([
@@ -291,5 +296,125 @@ describe("provider status cache", () => {
     expect(screen.getByText("Signed in as codex@example.test")).toBeInTheDocument();
     expect(screen.getByLabelText("Connected")).toBeInTheDocument();
     expect(screen.queryByLabelText("Key saved")).not.toBeInTheDocument();
+  });
+
+  it.each(["headers", "body"])(
+    "times out held access status %s and ignores the late result",
+    async (heldPart) => {
+      vi.useFakeTimers();
+      const onStatusChange = vi.fn();
+      const held = Promise.withResolvers<Response>();
+      const body = Promise.withResolvers<unknown>();
+      const fetchMock = vi.fn<typeof fetch>(() =>
+        heldPart === "headers"
+          ? held.promise
+          : Promise.resolve({ ok: true, json: () => body.promise } as Response),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      render(<ClaudeCodeConnectionPanel onStatusChange={onStatusChange} />);
+      expect(screen.getByRole("status")).toHaveTextContent("Checking Claude Code access");
+      await act(async () => vi.advanceTimersByTimeAsync(ACCESS_REQUEST_TIMEOUT_MS));
+      expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t check Claude Code access.");
+      expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+      const current = { checkedAt: new Date().toISOString(), connected: false };
+      fetchMock.mockResolvedValueOnce(Response.json(current));
+      await act(async () =>
+        fireEvent.click(screen.getByRole("button", { name: "Retry status check" })),
+      );
+      expect(screen.getByText("No key saved")).toBeInTheDocument();
+      const late = { ...current, connected: true };
+      await act(async () => {
+        held.resolve(Response.json(late));
+        body.resolve(late);
+      });
+      expect(onStatusChange).toHaveBeenCalledExactlyOnceWith(current);
+      expect(screen.getByText("No key saved")).toBeInTheDocument();
+    },
+  );
+
+  it("keeps a completed ChatGPT callback when cancellation has not been confirmed", async () => {
+    vi.useFakeTimers();
+    const change = vi.fn();
+    const completed = Promise.withResolvers<Response>();
+    const fetchMock = vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method === "DELETE") return Promise.resolve(Response.json({ canceled: false }));
+      if (_url.startsWith("/auth/codex?"))
+        return Promise.resolve(
+          Response.json({
+            expiresAt: "2099-01-01T00:00:00Z",
+            flowId: "held-flow",
+            status: "prompted",
+          }),
+        );
+      return completed.promise;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <CodexConnectionPanel
+        initialStatus={{ checkedAt: new Date().toISOString(), connected: false }}
+        onStatusChange={change}
+        sandboxConnectionReady
+        workspaceId="fixture-workspace"
+      />,
+    );
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Sign in with ChatGPT" })),
+    );
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel sign-in" })));
+    expect(screen.getByRole("button", { name: "Canceling…" })).toBeDisabled();
+    await act(async () =>
+      completed.resolve(
+        Response.json({
+          accountEmail: "completion@example.test",
+          connected: true,
+          credentialType: "chatgpt_auth_json",
+        }),
+      ),
+    );
+    expect(screen.getByText("Signed in as completion@example.test")).toBeVisible();
+    expect(screen.queryByText("ChatGPT sign-in canceled.")).not.toBeInTheDocument();
+    expect(change).toHaveBeenCalledOnce();
+  });
+
+  it("reads saved access when an unconfirmed cancellation has no completion receipt", async () => {
+    const user = userEvent.setup();
+    const change = vi.fn();
+    const saved = {
+      accountEmail: "existing@example.test",
+      checkedAt: new Date().toISOString(),
+      connected: true,
+      credentialType: "chatgpt_auth_json",
+    };
+    const fetchMock = vi.fn((url: string, init?: RequestInit) =>
+      Promise.resolve(
+        init?.method === "DELETE"
+          ? Response.json({ canceled: false })
+          : url === "/api/codex/connection"
+            ? Response.json(saved)
+            : Response.json({
+                expiresAt: "2099-01-01T00:00:00Z",
+                flowId: "fixture-flow",
+                status: "prompted",
+              }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <CodexConnectionPanel
+        initialStatus={{ checkedAt: new Date().toISOString(), connected: false }}
+        onStatusChange={change}
+        sandboxConnectionReady
+        workspaceId="fixture-workspace"
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Sign in with ChatGPT" }));
+    await user.click(await screen.findByRole("button", { name: "Cancel sign-in" }));
+    expect(await screen.findByText("Signed in as existing@example.test")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "couldn’t confirm that ChatGPT sign-in was canceled",
+    );
+    expect(change).toHaveBeenCalledExactlyOnceWith(saved);
+    expect(screen.getByRole("button", { name: "Check Codex access" })).toBeVisible();
   });
 });

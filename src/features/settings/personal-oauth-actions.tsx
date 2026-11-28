@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, useTransition, type ReactNode } from "react";
 
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { useOptionalToast } from "@/components/ui/toast";
+import { withAccessDeadline } from "@/features/settings/access-request-deadline";
 import type { FactoryOAuthManagementCommand } from "@/lib/factory-oauth/management-contracts";
 
 export function DisconnectPersonalClient({
@@ -25,6 +26,7 @@ export function DisconnectPersonalClient({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
+  const [checking, checkCurrentConnection] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
   const disconnected = useRef(false);
@@ -32,31 +34,38 @@ export function DisconnectPersonalClient({
   const { pushToast } = useOptionalToast();
 
   async function disconnect() {
-    if (inFlight.current) return;
+    if (inFlight.current || error) return;
     inFlight.current = true;
     setPending(true);
     setError(null);
     try {
-      const response = await fetch(`/api/workspaces/${workspaceId}/oauth-clients`, {
-        body: JSON.stringify({
-          action: "revoke-grant",
-          grantId,
-        } satisfies FactoryOAuthManagementCommand),
-        headers: { "content-type": "application/json" },
-        method: "POST",
+      const result = await withAccessDeadline(async (signal) => {
+        const response = await fetch(`/api/workspaces/${workspaceId}/oauth-clients`, {
+          body: JSON.stringify({
+            action: "revoke-grant",
+            grantId,
+          } satisfies FactoryOAuthManagementCommand),
+          headers: { "content-type": "application/json" },
+          method: "POST",
+          signal,
+        });
+        if (response.status === 401) return "signed-out";
+        const receipt = (await response.json().catch(() => null)) as { revoked?: boolean } | null;
+        if (!response.ok || receipt?.revoked !== true) throw new Error();
+        return "revoked";
       });
-      if (response.status === 401) {
+      if (result === "signed-out") {
         setError("Sign in to Wallie to disconnect this app.");
         return;
       }
-      const receipt = (await response.json().catch(() => null)) as { revoked?: boolean } | null;
-      if (!response.ok || receipt?.revoked !== true) throw new Error();
       disconnected.current = true;
       setOpen(false);
       pushToast({ priority: "polite", title: `${name} disconnected.`, tone: "success" });
       router.refresh();
     } catch {
-      setError("Wallie couldn’t confirm this app was disconnected. Try again.");
+      setError(
+        "Wallie couldn’t confirm this app was disconnected. Check the connection before trying again.",
+      );
     } finally {
       inFlight.current = false;
       setPending(false);
@@ -65,8 +74,8 @@ export function DisconnectPersonalClient({
 
   return (
     <DestructiveConfirmationDialog
-      actionLabel="Disconnect app"
-      cancelLabel="Keep connection"
+      actionLabel={error ? null : "Disconnect app"}
+      cancelLabel={error ? "Close and check connection" : "Keep connection"}
       description={
         <>
           This removes the factory access granted by this connection. Other connections are
@@ -77,7 +86,9 @@ export function DisconnectPersonalClient({
       errorMessage={error}
       onConfirm={() => void disconnect()}
       onOpenChange={(value) => {
+        if (value && checking) return;
         setOpen(value);
+        if (!value && error) checkCurrentConnection(() => router.refresh());
         setError(null);
         if (value) disconnected.current = false;
       }}
@@ -96,6 +107,7 @@ export function DisconnectPersonalClient({
       title={<span className="[overflow-wrap:anywhere]">Disconnect {name}?</span>}
       trigger={
         <button
+          aria-disabled={checking || undefined}
           aria-describedby={describedBy}
           aria-label={`Disconnect app: ${identity}`}
           className="ui-button-danger min-h-9"

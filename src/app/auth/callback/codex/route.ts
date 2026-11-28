@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { NextRequest, NextResponse } from "next/server";
 
+import { codexCredentialTag } from "@/lib/agent-credentials/remove-personal";
 import {
   cancelCodexDeviceAuthFlow,
   consumeAuthenticatedCodexDeviceAuthFlow,
@@ -95,7 +96,9 @@ export async function GET(request: NextRequest) {
       },
       { onConflict: "user_id" },
     )
-    .select("account_email, auth_cache_last_refresh, credential_type, updated_at")
+    .select(
+      "account_email, auth_cache_last_refresh, credential_generation, credential_type, credential_version, updated_at",
+    )
     .single();
 
   if (error) {
@@ -113,6 +116,7 @@ export async function GET(request: NextRequest) {
       accountEmail: data.account_email,
       authCacheLastRefresh: data.auth_cache_last_refresh,
       connected: true,
+      credentialTag: codexCredentialTag(data),
       credentialType: data.credential_type,
       updatedAt: data.updated_at,
     });

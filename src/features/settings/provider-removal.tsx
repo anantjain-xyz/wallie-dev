@@ -6,6 +6,7 @@ import { ActionMenu } from "@/components/ui/action-menu";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useOptionalToast } from "@/components/ui/toast";
+import { withAccessDeadline } from "@/features/settings/access-request-deadline";
 import {
   providerActionError,
   ProviderRequestError,
@@ -16,25 +17,25 @@ const actions = {
     actionLabel: "Remove API key",
     cancelLabel: "Keep key",
     pendingLabel: "Removing…",
-    errorMessage: "Wallie couldn’t confirm that the key was removed. Try again.",
+    errorMessage: "Wallie couldn’t confirm that the key was removed.",
   },
   token: {
     actionLabel: "Remove access token",
     cancelLabel: "Keep token",
     pendingLabel: "Removing…",
-    errorMessage: "Wallie couldn’t confirm that the token was removed. Try again.",
+    errorMessage: "Wallie couldn’t confirm that the token was removed.",
   },
   chatgpt: {
     actionLabel: "Disconnect ChatGPT",
     cancelLabel: "Keep connection",
     pendingLabel: "Disconnecting…",
-    errorMessage: "Wallie couldn’t confirm the ChatGPT disconnect. Try again.",
+    errorMessage: "Wallie couldn’t confirm that ChatGPT was disconnected.",
   },
   cursor: {
     actionLabel: "Disconnect Cursor",
     cancelLabel: "Keep connection",
     pendingLabel: "Disconnecting…",
-    errorMessage: "Wallie couldn’t confirm the Cursor disconnect. Try again.",
+    errorMessage: "Wallie couldn’t confirm that Cursor was disconnected.",
   },
 } as const;
 
@@ -43,40 +44,99 @@ type Removal = {
   description: ReactNode;
   endpoint: string;
   fallbackFocusRef: RefObject<HTMLElement | null>;
+  tag?: string;
   onRemoved: () => void;
   successMessage: string;
   title: ReactNode;
 };
 
-export function useProviderRemoval(provider: string) {
+type ResolveRemoval<T> = (status: T) => Removal | null;
+
+export function useProviderRemoval<T>(
+  provider: string,
+  status: T | null,
+  refresh: (keepVisible?: boolean) => Promise<T | null>,
+) {
   const [removal, setRemoval] = useState<Removal | null>(null);
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [checkMessage, setCheckMessage] = useState<string | null>(null);
   const inFlight = useRef(false);
+  const checkingRef = useRef(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const { pushToast } = useOptionalToast();
 
-  function request(next: Removal, trigger: HTMLButtonElement | null) {
+  async function request(resolve: ResolveRemoval<T>, trigger: HTMLButtonElement | null) {
+    if (!status || checkingRef.current || inFlight.current) return;
+    let next = resolve(status);
+    if (!next) return;
+    setCheckMessage(null);
+    if (!next.tag) {
+      checkingRef.current = true;
+      setChecking(true);
+      try {
+        const current = await refresh(true);
+        if (!current) return;
+        next = resolve(current);
+        if (!next?.tag) {
+          setCheckMessage(
+            next
+              ? "Wallie couldn’t identify the saved credential. Check access again before removing it."
+              : "That credential is no longer saved.",
+          );
+          return;
+        }
+      } finally {
+        checkingRef.current = false;
+        setChecking(false);
+      }
+    }
     triggerRef.current = trigger;
     setRemoval(next);
     setError(null);
     setOpen(true);
   }
 
+  function close(nextOpen: boolean) {
+    setOpen(nextOpen);
+    if (nextOpen || !error) return;
+    checkingRef.current = true;
+    setChecking(true);
+    void refresh(true).finally(() => {
+      checkingRef.current = false;
+      setChecking(false);
+    });
+  }
+
   async function confirm() {
-    if (!removal || !open || inFlight.current) return;
+    if (!removal?.tag || !open || error || inFlight.current) return;
     inFlight.current = true;
     setPending(true);
     setError(null);
     try {
-      const response = await fetch(removal.endpoint, { method: "DELETE" });
+      const response = await withAccessDeadline((signal) =>
+        fetch(removal.endpoint, {
+          headers: { "If-Match": `"${removal.tag}"` },
+          method: "DELETE",
+          signal,
+        }),
+      );
       if (response.status !== 204) throw new ProviderRequestError(response.status);
       removal.onRemoved();
       setOpen(false);
       pushToast({ priority: "polite", title: removal.successMessage, tone: "success" });
     } catch (error) {
-      setError(providerActionError(error, provider, actions[removal.action].errorMessage));
+      setError(
+        error instanceof ProviderRequestError && error.status === 412
+          ? "The saved credential changed. Check access and confirm again before removing it."
+          : providerActionError(
+              error,
+              provider,
+              `${actions[removal.action].errorMessage} Check access before trying again.`,
+            ),
+      );
     } finally {
       inFlight.current = false;
       setPending(false);
@@ -86,14 +146,20 @@ export function useProviderRemoval(provider: string) {
   return {
     pending,
     request,
+    feedback:
+      checking || checkMessage ? (
+        <p className="text-xs leading-5 text-muted" role="status">
+          {checking ? "Checking saved access…" : checkMessage}
+        </p>
+      ) : null,
     dialog: removal ? (
       <DestructiveConfirmationDialog
-        actionLabel={actions[removal.action].actionLabel}
-        cancelLabel={actions[removal.action].cancelLabel}
+        actionLabel={error ? null : actions[removal.action].actionLabel}
+        cancelLabel={error ? "Close and check access" : actions[removal.action].cancelLabel}
         description={<span className="[overflow-wrap:anywhere]">{removal.description}</span>}
         errorMessage={error}
         onConfirm={() => void confirm()}
-        onOpenChange={setOpen}
+        onOpenChange={close}
         open={open}
         pending={pending}
         pendingLabel={actions[removal.action].pendingLabel}
@@ -110,7 +176,8 @@ export function useProviderRemoval(provider: string) {
   };
 }
 
-export function ProviderRemovalMenu({
+export function ProviderRemovalMenu<T>({
+  action,
   disabled,
   label,
   removal,
@@ -118,8 +185,9 @@ export function ProviderRemovalMenu({
 }: {
   disabled: boolean;
   label: string;
-  removal: Removal;
-  onRequest: ReturnType<typeof useProviderRemoval>["request"];
+  removal: ResolveRemoval<T>;
+  onRequest: (resolve: ResolveRemoval<T>, trigger: HTMLButtonElement | null) => void;
+  action: keyof typeof actions;
 }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   return (
@@ -128,7 +196,7 @@ export function ProviderRemovalMenu({
         className="text-danger"
         onSelect={() => onRequest(removal, triggerRef.current)}
       >
-        {actions[removal.action].actionLabel}
+        {actions[action].actionLabel}
       </DropdownMenuItem>
     </ActionMenu>
   );

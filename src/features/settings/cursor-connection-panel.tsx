@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Status } from "@/components/ui/status";
 import { useOptionalToast } from "@/components/ui/toast";
+import { withAccessDeadline } from "@/features/settings/access-request-deadline";
 import {
   ProviderAccessStatusFeedback,
   providerActionError,
@@ -35,7 +36,7 @@ export function CursorConnectionPanel({
   onStatusChange?: (status: CursorConnectionStatus) => void;
   workspaceId?: string;
 }) {
-  const { applyStatus, check, refresh, setLastStatus, status } = useProviderAccessStatus(
+  const { applyStatus, check, receiveExternalStatus, refresh, status } = useProviderAccessStatus(
     endpoint,
     initialStatus,
     onStatusChange,
@@ -49,13 +50,17 @@ export function CursorConnectionPanel({
   const popupRef = useRef<Window | null>(null);
   const navigatedTargetRef = useRef<string | null>(null);
   const signInRef = useRef<HTMLButtonElement>(null);
+  const receivedStatus = useRef(initialStatus);
   const { pushToast } = useOptionalToast();
-  const removal = useProviderRemoval("Cursor");
+  const removal = useProviderRemoval("Cursor", status, refresh);
   const isBusy = connecting || removal.pending;
 
   useEffect(() => {
-    if (initialStatus) setLastStatus(initialStatus);
-  }, [initialStatus, setLastStatus]);
+    if (initialStatus && initialStatus !== receivedStatus.current) {
+      receiveExternalStatus(initialStatus);
+    }
+    receivedStatus.current = initialStatus;
+  }, [initialStatus, receiveExternalStatus]);
 
   useEffect(() => () => popupRef.current?.close(), []);
 
@@ -67,11 +72,14 @@ export function CursorConnectionPanel({
       if (checking) return;
       checking = true;
       try {
-        const response = await fetch(`${endpoint}?flowId=${encodeURIComponent(activeFlowId)}`, {
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        const next = await readProviderJson<FlowResponse>(response);
+        const next = await withAccessDeadline(async (signal) =>
+          readProviderJson<FlowResponse>(
+            await fetch(`${endpoint}?flowId=${encodeURIComponent(activeFlowId)}`, {
+              cache: "no-store",
+              signal: AbortSignal.any([controller.signal, signal]),
+            }),
+          ),
+        );
         if (controller.signal.aborted) return;
         if (next.flowId !== activeFlowId) throw new Error();
         setFlow(next);
@@ -197,23 +205,29 @@ export function CursorConnectionPanel({
             ) : null}
           </div>
           <ProviderRemovalMenu
+            action="cursor"
             disabled={isBusy}
             label="Cursor credential actions"
             onRequest={removal.request}
-            removal={{
-              action: "cursor",
-              description: `This removes ${status.accountEmail ? `the Cursor sign-in for ${status.accountEmail}` : "your Cursor sign-in"} from your Wallie account. To use your Cursor plan in new sessions, sign in again.`,
-              endpoint,
-              fallbackFocusRef: signInRef,
-              onRemoved: () => {
-                applyStatus({ checkedAt: new Date().toISOString(), connected: false });
-                setFlow(null);
-                setError(null);
-                setNotice(null);
-              },
-              successMessage: "Cursor disconnected from Wallie.",
-              title: "Disconnect Cursor?",
-            }}
+            removal={(current) =>
+              current.connected || current.expired || current.reconnectRequired
+                ? {
+                    action: "cursor",
+                    description: `This removes ${current.accountEmail ? `the Cursor sign-in for ${current.accountEmail}` : "your Cursor sign-in"} from your Wallie account. To use your Cursor plan in new sessions, sign in again.`,
+                    endpoint,
+                    fallbackFocusRef: signInRef,
+                    tag: current.credentialTag,
+                    onRemoved: () => {
+                      applyStatus({ checkedAt: new Date().toISOString(), connected: false });
+                      setFlow(null);
+                      setError(null);
+                      setNotice(null);
+                    },
+                    successMessage: "Cursor disconnected from Wallie.",
+                    title: "Disconnect Cursor?",
+                  }
+                : null
+            }
           />
         </div>
       ) : (
@@ -246,6 +260,7 @@ export function CursorConnectionPanel({
           </button>
         </div>
       ) : null}
+      {removal.feedback}
       {removal.dialog}
     </div>
   );

@@ -104,14 +104,16 @@ describe("OpenCodeConnectionPanel", () => {
   it("filters suggestions by name and saves unlisted text using only its trimmed id in the URL", async () => {
     const user = userEvent.setup();
     const status = { checkedAt: "2099-08-30T00:00:00.000Z", connected: false };
-    const fetchMock = vi.fn().mockResolvedValue({
-      json: async () => ({
-        checkedAt: status.checkedAt,
-        providerId: "fixture.proxy_v2",
-        providers: [{ providerId: "fixture.proxy_v2", updatedAt: status.checkedAt }],
-      }),
-      ok: true,
-    });
+    const providers = [{ providerId: "fixture.proxy_v2", updatedAt: status.checkedAt }];
+    const fetchMock = vi.fn((_path: string, init?: RequestInit) =>
+      Promise.resolve(
+        Response.json(
+          init?.method === "PUT"
+            ? { checkedAt: status.checkedAt, providerId: "fixture.proxy_v2", providers }
+            : { ...status, providers },
+        ),
+      ),
+    );
     vi.stubGlobal("fetch", fetchMock);
     render(<OpenCodeConnectionPanel initialStatus={status} selectedModel="opencode/model" />);
     const provider = screen.getByRole("combobox", { name: "Provider ID" });
@@ -256,5 +258,41 @@ describe("OpenCodeConnectionPanel", () => {
         providers: [{ providerId: "opencode-go", updatedAt: "2026-09-01T00:01:00.000Z" }],
       }),
     );
+  });
+
+  it("keeps a custom-key receipt when the subsequent full status check fails", async () => {
+    const user = userEvent.setup();
+    const seed = { checkedAt: new Date().toISOString(), connected: false };
+    const change = vi.fn();
+    const receiptAt = "2099-01-01T00:00:00Z";
+    const fetchMock = vi.fn((_path: string, init?: RequestInit) =>
+      Promise.resolve(
+        init?.method === "PUT"
+          ? Response.json({
+              checkedAt: receiptAt,
+              providerId: "openrouter",
+              providers: [{ providerId: "openrouter", updatedAt: receiptAt }],
+            })
+          : Response.json({ error: "fixture full lookup failed" }, { status: 503 }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <OpenCodeConnectionPanel
+        initialStatus={seed}
+        onStatusChange={change}
+        selectedModel="openrouter/model"
+      />,
+    );
+    await user.type(screen.getByLabelText("Provider API key"), "synthetic-provider-key");
+    await user.click(screen.getByRole("button", { name: "Save provider key" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t check OpenCode access.");
+    expect(screen.getByText("API key saved for openrouter.")).toBeVisible();
+    expect(screen.queryByText("No Zen key saved")).not.toBeInTheDocument();
+    expect(change).toHaveBeenCalledExactlyOnceWith({
+      ...seed,
+      providers: [{ providerId: "openrouter", updatedAt: receiptAt }],
+    });
+    expect(fetchMock.mock.calls.map(([, init]) => init?.method ?? "GET")).toEqual(["PUT", "GET"]);
   });
 });
