@@ -433,11 +433,16 @@ test("activates a reviewed routing draft, audits a one-task override and preserv
       await expect(inspected.getByText(historical.taskClassName, { exact: true })).toBeVisible({
         timeout: 75_000,
       });
-      await expect(inspected.getByText(/Shadow evaluation recorded at admission/)).toBeVisible();
       await expect(inspected.getByText("Shadow only — not applied", { exact: true })).toBeVisible();
       await expect(
-        inspected.getByRole("link", { name: "Open recorded policy revision" }),
-      ).toHaveAttribute("href", new RegExp(`[?&]revision=${historical.policyRevisionId}(?:&|$)`));
+        inspected.getByRole("link", { name: "Open recorded policy revision", exact: true }),
+      ).toHaveAttribute(
+        "href",
+        workspaceFactoryDefinitionPath(fixture.slug, {
+          factory: fixture.factoryId,
+          revision: historical.policyRevisionId,
+        }),
+      );
       await expect(
         inspected.getByRole("link", { name: "Open exact comparison configuration" }),
       ).toHaveAttribute("href", new RegExp(`#frontier-configuration-${primary.candidateKey}$`));

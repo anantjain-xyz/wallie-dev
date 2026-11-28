@@ -6,6 +6,7 @@ import {
 } from "@/features/factory-definition/editor-requests";
 import {
   workflowAuthoringEditorSchema,
+  type workflowAuthoringReceiptCheckSchema,
   workflowAuthoringSnapshotSchema,
   workflowPublishReceiptSchema,
   workflowReferencePageSchema,
@@ -81,7 +82,10 @@ export async function checkWorkflowAuthoringCommand(
   const { result } = await fetchFactoryEditor(
     `${endpoint}?check=receipt`,
     receiptCheckSchema,
-    factoryEditorPost(command),
+    factoryEditorPost({
+      action: "check-receipt",
+      command,
+    } satisfies z.input<typeof workflowAuthoringReceiptCheckSchema>),
   );
   return result;
 }

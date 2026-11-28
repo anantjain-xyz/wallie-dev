@@ -46,7 +46,7 @@ test("factory setup opens on request and keeps exact scope and drafts", async ({
       page.waitForEvent("dialog").then(async (dialog) => {
         const message = dialog.message();
         await dialog.dismiss();
-        expect(message).toBe("Leave without saving your agent draft?");
+        expect(message).toBe("Leave without creating this agent?");
       }),
       page.getByRole("link", { name: "Back to agents" }).click(),
     ]);
@@ -86,8 +86,9 @@ test("factory setup opens on request and keeps exact scope and drafts", async ({
     await page.getByRole("button", { name: "Check rubric", ...name }).click();
     await expect(scorerName).toBeFocused();
     await expect(
-      page.getByRole("alert").filter({ hasText: "Review the highlighted fields" }),
+      page.getByRole("alert").filter({ hasText: "Fix the highlighted fields." }),
     ).toBeVisible();
+    await expect(page.getByText("Choose at least one kind of evidence.", name)).toBeVisible();
     await scorerName.fill("Unpublished fixture scorer");
     const backToScorers = page.getByRole("link", { name: "Back to scorers" });
     await backToScorers.click();

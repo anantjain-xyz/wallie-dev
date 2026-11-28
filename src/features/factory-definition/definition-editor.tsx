@@ -114,12 +114,14 @@ type Operation =
   | "setup";
 type ActivationOperation = "publish" | "activate-routing" | "rollback";
 type EditorWorkspace = { snapshot: FactoryEditorSnapshot; history: FactoryEditorHistory };
+type VerifiedWrite = string | { text: string; currentDraftId: string };
 type WriteRecovery = {
   message: FlashMessage;
   atDraft: boolean;
   refreshRepositories: boolean;
+  submittedInput?: DraftInput;
   checked?: boolean;
-  verify: (current: EditorWorkspace) => Promise<string | null> | string | null;
+  verify: (current: EditorWorkspace) => Promise<VerifiedWrite | null> | VerifiedWrite | null;
 };
 type ActivationReceipt = { revisionId: string; activationNumber: number; id?: string };
 
@@ -561,10 +563,21 @@ export function FactoryDefinitionEditor({
 
   const loadWorkspace = useCallback(
     async (signal?: AbortSignal) => {
-      const [{ snapshot }, history] = await Promise.all([
-        fetchFactoryEditor(editorApi, factoryEditorSnapshotResponseSchema, { signal }),
-        fetchFactoryEditor(api, factoryEditorHistoryResponseSchema, { signal }),
-      ]);
+      const readSnapshot = () =>
+        fetchFactoryEditor(editorApi, factoryEditorSnapshotResponseSchema, { signal }).then(
+          ({ snapshot }) => snapshot,
+        );
+      const readHistory = () =>
+        fetchFactoryEditor(api, factoryEditorHistoryResponseSchema, { signal });
+      let [snapshot, history] = await Promise.all([readSnapshot(), readHistory()]);
+      const historyHead = history.currentActivation?.activationNumber ?? 0;
+      if (historyHead > snapshot.activationNumber) snapshot = await readSnapshot();
+      else if (historyHead < snapshot.activationNumber) history = await readHistory();
+      if (
+        (history.currentActivation?.activationNumber ?? 0) !== snapshot.activationNumber ||
+        history.currentActivation?.revisionId !== snapshot.published?.id
+      )
+        throw new Error("Definition changed during read.");
       return { snapshot, history };
     },
     [api, editorApi],
@@ -737,7 +750,7 @@ export function FactoryDefinitionEditor({
     verify: (
       current: EditorWorkspace,
       receipt: Receipt | undefined,
-    ) => Promise<string | null> | string | null;
+    ) => Promise<VerifiedWrite | null> | VerifiedWrite | null;
     acknowledged: string;
     unconfirmed?: string;
   }) {
@@ -758,6 +771,7 @@ export function FactoryDefinitionEditor({
       setWriteRecovery({
         atDraft: operation !== "setup",
         refreshRepositories: operation !== "save",
+        submittedInput: operation === "save" ? edit?.input : undefined,
         message: { kind: "info", text: receipt === undefined ? unconfirmed : acknowledged },
         verify: (current) => verify(current, receipt),
       });
@@ -773,11 +787,19 @@ export function FactoryDefinitionEditor({
         setSnapshot(current.snapshot);
         setHistory(current.history);
         setPreview(null);
-        if (!dirty) setEdit(editFrom(current.snapshot, edit?.input.kind));
+        const sameSavedInput =
+          !!verified &&
+          typeof verified !== "string" &&
+          verified.currentDraftId === current.snapshot.draft?.id &&
+          sameDefinitionValue(edit?.input, writeRecovery.submittedInput);
+        if (!dirty || sameSavedInput) setEdit(editFrom(current.snapshot, edit?.input.kind));
         refreshProfile();
         if (verified) {
           setWriteRecovery(null);
-          setFeedback({ kind: "success", text: verified }, writeRecovery.atDraft);
+          setFeedback(
+            { kind: "success", text: typeof verified === "string" ? verified : verified.text },
+            writeRecovery.atDraft,
+          );
           if (writeRecovery.refreshRepositories) notifySessionRepositoriesChanged(workspaceId);
         } else {
           setWriteRecovery({
@@ -803,6 +825,7 @@ export function FactoryDefinitionEditor({
 
   async function save() {
     if (!edit || !snapshot || locked) return;
+    const submitted = edit;
     const savedText = "Draft saved. The published definition hasn’t changed.";
     await runWrite({
       operation: "save",
@@ -817,57 +840,60 @@ export function FactoryDefinitionEditor({
         return draft;
       },
       async accept(receipt) {
-        const saved = await readDefinition(editorApi, { draft: receipt.id });
+        const current = await loadWorkspace();
+        const verified = await verifySave(current, receipt);
+        if (!verified) throw new Error("Unexpected saved draft.");
+        setSnapshot(current.snapshot);
+        setHistory(current.history);
+        setEdit(editFrom(current.snapshot, edit.input.kind));
+        setPreview(null);
+        setFeedback(
+          { kind: "success", text: typeof verified === "string" ? verified : verified.text },
+          true,
+        );
+      },
+      verify: verifySave,
+      acknowledged: "Draft saved. Check the saved revision before continuing.",
+    });
+
+    async function verifySave(
+      current: EditorWorkspace,
+      receipt: z.output<typeof draftSavedSchema>["draft"] | undefined,
+    ): Promise<VerifiedWrite | null> {
+      const latest = current.snapshot.draft;
+      const sameBase = current.snapshot.activationNumber === submitted.activationNumber;
+      if (receipt) {
+        const saved =
+          latest?.id === receipt.id
+            ? latest
+            : await readDefinition(editorApi, { draft: receipt.id });
         if (
           saved.id !== receipt.id ||
           saved.kind !== "draft" ||
           saved.digest !== receipt.canonicalDigest
         )
-          throw new Error("Unexpected saved draft.");
-        const next = { ...snapshot, draft: saved };
-        setSnapshot(next);
-        setEdit(editFrom(next, edit.input.kind));
-        setPreview(null);
-        setFeedback({ kind: "success", text: savedText }, true);
-      },
-      async verify(current, receipt) {
-        const latest = current.snapshot.draft;
-        if (receipt) {
-          const saved =
-            latest?.id === receipt.id
-              ? latest
-              : await readDefinition(editorApi, { draft: receipt.id });
-          if (
-            saved.id !== receipt.id ||
-            saved.kind !== "draft" ||
-            saved.digest !== receipt.canonicalDigest
-          )
-            return null;
-          return latest?.id === saved.id
-            ? savedText
-            : "Draft saved. The current draft has changed since then.";
-        }
-        if (
-          !latest ||
-          latest.id === edit.draftId ||
-          current.snapshot.activationNumber !== edit.activationNumber
-        )
           return null;
-        const raw =
-          edit.input.kind === "structured"
-            ? { ok: true, value: edit.input.value }
-            : parseFactoryDefinitionJson(edit.input.text);
-        const source = serialFactoryDefinitionSchema.safeParse(raw.ok ? raw.value : null);
-        return (
-          preview
-            ? latest.digest === preview.digest
-            : source.success && sameDefinitionValue(source.data, latest.source)
-        )
-          ? "The saved draft matches what you submitted. The published definition hasn’t changed."
-          : null;
-      },
-      acknowledged: "Draft saved. Check the saved revision before continuing.",
-    });
+        return latest?.id === saved.id && sameBase
+          ? { text: savedText, currentDraftId: saved.id }
+          : "Draft saved. The current draft or published definition has changed since then.";
+      }
+      if (!latest || latest.id === submitted.draftId || !sameBase) return null;
+      const raw =
+        submitted.input.kind === "structured"
+          ? { ok: true, value: submitted.input.value }
+          : parseFactoryDefinitionJson(submitted.input.text);
+      const source = serialFactoryDefinitionSchema.safeParse(raw.ok ? raw.value : null);
+      return (
+        preview
+          ? latest.digest === preview.digest
+          : source.success && sameDefinitionValue(source.data, latest.source)
+      )
+        ? {
+            text: "The saved draft matches what you submitted. The published definition hasn’t changed.",
+            currentDraftId: latest.id,
+          }
+        : null;
+    }
   }
 
   async function provision(action: FactorySetupAction) {
@@ -958,6 +984,14 @@ export function FactoryDefinitionEditor({
     commit: () => Promise<ActivationReceipt>;
   }) {
     const activationNumber = expected + 1;
+    const acknowledged =
+      operation === "rollback"
+        ? "Rollback recorded."
+        : operation === "activate-routing"
+          ? canary
+            ? "Routing canary started."
+            : "Reviewed routing activated."
+          : "Draft published.";
     const expectedMode =
       operation === "activate-routing"
         ? "active"
@@ -988,7 +1022,7 @@ export function FactoryDefinitionEditor({
         setFeedback({ kind: "success", text: status }, true);
       },
       verify: verifyActivation,
-      acknowledged: `${success} Check the activation to see what’s current.`,
+      acknowledged: `${acknowledged} Check the activation to see what’s current.`,
     });
 
     async function verifyActivation(current: EditorWorkspace, receipt?: ActivationReceipt) {
@@ -1028,7 +1062,8 @@ export function FactoryDefinitionEditor({
         (operation !== "rollback" && exact.sourceDraftId !== document.id)
       )
         return null;
-      if (receipt) return isCurrent ? success : `${success} A newer activation is now current.`;
+      if (receipt)
+        return isCurrent ? success : `${acknowledged} A newer activation is now current.`;
       const evidence = exact.activationEvidence;
       if (!evidence || (expectedMode && evidence.routingMode !== expectedMode)) return null;
       if (operation === "rollback") {
@@ -1944,7 +1979,7 @@ export function FactoryDefinitionEditor({
               selectedDocument={selected}
               nextBeforeActivationNumber={history?.nextBeforeActivationNumber ?? null}
               busy={busy}
-              canManage={!dirty && !stale && !conflict}
+              canManage={!dirty && !stale && !conflict && !writeRecovery}
               activationEligible={!restoreHeadChanged && revisionTests.eligible}
               compareHref={
                 selected && !selectedMatchesDraft ? "#selected-revision-diff" : undefined

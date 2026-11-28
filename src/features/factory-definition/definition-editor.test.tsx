@@ -7,6 +7,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { PortalRootProvider } from "@/components/ui/portal-root";
 import { FactoryDefinitionEditor } from "@/features/factory-definition/definition-editor";
+import type { FactoryEditorHistory } from "@/features/factory-definition/editor-requests";
 import type { CapabilityRepository } from "@/features/settings/sandbox-capability-section";
 import type { CandidateSmokeTest } from "@/lib/factory-definitions/candidate-smoke-contracts";
 import type {
@@ -349,10 +350,12 @@ function setup({
   setupRepositories = [],
   setupMutation,
   setupAudit,
+  draftResponse,
   publishResponse,
   rollbackResponse,
   activationEvidence,
   readSnapshot,
+  readHistory,
   repositories = [{ id: id(3), fullName: "acme/project", isArchived: false }],
   credentials,
   routingPreview,
@@ -372,10 +375,12 @@ function setup({
     response: Response;
   };
   setupAudit?: unknown[];
+  draftResponse?: (saved: FactoryEditorDocument) => Response | undefined;
   publishResponse?: (published: FactoryEditorDocument) => Response;
   rollbackResponse?: Response;
   activationEvidence?: FactoryEditorDocument["activationEvidence"];
-  readSnapshot?: () => Response | undefined;
+  readSnapshot?: (snapshot: FactoryEditorSnapshot) => Response | undefined;
+  readHistory?: (snapshot: FactoryEditorSnapshot) => FactoryEditorHistory | undefined;
   repositories?: CapabilityRepository[];
   credentials?: FactorySecretBindingResponse;
   routingPreview?: (body: Record<string, unknown>) => Response;
@@ -496,19 +501,21 @@ function setup({
         const currentActivation = snapshot.published
           ? activation(snapshot.published, snapshot.activationNumber)
           : null;
-        return Response.json({
-          factoryId: id(9),
-          currentActivation,
-          activations: currentActivation ? [currentActivation, activation(previous, 1)] : [],
-          nextBeforeActivationNumber: null,
-        });
+        return Response.json(
+          readHistory?.(snapshot) ?? {
+            factoryId: id(9),
+            currentActivation,
+            activations: currentActivation ? [currentActivation, activation(previous, 1)] : [],
+            nextBeforeActivationNumber: null,
+          },
+        );
       }
       const selection = searchParams.get("revisionId") ?? searchParams.get("draftId");
       const deferred = selection ? readSelection?.(searchParams, options?.signal) : undefined;
       if (deferred) return deferred;
       if (pathname === `${endpoint}/editor` && !selection) {
-        const unavailable = readSnapshot?.();
-        if (unavailable) return unavailable;
+        const response = readSnapshot?.(snapshot);
+        if (response) return response;
       }
       const document = selection ? records.get(selection) : undefined;
       return Response.json(
@@ -607,13 +614,16 @@ function setup({
     if (pathname.endsWith("/editor")) return Response.json({ content: next });
     snapshot = { ...snapshot, draft: next };
     records.set(next.id, next);
-    return Response.json({
-      draft: {
-        id: next.id,
-        baseActivationNumber: body.expectedActivationNumber,
-        canonicalDigest: next.digest,
-      },
-    });
+    return (
+      draftResponse?.(next) ??
+      Response.json({
+        draft: {
+          id: next.id,
+          baseActivationNumber: body.expectedActivationNumber,
+          canonicalDigest: next.digest,
+        },
+      })
+    );
   });
 
   const editorView = (urlSelection = selection) => (
@@ -772,10 +782,10 @@ it("blocks another setup attempt until a manual reload can read the current stat
 it("keeps the draft acknowledgement when its read fails and preserves newer JSON edits", async () => {
   let firstRead = true;
   const { requests } = setup({
-    readSelection: (query) => {
-      if (!firstRead || query.get("draftId") !== id(8)) return;
+    readSnapshot: (snapshot) => {
+      if (!firstRead || snapshot.draft?.id !== id(8)) return;
       firstRead = false;
-      return Promise.resolve(Response.json({ error: "Read unavailable." }, { status: 503 }));
+      return Response.json({ error: "Read unavailable." }, { status: 503 });
     },
   });
   fireEvent.click(await screen.findByRole("button", { name: "JSON source" }));
@@ -790,9 +800,115 @@ it("keeps the draft acknowledgement when its read fails and preserves newer JSON
   fireEvent.click(screen.getByRole("button", { name: "Check change status" }));
   await screen.findByText("Draft saved. The published definition hasn’t changed.");
   expect(text).toHaveValue(updated);
-  expect(requests.filter(({ body }) => body.action === "draft")).toHaveLength(1);
+  expect(screen.getByText("Unsaved edits")).toBeVisible();
+  expect(
+    requests.filter(({ body }) => body.action === "draft").map(({ body }) => body),
+  ).toMatchObject([
+    {
+      expectedDraftId: draft.id,
+      source: { kind: "json", text: JSON.stringify({ ...source, operatingRulesMd: "Saved text" }) },
+    },
+  ]);
   expect(firstRead).toBe(false);
 });
+
+it.each(["acknowledged", "transport"] as const)(
+  "clears unchanged edits when the checked %s save is still current",
+  async (kind) => {
+    let firstRead = true;
+    const { requests } = setup({
+      draftResponse: () =>
+        kind === "transport"
+          ? Response.json({ error: "Response lost." }, { status: 504 })
+          : undefined,
+      readSnapshot: ({ draft }) => {
+        if (kind !== "acknowledged" || !firstRead || draft?.id !== id(8)) return;
+        firstRead = false;
+        return Response.json({ error: "Read unavailable." }, { status: 503 });
+      },
+    });
+    const model = await screen.findByRole("textbox", { name: "Model" });
+    fireEvent.change(model, { target: { value: "gpt-5.6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Check change status" }));
+    await screen.findByText(
+      kind === "transport"
+        ? "The saved draft matches what you submitted. The published definition hasn’t changed."
+        : "Draft saved. The published definition hasn’t changed.",
+    );
+    expect(model).toHaveValue("gpt-5.6");
+    expect(screen.queryByText("Unsaved edits")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
+    expect(requests.filter(({ body }) => body.action === "draft")).toHaveLength(1);
+  },
+);
+
+it("opens the current draft when an acknowledged save has already been superseded", async () => {
+  const exactRead = vi.fn();
+  const { requests, updateDraft } = setup({
+    draftResponse: () => {
+      updateDraft({ agent: { ...source.agent, model: "gpt-5.4" } });
+      return undefined;
+    },
+    readSelection: (query) => {
+      if (query.has("draftId")) exactRead(query.get("draftId"));
+      return undefined;
+    },
+  });
+  const model = await screen.findByRole("textbox", { name: "Model" });
+  fireEvent.change(model, { target: { value: "gpt-5.6" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await screen.findByText(
+    "Draft saved. The current draft or published definition has changed since then.",
+  );
+  expect(exactRead).toHaveBeenCalledExactlyOnceWith(id(8));
+  expect(model).toHaveValue("gpt-5.4");
+  expect(screen.queryByText("Unsaved edits")).not.toBeInTheDocument();
+  expect(requests.filter(({ body }) => body.action === "draft")).toHaveLength(1);
+});
+
+it.each(["snapshot", "history"] as const)(
+  "qualifies an acknowledged publication when the first %s read is older",
+  async (older) => {
+    let snapshots = 0;
+    let histories = 0;
+    const { requests } = setup({
+      readSnapshot: (snapshot) => {
+        if (snapshot.activationNumber !== 3 || (++snapshots === 1 && older === "snapshot")) return;
+        return Response.json({
+          snapshot: { ...snapshot, activationNumber: 4, published: previous },
+        });
+      },
+      readHistory: ({ activationNumber, published: saved }) => {
+        if (activationNumber !== 3 || !saved || (++histories === 1 && older === "history")) return;
+        const currentActivation = activation(previous, 4);
+        return {
+          factoryId: id(9),
+          currentActivation,
+          activations: [
+            currentActivation,
+            activation(saved, 3),
+            activation(published, 2),
+            activation(previous, 1),
+          ],
+          nextBeforeActivationNumber: null,
+        };
+      },
+    });
+    const review = await screen.findByRole("button", { name: "Review publication" });
+    await waitFor(() => expect(review).toBeEnabled());
+    fireEvent.click(review);
+    const dialog = within(await screen.findByRole("alertdialog", { name: "Publish this draft?" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Publish draft" }));
+    await screen.findByText("Draft published. A newer activation is now current.");
+    expect(screen.getByRole("button", { name: /Activation #4, .*current/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /Activation #3/ })).not.toHaveAccessibleName(
+      /current/,
+    );
+    expect([snapshots, histories]).toEqual(older === "snapshot" ? [2, 1] : [1, 2]);
+    expect(requests.filter(({ body }) => body.action === "publish")).toHaveLength(1);
+  },
+);
 
 it.each(["publish", "rollback"] as const)(
   "checks a lost publish against exact %s evidence without another POST",
@@ -807,12 +923,17 @@ it.each(["publish", "rollback"] as const)(
         canary: null,
       },
     });
+    fireEvent.click(await screen.findByRole("button", { name: /Activation #1/ }));
+    expect(await screen.findByRole("button", { name: "Roll back to this revision" })).toBeVisible();
     const review = await screen.findByRole("button", { name: "Review publication" });
     await waitFor(() => expect(review).toBeEnabled());
     fireEvent.click(review);
     const dialog = within(await screen.findByRole("alertdialog", { name: "Publish this draft?" }));
     fireEvent.click(dialog.getByRole("button", { name: "Publish draft" }));
     await screen.findByText("Couldn’t confirm this change. Check its status before trying again.");
+    expect(
+      screen.queryByRole("button", { name: "Roll back to this revision" }),
+    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Check change status" }));
     await screen.findByText(
       type === "publish"

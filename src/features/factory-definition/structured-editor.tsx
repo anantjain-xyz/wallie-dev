@@ -840,7 +840,7 @@ export function StructuredFactoryDefinitionEditor({
                     </button>
                     <button
                       className="ui-button"
-                      aria-label={`Remove ${stageLabel} from draft`}
+                      aria-label={`Remove stage ${stageLabel} from draft`}
                       disabled={stages.length === 1}
                       onClick={() => removeStage(index)}
                       type="button"

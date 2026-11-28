@@ -1,6 +1,9 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-import type { WorkflowAuthoringCommand } from "@/lib/factory-workflows/authoring-contracts";
+import {
+  workflowAuthoringCommandSchema,
+  type WorkflowAuthoringCommand,
+} from "@/lib/factory-workflows/authoring-contracts";
 
 import {
   checkWorkflowAuthoringCommand,
@@ -98,7 +101,7 @@ it.each([
   },
 );
 
-it("checks the same command for a receipt without calling the mutation URL", async () => {
+it("uses a read-only receipt envelope that the mutation decoder rejects", async () => {
   const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({ result: null }));
   vi.stubGlobal("fetch", fetch);
   const command = {
@@ -112,5 +115,8 @@ it("checks the same command for a receipt without calling the mutation URL", asy
   expect(fetch).toHaveBeenCalledOnce();
   const [url, init] = fetch.mock.calls[0]!;
   expect(url).toBe(`${endpoint}?check=receipt`);
-  expect(JSON.parse(String(init?.body))).toEqual(command);
+  expect(init?.method).toBe("POST");
+  const body = JSON.parse(String(init?.body));
+  expect(body).toEqual({ action: "check-receipt", command });
+  expect(workflowAuthoringCommandSchema.safeParse(body).success).toBe(false);
 });

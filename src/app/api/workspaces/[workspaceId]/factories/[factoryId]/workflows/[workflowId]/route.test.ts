@@ -165,6 +165,28 @@ function get(query: string) {
   });
 }
 
+function postReceipt(query: string, body: unknown) {
+  return POST(
+    new Request(`http://localhost/workflow${query}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+    { params: Promise.resolve(scope) },
+  );
+}
+
+const publishCommand = {
+  action: "publish",
+  requestId: id(15),
+  expected: {
+    draftId: id(14),
+    activationId: null,
+    baseDefinition: snapshot.baseDefinition,
+  },
+};
+const receiptCheck = { action: "check-receipt", command: publishCommand };
+
 afterEach(() => vi.clearAllMocks());
 
 it.each([true, false])(
@@ -180,23 +202,7 @@ it.each([true, false])(
     };
     const rpc = vi.fn(async () => ({ data: receipt, error: null }));
     createSupabaseAdminClient.mockReturnValue({ rpc });
-    const requestId = id(15);
-    const response = await POST(
-      new Request("http://localhost/workflow?check=receipt", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "publish",
-          requestId,
-          expected: {
-            draftId: id(14),
-            activationId: null,
-            baseDefinition: snapshot.baseDefinition,
-          },
-        }),
-      }),
-      { params: Promise.resolve(scope) },
-    );
+    const response = await postReceipt("?check=receipt", receiptCheck);
     expect(response.status).toBe(manage ? 200 : 404);
     if (!manage) {
       expect(createSupabaseAdminClient).not.toHaveBeenCalled();
@@ -208,12 +214,22 @@ it.each([true, false])(
       p_factory_id: scope.factoryId,
       p_workflow_id: scope.workflowId,
       p_actor_user_id: id(11),
-      p_request_id: requestId,
+      p_request_id: publishCommand.requestId,
       p_action: "publish",
       p_request_fingerprint: expect.stringMatching(/^[a-f0-9]{64}$/),
     });
   },
 );
+
+it.each([
+  ["a mutation body marked as a receipt check", "?check=receipt", publishCommand],
+  ["a receipt envelope without its query", "", receiptCheck],
+  ["a receipt envelope with extra fields", "?check=receipt", { ...receiptCheck, unexpected: true }],
+] as const)("rejects %s without calling admin", async (_kind, query, body) => {
+  mockSignedInPostgrest();
+  expect((await postReceipt(query, body)).status).toBe(400);
+  expect(createSupabaseAdminClient).not.toHaveBeenCalled();
+});
 
 it("loads the current exact base grant and caps each catalog with a keyset cursor", async () => {
   const { fetch } = mockSignedInPostgrest();

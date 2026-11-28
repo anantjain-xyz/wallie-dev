@@ -467,11 +467,13 @@ describe("structured factory definition editor", () => {
       approverMemberIds: [memberId],
     });
 
-    fireEvent.click(within(stage).getByRole("button", { name: "Remove Review from draft" }));
+    fireEvent.click(within(stage).getByRole("button", { name: "Remove stage Review from draft" }));
     expect(current().stages.map(({ id }) => id)).toEqual([buildId, planId]);
     expect(within(list).getByRole("heading", { name: "2. Plan" })).toHaveFocus();
-    fireEvent.click(within(list).getByRole("button", { name: "Remove Plan from draft" }));
-    expect(within(list).getByRole("button", { name: "Remove Build from draft" })).toBeDisabled();
+    fireEvent.click(within(list).getByRole("button", { name: "Remove stage Plan from draft" }));
+    expect(
+      within(list).getByRole("button", { name: "Remove stage Build from draft" }),
+    ).toBeDisabled();
   });
 });
 

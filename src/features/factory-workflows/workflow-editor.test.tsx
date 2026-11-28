@@ -657,6 +657,14 @@ it.each(["transport", "acknowledged"])(
       kind === "transport" ? `${endpoint}?check=receipt` : `${endpoint}?draftId=${draftId}`,
       `${endpoint}?draftId=${draftId}`,
     ]);
+    if (kind === "transport") {
+      const lookup = fetch.mock.calls[1]?.[1];
+      expect(lookup?.method).toBe("POST");
+      expect(JSON.parse(String(lookup?.body))).toEqual({
+        action: "check-receipt",
+        command: JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)),
+      });
+    }
     expect(
       fetch.mock.calls.filter(([url, init]) => url === endpoint && init?.method === "POST"),
     ).toHaveLength(1);
