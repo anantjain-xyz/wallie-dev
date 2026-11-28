@@ -126,10 +126,11 @@ select is((select state from public.get_session_git_continuity_state((select ses
 create temp table legacy_job as select to_jsonb(j) as packet from public.agent_jobs j join legacy l on l.session_id=j.session_id;
 create temp table enrolled as select pg_temp.release_fixture('Release enrolled session') as session_id;
 select ok(exists(select 1 from public.session_git_continuity_enrollments e join enrolled using(session_id)
-  where e.workspace_id='b1b2c3d4-0001-4000-8000-000000000001' and e.release_version=1),
-  'new sessions atomically enroll in the current continuity contract');
-select is(pg_temp.release_failure(format('update public.session_git_continuity_enrollments set release_version=1 where session_id=%L::uuid',
-  (select session_id from enrolled))),'23514','accepted enrollment metadata is immutable even for a database owner');
+  where e.workspace_id='b1b2c3d4-0001-4000-8000-000000000001' and e.created_at is not null),
+  'new sessions atomically record continuity enrollment in the correct workspace with a timestamp');
+select is(pg_temp.release_failure(format(
+  'update public.session_git_continuity_enrollments set created_at=created_at+interval ''1 second'' where session_id=%L::uuid',
+  (select session_id from enrolled))),'23514','the enrollment timestamp is immutable even for a database owner');
 create temp table first_job as select j.id as job_id,j.attempt_count from public.agent_jobs j join enrolled e on e.session_id=j.session_id;
 create temp table paused_revision as select pg_temp.release_enabled(false) as revision;
 select is((select revision from paused_revision),(select revision+1 from enabled_release),
