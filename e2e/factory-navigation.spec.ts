@@ -881,9 +881,15 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     await expect(
       main.getByText("Rotate the release policy", { exact: false }).first(),
     ).toBeVisible();
-    await expect(
-      main.getByRole("link", { name: "Jamie Sample", exact: true }).first(),
-    ).toBeVisible();
+    const actorLink = main
+      .getByText("Actor", { exact: true })
+      .locator("..")
+      .getByRole("link", { name: "Jamie Sample (current name)", exact: true });
+    await expect(actorLink).toBeVisible();
+    await expect(actorLink).toHaveAttribute(
+      "href",
+      `${governancePath}?factory=${visibleFactory.id}&actor=${event.actor_member_id}`,
+    );
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await capture(page, info, "09-governance-mobile-dark-audit");
 
