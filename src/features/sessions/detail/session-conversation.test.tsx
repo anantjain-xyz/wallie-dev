@@ -172,7 +172,7 @@ describe("session conversation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Load older messages" }));
     fireEvent(window, new Event("online"));
 
-    await screen.findByText("Conversation unavailable.");
+    await screen.findByText("This conversation isn’t available.");
     expect(fetcher).toHaveBeenNthCalledWith(3, `${endpoint}?after=cursor4`, expect.anything());
     await act(async () => completeOlder(page([message(3)], "cursor3")));
     await waitFor(() =>

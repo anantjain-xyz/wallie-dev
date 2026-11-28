@@ -40,7 +40,7 @@ export function useReviewEvidence(sessionId: string | undefined) {
       if (request === sequence.current)
         setState((current) => ({
           ...current,
-          error: "Evidence unavailable. Retry to confirm readiness.",
+          error: "Couldn’t load delivery evidence.",
           loading: false,
         }));
       return null;

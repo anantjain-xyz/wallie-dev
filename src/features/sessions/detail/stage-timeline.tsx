@@ -22,6 +22,7 @@ export type StageTimelineStatus =
 
 export type StageTimelineEntry = {
   phaseStatus: SessionPhaseStatus | null;
+  runStopped?: boolean;
   stage: SessionReviewPipeline["stages"][number];
   status: StageTimelineStatus;
 };
@@ -87,7 +88,12 @@ export function buildStageTimeline(
           return { phaseStatus: session.phaseStatus, stage, status: "failed" as const };
         }
         if (run.status === "canceled" && terminalIsCurrent) {
-          return { phaseStatus: session.phaseStatus, stage, status: "not_running" as const };
+          return {
+            phaseStatus: session.phaseStatus,
+            runStopped: true,
+            stage,
+            status: "not_running" as const,
+          };
         }
       }
       if (!run && failedStageSlug === stage.slug) {
@@ -146,11 +152,11 @@ export function stageTimelineLabel(entry: StageTimelineEntry): string {
     case "starting":
       return "Starting";
     case "waiting":
-      return "Waiting for run";
+      return "Waiting for a run";
     case "failed":
       return "Failed";
     case "not_running":
-      return "Not running";
+      return entry.runStopped ? "Run stopped" : "Not running";
     case "unapproved":
       return "Not approved";
     case "upcoming":

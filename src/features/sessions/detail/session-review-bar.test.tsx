@@ -24,7 +24,7 @@ const reviewArtifact = { artifactId: "artifact-1", stageId: "stage-1", version: 
 
 function renderBar(overrides: Partial<Parameters<typeof SessionReviewBar>[0]> = {}) {
   const onApprove = vi.fn();
-  const onReject = vi.fn().mockResolvedValue(true);
+  const onReject = vi.fn().mockResolvedValue("accepted");
 
   const view = render(
     createElement(
@@ -141,7 +141,7 @@ describe("SessionReviewBar", () => {
       "/api/sessions/session-1/reviews/first",
       expect.anything(),
     );
-    fireEvent.change(within(dialog).getByLabelText("Reason for changing thread status"), {
+    fireEvent.change(within(dialog).getByLabelText("Reason (required)"), {
       target: { value: "Verified against the current material." },
     });
     fireEvent.click(within(dialog).getByRole("button", { name: "Resolve thread" }));
@@ -181,7 +181,7 @@ describe("SessionReviewBar", () => {
   });
 
   it("preserves the draft and refuses to retarget it when the reviewed output changes", async () => {
-    const onReject = vi.fn().mockResolvedValue(false);
+    const onReject = vi.fn().mockResolvedValue("rejected");
     const view = renderBar({ onReject });
     fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
     const feedback = await screen.findByLabelText("Feedback for Wallie");
@@ -204,7 +204,7 @@ describe("SessionReviewBar", () => {
     expect(onReject).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Queue rerun" })).toBeDisabled();
     expect(within(screen.getByRole("dialog")).getByRole("alert")).toHaveTextContent(
-      "Artifact changed",
+      "The artifact changed",
     );
     expect(feedback).toHaveValue("Feedback for the original artifact.");
   });
@@ -232,7 +232,7 @@ describe("SessionReviewBar", () => {
   });
 
   it("preserves feedback when reject submission fails", async () => {
-    const onReject = vi.fn().mockResolvedValue(false);
+    const onReject = vi.fn().mockResolvedValue("rejected");
     renderBar({ onReject });
     fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
     await screen.findByRole("dialog");
@@ -297,10 +297,10 @@ describe("SessionReviewBar", () => {
   });
 
   it("prevents repeated shortcuts from queueing duplicate reruns", async () => {
-    let resolveReject: ((value: boolean) => void) | undefined;
+    let resolveReject: ((value: "accepted") => void) | undefined;
     const onReject = vi.fn(
       () =>
-        new Promise<boolean>((resolve) => {
+        new Promise<"accepted">((resolve) => {
           resolveReject = resolve;
         }),
     );
@@ -313,7 +313,7 @@ describe("SessionReviewBar", () => {
     fireEvent.keyDown(feedback, { key: "Enter", metaKey: true, repeat: true });
 
     expect(onReject).toHaveBeenCalledTimes(1);
-    resolveReject?.(true);
+    resolveReject?.("accepted");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
@@ -345,7 +345,9 @@ describe("SessionReviewBar", () => {
     renderBar({ mode: { canApprove: false, kind: "reviewable" } });
     expect(screen.getByRole("button", { name: "Request changes" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Approve & advance" })).toBeNull();
-    expect(screen.getByText("Only stage approvers can approve.")).toBeVisible();
+    expect(
+      screen.getByText("You can request changes. A stage approver must approve."),
+    ).toBeVisible();
   });
 
   it("shows an explicit read-only reason for archived sessions", () => {
@@ -415,7 +417,7 @@ describe("SessionReviewBar", () => {
     trigger.focus();
     fireEvent.click(trigger);
     await screen.findByRole("dialog");
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
     await waitFor(() => {
       expect(document.activeElement).toBe(trigger);
     });
@@ -450,7 +452,7 @@ describe("SessionReviewBar", () => {
       "fetch",
       vi.fn().mockResolvedValue(Response.json(reviewPage({ ids: ["thread-1"] }))),
     );
-    const onReject = vi.fn().mockResolvedValue(false);
+    const onReject = vi.fn().mockResolvedValue("rejected");
     renderBar({ sessionId: "session-1", onReject });
     fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
     fireEvent.click(
@@ -501,7 +503,7 @@ describe("SessionReviewBar", () => {
       "fetch",
       vi.fn(async () => Response.json(reviewPage())),
     );
-    const onReject = vi.fn().mockResolvedValue(false);
+    const onReject = vi.fn().mockResolvedValue("rejected");
     renderBar({ sessionId: "session-1", onReject });
     fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
     await screen.findByText("No inline comments on this artifact yet.");
@@ -540,7 +542,7 @@ describe("SessionReviewBar", () => {
         );
       }),
     );
-    const onReject = vi.fn().mockResolvedValue(false);
+    const onReject = vi.fn().mockResolvedValue("rejected");
     renderBar({ sessionId: "session-1", onReject });
     fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
     fireEvent.click(
@@ -566,7 +568,9 @@ describe("SessionReviewBar", () => {
     expect(
       screen.getByRole("checkbox", { name: "Include thread: Review thread-edited" }),
     ).not.toBeChecked();
-    expect(screen.getByText("Changed or closed threads were deselected.")).toBeVisible();
+    expect(
+      screen.getByText("Threads that changed or closed are no longer selected."),
+    ).toBeVisible();
     expect(screen.getByLabelText("Feedback for Wallie")).toHaveValue("Keep my note.");
     fireEvent.click(screen.getByRole("checkbox", { name: "Include thread: Review thread-2" }));
     fireEvent.click(screen.getByRole("button", { name: "Queue rerun" }));
@@ -596,12 +600,12 @@ describe("SessionReviewBar", () => {
     fireEvent.click(choice);
     const note = screen.getByRole("textbox", { name: "Feedback for Wallie" });
     fireEvent.change(note, { target: { value: "Keep the recovery test." } });
-    expect(screen.queryByRole("button", { name: "Retry comments" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reload comments" })).toBeNull();
 
     fail = true;
     fireEvent.focus(window);
     expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent(
-      "Comments are unavailable.",
+      "Couldn’t load inline comments.",
     );
     const rerun = screen.getByRole("button", { name: "Queue rerun" });
     expect(rerun).toBeDisabled();
@@ -609,7 +613,7 @@ describe("SessionReviewBar", () => {
     expect(note).toHaveValue("Keep the recovery test.");
 
     fail = false;
-    fireEvent.click(screen.getByRole("button", { name: "Retry comments" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reload comments" }));
     await waitFor(() => expect(rerun).toBeEnabled());
     expect(choice).toBeChecked();
     fireEvent.click(rerun);
@@ -637,7 +641,7 @@ describe("SessionReviewBar", () => {
     revision = 8;
     fireEvent.focus(window);
     expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent(
-      "This review link is no longer current.",
+      "This review link is out of date.",
     );
     expect(screen.queryByRole("button", { name: "Review updated comments" })).toBeNull();
     expect(screen.getByRole("button", { name: "Queue rerun" })).toBeDisabled();
@@ -700,7 +704,7 @@ describe("SessionReviewBar", () => {
     fireEvent.change(note, { target: { value: longNote } });
     fireEvent.click(screen.getByRole("button", { name: "Queue rerun" }));
     expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent(
-      "within 4,000 characters",
+      "Use 4,000 characters or fewer.",
     );
     expect(note).toHaveValue(longNote);
   });
@@ -714,7 +718,7 @@ describe("SessionReviewBar", () => {
           Response.json(reviewPage({ ids: Array.from({ length: 21 }, (_, i) => `thread-${i}`) })),
         ),
     );
-    const onReject = vi.fn().mockResolvedValue(false);
+    const onReject = vi.fn().mockResolvedValue("rejected");
     renderBar({ sessionId: "session-1", onReject });
     fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
     const choices = await screen.findAllByRole("checkbox");
@@ -734,7 +738,7 @@ it("explains blocking approval while keeping request changes available", () => {
   approvalState.value = { reviewRevision: 9, blockingCount: 2 };
   const { onApprove } = renderBar({ sessionId: "session" });
   expect(screen.getByRole("button", { name: "Approve & advance" })).toBeDisabled();
-  expect(screen.getByText(/2 open blocking requests/)).toBeInTheDocument();
+  expect(screen.getByText(/Resolve 2 blocking requests before approving/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Request changes" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Approve & advance" }));
   expect(onApprove).not.toHaveBeenCalled();
@@ -752,6 +756,6 @@ it("keeps approval disabled when review evidence is unavailable", () => {
   renderBar({ sessionId: "session" });
   expect(screen.getByRole("button", { name: "Approve & advance" })).toBeDisabled();
   expect(screen.getByText("Could not confirm blocking requests.")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Retry comments" }));
+  fireEvent.click(screen.getByRole("button", { name: "Reload comments" }));
   expect(approvalState.refresh).toHaveBeenCalled();
 });

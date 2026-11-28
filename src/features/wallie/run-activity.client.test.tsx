@@ -94,7 +94,7 @@ describe("concise run activity", () => {
     expect(screen.queryByText("pnpm check")).toBeNull();
     expect(screen.getByRole("button", { name: "View full log", expanded: false })).toBeVisible();
     expect(screen.queryByLabelText("Tool payload")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel run" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop run" }));
     expect(props.onCancel).toHaveBeenCalledWith("run");
     expect(props.onToggle).not.toHaveBeenCalled();
     for (const state of ["queued", "success", "error", "canceled"] as const) {
@@ -163,7 +163,7 @@ describe("concise run activity", () => {
     expect(screen.getByText(/Configuration: The sandbox connection/)).toBeTruthy();
     expect(screen.getByText(/Check the sandbox connection and capability check/)).toBeTruthy();
     expect(screen.queryByText("Sandbox could not start.")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Retry Run" }));
+    fireEvent.click(screen.getByRole("button", { name: "Retry run" }));
     expect(props.onRetry).toHaveBeenCalledWith("run");
     expect(screen.queryByRole("list", { name: "Run activity" })).toBeNull();
   });
@@ -211,8 +211,10 @@ describe("concise run activity", () => {
         }}
       />,
     );
-    expect(screen.getByText("Failure cause unavailable")).toBeTruthy();
-    expect(screen.getByText(/Cause not recorded/)).toBeTruthy();
+    expect(screen.getByText("Failure cause wasn’t recorded")).toBeTruthy();
+    expect(
+      screen.getByText(/Check run activity before retrying|Ask a workspace admin before retrying/),
+    ).toBeTruthy();
     expect(screen.queryByText("Unit tests failed.")).toBeNull();
     view.rerender(
       <WallieRunCard
@@ -230,7 +232,7 @@ describe("concise run activity", () => {
       />,
     );
     expect(screen.getByText("Completed")).toBeTruthy();
-    expect(screen.queryByText("Failure cause unavailable")).toBeNull();
+    expect(screen.queryByText("Failure cause wasn’t recorded")).toBeNull();
     expect(screen.getByText("Activity error details").closest("details")?.open).toBe(false);
   });
 

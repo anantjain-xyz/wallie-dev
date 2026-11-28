@@ -655,6 +655,7 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({
       code: "mutation_conflict",
+      reason: "workflow_started",
       error:
         "This preparation is already part of the workflow. An approver can continue it. To revise the preparation, start a new session.",
     });
@@ -686,6 +687,34 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
     expect(mocked.handleApproval).not.toHaveBeenCalled();
   });
 
+  it("reports an unreconciled approval without returning the private read diagnostic", async () => {
+    mocked.createSupabaseServerClient.mockResolvedValue(
+      buildSupabase({ resultError: { message: "Private database diagnostic." } }).client,
+    );
+    mocked.handleApproval.mockResolvedValue({ success: true });
+    const response = await POST(makeRequest({ action: "approve", version: 1 }), routeContext());
+    expect(mocked.handleApproval).toHaveBeenCalledOnce();
+    expect(response.status).toBe(500);
+    await expect(response.json()).resolves.toEqual({
+      code: "reconciliation_required",
+      error: "Couldn’t confirm the session action.",
+    });
+  });
+
+  it("does not report a database connection failure as a stale version", async () => {
+    mocked.handleApproval.mockResolvedValue({
+      success: false,
+      errorCode: "08006",
+      error: "Private database diagnostic.",
+    });
+    const response = await POST(makeRequest({ action: "approve", version: 1 }), routeContext());
+    expect(response.status).toBe(500);
+    await expect(response.json()).resolves.toEqual({
+      code: "mutation_failed",
+      error: "Couldn’t confirm the approval.",
+    });
+  });
+
   it("explains why approval waits for the authored workflow to start", async () => {
     mocked.handleApproval.mockResolvedValue({
       success: false,
@@ -696,6 +725,7 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({
       code: "invalid_state",
+      reason: "workflow_starting",
       error: "The workflow is still starting. Refresh this review after it starts, then approve.",
     });
   });

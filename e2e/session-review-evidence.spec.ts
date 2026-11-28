@@ -281,9 +281,7 @@ test("historical blocked view lists sources and bounded large/binary diffs", asy
   await expect(page.getByText(/Only the first 100 changed files/)).toBeVisible();
   await expect(page.getByText(/binary or too large/)).toBeVisible();
   await expect(page.getByText(/This file's diff is truncated/)).toBeVisible();
-  await expect(
-    page.getByText("Refresh delivery readiness to locate the blocking feedback."),
-  ).toBeVisible();
+  await expect(page.getByText("Refresh verification to find the blocking request.")).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath("op509-blocked-desktop.png"),
     fullPage: true,
@@ -298,11 +296,11 @@ test("readiness API failure is recoverable and refresh pending is visible", asyn
   const error = page
     .getByRole("region", { name: "Delivery readiness" })
     .getByRole("alert")
-    .filter({ hasText: "Evidence unavailable. Retry to confirm readiness." });
+    .filter({ hasText: "Couldn’t load delivery evidence." });
   await expect(error).toBeVisible();
   await page.unroute(/\/api\/sessions\/[^/]+\/review-evidence$/);
   await mockReadiness(page, readyDelivery());
-  await error.getByRole("button", { name: "Retry" }).click();
+  await error.getByRole("button", { name: "Reload evidence" }).click();
   await expect(page.getByRole("heading", { name: "Delivery readiness" })).toBeVisible();
 
   await page.route(/\/api\/sessions\/[^/]+\/pr-verification\/refresh$/, (route) =>

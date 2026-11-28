@@ -46,15 +46,15 @@ describe("SessionActivity", () => {
       </SessionRefreshContext.Provider>,
     );
 
-    expect(html).toContain("Run activity is temporarily unavailable");
-    expect(html).toContain("Session review is still available");
-    expect(html).toContain("Retry loading history");
+    expect(html).toContain("Couldn’t load run history");
+    expect(html).not.toContain("Session review is still available");
+    expect(html).toContain("Reload run history");
   });
 
   it("provides a stable streamed loading state", () => {
     const html = renderToStaticMarkup(<SessionActivityFallback />);
 
     expect(html).toContain('role="status"');
-    expect(html).toContain('aria-label="Loading run activity"');
+    expect(html).toContain('aria-label="Loading run history"');
   });
 });

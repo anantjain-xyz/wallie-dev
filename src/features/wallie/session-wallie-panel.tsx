@@ -13,6 +13,11 @@ import {
 } from "@/features/sessions/detail/session-activity-presentation";
 
 import { usePublishExecution } from "@/features/sessions/detail/execution-summary";
+import {
+  SessionWriteResponseError,
+  isUnconfirmedSessionWrite,
+  sessionWriteRejection,
+} from "@/features/sessions/write-outcome";
 import type { WorkspaceMember } from "@/features/workspace-members/types";
 import type {
   AgentRunActionErrorResponse,
@@ -60,6 +65,7 @@ const LINKED_RUN_UNAVAILABLE =
 
 type FlashMessage = {
   kind: "error" | "info" | "success";
+  reload?: boolean;
   text: string;
 };
 
@@ -93,12 +99,32 @@ function flashToneClass(kind: FlashMessage["kind"]) {
   }
 }
 
-function actionErrorMessage(payload: AgentRunActionErrorResponse | null) {
-  if (!payload) {
-    return "Wallie could not queue that run.";
+function retryRejectionMessage(error: unknown) {
+  const statusMessage = sessionWriteRejection(error);
+  if (statusMessage) return statusMessage;
+  switch (error instanceof SessionWriteResponseError ? error.code : undefined) {
+    case "session_archived":
+      return "This session is archived.";
+    case "run_not_retryable":
+    case "session_not_runnable":
+      return "This run can’t be retried. Reload run history to check the latest attempt.";
+    case "execution_budget_exhausted":
+      return "The execution budget is exhausted. No new attempt was queued.";
+    case "active_run":
+      return "This session already has queued or running work.";
+    case "repository_archived":
+    case "repository_unavailable":
+      return "The repository for this run isn’t available.";
+    case "sandbox_connection_missing":
+    case "sandbox_connection_invalid":
+    case "sandbox_capability_check_stale":
+      return "Check the sandbox connection before retrying.";
+    case "factory_credential_unavailable":
+    case "factory_profile_unavailable":
+      return "Check the factory setup before retrying.";
+    default:
+      return "Couldn’t retry this run. Reload run history before trying again.";
   }
-
-  return payload.error;
 }
 
 async function queueRun(endpoint: string, body: Record<string, string>) {
@@ -115,10 +141,20 @@ async function queueRun(endpoint: string, body: Record<string, string>) {
     | null;
 
   if (!response.ok) {
-    throw new Error(actionErrorMessage(payload as AgentRunActionErrorResponse | null));
+    throw new SessionWriteResponseError(response.status, payload?.code);
   }
-
-  return payload as AgentRunActionResponse;
+  if (
+    !payload ||
+    !("created" in payload) ||
+    typeof payload.created !== "boolean" ||
+    (payload.run === null
+      ? payload.code !== "active_job" || payload.created
+      : typeof payload.run?.id !== "string" ||
+        (payload.created && (typeof payload.jobId !== "string" || !payload.jobId)))
+  ) {
+    throw new Error("No run retry receipt.");
+  }
+  return payload;
 }
 
 function hydrateRequestedByMember(
@@ -650,12 +686,14 @@ function SessionWalliePanelContent({
     () => displayRuns.filter((run) => run.id !== summaryRunId),
     [displayRuns, summaryRunId],
   );
+  const retryConfiguration = initialData.factoryPinned
+    ? "Uses the session’s pinned factory configuration."
+    : "Execution uses code mode if a repository is linked when the attempt starts, otherwise project mode.";
   const retryDescription = (run: WallieRun) =>
-    `Starts a new ${presentation?.currentStage.name} attempt. Requires setup for this run’s ${run.runType} mode. ` +
-    (initialData.factoryPinned
-      ? "Uses the session’s pinned factory configuration. "
-      : "Execution uses code mode if a repository is linked when the attempt starts, otherwise project mode. ") +
-    `Run ${run.id} (attempt ${run.attemptCount}) stays in history. Completed stages are not rerun.` +
+    (presentation?.currentStage.name
+      ? `Queues another attempt for ${presentation.currentStage.name}.`
+      : "Queues another attempt.") +
+    " Earlier attempts stay in history. Completed stages won’t rerun." +
     (presentation?.currentStage.phaseStatus === "awaiting_review"
       ? " The current review closes when the retry starts. The new artifact will need review."
       : "") +
@@ -710,9 +748,7 @@ function SessionWalliePanelContent({
           payload.created
             ? {
                 kind: "success",
-                text: payload.processScheduled
-                  ? "Wallie queued the retry for the worker."
-                  : "Wallie queued the retry.",
+                text: "Retry queued.",
               }
             : {
                 kind: "info",
@@ -720,9 +756,18 @@ function SessionWalliePanelContent({
               },
         );
       } catch (error) {
+        const unconfirmed = isUnconfirmedSessionWrite(error);
         setFlashMessage({
           kind: "error",
-          text: error instanceof Error ? error.message : "Wallie could not retry that run.",
+          reload:
+            unconfirmed ||
+            (error instanceof SessionWriteResponseError &&
+              (error.code === "run_not_retryable" ||
+                error.code === "session_not_runnable" ||
+                (error.status === 409 && !error.code))),
+          text: unconfirmed
+            ? "Rerun not confirmed. Check run history before trying again."
+            : retryRejectionMessage(error),
         });
       } finally {
         actionPendingRef.current = false;
@@ -755,29 +800,34 @@ function SessionWalliePanelContent({
         });
         const payload = (await response.json().catch(() => null)) as
           | AgentRunCancelResponse
-          | { error?: string }
+          | { code?: string }
           | null;
 
         if (!response.ok) {
-          throw new Error(
-            (payload as { error?: string } | null)?.error ?? "Wallie could not cancel that run.",
+          throw new SessionWriteResponseError(
+            response.status,
+            payload && "code" in payload ? payload.code : undefined,
           );
         }
 
-        const cancelPayload = payload as AgentRunCancelResponse;
-        const run = hydrateRequestedByMember(cancelPayload.run, memberIndex);
+        if (!payload || !("canceled" in payload) || payload.run?.id !== runId)
+          throw new Error("No run stop receipt.");
+        const run = hydrateRequestedByMember(payload.run, memberIndex);
 
         setRuns((currentRuns) => upsertWallieRun(currentRuns, run));
         setFlashMessage({
           kind: "info",
-          text: cancelPayload.canceled
-            ? "Wallie canceled the run and stopped the worker from retrying."
-            : "That run had already finished.",
+          text: payload.canceled ? "Run stopped." : "That run had already finished.",
         });
       } catch (error) {
+        const unconfirmed = isUnconfirmedSessionWrite(error);
         setFlashMessage({
           kind: "error",
-          text: error instanceof Error ? error.message : "Wallie could not cancel that run.",
+          reload: unconfirmed,
+          text: unconfirmed
+            ? "Run stop not confirmed. Check run history before trying again."
+            : (sessionWriteRejection(error) ??
+              "Couldn’t stop this run. Reload run history before trying again."),
         });
       } finally {
         setPendingActionId(null);
@@ -913,7 +963,19 @@ function SessionWalliePanelContent({
           )}
           role="status"
         >
-          {flashMessage.text}
+          <p>{flashMessage.text}</p>
+          {flashMessage.reload ? (
+            <button
+              className="ui-button mt-2"
+              onClick={() => {
+                recovery.retry();
+                recovery.invalidate();
+              }}
+              type="button"
+            >
+              Reload run history
+            </button>
+          ) : null}
         </div>
       ) : null}
 
@@ -992,6 +1054,7 @@ function SessionWalliePanelContent({
               retryLocked={pendingActionId !== null || runBlockingReasons(summaryRun).length > 0}
               retryStageName={presentation?.currentStage.name}
               retryDescription={retryDescription(summaryRun)}
+              retryConfiguration={retryConfiguration}
               run={summaryRun}
               stallTimeoutMs={initialData.stallTimeoutMs}
             />
@@ -1008,10 +1071,6 @@ function SessionWalliePanelContent({
 
         {historicalRuns.length > 0 || nextRunCursor ? (
           <SessionRunHistory count={historicalRuns.length} hasMore={Boolean(nextRunCursor)}>
-            <p className="mb-2 text-xs leading-5 text-muted">
-              Earlier stages and superseded attempts. Expand an entry for activity and available
-              actions.
-            </p>
             <div
               className={cn("min-w-0 divide-y divide-border", focused && "border-y border-border")}
             >
@@ -1051,6 +1110,7 @@ function SessionWalliePanelContent({
                   retryLocked={pendingActionId !== null || runBlockingReasons(run).length > 0}
                   retryStageName={presentation?.currentStage.name}
                   retryDescription={retryDescription(run)}
+                  retryConfiguration={retryConfiguration}
                   run={run}
                   stallTimeoutMs={initialData.stallTimeoutMs}
                 />

@@ -289,17 +289,15 @@ export function RevisionReviewPanel({
       content = (
         <p className="text-sm text-muted">
           {predecessors.length > 1
-            ? "More than one artifact has the previous version number. Compare them by date and attempt."
+            ? "Several artifacts share that version number. Compare by date and attempt."
             : compareOptions.length
-              ? "No exact previous version is available. Choose an artifact to compare."
+              ? "No exact previous version. Choose a version to compare."
               : "No earlier version is available to compare."}
         </p>
       );
     } else if (comparison?.kind === "complete_sources") {
       content = (
-        <p className="text-sm text-muted">
-          This revision is too large for a brief. Compare versions to see both sources.
-        </p>
+        <p className="text-sm text-muted">Too large to summarize. Compare versions to read both.</p>
       );
     } else if (!brief || brief.changes.length === 0) {
       content = (
@@ -335,10 +333,7 @@ export function RevisionReviewPanel({
     return (
       <section aria-label="Artifact changes" className="min-w-0 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <h4 className="text-base font-semibold">What changed in v{version}</h4>
-            <p className="text-xs text-muted">Markdown source excerpts from this artifact.</p>
-          </div>
+          <h4 className="text-base font-semibold">What changed in v{version}</h4>
           {previousId && previous ? (
             <span className="rounded-[4px] bg-accent-soft px-2 py-1 text-xs font-semibold text-accent">
               v{previous.version} → v{version}
@@ -399,9 +394,9 @@ export function RevisionReviewPanel({
         {versions && !previousId ? (
           <p className="text-xs text-muted">
             {predecessors.length > 1
-              ? "Choose a version by its date and attempt. More than one artifact has the previous version number."
+              ? "Several artifacts share that version number. Compare by date and attempt."
               : compareOptions.length
-                ? "No exact previous version is available. Choose another recorded version."
+                ? "No exact previous version. Choose another recorded version."
                 : "No other recorded version is available to compare."}
           </p>
         ) : null}
@@ -704,8 +699,7 @@ export function RevisionReviewPanel({
               </ul>
             ) : (
               <p className="text-xs text-muted">
-                No accepted output. Feedback kept. Use Retry Run or reselect these threads in the
-                next review.
+                No accepted revision artifact yet. Feedback was submitted.
               </p>
             )}
             {detail.outputNextCursor ? (

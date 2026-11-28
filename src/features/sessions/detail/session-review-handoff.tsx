@@ -14,6 +14,7 @@ export function SessionReviewHandoff({
   confirmation,
   jumpLabel,
   onRetry,
+  retryLabel = "Check review link again",
   recoveryHref,
   recoveryLabel = "Open current review",
 }: {
@@ -23,6 +24,7 @@ export function SessionReviewHandoff({
   confirmation?: string;
   jumpLabel?: string;
   onRetry?: () => void;
+  retryLabel?: string;
   recoveryHref?: string;
   recoveryLabel?: string;
 }) {
@@ -78,7 +80,7 @@ export function SessionReviewHandoff({
             className="mr-4 inline-flex min-h-11 items-center rounded-[4px] text-sm text-accent underline underline-offset-2 focus-visible:outline-accent sm:min-h-8"
             onClick={onRetry}
           >
-            Retry review
+            {retryLabel}
           </button>
         ) : null}
         {recoveryHref ? (

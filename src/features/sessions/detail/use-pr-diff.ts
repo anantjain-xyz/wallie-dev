@@ -29,7 +29,7 @@ export function usePrDiff(sessionId: string | undefined) {
       if (request === sequence.current)
         setState((current) => ({
           ...current,
-          error: "Code changes could not be loaded from GitHub. Retry or open the pull request.",
+          error: "Couldn’t load GitHub code changes.",
           loading: false,
         }));
       return null;

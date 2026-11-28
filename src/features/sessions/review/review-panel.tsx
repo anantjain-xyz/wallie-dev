@@ -14,6 +14,11 @@ import {
 import { ArrowLeftIcon } from "@/components/shared/icons/arrow-left-icon";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { SelectField } from "@/components/ui/select";
+import {
+  SessionWriteResponseError,
+  isUnconfirmedSessionWrite,
+  sessionWriteRejection,
+} from "@/features/sessions/write-outcome";
 import { PencilIcon } from "@/components/shared/icons/pencil-icon";
 import { XIcon } from "@/components/shared/icons/x-icon";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
@@ -85,23 +90,10 @@ function pageQuery(cursor: ReviewCursor | null): string {
   return params.toString();
 }
 
-class ReviewRequestError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-  ) {
-    super(message);
-  }
-}
-
 async function reviewRequest<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, { cache: "no-store", ...init });
   const payload = await response.json().catch(() => null);
-  if (!response.ok)
-    throw new ReviewRequestError(
-      payload?.error ?? (init?.method ? "Couldn’t save." : "Couldn’t load comments."),
-      response.status,
-    );
+  if (!response.ok) throw new SessionWriteResponseError(response.status, payload?.code);
   if (!payload) throw new Error("Empty response. Retry.");
   return payload as T;
 }
@@ -298,10 +290,12 @@ export function ArtifactReviewPanel({
       } catch (error) {
         if (mounted.current && sequence === threadLoadSequence.current) {
           setThreadLoadError(
-            error instanceof Error ? error.message : "Could not load review threads.",
+            error instanceof SessionWriteResponseError && [401, 403].includes(error.status)
+              ? "These comments aren’t available."
+              : "Couldn’t load comments.",
           );
           setPermissionError(
-            error instanceof ReviewRequestError && [401, 403].includes(error.status)
+            error instanceof SessionWriteResponseError && [401, 403].includes(error.status)
               ? "unauthorized"
               : "unavailable",
           );
@@ -334,13 +328,13 @@ export function ArtifactReviewPanel({
         setCommentCursor(next.nextCursor);
         setCommentLoadError(null);
         return next.comments;
-      } catch (error) {
+      } catch {
         if (
           mounted.current &&
           sequence === commentLoadSequence.current &&
           selectedRef.current === threadId
         )
-          setCommentLoadError(error instanceof Error ? error.message : "Could not load comments.");
+          setCommentLoadError("Couldn’t load comments.");
       } finally {
         if (mounted.current && sequence === commentLoadSequence.current) setCommentsLoading(false);
       }
@@ -481,11 +475,14 @@ export function ArtifactReviewPanel({
     headingRef.current?.focus({ preventScroll: true });
   }
 
-  async function mutate<T>(
+  async function mutate<
+    T extends { comment?: ArtifactReviewComment; thread?: ArtifactReviewThread },
+  >(
     url: string,
     method: "POST" | "PATCH",
     payload: Record<string, unknown>,
     fingerprint: string,
+    action: "post" | "reply" | "edit" | "transition",
   ): Promise<T | null> {
     if (inFlight.current) return null;
     inFlight.current = true;
@@ -501,11 +498,30 @@ export function ArtifactReviewPanel({
         body: JSON.stringify(requestMemory.current.get(fingerprint)),
       });
       if (!mounted.current) return null;
+      const receipt = action === "post" || action === "transition" ? result.thread : result.comment;
+      if (typeof receipt?.id !== "string") throw new Error("No review receipt.");
       requestMemory.current.delete(fingerprint);
       return result;
     } catch (error) {
-      let message = error instanceof Error ? error.message : "Couldn’t save.";
-      if (error instanceof ReviewRequestError && error.status >= 400 && error.status < 500) {
+      const unconfirmed = isUnconfirmedSessionWrite(error);
+      const actionLabel =
+        action === "post" ? "Post comment" : action === "reply" ? "Reply" : "Save changes";
+      let message = unconfirmed
+        ? action === "transition"
+          ? "Thread change not confirmed. Check the thread before trying again."
+          : `${action === "reply" ? "Reply" : action === "edit" ? "Edit" : "Comment"} not confirmed. Your draft is still here. Select ${actionLabel} again without changing it.`
+        : (sessionWriteRejection(error) ??
+          "Couldn’t save this review change. Your draft is still here.");
+      if (!unconfirmed && error instanceof SessionWriteResponseError) {
+        if (error.code === "review_closed") {
+          message = "This stage is closed for review changes. Refresh the session.";
+        } else if (error.code === "request_conflict") {
+          message =
+            "This submission conflicts with an earlier one. Refresh the thread before trying again.";
+        } else if (error.status === 409) {
+          const next = action === "post" ? "posting" : action === "reply" ? "replying" : "saving";
+          message = `The review changed. Check the latest version before ${next} again. Your draft is still here.`;
+        }
         // The server rejected this intent. Keep the prose but refresh its CAS
         // revision before a fresh request. Network/5xx retries keep their key.
         requestMemory.current.delete(fingerprint);
@@ -528,7 +544,7 @@ export function ArtifactReviewPanel({
               message = "Comment unavailable. Discard this edit to choose another.";
           } catch {
             refreshedTarget = undefined;
-            message = "Couldn’t refresh comment. Save again to retry.";
+            message = "Couldn’t refresh the comment. Your edit is still here.";
           }
         }
         if (refreshedTarget && mounted.current) {
@@ -554,6 +570,7 @@ export function ArtifactReviewPanel({
       "POST",
       payload,
       JSON.stringify(payload),
+      "post",
     );
     if (!result) return;
     focusReplyAfterSave.current = true;
@@ -564,7 +581,7 @@ export function ArtifactReviewPanel({
       current ? { ...current, threads: mergeRows(current.threads, [result.thread]) } : current,
     );
     chooseThread(result.thread);
-    setAnnouncement("Comment saved.");
+    setAnnouncement("Comment posted.");
     void loadThreads();
     queueMicrotask(() => replyRef.current?.focus());
   }
@@ -581,6 +598,7 @@ export function ArtifactReviewPanel({
       edited ? "PATCH" : "POST",
       payload,
       JSON.stringify({ threadId: selectedThread.id, editingId, body: reply }),
+      edited ? "edit" : "reply",
     );
     if (!result) return;
     // An older in-flight comment page cannot replace this acknowledged save.
@@ -603,6 +621,7 @@ export function ArtifactReviewPanel({
       "PATCH",
       payload,
       JSON.stringify({ threadId: selectedThread.id, status, reason }),
+      "transition",
     );
     if (!result) return;
     setSnapshot((current) =>
@@ -705,7 +724,8 @@ export function ArtifactReviewPanel({
       ) : null}
       {snapshot && showThreadList ? (
         <p className="mt-1 text-xs text-muted">
-          {snapshot.counts.open} open · {snapshot.counts.blocking} blocking requests
+          {snapshot.counts.open} open · {snapshot.counts.blocking} blocking request
+          {snapshot.counts.blocking === 1 ? "" : "s"}
         </p>
       ) : null}
       {readOnlyReason ? (
@@ -732,13 +752,13 @@ export function ArtifactReviewPanel({
             }}
             type="button"
           >
-            Retry loading
+            Reload comments
           </button>
         </div>
       ) : null}
       {saveError ? (
         <p className="mt-3 text-xs text-danger" role="alert">
-          {saveError} Draft kept.
+          {saveError}
         </p>
       ) : null}
       {anchor && !readOnly ? (
@@ -769,7 +789,9 @@ export function ArtifactReviewPanel({
             value={kind}
           />
           {inline && kind === "blocking" ? (
-            <p className="text-xs text-warning">Blocks approval until a reviewer closes it.</p>
+            <p className="text-xs text-warning">
+              Blocks approval until this request is resolved or superseded.
+            </p>
           ) : null}
           <label className="block text-xs text-muted" htmlFor={composerId}>
             Comment
@@ -792,7 +814,7 @@ export function ArtifactReviewPanel({
               disabled={pending || !body.trim()}
               type="submit"
             >
-              <ActionButtonLabel idle="Save" pending={pending} pendingLabel="Saving…" />
+              <ActionButtonLabel idle="Post comment" pending={pending} pendingLabel="Posting…" />
             </button>
             <button
               className={buttonClass}
@@ -805,7 +827,7 @@ export function ArtifactReviewPanel({
               }}
               type="button"
             >
-              Discard
+              Discard draft
             </button>
           </div>
         </form>
@@ -1074,7 +1096,13 @@ export function ArtifactReviewPanel({
                   disabled={pending || !reply.trim()}
                   type="submit"
                 >
-                  {pending ? "Saving…" : editingId ? "Save" : "Reply"}
+                  {pending
+                    ? editingId
+                      ? "Saving…"
+                      : "Replying…"
+                    : editingId
+                      ? "Save changes"
+                      : "Reply"}
                 </button>
                 {editingId ? (
                   <button
@@ -1087,7 +1115,7 @@ export function ArtifactReviewPanel({
                     }}
                     type="button"
                   >
-                    Discard
+                    Discard edit
                   </button>
                 ) : null}
               </div>
@@ -1096,7 +1124,7 @@ export function ArtifactReviewPanel({
           {canTransition ? (
             <div className="space-y-2 border-t border-border pt-3">
               <label className="block text-xs text-muted" htmlFor={reasonId}>
-                Reason for changing thread status
+                Reason (required)
               </label>
               <textarea
                 className={cn(fieldClass, inline && "max-lg:text-base")}
