@@ -87,10 +87,11 @@ function fixture(
     log: "b2sK",
     reports: [],
   });
+  const writeFile = vi.fn().mockResolvedValue(undefined);
   const sandbox = {
     id: "fixture-sandbox",
     repoPath: "/fixture",
-    writeFile: vi.fn().mockResolvedValue(undefined),
+    writeFile,
     exec: vi.fn(async (cmd: string, args: string[]) => {
       let stdout: string | Promise<string>;
       if (cmd === "bash") stdout = checkpointOutput;
@@ -200,6 +201,7 @@ function fixture(
       handoff: {
         signal,
         deadlineMs: phases.validationDeadlineMs,
+        finalizationDeadlineMs: hard,
         timings,
         beginFinalization,
         profile: { requiredEvidence: ["lint", "types", "unit", "smoke"] },
@@ -215,6 +217,7 @@ function fixture(
     requests,
     launches,
     killed,
+    writeFile,
     finishSecond,
     enteredSecond,
     validate,
@@ -343,7 +346,12 @@ export function testAttemptHandoff() {
       await outcome;
       f.finishSecond.resolve("too late");
       await vi.advanceTimersByTimeAsync(0);
-      expect(f.killed).toHaveBeenCalledWith("SIGKILL");
+      expect(f.writeFile).toHaveBeenCalledWith(
+        expect.stringMatching(/^\/tmp\/wallie-validation-cancel-/),
+        "",
+        { mode: 0o600 },
+      );
+      expect(f.killed).not.toHaveBeenCalled();
       const timings = f.requests
         .filter(({ path }) => path === "record_session_attempt_timing")
         .map(({ body }) => body);

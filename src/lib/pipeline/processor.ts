@@ -147,7 +147,7 @@ import {
 import { prepareSourceDelivery, SourcePreservationError } from "./source-delivery";
 import { checkoutPinnedGitInput } from "./git-input";
 import { materializeFactoryRepositoryContext } from "./repository-context";
-import { restoreRetryInput, saveRetryCheckpoint } from "./retry-checkpoint";
+import { persistRetryCheckpoint, restoreRetryInput, saveRetryCheckpoint } from "./retry-checkpoint";
 import {
   deferSessionJobForGitContinuityRelease,
   isGitContinuityReleasePause,
@@ -313,7 +313,8 @@ async function runStage(input: {
   let sandboxStop: Promise<void> | undefined;
   let retryCheckpointTimer: ReturnType<typeof setTimeout> | undefined;
   let retryCheckpointController: AbortController | undefined;
-  let saveRejectedSource: (() => Promise<boolean>) | undefined;
+  let saveRejectedSource: ((checkpoint: SourceCheckpoint) => Promise<boolean>) | undefined;
+  let handoffSource: SourceCheckpoint | undefined;
   let savedRetrySource = false;
   let agentSettled = false;
   let timings: AttemptTimings | undefined;
@@ -1138,13 +1139,23 @@ async function runStage(input: {
             }),
           checkpointSignal,
         );
-      saveRejectedSource = async () => {
+      saveRejectedSource = async (checkpoint) => {
         using deadline = handoffSignal(
           Math.min(Date.parse(deadlineAt), Date.now() + 15_000),
           signal,
           new AttemptHandoffError("validation_timeout"),
         );
-        return await saveSource(deadline.signal);
+        return await untilAbort(
+          () =>
+            persistRetryCheckpoint({
+              ...retryCheckpointContext,
+              checkpoint,
+              deadlineAt,
+              signal: deadline.signal,
+              workspaceId: session.workspace_id,
+            }),
+          deadline.signal,
+        );
       };
       retryCheckpointTimer = setTimeout(
         () => {
@@ -1356,10 +1367,18 @@ async function runStage(input: {
     await untilAbort(() => runEvents.finish("complete", agentSignal), agentSignal);
     captureOpen = false;
     agentWindow?.check();
-    await endPhase("completed", agentSignal);
-    agentWindow?.check();
     agentWindow?.[Symbol.dispose]();
 
+    using finalizationWindow =
+      executionDeadlineMs === undefined
+        ? undefined
+        : handoffSignal(
+            executionDeadlineMs,
+            signal,
+            new AttemptHandoffError("finalization_timeout"),
+          );
+    const finalizationSignal = finalizationWindow?.signal ?? signal;
+    await endPhase("completed", finalizationSignal);
     using validationWindow =
       handoff && validationProfile
         ? handoffSignal(
@@ -1370,14 +1389,14 @@ async function runStage(input: {
         : undefined;
     const beginFinalization = async () => {
       validationWindow?.check();
-      await endPhase("completed", validationWindow?.signal);
-      validationWindow?.check();
       validationWindow?.[Symbol.dispose]();
-      await startPhase("finalization", executionDeadlineMs ?? 0, signal);
+      await endPhase("completed", finalizationSignal);
+      finalizationWindow?.check();
+      await startPhase("finalization", executionDeadlineMs ?? 0, finalizationSignal);
     };
     if (validationWindow) {
+      await startPhase("validation", handoff!.validationDeadlineMs, finalizationSignal);
       validationWindow.check();
-      await startPhase("validation", handoff!.validationDeadlineMs, validationWindow.signal);
     } else {
       await beginFinalization();
     }
@@ -1388,7 +1407,7 @@ async function runStage(input: {
     try {
       // Specification output is Markdown only. Bind publication to the
       // previously pinned input, never to the sandbox's post-run source.
-      const captureSignal = validationWindow?.signal ?? signal;
+      const captureSignal = validationWindow?.signal ?? finalizationSignal;
       const source = specificationStage
         ? { kind: "unchanged" as const, baseSha: sourceBase, headSha: sourceBase }
         : await untilAbort(
@@ -1402,6 +1421,7 @@ async function runStage(input: {
               }),
             captureSignal,
           );
+      handoffSource = source;
       const checkpoint: SourceCheckpoint = validationProfile
         ? await validateCheckpoint({
             ...(pinned
@@ -1420,13 +1440,14 @@ async function runStage(input: {
             checkpoint: source,
             secrets: sensitiveValues(),
             ...(scopedBindingId ? { scopedCredential: true } : {}),
-            signal,
-            ...(validationWindow && handoff && timings
+            signal: finalizationSignal,
+            ...(validationWindow && handoff && timings && executionDeadlineMs !== undefined
               ? {
                   handoff: {
                     profile: validationProfile,
                     requireEvidenceOnUnchanged: reviewRepair !== null,
                     deadlineMs: handoff.validationDeadlineMs,
+                    finalizationDeadlineMs: executionDeadlineMs,
                     signal: validationWindow.signal,
                     timings,
                     beginFinalization,
@@ -1444,7 +1465,7 @@ async function runStage(input: {
       if (context?.memoryProposalsEnabled && optionalDeadlineMs > Date.now()) {
         using optional = handoffSignal(
           optionalDeadlineMs,
-          signal,
+          finalizationSignal,
           new AttemptHandoffError("validation_timeout"),
         );
         const currentSandbox = sandbox;
@@ -1459,7 +1480,7 @@ async function runStage(input: {
             }),
           optional.signal,
         ).catch(() => {
-          signal?.throwIfAborted();
+          finalizationSignal?.throwIfAborted();
           console.warn("Could not save the optional factory memory proposal.", { runId });
         });
       }
@@ -1472,6 +1493,7 @@ async function runStage(input: {
             checkpoint,
             onDurable: () => {
               retainSource = false;
+              if (finalizationSignal?.aborted) void stopSandbox();
             },
             publication: {
               expectedArtifactVersion: session.current_artifact_version,
@@ -1481,11 +1503,11 @@ async function runStage(input: {
             },
             repositoryId: github!.repo.id,
             runId: runId!,
-            signal,
+            signal: finalizationSignal,
             title: `${stage.name}: ${session.title}`,
             workspaceId: session.workspace_id,
           }),
-        signal,
+        finalizationSignal,
       );
       if (!prepared) return { jobId: job.id, processed: true, result: "idle", runId };
       // Preparation clears the recovery marker in the same database transaction
@@ -1495,7 +1517,7 @@ async function runStage(input: {
         error instanceof ExecutionOwnershipLostError ||
         error instanceof AttemptHandoffError ||
         isScopedCredentialCleanupError(error) ||
-        signal?.aborted
+        finalizationSignal?.aborted
       )
         throw error;
       throw new SourcePreservationError(
@@ -1512,7 +1534,8 @@ async function runStage(input: {
       );
     }
     if (scopedCleanupFailed) throw new ScopedCredentialCleanupError();
-    throwIfAborted(signal);
+    finalizationWindow?.check();
+    throwIfAborted(finalizationSignal);
 
     const published = await untilAbort(
       () =>
@@ -1523,10 +1546,10 @@ async function runStage(input: {
           runId: runId!,
           session,
           deadlineAt: executionDeadlineAt,
-          signal,
+          signal: finalizationSignal,
           stage,
         }),
-      signal,
+      finalizationSignal,
     );
     if (published === "idle") {
       return { jobId: job.id, processed: true, result: "idle", runId };
@@ -1542,12 +1565,12 @@ async function runStage(input: {
       await endPhase(handoffOutcome(error, signal?.aborted)).catch(() => undefined);
     }
     if (error instanceof AttemptHandoffError && !signal?.aborted && !unsafeCredentialCleanup) {
-      if (agentSettled && !savedRetrySource && saveRejectedSource) {
+      if (agentSettled && handoffSource && !savedRetrySource && saveRejectedSource) {
         clearTimeout(retryCheckpointTimer);
         retryCheckpointController?.abort();
         try {
-          savedRetrySource = await saveRejectedSource();
-          if (savedRetrySource) retainSource = false;
+          savedRetrySource = await saveRejectedSource(handoffSource);
+          if (savedRetrySource || handoffSource.kind === "unchanged") retainSource = false;
         } catch (retryError) {
           if (isScopedCredentialCleanupError(retryError)) await discardUnsafeScopedSandbox();
         }
@@ -1598,7 +1621,9 @@ async function runStage(input: {
       runId,
       // Source+intent preparation may have committed despite a lost reply.
       // The database guard serializes with that transaction before failing.
-      preservePublication: error instanceof SourcePreservationError,
+      preservePublication:
+        error instanceof SourcePreservationError ||
+        (error instanceof AttemptHandoffError && error.code === "finalization_timeout"),
       retry:
         !reviewRepair &&
         !retainSource &&

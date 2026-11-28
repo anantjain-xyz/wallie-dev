@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { AttemptHandoffError } from "@/lib/pipeline/attempt-handoff";
 import type { SandboxHandle } from "@/lib/sandbox/types";
 import { shellQuote } from "@/lib/sandbox/command";
 import { captureValidationEvidence, redactValidationText } from "./capture";
@@ -506,6 +507,53 @@ describe("trusted validation capture", { timeout: 20_000 }, () => {
           /* Already exited. */
         }
       }
+    }
+  });
+
+  it("ends the validation process group when the outer phase expires first", async () => {
+    const scratch = await mkdtemp(join(tmpdir(), "wallie-evidence-cancel-"));
+    directories.push(scratch);
+    const pidPath = join(scratch, "pid");
+    const { sandbox, plan, sha } = await fixture([
+      {
+        ...command("cancel", `sleep 30 & echo $! > ${shellQuote(pidPath)}; wait`),
+        timeoutSeconds: 30,
+      },
+    ]);
+    const phase = new AbortController();
+    const reason = new AttemptHandoffError("validation_timeout");
+    const timings = vi.fn().mockResolvedValue(undefined);
+    const operation = captureValidationEvidence({
+      sandbox,
+      plan,
+      commitSha: sha,
+      signal: phase.signal,
+      handoff: { timings, deadlineMs: Date.now() + 20_000 },
+    });
+    const outcome = expect(operation).rejects.toBe(reason);
+    let pid: number | undefined;
+    try {
+      pid = await vi.waitFor(
+        async () => {
+          const startedPid = Number(await readFile(pidPath, "utf8"));
+          expect(startedPid).toBeGreaterThan(0);
+          return startedPid;
+        },
+        { timeout: 6_000 },
+      );
+      phase.abort(reason);
+      await outcome;
+      await vi.waitFor(
+        () => {
+          const child = spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" });
+          expect(child.stdout.trim()).toMatch(/^(?:Z\S*)?$/);
+        },
+        { timeout: 3_000 },
+      );
+      expect(timings).toHaveBeenCalledWith("command", 1, { outcome: "timeout" }, undefined);
+    } finally {
+      phase.abort(reason);
+      if (pid) spawnSync("kill", ["-KILL", String(pid)], { stdio: "ignore" });
     }
   });
 

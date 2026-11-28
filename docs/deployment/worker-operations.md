@@ -115,13 +115,18 @@ the sandbox, so slow setup cannot spend it on the agent.
   least 586 seconds. These are admission bounds, not estimates of how long
   those commands actually ran. Required commands, reports and media cannot
   be omitted to fit. A completed non-required check can still report failure.
+  Required reports upload first. Optional command logs and reports share at
+  most five seconds or a tenth of the remaining finalization time, whichever
+  is smaller.
   GitHub CI and other execution engines keep their own budgets.
 
 If the agent misses handoff, Wallie does not start validation or accept its
 output. The retry scanner attempts to save eligible committed source before
 the cutoff. An impossible plan, unavailable required check or validation
-expiry also prevents adoption; a settled agent's eligible private source may
-be retained for manual Retry. A retained bundle is not an accepted checkpoint.
+expiry also prevents adoption; Wallie can retain the source captured before
+validation for manual Retry, without rereading a checkout where an interrupted
+command may still be winding down. The sandbox wrapper bounds and cancels its
+command process group. A retained bundle is not an accepted checkpoint.
 The existing immutable publication intent, once created from a valid result,
 may recover within its original deadline. PR synchronization remains downstream
 of adoption. Required visual checks still need the existing approved capture

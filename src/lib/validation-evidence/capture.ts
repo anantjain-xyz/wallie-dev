@@ -79,12 +79,15 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { TextDecoder } = require('node:util');
 const command = JSON.parse(process.argv[1]);
+const cancelPath = process.argv[2];
+const remaining = cancelPath ? Number(process.argv[3])-Date.now() : Infinity;
+if(remaining<=0 || (cancelPath && fs.existsSync(cancelPath))) process.exit(1);
 const directory = fs.mkdtempSync('/tmp/wallie-validation-');
 fs.chmodSync(directory,0o700);
 let log = Buffer.alloc(0);
 let truncated = false;
 let timedOut = false;
-let timer;
+let timer, cancellationPoll;
 const child = spawn('bash',['--noprofile','--norc','-c',command.command],{
   env:{...process.env,WALLIE_EVIDENCE_DIR:directory}, detached:true, stdio:['ignore','pipe','pipe']
 });
@@ -95,13 +98,17 @@ const append = (chunk) => {
 };
 child.stdout.on('data',append); child.stderr.on('data',append);
 const kill = () => { try { process.kill(-child.pid,'SIGKILL'); } catch {} };
+const timeOut = () => {timedOut=true;finish(null,true);};
 for(const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>{
   kill(); fs.rmSync(directory,{recursive:true,force:true}); process.exit(1);
 });
 // 'close' waits for inherited pipes, including pipes held by a descendant
 // that started another process group. Settle the receipt at the deadline
 // independently of that event, then release our readers and process handle.
-timer=setTimeout(()=>{timedOut=true;finish(null,true);},command.timeoutSeconds*1000);
+timer=setTimeout(timeOut,Math.min(command.timeoutSeconds*1000,remaining));
+if(cancelPath) cancellationPoll=setInterval(()=>{
+  if(fs.existsSync(cancelPath)) timeOut();
+},50);
 function report(spec) {
   if(spec.kind === 'screenshot') return null;
   try {
@@ -128,14 +135,17 @@ function report(spec) {
 }
 let settled=false;
 function finish(code,error) {
-  if(settled)return;settled=true;clearTimeout(timer);kill();
+  if(settled)return;settled=true;clearTimeout(timer);clearInterval(cancellationPoll);kill();
   child.stdout.destroy(); child.stderr.destroy(); child.unref();
   try {
     const reports=command.reports.map(spec=>({key:spec.key,bytes:timedOut ? null : report(spec)}));
     // Cancellation may cut a credential in the middle. The collector discards
     // truncated logs, so treat timeout output as truncated as well.
     process.stdout.write(JSON.stringify({exitCode:code,error:!!error||timedOut,timedOut,truncated:truncated||timedOut,log:timedOut ? '' : log.toString('base64'),reports}));
-  } finally {fs.rmSync(directory,{recursive:true,force:true});}
+  } finally {
+    fs.rmSync(directory,{recursive:true,force:true});
+    if(cancelPath) fs.rmSync(cancelPath,{force:true});
+  }
 }
 child.once('error',()=>finish(null,true));
 child.once('close',(code)=>finish(code,false));
@@ -150,6 +160,7 @@ async function boundedNode(
   args: string[],
   parent?: AbortSignal,
   timeoutMs?: number,
+  cancelGroup?: () => Promise<void>,
 ) {
   using deadline = timeoutMs
     ? handoffSignal(Date.now() + timeoutMs, parent, new AttemptHandoffError("validation_timeout"))
@@ -164,27 +175,38 @@ async function boundedNode(
   const launch = sandbox.exec("node", ["-e", script, ...args], {
     cwd: sandbox.repoPath,
     env: { GIT_NO_REPLACE_OBJECTS: "1" },
-    signal,
+    signal: cancelGroup ? undefined : signal,
   });
   if (deadline) {
     void launch.then(
       (process) => {
-        if (signal?.aborted) stop(process);
+        if (signal?.aborted) {
+          if (!cancelGroup) stop(process);
+          void process.exitCode.catch(() => undefined);
+        }
       },
       () => undefined,
     );
   }
-  const process = await untilAbort(() => launch, signal);
+  let process: Awaited<typeof launch> | undefined;
   try {
+    process = await untilAbort(() => launch, signal);
+    const running = process;
     const [output, code] = await untilAbort(
-      () => Promise.all([process.output(), process.exitCode]),
+      () => Promise.all([running.output(), running.exitCode]),
       signal,
     );
     deadline?.check();
     if (code !== 0) throw new Error("Validation evidence collection failed.");
     return output.stdout;
   } catch (error) {
-    if (deadline && signal?.aborted) stop(process);
+    if (deadline && signal?.aborted) {
+      if (cancelGroup)
+        void Promise.resolve()
+          .then(cancelGroup)
+          .catch(() => undefined);
+      else if (process) stop(process);
+    }
     throw error;
   }
 }
@@ -252,16 +274,22 @@ function safeText(bytes: Buffer, secrets: readonly string[]): Buffer | null {
 }
 
 /** Independently execute configured validation after the agent has stopped. */
-export async function captureValidationEvidence(input: {
-  sandbox: ValidationSandbox;
-  commitSha: string;
-  plan: ValidationPlan;
-  secrets?: readonly string[];
-  signal?: AbortSignal;
-  timings?: AttemptTimings;
-  expectedTreeSha?: string;
-}): Promise<CapturedValidationEvidence> {
-  const { sandbox, signal, timings } = input;
+export async function captureValidationEvidence(
+  input: {
+    commitSha: string;
+    plan: ValidationPlan;
+    secrets?: readonly string[];
+    signal?: AbortSignal;
+  } & (
+    | { sandbox: ValidationSandbox; handoff?: undefined }
+    | {
+        sandbox: ValidationSandbox & Pick<SandboxHandle, "writeFile">;
+        handoff: { timings: AttemptTimings; expectedTreeSha?: string; deadlineMs: number };
+      }
+  ),
+): Promise<CapturedValidationEvidence> {
+  const { sandbox, signal, handoff } = input;
+  const timings = handoff?.timings;
   const ioMs = timings ? VALIDATION_IO_MS : undefined;
   const secrets = input.secrets ?? [];
   if (!SHA.test(input.commitSha)) throw new Error("Invalid validation checkpoint.");
@@ -269,7 +297,7 @@ export async function captureValidationEvidence(input: {
   if (
     initial.commitSha !== input.commitSha ||
     !initial.clean ||
-    (input.expectedTreeSha && initial.treeSha !== input.expectedTreeSha)
+    (handoff?.expectedTreeSha && initial.treeSha !== handoff.expectedTreeSha)
   ) {
     throw new Error("Validation checkpoint changed before execution.");
   }
@@ -335,13 +363,24 @@ export async function captureValidationEvidence(input: {
         record.status = "stale";
         break;
       }
+      const cancellation = input.handoff && {
+        path: `/tmp/wallie-validation-cancel-${randomUUID()}`,
+        sandbox: input.sandbox,
+        deadlineMs: input.handoff.deadlineMs,
+      };
       const raw = JSON.parse(
         await boundedNode(
           sandbox,
           RUN_COMMAND,
-          [JSON.stringify(command)],
+          [
+            JSON.stringify(command),
+            ...(cancellation ? [cancellation.path, String(cancellation.deadlineMs)] : []),
+          ],
           signal,
           ioMs ? childMs + ioMs : undefined,
+          cancellation
+            ? () => cancellation.sandbox.writeFile(cancellation.path, "", { mode: 0o600 })
+            : undefined,
         ),
       ) as {
         exitCode: number | null;

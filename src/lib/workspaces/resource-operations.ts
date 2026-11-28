@@ -10,6 +10,7 @@ import type {
   SandboxConnection,
 } from "@/lib/sandbox/types";
 import type { Database } from "@/lib/supabase/database.types";
+import { withStorageUploadSignal } from "@/lib/supabase/storage-upload-signal";
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -71,11 +72,13 @@ export async function settleWorkspaceResource(
   admin: AdminClient,
   operationId: string,
   transferred: boolean,
+  signal?: AbortSignal,
 ) {
-  const { error } = await admin.rpc("settle_workspace_resource_operation", {
+  const request = admin.rpc("settle_workspace_resource_operation", {
     p_operation_id: operationId,
     p_transferred: transferred,
   });
+  const { error } = await (signal ? request.abortSignal(signal) : request);
   if (error) throw error;
 }
 
@@ -151,15 +154,18 @@ export async function uploadWorkspaceObject(
   if (error) throw error;
   if (!operationId) throw new WorkspaceDeletingError();
   input.signal?.throwIfAborted();
-  const result = await admin.storage.from(input.bucket).upload(input.path, input.bytes, {
-    cacheControl: "3600",
-    contentType: input.contentType,
-    upsert: false,
-  });
+  const result = await withStorageUploadSignal(input.signal, () =>
+    admin.storage.from(input.bucket).upload(input.path, input.bytes, {
+      cacheControl: "3600",
+      contentType: input.contentType,
+      upsert: false,
+    }),
+  );
+  input.signal?.throwIfAborted();
   if (!result.error && !input.deferTransfer) {
     // Storage metadata owns the object now; its final write also has a DB
     // admission fence, so a delayed upload cannot recreate a deleted prefix.
-    await settleWorkspaceResource(admin, operationId, true);
+    await settleWorkspaceResource(admin, operationId, true, input.signal);
   }
   return { ...result, operationId };
 }

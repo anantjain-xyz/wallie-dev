@@ -78,9 +78,9 @@ export async function persistValidationEvidence(input: {
   runId: string;
   evidence: CapturedEvidence;
   signal?: AbortSignal;
-  requireComplete?: boolean;
+  finalizationDeadlineMs?: number;
 }) {
-  const { admin, evidence, runId, workspaceId, signal } = input;
+  const { admin, evidence, runId, workspaceId, signal, finalizationDeadlineMs } = input;
   const manifests: Array<{
     id: string;
     key: string;
@@ -91,47 +91,69 @@ export async function persistValidationEvidence(input: {
     contentType: string;
     sizeBytes: number;
   }> = [];
-  signal?.throwIfAborted();
-  for (const asset of evidence.assets) {
-    signal?.throwIfAborted();
-    const storagePath = `${workspaceId}/${runId}/${asset.id}`;
-    try {
-      const { error } = await untilAbort(
-        () =>
-          uploadWorkspaceObject(admin, {
-            bucket: VALIDATION_EVIDENCE_BUCKET,
-            bytes: asset.bytes,
-            contentType: asset.contentType,
-            path: storagePath,
-            workspaceId,
-            signal,
-          }),
-        signal,
-      );
-      if (error) throw new Error("Upload unavailable.");
-    } catch {
+  async function uploadAssets(
+    assets: CapturedEvidence["assets"],
+    uploadSignal: AbortSignal | undefined,
+  ) {
+    for (const asset of assets) {
       signal?.throwIfAborted();
-      // Even optional assets are retained in the capture result only when durable.
-      // A missing required asset changes its command outcome below.
-      continue;
+      if (uploadSignal?.aborted) break;
+      const storagePath = `${workspaceId}/${runId}/${asset.id}`;
+      try {
+        const { error } = await untilAbort(
+          () =>
+            uploadWorkspaceObject(admin, {
+              bucket: VALIDATION_EVIDENCE_BUCKET,
+              bytes: asset.bytes,
+              contentType: asset.contentType,
+              path: storagePath,
+              workspaceId,
+              signal: uploadSignal,
+            }),
+          uploadSignal,
+        );
+        if (error) throw new Error("Upload unavailable.");
+      } catch {
+        signal?.throwIfAborted();
+        if (finalizationDeadlineMs !== undefined && asset.required)
+          throw new AttemptHandoffError("validation_incomplete");
+        continue;
+      }
+      manifests.push({
+        id: asset.id,
+        key: asset.key,
+        kind: asset.kind,
+        required: asset.required,
+        storagePath,
+        sha256: createHash("sha256").update(asset.bytes).digest("hex"),
+        contentType: asset.contentType,
+        sizeBytes: asset.bytes.length,
+      });
     }
-    manifests.push({
-      id: asset.id,
-      key: asset.key,
-      kind: asset.kind,
-      required: asset.required,
-      storagePath,
-      sha256: createHash("sha256").update(asset.bytes).digest("hex"),
-      contentType: asset.contentType,
-      sizeBytes: asset.bytes.length,
-    });
+  }
+  if (finalizationDeadlineMs === undefined) {
+    await uploadAssets(evidence.assets, signal);
+  } else {
+    await uploadAssets(
+      evidence.assets.filter((asset) => asset.required),
+      signal,
+    );
+    const now = Date.now();
+    using optional = handoffSignal(
+      now + Math.min(5_000, Math.floor((finalizationDeadlineMs - now) / 10)),
+      signal,
+      new AttemptHandoffError("finalization_timeout"),
+    );
+    await uploadAssets(
+      evidence.assets.filter((asset) => !asset.required),
+      optional.signal,
+    );
   }
   const missing = new Set(
     evidence.assets
       .filter((asset) => asset.required && !manifests.some((entry) => entry.id === asset.id))
       .map((asset) => asset.key),
   );
-  if (input.requireComplete && missing.size) throw new AttemptHandoffError("validation_incomplete");
   const records = evidence.records.map((record) => {
     const missingRequiredReports = [
       ...new Set([
@@ -165,6 +187,7 @@ type ValidationHandoff = {
   profile: ValidationProfile;
   requireEvidenceOnUnchanged: boolean;
   deadlineMs: number;
+  finalizationDeadlineMs: number;
   signal: AbortSignal;
   timings: AttemptTimings;
   beginFinalization: () => Promise<void>;
@@ -302,7 +325,15 @@ export async function validateCheckpoint(input: {
         plan: pinned.plan,
         secrets: input.secrets,
         signal: validationSignal,
-        ...(handoff ? { timings: handoff.timings, expectedTreeSha: pinned.treeSha } : {}),
+        ...(handoff
+          ? {
+              handoff: {
+                timings: handoff.timings,
+                expectedTreeSha: pinned.treeSha,
+                deadlineMs: handoff.deadlineMs,
+              },
+            }
+          : {}),
       });
       if (
         required &&
@@ -399,7 +430,11 @@ export async function validateCheckpoint(input: {
     }
     try {
       if (evidence)
-        await persistValidationEvidence({ ...input, evidence, requireComplete: !!handoff });
+        await persistValidationEvidence({
+          ...input,
+          evidence,
+          finalizationDeadlineMs: handoff?.finalizationDeadlineMs,
+        });
     } catch (error) {
       input.signal?.throwIfAborted();
       if (handoff)

@@ -12,6 +12,7 @@ const failureMessages = {
   agent_timeout: "Agent exceeded its handoff deadline; time was reserved for Wallie.",
   insufficient_runway: "The frozen validation plan cannot fit before the finalization reserve.",
   validation_timeout: "Wallie validation exceeded its deadline.",
+  finalization_timeout: "Wallie finalization exceeded the attempt deadline.",
   validation_incomplete: "Wallie could not complete validation on the exact checkpoint.",
   validation_failed: "A required validation check or report did not pass.",
   validation_unavailable: "A required validation check is unavailable on this worker.",
@@ -109,7 +110,12 @@ export type PhaseOutcome =
 export function handoffOutcome(error: unknown, interrupted = false): PhaseOutcome {
   if (error instanceof WorkerAttemptDeadlineError) return "timeout";
   if (!(error instanceof AttemptHandoffError)) return interrupted ? "interrupted" : "failed";
-  if (error.code === "agent_timeout" || error.code === "validation_timeout") return "timeout";
+  if (
+    error.code === "agent_timeout" ||
+    error.code === "validation_timeout" ||
+    error.code === "finalization_timeout"
+  )
+    return "timeout";
   if (error.code === "insufficient_runway") return error.code;
   if (error.code === "validation_unavailable") return "unavailable";
   return "failed";

@@ -90,6 +90,7 @@ const mocked = vi.hoisted(() => ({
   checkoutPinnedGitInput: vi.fn().mockResolvedValue(undefined),
   restoreRetryInput: vi.fn().mockResolvedValue(false),
   saveRetryCheckpoint: vi.fn().mockResolvedValue(true),
+  persistRetryCheckpoint: vi.fn().mockResolvedValue(true),
 }));
 
 vi.mock("@/lib/run-context/server", async (importOriginal) => ({
@@ -124,6 +125,7 @@ vi.mock("@/lib/factory-mcp/credentials", async (importOriginal) => ({
 
 vi.mock("./git-input", () => ({ checkoutPinnedGitInput: mocked.checkoutPinnedGitInput }));
 vi.mock("./retry-checkpoint", () => ({
+  persistRetryCheckpoint: mocked.persistRetryCheckpoint,
   restoreRetryInput: mocked.restoreRetryInput,
   saveRetryCheckpoint: mocked.saveRetryCheckpoint,
 }));
@@ -445,6 +447,7 @@ interface MockOptions {
   usageExhaustionCode?: string | null;
   usageError?: { message: string };
   phaseOwnershipLost?: (phase: unknown) => boolean;
+  phaseTimingDelay?: (phase: unknown, outcome: unknown) => Promise<void>;
 }
 
 type AdminClient = SupabaseClient<Database>;
@@ -1022,6 +1025,7 @@ function buildAdminMock(opts: MockOptions) {
       };
     }
     if (fn === "record_session_attempt_timing") {
+      await opts.phaseTimingDelay?.(payload.p_phase, payload.p_outcome);
       const run = runRows.find(
         (row) =>
           row.id === payload.p_run_id && row.attempt_count === attempt && row.status === "running",
@@ -1325,13 +1329,22 @@ describe("processPipelineJob (generic stage runner)", () => {
   it("retains private Retry source when the frozen plan cannot fit; nothing is published", async () => {
     const { admin, rpc, insertedArtifacts } = buildAdminMock({ session: baseSession() });
     const deadlineAt = new Date(Date.now() + 30 * 60_000).toISOString();
+    const checkpoint = {
+      kind: "bundle",
+      baseSha: "a".repeat(40),
+      headSha: "b".repeat(40),
+      bytes: Buffer.from("exact pre-validation fixture"),
+      sha256: "c".repeat(64),
+    };
+    mocked.captureSourceCheckpoint.mockResolvedValueOnce(checkpoint);
     mocked.validateCheckpoint.mockRejectedValueOnce(new AttemptHandoffError("insufficient_runway"));
     await expect(processPipelineJob({ admin, job: baseJob(), deadlineAt })).resolves.toMatchObject({
       result: "error",
     });
-    expect(mocked.saveRetryCheckpoint).toHaveBeenCalledWith(
-      expect.objectContaining({ deadlineAt, attemptCount: 1 }),
+    expect(mocked.persistRetryCheckpoint).toHaveBeenCalledWith(
+      expect.objectContaining({ checkpoint, deadlineAt, attemptCount: 1 }),
     );
+    expect(mocked.saveRetryCheckpoint).not.toHaveBeenCalled();
     expect(rpc).toHaveBeenCalledWith(
       "record_session_attempt_timing",
       expect.objectContaining({
@@ -1354,6 +1367,81 @@ describe("processPipelineJob (generic stage runner)", () => {
     });
     expect(mocked.prepareSourceDelivery).not.toHaveBeenCalled();
     expect(insertedArtifacts).toEqual([]);
+  });
+
+  it("hands off completed validation even when its timing receipt crosses the cutoff", async () => {
+    vi.useFakeTimers();
+    try {
+      const validationStarted = Promise.withResolvers<void>();
+      const validationFinish = Promise.withResolvers<void>();
+      const timingStarted = Promise.withResolvers<void>();
+      const timingFinish = Promise.withResolvers<void>();
+      const { admin, insertedArtifacts } = buildAdminMock({
+        session: baseSession(),
+        phaseTimingDelay: async (phase, outcome) => {
+          if (phase !== "validation" || outcome !== "completed") return;
+          timingStarted.resolve();
+          await timingFinish.promise;
+        },
+      });
+      mocked.validateCheckpoint.mockImplementationOnce(async ({ checkpoint, handoff }) => {
+        validationStarted.resolve();
+        await validationFinish.promise;
+        await handoff?.beginFinalization();
+        return checkpoint;
+      });
+      const deadlineAt = new Date(Date.now() + 30 * 60_000).toISOString();
+      const operation = processPipelineJob({ admin, job: baseJob(), deadlineAt });
+      await validationStarted.promise;
+      await vi.advanceTimersByTimeAsync(28 * 60_000 - 500);
+      validationFinish.resolve();
+      await timingStarted.promise;
+      await vi.advanceTimersByTimeAsync(1_000);
+      timingFinish.resolve();
+      await expect(operation).resolves.toMatchObject({ result: "success" });
+      expect(mocked.publishSessionCheckpoint).toHaveBeenCalledWith(
+        expect.objectContaining({ deadlineAt }),
+      );
+      expect(insertedArtifacts).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("bounds finalization without a supervisor signal and releases late durable source once", async () => {
+    vi.useFakeTimers();
+    try {
+      const { admin, rpc, insertedArtifacts } = buildAdminMock({ session: baseSession() });
+      const prepareStarted = Promise.withResolvers<{
+        signal: AbortSignal;
+        onDurable: () => void;
+      }>();
+      const prepareResult = Promise.withResolvers<boolean>();
+      mocked.prepareSourceDelivery.mockImplementationOnce((input) => {
+        prepareStarted.resolve(input);
+        return prepareResult.promise;
+      });
+      const deadlineAt = new Date(Date.now() + 30 * 60_000).toISOString();
+      const operation = processPipelineJob({ admin, job: baseJob(), deadlineAt });
+      const { signal, onDurable } = await prepareStarted.promise;
+      await vi.advanceTimersByTimeAsync(30 * 60_000);
+      await expect(operation).resolves.toMatchObject({ result: "error" });
+      expect(signal.reason).toMatchObject({ code: "finalization_timeout" });
+      expect(rpc).toHaveBeenCalledWith(
+        "record_session_attempt_timing",
+        expect.objectContaining({ p_phase: "finalization", p_outcome: "timeout" }),
+      );
+      const sandbox = await mocked.createSessionSandbox.mock.results[0].value;
+      expect(sandbox.stop).not.toHaveBeenCalled();
+      onDurable();
+      prepareResult.resolve(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sandbox.stop).toHaveBeenCalledOnce();
+      expect(mocked.publishSessionCheckpoint).not.toHaveBeenCalled();
+      expect(insertedArtifacts).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps an analysis stage on the no-check budget and skips repository validation", async () => {
@@ -3234,12 +3322,12 @@ describe("processPipelineJob (generic stage runner)", () => {
   it("prepares source before publishing through the captured owner RPC", async () => {
     const { admin, rpc, legacyMutationCalls } = buildAdminMock({ session: baseSession() });
     const deadlineAt = new Date(Date.now() + 60_000).toISOString();
-    const signal = new AbortController().signal;
+    const supervisor = new AbortController();
     const result = await processPipelineJob({
       admin,
       job: baseJob({ attempt_count: 4 }),
       deadlineAt,
-      signal,
+      signal: supervisor.signal,
     });
     expect(result.result).toBe("success");
     expect(rpc).toHaveBeenCalledWith("publish_session_job_with_source", {
@@ -3253,7 +3341,8 @@ describe("processPipelineJob (generic stage runner)", () => {
     const sandboxInput = mocked.createSessionSandbox.mock.calls[0][0];
     expect(sandboxInput.timeoutMs).toBeGreaterThan(0);
     expect(sandboxInput.timeoutMs).toBeLessThanOrEqual(60_000);
-    expect(mocked.prepareSourceDelivery).toHaveBeenCalledWith(expect.objectContaining({ signal }));
+    const signal = mocked.prepareSourceDelivery.mock.calls[0]?.[0].signal;
+    expect(signal).toBeInstanceOf(AbortSignal);
     expect(mocked.publishSessionCheckpoint).toHaveBeenCalledWith(
       expect.objectContaining({
         signal,
@@ -3264,6 +3353,9 @@ describe("processPipelineJob (generic stage runner)", () => {
         workspaceId: "ws-1",
       }),
     );
+    const reason = new Error("Supervisor canceled");
+    supervisor.abort(reason);
+    expect(signal.reason).toBe(reason);
     expect(legacyMutationCalls).toEqual([]);
     expect(mocked.prepareSourceDelivery).toHaveBeenCalledOnce();
   });

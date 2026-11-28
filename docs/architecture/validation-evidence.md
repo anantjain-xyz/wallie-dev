@@ -244,8 +244,11 @@ evidence. A tool-use event, hand-written report, or markdown assertion cannot
 substitute for the harness execution receipt.
 
 Wallie captures source again after command validation and rejects a checkpoint
-that no longer matches the frozen plan. Evidence remains bound to the code it
-observed: a later edit or checkpoint cannot reuse an earlier success merely
+that no longer matches the frozen plan. A browser-only plan keeps the captured
+checkpoint: the separately approved runtime verifies its isolated target
+against the frozen commit and tree without running commands in the source
+checkout. Evidence remains bound to the code it observed: a later edit or
+checkpoint cannot reuse an earlier success merely
 because its command key matches. Consumers must compare both the intended
 checkpoint SHA and validation tree before accepting evidence. An incomplete
 check leaves timing diagnostics and never counts as passing.

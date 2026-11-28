@@ -343,6 +343,62 @@ describe("durable validation evidence", () => {
       p_records: [expect.objectContaining({ status: "passed", missingRequiredReports: [] })],
     });
   });
+  it.each([false, true])(
+    "protects required evidence from a stalled optional log (parent aborted: %s)",
+    async (parentAborted) => {
+      vi.useFakeTimers();
+      try {
+        const admin = adminMock();
+        const parent = new AbortController();
+        const capture: Parameters<typeof persistValidationEvidence>[0]["evidence"] = evidence();
+        const logId = "44444444-4444-4444-8444-444444444444";
+        capture.assets.unshift({
+          ...capture.assets[0],
+          id: logId,
+          key: "unit/log",
+          kind: "log",
+          required: false,
+        });
+        const optionalStarted = Promise.withResolvers<AbortSignal>();
+        mocks.upload
+          .mockResolvedValueOnce({ error: null })
+          .mockImplementationOnce((_, input: { signal: AbortSignal }) => {
+            optionalStarted.resolve(input.signal);
+            return new Promise(() => undefined);
+          });
+        const operation = persistValidationEvidence({
+          admin: admin as never,
+          workspaceId: "ws",
+          runId: "run",
+          evidence: capture,
+          finalizationDeadlineMs: Date.now() + 60_000,
+          signal: parentAborted ? parent.signal : undefined,
+        });
+        const reason = new Error("Attempt was canceled");
+        const outcome = parentAborted ? expect(operation).rejects.toBe(reason) : operation;
+        const optional = await optionalStarted.promise;
+        expect(mocks.upload.mock.calls.map(([, asset]) => asset.path)).toEqual([
+          `ws/run/${capture.assets[1].id}`,
+          `ws/run/${logId}`,
+        ]);
+        if (parentAborted) parent.abort(reason);
+        else await vi.advanceTimersByTimeAsync(5_000);
+        await outcome;
+        expect(optional.aborted).toBe(true);
+        if (parentAborted) expect(admin.rpc).not.toHaveBeenCalled();
+        else
+          expect(admin.rpc).toHaveBeenCalledWith(
+            "record_session_validation_evidence",
+            expect.objectContaining({
+              p_assets: [expect.objectContaining({ key: "unit/report" })],
+              p_records: [expect.objectContaining({ status: "passed" })],
+            }),
+          );
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
   it("uses static diagnostics on a failed record write", async () => {
     const admin = adminMock();
     admin.rpc.mockReturnValue(Promise.resolve({ data: null, error: new Error("secret") }));

@@ -13,6 +13,7 @@ import {
   captureCommittedSourceCheckpoint,
   readSourceBase,
   SOURCE_CHECKPOINT_BUCKET,
+  type SourceCheckpoint,
 } from "./source-checkpoint";
 
 type RetryCheckpointContext = {
@@ -24,16 +25,23 @@ type RetryCheckpointContext = {
   sandbox: SandboxHandle;
 };
 
+type RetryCheckpointSave = Pick<
+  RetryCheckpointContext,
+  "admin" | "attemptCount" | "baseSha" | "jobId" | "runId"
+> & {
+  deadlineAt: string;
+  signal: AbortSignal;
+  workspaceId: string;
+};
+
 export async function saveRetryCheckpoint(
-  input: RetryCheckpointContext & {
-    deadlineAt: string;
-    sensitiveValues: () => Promise<readonly string[]>;
-    scopedCredential?: true;
-    signal: AbortSignal;
-    workspaceId: string;
-  },
+  input: RetryCheckpointContext &
+    RetryCheckpointSave & {
+      sensitiveValues: () => Promise<readonly string[]>;
+      scopedCredential?: true;
+    },
 ): Promise<boolean> {
-  const { admin, sandbox, baseSha, runId, attemptCount, signal } = input;
+  const { sandbox, baseSha, signal } = input;
   const headSha = await readSourceBase(sandbox, signal);
   if (headSha === baseSha) return false;
   await loadRetryCheckpoint(input);
@@ -50,7 +58,14 @@ export async function saveRetryCheckpoint(
     scopedCredential: input.scopedCredential,
     signal,
   });
-  if (checkpoint.kind !== "bundle") return false;
+  return persistRetryCheckpoint({ ...input, checkpoint });
+}
+
+export async function persistRetryCheckpoint(
+  input: RetryCheckpointSave & { checkpoint: SourceCheckpoint },
+) {
+  const { admin, attemptCount, baseSha, checkpoint, runId, signal } = input;
+  if (checkpoint.kind !== "bundle" || checkpoint.baseSha !== baseSha) return false;
   signal.throwIfAborted();
 
   const path = `${input.workspaceId}/${runId}-retry-${attemptCount}-${randomUUID()}.bundle`;
