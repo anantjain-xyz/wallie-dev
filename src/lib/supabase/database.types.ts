@@ -6375,6 +6375,53 @@ export type Database = {
           },
         ]
       }
+      session_attempt_phase_timings: {
+        Row: {
+          attempt_count: number
+          budget_ms: number
+          ended_at: string | null
+          job_id: string
+          ordinal: number
+          outcome: string | null
+          phase: string
+          run_id: string
+          started_at: string
+          workspace_id: string
+        }
+        Insert: {
+          attempt_count: number
+          budget_ms: number
+          ended_at?: string | null
+          job_id: string
+          ordinal: number
+          outcome?: string | null
+          phase: string
+          run_id: string
+          started_at?: string
+          workspace_id: string
+        }
+        Update: {
+          attempt_count?: number
+          budget_ms?: number
+          ended_at?: string | null
+          job_id?: string
+          ordinal?: number
+          outcome?: string | null
+          phase?: string
+          run_id?: string
+          started_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "session_attempt_phase_timings_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "agent_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       session_browser_asset_withholdings: {
         Row: {
           asset_id: string
@@ -16540,6 +16587,18 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      record_session_attempt_timing: {
+        Args: {
+          p_attempt_count: number
+          p_budget_ms?: number
+          p_job_id: string
+          p_ordinal: number
+          p_outcome?: string
+          p_phase: string
+          p_run_id: string
+        }
+        Returns: boolean
       }
       record_session_browser_media_verification: {
         Args: {

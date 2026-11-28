@@ -3,6 +3,15 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  AttemptHandoffError,
+  handoffOutcome,
+  handoffSignal,
+  untilAbort,
+  VALIDATION_IO_MS,
+  type AttemptTimings,
+  type PhaseOutcome,
+} from "@/lib/pipeline/attempt-handoff";
 import type { Database } from "@/lib/supabase/database.types";
 import { uploadWorkspaceObject } from "@/lib/workspaces/resource-operations";
 import { browserScreenshotPath, browserVideoPath } from "./browser-assets";
@@ -180,9 +189,23 @@ export async function recordBrowserVerification(input: {
   videoRuntime?: BrowserVideoRuntime;
   approvedToolIds?: readonly string[];
   signal?: AbortSignal;
+  timings?: AttemptTimings;
+  required?: ReadonlySet<string>;
 }) {
-  const { admin, identity, plan, runtime, videoRuntime, signal } = input;
+  const { admin, identity, plan, runtime, videoRuntime, signal, timings } = input;
+  async function bounded<T>(timeoutMs: number, work: (signal?: AbortSignal) => PromiseLike<T>) {
+    if (!timings) return work(signal);
+    using deadline = handoffSignal(
+      Date.now() + timeoutMs,
+      signal,
+      new AttemptHandoffError("validation_timeout"),
+    );
+    const result = await untilAbort(() => work(deadline.signal), deadline.signal);
+    deadline.check();
+    return result;
+  }
   if (!input.sourceMatches) {
+    if (timings) throw new AttemptHandoffError("validation_incomplete");
     await recordWithoutMedia(
       admin,
       identity,
@@ -205,29 +228,70 @@ export async function recordBrowserVerification(input: {
   };
   const unavailable = new Map<CaptureKind, Awaited<ReturnType<typeof captureAvailability>>>();
   for (const kind of requested) {
-    unavailable.set(kind, await captureAvailability({ ...input, request: capabilities[kind] }));
+    unavailable.set(
+      kind,
+      await bounded(VALIDATION_IO_MS, (signal) =>
+        captureAvailability({ ...input, request: capabilities[kind], signal }),
+      ),
+    );
   }
   const records: BrowserCaptureReceipt[] = [];
   const transfers: BrowserAssetTransfer[] = [];
+  let ordinal = 0;
   for (const check of plan) {
     for (const { kind } of check.evidence) {
       const request = capabilities[kind];
       const reason = unavailable.get(kind);
-      if (!request || reason) {
-        records.push({
-          ...receiptIdentity(check, kind),
-          status: "unavailable",
-          reason: reason ?? "runtime_unavailable",
-        });
-        continue;
+      const budgetMs = check.timeoutSeconds * 1000;
+      ordinal++;
+      await timings?.("browser", ordinal, { budgetMs }, signal);
+      let outcome: PhaseOutcome = "failed";
+      try {
+        if (!request || reason) {
+          outcome = "unavailable";
+          records.push({
+            ...receiptIdentity(check, kind),
+            status: "unavailable",
+            reason: reason ?? "runtime_unavailable",
+          });
+          continue;
+        }
+        const captured = await bounded(budgetMs + VALIDATION_IO_MS, (signal) =>
+          captureOneMedia({ ...input, request, check, signal }),
+        );
+        outcome = captured.receipt.status === "captured" ? "completed" : captured.receipt.status;
+        records.push(captured.receipt);
+        if (captured.transfer) transfers.push(captured.transfer);
+      } catch (error) {
+        outcome = handoffOutcome(error, signal?.aborted);
+        throw error;
+      } finally {
+        if (timings) {
+          await timings(
+            "browser",
+            ordinal,
+            { outcome },
+            signal?.aborted ? undefined : signal,
+          ).catch((error: unknown) => {
+            if (!signal?.aborted) throw error;
+          });
+        }
       }
-      const captured = await captureOneMedia({ ...input, request, check });
-      records.push(captured.receipt);
-      if (captured.transfer) transfers.push(captured.transfer);
     }
   }
+  const blocked = records.find(
+    (record) =>
+      record.status !== "captured" && input.required?.has(`browser:${record.kind}:${record.key}`),
+  );
+  if (blocked)
+    throw new AttemptHandoffError(
+      blocked.status === "unavailable" ? "validation_unavailable" : "validation_failed",
+    );
   if (!transfers.length) {
-    await recordWithoutMedia(admin, identity, records, signal);
+    const { error } = await bounded(VALIDATION_IO_MS, (signal) =>
+      recordWithoutMedia(admin, identity, records, signal),
+    );
+    if (timings && error) throw new AttemptHandoffError("validation_incomplete");
     return;
   }
 
@@ -242,24 +306,27 @@ export async function recordBrowserVerification(input: {
     p_records: records,
     p_transfers: transfers,
   };
-  const request = capturedVideo
-    ? admin.rpc("record_session_browser_media_verification", {
-        ...transferArgs,
-        ...(capturedScreenshot && runtime
-          ? { p_screenshot_approval_scope_id: runtime.approvalScopeId }
-          : {}),
-        ...(videoRuntime ? { p_video_approval_scope_id: videoRuntime.approvalScopeId } : {}),
-      })
-    : runtime
-      ? admin.rpc("record_session_browser_screenshot_verification", {
+  const { error } = await bounded(VALIDATION_IO_MS, async (signal) => {
+    const request = capturedVideo
+      ? admin.rpc("record_session_browser_media_verification", {
           ...transferArgs,
-          p_approval_scope_id: runtime.approvalScopeId,
+          ...(capturedScreenshot && runtime
+            ? { p_screenshot_approval_scope_id: runtime.approvalScopeId }
+            : {}),
+          ...(videoRuntime ? { p_video_approval_scope_id: videoRuntime.approvalScopeId } : {}),
         })
-      : null;
-  if (!request) return;
-  const { error } = await (signal ? request.abortSignal(signal) : request);
+      : runtime
+        ? admin.rpc("record_session_browser_screenshot_verification", {
+            ...transferArgs,
+            p_approval_scope_id: runtime.approvalScopeId,
+          })
+        : null;
+    if (!request) return { error: null };
+    return signal ? request.abortSignal(signal) : request;
+  });
   signal?.throwIfAborted();
   if (error) {
+    if (timings) throw new AttemptHandoffError("validation_incomplete");
     // The server may have committed before the response failed. Leave the
     // reservations to the normal recovery fence without removing any bytes here.
     await recordWithoutMedia(

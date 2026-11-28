@@ -4,48 +4,71 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { deliveryRequirementsSchema } from "@/lib/delivery-policy/contracts";
+import {
+  AttemptHandoffError,
+  handoffSignal,
+  untilAbort,
+  VALIDATION_IO_MS,
+  type AttemptTimings,
+} from "@/lib/pipeline/attempt-handoff";
 import type { Database, Json } from "@/lib/supabase/database.types";
 import { uploadWorkspaceObject } from "@/lib/workspaces/resource-operations";
 import type { BrowserScreenshotRuntime, BrowserVideoRuntime } from "./browser-contract";
 import { recordBrowserVerification } from "./browser-service";
 import type { captureValidationEvidence } from "./capture";
-import { VALIDATION_EVIDENCE_BUCKET } from "./contracts";
+import { VALIDATION_EVIDENCE_BUCKET, type ValidationPlan } from "./contracts";
 import { pinValidationPlan } from "./plan";
 
 export { VALIDATION_EVIDENCE_BUCKET } from "./contracts";
 type CapturedEvidence = Awaited<ReturnType<typeof captureValidationEvidence>>;
 type AdminClient = SupabaseClient<Database>;
 
-/** Analysis policies suppress execution; unknown policies never invent evidence. */
-export async function shouldCaptureValidationEvidence(
+export type ValidationProfile = { requiredEvidence: readonly string[] };
+
+export async function loadValidationProfile(
   admin: AdminClient,
   workspaceId: string,
   pipelineId: string,
   pinnedRevisionId?: string | null,
-): Promise<boolean> {
+  signal?: AbortSignal,
+): Promise<ValidationProfile | null> {
   let revisionId = pinnedRevisionId;
   if (revisionId === undefined) {
-    const { data: policy, error } = await admin
+    const query = admin
       .from("delivery_policies")
       .select("current_revision_id")
       .eq("workspace_id", workspaceId)
-      .eq("pipeline_id", pipelineId)
-      .maybeSingle();
+      .eq("pipeline_id", pipelineId);
+    const { data: policy, error } = await (
+      signal ? query.abortSignal(signal) : query
+    ).maybeSingle();
+    signal?.throwIfAborted();
     if (error) throw new Error("Validation policy is unavailable.");
     revisionId = policy?.current_revision_id ?? null;
   }
-  if (!revisionId) return true;
-  const { data: revision, error: revisionError } = await admin
+  if (!revisionId) return { requiredEvidence: [] };
+  const query = admin
     .from("delivery_policy_revisions")
     .select("requirements")
     .eq("id", revisionId)
     .eq("workspace_id", workspaceId)
-    .eq("pipeline_id", pipelineId)
-    .single();
+    .eq("pipeline_id", pipelineId);
+  const { data: revision, error: revisionError } = await (
+    signal ? query.abortSignal(signal) : query
+  ).single();
+  signal?.throwIfAborted();
   if (revisionError || !revision) throw new Error("Validation policy is unavailable.");
   const requirements = deliveryRequirementsSchema.safeParse(revision.requirements);
   if (!requirements.success) throw new Error("Validation policy is unsupported.");
-  return requirements.data.deliveryMode === "code";
+  return requirements.data.deliveryMode === "code"
+    ? { requiredEvidence: requirements.data.requiredEvidence }
+    : null;
+}
+
+export async function shouldCaptureValidationEvidence(
+  ...input: Parameters<typeof loadValidationProfile>
+): Promise<boolean> {
+  return (await loadValidationProfile(...input)) !== null;
 }
 
 /** Persist only already-redacted bytes. Storage identity is a path+digest, never a signed URL. */
@@ -55,6 +78,7 @@ export async function persistValidationEvidence(input: {
   runId: string;
   evidence: CapturedEvidence;
   signal?: AbortSignal;
+  requireComplete?: boolean;
 }) {
   const { admin, evidence, runId, workspaceId, signal } = input;
   const manifests: Array<{
@@ -72,15 +96,21 @@ export async function persistValidationEvidence(input: {
     signal?.throwIfAborted();
     const storagePath = `${workspaceId}/${runId}/${asset.id}`;
     try {
-      const { error } = await uploadWorkspaceObject(admin, {
-        bucket: VALIDATION_EVIDENCE_BUCKET,
-        bytes: asset.bytes,
-        contentType: asset.contentType,
-        path: storagePath,
-        workspaceId,
-      });
+      const { error } = await untilAbort(
+        () =>
+          uploadWorkspaceObject(admin, {
+            bucket: VALIDATION_EVIDENCE_BUCKET,
+            bytes: asset.bytes,
+            contentType: asset.contentType,
+            path: storagePath,
+            workspaceId,
+            signal,
+          }),
+        signal,
+      );
       if (error) throw new Error("Upload unavailable.");
     } catch {
+      signal?.throwIfAborted();
       // Even optional assets are retained in the capture result only when durable.
       // A missing required asset changes its command outcome below.
       continue;
@@ -101,6 +131,7 @@ export async function persistValidationEvidence(input: {
       .filter((asset) => asset.required && !manifests.some((entry) => entry.id === asset.id))
       .map((asset) => asset.key),
   );
+  if (input.requireComplete && missing.size) throw new AttemptHandoffError("validation_incomplete");
   const records = evidence.records.map((record) => {
     const missingRequiredReports = [
       ...new Set([
@@ -123,12 +154,70 @@ export async function persistValidationEvidence(input: {
     p_records: records as unknown as Json,
     p_assets: manifests as unknown as Json,
   });
-  const { error } = await (signal ? request.abortSignal(signal) : request);
-  signal?.throwIfAborted();
+  const { error } = await untilAbort(
+    () => (signal ? request.abortSignal(signal) : request),
+    signal,
+  );
   if (error) throw new Error("Validation evidence could not be recorded.");
 }
 
-/** Always preserve post-validation source, including edits made by a failed command. */
+type ValidationHandoff = {
+  profile: ValidationProfile;
+  requireEvidenceOnUnchanged: boolean;
+  deadlineMs: number;
+  signal: AbortSignal;
+  timings: AttemptTimings;
+  beginFinalization: () => Promise<void>;
+};
+
+export function requireValidationRunway(input: {
+  plan: ValidationPlan;
+  profile: ValidationProfile;
+  availableMs: number;
+  mediaAvailable: (kind: "screenshot" | "video") => boolean;
+}): ReadonlySet<string> {
+  const { plan, profile, mediaAvailable } = input;
+  const commandKeys = new Set(plan.commands.map(({ key }) => key));
+  const media =
+    plan.version === 2
+      ? plan.browser.flatMap(({ key, timeoutSeconds, evidence }) =>
+          evidence.map(({ kind, required }) => ({
+            key: `browser:${kind}:${key}`,
+            kind,
+            timeoutSeconds,
+            required,
+          })),
+        )
+      : [];
+  const mediaKeys = new Set(media.map(({ key }) => key));
+  const required = new Set([
+    ...profile.requiredEvidence,
+    ...media.filter(({ required }) => required).map(({ key }) => key),
+  ]);
+  if (
+    profile.requiredEvidence.some((key) =>
+      key.startsWith("browser:") ? !mediaKeys.has(key) : !commandKeys.has(key),
+    )
+  )
+    throw new AttemptHandoffError("validation_incomplete");
+  if (media.some(({ key, kind }) => required.has(key) && !mediaAvailable(kind)))
+    throw new AttemptHandoffError("validation_unavailable");
+
+  let plannedMs = plan.commands.length ? 2 * VALIDATION_IO_MS : 0;
+  for (const { timeoutSeconds } of plan.commands)
+    plannedMs += timeoutSeconds * 1000 + 3 * VALIDATION_IO_MS + 4_000;
+  if (media.length) {
+    const supportedKinds = new Set(
+      media.filter(({ kind }) => mediaAvailable(kind)).map(({ kind }) => kind),
+    );
+    plannedMs += (2 + supportedKinds.size) * VALIDATION_IO_MS;
+  }
+  for (const { kind, timeoutSeconds } of media)
+    plannedMs += 4_000 + (mediaAvailable(kind) ? timeoutSeconds * 1000 + VALIDATION_IO_MS : 0);
+  if (plannedMs > input.availableMs) throw new AttemptHandoffError("insufficient_runway");
+  return required;
+}
+
 export async function validateCheckpoint(input: {
   admin: AdminClient;
   workspaceId: string;
@@ -143,6 +232,7 @@ export async function validateCheckpoint(input: {
   secrets: string[];
   scopedCredential?: true;
   signal?: AbortSignal;
+  handoff?: ValidationHandoff;
 }) {
   const { captureValidationEvidence, readValidationIdentity } = await import("./capture");
   const { captureSourceCheckpoint } = await import("@/lib/pipeline/source-checkpoint");
@@ -151,8 +241,11 @@ export async function validateCheckpoint(input: {
     identity: import("./browser-contract").BrowserRunIdentity;
     plan: import("./browser-contract").BrowserVerificationPlan;
   } | null = null;
+  const handoff = input.handoff;
+  const validationSignal = handoff?.signal ?? input.signal;
   try {
     if (
+      !handoff &&
       !(await shouldCaptureValidationEvidence(
         input.admin,
         input.workspaceId,
@@ -161,32 +254,126 @@ export async function validateCheckpoint(input: {
       ))
     )
       return input.checkpoint;
-    const pinned = await pinValidationPlan({ ...input, commitSha: input.checkpoint.headSha });
-    if ("browserIdentity" in pinned) {
+    using admission = handoff
+      ? handoffSignal(
+          Math.min(handoff.deadlineMs, Date.now() + 3 * VALIDATION_IO_MS),
+          validationSignal,
+          new AttemptHandoffError("validation_timeout"),
+        )
+      : undefined;
+    const pinSignal = admission?.signal ?? validationSignal;
+    const pinned = await untilAbort(
+      () =>
+        pinValidationPlan({
+          ...input,
+          commitSha: input.checkpoint.headSha,
+          signal: pinSignal,
+        }),
+      pinSignal,
+    );
+    admission?.check();
+    admission?.[Symbol.dispose]();
+    if ("browserIdentity" in pinned && pinned.plan.browser.length) {
       browser = { identity: pinned.browserIdentity, plan: pinned.plan.browser };
     }
-    evidence = await captureValidationEvidence({
-      sandbox: input.sandbox,
-      commitSha: input.checkpoint.headSha,
-      plan: pinned.plan,
-      secrets: input.secrets,
-      signal: input.signal,
-    });
-  } catch {
+    const proseOnly =
+      input.checkpoint.kind === "unchanged" &&
+      !pinned.plan.commands.length &&
+      !browser &&
+      !handoff?.requireEvidenceOnUnchanged;
+    const mediaAvailable = (kind: "screenshot" | "video") => {
+      const runtime = kind === "screenshot" ? input.browserRuntime : input.browserVideoRuntime;
+      return (
+        runtime !== undefined && (input.approvedToolIds?.includes(runtime.approvalScopeId) ?? false)
+      );
+    };
+    const required =
+      handoff &&
+      requireValidationRunway({
+        plan: pinned.plan,
+        profile: proseOnly ? { requiredEvidence: [] } : handoff.profile,
+        availableMs: handoff.deadlineMs - Date.now(),
+        mediaAvailable,
+      });
+    if (!handoff || pinned.plan.commands.length) {
+      evidence = await captureValidationEvidence({
+        sandbox: input.sandbox,
+        commitSha: input.checkpoint.headSha,
+        plan: pinned.plan,
+        secrets: input.secrets,
+        signal: validationSignal,
+        ...(handoff ? { timings: handoff.timings, expectedTreeSha: pinned.treeSha } : {}),
+      });
+      if (
+        required &&
+        (evidence.records.length !== pinned.plan.commands.length ||
+          evidence.records.some((record) => record.status === "error" || record.status === "stale"))
+      )
+        throw new AttemptHandoffError("validation_incomplete");
+      if (
+        required &&
+        evidence.records.some(
+          (record) =>
+            record.missingRequiredReports.length > 0 ||
+            (required.has(record.key) && record.status !== "passed"),
+        )
+      )
+        throw new AttemptHandoffError("validation_failed");
+    }
+    if (handoff && browser) {
+      const identity = await readValidationIdentity(
+        input.sandbox,
+        validationSignal,
+        VALIDATION_IO_MS,
+      );
+      if (
+        !identity.clean ||
+        identity.commitSha !== browser.identity.commitSha ||
+        identity.treeSha !== browser.identity.treeSha
+      )
+        throw new AttemptHandoffError("validation_incomplete");
+      await recordBrowserVerification({
+        ...input,
+        ...browser,
+        sourceMatches: true,
+        runtime: input.browserRuntime,
+        videoRuntime: input.browserVideoRuntime,
+        signal: validationSignal,
+        timings: handoff.timings,
+        required,
+      });
+      browser = null;
+    }
+  } catch (error) {
+    if (handoff) {
+      validationSignal?.throwIfAborted();
+      throw error instanceof AttemptHandoffError ||
+        (error instanceof Error && error.name === "ExecutionOwnershipLostError")
+        ? error
+        : new AttemptHandoffError("validation_incomplete");
+    }
     input.signal?.throwIfAborted();
     // No receipt is a nonpassing result. Agent markdown cannot replace it.
     // Provider failures may contain secrets, so never log their text.
   }
+  validationSignal?.throwIfAborted();
+  await handoff?.beginFinalization();
   input.signal?.throwIfAborted();
-  const checkpoint = await captureSourceCheckpoint({
-    sandbox: input.sandbox,
-    baseSha: input.checkpoint.baseSha,
-    sensitiveValues: input.secrets,
-    scopedCredential: input.scopedCredential,
-    signal: input.signal,
-  });
+  if (handoff && !evidence) return input.checkpoint;
+  const checkpoint = await untilAbort(
+    () =>
+      captureSourceCheckpoint({
+        sandbox: input.sandbox,
+        baseSha: input.checkpoint.baseSha,
+        sensitiveValues: input.secrets,
+        scopedCredential: input.scopedCredential,
+        signal: input.signal,
+      }),
+    input.signal,
+  );
   if (evidence) {
     if (checkpoint.headSha !== evidence.commitSha) {
+      if (handoff) throw new AttemptHandoffError("validation_incomplete");
       // The validation command edited files; the final retained code is different.
       // Mark every earlier receipt stale even if a command reported exit zero.
       evidence.records = evidence.records.map((record) => ({ ...record, status: "stale" }));
@@ -211,9 +398,14 @@ export async function validateCheckpoint(input: {
       }
     }
     try {
-      if (evidence) await persistValidationEvidence({ ...input, evidence });
-    } catch {
+      if (evidence)
+        await persistValidationEvidence({ ...input, evidence, requireComplete: !!handoff });
+    } catch (error) {
       input.signal?.throwIfAborted();
+      if (handoff)
+        throw error instanceof AttemptHandoffError
+          ? error
+          : new AttemptHandoffError("validation_incomplete");
       // Evidence outages must not discard durable source work. Readiness needs
       // an immutable receipt and therefore cannot pass when this write is absent.
     }

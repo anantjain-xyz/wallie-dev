@@ -1,0 +1,155 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import type { Database } from "@/lib/supabase/database.types";
+import { ExecutionOwnershipLostError } from "./run-events";
+import { WorkerAttemptDeadlineError } from "./worker-attempt-deadline";
+
+const VALIDATION_RESERVE_MS = 10 * 60_000;
+const FINALIZATION_RESERVE_MS = 2 * 60_000;
+export const VALIDATION_IO_MS = 15_000;
+
+const failureMessages = {
+  agent_timeout: "Agent exceeded its handoff deadline; time was reserved for Wallie.",
+  insufficient_runway: "The frozen validation plan cannot fit before the finalization reserve.",
+  validation_timeout: "Wallie validation exceeded its deadline.",
+  validation_incomplete: "Wallie could not complete validation on the exact checkpoint.",
+  validation_failed: "A required validation check or report did not pass.",
+  validation_unavailable: "A required validation check is unavailable on this worker.",
+  timing_unavailable: "Wallie could not record timing for the owned attempt.",
+};
+
+export class AttemptHandoffError extends Error {
+  constructor(readonly code: keyof typeof failureMessages) {
+    super(failureMessages[code]);
+    this.name = "AttemptHandoffError";
+  }
+}
+
+export function reserveAttemptHandoff(deadlineMs: number, validates: boolean, now = Date.now()) {
+  const remaining = Math.max(0, deadlineMs - now);
+  const finalizationMs = Math.min(FINALIZATION_RESERVE_MS, Math.floor(remaining / 6_000) * 1000);
+  const reserveMs = validates
+    ? Math.min(VALIDATION_RESERVE_MS, Math.floor(remaining / 3_000) * 1000)
+    : finalizationMs;
+  return {
+    agentDeadlineMs: deadlineMs - reserveMs,
+    validationDeadlineMs: deadlineMs - finalizationMs,
+  };
+}
+
+export function handoffSignal(deadlineMs: number, parent: AbortSignal | undefined, error: Error) {
+  const controller = new AbortController();
+  const signal = parent ? AbortSignal.any([parent, controller.signal]) : controller.signal;
+  const abort = () => controller.abort(error);
+  const remaining = deadlineMs - Date.now();
+  if (remaining <= 0) abort();
+  const timer = remaining > 0 ? setTimeout(abort, remaining) : undefined;
+  return {
+    signal,
+    check() {
+      if (Date.now() >= deadlineMs) abort();
+      signal.throwIfAborted();
+    },
+    [Symbol.dispose]: () => clearTimeout(timer),
+  };
+}
+
+export async function untilAbort<T>(work: () => PromiseLike<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return work();
+  signal.throwIfAborted();
+  let rejectAbort: () => void = () => undefined;
+  const aborted = new Promise<never>((_, reject) => {
+    rejectAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", rejectAbort, { once: true });
+  });
+  try {
+    const result = await Promise.race([
+      aborted,
+      Promise.resolve().then(() => {
+        signal.throwIfAborted();
+        return work();
+      }),
+    ]);
+    signal.throwIfAborted();
+    return result;
+  } finally {
+    signal.removeEventListener("abort", rejectAbort);
+  }
+}
+
+export async function* observeAgent<T>(stream: AsyncIterable<T>, signal: AbortSignal) {
+  const iterator = stream[Symbol.asyncIterator]();
+  let drained = false;
+  try {
+    for (;;) {
+      const item = await untilAbort(() => iterator.next(), signal);
+      if (item.done) {
+        drained = true;
+        return;
+      }
+      yield item.value;
+    }
+  } finally {
+    if (!drained && iterator.return) {
+      if (signal.aborted) void iterator.return().catch(() => undefined);
+      else await untilAbort(() => iterator.return!(), signal);
+    }
+  }
+}
+
+export type AttemptPhase = "agent" | "validation" | "finalization" | "command" | "browser";
+export type PhaseOutcome =
+  | "completed"
+  | "failed"
+  | "timeout"
+  | "interrupted"
+  | "insufficient_runway"
+  | "unavailable";
+
+export function handoffOutcome(error: unknown, interrupted = false): PhaseOutcome {
+  if (error instanceof WorkerAttemptDeadlineError) return "timeout";
+  if (!(error instanceof AttemptHandoffError)) return interrupted ? "interrupted" : "failed";
+  if (error.code === "agent_timeout" || error.code === "validation_timeout") return "timeout";
+  if (error.code === "insufficient_runway") return error.code;
+  if (error.code === "validation_unavailable") return "unavailable";
+  return "failed";
+}
+
+export function createAttemptTimings(
+  admin: SupabaseClient<Database>,
+  identity: { jobId: string; runId: string; attemptCount: number },
+) {
+  return async (
+    phase: AttemptPhase,
+    ordinal: number,
+    entry: { budgetMs: number } | { outcome: PhaseOutcome },
+    parent?: AbortSignal,
+  ) => {
+    using deadline = handoffSignal(
+      Date.now() + 2_000,
+      parent,
+      new AttemptHandoffError("timing_unavailable"),
+    );
+    const { data, error } = await untilAbort(
+      () =>
+        admin
+          .rpc("record_session_attempt_timing", {
+            p_job_id: identity.jobId,
+            p_run_id: identity.runId,
+            p_attempt_count: identity.attemptCount,
+            p_phase: phase,
+            p_ordinal: ordinal,
+            ...("budgetMs" in entry
+              ? { p_budget_ms: entry.budgetMs }
+              : { p_outcome: entry.outcome }),
+          })
+          .abortSignal(deadline.signal),
+      deadline.signal,
+    );
+    deadline.check();
+    if (error) throw new AttemptHandoffError("timing_unavailable");
+    if (!data) throw new ExecutionOwnershipLostError();
+  };
+}
+
+export type AttemptTimings = ReturnType<typeof createAttemptTimings>;

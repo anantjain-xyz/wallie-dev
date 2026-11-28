@@ -89,6 +89,53 @@ exhausted repair observation instead of submitting it every minute. Usage/cost
 exhaustion is recorded through the exact owned run before retry or publication.
 See [Execution budgets](../architecture/execution-budgets.md).
 
+### Reserved handoff inside the existing deadline
+
+The shared stage runner gives the agent an earlier handoff cutoff. Both Node and
+Workerd keep their existing claim and sandbox envelope: at most 30 minutes from
+claim, or less when configuration or the pinned session budget requires it.
+Setup is part of that time. The runner calculates the reserve before provisioning
+the sandbox, so slow setup cannot spend it on the agent.
+
+- After budget admission, code and legacy stages reserve up to 10 minutes or
+  one third of the remaining attempt time, whichever is smaller. Wallie cannot
+  know an agent-authored validation plan before handoff. The default leaves
+  room for several checks: prior healthy multi-check runs completed validation
+  in about five to six minutes, apart from source and publication work.
+- Evidence persistence, source and exact checkpoint adoption reserve up to two
+  minutes, or one sixth of the same remaining time. This time is part of the
+  code-stage reserve. A specification stage or an analysis delivery policy
+  reserves only finalization time and does not execute a repository check.
+  The reserves round down to whole seconds. Earlier completions hand off
+  immediately, and earlier validation completion starts finalization immediately.
+- Wallie freezes the exact source and plan at handoff. It compares the sum of
+  declared child caps and bounded transport/probe/timing overhead against the
+  clock left **before** finalization. Four 45-second command caps need at least
+  406 seconds (including two shared Git probes); four 90-second caps need at
+  least 586 seconds. These are admission bounds, not estimates of how long
+  those commands actually ran. Required commands, reports and media cannot
+  be omitted to fit. A completed non-required check can still report failure.
+  GitHub CI and other execution engines keep their own budgets.
+
+If the agent misses handoff, Wallie does not start validation or accept its
+output. The retry scanner attempts to save eligible committed source before
+the cutoff. An impossible plan, unavailable required check or validation
+expiry also prevents adoption; a settled agent's eligible private source may
+be retained for manual Retry. A retained bundle is not an accepted checkpoint.
+The existing immutable publication intent, once created from a valid result,
+may recover within its original deadline. PR synchronization remains downstream
+of adoption. Required visual checks still need the existing approved capture
+runtime; the Workerd fallback does not add one or treat unavailable media as
+passing.
+
+The service-only `session_attempt_phase_timings` table records server-clock
+start/end times, sanitized outcomes, and budget caps by exact attempt and
+command/media ordinal. A hard interruption can close an open entry as
+`interrupted` without inventing a check result. Timings contain no command text,
+output or credentials and cannot satisfy validation policy. This change does
+not make genuinely larger runs fit in 30 minutes or extend any in-flight claim.
+Apply the forward timing and Retry migrations before starting the new worker.
+
 Do not manually set a queued job to running. That bypasses row locks, workspace
 capacity, mutation locks, attempt accounting, and heartbeat ownership.
 

@@ -16,6 +16,7 @@ vi.mock("./plan", () => ({ pinValidationPlan: mocks.pinPlan }));
 vi.mock("@/lib/pipeline/source-checkpoint", () => ({ captureSourceCheckpoint: mocks.checkpoint }));
 import {
   persistValidationEvidence,
+  requireValidationRunway,
   shouldCaptureValidationEvidence,
   validateCheckpoint,
 } from "./service";
@@ -69,6 +70,59 @@ beforeEach(() => {
   mocks.pinPlan.mockResolvedValue({ plan: { version: 1, commands: [] } });
   mocks.readIdentity.mockResolvedValue({ clean: true, commitSha: sha, treeSha: tree });
   mocks.checkpoint.mockResolvedValue({ kind: "unchanged", baseSha: sha, headSha: sha });
+});
+describe("validation plan admission", () => {
+  it("admits an empty plan only when no required check is missing", () => {
+    const input = {
+      plan: { version: 1 as const, commands: [] },
+      availableMs: 0,
+      mediaAvailable: () => false,
+    };
+    expect(requireValidationRunway({ ...input, profile: { requiredEvidence: [] } })).toEqual(
+      new Set(),
+    );
+    expect(() =>
+      requireValidationRunway({ ...input, profile: { requiredEvidence: ["unit"] } }),
+    ).toThrow(expect.objectContaining({ code: "validation_incomplete" }));
+  });
+
+  it.each([true, false])(
+    "does not treat an unavailable required browser check as optional (%s)",
+    (planRequires) => {
+      const browser = [
+        {
+          key: "fixture",
+          path: "/fixture",
+          timeoutSeconds: 30,
+          interactions: [],
+          regionTestId: "view",
+          excludedTestIds: [],
+          evidence: [{ kind: "screenshot" as const, required: planRequires }],
+        },
+      ];
+      const input = {
+        plan: { version: 2 as const, commands: [], browser },
+        availableMs: 60_000,
+        mediaAvailable: () => false,
+      };
+      expect(() =>
+        requireValidationRunway({
+          ...input,
+          profile: { requiredEvidence: planRequires ? [] : ["browser:screenshot:fixture"] },
+        }),
+      ).toThrow(expect.objectContaining({ code: "validation_unavailable" }));
+      expect(
+        requireValidationRunway({
+          ...input,
+          profile: { requiredEvidence: [] },
+          plan: {
+            ...input.plan,
+            browser: [{ ...browser[0]!, evidence: [{ kind: "screenshot", required: false }] }],
+          },
+        }),
+      ).toEqual(new Set());
+    },
+  );
 });
 describe("durable validation evidence", () => {
   it("executes the plan saved for this run and exact checkpoint", async () => {

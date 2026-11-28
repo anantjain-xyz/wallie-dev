@@ -83,6 +83,20 @@ restriction keeps the bytes actually executed distinguishable from Git's
 normalized or filtered representation. A blocked source capture retains the
 sandbox for recovery rather than publishing a checkpoint that omits those bytes.
 
+## Validation handoff
+
+The shared runner spends only the validation window on the frozen plan. It
+checks required keys and runtime availability before launching any command.
+An unaffordable or incomplete plan does not authorize checkpoint adoption.
+A non-required command can finish with an ordinary failing result; a missing
+required report or an unverified source identity is not a completed check.
+An ordinary prose-only stage may keep the exact input commit and an empty plan
+without creating a test receipt. This does not waive the final delivery gate or
+the explicit evidence requirements for a review repair.
+Wallie uses the remaining finalization window to persist the exact evidence
+and source, and adopt the checkpoint. See the
+[worker budget and timing contract](../deployment/worker-operations.md#reserved-handoff-inside-the-existing-deadline).
+
 ## Browser verification plans
 
 Version 2 adds a `browser` array to the same frozen run plan. Command
@@ -229,17 +243,18 @@ missing required report, transport error, or timeout cannot produce passing
 evidence. A tool-use event, hand-written report, or markdown assertion cannot
 substitute for the harness execution receipt.
 
-Wallie captures source again after validation so that edits made by validation
-are retained rather than discarded. Evidence remains bound to the code it
+Wallie captures source again after command validation and rejects a checkpoint
+that no longer matches the frozen plan. Evidence remains bound to the code it
 observed: a later edit or checkpoint cannot reuse an earlier success merely
 because its command key matches. Consumers must compare both the intended
-checkpoint SHA and validation tree before accepting evidence. Failed and stale
-records remain available to explain what happened.
+checkpoint SHA and validation tree before accepting evidence. An incomplete
+check leaves timing diagnostics and never counts as passing.
 
 Analysis-only delivery skips command execution. Wallie does not invent a test
 run for a prose-only artifact. A missing, invalid, or unsaved plan never becomes
-a passing receipt for a policy requirement. Plan or evidence failures still
-preserve the source checkpoint for review and recovery.
+a passing receipt for a policy requirement. If the plan or required evidence
+fails, eligible source can be retained privately for Retry without becoming
+an accepted checkpoint.
 
 ### Migration from the committed manifest
 
