@@ -3,6 +3,7 @@ import { z } from "zod";
 import { saveFactoryScorerRevisionSchema } from "@/lib/factory-scorers/authoring-contracts";
 import {
   listFactoryScorerRevisions,
+  readFactoryScorerRevision,
   saveFactoryScorerRevision,
 } from "@/lib/factory-scorers/service";
 import {
@@ -17,10 +18,14 @@ type RouteContext = {
   params: Promise<{ workspaceId: string; factoryId: string; scorerId: string }>;
 };
 const uuid = z.string().uuid();
-const querySchema = z.strictObject({
-  beforeRevisionNumber: z.coerce.number().int().min(1).max(2_147_483_647).optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
-});
+const revisionNumber = z.coerce.number().int().min(1).max(2_147_483_647);
+const querySchema = z.union([
+  z.strictObject({
+    beforeRevisionNumber: revisionNumber.optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+  }),
+  z.strictObject({ revisionNumber }),
+]);
 
 export async function GET(request: Request, { params }: RouteContext) {
   const context = await resolveFactoryRouteContext(params);
@@ -29,6 +34,14 @@ export async function GET(request: Request, { params }: RouteContext) {
   const query = querySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
   if (!scorerId.success || !query.success) {
     return Response.json({ error: "Invalid scorer history request." }, { status: 400, headers });
+  }
+  if ("revisionNumber" in query.data) {
+    const revision = await readFactoryScorerRevision(context.access.supabase, {
+      ...context,
+      scorerId: scorerId.data,
+      revisionNumber: query.data.revisionNumber,
+    });
+    return Response.json({ revision }, { headers });
   }
   const result = await listFactoryScorerRevisions(context.access.supabase, {
     ...context,

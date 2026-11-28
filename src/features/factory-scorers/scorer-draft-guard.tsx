@@ -50,8 +50,8 @@ export function ScorerDraftGuard({ children }: { children: ReactNode }) {
       {children}
       <AlertDialog open={pending !== null} onOpenChange={(open) => !open && setPending(null)}>
         <AlertDialogContent
-          title="Discard unpublished edits?"
-          description="Your changes to this rubric haven’t been published."
+          title="Discard rubric edits?"
+          description="Your changes will be lost."
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             trigger.current?.focus();

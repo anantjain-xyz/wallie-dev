@@ -75,7 +75,11 @@ export function ScorerPauseControl({ endpoint, pause }: { endpoint: string; paus
           onClick={toggle}
           type="button"
         >
-          <ActionButtonLabel idle="Resume scorer" pending={action.busy} pendingLabel="Saving…" />
+          <ActionButtonLabel
+            idle="Resume sampled evaluations"
+            pending={action.busy}
+            pendingLabel="Saving…"
+          />
         </button>
       ) : (
         <AlertDialog>
@@ -84,16 +88,20 @@ export function ScorerPauseControl({ endpoint, pause }: { endpoint: string; paus
             disabled={action.busy || action.conflict}
             type="button"
           >
-            <ActionButtonLabel idle="Pause scorer" pending={action.busy} pendingLabel="Saving…" />
+            <ActionButtonLabel
+              idle="Pause sampled evaluations"
+              pending={action.busy}
+              pendingLabel="Saving…"
+            />
           </AlertDialogTrigger>
           <AlertDialogContent
             title="Pause this scorer across all rubric revisions?"
             description="In this factory, new sampled evaluations for this scorer will be skipped, and queued work and retries will wait. Active attempts can finish. Production runs continue."
           >
             <div className="flex flex-wrap justify-end gap-2">
-              <AlertDialogCancel className="ui-button">Cancel</AlertDialogCancel>
+              <AlertDialogCancel className="ui-button">Keep evaluating</AlertDialogCancel>
               <AlertDialogAction className="ui-button ui-button-danger" onClick={toggle}>
-                Pause all revisions
+                Pause evaluations
               </AlertDialogAction>
             </div>
           </AlertDialogContent>
@@ -317,8 +325,9 @@ export function CalibrationForm({
               </ul>
             ) : (
               <p className="type-secondary text-muted">
-                No saved or loaded cases match. Try a different filter or load older cases when
-                available.
+                {next.next_before_candidate_at && next.next_before_candidate_id
+                  ? "No loaded cases match. Change the filter or load older cases."
+                  : "No cases match. Change the filter."}
               </p>
             )}
           </>

@@ -83,7 +83,7 @@ test("factory setup opens on request and keeps exact scope and drafts", async ({
     await expect(scorerName).toHaveCount(0);
     await newScorer.press("Enter");
     await expect(page.getByRole("heading", { name: "New scorer", ...name })).toBeFocused();
-    await page.getByRole("button", { name: "Validate rubric", ...name }).click();
+    await page.getByRole("button", { name: "Check rubric", ...name }).click();
     await expect(scorerName).toBeFocused();
     await expect(
       page.getByRole("alert").filter({ hasText: "Review the highlighted fields" }),
