@@ -36,12 +36,17 @@ async function checked<T>(
   return data as NonNullable<T>;
 }
 
-function readWithCurl(origin: URL, command: string, env: NodeJS.ProcessEnv, step: string): unknown {
+function readWithCurl(
+  origin: URL,
+  command: string,
+  env: Record<string, string>,
+  step: string,
+): unknown {
   const instrumented = `curl() { command curl "$@" --proto =http --connect-to "::${origin.hostname}:${origin.port || "80"}" --write-out '\\n%{http_code}\\n'; }
 ${command}`;
   const result = spawnSync("bash", ["--noprofile", "--norc", "-euc", instrumented], {
     encoding: "utf8",
-    env: { PATH: process.env.PATH, ...env },
+    env: { NODE_ENV: "test", PATH: process.env.PATH, ...env },
     timeout: 30_000,
   });
   assert(result.status === 0, `${step}: curl failed.`);
@@ -67,13 +72,9 @@ async function verify() {
   });
   const slug = `api-quickstart-${randomUUID()}`;
   const email = `${slug}@example.test`;
-  const { user } = await checked(
-    "Create local fixture owner",
-    admin.auth.admin.createUser({
-      email,
-      email_confirm: true,
-    }),
-  );
+  const account = await admin.auth.admin.createUser({ email, email_confirm: true });
+  assert(!account.error && account.data.user, "Could not create the disposable fixture owner.");
+  const { user } = account.data;
   let workspaceId: string | undefined;
   try {
     const workspace = await checked(
@@ -293,7 +294,8 @@ async function verify() {
           admin.from("workspaces").delete().eq("id", workspaceId),
         );
     } finally {
-      await checked("Delete disposable owner", admin.auth.admin.deleteUser(user.id));
+      const deleted = await admin.auth.admin.deleteUser(user.id);
+      assert(!deleted.error, "Could not delete the disposable fixture owner.");
     }
   }
   console.log(
