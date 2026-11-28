@@ -1,31 +1,40 @@
 "use client";
 
+import Link from "next/link";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { z } from "zod";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { useOptionalRouteProgress } from "@/components/ui/route-progress";
-import { onboardingWorkspacePath, workspaceBasePath } from "@/lib/routes";
+import {
+  loginPath,
+  onboardingWorkspacePath,
+  workspaceBasePath,
+  workspaceOnboardingPath,
+} from "@/lib/routes";
 import {
   createWorkspaceInputSchema,
   slugifyWorkspaceName,
   workspaceSlugPattern,
 } from "@/lib/workspaces";
 
-type CreateWorkspaceResponse = {
-  redirectTo: string;
-  workspace: {
-    id: string;
-    name: string;
-    slug: string;
-  };
+const workspaceAddressFormat =
+  "Use lowercase letters or numbers, with single hyphens between words.";
+const workspaceFieldCopy = {
+  name: { invalid: "Enter a workspace name.", tooLong: "Use 80 characters or fewer for the name." },
+  slug: { invalid: workspaceAddressFormat, tooLong: "Use 63 characters or fewer for the address." },
 };
+const creationReceipt = z.object({
+  redirectTo: z.string(),
+  workspace: z.object({ slug: z.string().regex(workspaceSlugPattern) }),
+});
 
 export function WorkspaceOnboardingForm() {
   const router = useRouter();
   const { startNavigation } = useOptionalRouteProgress();
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [submissionError, setSubmissionError] = useState<"rejected" | "unconfirmed" | null>(null);
   const [fieldError, setFieldError] = useState<{ field: "name" | "slug"; message: string } | null>(
     null,
   );
@@ -48,11 +57,11 @@ export function WorkspaceOnboardingForm() {
 
   useEffect(() => {
     if (fieldError) (fieldError.field === "name" ? nameRef : addressRef).current?.focus();
-    if (errorMessage) errorRef.current?.focus();
-  }, [errorMessage, fieldError]);
+    if (submissionError) errorRef.current?.focus();
+  }, [submissionError, fieldError]);
 
   async function submitWorkspace(submittedName: string, submittedSlug: string) {
-    setErrorMessage(null);
+    setSubmissionError(null);
 
     const response = await fetch("/api/workspaces", {
       body: JSON.stringify({
@@ -63,68 +72,52 @@ export function WorkspaceOnboardingForm() {
         "Content-Type": "application/json",
       },
       method: "POST",
-    });
+    }).catch(() => null);
 
-    if (response.status === 401) {
-      const destination = `/login?next=${encodeURIComponent(onboardingWorkspacePath())}`;
+    if (response?.status === 401) {
+      const destination = loginPath(onboardingWorkspacePath());
       startNavigation(destination);
       router.replace(destination);
       return;
     }
 
-    const payload = (await response.json().catch(() => null)) as
-      | CreateWorkspaceResponse
-      | { error?: string }
-      | null;
-
-    if (!response.ok) {
-      setErrorMessage(
-        payload && "error" in payload && payload.error
-          ? payload.error
-          : "Wallie could not create that workspace.",
-      );
-      inFlightRef.current = false;
-      setIsPending(false);
-      return;
+    if (response?.status === 201) {
+      const receipt = creationReceipt.safeParse(await response.json().catch(() => null));
+      if (receipt.success) {
+        const destination = workspaceOnboardingPath(receipt.data.workspace.slug);
+        if (receipt.data.redirectTo === destination) {
+          startNavigation(destination);
+          router.replace(destination);
+          return;
+        }
+      }
     }
 
-    if (payload && "redirectTo" in payload) {
-      startNavigation(payload.redirectTo);
-      router.replace(payload.redirectTo);
-      return;
-    }
-
-    setErrorMessage("Wallie could not create that workspace.");
+    setSubmissionError(response?.status === 400 ? "rejected" : "unconfirmed");
     inFlightRef.current = false;
     setIsPending(false);
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (inFlightRef.current) return;
+    if (inFlightRef.current || submissionError === "unconfirmed") return;
 
     const parsed = createWorkspaceInputSchema.safeParse({ name, slug });
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
       const field = issue.path[0] === "slug" ? "slug" : "name";
-      setErrorMessage(null);
-      setFieldError({ field, message: issue.message });
+      setSubmissionError(null);
+      setFieldError({
+        field,
+        message: workspaceFieldCopy[field][issue.code === "too_big" ? "tooLong" : "invalid"],
+      });
       return;
     }
-
-    const submittedName = name;
-    const submittedSlug = slug;
 
     setFieldError(null);
     inFlightRef.current = true;
     setIsPending(true);
-    void submitWorkspace(submittedName, submittedSlug).catch((error) => {
-      inFlightRef.current = false;
-      setIsPending(false);
-      setErrorMessage(
-        error instanceof Error ? error.message : "Wallie could not create that workspace.",
-      );
-    });
+    void submitWorkspace(name, slug);
   }
 
   return (
@@ -145,7 +138,6 @@ export function WorkspaceOnboardingForm() {
               setName(event.target.value);
               if (fieldError?.field === "name") setFieldError(null);
             }}
-            placeholder="Example: Acme Studio…"
             ref={nameRef}
             className="ui-input"
           />
@@ -188,8 +180,8 @@ export function WorkspaceOnboardingForm() {
             <input
               aria-describedby={
                 fieldError?.field === "slug"
-                  ? "workspace-address-hint workspace-slug-error"
-                  : "workspace-address-hint"
+                  ? "workspace-slug-error workspace-address-collision"
+                  : "workspace-address-hint workspace-address-collision"
               }
               aria-invalid={fieldError?.field === "slug" || undefined}
               id="workspace-slug"
@@ -208,39 +200,66 @@ export function WorkspaceOnboardingForm() {
               className="ui-input"
             />
           </label>
-          <p className="mt-1 text-xs text-muted" id="workspace-address-hint">
-            Use lowercase letters, numbers, and single hyphens.
-          </p>
+          {fieldError?.field !== "slug" ? (
+            <p className="mt-1 text-xs text-muted" id="workspace-address-hint">
+              {workspaceAddressFormat}
+            </p>
+          ) : null}
           {fieldError?.field === "slug" ? (
             <p className="mt-1 text-xs text-danger" id="workspace-slug-error" role="alert">
               {fieldError.message}
             </p>
           ) : null}
+          <p className="mt-1 text-xs text-muted" id="workspace-address-collision">
+            If this address is taken, Wallie adds a number.
+          </p>
         </div>
       </div>
 
-      {errorMessage ? (
+      {submissionError ? (
         <p
           ref={errorRef}
           role="alert"
           tabIndex={-1}
           className="rounded-[6px] border border-danger/20 bg-danger-soft px-4 py-3 text-[13px] leading-5 text-danger"
         >
-          {errorMessage}
+          {submissionError === "unconfirmed"
+            ? "We couldn’t confirm whether your workspace was created. Check Wallie home before trying again."
+            : "Couldn’t create the workspace. Try again."}
         </p>
       ) : null}
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <button
-          type="submit"
-          disabled={isPending}
-          className="ui-button-primary min-h-11 disabled:cursor-wait"
-        >
-          <ActionButtonLabel idle="Create workspace" pending={isPending} pendingLabel="Creating…" />
-        </button>
-        <p className="text-xs leading-5 text-muted">
-          Next: connect a repository and execution access.
-        </p>
+        {submissionError === "unconfirmed" ? (
+          <Link
+            className="ui-button-primary min-h-11"
+            href="/"
+            prefetch={false}
+            onNavigate={(event) => {
+              event.preventDefault();
+              window.location.assign("/");
+            }}
+          >
+            Check Wallie home
+          </Link>
+        ) : (
+          <>
+            <button
+              type="submit"
+              disabled={isPending}
+              className="ui-button-primary min-h-11 disabled:cursor-wait"
+            >
+              <ActionButtonLabel
+                idle="Create workspace"
+                pending={isPending}
+                pendingLabel="Creating…"
+              />
+            </button>
+            <p className="text-xs leading-5 text-muted">
+              Next, connect GitHub and set up your agent.
+            </p>
+          </>
+        )}
       </div>
     </form>
   );

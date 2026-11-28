@@ -210,7 +210,7 @@ export function WorkOrder() {
             className={`${styles.button} ${styles.primary}`}
             onClick={() => selectStation("Plan", { focusHeading: true })}
           >
-            Send to Plan{" "}
+            Open Plan{" "}
             <span className={styles.arrow} aria-hidden="true">
               →
             </span>
@@ -257,7 +257,7 @@ export function WorkOrder() {
               });
             }}
           >
-            {planApproved ? "Return to Build" : "Approve plan & continue"}{" "}
+            {planApproved ? "Return to Build" : "Approve plan and open Build"}{" "}
             <span className={styles.arrow} aria-hidden="true">
               →
             </span>
@@ -270,8 +270,8 @@ export function WorkOrder() {
           <>
             <div className={styles.panelMain}>
               <p className={`${styles.technical} ${styles.artifactId}`}>Build / Waiting for Plan</p>
-              <h4 tabIndex={-1}>Build takes an approved plan.</h4>
-              <p>Head to Plan and approve its artifact before reviewing Build for this order.</p>
+              <h4 tabIndex={-1}>Build needs an approved plan</h4>
+              <p>Approve the plan to see the Build example.</p>
             </div>
             <div className={styles.panelSide}>
               <p className={styles.technical}>Review gate / Plan</p>
