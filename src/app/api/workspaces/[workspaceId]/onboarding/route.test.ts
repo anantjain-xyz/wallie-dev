@@ -130,13 +130,14 @@ const onboardingData: WorkspaceOnboardingData = {
       updatedAt: "2026-05-16T18:00:00.000Z",
     },
     latestSandboxCapabilityCheck: null,
-    vercelSandboxConnection: {
+    sandboxConnection: {
       connected: true,
+      connectionRevision: "revision-vercel-1",
+      displayName: "wallie-sandboxes",
       lastValidationError: null,
-      projectId: "prj_123",
-      projectName: "wallie-sandboxes",
+      provider: "vercel",
+      providerLabel: "Vercel Sandbox",
       status: "connected",
-      teamId: "team_123",
       updatedAt: "2026-05-16T18:00:00.000Z",
     },
     selectedRepository: {
@@ -176,6 +177,7 @@ const onboardingData: WorkspaceOnboardingData = {
       daytona: null,
       e2b: null,
       vercel: {
+        connectionRevision: "revision-vercel-1",
         lastValidatedAt: "2026-05-16T18:00:00.000Z",
         lastValidationError: null,
         projectId: "prj_123",
@@ -190,17 +192,6 @@ const onboardingData: WorkspaceOnboardingData = {
     enabledProviders: ["vercel", "e2b", "daytona"],
     revision: 1,
     updatedAt: null,
-  },
-  vercelSandboxConnection: {
-    lastValidatedAt: "2026-05-16T18:00:00.000Z",
-    lastValidationError: null,
-    projectId: "prj_123",
-    projectName: "wallie-sandboxes",
-    status: "connected",
-    teamId: "team_123",
-    tokenPreview: "vca_...123",
-    updatedAt: "2026-05-16T18:00:00.000Z",
-    workspaceId: WORKSPACE_ID,
   },
   workspace: {
     id: WORKSPACE_ID,
@@ -287,8 +278,67 @@ describe("workspace onboarding route", () => {
     const response = await GET(new Request("http://localhost"), routeContext());
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual(onboardingData);
+    await expect(response.json()).resolves.toEqual({
+      ...onboardingData,
+      setupHealth: {
+        ...onboardingData.setupHealth,
+        vercelSandboxConnection: {
+          connected: true,
+          lastValidationError: null,
+          projectId: "prj_123",
+          projectName: "wallie-sandboxes",
+          status: "connected",
+          teamId: "team_123",
+          updatedAt: "2026-05-16T18:00:00.000Z",
+        },
+      },
+      vercelSandboxConnection: onboardingData.sandboxSettings.connections.vercel,
+    });
     expect(mocked.loadWorkspaceOnboardingData).toHaveBeenCalledWith(WORKSPACE_ID);
+  });
+
+  it("keeps the missing Vercel wire fields separate from the active provider's health", async () => {
+    const sandboxConnection = {
+      connected: false,
+      connectionRevision: null,
+      displayName: null,
+      lastValidationError: null,
+      provider: "e2b",
+      providerLabel: "E2B",
+      status: "missing",
+      updatedAt: null,
+    } satisfies WorkspaceOnboardingData["setupHealth"]["sandboxConnection"];
+    mocked.loadWorkspaceOnboardingData.mockResolvedValue({
+      data: {
+        ...onboardingData,
+        sandboxSettings: {
+          ...onboardingData.sandboxSettings,
+          activeProvider: "e2b",
+          connections: { ...onboardingData.sandboxSettings.connections, vercel: null },
+        },
+        setupHealth: { ...onboardingData.setupHealth, sandboxConnection },
+      } satisfies WorkspaceOnboardingData,
+      ok: true,
+    });
+
+    const response = await GET(new Request("http://localhost"), routeContext());
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      setupHealth: {
+        sandboxConnection,
+        vercelSandboxConnection: {
+          connected: false,
+          lastValidationError: null,
+          projectId: null,
+          projectName: null,
+          status: "missing",
+          teamId: null,
+          updatedAt: null,
+        },
+      },
+      vercelSandboxConnection: null,
+    });
   });
 
   it("rejects malformed workspace ids before loading onboarding state", async () => {

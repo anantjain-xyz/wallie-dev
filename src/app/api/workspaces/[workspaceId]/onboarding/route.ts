@@ -36,6 +36,7 @@ function mutationErrorResponse(input: {
 }
 
 function onboardingResponse(data: WorkspaceOnboardingData) {
+  const vercelSandboxConnection = data.sandboxSettings.connections.vercel;
   return {
     agentConfig: data.agentConfig,
     canManage: data.canManage,
@@ -46,8 +47,19 @@ function onboardingResponse(data: WorkspaceOnboardingData) {
     onboarding: data.onboarding,
     pipeline: data.pipeline,
     sandboxSettings: data.sandboxSettings,
-    setupHealth: data.setupHealth,
-    vercelSandboxConnection: data.vercelSandboxConnection,
+    setupHealth: {
+      ...data.setupHealth,
+      vercelSandboxConnection: {
+        connected: vercelSandboxConnection?.status === "connected",
+        lastValidationError: vercelSandboxConnection?.lastValidationError ?? null,
+        projectId: vercelSandboxConnection?.projectId ?? null,
+        projectName: vercelSandboxConnection?.projectName ?? null,
+        status: vercelSandboxConnection?.status ?? "missing",
+        teamId: vercelSandboxConnection?.teamId ?? null,
+        updatedAt: vercelSandboxConnection?.updatedAt ?? null,
+      },
+    },
+    vercelSandboxConnection,
     workspace: data.workspace,
     workspaceMembers: data.workspaceMembers,
     workspaceSecrets: data.workspaceSecrets,

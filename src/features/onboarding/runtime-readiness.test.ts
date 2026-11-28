@@ -3,12 +3,27 @@ import { describe, expect, it } from "vitest";
 import {
   buildRuntimeReadiness,
   buildVerifyChecklist,
+  capabilityCheckMatchesCurrentSetup,
   resolveAgentConfigValue,
   verifyBlockersFromChecklist,
 } from "@/features/onboarding/runtime-readiness";
 import type { OnboardingSetupHealth, WorkspaceOnboardingState } from "@/lib/onboarding/contracts";
 
 const repositoryId = "11111111-1111-4111-8111-111111111111";
+const currentCheck = {
+  agentModel: "gpt-5.5",
+  agentProvider: "codex",
+  capabilities: {},
+  checkedAt: "2026-05-16T18:00:00.000Z",
+  errorText: null,
+  githubRepositoryId: repositoryId,
+  id: "check-1",
+  sandboxConnectionRevision: "revision-vercel-2",
+  sandboxProvider: "vercel",
+  sandboxVercelProjectId: "prj_123",
+  sandboxVercelTeamId: "team_123",
+  status: "success",
+} satisfies NonNullable<OnboardingSetupHealth["latestSandboxCapabilityCheck"]>;
 
 function health(overrides: Partial<OnboardingSetupHealth> = {}): OnboardingSetupHealth {
   return {
@@ -59,26 +74,15 @@ function health(overrides: Partial<OnboardingSetupHealth> = {}): OnboardingSetup
       targetName: "wallie",
       updatedAt: "2026-05-16T18:00:00.000Z",
     },
-    latestSandboxCapabilityCheck: {
-      agentModel: "gpt-5.5",
-      agentProvider: "codex",
-      capabilities: {},
-      checkedAt: "2026-05-16T18:00:00.000Z",
-      errorText: null,
-      githubRepositoryId: repositoryId,
-      id: "check-1",
-      sandboxProvider: "vercel",
-      sandboxVercelProjectId: "prj_123",
-      sandboxVercelTeamId: "team_123",
-      status: "success",
-    },
-    vercelSandboxConnection: {
+    latestSandboxCapabilityCheck: { ...currentCheck },
+    sandboxConnection: {
       connected: true,
+      connectionRevision: "revision-vercel-2",
+      displayName: "wallie-sandboxes",
       lastValidationError: null,
-      projectId: "prj_123",
-      projectName: "wallie-sandboxes",
+      provider: "vercel",
+      providerLabel: "Vercel Sandbox",
       status: "connected",
-      teamId: "team_123",
       updatedAt: "2026-05-16T18:00:00.000Z",
     },
     selectedRepository: {
@@ -328,12 +332,20 @@ describe("buildRuntimeReadiness", () => {
 
 describe("buildVerifyChecklist", () => {
   it("returns no blockers when all verification requirements pass", () => {
+    const current = health({
+      latestSandboxCapabilityCheck: {
+        ...currentCheck,
+        sandboxVercelProjectId: null,
+        sandboxVercelTeamId: null,
+      },
+    });
     const checklist = buildVerifyChecklist({
-      agentConfig: health().agentConfig.values,
-      health: health(),
+      agentConfig: current.agentConfig.values,
+      health: current,
       onboarding: onboarding(),
     });
 
+    expect(capabilityCheckMatchesCurrentSetup(current)).toBe(true);
     expect(verifyBlockersFromChecklist(checklist)).toEqual([]);
   });
 
@@ -358,6 +370,28 @@ describe("buildVerifyChecklist", () => {
     expect(checklist.find((item) => item.id === "sandbox")).toMatchObject({
       detail: "Connect a sandbox provider before running a capability check.",
       passed: false,
+      statusLabel: "Blocked",
+    });
+  });
+
+  it("blocks an exact receipt when the active provider is disabled", () => {
+    const current = health();
+    current.sandboxConnection = {
+      ...current.sandboxConnection,
+      connected: false,
+      lastValidationError: "Vercel Sandbox is disabled in this Wallie deployment.",
+      status: "error",
+    };
+    const checklist = buildVerifyChecklist({
+      agentConfig: current.agentConfig.values,
+      health: current,
+      onboarding: onboarding(),
+    });
+
+    expect(capabilityCheckMatchesCurrentSetup(current)).toBe(false);
+    expect(checklist.find((item) => item.id === "sandbox")).toMatchObject({
+      passed: false,
+      statusLabel: "Blocked",
     });
   });
 
@@ -392,34 +426,29 @@ describe("buildVerifyChecklist", () => {
       statusLabel: "Not started",
       statusTone: "neutral",
     });
+    const legacyPending = {
+      ...currentCheck,
+      agentModel: null,
+      agentProvider: null,
+      sandboxConnectionRevision: null,
+      sandboxProvider: null,
+      sandboxVercelProjectId: null,
+      sandboxVercelTeamId: null,
+      status: "running" as const,
+    };
+    expect(
+      capabilityCheckMatchesCurrentSetup(health({ latestSandboxCapabilityCheck: legacyPending })),
+    ).toBe(false);
+    expect(sandboxItem({ latestSandboxCapabilityCheck: legacyPending })).toMatchObject({
+      passed: false,
+      statusLabel: "Running",
+      statusTone: "accent",
+    });
     expect(
       sandboxItem({
         latestSandboxCapabilityCheck: {
-          capabilities: {},
-          checkedAt: "2026-05-16T18:00:00.000Z",
-          errorText: null,
-          githubRepositoryId: repositoryId,
-          id: "check-2",
-          sandboxProvider: null,
-          sandboxVercelProjectId: null,
-          sandboxVercelTeamId: null,
-          status: "running",
-        },
-      }),
-    ).toMatchObject({ passed: false, statusLabel: "Running", statusTone: "accent" });
-    expect(
-      sandboxItem({
-        latestSandboxCapabilityCheck: {
-          agentModel: "gpt-5.5",
-          agentProvider: "codex",
-          capabilities: {},
-          checkedAt: "2026-05-16T18:00:00.000Z",
+          ...currentCheck,
           errorText: "sandbox failed",
-          githubRepositoryId: repositoryId,
-          id: "check-3",
-          sandboxProvider: "vercel",
-          sandboxVercelProjectId: "prj_123",
-          sandboxVercelTeamId: "team_123",
           status: "error",
         },
       }),
@@ -435,6 +464,31 @@ describe("buildVerifyChecklist", () => {
         },
       }),
     ).toMatchObject({ passed: false, statusLabel: "Unavailable", statusTone: "neutral" });
+  });
+
+  it("shows a current reservation without agent metadata as running, not ready", () => {
+    const current = health({
+      latestSandboxCapabilityCheck: {
+        ...currentCheck,
+        agentProvider: null,
+        agentModel: null,
+        sandboxVercelProjectId: null,
+        sandboxVercelTeamId: null,
+        status: "running",
+      },
+    });
+    const checklist = buildVerifyChecklist({
+      agentConfig: current.agentConfig.values,
+      health: current,
+      onboarding: onboarding(),
+    });
+
+    expect(capabilityCheckMatchesCurrentSetup(current)).toBe(true);
+    expect(checklist.find((item) => item.id === "sandbox")).toMatchObject({
+      passed: false,
+      statusLabel: "Running",
+      statusTone: "accent",
+    });
   });
 
   it("labels unfinished onboarding steps as 'Not finished', never 'Blocked', so Health and Verify never contradict", () => {
@@ -548,27 +602,20 @@ describe("buildVerifyChecklist", () => {
   });
 
   it("blocks sandbox checks that belong to a different repository", () => {
+    const current = health({
+      latestSandboxCapabilityCheck: {
+        ...currentCheck,
+        githubRepositoryId: "22222222-2222-4222-8222-222222222222",
+      },
+    });
     const checklist = buildVerifyChecklist({
-      agentConfig: health().agentConfig.values,
-      health: health({
-        latestSandboxCapabilityCheck: {
-          agentModel: "gpt-5.5",
-          agentProvider: "codex",
-          capabilities: {},
-          checkedAt: "2026-05-16T18:00:00.000Z",
-          errorText: null,
-          githubRepositoryId: "22222222-2222-4222-8222-222222222222",
-          id: "check-2",
-          sandboxProvider: "vercel",
-          sandboxVercelProjectId: "prj_123",
-          sandboxVercelTeamId: "team_123",
-          status: "success",
-        },
-      }),
+      agentConfig: current.agentConfig.values,
+      health: current,
       onboarding: onboarding(),
     });
     const sandboxItem = checklist.find((item) => item.id === "sandbox");
 
+    expect(capabilityCheckMatchesCurrentSetup(current)).toBe(false);
     expect(sandboxItem).toMatchObject({
       detail: "Run a sandbox capability check for the selected repository.",
       passed: false,
@@ -580,17 +627,9 @@ describe("buildVerifyChecklist", () => {
       agentConfig: health().agentConfig.values,
       health: health({
         latestSandboxCapabilityCheck: {
-          agentModel: "gpt-5.5",
-          agentProvider: "codex",
-          capabilities: {},
-          checkedAt: "2026-05-16T18:00:00.000Z",
-          errorText: null,
-          githubRepositoryId: repositoryId,
-          id: "check-2",
-          sandboxProvider: "vercel",
+          ...currentCheck,
+          sandboxConnectionRevision: "revision-old-project",
           sandboxVercelProjectId: "prj_old",
-          sandboxVercelTeamId: "team_123",
-          status: "success",
         },
       }),
       onboarding: onboarding(),
@@ -611,7 +650,7 @@ describe("buildVerifyChecklist", () => {
       health: health({
         sandboxConnection: {
           connected: true,
-          connectionRevision: "e2b-revision-1",
+          connectionRevision: currentCheck.sandboxConnectionRevision,
           displayName: "E2B",
           lastValidationError: null,
           provider: "e2b",
@@ -628,5 +667,54 @@ describe("buildVerifyChecklist", () => {
       statusLabel: "Stale",
       statusTone: "warning",
     });
+  });
+
+  it.each([
+    ["a pre-revision receipt for the same project", { sandboxConnectionRevision: null }],
+    [
+      "a receipt before rotation of the same connection",
+      { sandboxConnectionRevision: "revision-vercel-1" },
+    ],
+    ["a receipt for a different agent provider", { agentProvider: "claude-code" }],
+    ["a receipt for a different agent model", { agentModel: "gpt-old" }],
+    ["a successful receipt without agent metadata", { agentProvider: null, agentModel: null }],
+    [
+      "a running receipt for the previous revision",
+      {
+        agentProvider: null,
+        agentModel: null,
+        sandboxConnectionRevision: "revision-vercel-1",
+        status: "running" as const,
+      },
+    ],
+  ])("marks %s as stale", (_label, receipt) => {
+    const current = health({ latestSandboxCapabilityCheck: { ...currentCheck, ...receipt } });
+    const checklist = buildVerifyChecklist({
+      agentConfig: current.agentConfig.values,
+      health: current,
+      onboarding: onboarding(),
+    });
+
+    expect(capabilityCheckMatchesCurrentSetup(current)).toBe(false);
+    expect(checklist.find((item) => item.id === "sandbox")).toMatchObject({
+      passed: false,
+      statusLabel: "Stale",
+    });
+  });
+
+  it("does not match an unversioned receipt to an unversioned connection", () => {
+    const current = health({
+      latestSandboxCapabilityCheck: { ...currentCheck, sandboxConnectionRevision: null },
+      sandboxConnection: { ...health().sandboxConnection, connectionRevision: null },
+    });
+
+    expect(capabilityCheckMatchesCurrentSetup(current)).toBe(false);
+    expect(
+      buildVerifyChecklist({
+        agentConfig: current.agentConfig.values,
+        health: current,
+        onboarding: onboarding(),
+      }).find((item) => item.id === "sandbox"),
+    ).toMatchObject({ passed: false, statusLabel: "Stale" });
   });
 });

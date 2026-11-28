@@ -9,6 +9,7 @@ import {
   buildVerifyChecklist,
   verifyBlockersFromChecklist,
 } from "@/features/onboarding/runtime-readiness";
+import { deriveActiveSandboxConnectionHealth } from "@/features/onboarding/sandbox-connection-health";
 import { isAgentConfigDraftDirty } from "@/features/onboarding/steps/runtime-step";
 import VerifyStep, {
   updateSandboxCapabilityCheckInData,
@@ -1169,6 +1170,7 @@ describe("OnboardingPageClient", () => {
     expect(html).toContain('name="sandbox-provider"');
     expect(html).toContain("Choose a provider");
     expect(html).toContain("Vercel Sandbox connected");
+    expect(primarySetupButton(html)).not.toContain("disabled");
     expect(html).toContain("vca_...123");
     expect(html).not.toContain("Connect Vercel Sandbox");
     expect(html).not.toContain("Connect E2B");
@@ -1180,6 +1182,7 @@ describe("OnboardingPageClient", () => {
   });
 
   it("blocks Connect Agent completion and links back to Connect Sandbox", () => {
+    const sandboxSettings = onboardingData().sandboxSettings;
     const connectedCodex = {
       accountEmail: null,
       checkedAt: "2026-05-16T18:00:01.000Z",
@@ -1201,17 +1204,11 @@ describe("OnboardingPageClient", () => {
           },
           setupHealth: {
             codexConnection: connectedCodex,
-            vercelSandboxConnection: {
-              connected: false,
-              lastValidationError: null,
-              projectId: null,
-              projectName: null,
-              status: "missing",
-              teamId: null,
-              updatedAt: null,
-            },
           },
-          vercelSandboxConnection: null,
+          sandboxSettings: {
+            ...sandboxSettings,
+            connections: { ...sandboxSettings.connections, vercel: null },
+          },
         }),
       }),
     );
@@ -1416,8 +1413,8 @@ describe("OnboardingPageClient", () => {
 
   it("routes the Vercel Sandbox blocker back into the Connect Sandbox step", () => {
     const data = verificationData();
-    data.setupHealth.vercelSandboxConnection.connected = false;
-    data.setupHealth.vercelSandboxConnection.status = "missing";
+    data.sandboxSettings.enabledProviders = ["e2b", "daytona"];
+    data.setupHealth.sandboxConnection = deriveActiveSandboxConnectionHealth(data.sandboxSettings);
     const html = renderToStaticMarkup(createElement(OnboardingPageClient, { initialData: data }));
 
     expect(html).toContain("Sandbox connection needed");
@@ -1486,19 +1483,7 @@ describe("OnboardingPageClient", () => {
           repositoryId: "repo-a",
           status: "ready",
         },
-        latestSandboxCapabilityCheck: {
-          agentModel: "gpt-5.6-sol",
-          agentProvider: "codex",
-          capabilities: {},
-          checkedAt: "2026-05-16T18:00:00.000Z",
-          errorText: null,
-          githubRepositoryId: "repo-a",
-          id: "check-1",
-          sandboxProvider: "vercel",
-          sandboxVercelProjectId: "prj_123",
-          sandboxVercelTeamId: "team_123",
-          status: "success",
-        },
+        latestSandboxCapabilityCheck: verificationCheck(),
       },
     });
     const checklist = buildVerifyChecklist({

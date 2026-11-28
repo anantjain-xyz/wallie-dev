@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import type { WorkspaceGitHubRepository } from "@/features/github/data";
-import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
+import { onboardingData } from "@/features/onboarding/fixtures";
 import RepositoryAnalysisStep from "@/features/onboarding/steps/repository-step";
 import {
   RepositoryMetadata,
@@ -91,8 +91,7 @@ function cardMarkup(
 
   return renderToStaticMarkup(
     createElement(RepositoryAnalysisStep, {
-      data: {
-        canManage: true,
+      data: onboardingData({
         github: {
           installation: null,
           missingAppKeys: [],
@@ -102,7 +101,7 @@ function cardMarkup(
         },
         onboarding: { selectedGithubRepositoryId: selectedId },
         workspace: { id: WORKSPACE_ID, name: "Acme", slug: "acme" },
-      } as unknown as WorkspaceOnboardingData,
+      }),
       isSaving: false,
       onCompleteStep: vi.fn(),
       onDataChange: vi.fn(),

@@ -68,7 +68,6 @@ export type SettingsPageData = {
   onboarding: WorkspaceOnboardingData["onboarding"];
   sandboxSettings: WorkspaceOnboardingData["sandboxSettings"];
   setupHealth: WorkspaceOnboardingData["setupHealth"];
-  vercelSandboxConnection: WorkspaceOnboardingData["vercelSandboxConnection"];
   workspace: {
     avatarPath: string | null;
     avatarUrl: string | null;
@@ -280,20 +279,20 @@ function createEmptySettingsSetupData(
         repositoryId: null,
         status: "missing",
       },
-      vercelSandboxConnection: {
+      sandboxConnection: {
         connected: false,
+        connectionRevision: null,
+        displayName: null,
         lastValidationError: null,
-        projectId: null,
-        projectName: null,
+        provider: "vercel",
+        providerLabel: "Vercel Sandbox",
         status: "missing",
-        teamId: null,
         updatedAt: null,
       },
       workspaceSecrets: {
         configuredKeys: [],
       },
     },
-    vercelSandboxConnection: null,
     workspaceMembers,
     workspaceSecrets: [],
   };
@@ -310,7 +309,6 @@ function mapSettingsSetupData(onboardingData: WorkspaceOnboardingData): Settings
     rateLimits: describeSettingsRateLimits(),
     sandboxSettings: onboardingData.sandboxSettings,
     setupHealth: onboardingData.setupHealth,
-    vercelSandboxConnection: onboardingData.vercelSandboxConnection,
     workspaceMembers: onboardingData.workspaceMembers,
     workspaceSecrets: onboardingData.workspaceSecrets,
   };

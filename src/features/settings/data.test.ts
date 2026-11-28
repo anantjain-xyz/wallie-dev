@@ -55,6 +55,7 @@ vi.mock("@/lib/sandbox-connections/server", () => ({
   providerLabel: () => "E2B",
 }));
 
+import { onboardingData as onboardingFixture } from "@/features/onboarding/fixtures";
 import { loadSettingsPageData, mapWorkspaceUsageRow } from "@/features/settings/data";
 
 function deferred<T>() {
@@ -83,22 +84,14 @@ const github = {
 };
 
 function onboardingData(role: "admin" | "member" | "owner") {
-  return {
+  return onboardingFixture({
     agentConfig: {},
     canManage: role === "admin" || role === "owner",
     currentMember: { id: "member-1", role },
     github,
-    latestSandboxCapabilityCheck: null,
-    linearRouting: {},
-    linearSecret: null,
-    onboarding: {},
     pipeline: null,
-    setupHealth: { latestSandboxCapabilityCheck: null },
-    vercelSandboxConnection: null,
     workspace: { id: workspace.id, name: workspace.name, slug: workspace.slug },
-    workspaceMembers: [],
-    workspaceSecrets: [],
-  } as never;
+  });
 }
 
 function buildSupabase(input: {
@@ -311,7 +304,16 @@ describe("loadSettingsPageData", () => {
     expect(mocked.createWorkspaceOnboardingSnapshot).toHaveBeenCalledTimes(1);
     expect(supabase.rpc).not.toHaveBeenCalled();
     expect(mocked.createSupabaseAdminClient).not.toHaveBeenCalled();
-    await Promise.all([loader.initialData, loader.setupData]);
+    await expect(loader.setupData).resolves.toMatchObject({
+      setupHealth: {
+        sandboxConnection: {
+          connected: true,
+          connectionRevision: "revision-vercel-1",
+          provider: "vercel",
+        },
+      },
+    });
+    await loader.initialData;
   });
 
   it("skips onboarding snapshot and returns static rateLimits for the advanced category", async () => {
@@ -368,6 +370,14 @@ describe("loadSettingsPageData", () => {
     });
     await expect(loader.setupData).resolves.toMatchObject({
       rateLimits: [{ scope: "agentRuns", endpoint: "agent", max: 4, windowMs: 60_000 }],
+      setupHealth: {
+        sandboxConnection: {
+          connected: false,
+          connectionRevision: null,
+          provider: "vercel",
+          status: "missing",
+        },
+      },
       workspaceMembers: [],
     });
     await expect(loader.workspaceInvitations).resolves.toEqual({ asOf: 0, invitations: [] });

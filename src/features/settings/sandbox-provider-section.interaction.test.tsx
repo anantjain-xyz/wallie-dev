@@ -96,7 +96,6 @@ function renderSection({
         setFlashMessage={setFlashMessage}
         settings={currentSettings}
         variant={variant}
-        vercelConnection={currentSettings.connections.vercel}
         workspaceId={workspaceId}
       />
     );

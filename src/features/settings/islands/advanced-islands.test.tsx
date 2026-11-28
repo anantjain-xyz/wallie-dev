@@ -5,6 +5,7 @@ import "@testing-library/jest-dom/vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { onboardingData } from "@/features/onboarding/fixtures";
 import type { SettingsPageData } from "@/features/settings/data";
 import { MaintenanceIsland, VerifySetupIsland } from "@/features/settings/islands/advanced-islands";
 import {
@@ -143,13 +144,17 @@ describe("MaintenanceIsland", () => {
 });
 
 describe("VerifySetupIsland", () => {
-  it("applies integration data updates without a page reload", () => {
-    const initialData = {
-      setupHealth: { githubInstallation: { connected: false } },
-      workspace: { id: "workspace-live" },
+  function verifyData(workspaceId: string) {
+    const data = onboardingData({ workspace: { id: workspaceId } });
+    data.setupHealth.githubInstallation.connected = false;
+    return {
+      ...data,
+      workspace: { ...data.workspace, avatarPath: null, avatarUrl: null },
     } as SettingsPageData;
+  }
 
-    render(<VerifySetupIsland initialData={initialData} />);
+  it("applies integration data updates without a page reload", () => {
+    render(<VerifySetupIsland initialData={verifyData("workspace-live")} />);
 
     act(() => {
       dispatchSettingsDataChanged("workspace-live", (current: SettingsPageData) => ({
@@ -179,25 +184,13 @@ describe("VerifySetupIsland", () => {
       },
     }));
 
-    render(
-      <VerifySetupIsland
-        initialData={
-          {
-            setupHealth: { githubInstallation: { connected: false } },
-            workspace: { id: "workspace-late" },
-          } as SettingsPageData
-        }
-      />,
-    );
+    render(<VerifySetupIsland initialData={verifyData("workspace-late")} />);
 
     expect(screen.getByText("GitHub connected")).toBeInTheDocument();
   });
 
   it("expires replayed updates after the pending islands consume them", () => {
-    const initialData = {
-      setupHealth: { githubInstallation: { connected: false } },
-      workspace: { id: "workspace-consumed" },
-    } as SettingsPageData;
+    const initialData = verifyData("workspace-consumed");
     dispatchSettingsDataChanged("workspace-consumed", (current: SettingsPageData) => ({
       ...current,
       setupHealth: {
