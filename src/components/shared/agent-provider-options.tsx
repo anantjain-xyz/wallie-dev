@@ -16,7 +16,7 @@ export const AGENT_PROVIDER_LABELS = {
   opencode: "OpenCode",
 } as const satisfies Record<AgentProvider, string>;
 
-export function agentProviderLabel(provider: AgentProvider): string {
+function agentProviderLabel(provider: AgentProvider): string {
   return AGENT_PROVIDER_LABELS[provider];
 }
 

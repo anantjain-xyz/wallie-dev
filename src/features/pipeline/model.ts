@@ -46,10 +46,7 @@ function attentionRank(card: PipelineDashboardCard) {
   return card.phaseStatus === "awaiting_review" ? 0 : 1;
 }
 
-export function comparePipelineDashboardCards(
-  left: PipelineDashboardCard,
-  right: PipelineDashboardCard,
-) {
+function comparePipelineDashboardCards(left: PipelineDashboardCard, right: PipelineDashboardCard) {
   const rankDifference = attentionRank(left) - attentionRank(right);
   if (rankDifference !== 0) return rankDifference;
 
@@ -450,7 +447,7 @@ export function pipelineRecoveryNeedsFollowup(
 }
 
 /** Apply the snapshot now, retaining only entities changed while it was in flight. */
-export function recoverPipelineBoard(
+function recoverPipelineBoard(
   lanes: PipelineDashboardLane[],
   changes?: PipelineRecoveryChanges,
 ): PipelineBoardState {

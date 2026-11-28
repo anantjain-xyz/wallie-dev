@@ -456,11 +456,7 @@ export function PipelineValidationSummary({
   );
 }
 
-export function PipelineVariableHelp({
-  priorStages,
-}: {
-  priorStages: readonly { slug: string }[];
-}) {
+function PipelineVariableHelp({ priorStages }: { priorStages: readonly { slug: string }[] }) {
   const variables = pipelineVariableHelpItems(priorStages);
   return (
     <details className="text-xs text-muted">
