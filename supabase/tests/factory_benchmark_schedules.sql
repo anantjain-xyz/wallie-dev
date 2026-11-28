@@ -361,103 +361,10 @@ update public.agent_runs set status = 'success', finished_at = clock_timestamp()
 update public.agent_jobs set status = 'success', finished_at = clock_timestamp() where id = (pg_temp.last_scheduled_trial(82)).job_id;
 update public.factory_benchmark_trials set status = 'success', finished_at = clock_timestamp() where id = (pg_temp.last_scheduled_trial(82)).id;
 
-create temp table benchmark_scorer as
-select trial.workspace_id, trial.factory_id, trial.actor_user_id, scorer.id as scorer_revision_id
-from pg_temp.last_scheduled_trial(82) trial
-cross join lateral public.create_factory_scorer(trial.workspace_id, trial.factory_id, trial.actor_user_id,
-  'Benchmark receipt proof', 'benchmark-receipt-proof',
-  '{"schemaVersion":1,"rubric":"Read the retained diff.","requiredEvidence":["code_diff"],"scoring":{"kind":"boolean","passValue":true}}') scorer;
-create temp table benchmark_scorer_policy as
-select policy.id, scorer.*
-from benchmark_scorer scorer cross join lateral public.save_factory_scorer_sampling_policy(
-  scorer.workspace_id, scorer.factory_id, scorer.actor_user_id, scorer.scorer_revision_id, 0, 10000, 'benchmark-fixture') policy;
-select public.configure_factory_evaluation_lane(workspace_id, actor_user_id, 0, false, 1) from benchmark_scorer;
-
-insert into public.factory_scorer_sample_receipts(
-  id, workspace_id, factory_id, policy_id, scorer_revision_id, definition_revision_id, session_id,
-  run_id, attempt_count, run_finished_at, target_commit_sha, outcome, reason, missing_evidence, evidence
-)
-select pg_temp.schedule_id(159), trial.workspace_id, trial.factory_id, policy.id, policy.scorer_revision_id,
-  pg_temp.schedule_id(43), trial.session_id, run.id, 1, run.finished_at, repeat('a',40), 'excluded', 'unsupported_run', '{}', '[]'
-from pg_temp.last_scheduled_trial(82) trial join public.agent_runs run on run.id = trial.run_id
-join benchmark_scorer_policy policy on policy.factory_id = trial.factory_id;
+select is(public.reconcile_factory_benchmark_evaluations(10), 0,
+  'an unscored schedule cannot admit benchmark evaluations');
 select is((select count(*) from public.factory_evaluation_jobs where run_id = (pg_temp.last_scheduled_trial(82)).run_id),
   0::bigint, 'scheduler accounting does not queue production scoring for benchmark executions');
-insert into public.factory_evaluation_jobs(
-  id, workspace_id, factory_id, session_id, run_id, scorer_revision_id, sample_receipt_id, target_commit_sha, status, attempt_count, available_at
-)
-select pg_temp.schedule_id(160), trial.workspace_id, trial.factory_id, trial.session_id, trial.run_id,
-  scorer.scorer_revision_id, pg_temp.schedule_id(159), repeat('a',40), 'claimed', 1, null
-from pg_temp.last_scheduled_trial(82) trial join benchmark_scorer scorer using (factory_id);
-
-create function pg_temp.allocate_benchmark_evaluation(p_number integer) returns uuid language sql as $$
-  insert into public.factory_evaluation_attempts(id, job_id, workspace_id, factory_id, attempt_number, claimed_at, lease_expires_at)
-  select pg_temp.schedule_id(160 + p_number), job.id, job.workspace_id, job.factory_id, p_number,
-    clock_timestamp(), clock_timestamp() + interval '5 minutes'
-  from public.factory_evaluation_jobs job where job.id = pg_temp.schedule_id(160) returning id;
-$$;
-insert into public.factory_judge_profile_revisions(
-  id, workspace_id, revision, enabled, model_id, provider_route, allow_images, allow_video, approved_by_member_id
-) values (pg_temp.schedule_id(158), pg_temp.schedule_id(11), 1, true, 'openai/example', 'openai',
-  false, false, pg_temp.schedule_id(21));
-
-create function pg_temp.record_benchmark_evaluation(p_number integer, p_started boolean, p_cost numeric)
-returns void language plpgsql as $$
-declare terminal public.factory_evaluation_attempts;
-begin
-  if p_started then
-    insert into public.factory_judge_invocations(
-      attempt_id, workspace_id, factory_id, job_id, profile_revision_id, status, evidence_digest, worker_runtime, started_at, finished_at
-    )
-    select attempt.id, attempt.workspace_id, attempt.factory_id, attempt.job_id, pg_temp.schedule_id(158),
-      'provider_unavailable', repeat('a',64), 'node', attempt.claimed_at, clock_timestamp()
-    from public.factory_evaluation_attempts attempt where attempt.id = pg_temp.schedule_id(160 + p_number);
-  end if;
-  update public.factory_evaluation_attempts set settled_at = clock_timestamp(), outcome = 'retryable_failure'
-  where id = pg_temp.schedule_id(160 + p_number) returning * into strict terminal;
-  if p_started then
-    perform internal.record_factory_evaluation_receipt(terminal,
-      p_cost_usd => p_cost, p_cost_provenance => case when p_cost is null then 'unavailable' else 'measured' end);
-  end if;
-end;
-$$;
-
-select pg_temp.allocate_benchmark_evaluation(1);
-select is(public.reserve_factory_benchmark_evaluation_attempt((pg_temp.last_scheduled_trial(80)).id, pg_temp.schedule_id(161)),
-  false, 'another trial cannot attach an evaluation attempt for this run');
-select pg_temp.schedule_control(82, 'pause');
-select is(public.reserve_factory_benchmark_evaluation_attempt((pg_temp.last_scheduled_trial(82)).id, pg_temp.schedule_id(161)),
-  false, 'a paused experiment cannot attach new evaluation work');
-select pg_temp.schedule_control(82, 'resume');
-select ok(public.reserve_factory_benchmark_evaluation_attempt((pg_temp.last_scheduled_trial(82)).id, pg_temp.schedule_id(161)),
-  'the exact upcoming evaluation attempt reserves against the shared experiment budget');
-select ok(public.reserve_factory_benchmark_evaluation_attempt((pg_temp.last_scheduled_trial(82)).id, pg_temp.schedule_id(161)),
-  'repeating the attachment restores the same reservation');
-select is(pg_temp.schedule_snapshot(82)->>'reservedUsd', '0.400000', 'evaluation reserves are held once');
-select pg_temp.record_benchmark_evaluation(1, true, 0.2);
-select is(public.reconcile_factory_benchmark_schedules(10), 0, 'evaluation settlement respects the trial expansion cap');
-select is((pg_temp.schedule_snapshot(82)->>'evaluationSpentUsd')::numeric, 0.2::numeric, 'measured cost survives a failed evaluation');
-
-select pg_temp.allocate_benchmark_evaluation(2);
-select ok(public.reserve_factory_benchmark_evaluation_attempt((pg_temp.last_scheduled_trial(82)).id, pg_temp.schedule_id(162)),
-  'an independent attempt may reserve remaining capacity');
-select pg_temp.record_benchmark_evaluation(2, false, null);
-select is(public.reconcile_factory_benchmark_schedules(10), 0, 'restart releases an unstarted evaluation reservation');
-select is(pg_temp.schedule_snapshot(82)->>'reservedUsd', '0', 'unstarted evaluation cost does not hold any USD');
-
-select pg_temp.allocate_benchmark_evaluation(3);
-select ok(public.reserve_factory_benchmark_evaluation_attempt((pg_temp.last_scheduled_trial(82)).id, pg_temp.schedule_id(163)),
-  'a later evaluation owns another exact reservation');
-select pg_temp.record_benchmark_evaluation(3, true, null);
-select is(public.reconcile_factory_benchmark_schedules(10), 0, 'restart records unknown spend without estimating the receipt');
-select is(pg_temp.schedule_snapshot(82)->>'unavailableEvaluationCount', '1', 'started unavailable evaluation usage stays explicit');
-select is(pg_temp.schedule_snapshot(82)->>'reservedUsd', '0.400000', 'started unavailable evaluation retains its estimate');
-
-select pg_temp.allocate_benchmark_evaluation(4);
-select is(public.reserve_factory_benchmark_evaluation_attempt((pg_temp.last_scheduled_trial(82)).id, pg_temp.schedule_id(164)),
-  false, 'actual evaluation charges and unknown holds block reservations beyond the shared cap');
-select is((pg_temp.schedule_snapshot(82)->>'evaluationSpentUsd')::numeric, 0.2::numeric,
-  'receipt retries and subsequent attempts do not reapply measured cost');
 
 select * from finish();
 rollback;

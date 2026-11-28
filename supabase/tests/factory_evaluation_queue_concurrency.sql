@@ -58,6 +58,9 @@ cross join lateral public.save_factory_scorer_sampling_policy(fixture.workspace_
   pg_temp.evaluation_race_id(1), fixture.scorer_revision_id, 1, 10000, 'receipt-b') policy;
 select public.configure_factory_evaluation_lane(workspace_id, pg_temp.evaluation_race_id(1), 0, false, 1)
 from evaluation_race_fixture;
+select public.configure_factory_judge_profile(workspace_id, pg_temp.evaluation_race_id(1), 0,
+  'openai/gpt-example', 'openai', false, false, 'v2.' || repeat('a', 16) || '.synthetic.' || repeat('b', 22))
+from evaluation_race_fixture;
 commit;
 
 set request.jwt.claim.role = 'service_role';
@@ -118,12 +121,12 @@ select id from extensions.dblink('evaluation_leader',
 select extensions.dblink_exec('evaluation_leader', 'begin');
 create temp table evaluation_first_claim as
 select job_id, attempt_id from extensions.dblink('evaluation_leader',
-  'select job_id, attempt_id from public.claim_factory_evaluation_job()') as claim(job_id uuid, attempt_id uuid);
+  'select job_id, attempt_id from public.claim_factory_judge_job()') as claim(job_id uuid, attempt_id uuid);
 select is((select count(*) from evaluation_first_claim), 1::bigint, 'the leader reserves the only workspace slot');
-select is((select count(*) from public.claim_factory_evaluation_job()), 0::bigint,
+select is((select count(*) from public.claim_factory_judge_job()), 0::bigint,
   'concurrent claims cannot take the last evaluation slot twice');
 select extensions.dblink_exec('evaluation_leader', 'commit');
-select is((select count(*) from public.claim_factory_evaluation_job()), 0::bigint,
+select is((select count(*) from public.claim_factory_judge_job()), 0::bigint,
   'after commit the active lease continues to occupy its slot');
 select is((select count(*) from public.factory_evaluation_attempts where workspace_id = pg_temp.evaluation_race_id(2)),
   1::bigint, 'only one attempt exists across the competing workers');

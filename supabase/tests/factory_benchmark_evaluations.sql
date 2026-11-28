@@ -183,9 +183,6 @@ cross join lateral public.create_factory_scorer(scope.workspace_id, scope.factor
   initcap(recipe.key), recipe.key, jsonb_build_object('schemaVersion', 1, 'rubric', 'Check the isolated result.',
     'requiredEvidence', recipe.evidence::jsonb, 'scoring', jsonb_build_object('kind', 'boolean', 'passValue', true))) scorer
 where scope.is_default;
-create temp table judge_profile as
-select * from public.configure_factory_judge_profile(pg_temp.schedule_id(11), pg_temp.schedule_id(1), 0,
-  'openai/gpt-example', 'openai', false, false, 'v2.' || repeat('a',16) || '.synthetic.' || repeat('b',22));
 
 create function pg_temp.scoring_plan(p_budget numeric, p_keys text[] default array['artifact','validation','diff'])
 returns jsonb language sql as $$
@@ -255,6 +252,9 @@ select ok(not has_table_privilege('service_role', 'public.factory_benchmark_eval
   and not has_function_privilege('authenticated',
     'public.read_factory_benchmark_evaluation(uuid,uuid,uuid,uuid,uuid,uuid,integer)', 'EXECUTE'),
   'frozen scoring plans have no direct app write and reads use service scope checks');
+select ok(to_regprocedure('public.reserve_factory_benchmark_evaluation_attempt(uuid,uuid)') is null
+  and to_regprocedure('internal.reserve_factory_benchmark_evaluation_attempt(uuid,uuid)') is null,
+  'there is no separate bridge for reserving evaluation spend');
 select throws_ok($$select pg_temp.freeze_scored(80, pg_temp.scoring_plan(0.7), p_actor => 2)$$,
   '42501', null, 'a reader cannot freeze scoring dimensions');
 select throws_ok($$select pg_temp.freeze_scored(80, pg_temp.scoring_plan(0.7), p_primary => false)$$,
@@ -308,8 +308,11 @@ select is((select count(*) from public.factory_scorer_sample_receipts sample
     (sample.benchmark_trial_id, sample.benchmark_result_digest)
   where sample.benchmark_trial_id in (select id from scored_trial) and sample.policy_id is null),
   2::bigint, 'benchmark samples pin neutral output receipts outside production cohorts');
-select is((select count(*) from public.claim_factory_evaluation_job()), 0::bigint,
-  'the old queue-only production worker cannot claim a benchmark evaluation');
+select is((select count(*) from public.claim_factory_judge_job()), 0::bigint,
+  'benchmark evaluations also require an approved judge profile to be claimed');
+create temp table judge_profile as
+select * from public.configure_factory_judge_profile(pg_temp.schedule_id(11), pg_temp.schedule_id(1), 0,
+  'openai/gpt-example', 'openai', false, false, 'v2.' || repeat('a',16) || '.synthetic.' || repeat('b',22));
 
 create temp table first_claim as select * from public.claim_factory_judge_job();
 select is((select count(*) from first_claim), 1::bigint, 'the judge worker claims the benchmark dimension');
@@ -328,15 +331,23 @@ from first_claim;
 select is(pg_temp.authorize_evaluation(workspace_id, factory_id, job_id, attempt_id, gen_random_uuid())->>'status', 'stale_claim',
   'a stale attempt lease cannot reserve or acquire the credential')
 from first_claim;
-select is(public.reserve_factory_benchmark_evaluation_attempt((select id from scored_trial), attempt_id),
-  false, 'the old bridge cannot reserve scored dispatch ahead of the exact begin boundary')
-from first_claim;
+select is(pg_temp.authorize_evaluation(claim.workspace_id, sibling.factory_id, claim.job_id, claim.attempt_id,
+    claim.lease_id)->>'status', 'stale_claim',
+  'the exact lease cannot authorize spend in a sibling factory')
+from first_claim claim cross join experiment_scope sibling where not sibling.is_default;
+select is((select count(*) from public.factory_benchmark_schedule_evaluations reservation
+    join first_claim claim using (attempt_id)), 0::bigint,
+  'claim, preparation and rejected authorizations do not reserve spend');
 select is(pg_temp.authorize_evaluation(workspace_id, factory_id, job_id, attempt_id, lease_id)->>'status', 'authorized',
   'begin binds the first exact reservation and its judge credential')
 from first_claim;
 select is(pg_temp.authorize_evaluation(workspace_id, factory_id, job_id, attempt_id, lease_id)->>'status', 'already_started',
   'a duplicate begin cannot get another credential or reserve twice')
 from first_claim;
+select ok((select reservation.trial_id = (select id from scored_trial) and reservation.reserve_usd = 0.4
+    and reservation.accounted_at is null
+  from public.factory_benchmark_schedule_evaluations reservation join first_claim claim using (attempt_id)),
+  'the permit holds the configured reserve once and only against the exact trial');
 select is((select count(*) from public.claim_factory_judge_job()), 0::bigint,
   'a second dimension waits while the first attempt holds the available evaluation capacity');
 select ok(public.finish_factory_judge_invocation(workspace_id, factory_id, job_id, attempt_id, lease_id, 'provider_unavailable',
@@ -529,6 +540,69 @@ select ok(public.cancel_factory_benchmark_trial(trial.workspace_id, trial.factor
 from pg_temp.last_scheduled_trial(87) trial;
 select pg_temp.schedule_control(87, 'cancel');
 select public.reconcile_factory_benchmark_evaluations(10);
+
+select pg_temp.freeze_scored(88, pg_temp.scoring_plan(0.7, array['artifact','validation']));
+select pg_temp.configure_schedule(88, p_budget => 0.7, p_execution => 0.2, p_evaluation => 0.4, p_max => 1);
+select is(public.reconcile_factory_benchmark_schedules(10), 1, 'the accounting case admits one trial');
+select ok(pg_temp.finish_fixture_trial(88, 0), 'the exact trial completes without any execution spend');
+select is(public.reconcile_factory_benchmark_evaluations(10), 2, 'the scored trial queues two exact evaluations');
+
+create temp table measured_claim as select * from public.claim_factory_judge_job();
+select is((select pg_temp.authorize_evaluation(workspace_id, factory_id, job_id, attempt_id, lease_id)->>'status'
+  from measured_claim), 'authorized', 'the first attempt reserves against the shared schedule budget');
+select ok((select public.finish_factory_judge_invocation(workspace_id, factory_id, job_id, attempt_id, lease_id,
+    'provider_unavailable', p_cost_usd => 0.2, p_cost_provenance => 'measured') from measured_claim),
+  'the permitted failure settles with measured spend');
+select is(public.reconcile_factory_benchmark_schedules(10), 0, 'evaluation settlement respects the trial expansion cap');
+select is((pg_temp.schedule_snapshot(88)->>'evaluationSpentUsd')::numeric, 0.2::numeric,
+  'the schedule accounts for a failed evaluation using its measured receipt');
+
+update public.factory_evaluation_jobs set available_at = clock_timestamp() + interval '10 minutes'
+where id = (select job_id from measured_claim);
+create temp table unstarted_claim as select * from public.claim_factory_judge_job();
+select ok((select claim.job_id <> measured.job_id and claim.run_id = measured.run_id
+  from unstarted_claim claim cross join measured_claim measured),
+  'a different exact evaluation of the same trial can claim after measured settlement');
+select is((pg_temp.schedule_snapshot(88)->>'reservedUsd')::numeric, 0::numeric,
+  'a claim without a permit does not hold any spend');
+insert into public.factory_benchmark_schedule_evaluations(attempt_id, trial_id, reserve_usd)
+select attempt_id, (pg_temp.last_scheduled_trial(88)).id, 0.4 from unstarted_claim;
+select is((pg_temp.schedule_snapshot(88)->>'reservedUsd')::numeric, 0.4::numeric,
+  'an existing reservation without an invocation remains visible until recovery');
+alter table public.factory_evaluation_attempts disable trigger factory_evaluation_attempts_immutable;
+with expired as (select clock_timestamp() - interval '1 second' as lease_at)
+update public.factory_evaluation_attempts attempt set lease_expires_at = expired.lease_at,
+  claimed_at = expired.lease_at - interval '90 seconds' from expired
+where attempt.id = (select attempt_id from unstarted_claim);
+alter table public.factory_evaluation_attempts enable trigger factory_evaluation_attempts_immutable;
+select ok((select attempts_recovered = 1 and jobs_requeued = 1 from public.maintain_factory_evaluation_queue(10)),
+  'recovery closes the exact unstarted attempt');
+select is(public.reconcile_factory_benchmark_schedules(10), 0, 'reconciling the recovered lease does not create a trial');
+select is((pg_temp.schedule_snapshot(88)->>'reservedUsd')::numeric, 0::numeric,
+  'reconciliation releases an unstarted reservation after lease recovery');
+
+update public.factory_evaluation_jobs set available_at = clock_timestamp() + interval '10 minutes'
+where id = (select job_id from unstarted_claim);
+update public.factory_evaluation_jobs set available_at = clock_timestamp() where id = (select job_id from measured_claim);
+create temp table unknown_claim as select * from public.claim_factory_judge_job();
+select is((select pg_temp.authorize_evaluation(workspace_id, factory_id, job_id, attempt_id, lease_id)->>'status'
+  from unknown_claim), 'authorized', 'a later exact attempt can reserve after the unstarted hold is released');
+select ok((select public.finish_factory_judge_invocation(workspace_id, factory_id, job_id, attempt_id, lease_id,
+    'provider_unavailable') from unknown_claim), 'a started failure can settle without inventing usage measurements');
+select is(public.reconcile_factory_benchmark_schedules(10), 0, 'reconciling unavailable spend does not create a trial');
+select is(pg_temp.schedule_snapshot(88)->>'unavailableEvaluationCount', '1', 'started unavailable cost stays explicit');
+select is((pg_temp.schedule_snapshot(88)->>'reservedUsd')::numeric, 0.4::numeric,
+  'started unavailable cost keeps the exact reserved amount');
+
+update public.factory_evaluation_jobs set available_at = clock_timestamp() where id = (select job_id from unstarted_claim);
+create temp table blocked_claim as select * from public.claim_factory_judge_job();
+select is((select pg_temp.authorize_evaluation(workspace_id, factory_id, job_id, attempt_id, lease_id) from blocked_claim),
+  '{"status":"benchmark_blocked","reason":"evaluation_budget_exhausted"}'::jsonb,
+  'measured charges and unknown holds block the next reservation without a permit');
+select is((select count(*) from public.factory_benchmark_schedule_evaluations reservation join blocked_claim using (attempt_id)),
+  0::bigint, 'the denied attempt holds no spend');
+select is((pg_temp.schedule_snapshot(88)->>'evaluationSpentUsd')::numeric, 0.2::numeric,
+  'recovering and settling later attempts does not reapply measured spend');
 
 -- An archived factory's completed output stays in history, but must not
 -- occupy the only slot in an admission batch.
