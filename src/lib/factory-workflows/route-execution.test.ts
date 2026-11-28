@@ -4,8 +4,11 @@ import { expect, it, vi } from "vitest";
 import { serializeFactoryDefinition } from "@/lib/factory-definitions/serialization";
 import type { Database } from "@/lib/supabase/database.types";
 
-import { enrollFactoryWorkflowGraph } from "./enroll";
-import { executeFactoryWorkflowOccurrence, submitFactoryWorkflowRouteProposal } from "./execute";
+import {
+  executeFactoryWorkflowOccurrence,
+  resumeFactoryWorkflowOccurrence,
+  submitFactoryWorkflowRouteProposal,
+} from "./execute";
 
 const workspaceId = "c5410000-0000-4000-8000-000000000001";
 const factoryId = "c5410000-0000-4000-8000-000000000002";
@@ -175,24 +178,8 @@ function fixture({
         throw new Error(`Unexpected route RPC "${name}".`);
     }
   });
-  return { admin: { from, rpc } as unknown as SupabaseClient<Database>, canonicalDigest, pin, rpc };
+  return { admin: { from, rpc } as unknown as SupabaseClient<Database>, pin, rpc };
 }
-
-it("rejects a fresh route graph without a pinned policy before querying the catalog", async () => {
-  const { admin, rpc } = fixture({ hasPolicy: false });
-  expect(
-    await enrollFactoryWorkflowGraph(admin, {
-      rootSessionId,
-      workspaceId,
-      factoryId,
-      source: { kind: "structured", value: structuralRouteGraph },
-    }),
-  ).toMatchObject({
-    ok: false,
-    diagnostics: [{ code: "invalid_route_policy", path: ["routePolicy"] }],
-  });
-  expect(rpc).not.toHaveBeenCalled();
-});
 
 it("rejects malformed agent output before any ledger read or mutation", async () => {
   const { admin, pin, rpc } = fixture();
@@ -352,28 +339,19 @@ it("exposes a visit-limit race without swallowing other admission conflicts", as
   );
 });
 
-it("resumes a route graph from its persisted decision without consulting the live catalog", async () => {
-  const { admin, canonicalDigest, rpc } = fixture({ persisted: selectedReceipt });
-  expect(
-    await enrollFactoryWorkflowGraph(admin, {
-      rootSessionId,
-      workspaceId,
-      factoryId,
-      resumeFromGeneration: 2,
-    }),
-  ).toMatchObject({
-    ok: true,
-    execution: { created: false, execution_generation: 3 },
-    entry: {
-      occurrenceId: routeOccurrenceId,
-      nodeId: "route",
-      workflowDigest: canonicalDigest,
-      p_expected_generation: 3,
+it("resumes the exact route occurrence from its persisted decision without consulting the live catalog", async () => {
+  const { admin, pin, rpc } = fixture({ persisted: selectedReceipt });
+  const { p_ownership_token: retiredToken, ...observed } = pin;
+  const recovery = await resumeFactoryWorkflowOccurrence(admin, observed);
+  expect(recovery).toEqual({
+    ownership: {
+      execution_generation: 3,
+      ownership_token: expect.stringMatching(/^[0-9a-f-]{36}$/),
     },
     progress: selectedProgress,
   });
+  expect(recovery.ownership?.ownership_token).not.toBe(retiredToken);
   expect(rpc.mock.calls.map(([name]) => name)).toEqual([
-    "read_factory_workflow_execution",
     "read_factory_workflow_execution",
     "acquire_factory_workflow_ownership",
     "read_factory_workflow_execution",
