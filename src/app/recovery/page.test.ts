@@ -7,7 +7,9 @@ vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: async () =
 
 import RecoveryPage from "./page";
 
-beforeEach(() => getSupabaseUserOrNull.mockReset());
+beforeEach(() => {
+  getSupabaseUserOrNull.mockReset();
+});
 
 it("puts account switching before secondary help for a link", async () => {
   getSupabaseUserOrNull.mockResolvedValue({ id: "fixture-user" });
@@ -30,6 +32,16 @@ it("offers sign-in instead of sign-out when no account is signed in", async () =
   expect(html).not.toContain('action="/auth/signout"');
 });
 
+it("keeps neutral link help and offers only a local switch when the auth lookup fails", async () => {
+  getSupabaseUserOrNull.mockRejectedValue(new Error("private service details"));
+  const html = renderToStaticMarkup(await RecoveryPage({ searchParams: Promise.resolve({}) }));
+  expect(html).toContain("Can’t open a Wallie link?");
+  expect(html).toContain("If you’re signed in with the wrong email");
+  expect(html).toContain("Sign out and switch accounts");
+  expect(html).toContain('name="switchAccount" value="1"');
+  expect(html).not.toContain("private service details");
+});
+
 it("keeps the invitation and local scope on a failed account switch", async () => {
   const html = renderToStaticMarkup(
     await RecoveryPage({
@@ -49,6 +61,7 @@ it("keeps the invitation and local scope on a failed account switch", async () =
   expect(html).toContain(">Try again</button>");
   expect(html).not.toContain('href="/login"');
   expect(html).not.toContain("Ask the person who shared the link");
+  expect(getSupabaseUserOrNull).not.toHaveBeenCalled();
 });
 
 it("explains an everywhere retry and never includes an untrusted continuation", async () => {

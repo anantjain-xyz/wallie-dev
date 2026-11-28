@@ -5,8 +5,7 @@ import Link from "next/link";
 import { PageFailure } from "@/components/ui/page-failure";
 import { switchAccountLabel } from "@/lib/auth-copy";
 import { loginPath } from "@/lib/routes";
-import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { readRecoverySessionState } from "@/lib/supabase/recovery-session";
 import { WORKSPACE_RETURN_HEADER, workspaceReturnPath } from "@/lib/workspace-return-path";
 
 export const metadata: Metadata = {
@@ -15,7 +14,7 @@ export const metadata: Metadata = {
 
 export default async function NotFoundPage() {
   const next = workspaceReturnPath((await headers()).get(WORKSPACE_RETURN_HEADER));
-  const signedIn = next && Boolean(await getSupabaseUserOrNull(await createSupabaseServerClient()));
+  const session = next ? await readRecoverySessionState() : null;
   return (
     <main id="main-content" tabIndex={-1}>
       {next ? (
@@ -25,7 +24,7 @@ export default async function NotFoundPage() {
           returnIsBack={false}
           returnLabel="Get help with this link"
           actions={
-            signedIn ? (
+            session !== "signed_out" ? (
               <form action="/auth/signout" method="post">
                 <input type="hidden" name="next" value={next} />
                 <input type="hidden" name="switchAccount" value="1" />

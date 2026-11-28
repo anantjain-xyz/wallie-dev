@@ -9,9 +9,9 @@ vi.mock("@/features/factories/factory-options-data", () => ({
 import { FactoryUnavailable } from "./factory-unavailable";
 
 describe("FactoryUnavailable", () => {
-  beforeEach(() =>
-    activeFactories.mockResolvedValue([{ id: "fictional-active", status: "active" }]),
-  );
+  beforeEach(() => {
+    activeFactories.mockReset().mockResolvedValue([{ id: "fictional-active", status: "active" }]);
+  });
 
   it("links to the workspace-scoped aggregate sessions view without a detail id", async () => {
     const html = renderToStaticMarkup(

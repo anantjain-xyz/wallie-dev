@@ -5,8 +5,7 @@ import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { normalizeNextPath } from "@/lib/auth";
 import { switchAccountLabel } from "@/lib/auth-copy";
 import { loginPath } from "@/lib/routes";
-import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { readRecoverySessionState } from "@/lib/supabase/recovery-session";
 import { sanitizeAuthSessionNext } from "@/lib/workspace-return-path";
 
 export const metadata: Metadata = {
@@ -30,8 +29,7 @@ export default async function RecoveryPage({
   const next = sanitizeAuthSessionNext(
     normalizeNextPath(failedSignOut && typeof params.next === "string" ? params.next : null),
   );
-  const showSignOut =
-    failedSignOut || Boolean(await getSupabaseUserOrNull(await createSupabaseServerClient()));
+  const showSignOut = failedSignOut || (await readRecoverySessionState()) !== "signed_out";
   return (
     <main id="main-content" tabIndex={-1}>
       <PageContainer className="max-w-xl">
