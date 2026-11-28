@@ -9,6 +9,7 @@ import { InlineActionMessage } from "@/features/settings/settings-ui";
 import { readResponseJson, useApiAction } from "@/features/settings/use-api-action";
 import {
   MAX_RUN_RETENTION_DAYS,
+  retentionChangedCode,
   runExportListResponseSchema,
   runExportResponseSchema,
   runRetentionResponseSchema,
@@ -47,28 +48,43 @@ function toDraft(policy: RunRetention): RetentionDraft {
   };
 }
 
+async function loadRetention(url: string, signal?: AbortSignal) {
+  const response = await fetch(url, { signal, cache: "no-store" });
+  if (!response.ok) throw new Error();
+  return runRetentionResponseSchema.parse(await response.json()).retention;
+}
+
 function RetentionControls({ url, onSaved }: { url: string; onSaved: () => void }) {
   const [draft, setDraft] = useState<RetentionDraft | null>(null);
   const [savedPolicy, setSavedPolicy] = useState<RunRetention | null>(null);
   const [policyToConfirm, setPolicyToConfirm] = useState<RunRetention | null>(null);
   const [revision, setRevision] = useState(0);
   const [message, setMessage] = useState<FlashMessage | null>(null);
+  const [review, setReview] = useState<"changed" | "unconfirmed" | "reloaded" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
   const hintId = useId();
   const saveButtonRef = useRef<HTMLButtonElement>(null);
+  const reloadButtonRef = useRef<HTMLButtonElement>(null);
+  const needsReload = review === "changed" || review === "unconfirmed";
+
+  useEffect(() => {
+    if (needsReload) reloadButtonRef.current?.focus();
+    else if (review === "reloaded") saveButtonRef.current?.focus();
+  }, [needsReload, review]);
 
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch(url, { signal: controller.signal, cache: "no-store" });
-        const { retention } = runRetentionResponseSchema.parse(await readResponseJson(response));
+        const retention = await loadRetention(url, controller.signal);
         if (!controller.signal.aborted) {
           setSavedPolicy(retention);
           setDraft(toDraft(retention));
         }
       } catch {
         if (!controller.signal.aborted) {
-          setMessage({ kind: "error", text: "Could not load run retention." });
+          setMessage({ kind: "error", text: "Couldn’t load the saved retention limits." });
         }
       }
     }
@@ -77,28 +93,92 @@ function RetentionControls({ url, onSaved }: { url: string; onSaved: () => void 
     return () => controller.abort();
   }, [url, revision]);
 
-  const save = useApiAction<unknown, [RunRetention]>({
-    call: (policy) =>
-      fetch(url, {
+  async function reloadSavedLimits() {
+    if (!draft || !savedPolicy || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const retention = await loadRetention(url);
+      const previous = toDraft(savedPolicy);
+      const reloaded = toDraft(retention);
+      for (const { key } of retentionFields) {
+        if (draft[key] !== previous[key]) reloaded[key] = draft[key];
+      }
+      setSavedPolicy(retention);
+      setDraft(reloaded);
+      setReview("reloaded");
+    } catch {
+      setMessage({
+        kind: "error",
+        text: "Couldn’t reload the saved limits. Your edits are still here.",
+      });
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function save(policy: RunRetention, confirmShortening: boolean) {
+    if (!savedPolicy || needsReload || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const response = await fetch(url, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(policy),
-      }),
-    errorText: "Could not save run retention.",
-    onSuccess: (payload) => {
-      const { retention } = runRetentionResponseSchema.parse(payload);
+        body: JSON.stringify({ expected: savedPolicy, retention: policy, confirmShortening }),
+      });
+      if (response.status === 409) {
+        const receipt: unknown = await response.json();
+        if (
+          receipt &&
+          typeof receipt === "object" &&
+          "code" in receipt &&
+          receipt.code === retentionChangedCode
+        ) {
+          setPolicyToConfirm(null);
+          setReview("changed");
+          return;
+        }
+      }
+      if (response.status === 401 || response.status === 403 || response.status === 404) {
+        setMessage({
+          kind: "error",
+          text:
+            response.status === 401
+              ? "Sign in to Wallie, then try again."
+              : response.status === 403
+                ? "Only workspace owners and admins can save retention limits."
+                : "This workspace isn’t available to your account.",
+        });
+        return;
+      }
+      if (!response.ok) throw new Error();
+      const { retention } = runRetentionResponseSchema.parse(await response.json());
+      if (!retentionFields.every(({ key }) => policy[key] === retention[key])) throw new Error();
       setSavedPolicy(retention);
       setDraft(toDraft(retention));
       setPolicyToConfirm(null);
+      setReview(null);
       onSaved();
-    },
-    setFlashMessage: setMessage,
-    successText: "Retention saved. The worker will apply it to eligible content.",
-  });
+      setMessage({
+        kind: "success",
+        text: "Retention saved. The worker will apply it to eligible content.",
+      });
+    } catch {
+      setPolicyToConfirm(null);
+      setReview("unconfirmed");
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!draft || !savedPolicy || policyToConfirm || save.isBusy) return;
+    if (!draft || !savedPolicy || policyToConfirm || needsReload || inFlight.current) return;
     setMessage(null);
     const policy = runRetentionSchema.safeParse({
       transcriptDays: draft.transcriptDays === "" ? null : Number(draft.transcriptDays),
@@ -106,13 +186,16 @@ function RetentionControls({ url, onSaved }: { url: string; onSaved: () => void 
       contextDays: draft.contextDays === "" ? null : Number(draft.contextDays),
     });
     if (!policy.success) {
-      setMessage({ kind: "error", text: "Check the retention limits." });
+      setMessage({
+        kind: "error",
+        text: "Enter whole days within the allowed range, or leave the field blank.",
+      });
       return;
     }
     if (tightenedFields(savedPolicy, policy.data).length > 0) {
       setPolicyToConfirm(policy.data);
     } else {
-      void save.run(policy.data);
+      void save(policy.data, false);
     }
   }
 
@@ -125,26 +208,34 @@ function RetentionControls({ url, onSaved }: { url: string; onSaved: () => void 
       <div className="space-y-1">
         <h3 className="text-[15px] font-semibold text-foreground">Retention</h3>
         <p className="max-w-2xl text-[13px] leading-5 text-muted">
-          Validation retention protects required evidence for unarchived sessions. Historical
-          context retention permanently erases older document revisions and unimported proposals
-          from finished runs. Current document bodies stay available while their source is active.
+          Wallie keeps required validation evidence for unarchived sessions. Historical context
+          limits can permanently delete older document revisions and unimported proposals from
+          finished runs. Current document text stays available while its source is active.
         </p>
       </div>
       {draft ? (
         <form aria-label="Run retention" className="space-y-4" onSubmit={submit}>
           <p className="text-[13px] text-muted" id={hintId}>
-            Enter 1–{retentionNumber.format(MAX_RUN_RETENTION_DAYS)} whole days, or leave blank to
-            keep indefinitely.
+            Enter a whole number from 1 to {retentionNumber.format(MAX_RUN_RETENTION_DAYS)}. Leave a
+            field blank to keep that content indefinitely.
           </p>
-          <fieldset className="grid gap-4 sm:grid-cols-2" disabled={save.isBusy}>
+          {review === "reloaded" ? (
+            <p className="text-[13px] text-muted" role="status">
+              Saved limits reloaded. Review your edits before saving.
+            </p>
+          ) : null}
+          <fieldset className="grid gap-4 sm:grid-cols-2" disabled={busy}>
             <legend className="sr-only">Retention limits</legend>
             {retentionFields.map(({ key, label }) => (
-              <label className="block min-w-0 space-y-1.5 text-[13px] font-medium" key={key}>
-                <span>{label} retention (days)</span>
+              <div className="min-w-0 space-y-1.5 text-[13px] font-medium" key={key}>
+                <label className="block" htmlFor={`${hintId}-input-${key}`}>
+                  {label} retention (days)
+                </label>
                 <input
-                  aria-describedby={hintId}
+                  aria-describedby={review === "reloaded" ? `${hintId} ${hintId}-${key}` : hintId}
                   autoComplete="off"
                   className="ui-input"
+                  id={`${hintId}-input-${key}`}
                   max={MAX_RUN_RETENTION_DAYS}
                   min={1}
                   name={key}
@@ -157,17 +248,44 @@ function RetentionControls({ url, onSaved }: { url: string; onSaved: () => void 
                   type="number"
                   value={draft[key]}
                 />
-              </label>
+                {review === "reloaded" && savedPolicy ? (
+                  <span className="block text-xs text-muted" id={`${hintId}-${key}`}>
+                    Saved: {formatLimit(savedPolicy[key])}
+                  </span>
+                ) : null}
+              </div>
             ))}
           </fieldset>
-          <button
-            className="ui-button-primary"
-            disabled={save.isBusy}
-            ref={saveButtonRef}
-            type="submit"
-          >
-            <ActionButtonLabel idle="Save retention" pending={save.isBusy} pendingLabel="Saving…" />
-          </button>
+          {needsReload ? (
+            <>
+              <InlineActionMessage
+                message={{
+                  kind: "error",
+                  text:
+                    review === "changed"
+                      ? "Retention limits changed. Reload the saved limits and review before saving."
+                      : "Couldn’t confirm the save. Reload the saved limits and review before trying again.",
+                }}
+              />
+              <button
+                className="ui-button-primary"
+                disabled={busy}
+                onClick={() => void reloadSavedLimits()}
+                ref={reloadButtonRef}
+                type="button"
+              >
+                <ActionButtonLabel
+                  idle="Reload saved limits"
+                  pending={busy}
+                  pendingLabel="Reloading…"
+                />
+              </button>
+            </>
+          ) : (
+            <button className="ui-button-primary" disabled={busy} ref={saveButtonRef} type="submit">
+              <ActionButtonLabel idle="Save retention" pending={busy} pendingLabel="Saving…" />
+            </button>
+          )}
         </form>
       ) : message?.kind === "error" ? (
         <button
@@ -189,20 +307,18 @@ function RetentionControls({ url, onSaved }: { url: string; onSaved: () => void 
       {policyToConfirm && savedPolicy ? (
         <DestructiveConfirmationDialog
           actionLabel="Apply retention limits"
+          cancelLabel="Keep saved limits"
           description={
             <>
-              Shorter limits apply to existing content. Wallie can permanently remove eligible
+              These limits also apply to existing content. Wallie can permanently delete eligible
               content older than the new limits.
               {expiresExports
-                ? " This change immediately expires in-progress and completed workspace exports, including their download links."
+                ? " This also immediately expires running and completed exports. Existing download links will stop working."
                 : null}
             </>
           }
           errorMessage={message?.kind === "error" ? message.text : null}
-          onConfirm={() => {
-            setMessage(null);
-            void save.run(policyToConfirm);
-          }}
+          onConfirm={() => void save(policyToConfirm, true)}
           onOpenChange={(open) => {
             if (!open) {
               setPolicyToConfirm(null);
@@ -210,10 +326,10 @@ function RetentionControls({ url, onSaved }: { url: string; onSaved: () => void 
             }
           }}
           open
-          pending={save.isBusy}
+          pending={busy}
           pendingLabel="Applying…"
           restoreFocusRef={saveButtonRef}
-          title="Tighten retention limits?"
+          title="Shorten retention limits?"
         >
           <ul className="space-y-2 border-t border-border pt-3 text-sm tabular-nums">
             {tightened.map(({ key, content }) => (
@@ -239,7 +355,7 @@ const exportDate = new Intl.DateTimeFormat(undefined, {
 const statusLabel = {
   queued: "Queued",
   running: "In progress",
-  completed: "Complete",
+  completed: "Ready to download",
   failed: "Failed",
   expired: "Expired",
 } satisfies Record<RunExportSummary["status"], string>;
@@ -289,13 +405,24 @@ function ExportControls({ url, policyVersion }: { url: string; policyVersion: nu
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ requestId }),
-      });
+      }).catch(() => null);
+      if (!response || response.status >= 500) {
+        throw new Error(
+          "Couldn’t confirm the export. Use Request export to check the same request.",
+        );
+      }
       if (response.status === 409) setRefresh((current) => current + 1);
       return response;
     },
-    errorText: "Could not request an export.",
+    errorText: "Couldn’t confirm the export. Use Request export to check the same request.",
     onSuccess: (payload) => {
-      const { export: job } = runExportResponseSchema.parse(payload);
+      const receipt = runExportResponseSchema.safeParse(payload);
+      if (!receipt.success) {
+        throw new Error(
+          "Couldn’t confirm the export. Use Request export to check the same request.",
+        );
+      }
+      const job = receipt.data.export;
       pendingRequest.current = null;
       setJobs((current) => [job, ...(current ?? []).filter((item) => item.id !== job.id)]);
       setRefresh((current) => current + 1);
@@ -310,9 +437,16 @@ function ExportControls({ url, policyVersion }: { url: string; policyVersion: nu
         <div className="space-y-1">
           <h3 className="text-[15px] font-semibold text-foreground">Exports</h3>
           <p className="max-w-xl text-[13px] leading-5 text-muted">
-            Export retained run history, transcript pages, and artifact evidence with a manifest
-            that records capture gaps and unavailable content.
+            Request a private export of retained run history. The manifest lists what’s included and
+            what’s unavailable.
           </p>
+          <details className="type-secondary text-muted">
+            <summary className="w-fit cursor-pointer">Download access and expiry</summary>
+            <p className="mt-1">
+              Links expire within 7 days, or sooner if the source expires. Only workspace owners and
+              admins can download.
+            </p>
+          </details>
         </div>
         <button
           className="ui-button-primary"
@@ -360,6 +494,7 @@ function ExportControls({ url, policyVersion }: { url: string; policyVersion: nu
                 </p>
                 <p aria-live="polite" className="text-xs text-muted">
                   {statusLabel[job.status]}
+                  {job.status === "failed" ? " · Request a new export to try again." : null}
                   {job.status === "running" && job.itemCount
                     ? ` · ${job.processedCount} of ${job.itemCount} records`
                     : null}
