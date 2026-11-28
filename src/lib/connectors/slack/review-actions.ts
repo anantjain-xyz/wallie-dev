@@ -26,10 +26,6 @@ type Admin = SupabaseClient<Database>;
 type DrainInput = { workspaceId?: string; isShuttingDown?: () => boolean };
 const batchSize = 4;
 
-export async function drainSlackReviewActions(admin: Admin, input: DrainInput = {}) {
-  return (await drainSlackReviewActionBatch(admin, input)).applied;
-}
-
 export async function drainSlackReviewActionBatch(admin: Admin, input: DrainInput = {}) {
   let applied = 0;
   let claims = 0;

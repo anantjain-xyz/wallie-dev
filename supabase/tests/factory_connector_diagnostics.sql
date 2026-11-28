@@ -112,10 +112,20 @@ update internal.github_connector_comment_retries set status='failed',body=null,l
   next_attempt_at=null where delivery_id=pg_temp.op651_id(204);
 
 create temp table op680_outbox as
-select item.name, public.enqueue_connector_outbound_delivery(source.workspace_id,source.factory_id,source.resource_id,
-  source.session_id,source.id,item.name,'reply','{"body":"Secret delivery body"}') as id
-from op680_sources source cross join (values ('unknown-write'),('queued-other'),('initial-block'),('terminal-rejected')) item(name)
-where source.provider = 'github';
+with seeded as (
+  insert into internal.connector_outbound_deliveries (
+    workspace_id, factory_id, resource_id, installation_id, session_id, source_id,
+    provider, logical_key, operation, content, deadline_at, next_action_at
+  )
+  select source.workspace_id, source.factory_id, source.resource_id, github.installation_id,
+    source.session_id, source.id, 'github', item.name, 'reply', '{"body":"Secret delivery body"}',
+    clock_timestamp() + interval '24 hours', clock_timestamp()
+  from op680_sources source join op680_github github using (workspace_id, factory_id, resource_id)
+  cross join (values ('unknown-write'),('queued-other'),('initial-block'),('terminal-rejected')) item(name)
+  where source.provider = 'github'
+  returning id, logical_key
+)
+select id, logical_key as name from seeded;
 update internal.connector_outbound_deliveries set status='unknown',uncertain=true,send_attempts=1,last_result='uncertain',
   next_action_at=clock_timestamp()+interval '1 hour'
 where id=(select id from op680_outbox where name='unknown-write');

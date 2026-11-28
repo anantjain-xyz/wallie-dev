@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Database } from "@/lib/supabase/database.types";
 
-import { drainSlackReviewActionBatch, drainSlackReviewActions } from "./review-actions";
+import { drainSlackReviewActionBatch } from "./review-actions";
 
 const mocks = vi.hoisted(() => ({
   resolveQueuedRunConfig: vi.fn(),
@@ -63,7 +63,9 @@ describe("Slack review action drain", () => {
   it("makes no claim when the Node worker is already draining", async () => {
     const { client, outbound } = fakeAdmin([]);
 
-    await expect(drainSlackReviewActions(client, { isShuttingDown: () => true })).resolves.toBe(0);
+    await expect(
+      drainSlackReviewActionBatch(client, { isShuttingDown: () => true }),
+    ).resolves.toEqual({ applied: 0, hasMore: false });
 
     expect(outbound).toEqual([]);
   });
@@ -76,11 +78,11 @@ describe("Slack review action drain", () => {
     });
 
     await expect(
-      drainSlackReviewActions(client, {
+      drainSlackReviewActionBatch(client, {
         workspaceId: claim.workspace_id,
         isShuttingDown: () => draining,
       }),
-    ).resolves.toBe(1);
+    ).resolves.toEqual({ applied: 1, hasMore: false });
 
     expect(outbound).toEqual([
       {
@@ -110,11 +112,17 @@ describe("Slack review action drain", () => {
       new Error("Readiness write unavailable"),
     );
 
-    await expect(drainSlackReviewActions(client)).resolves.toBe(0);
+    await expect(drainSlackReviewActionBatch(client)).resolves.toEqual({
+      applied: 0,
+      hasMore: false,
+    });
     expect(outbound.map(({ path }) => path)).toEqual([claimRpc, claimRpc]);
     expect(mocks.wakeWorker).not.toHaveBeenCalled();
 
-    await expect(drainSlackReviewActions(client)).resolves.toBe(1);
+    await expect(drainSlackReviewActionBatch(client)).resolves.toEqual({
+      applied: 1,
+      hasMore: false,
+    });
     expect(outbound.find(({ path }) => path === completeRpc)?.args).toMatchObject({
       p_action_id: claim.action_id,
       p_lease_id: retry.lease_id,
@@ -129,7 +137,10 @@ describe("Slack review action drain", () => {
       recorded: true,
     });
 
-    await expect(drainSlackReviewActions(client)).resolves.toBe(0);
+    await expect(drainSlackReviewActionBatch(client)).resolves.toEqual({
+      applied: 0,
+      hasMore: false,
+    });
 
     expect(outbound.map(({ path }) => path)).toEqual([claimRpc, completeRpc, claimRpc]);
     expect(mocks.wakeWorker).not.toHaveBeenCalled();
@@ -138,7 +149,10 @@ describe("Slack review action drain", () => {
   it("continues past cleanup and stops at an empty queue", async () => {
     const { client, outbound } = fakeAdmin([cleanup, [claim], "applied", []]);
 
-    await expect(drainSlackReviewActions(client)).resolves.toBe(1);
+    await expect(drainSlackReviewActionBatch(client)).resolves.toEqual({
+      applied: 1,
+      hasMore: false,
+    });
 
     expect(outbound.map(({ path }) => path)).toEqual([claimRpc, claimRpc, completeRpc, claimRpc]);
     expect(mocks.resolveQueuedRunConfig).toHaveBeenCalledOnce();
@@ -180,7 +194,10 @@ describe("Slack review action drain", () => {
   it("bounds the number of cleanup-only claims", async () => {
     const { client, outbound } = fakeAdmin(Array.from({ length: 4 }, () => cleanup));
 
-    await expect(drainSlackReviewActions(client)).resolves.toBe(0);
+    await expect(drainSlackReviewActionBatch(client)).resolves.toEqual({
+      applied: 0,
+      hasMore: true,
+    });
 
     expect(outbound.map(({ path }) => path)).toEqual([claimRpc, claimRpc, claimRpc, claimRpc]);
     expect(mocks.resolveQueuedRunConfig).not.toHaveBeenCalled();
@@ -193,7 +210,7 @@ describe("Slack review action drain", () => {
       const failure = new DOMException("Fixture RPC timeout", "TimeoutError");
       const { client, outbound } = fakeAdmin(phase === "claim" ? [failure] : [[claim], failure]);
 
-      await expect(drainSlackReviewActions(client)).rejects.toThrow(
+      await expect(drainSlackReviewActionBatch(client)).rejects.toThrow(
         `Could not ${phase} a Slack review action.`,
       );
 

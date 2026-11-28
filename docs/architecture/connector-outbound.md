@@ -5,9 +5,10 @@ conversation source. The source namespace is the mapped resource UUID. The
 thread key is the provider's immutable conversation object ID. The resource,
 source, and session must belong to the same factory.
 
-- Enqueue with a stable logical key and immutable content. An exact replay
-  returns the original receipt UUID. Adapters use that UUID as their provider
-  idempotency or correlation key across writes and observations.
+- Provider-specific handlers enqueue notices with stable logical keys. A
+  replay preserves the original receipt UUID and stored payload. Adapters use
+  that UUID as their provider idempotency or correlation key across writes and
+  observations.
 - An edit names its preceding confirmed receipt on the same source. That
   receipt supplies the provider reply ID. One unfailed successor per receipt
   keeps later edits from racing earlier ones.
