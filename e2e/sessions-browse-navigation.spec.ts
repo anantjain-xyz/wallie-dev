@@ -144,7 +144,7 @@ test("archived list filters and deep links return intact without carrying search
   await expect(
     page.getByRole("main").getByText("No matching sessions", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Clear", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Reset filters", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Clear search", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Clear search and filters" })).toHaveAttribute(
     "href",
@@ -328,7 +328,7 @@ test("a Board status edit keeps automatic stage selection responsive", async ({ 
   await expect(build).toBeVisible();
 
   await status(page).click();
-  await page.getByRole("option", { name: "Changes requested", exact: true }).click();
+  await page.getByRole("option", { name: "Changes requested or stopped", exact: true }).click();
   await expect(page).toHaveURL(`${boardPath}?status=rejected`);
   await expect(page.getByRole("tab", { name: "Plan, 0 matching sessions" })).toBeVisible();
   await expect(build).toHaveAttribute("aria-selected", "true");

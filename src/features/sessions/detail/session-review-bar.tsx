@@ -944,8 +944,7 @@ export function SessionReviewBar({
               className="mt-3 min-w-0 border-t border-border pt-3"
             >
               <p className="text-xs text-muted">
-                Exact current selection. A concurrent review edit will require a refresh before
-                submission.
+                If the review changes, reload comments before queueing the rerun.
               </p>
               <pre
                 tabIndex={0}

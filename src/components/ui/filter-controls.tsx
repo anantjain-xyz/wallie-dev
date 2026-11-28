@@ -42,7 +42,11 @@ export function FilterSelectTrigger({ className, ...props }: ComponentProps<type
   );
 }
 
-export function ClearFilters({ className, ...props }: ComponentProps<"button">) {
+export function ClearFilters({
+  children = "Clear",
+  className,
+  ...props
+}: ComponentProps<"button">) {
   return (
     <button
       type="button"
@@ -50,7 +54,7 @@ export function ClearFilters({ className, ...props }: ComponentProps<"button">) 
       {...props}
     >
       <XIcon className="h-3.5 w-3.5" />
-      <span>Clear</span>
+      <span>{children}</span>
     </button>
   );
 }

@@ -26,6 +26,7 @@ import {
 import { FilterSelectTrigger, ClearFilters } from "@/components/ui/filter-controls";
 import { Select, SelectContent, SelectItem } from "@/components/ui/select";
 import {
+  sessionRejectedBrowseFilterLabel,
   sessionDisplayStatus,
   stoppedRunLabel,
   type SessionDisplayStatus,
@@ -120,7 +121,7 @@ const STATUS_FILTER_OPTIONS: { key: StatusFilter; label: string }[] = [
   { key: "awaiting_review", label: STATUS_DEFINITIONS.awaiting_review.label },
   { key: "in_progress", label: STATUS_DEFINITIONS.in_progress.label },
   { key: "approved", label: STATUS_DEFINITIONS.approved.label },
-  { key: "rejected", label: STATUS_DEFINITIONS.rejected.label },
+  { key: "rejected", label: sessionRejectedBrowseFilterLabel },
   { key: "failed", label: STATUS_DEFINITIONS.failed.label },
 ];
 

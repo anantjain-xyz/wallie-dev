@@ -141,6 +141,16 @@ describe("SessionsCommandBar sticky filters", () => {
     );
   });
 
+  it("uses the existing rejection filter for changes requested and stopped runs", async () => {
+    const user = userEvent.setup();
+    renderCommandBar();
+    await user.click(screen.getByRole("combobox", { name: "Filter by status" }));
+    await user.click(screen.getByRole("option", { name: "Changes requested or stopped" }));
+    expect(mocked.push).toHaveBeenLastCalledWith("/w/acme/sessions?status=rejected", {
+      scroll: false,
+    });
+  });
+
   it("moves and selects scope radios with arrow keys", async () => {
     const user = userEvent.setup();
     renderCommandBar();
@@ -249,7 +259,7 @@ describe("SessionsCommandBar sticky filters", () => {
     });
     renderCommandBar({ ...defaultQueryState, scope: "all" });
 
-    await user.click(screen.getByRole("button", { name: "Clear" }));
+    await user.click(screen.getByRole("button", { name: "Reset filters" }));
 
     expect(mocked.push).toHaveBeenLastCalledWith("/w/acme/sessions", { scroll: false });
     expect(readSessionListPreferences("acme")).toEqual({
@@ -486,7 +496,7 @@ describe("SessionsCommandBar sticky filters", () => {
       "draft",
     );
 
-    await user.click(screen.getByRole("button", { name: "Clear" }));
+    await user.click(screen.getByRole("button", { name: "Reset filters" }));
 
     expect(mocked.push).toHaveBeenCalledExactlyOnceWith("/w/acme/sessions", { scroll: false });
     expect(
@@ -524,7 +534,7 @@ describe("SessionsCommandBar sticky filters", () => {
       name: "Search sessions by title, prompt, session number, or Linear issue key",
     });
     await user.type(search, "discarded");
-    expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reset filters" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Clear search" }));
     expect(mocked.push).not.toHaveBeenCalled();
     await user.type(search, "another draft");

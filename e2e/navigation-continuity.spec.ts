@@ -356,7 +356,7 @@ test("filter changes combine immediately, retain results, and preserve an in-pro
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("SSO draft still being edited");
   expect(await page.evaluate(() => window.wallieEntrances.length)).toBe(0);
-  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await page.getByRole("button", { name: "Reset filters", exact: true }).click();
   await expect(page).toHaveURL("/w/acme-corp/sessions");
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("");

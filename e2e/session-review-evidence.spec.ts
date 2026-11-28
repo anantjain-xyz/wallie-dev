@@ -279,7 +279,7 @@ test("historical blocked view lists sources and bounded large/binary diffs", asy
   await page.getByRole("button", { name: "Show code changes" }).click();
   await expect(page.getByText(/Current canonical PR diff/)).toBeVisible();
   await expect(page.getByText(/Only the first 100 changed files/)).toBeVisible();
-  await expect(page.getByText(/binary or too large/)).toBeVisible();
+  await expect(page.getByText("GitHub didn’t provide a text diff for this file.")).toBeVisible();
   await expect(page.getByText(/This file's diff is truncated/)).toBeVisible();
   await expect(page.getByText("Refresh verification to find the blocking request.")).toBeVisible();
   await page.screenshot({

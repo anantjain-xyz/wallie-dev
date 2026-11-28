@@ -2,6 +2,7 @@
 
 import {
   useEffect,
+  useId,
   useMemo,
   useOptimistic,
   useRef,
@@ -23,6 +24,7 @@ import {
   SessionsSearchForm,
   useSessionsSearchDraft,
 } from "@/features/sessions/components/sessions-search-form";
+import { sessionRejectedBrowseFilterLabel } from "@/features/sessions/display-status";
 import type { SessionScopeFacets, SessionStageFacet } from "@/features/sessions/list/data";
 import {
   SESSION_LIST_SORT_OPTIONS,
@@ -62,6 +64,15 @@ const SCOPE_OPTIONS: { key: SessionFilterKey; label: string }[] = [
   { key: "all", label: "All sessions" },
 ];
 
+const STATUS_LABELS = Object.fromEntries(
+  SESSION_LIST_STATUS_OPTIONS.map((status) => [
+    status,
+    status === "rejected"
+      ? sessionRejectedBrowseFilterLabel
+      : resolveStatusDefinition(status).label,
+  ]),
+);
+
 const DEFAULT_QUERY_STATE: SessionListQueryState = {
   cursor: null,
   query: "",
@@ -80,6 +91,7 @@ export function SessionsCommandBar({
   stageFacets,
   workspaceSlug,
 }: SessionsCommandBarProps) {
+  const resetDescriptionId = useId();
   const router = useRouter();
   const { startNavigation } = useOptionalRouteProgress();
   const [isPending, startTransition] = useTransition();
@@ -338,16 +350,14 @@ export function SessionsCommandBar({
               className="h-9 min-h-9 min-w-0 max-w-[10rem] px-2 text-sm md:h-9 md:max-w-[12rem] md:text-[13px]"
             >
               <span className="truncate">
-                {optimisticQuery.status
-                  ? resolveStatusDefinition(optimisticQuery.status).label
-                  : "All statuses"}
+                {optimisticQuery.status ? STATUS_LABELS[optimisticQuery.status] : "All statuses"}
               </span>
             </FilterSelectTrigger>
             <SelectContent>
               <SelectItem value="__all__">All statuses</SelectItem>
               {SESSION_LIST_STATUS_OPTIONS.map((status) => (
                 <SelectItem key={status} value={status}>
-                  {resolveStatusDefinition(status).label}
+                  {STATUS_LABELS[status]}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -375,10 +385,18 @@ export function SessionsCommandBar({
           </Select>
 
           {clearEnabled ? (
-            <ClearFilters
-              className="h-9 min-h-9 w-auto shrink-0 px-2 text-sm md:h-9 md:text-[13px]"
-              onClick={handleClear}
-            />
+            <>
+              <ClearFilters
+                aria-describedby={resetDescriptionId}
+                className="h-9 min-h-9 w-auto shrink-0 px-2 text-sm md:h-9 md:text-[13px]"
+                onClick={handleClear}
+              >
+                Reset filters
+              </ClearFilters>
+              <span className="sr-only" id={resetDescriptionId}>
+                Clears search and restores the default scope and sort.
+              </span>
+            </>
           ) : null}
         </div>
       </div>
