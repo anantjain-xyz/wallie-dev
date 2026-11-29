@@ -12,8 +12,13 @@ describe("PipelineLoadingSkeleton", () => {
     expect(html).toContain("data-route-loading");
     expect(html).toContain('aria-label="Loading Sessions Board"');
     expect(html).toContain(
-      "min-h-[calc(100svh-3rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col bg-sheet",
+      "min-h-[calc(100svh-var(--shell-scroll-padding)-env(safe-area-inset-bottom))]",
     );
+    expect(html).toContain(
+      "pipeline-wide:h-[calc(100svh-var(--shell-scroll-padding)-env(safe-area-inset-bottom))]",
+    );
+    expect(html).toContain("flex flex-col");
+    expect(html).toContain("bg-canvas");
     expect(html).toContain("minmax(280px,1fr)");
     expect(html).toContain("--pipeline-stage-count");
     expect(html).toContain("pipeline-wide:overflow-auto");

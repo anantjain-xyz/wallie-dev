@@ -5,7 +5,8 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 import { ArrowLeftIcon } from "@/components/shared/icons/arrow-left-icon";
 import { ShimmerText } from "@/components/shared/shimmer-text";
-import { PageContainer, PageHeader, PAGE_HEADER_TITLE_CLASS } from "@/components/ui/page-shell";
+import { PageHeader, PAGE_HEADER_TITLE_CLASS } from "@/components/ui/page-shell";
+import { SessionsWorkbench } from "@/features/sessions/components/sessions-workbench";
 
 export type SessionCreationPreview = {
   content: ReactNode;
@@ -39,13 +40,14 @@ export function PendingSessionCreation({
   }, []);
 
   return (
-    <PageContainer>
+    <SessionsWorkbench className="pt-6 sm:pt-8">
       <section
         className="ui-session-creation-enter"
         aria-label={replay ? "Retrying original request" : "Creating session"}
         data-session-creation
       >
         <PageHeader
+          className="mb-4 sm:mb-4"
           eyebrowAsPlain
           eyebrow={
             <button
@@ -80,8 +82,11 @@ export function PendingSessionCreation({
             [snapshot.factoryName, snapshot.repositoryName].filter(Boolean).join(" · ") || null
           }
         />
-        <div className="mb-5 flex items-center gap-2 text-sm text-muted" role="status">
-          <ShimmerText>{replay ? "Retrying original request…" : "Creating session…"}</ShimmerText>
+        <div className="mb-3 space-y-1 border-s-2 border-accent bg-sheet px-3 py-2.5">
+          <p className="type-body font-semibold text-foreground" role="status">
+            <ShimmerText>{replay ? "Retrying original request…" : "Creating session…"}</ShimmerText>
+          </p>
+          <p className="type-secondary text-muted">Going back won’t cancel this request.</p>
         </div>
         <ol
           aria-label="Selected stages"
@@ -95,7 +100,7 @@ export function PendingSessionCreation({
           ))}
         </ol>
         {snapshot.routingOverride ? (
-          <section className="mb-6">
+          <section className="mb-6 max-w-[65ch]">
             <h2 className="mb-2 text-sm font-semibold">Routing override</h2>
             <p className="break-words text-sm">{snapshot.routingOverride.label}</p>
             <p className="whitespace-pre-wrap break-words text-sm leading-6 text-muted">
@@ -104,7 +109,7 @@ export function PendingSessionCreation({
           </section>
         ) : null}
         {snapshot.prompt ? (
-          <section className="mb-6">
+          <section className="mb-6 max-w-[65ch]">
             <h2 className="mb-2 text-sm font-semibold">Prompt</h2>
             <p className="whitespace-pre-wrap break-words text-sm leading-6">{snapshot.prompt}</p>
           </section>
@@ -135,8 +140,7 @@ export function PendingSessionCreation({
             Open linked Linear issue ↗
           </a>
         ) : null}
-        <p className="mt-5 text-sm text-muted">Going back won’t cancel this request.</p>
       </section>
-    </PageContainer>
+    </SessionsWorkbench>
   );
 }

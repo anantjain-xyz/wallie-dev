@@ -244,13 +244,10 @@ export function SessionsCommandBar({
     "Recently updated";
 
   return (
-    <CommandBar
-      aria-label="Sessions filters"
-      className="-mx-4 mb-4 block border-0 border-b border-border px-4 py-2 sm:-mx-8 sm:mb-6 sm:px-8 sm:py-3"
-    >
+    <CommandBar aria-label="Sessions filters" className="mb-3 block border-0 py-1 sm:mb-4 sm:py-2">
       <div
         aria-label="Session scope"
-        className="mb-1.5 flex gap-1 overflow-x-auto overscroll-x-contain pb-0.5"
+        className="mb-1.5 flex flex-wrap gap-1"
         onKeyDown={handleScopeKeyDown}
         role="radiogroup"
       >
@@ -261,8 +258,8 @@ export function SessionsCommandBar({
               aria-checked={selected}
               aria-label={`${option.label} ${scopeFacets[option.key]}`}
               className={cn(
-                "ui-filter-chip h-9 min-h-9 shrink-0 px-2.5 md:h-8 md:min-h-8",
-                selected && "ui-filter-chip-active",
+                "ui-filter-chip min-h-11 shrink-0 border-transparent bg-transparent px-2 sm:px-2.5 md:min-h-9",
+                selected && "ui-filter-chip-active border-border-control bg-control-muted",
               )}
               data-session-scope={option.key}
               key={option.key}
@@ -274,10 +271,7 @@ export function SessionsCommandBar({
               type="button"
             >
               <span aria-hidden="true">{option.label}</span>
-              <span
-                aria-hidden="true"
-                className="font-mono type-annotation tabular-nums text-muted"
-              >
+              <span aria-hidden="true" className="type-annotation tabular-nums text-muted">
                 {scopeFacets[option.key]}
               </span>
             </button>
@@ -287,7 +281,7 @@ export function SessionsCommandBar({
 
       <div
         aria-busy={isPending}
-        className={cn(FILTER_BAR_CLASS, "items-stretch gap-1.5 border-t-0 py-1.5 sm:items-end")}
+        className={cn(FILTER_BAR_CLASS, "items-stretch gap-1.5 border-0 py-1.5 sm:items-end")}
       >
         <SessionsSearchForm
           accessibleLabel="Search sessions by title, prompt, session number, or Linear issue key"
@@ -315,7 +309,7 @@ export function SessionsCommandBar({
           >
             <FilterSelectTrigger
               accessibleLabel={aggregate ? "Filter by stage key" : "Filter by stage"}
-              className="h-9 min-h-9 min-w-0 max-w-[10rem] px-2 text-sm md:h-9 md:max-w-[12rem] md:text-[13px]"
+              className="min-w-0 max-w-[10rem] px-2 text-sm md:max-w-[12rem] md:text-[13px]"
             >
               <span className="truncate">{stageValueLabel}</span>
             </FilterSelectTrigger>
@@ -347,7 +341,7 @@ export function SessionsCommandBar({
           >
             <FilterSelectTrigger
               accessibleLabel="Filter by status"
-              className="h-9 min-h-9 min-w-0 max-w-[10rem] px-2 text-sm md:h-9 md:max-w-[12rem] md:text-[13px]"
+              className="min-w-0 max-w-[10rem] px-2 text-sm md:max-w-[12rem] md:text-[13px]"
             >
               <span className="truncate">
                 {optimisticQuery.status ? STATUS_LABELS[optimisticQuery.status] : "All statuses"}
@@ -371,7 +365,7 @@ export function SessionsCommandBar({
           >
             <FilterSelectTrigger
               accessibleLabel="Sort sessions"
-              className="h-9 min-h-9 min-w-0 max-w-[10rem] px-2 text-sm md:h-9 md:max-w-[12rem] md:text-[13px]"
+              className="min-w-0 max-w-[10rem] px-2 text-sm md:max-w-[12rem] md:text-[13px]"
             >
               <span className="truncate">{sortValueLabel}</span>
             </FilterSelectTrigger>
@@ -388,7 +382,7 @@ export function SessionsCommandBar({
             <>
               <ClearFilters
                 aria-describedby={resetDescriptionId}
-                className="h-9 min-h-9 w-auto shrink-0 px-2 text-sm md:h-9 md:text-[13px]"
+                className="w-auto shrink-0 px-2 text-sm md:text-[13px]"
                 onClick={handleClear}
               >
                 Reset filters

@@ -6,8 +6,12 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { TimeDisplay } from "@/components/shared/time-display";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
-import { PageContainer, PageHeader } from "@/components/ui/page-shell";
+import { PageHeader } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
+import {
+  sessionInlineStatusClass,
+  SessionsWorkbench,
+} from "@/features/sessions/components/sessions-workbench";
 import { useRealtimeRecovery } from "@/features/wallie/realtime-recovery-context";
 import {
   factoryInboxSchema,
@@ -273,7 +277,7 @@ export function FactoryInboxPage({
 
   const pending = manualRefresh === "pending";
   return (
-    <PageContainer className="pt-5 sm:pt-10">
+    <SessionsWorkbench className="pt-5 sm:pt-10">
       <PageHeader
         actions={
           <>
@@ -296,6 +300,7 @@ export function FactoryInboxPage({
           </>
         }
         actionsRightOnDesktop
+        className="mb-4 items-center sm:mb-6"
         title="Inbox"
       />
       <p role="status" className="sr-only">
@@ -306,12 +311,12 @@ export function FactoryInboxPage({
             : ""}
       </p>
       <section aria-labelledby="inbox-pending" className="ui-sheet">
-        <div className="border-b border-border px-4 py-4 sm:px-5">
-          <h2 className="text-sm font-semibold text-foreground" id="inbox-pending">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b border-border px-3 py-2.5 sm:px-5 sm:py-3.5">
+          <h2 className="type-section-title" id="inbox-pending">
             Pending items
           </h2>
           {inbox ? (
-            <nav aria-label="Inbox item type" className="mt-3 flex flex-wrap gap-2">
+            <nav aria-label="Inbox item type" className="flex min-w-0 flex-wrap gap-1">
               {INBOX_VIEWS.map(({ label, kind: option }) => {
                 const count = option
                   ? inbox.counts[option]
@@ -319,7 +324,7 @@ export function FactoryInboxPage({
                 return (
                   <Link
                     aria-current={kind === option ? "page" : undefined}
-                    className="ui-button min-h-11 gap-2 aria-[current=page]:border-border-strong aria-[current=page]:bg-control-muted aria-[current=page]:font-semibold sm:min-h-9"
+                    className="ui-button min-h-11 gap-1 border-transparent bg-transparent px-1.5 text-xs aria-[current=page]:border-border-control aria-[current=page]:bg-control-muted aria-[current=page]:font-semibold sm:min-h-9 sm:gap-2 sm:px-2.5 sm:text-sm"
                     href={workspaceInboxPath(workspaceSlug, { ...scope, kind: option })}
                     key={label}
                     prefetch={false}
@@ -336,12 +341,12 @@ export function FactoryInboxPage({
           ) : null}
         </div>
         {view.kind !== "ready" ? (
-          <p role="status" className="px-4 py-8 text-sm text-muted sm:px-5">
+          <p role="status" className="max-w-[66ch] px-3 py-5 type-body text-foreground sm:px-5">
             {HIDDEN_INBOX_MESSAGES[view.kind]}
           </p>
         ) : view.inbox.items.length === 0 ? (
           !hasActiveFactories ? (
-            <p className="px-4 py-8 text-sm text-muted sm:px-5">
+            <p className="max-w-[66ch] px-3 py-5 type-body text-muted sm:px-5">
               No active factories are available to you. Ask a workspace admin for access.
             </p>
           ) : factoryId ? (
@@ -359,9 +364,9 @@ export function FactoryInboxPage({
               workspaceSlug={workspaceSlug}
             />
           ) : cursor ? (
-            <p className="px-4 py-8 text-sm text-muted sm:px-5">No items on this page.</p>
+            <p className="px-3 py-5 type-body text-muted sm:px-5">No items on this page.</p>
           ) : (
-            <div className="px-4 py-8 text-sm sm:px-5">
+            <div className="px-3 py-5 type-body sm:px-5">
               <p className="font-semibold text-foreground">
                 {kind === "review"
                   ? "No pending reviews."
@@ -373,7 +378,7 @@ export function FactoryInboxPage({
                 <p className="mt-1 text-muted">Reviews and clarification requests appear here.</p>
               ) : null}
               <Link
-                className="ui-button mt-4"
+                className="ui-button mt-3 min-h-11 border-border-control sm:min-h-9"
                 href={workspaceSessionsPath(workspaceSlug, { factory: "all" })}
               >
                 View sessions
@@ -422,7 +427,7 @@ export function FactoryInboxPage({
           </nav>
         ) : null}
       </section>
-    </PageContainer>
+    </SessionsWorkbench>
   );
 }
 
@@ -440,8 +445,13 @@ export function FactoryInboxUnavailable({
   workspaceSlug: string;
 }) {
   return (
-    <PageContainer className="pt-5 sm:pt-10">
-      <PageHeader actions={factorySelector} actionsRightOnDesktop title="Inbox" />
+    <SessionsWorkbench className="pt-5 sm:pt-10">
+      <PageHeader
+        actions={factorySelector}
+        actionsRightOnDesktop
+        className="mb-4 items-center sm:mb-6"
+        title="Inbox"
+      />
       <section aria-label="Inbox availability" className="ui-sheet">
         <InboxScopeRecovery
           hasActiveFactories={hasActiveFactories}
@@ -455,7 +465,7 @@ export function FactoryInboxUnavailable({
           workspaceSlug={workspaceSlug}
         />
       </section>
-    </PageContainer>
+    </SessionsWorkbench>
   );
 }
 
@@ -473,21 +483,21 @@ function InboxScopeRecovery({
   workspaceSlug: string;
 }) {
   return (
-    <div className="px-4 py-8 text-sm sm:px-5">
-      <p className="text-muted" role="status">
+    <div className="px-3 py-5 type-body sm:px-5">
+      <p className="max-w-[66ch] font-medium text-foreground" role="status">
         {message}
       </p>
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap gap-2">
         {hasActiveFactories ? (
           <Link
-            className="ui-button"
+            className="ui-button min-h-11 border-border-control sm:min-h-9"
             href={workspaceInboxPath(workspaceSlug, { factory: "all", kind })}
           >
             View Inbox across factories
           </Link>
         ) : null}
         {manageFactoriesHref ? (
-          <Link className="ui-button" href={manageFactoriesHref}>
+          <Link className="ui-button min-h-11 sm:min-h-9" href={manageFactoriesHref}>
             Manage factories
           </Link>
         ) : null}
@@ -509,11 +519,27 @@ function InboxRow({
 }) {
   const clarification = item.kind === "clarification";
   return (
-    <li className="grid min-w-0 items-start gap-x-5 gap-y-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:px-5">
+    <li className="relative grid min-w-0 items-start gap-x-5 gap-y-1 px-3 py-3.5 focus-within:bg-control-hover hover:bg-control-hover sm:px-5 md:grid-cols-[10rem_minmax(0,1fr)_minmax(6rem,8rem)]">
+      <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-0.5 md:flex-col">
+        <Status
+          compact
+          className={`${sessionInlineStatusClass} font-semibold text-foreground`}
+          label={clarification ? "Clarification needed" : "Awaiting review"}
+          value="awaiting_review"
+        />
+        {item.hasBlockingFeedback ? (
+          <Status
+            compact
+            className={`${sessionInlineStatusClass} text-danger`}
+            label="Open blocking request"
+            value="blocked"
+          />
+        ) : null}
+      </div>
       <div className="min-w-0">
-        <h3 className="text-sm font-semibold text-foreground [overflow-wrap:anywhere]">
+        <h3 className="max-w-[68ch] text-[15px] leading-5 font-semibold text-foreground [overflow-wrap:anywhere]">
           <Link
-            className="underline decoration-border-strong underline-offset-4 hover:decoration-current"
+            className="rounded-[2px] underline decoration-border-strong underline-offset-4 after:absolute after:inset-0 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-accent"
             href={workspaceSessionDetailPath(workspaceSlug, item.sessionNumber, {
               ...sessionReviewQuery(item),
               returnTo,
@@ -523,27 +549,15 @@ function InboxRow({
             {item.title}
           </Link>
         </h3>
-        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted [overflow-wrap:anywhere]">
-          <p>
-            {item.factoryName} · {item.stageName} · Version {item.artifactVersion}
-          </p>
-          <p>
-            {item.sourceLabel}
-            {" · "}
-            <TimeDisplay initialNow={initialNow} value={item.occurredAt} variant="relative" />
-          </p>
-        </div>
+        <p className="mt-1 text-xs leading-[18px] text-muted [overflow-wrap:anywhere]">
+          {item.factoryName} · {item.stageName} · Version {item.artifactVersion}
+        </p>
       </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
-        <Status
-          compact
-          label={clarification ? "Clarification needed" : "Awaiting review"}
-          value="awaiting_review"
-        />
-        {item.hasBlockingFeedback ? (
-          <Status compact label="Open blocking request" value="blocked" />
-        ) : null}
-      </div>
+      <p className="min-w-0 text-xs leading-[18px] text-muted [overflow-wrap:anywhere] md:self-center md:text-right">
+        {item.sourceLabel}
+        {" · "}
+        <TimeDisplay initialNow={initialNow} value={item.occurredAt} variant="relative" />
+      </p>
     </li>
   );
 }

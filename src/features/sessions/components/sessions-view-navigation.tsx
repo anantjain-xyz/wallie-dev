@@ -44,7 +44,14 @@ export function SessionsViewNavigation({
     <nav aria-label="Sessions views" className="flex items-center gap-1">
       {views.map(({ key, name, href }) =>
         key === view ? (
-          <span aria-current="page" className={cn(itemClass, "ui-shell-nav-link-active")} key={key}>
+          <span
+            aria-current="page"
+            className={cn(
+              itemClass,
+              "ui-shell-nav-link-active shadow-[inset_0_-2px_var(--accent)]",
+            )}
+            key={key}
+          >
             {name}
           </span>
         ) : (

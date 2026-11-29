@@ -1,5 +1,6 @@
 import { SkeletonBlock } from "@/components/ui/skeleton";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
+import { SessionsWorkbench } from "@/features/sessions/components/sessions-workbench";
 
 const listRowTitleWidths = ["w-7/12", "w-5/12", "w-8/12", "w-6/12", "w-9/12", "w-4/12"];
 
@@ -22,7 +23,7 @@ function SessionRowSkeleton({ index }: { index: number }) {
         <SkeletonBlock className="h-3 w-12" />
       </div>
       <div className="sessions-ledger-cell sessions-ledger-cell-status">
-        <SkeletonBlock className="h-6 w-24 max-w-full rounded-full" />
+        <SkeletonBlock className="h-4 w-24 max-w-full" />
       </div>
       <div className="sessions-ledger-cell sessions-ledger-cell-repository">
         <SkeletonBlock className="h-3 w-28 max-w-full" />
@@ -67,16 +68,16 @@ function ArtifactPanelSkeleton() {
 
 export function SessionsListLoadingSkeleton() {
   return (
-    <PageContainer className="pt-5 sm:pt-10">
+    <SessionsWorkbench className="pt-5 sm:pt-10">
       <section data-route-loading aria-busy="true" aria-label="Loading sessions" role="status">
-        <PageHeader className="mb-4 sm:mb-8" title="Sessions" />
-        <div className="mb-4 sm:mb-6" aria-hidden="true">
+        <PageHeader className="mb-4 sm:mb-6" title="Sessions" />
+        <div className="mb-3 sm:mb-4" aria-hidden="true">
           <div className="mb-2 flex gap-1.5">
             <FilterChipSkeleton className="w-[5.5rem]" />
             <FilterChipSkeleton className="w-[6.5rem]" />
             <FilterChipSkeleton className="w-14" />
           </div>
-          <div className="flex flex-wrap items-center gap-2 border-y border-border py-3">
+          <div className="flex flex-wrap items-center gap-2 py-1.5">
             <SkeletonBlock className="h-11 min-w-0 flex-1 basis-full sm:basis-60 md:h-9" />
             <FilterChipSkeleton className="w-[136px]" />
             <FilterChipSkeleton className="w-[144px]" />
@@ -96,7 +97,7 @@ export function SessionsListLoadingSkeleton() {
           </ul>
         </div>
       </section>
-    </PageContainer>
+    </SessionsWorkbench>
   );
 }
 

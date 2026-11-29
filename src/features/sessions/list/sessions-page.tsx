@@ -2,9 +2,10 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { VisibleInteractionBoundary } from "@/components/telemetry/visible-interaction-boundary";
-import { PageContainer, PageHeader } from "@/components/ui/page-shell";
+import { PageHeader } from "@/components/ui/page-shell";
 import { withFactoryQuery } from "@/features/factories/factory-selection";
 import { SessionsViewTitle } from "@/features/sessions/components/sessions-view-navigation";
+import { SessionsWorkbench } from "@/features/sessions/components/sessions-workbench";
 import { SessionsZeroState } from "@/features/sessions/components/sessions-zero-state";
 import type { SessionListPageData } from "@/features/sessions/list/data";
 import { SessionsCommandBar } from "@/features/sessions/list/sessions-command-bar";
@@ -68,11 +69,15 @@ function SessionsEmptyPanel({
   title: string;
 }) {
   return (
-    <div className="ui-sheet flex flex-col items-center border-dashed px-6 py-16 text-center">
-      <p className="text-[14px] font-semibold text-foreground">{title}</p>
-      {body ? <p className="mt-2 max-w-sm text-[13px] leading-5 text-muted">{body}</p> : null}
-      {action ? <div className="mt-5 flex flex-wrap justify-center gap-2">{action}</div> : null}
-    </div>
+    <section className="ui-sheet px-4 py-5 sm:px-5">
+      <h2 className="text-base font-semibold text-foreground">{title}</h2>
+      {body ? <p className="mt-1 max-w-[65ch] type-secondary text-muted">{body}</p> : null}
+      {action ? (
+        <div className="mt-4 flex flex-wrap gap-2 [&>a]:min-h-11 sm:[&>a]:min-h-9 [&>a:first-child]:border-border-control">
+          {action}
+        </div>
+      ) : null}
+    </section>
   );
 }
 
@@ -246,12 +251,12 @@ export function SessionsPage({
   }
 
   return (
-    <PageContainer className="pt-5 sm:pt-10">
+    <SessionsWorkbench className="pt-5 sm:pt-10">
       <VisibleInteractionBoundary action="pipeline_to_sessions" />
       <PageHeader
         actions={factorySelector}
         actionsRightOnDesktop
-        className="mb-4 sm:mb-8"
+        className="mb-4 items-center sm:mb-6"
         title={
           <SessionsViewTitle
             factory={factoryQuery ?? factoryId ?? "all"}
@@ -353,6 +358,6 @@ export function SessionsPage({
           </div>
         </nav>
       ) : null}
-    </PageContainer>
+    </SessionsWorkbench>
   );
 }

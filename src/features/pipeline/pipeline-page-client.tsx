@@ -76,6 +76,10 @@ import {
 } from "@/features/sessions/components/sessions-search-form";
 import { SessionsZeroState } from "@/features/sessions/components/sessions-zero-state";
 import { SessionsViewTitle } from "@/features/sessions/components/sessions-view-navigation";
+import {
+  sessionInlineStatusClass,
+  SessionsWorkbench,
+} from "@/features/sessions/components/sessions-workbench";
 import { useRealtimeRecovery } from "@/features/wallie/realtime-recovery-context";
 import { RecoveryDeferredError } from "@/features/wallie/realtime-recovery";
 import { type SessionPhaseStatus } from "@/features/sessions/types";
@@ -1129,21 +1133,18 @@ function PipelinePageContent({
     return filterFailed ? "blocked" : "idle";
   }
 
+  const Page = aggregate ? SessionsWorkbench : "div";
   return (
-    <div
+    <Page
       className={
-        aggregate
-          ? pipelineLayout.overviewPage
-          : showBoard
-            ? pipelineLayout.page
-            : pipelineLayout.emptyPage
+        aggregate ? "pt-5 sm:pt-10" : showBoard ? pipelineLayout.page : pipelineLayout.emptyPage
       }
     >
       <div className={!aggregate && showBoard ? pipelineLayout.controlsArea : undefined}>
         <PageHeader
           actions={factorySelector}
           actionsRightOnDesktop
-          className={aggregate ? "mb-4 sm:mb-8" : showBoard ? pipelineLayout.header : undefined}
+          className={aggregate || showBoard ? pipelineLayout.header : undefined}
           title={
             <SessionsViewTitle
               factory={boardFactory}
@@ -1188,7 +1189,7 @@ function PipelinePageContent({
             const key = pipelineLaneKey(lane);
             return (
               <>
-                <div className="divide-y divide-border/60">
+                <div className="divide-y divide-border">
                   <PipelineLaneCards
                     cards={visibleCardsByLane.get(key)?.visibleCards ?? []}
                     initialNow={renderNow}
@@ -1197,7 +1198,7 @@ function PipelinePageContent({
                   />
                 </div>
                 {lane.cursor || laneErrors[key] ? (
-                  <div className="px-4 pb-3">
+                  <div className="border-t border-border">
                     <PipelineLanePagination
                       cursor={lane.cursor}
                       error={laneErrors[key]}
@@ -1254,8 +1255,8 @@ function PipelinePageContent({
                     aria-label={`${label}, ${lane.totalCount} ${displayedFiltersActive ? "matching " : ""}${lane.totalCount === 1 ? "session" : "sessions"}`}
                     aria-selected={selected}
                     className={cn(
-                      "ui-filter-chip max-w-full shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
-                      selected && "ui-filter-chip-active",
+                      "ui-filter-chip max-w-full min-h-11 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
+                      selected && "ui-filter-chip-active shadow-[inset_0_-2px_var(--accent)]",
                     )}
                     data-pipeline-stage-tab={key}
                     id={`pipeline-stage-tab-${key}`}
@@ -1266,7 +1267,7 @@ function PipelinePageContent({
                     type="button"
                   >
                     <span className="min-w-0 truncate">{label}</span>
-                    <span className="ml-1 font-mono type-annotation tabular-nums text-muted">
+                    <span className="ml-1 type-annotation tabular-nums text-muted">
                       {lane.totalCount}
                     </span>
                   </button>
@@ -1316,7 +1317,7 @@ function PipelinePageContent({
           </div>
         </>
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -1344,7 +1345,10 @@ const PipelineFilters = memo(function PipelineFilters({
 
   return (
     <>
-      <CommandBar aria-label="Board filters" className={pipelineLayout.controls}>
+      <CommandBar
+        aria-label="Board filters"
+        className={`${pipelineLayout.controls} [&>form]:max-w-[44rem]`}
+      >
         <SessionsSearchForm
           accessibleLabel="Search Board sessions"
           appliedQuery={searchQuery}
@@ -1443,31 +1447,22 @@ const PipelineLane = memo(
       >
         <header className={pipelineLayout.laneHeader}>
           <div className="flex items-baseline justify-between gap-3">
-            <h2
-              className="min-w-0 break-words text-[15px] font-semibold text-foreground"
-              id={headingId}
-            >
+            <h2 className="min-w-0 type-section-title [overflow-wrap:anywhere]" id={headingId}>
               {lane.name}
             </h2>
-            <span className="font-mono type-annotation tabular-nums text-muted">
-              {lane.totalCount}
-            </span>
+            <span className="text-sm font-medium tabular-nums text-muted">{lane.totalCount}</span>
           </div>
           <div className="min-w-0">
             {context ? (
               <p className="mt-1 break-words type-annotation font-medium text-muted">{context}</p>
             ) : null}
-            {stateSummary ? (
-              <p className={cn(pipelineLayout.laneSummary, "type-annotation leading-4 text-muted")}>
-                {stateSummary}
-              </p>
-            ) : null}
+            {stateSummary ? <p className={pipelineLayout.laneSummary}>{stateSummary}</p> : null}
           </div>
         </header>
 
-        <div className="flex flex-1 flex-col gap-2">
+        <div className="divide-y divide-border">
           {visibleCards.length === 0 ? (
-            <p className="border-border/80 px-0 py-6 text-xs leading-5 text-muted">
+            <p className="px-3.5 py-4 type-secondary text-muted">
               {filtersActive && lane.totalCount === 0 ? (
                 <span className="block font-medium text-foreground">
                   No matching sessions in this stage
@@ -1573,7 +1568,7 @@ const PipelineLanePagination = memo(function PipelineLanePagination({
   if (!cursor && !error) return null;
 
   return (
-    <div className="pt-1">
+    <div className="px-3.5 py-2.5">
       {error ? (
         <p className="mb-2 text-xs leading-4 text-danger" role="alert">
           {error}
@@ -1743,15 +1738,15 @@ export const PipelineCard = memo(function PipelineCard({
 
   const Title = overview ? "h4" : "h3";
   const heading = (
-    <Title className="min-w-0 text-[13px] font-semibold leading-5 text-foreground">
+    <Title className="min-w-0 text-sm leading-5 font-semibold text-foreground">
       <SessionDetailLink
         href={sessionHref}
         aria-label={`${awaitingReview ? "Review" : "Open"} session ${title}`}
-        className="underline decoration-border underline-offset-2 after:absolute after:inset-0 after:z-10 after:rounded-[6px] hover:decoration-current focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-accent focus-visible:after:ring-offset-2 focus-visible:after:ring-offset-canvas"
+        className="underline decoration-border-strong underline-offset-3 after:absolute after:inset-0 after:z-10 hover:decoration-current focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-accent"
         onClick={cancelPreviousActivation}
         onDeferredNavigation={openAfterPrefetch}
       >
-        <span className={cn("break-words", !overview && "line-clamp-3")}>{title}</span>
+        <span className={cn("[overflow-wrap:anywhere]", !overview && "line-clamp-3")}>{title}</span>
       </SessionDetailLink>
     </Title>
   );
@@ -1764,42 +1759,56 @@ export const PipelineCard = memo(function PipelineCard({
       rejectionCount={rejectionCount}
     />
   );
+  const status = (
+    <Status
+      className={sessionInlineStatusClass}
+      compact
+      label={displayStatus === "canceled" ? stoppedRunLabel : undefined}
+      value={displayStatus}
+    />
+  );
+  const updated = (
+    <div className="type-annotation leading-4 text-muted">
+      {!opening && (
+        <p>
+          Updated <TimeDisplay initialNow={initialNow} value={updatedAt} variant="relative" />
+        </p>
+      )}
+      <p role="status">{opening ? "Opening session…" : ""}</p>
+    </div>
+  );
 
   return (
     <article
       className={cn(
-        "relative isolate transition-colors duration-150 hover:bg-control-hover motion-reduce:transition-none",
+        "relative isolate focus-within:bg-control-hover hover:bg-control-hover",
         overview
-          ? "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_9rem_8rem]"
-          : "ui-sheet space-y-2 border-border/80 p-3",
-        !overview && displayStatus === "rejected" && "border-l-[3px] border-l-warning/50",
-        !overview && displayStatus === "failed" && "border-l-[3px] border-l-danger/50",
+          ? "grid min-w-0 items-center gap-x-3 gap-y-1 px-3.5 py-2 sm:grid-cols-[minmax(0,1fr)_9rem_7rem]"
+          : pipelineLayout.laneRow,
       )}
       data-session-id={id}
     >
       {overview ? (
-        <div className="col-span-2 min-w-0 space-y-0.5 sm:col-span-1">
-          {heading}
-          {references}
-        </div>
+        <>
+          <div className="min-w-0 space-y-0.5">
+            {heading}
+            {references}
+          </div>
+          <div>{status}</div>
+          <div className="sm:text-right">{updated}</div>
+        </>
       ) : (
-        heading
+        <>
+          {heading}
+          <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">
+              {status}
+              {references}
+            </div>
+            {updated}
+          </div>
+        </>
       )}
-      <Status
-        label={displayStatus === "canceled" ? stoppedRunLabel : undefined}
-        className={overview ? "justify-self-start" : undefined}
-        compact
-        value={displayStatus}
-      />
-      {!overview ? references : null}
-      <div className={cn("type-annotation leading-4 text-muted", overview && "justify-self-end")}>
-        {!opening && (
-          <p>
-            Updated <TimeDisplay initialNow={initialNow} value={updatedAt} variant="relative" />
-          </p>
-        )}
-        <p role="status">{opening ? "Opening session…" : ""}</p>
-      </div>
     </article>
   );
 });

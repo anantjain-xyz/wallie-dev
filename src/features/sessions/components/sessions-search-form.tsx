@@ -66,16 +66,13 @@ export function SessionsSearchForm({
   return (
     <form
       aria-label="Search sessions"
-      className={cn(FILTER_SEARCH_CLASS, "sm:flex sm:items-center sm:gap-2")}
+      className={FILTER_SEARCH_CLASS}
       onSubmit={(event) => {
         event.preventDefault();
         if (!disabled) onSearch(value);
       }}
     >
-      <label
-        className="mb-1 block shrink-0 text-xs font-medium text-muted sm:mb-0"
-        htmlFor={inputId}
-      >
+      <label className="sr-only" htmlFor={inputId}>
         Search
       </label>
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
