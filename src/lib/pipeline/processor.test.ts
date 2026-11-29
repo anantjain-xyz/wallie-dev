@@ -3589,7 +3589,7 @@ describe("processPipelineJob (generic stage runner)", () => {
     expect(capturedEvents).toContainEqual(
       expect.objectContaining({
         p_kind: "progress",
-        p_payload: { text: "Restored committed source from the timed-out run." },
+        p_payload: { text: "Restored committed source from a retained Retry checkpoint." },
       }),
     );
     expect(mocked.captureSourceCheckpoint).toHaveBeenCalledWith(

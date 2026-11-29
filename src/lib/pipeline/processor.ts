@@ -831,7 +831,10 @@ async function runStage(input: {
       job.trigger_type === "manual_retry" &&
       (await restoreRetryInput({ ...retryCheckpointContext, signal }));
     if (resumed) {
-      await persistStartupProgress(runEvents, "Restored committed source from the timed-out run.");
+      await persistStartupProgress(
+        runEvents,
+        "Restored committed source from a retained Retry checkpoint.",
+      );
     }
     if (!(await touchRunActivity(admin, runId, job.attempt_count)))
       throw new ExecutionOwnershipLostError();
@@ -922,7 +925,7 @@ async function runStage(input: {
     const checkpointInstructions = [
       ...(resumed
         ? [
-            "This checkout contains commits recovered from the timed-out run. Inspect them and continue the remaining work. Verify the current source before reporting results.",
+            "This checkout contains committed source restored from a retained Retry checkpoint. Inspect it and continue the remaining work. Verify the current source before reporting results.",
           ]
         : []),
       ...(checkpointAt !== undefined && checkpointAt > Date.now()
