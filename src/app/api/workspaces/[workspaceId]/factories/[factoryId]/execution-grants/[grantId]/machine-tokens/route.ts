@@ -75,7 +75,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     const status = factoryErrorStatus(error?.code);
     const message =
       status === 422
-        ? "Choose a name and approved scopes. Any expiry must be within the grant."
+        ? "Enter a name and choose scopes from this grant. Set expiry no later than the grant’s, or leave it blank."
         : status === 403
           ? "An active execution grant must authorize the selected scopes."
           : "Could not create the machine token.";

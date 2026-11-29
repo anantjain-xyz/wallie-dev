@@ -92,7 +92,7 @@ test("Settings and Sessions launches keep scoped recovery and exact run returns"
   await main.getByRole("link", { name: "New rule", exact: true }).click();
   await expect(page).toHaveURL((url) => url.searchParams.has("factory"));
   const factory = new URL(page.url()).searchParams.get("factory");
-  const reviewDefinition = main.getByRole("link", { name: "Review Factory definition" });
+  const reviewDefinition = main.getByRole("link", { name: "Review Pipeline setup", exact: true });
   await expect(reviewDefinition).toHaveAttribute("href", `${definition}?factory=${factory}`);
   await reviewDefinition.click();
   await expect(page).toHaveURL(`${definition}?factory=${factory}`);

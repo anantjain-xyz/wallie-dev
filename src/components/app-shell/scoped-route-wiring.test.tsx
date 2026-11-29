@@ -402,6 +402,23 @@ describe("workspace scope route wiring", () => {
     expect(mocks.automationSetup).not.toHaveBeenCalled();
   });
 
+  it("distinguishes a missing Automations role from no active choices without reading rules", async () => {
+    mocks.factories.mockResolvedValue([{ ...mobile, canManage: false }]);
+    const permission = await renderPage(AutomationsPage(props({ factory: mobile.id })));
+    expect(permission).toContain("Factory manager access required");
+    expect(permission).toContain("Ask a workspace owner or admin for access.");
+
+    mocks.factories.mockResolvedValue([{ ...mobile, status: "archived" }]);
+    const archived = await renderPage(AutomationsPage(props({ factory: mobile.id })));
+    expect(archived).toContain("Factory unavailable");
+    expect(archived).not.toContain(mobile.name);
+    expect(archived).not.toContain("Factory manager access required");
+    const empty = await renderPage(AutomationsPage(props({})));
+    expect(empty).toContain("No factories are available for this view");
+    expect(empty).not.toContain("Ask a workspace owner");
+    expect(mocks.automationList).not.toHaveBeenCalled();
+  });
+
   it.each([
     { name: "group filters", query: { symptom: "unknown" }, retained: "" },
     { name: "revision", query: { revision: "not-a-revision" }, retained: "" },

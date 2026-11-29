@@ -154,7 +154,7 @@ describe("factory memory management", () => {
       "PT409",
       "Pending factory memory is unavailable or expired.",
       409,
-      "Save a correction before approving.",
+      "Save a new revision before approving.",
     ],
     ["P0011", "Factory is archived.", 409, "its memory is read-only"],
     ["42501", "Private diagnostic", 403, "Factory manager access is required"],

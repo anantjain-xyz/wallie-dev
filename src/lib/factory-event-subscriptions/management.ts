@@ -132,16 +132,19 @@ export async function executeFactoryEventSubscriptionCommand(
       if (!(await proveFactoryEventDestination({ url: data.endpoint_url, challenge }))) {
         throw new FactoryEventSubscriptionError(
           422,
-          "The endpoint did not return the ownership challenge.",
+          "The endpoint didn’t return the verification challenge. Check the Wallie-Verification response header and try again.",
         );
       }
       const confirmed = await admin.rpc("confirm_factory_event_subscription", args);
       if (confirmed.error)
-        throw managerError(confirmed.error.code, "Could not activate the event subscription.");
+        throw managerError(
+          confirmed.error.code,
+          "Couldn’t confirm subscription activation. Refresh before trying again.",
+        );
       if (!confirmed.data)
         throw new FactoryEventSubscriptionError(
           409,
-          "The subscription changed during verification.",
+          "The subscription changed during verification. Refresh before trying again.",
         );
       return { verified: true };
     }
@@ -164,7 +167,7 @@ export async function executeFactoryEventSubscriptionCommand(
       if (!data)
         throw new FactoryEventSubscriptionError(
           409,
-          "This delivery is no longer eligible to retry.",
+          "This delivery can’t be retried. Refresh deliveries to see its current status.",
         );
       return { queued: true };
     }

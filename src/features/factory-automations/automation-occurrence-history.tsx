@@ -9,23 +9,23 @@ import { automationTriggerLabels } from "./automation-labels";
 
 type Reason = NonNullable<AutomationHistory["occurrences"][number]["reason"]>;
 const reasons: Record<Reason, string> = {
-  paused: "Automation paused",
+  paused: "Rule paused",
   capacity: "Waiting for capacity",
   authority_changing: "Execution authority is changing",
   automation_archived: "Automation archived",
   revision_changed: "Published revision changed",
   event_no_match: "Event did not match",
   recursive_event: "Recursive event blocked",
-  invalid_cause: "Causal session unavailable",
-  invalid_assignment: "Target or execution authority unavailable",
+  invalid_cause: "Triggering session unavailable",
+  invalid_assignment: "Target or execution access unavailable",
   budget_exhausted: "Execution budget exhausted",
   retry_exhausted: "Retry limit reached",
   factory_unavailable: "Factory unavailable",
 };
 const statuses = {
-  pending: { label: "Pending", className: "bg-muted/10 text-foreground" },
-  admitted: { label: "Admitted", className: "bg-success/10 text-success" },
-  denied: { label: "Denied", className: "bg-danger/10 text-danger" },
+  pending: { label: "Waiting", className: "bg-muted/10 text-foreground" },
+  admitted: { label: "Session created", className: "bg-success/10 text-success" },
+  denied: { label: "Didn’t start", className: "bg-danger/10 text-danger" },
 };
 
 const formatter = new Intl.DateTimeFormat("en-US", {
@@ -57,12 +57,12 @@ export function AutomationOccurrenceHistory({
 }) {
   return (
     <PageSection
-      title="Occurrence history"
-      tagline="Received events and their decisions about starting work."
+      title="Event history"
+      tagline="See which events started a session, are waiting, or didn’t start one."
     >
       {history ? (
         history.occurrences.length ? (
-          <ol className="ui-sheet min-w-0 divide-y divide-border" aria-label="Occurrences">
+          <ol className="ui-sheet min-w-0 divide-y divide-border" aria-label="Rule events">
             {history.occurrences.map((occurrence) => {
               const status = statuses[occurrence.status];
               return (
@@ -123,24 +123,24 @@ export function AutomationOccurrenceHistory({
           </ol>
         ) : (
           <p className="ui-sheet p-4 text-sm text-muted sm:px-6">
-            No occurrences recorded on this page.
+            {firstHref ? "No older events." : "No events recorded yet."}
           </p>
         )
       ) : (
         <p className="ui-sheet p-4 text-sm text-danger sm:px-6" role="alert">
-          Could not load occurrence history. Refresh this page to try again.
+          Couldn’t load event history. Refresh this page to try again.
         </p>
       )}
       {firstHref || nextHref ? (
-        <nav aria-label="Occurrence history pages" className="mt-3 flex flex-wrap gap-2">
+        <nav aria-label="Event history pages" className="mt-3 flex flex-wrap gap-2">
           {firstHref ? (
             <Link className="ui-button" href={firstHref}>
-              Newest occurrences
+              Newest events
             </Link>
           ) : null}
           {nextHref ? (
             <Link className="ui-button" href={nextHref}>
-              Older occurrences
+              Older events
             </Link>
           ) : null}
         </nav>

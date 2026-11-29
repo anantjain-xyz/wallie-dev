@@ -39,12 +39,12 @@ const auditActions = {
   "oauth_grant.connected": { label: "OAuth client connected", source: "grant", idKey: "grantId" },
   "oauth_grant.revoked": { label: "OAuth client disconnected", source: "grant", idKey: "grantId" },
   "credential_binding.created": {
-    label: "Credential attached",
+    label: "Credential binding created",
     source: "binding",
     idKey: "bindingId",
   },
   "credential_binding.revoked": {
-    label: "Credential revoked",
+    label: "Credential binding revoked",
     source: "binding",
     idKey: "bindingId",
   },
@@ -67,7 +67,7 @@ const oauthRevocationReasons = {
   client_revoked: "Client registration revoked",
 };
 function historicalName(name: string | undefined, kind: string) {
-  return name ? `${name} (current name)` : `Unresolved historical ${kind}`;
+  return name ? `${name} (current name)` : `Historical ${kind} unavailable`;
 }
 
 function AuditEventCard({
@@ -92,7 +92,7 @@ function AuditEventCard({
         }).data
       : undefined;
   const actor = data.memberOptions.find(({ id }) => id === event.actor_member_id);
-  const label = action?.label ?? "Governance operation";
+  const label = action?.label ?? "Access change";
   const linkProps = {
     archived: factory.status === "archived",
     factoryId: factory.id,
@@ -112,7 +112,7 @@ function AuditEventCard({
       ? `${historicalName(principalName(data, detail.service_principal_id), "service principal")} · ${historicalName(repositoryName(data, detail.github_repository_id), "repository")}`
       : grant
         ? `${grantName(data, grant)} (current grant)`
-        : "Unresolved historical execution grant";
+        : "Historical execution grant unavailable";
   const resourceLabel =
     resource?.kind === "principal"
       ? (detail?.name ?? historicalName(principalName(data, resource.id), "service principal"))
@@ -125,7 +125,7 @@ function AuditEventCard({
           : resource?.kind === "mcp-binding"
             ? detail?.revisionId
               ? historicalName(toolName(data, detail.revisionId), "MCP revision")
-              : "Unresolved historical MCP credential binding"
+              : "Historical MCP credential binding unavailable"
             : detail?.clientId
               ? historicalName(client, "OAuth client")
               : "Resource unavailable";
@@ -191,7 +191,7 @@ function AuditEventCard({
                 {...linkProps}
                 source={{ kind: "actor", id: event.actor_member_id }}
               >
-                {actor?.label ?? "Unresolved historical workspace member"}
+                {actor ? `${actor.label} (current name)` : "Workspace member unavailable"}
               </GovernanceResourceLink>
             ) : (
               "Unavailable"
@@ -327,7 +327,7 @@ function AuditEventCard({
               <MetadataItem
                 label="Recorded policy revision"
                 value={
-                  policy ? `Revision ${policy.revision}` : "Unresolved historical policy revision"
+                  policy ? `Revision ${policy.revision}` : "Historical policy revision unavailable"
                 }
               />
             )}
@@ -375,7 +375,7 @@ export function GovernanceAudit({
   const focused = source?.kind === "event";
   const query = { factory: scope.factory.id, ...governanceSourceQuery(source) };
   return (
-    <PageSection anchorId="governance-audit" title={focused ? "Audit event" : "Governance audit"}>
+    <PageSection anchorId="governance-audit" title={focused ? "Audit event" : "Access audit"}>
       {events.length > 0 ? (
         <ul
           aria-label={focused ? "Selected audit event" : "Audit events"}
@@ -391,7 +391,11 @@ export function GovernanceAudit({
         <p className="type-secondary text-muted">
           {focused
             ? "This audit event is unavailable."
-            : "No governance operations are recorded for this selection."}
+            : cursor
+              ? "No older audit events."
+              : source
+                ? "No audit events for this selection."
+                : "No access changes recorded yet."}
         </p>
       )}
       {cursor || nextCursor ? (

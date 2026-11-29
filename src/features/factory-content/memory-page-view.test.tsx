@@ -98,11 +98,11 @@ it("keeps an exact historical receipt read-only and returns to the filtered list
   const readLink = (name: string) =>
     new URL(screen.getByRole("link", { name }).getAttribute("href")!, "https://wallie.example.test")
       .searchParams;
-  expect(Object.fromEntries(readLink("All memory"))).toEqual({
+  expect(Object.fromEntries(readLink("Back to memory"))).toEqual({
     factory: scope.factory.id,
     ...listQuery,
   });
-  expect(Object.fromEntries(readLink("Open current or pending revision"))).toEqual({
+  expect(Object.fromEntries(readLink("Open current revision"))).toEqual({
     factory: scope.factory.id,
     ...activeQuery,
   });
@@ -115,8 +115,8 @@ it("does not render management for a missing revision or a receipt for the live 
     { ...activeQuery, revision: id("99") },
   );
   expect(screen.getByText(/requested memory revision is unavailable/)).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Open current or pending revision" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Save pending revision" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Open current revision" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Save for review" })).toBeNull();
   missing.unmount();
   showDetail({ revision: live }, { ...activeQuery, revision: live.id, decision: event.id });
   expect(screen.queryByRole("heading", { name: "Manage memory" })).toBeNull();
@@ -128,7 +128,9 @@ it("shows the live correction consequence and never copies historical text into 
     { ...activeQuery, revision: live.id },
   );
   expect(screen.getByLabelText<HTMLTextAreaElement>("Memory note").value).toBe("Live checklist");
-  expect(screen.getByText(/Saving withdraws any current approval/)).toBeTruthy();
+  expect(
+    screen.getByText(/Saving withdraws the current approval, even if you only change the expiry/),
+  ).toBeTruthy();
   selected.unmount();
   showDetail({
     memory: { ...detail.memory, current_revision_id: null, current_approval_id: null },
@@ -139,8 +141,8 @@ it("shows the live correction consequence and never copies historical text into 
 });
 
 it.each([
-  [history, null, "expired", /future expiry or no expiry/],
-  [live, null, "note-unavailable", /with a note before approving/],
+  [history, null, "expired", /future expiry or leave it blank/],
+  [live, null, "note-unavailable", /Add it and save the revision for review/],
 ] as const)(
   "exposes the review state but disables invalid approval (%j)",
   (revision, body, eligibility, reason) => {
@@ -192,7 +194,7 @@ it("keeps approval and current eligibility distinct on the index", () => {
   );
   expect(screen.getByRole("searchbox", { name: "Search memory titles" })).toBeTruthy();
   expect(screen.getAllByText("Approved")).toHaveLength(2);
-  expect(screen.getByText("Not eligible · expired")).toBeTruthy();
+  expect(screen.getByText("Expired")).toBeTruthy();
   expect(screen.getByText("Eligible for future runs")).toBeTruthy();
 });
 
@@ -213,7 +215,7 @@ it("keeps an archived view read-only and offers retry for active proposal errors
       }}
     />,
   );
-  expect(screen.getByRole("heading", { name: "Archived · read-only" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Archived factory · read-only" })).toBeTruthy();
   expect(screen.queryByRole("searchbox", { name: "Search memory titles" })).toBeNull();
   expect(screen.queryByRole("button", { name: /import/i })).toBeNull();
   expect(screen.queryByText(/already imported/)).toBeNull();

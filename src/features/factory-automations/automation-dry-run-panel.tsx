@@ -41,6 +41,29 @@ type CheckField = keyof typeof checkLabels;
 type Repositories = { id: string; name: string }[];
 const linearCheckKinds = { stateId: "state", teamId: "team", projectId: "project" } as const;
 
+function assignmentDenial(
+  assignment: Extract<AutomationDryRunResponse["assignment"], { status: "denied" }>,
+) {
+  if (assignment.reason === "authority_changing")
+    return "The target is changing. Try again in a moment.";
+  if (assignment.reason === "archived") return "This rule or factory is archived.";
+  switch (assignment.message) {
+    case "Select the current factory definition and its named agent and credential binding.":
+    case "Check that the assigned execution grant is current and its budget payer is active.":
+    case "Select a current credential binding for the assigned agent and execution grant.":
+    case "Select an available repository in this factory.":
+      return assignment.message;
+    case "Select the current published workflow activation for the factory definition.":
+      return "Select the workflow published for the current factory definition.";
+    case "Check the assigned service principal, sessions:create grant, and budget payer.":
+      return "Check the service principal, budget payer, and Create sessions (sessions:create) permission.";
+    case "Select an available timezone for the schedule.":
+      return "Select an available time zone for the schedule.";
+    default:
+      return "Check that the selected workflow or agent, execution grant, credential binding, and budget payer are current.";
+  }
+}
+
 function readEvent(kind: AutomationDryRunEvent["kind"], form: HTMLFormElement) {
   const fields = new FormData(form);
   const read = (name: string) => {
@@ -114,21 +137,20 @@ function Eligibility({
         <h3 className="type-label text-foreground">
           {schedule
             ? assignment.status === "eligible"
-              ? "Target eligible for sample tick"
-              : "Target unavailable for sample tick"
+              ? "Target eligible"
+              : "Target unavailable"
             : decision.matched
               ? "Event matches"
               : "Event does not match"}
         </h3>
         {assignment.status === "denied" ? (
-          <p className="break-words text-sm text-danger">{assignment.message}</p>
-        ) : (
-          <p className="text-sm text-muted">
-            {schedule
-              ? "This checks the assignment only. It does not check whether the sample time matches the cron."
-              : "The target is eligible for this rule."}
+          <p className="break-words text-sm text-danger">
+            {!schedule && "Target unavailable. "}
+            {assignmentDenial(assignment)}
           </p>
-        )}
+        ) : !schedule ? (
+          <p className="text-sm text-muted">The target is eligible for this rule.</p>
+        ) : null}
       </div>
       <MetadataList className="grid gap-x-5 gap-y-3 sm:grid-cols-2">
         {assignment.status === "eligible" ? (
@@ -219,7 +241,7 @@ function EventFields({
     case "schedule":
       return (
         <label className="block min-w-0 space-y-1.5 sm:col-span-2">
-          <span className="type-label">Sample tick (ISO timestamp with time zone)</span>
+          <span className="type-label">Sample time (ISO 8601)</span>
           <input
             {...validity("scheduledFor")}
             className="ui-input"
@@ -325,7 +347,7 @@ export function AutomationDryRunPanel({
       const field = request.error.issues[0]?.path.at(-1);
       const message =
         field === "scheduledFor"
-          ? "Enter an ISO timestamp with seconds and a timezone, such as 2030-01-07T09:00:00Z."
+          ? "Enter an ISO timestamp with seconds and a time zone, such as 2030-01-07T09:00:00Z."
           : field === "repositoryId"
             ? "Choose a sample repository."
             : field === "stateId"
@@ -349,7 +371,7 @@ export function AutomationDryRunPanel({
       if (response.status === 404) {
         setFeedback({
           kind: "error",
-          message: "This automation revision is unavailable. Choose another revision.",
+          message: "This revision is unavailable. Choose another revision.",
         });
         return;
       }
@@ -360,7 +382,7 @@ export function AutomationDryRunPanel({
       }
       setFeedback({ kind: "result", decision: result });
     } catch {
-      setFeedback({ kind: "error", message: "Could not preview this automation. Try again." });
+      setFeedback({ kind: "error", message: "Couldn’t check the sample. Try again." });
     }
   }
 
@@ -370,14 +392,15 @@ export function AutomationDryRunPanel({
       tagline={
         schedule ? (
           <>
-            Check target eligibility for a sample tick without starting work. See{" "}
+            Checks the target, not whether the sample time matches the schedule. No session starts.
+            See{" "}
             <a className="text-accent underline underline-offset-4" href="#automation-schedule">
               Schedule
             </a>{" "}
-            to check when this revision would fire.
+            for calendar matches.
           </>
         ) : (
-          "Test a sample event against the saved revision shown above. This does not start work or check live admission."
+          "Tests the sample against this saved revision. Doesn’t start a session or check live admission."
         )
       }
     >
@@ -397,9 +420,9 @@ export function AutomationDryRunPanel({
           </fieldset>
           <button className="ui-button ui-button-primary" type="submit" disabled={pending}>
             <ActionButtonLabel
-              idle={schedule ? "Check target eligibility" : "Run preview"}
+              idle={schedule ? "Check target eligibility" : "Test sample event"}
               pending={pending}
-              pendingLabel="Running preview…"
+              pendingLabel="Checking…"
             />
           </button>
         </form>

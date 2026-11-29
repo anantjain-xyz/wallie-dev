@@ -68,7 +68,7 @@ export function AutomationDraftNavigation({ children }: { children: ReactNode })
     setDirtyState(value);
     setHistoryNotice(
       value && !navigationHistory()?.currentEntry
-        ? "This browser cannot protect Back or Forward. Save your draft before using browser history."
+        ? "Save your draft before using Back or Forward. This browser may not warn you."
         : "",
     );
   }
@@ -254,9 +254,7 @@ export function AutomationDraftNavigation({ children }: { children: ReactNode })
           } else {
             void destination.traverse().catch(() => {
               setDirty(true);
-              setHistoryNotice(
-                "Could not move through browser history. Your edits are still here.",
-              );
+              setHistoryNotice("Couldn’t navigate. Your edits are still here.");
             });
           }
         }}
@@ -334,7 +332,7 @@ export function AutomationRulePicker({
       className="grid min-w-0 items-end gap-2 sm:grid-cols-[minmax(0,1fr)_auto]"
     >
       <SelectField
-        label="Automation"
+        label="Rule"
         name="automation"
         defaultValue={selectedId}
         required
@@ -342,7 +340,7 @@ export function AutomationRulePicker({
         options={options}
       />
       <button className="ui-button w-fit" type="submit">
-        Open automation
+        Open rule
       </button>
     </form>
   );
