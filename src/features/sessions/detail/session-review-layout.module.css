@@ -1,6 +1,6 @@
 .surface {
   min-block-size: calc(100svh - var(--shell-scroll-padding));
-  background: var(--surface-canvas);
+  background: light-dark(var(--surface-sheet), var(--surface-canvas));
 }
 
 .workbench {
