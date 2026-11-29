@@ -17,6 +17,7 @@ import {
   interactionRouteTemplateForPath,
   startInteraction,
 } from "@/lib/telemetry/interaction-rum";
+import { cn } from "@/lib/utils";
 
 type CreateSessionDialogModule = typeof import("@/features/sessions/create-session-dialog");
 type CreateSessionDialogComponent = CreateSessionDialogModule["CreateSessionDialog"];
@@ -179,6 +180,8 @@ export function LazyCreateSessionDialog(props: CreateSessionDialogProps) {
 }
 
 export function NewSessionButton({
+  appearance,
+  describedBy,
   disabledReason,
   factoryId,
   onOpen,
@@ -187,6 +190,8 @@ export function NewSessionButton({
   userId,
   workspaceId,
 }: {
+  appearance?: "primary" | "quiet";
+  describedBy?: string;
   disabledReason?: string;
   factoryId?: string;
   onOpen: () => void;
@@ -204,8 +209,14 @@ export function NewSessionButton({
 
   return (
     <button
+      aria-describedby={describedBy}
       aria-label="New session"
-      className="ui-button-primary inline-flex size-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap px-0 lg:size-auto lg:min-h-9 lg:px-3"
+      className={cn(
+        appearance === "quiet" ? "ui-button" : "ui-button-primary",
+        appearance
+          ? "min-h-11 shrink-0 gap-2 whitespace-nowrap font-semibold md:min-h-9 [@media(pointer:coarse)]:min-h-11"
+          : "inline-flex size-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap px-0 lg:size-auto lg:min-h-9 lg:px-3",
+      )}
       disabled={Boolean(disabledReason)}
       onClick={() => {
         startInteraction("open_create_dialog", interactionRouteTemplateForPath(pathname));
@@ -218,7 +229,7 @@ export function NewSessionButton({
       type="button"
     >
       <PlusIcon className="h-3.5 w-3.5" />
-      <span className="hidden lg:inline">New session</span>
+      <span className={appearance ? undefined : "hidden lg:inline"}>New session</span>
     </button>
   );
 }

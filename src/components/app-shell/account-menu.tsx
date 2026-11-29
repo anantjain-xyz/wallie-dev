@@ -46,10 +46,8 @@ export function AccountMenu({ avatarUrl = null, email, mobileHeader = false }: A
         sideOffset={mobileHeader ? ACCOUNT_MENU_MOBILE_SIDE_OFFSET : ACCOUNT_MENU_SIDE_OFFSET}
       >
         <DropdownMenuLabel className="normal-case tracking-normal">
-          <span className="block type-annotation font-medium uppercase tracking-wide text-muted">
-            Signed in as
-          </span>
-          <span className="mt-0.5 block max-w-52 truncate text-sm font-normal text-foreground">
+          <span className="block type-secondary font-medium text-muted">Signed in as</span>
+          <span className="mt-0.5 block max-w-52 whitespace-normal text-sm font-semibold text-foreground [overflow-wrap:anywhere]">
             {email ?? "Email unavailable"}
           </span>
         </DropdownMenuLabel>

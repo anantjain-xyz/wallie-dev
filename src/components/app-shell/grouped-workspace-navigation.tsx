@@ -146,15 +146,16 @@ export function WorkspaceGroupTabs({
   }, [activeLabel, tabs.length]);
 
   if (tabs.length === 0) return null;
-  const links = (entries: readonly NavigationLink[]) =>
+  const links = (entries: readonly NavigationLink[], secondary = false) =>
     entries.map(({ active, href, label, opensInNewTab }) => (
       <Link
         aria-current={active ? "page" : undefined}
         aria-label={opensInNewTab ? `${label} (opens in a new tab)` : undefined}
         className={cn(
-          "ui-top-nav-tab min-h-11 sm:min-h-8",
-          singleRow ? "shrink-0" : "text-wrap",
-          active && "ui-top-nav-tab-active",
+          secondary
+            ? "ui-workspace-subnav-link inline-flex min-h-11 items-center rounded-[6px] px-1 text-[13px] text-muted hover:text-foreground sm:min-h-8"
+            : "ui-workspace-tab",
+          singleRow ? "shrink-0 whitespace-nowrap" : "text-wrap",
           opensInNewTab && "gap-1",
         )}
         href={href}
@@ -170,13 +171,13 @@ export function WorkspaceGroupTabs({
 
   return (
     <div className="border-b border-border">
-      <div className={cn("mx-auto max-w-[1080px] px-4 sm:px-8", singleRow ? "py-1" : "py-2")}>
+      <div className="mx-auto max-w-[1080px] px-4 sm:px-8">
         <nav
           aria-label={`${label} views`}
           className={cn(
-            "flex gap-x-1",
+            "flex gap-x-3",
             singleRow
-              ? "overflow-x-auto overscroll-x-contain scroll-px-1 p-1 [&::-webkit-scrollbar]:h-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border-strong"
+              ? "overflow-x-auto overscroll-x-contain scroll-px-1 px-1 [&::-webkit-scrollbar]:h-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border-strong"
               : "flex-wrap",
           )}
           onFocus={
@@ -193,9 +194,9 @@ export function WorkspaceGroupTabs({
         {sections.length ? (
           <nav
             aria-label={`${label} sections`}
-            className="mt-1 flex flex-wrap gap-x-1 border-t border-border pt-1"
+            className="flex flex-wrap gap-x-3 border-t border-border"
           >
-            {links(sections)}
+            {links(sections, true)}
           </nav>
         ) : null}
       </div>

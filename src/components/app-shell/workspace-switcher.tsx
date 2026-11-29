@@ -42,13 +42,13 @@ export function WorkspaceSwitcher({
       <DropdownMenuTrigger asChild>
         <button
           aria-label={`Switch workspace: ${active.name}`}
-          className="flex min-h-10 min-w-0 max-w-48 flex-1 items-center gap-1.5 rounded-[6px] p-1 text-left hover:bg-control-hover lg:flex-initial"
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded-[6px] px-1 py-1 text-left hover:bg-control-hover sm:max-w-56 sm:flex-initial sm:px-2"
           type="button"
         >
           {avatarUrl ? (
             <Image
               alt=""
-              className="size-6 shrink-0 rounded-[5px] border border-border object-cover"
+              className="hidden size-6 shrink-0 rounded-[5px] border border-border object-cover sm:block"
               height={24}
               src={avatarUrl}
               width={24}
@@ -56,12 +56,17 @@ export function WorkspaceSwitcher({
           ) : (
             <span
               aria-hidden="true"
-              className="flex size-6 shrink-0 items-center justify-center rounded-[5px] border border-border bg-control-hover type-annotation font-semibold text-foreground"
+              className="hidden size-6 shrink-0 items-center justify-center rounded-[5px] border border-border bg-control-hover type-annotation font-semibold text-foreground sm:flex"
             >
               {active.name.trim().charAt(0).toUpperCase() || "W"}
             </span>
           )}
-          <span className="truncate text-[13px] font-medium text-foreground">{active.name}</span>
+          <span className="min-w-0">
+            <span aria-hidden="true" className="type-secondary block text-muted">
+              Workspace
+            </span>
+            <span className="ui-shell-scope-value line-clamp-2">{active.name}</span>
+          </span>
           <ChevronDownIcon className="size-3 shrink-0 text-muted" />
         </button>
       </DropdownMenuTrigger>

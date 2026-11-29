@@ -24,7 +24,7 @@ export type WorkspaceScopeSnapshot = {
   viewerId: string;
   scope: WorkspaceScope;
   factories: readonly FactorySelectionOption[];
-  picker: "header" | "guarded" | "leaf" | "locked";
+  picker: "header" | "guarded" | "leaf" | "locked" | "recovery";
   manageFactoriesHref?: string;
   resetParams?: readonly string[];
 };

@@ -7,6 +7,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -32,7 +33,10 @@ import {
   withoutSessionLaunch,
 } from "@/components/app-shell/shell-navigation";
 import { ThemeToggle } from "@/components/app-shell/theme-toggle";
-import { WorkspaceFactoryPicker } from "@/components/app-shell/workspace-factory-picker";
+import {
+  WorkspaceFactoryPicker,
+  workspaceFactoryScopeLabel,
+} from "@/components/app-shell/workspace-factory-picker";
 import {
   matchWorkspaceLocation,
   readFactoryRequest,
@@ -56,8 +60,7 @@ import {
   type WorkspaceSwitcherOption,
 } from "@/components/app-shell/workspace-switcher";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
-import { useOptionalRouteProgress } from "@/components/ui/route-progress";
-import { Tooltip } from "@/components/ui/tooltip";
+import { RouteProgressNoticeSlot, useOptionalRouteProgress } from "@/components/ui/route-progress";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 import {
   shouldShowOnboardingResumeCta,
@@ -160,8 +163,15 @@ export function ShellHeader({
   const currentFactories = snapshot?.factories ?? factories;
   const scopeChoices =
     location && snapshot ? workspaceScopeOptions(location, currentFactories) : [];
+  const visibleFactoryCount =
+    location?.route === "automations" ? scopeChoices.length : currentFactories.length;
   const manageFactoriesHref = scopeChoices.length ? snapshot?.manageFactoriesHref : undefined;
   const scoped = snapshot?.scope ?? { kind: "global" };
+  const factoryLabel = workspaceFactoryScopeLabel(
+    scoped,
+    visibleFactoryCount,
+    scopeChoices.length > 0,
+  );
   const isArchivedScope =
     snapshot?.picker === "locked" &&
     scoped.kind === "factory" &&
@@ -198,7 +208,7 @@ export function ShellHeader({
   const drawerOpen = drawerLocation === locationKey;
   if (drawerLocation !== null && !drawerOpen) setDrawerLocation(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const header = headerRef.current;
     if (!header) return;
     const root = document.documentElement;
@@ -227,6 +237,10 @@ export function ShellHeader({
   }, [sidebarMediaQuery]);
 
   const sessionsBrowse = location?.destination === "sessions" && !location.detail;
+  const primaryLaunch =
+    (sessionsBrowse || location?.route === "inbox") &&
+    !shouldResumeSetup &&
+    !(scoped.kind === "all" && visibleFactoryCount === 0);
   const scopeMode = location?.mode;
   const browseCreationScope = useMemo<SessionCreationScope | null>(() => {
     if (!scopeMode || scopeMode === "global") return { kind: "all" };
@@ -499,45 +513,8 @@ export function ShellHeader({
           data-shell-header=""
           ref={headerRef}
         >
-          <div className="flex min-h-12 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-0.5 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] lg:gap-x-4 lg:pl-[max(1.25rem,env(safe-area-inset-left))] lg:pr-[max(1.25rem,env(safe-area-inset-right))]">
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 lg:gap-x-4">
-              <WorkspaceSwitcher
-                active={workspace}
-                avatarUrl={workspaceAvatarUrl}
-                currentPipelineLink={{
-                  href: scopedPipelineHref,
-                  ...navPrefetchHandlers(scopedPipelineHref),
-                  onClick: (event) => {
-                    if (isUnmodifiedPrimaryClick(event)) visibleCreationPreview?.dismiss();
-                  },
-                }}
-                options={workspaceOptions}
-              />
-              {location && snapshot ? (
-                <WorkspaceFactoryPicker
-                  allowAll={location.mode === "aggregate" && !location.detail}
-                  choices={scopeChoices}
-                  guardTarget={snapshot.picker === "guarded" ? setGuardedPickerTarget : undefined}
-                  locked={snapshot.picker !== "header"}
-                  manageFactoriesHref={manageFactoriesHref}
-                  resetParams={snapshot.resetParams}
-                  scope={scoped}
-                  visibleFactoryCount={
-                    location.route === "automations" ? scopeChoices.length : currentFactories.length
-                  }
-                />
-              ) : null}
-              {activeItem ? (
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "hidden min-w-0 truncate border-l border-border pl-4 text-[13px] font-medium text-muted",
-                    wideContent ? "xl:inline" : "lg:inline",
-                  )}
-                >
-                  {activeItem.label}
-                </span>
-              ) : null}
+          <div className="ui-shell-header-inset">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-1 sm:flex-nowrap sm:gap-x-3">
               <Dialog
                 open={drawerOpen}
                 onOpenChange={(open) => setDrawerLocation(open ? locationKey : null)}
@@ -547,7 +524,7 @@ export function ShellHeader({
                     type="button"
                     aria-label={`Workspace navigation: ${activeItem?.label ?? "Pages"}`}
                     className={cn(
-                      "ui-shell-nav-link order-first min-h-11 min-w-10 justify-center px-2",
+                      "ui-shell-nav-link size-11 justify-center px-2",
                       wideContent ? "xl:hidden" : "lg:hidden",
                     )}
                   >
@@ -568,14 +545,18 @@ export function ShellHeader({
                   variant="navigation"
                 >
                   <nav aria-label="Workspace navigation" className="flex flex-1 flex-col gap-4">
-                    {snapshot &&
-                    (scoped.kind === "all" ||
-                      (scoped.kind === "factory" && currentFactories.length > 1)) ? (
-                      <p className="min-w-0 px-2.5 type-secondary break-words text-muted">
-                        {workspace.name} /{" "}
-                        {scoped.kind === "all" ? "All factories" : scoped.factory.name}
-                      </p>
-                    ) : null}
+                    <dl className="grid min-w-0 grid-cols-2 gap-3 border-y border-border p-2.5">
+                      <div className={factoryLabel ? "min-w-0" : "col-span-full min-w-0"}>
+                        <dt className="type-secondary text-muted">Workspace</dt>
+                        <dd className="ui-shell-scope-value">{workspace.name}</dd>
+                      </div>
+                      {factoryLabel ? (
+                        <div className="min-w-0">
+                          <dt className="type-secondary text-muted">Factory</dt>
+                          <dd className="ui-shell-scope-value">{factoryLabel}</dd>
+                        </div>
+                      ) : null}
+                    </dl>
                     <WorkspaceNavLinks
                       getLinkProps={(item) => navLinkProps(item, true)}
                       items={sidebar}
@@ -584,41 +565,63 @@ export function ShellHeader({
                   </nav>
                 </DialogContent>
               </Dialog>
-            </div>
-            <div className="ml-auto flex shrink-0 items-center gap-1 lg:gap-2">
-              {shouldResumeSetup ? (
-                <>
-                  <span id={setupReasonId} className="sr-only">
-                    {setupReason}
-                  </span>
-                  <Tooltip content={setupReason}>
-                    <Link
-                      aria-describedby={setupReasonId}
-                      aria-label={setupLabel}
-                      className={cn(
-                        sessionsBrowse ? "ui-button-primary" : "ui-button",
-                        "min-h-9 px-2.5 text-[13px]",
-                      )}
-                      href={onboardingHref}
-                    >
-                      <span className="lg:hidden">Setup</span>
-                      <span className="hidden lg:inline">{setupLabel}</span>
-                    </Link>
-                  </Tooltip>
-                </>
-              ) : null}
-              <NewSessionButton
-                disabledReason={createDisabledReason}
-                factoryId={creationFactoryId}
-                onOpen={() => setUserCreateOwner({ key: composerKey, location: locationKey })}
-                pathname={pathname}
-                ref={createTriggerRef}
-                userId={viewerId}
-                workspaceId={workspace.id}
+              <WorkspaceSwitcher
+                active={workspace}
+                avatarUrl={workspaceAvatarUrl}
+                currentPipelineLink={{
+                  href: scopedPipelineHref,
+                  ...navPrefetchHandlers(scopedPipelineHref),
+                  onClick: (event) => {
+                    if (isUnmodifiedPrimaryClick(event)) visibleCreationPreview?.dismiss();
+                  },
+                }}
+                options={workspaceOptions}
               />
-              <ThemeToggle />
-              <AccountMenu avatarUrl={viewerAvatarUrl} email={viewerEmail} />
+              {location && snapshot ? (
+                <WorkspaceFactoryPicker
+                  allowAll={location.mode === "aggregate" && !location.detail}
+                  choices={scopeChoices}
+                  guardTarget={snapshot.picker === "guarded" ? setGuardedPickerTarget : undefined}
+                  manageFactoriesHref={manageFactoriesHref}
+                  picker={snapshot.picker}
+                  resetParams={snapshot.resetParams}
+                  scope={scoped}
+                  visibleFactoryCount={visibleFactoryCount}
+                />
+              ) : null}
+              <div className="ui-shell-actions">
+                <NewSessionButton
+                  appearance={primaryLaunch ? "primary" : "quiet"}
+                  describedBy={shouldResumeSetup ? setupReasonId : undefined}
+                  disabledReason={createDisabledReason}
+                  factoryId={creationFactoryId}
+                  onOpen={() => setUserCreateOwner({ key: composerKey, location: locationKey })}
+                  pathname={pathname}
+                  ref={createTriggerRef}
+                  userId={viewerId}
+                  workspaceId={workspace.id}
+                />
+                <div className="ml-auto flex items-center gap-1 [&_.ui-icon-button]:border-transparent [&_.ui-icon-button:not(:hover)]:bg-transparent">
+                  <ThemeToggle />
+                  <AccountMenu avatarUrl={viewerAvatarUrl} email={viewerEmail} />
+                </div>
+              </div>
             </div>
+            {shouldResumeSetup ? (
+              <div className="flex items-center justify-between gap-3 border-t border-border">
+                <p id={setupReasonId} className="type-secondary py-1.5 text-muted">
+                  {setupReason}
+                </p>
+                <Link
+                  aria-describedby={setupReasonId}
+                  className="ui-link-action shrink-0"
+                  href={onboardingHref}
+                >
+                  {setupLabel}
+                </Link>
+              </div>
+            ) : null}
+            <RouteProgressNoticeSlot />
           </div>
         </header>
 

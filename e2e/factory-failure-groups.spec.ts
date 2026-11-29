@@ -198,7 +198,9 @@ test("reviews recurring failures and preserves source evidence across filters, s
             exact: true,
           }),
         ).toBeVisible();
-        await expect(banner.getByText("Product delivery", { exact: true })).toBeVisible();
+        await expect(
+          banner.getByTitle("Product delivery", { exact: true }).filter({ visible: true }),
+        ).toHaveText("Factory: Product delivery");
         await expect(banner.getByRole("combobox", { name: "Factory", exact: true })).toHaveCount(0);
         await expect(improvements).toHaveAttribute(
           "href",
@@ -370,7 +372,9 @@ test("reviews recurring failures and preserves source evidence across filters, s
     unavailableEvidence.pathname = `${unavailableEvidence.pathname.slice(0, memberSegment + 1)}${randomUUID()}`;
     await page.goto(unavailableEvidence.href);
     await expect(main.getByRole("heading", { name: "Evidence unavailable" })).toBeVisible();
-    await expect(banner.getByText("Product delivery", { exact: true })).toBeVisible();
+    await expect(
+      banner.getByTitle("Product delivery", { exact: true }).filter({ visible: true }),
+    ).toHaveText("Factory: Product delivery");
     await expect(banner.getByRole("combobox", { name: "Factory", exact: true })).toHaveCount(0);
     await expect(improvements).toHaveAttribute(
       "href",

@@ -121,10 +121,10 @@ export function WorkspaceOnboardingForm() {
   }
 
   return (
-    <form aria-busy={isPending} onSubmit={handleSubmit} className="max-w-xl space-y-5">
+    <form aria-busy={isPending} onSubmit={handleSubmit} className="max-w-lg space-y-5">
       <div className="space-y-1.5">
         <label className="block space-y-1.5" htmlFor="workspace-name">
-          <span className="text-[13px] font-medium text-foreground">Workspace name</span>
+          <span className="type-label text-foreground">Workspace name</span>
           <input
             aria-describedby={fieldError?.field === "name" ? "workspace-name-error" : undefined}
             aria-invalid={fieldError?.field === "name" || undefined}
@@ -139,7 +139,7 @@ export function WorkspaceOnboardingForm() {
               if (fieldError?.field === "name") setFieldError(null);
             }}
             ref={nameRef}
-            className="ui-input"
+            className="ui-input min-h-11"
           />
         </label>
         {fieldError?.field === "name" ? (
@@ -149,10 +149,10 @@ export function WorkspaceOnboardingForm() {
         ) : null}
       </div>
 
-      <div className="space-y-2">
+      <div className="space-y-2 rounded-[6px] border-s-2 border-border-strong bg-control-hover px-3 py-2.5">
         <div className="flex flex-wrap items-center justify-between gap-x-3">
           <div className="min-w-0">
-            <p className="text-[13px] font-medium text-foreground">Workspace address preview</p>
+            <p className="type-label text-foreground">Workspace address preview</p>
             <code className="type-code text-muted [overflow-wrap:anywhere]" translate="no">
               {workspaceBasePath(previewSlug)}
             </code>
@@ -160,7 +160,7 @@ export function WorkspaceOnboardingForm() {
           <button
             aria-controls="workspace-custom-address"
             aria-expanded={isEditingAddress}
-            className="ui-button min-h-11"
+            className="ui-link-action"
             disabled={isPending}
             onClick={() => {
               if (isEditingAddress) {
@@ -229,7 +229,7 @@ export function WorkspaceOnboardingForm() {
         </p>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="flex flex-col items-start gap-2">
         {submissionError === "unconfirmed" ? (
           <Link
             className="ui-button-primary min-h-11"
@@ -244,6 +244,7 @@ export function WorkspaceOnboardingForm() {
           </Link>
         ) : (
           <>
+            <p className="type-secondary text-muted">Next, connect GitHub and set up your agent.</p>
             <button
               type="submit"
               disabled={isPending}
@@ -255,9 +256,6 @@ export function WorkspaceOnboardingForm() {
                 pendingLabel="Creating…"
               />
             </button>
-            <p className="text-xs leading-5 text-muted">
-              Next, connect GitHub and set up your agent.
-            </p>
           </>
         )}
       </div>

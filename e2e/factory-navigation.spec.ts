@@ -725,8 +725,16 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     await expect(
       page.getByRole("heading", { name: "Choose a factory", exact: true }),
     ).toBeVisible();
-    await expectFactoryOptions(page, ["Choose a factory", visibleFactory.name]);
-    await selectFactory(page, visibleFactory.name);
+    await expect(factory).toHaveCount(0);
+    const recoveryFactory = main.getByRole("combobox", { name: "Factory", exact: true });
+    await expect(recoveryFactory).toHaveAccessibleDescription("Choose a factory");
+    await recoveryFactory.press("Enter");
+    const choices = page.getByRole("listbox", { name: "Factory", exact: true });
+    await expect(workspaceFactoryChoices(choices)).toHaveText([
+      "Choose a factory",
+      visibleFactory.name,
+    ]);
+    await choices.getByRole("option", { name: visibleFactory.name, exact: true }).click();
     await expect(factory).toHaveText(visibleFactory.name);
     await expect(factory).toHaveAttribute("data-value", visibleFactory.id);
     await expect(
