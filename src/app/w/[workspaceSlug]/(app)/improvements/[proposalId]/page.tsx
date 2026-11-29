@@ -125,6 +125,7 @@ export default async function ImprovementPage({
       {resourceScope}
       <PageHeader
         title="Improvement proposal"
+        className="mb-6 sm:mb-6"
         eyebrow={back}
         eyebrowAsPlain
         description={scope.factory.name}
@@ -132,7 +133,7 @@ export default async function ImprovementPage({
       <div className="space-y-7">
         <section aria-label="Proposal summary" className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="type-section-title min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
+            <h2 className="min-w-0 text-xl leading-tight font-semibold tracking-tight whitespace-pre-wrap [overflow-wrap:anywhere] sm:text-2xl">
               {proposal.rationale}
             </h2>
             <ImprovementStatus
@@ -141,7 +142,7 @@ export default async function ImprovementPage({
               baseCurrent={proposal.baseCurrent}
             />
           </div>
-          <dl className="grid gap-3 text-sm sm:grid-cols-2">
+          <dl className="grid max-w-3xl gap-3 text-sm sm:grid-cols-2">
             <div className="min-w-0 space-y-1">
               <dt className="type-annotation text-muted">Predicted benefit</dt>
               <dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">
@@ -162,7 +163,7 @@ export default async function ImprovementPage({
                 aria-current={entry.revisionId === proposal.revisionId ? "page" : undefined}
                 className={
                   entry.revisionId === proposal.revisionId
-                    ? "ui-button ui-button-primary"
+                    ? "ui-button border-border-control bg-control-muted font-semibold"
                     : "ui-button"
                 }
                 href={revisionHref(entry.revisionId)}
@@ -183,69 +184,81 @@ export default async function ImprovementPage({
           </p>
         </section>
 
+        <div
+          className={
+            scope.factory.canManage
+              ? "grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]"
+              : undefined
+          }
+        >
+          <PageSection
+            anchorId="candidate-diff"
+            className="min-w-0 [&>header]:mb-3"
+            title="Candidate diff"
+          >
+            <div className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">
+              <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                <div className="min-w-0 space-y-1">
+                  <dt className="type-annotation text-muted">
+                    Recorded base · Activation {proposal.base.activationNumber}
+                  </dt>
+                  <dd className="font-mono text-xs [overflow-wrap:anywhere]">
+                    {proposal.base.digest}
+                  </dd>
+                </div>
+                {proposal.candidate ? (
+                  <div className="min-w-0 space-y-1">
+                    <dt className="type-annotation text-muted">Proposed configuration</dt>
+                    <dd className="font-mono text-xs [overflow-wrap:anywhere]">
+                      {proposal.candidate.digest}
+                    </dd>
+                  </div>
+                ) : null}
+              </dl>
+              {!proposal.baseCurrent ? (
+                <p className="type-secondary text-muted">
+                  The active definition changed. This revision still compares against the recorded
+                  base.
+                </p>
+              ) : null}
+              {proposal.status === "compiled" ? (
+                <ImprovementDiff proposal={proposal} scope={scope} />
+              ) : (
+                <ul
+                  className="divide-y divide-border rounded-md border border-border"
+                  aria-label="Validation errors"
+                >
+                  {proposal.diagnostics.map((diagnostic, index) => (
+                    <li key={index} className="min-w-0 p-3">
+                      {diagnostic.path.length ? (
+                        <p className="type-annotation font-mono text-muted [overflow-wrap:anywhere]">
+                          {diagnostic.path.join(".")}
+                        </p>
+                      ) : null}
+                      <p className="type-secondary whitespace-pre-wrap [overflow-wrap:anywhere]">
+                        {diagnostic.message}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </PageSection>
+
+          <ImprovementQualification
+            scope={scope}
+            workspaceSlug={workspaceSlug}
+            proposalId={proposal.proposalId}
+            proposalRevisionId={proposal.revisionId}
+          />
+        </div>
+
         <ImprovementEvidence
           diagnosis={retainedDiagnosis}
           diagnosisId={proposal.diagnosisId}
           cohortId={cohortId}
           scope={scope}
           workspaceSlug={workspaceSlug}
-        />
-
-        <PageSection anchorId="candidate-diff" title="Candidate diff">
-          <div className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">
-            <dl className="grid gap-3 text-sm sm:grid-cols-2">
-              <div className="min-w-0 space-y-1">
-                <dt className="type-annotation text-muted">
-                  Recorded base · Activation {proposal.base.activationNumber}
-                </dt>
-                <dd className="font-mono text-xs [overflow-wrap:anywhere]">
-                  {proposal.base.digest}
-                </dd>
-              </div>
-              {proposal.candidate ? (
-                <div className="min-w-0 space-y-1">
-                  <dt className="type-annotation text-muted">Proposed configuration</dt>
-                  <dd className="font-mono text-xs [overflow-wrap:anywhere]">
-                    {proposal.candidate.digest}
-                  </dd>
-                </div>
-              ) : null}
-            </dl>
-            {!proposal.baseCurrent ? (
-              <p className="type-secondary text-muted">
-                The active definition changed. This revision still compares against the recorded
-                base.
-              </p>
-            ) : null}
-            {proposal.status === "compiled" ? (
-              <ImprovementDiff proposal={proposal} scope={scope} />
-            ) : (
-              <ul
-                className="divide-y divide-border rounded-md border border-border"
-                aria-label="Validation errors"
-              >
-                {proposal.diagnostics.map((diagnostic, index) => (
-                  <li key={index} className="min-w-0 p-3">
-                    {diagnostic.path.length ? (
-                      <p className="type-annotation font-mono text-muted [overflow-wrap:anywhere]">
-                        {diagnostic.path.join(".")}
-                      </p>
-                    ) : null}
-                    <p className="type-secondary whitespace-pre-wrap [overflow-wrap:anywhere]">
-                      {diagnostic.message}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </PageSection>
-
-        <ImprovementQualification
-          scope={scope}
-          workspaceSlug={workspaceSlug}
-          proposalId={proposal.proposalId}
-          proposalRevisionId={proposal.revisionId}
         />
 
         <ImprovementAdoption

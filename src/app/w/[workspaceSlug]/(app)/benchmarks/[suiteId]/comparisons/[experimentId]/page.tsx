@@ -46,6 +46,12 @@ const comparisonIds = z.object({
   experimentId: benchmarkComparisonIdSchema,
 });
 
+const frozenTime = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "UTC",
+});
+
 const numberInput = z
   .string()
   .max(24)
@@ -230,7 +236,20 @@ export default async function BenchmarkComparisonPage({
       />
       <PageHeader
         title="Comparison results"
-        description={`${comparison.suite.name} · Revision ${comparison.suite.revisionNumber}`}
+        className="mb-6 sm:mb-6"
+        description={
+          <>
+            <span>
+              {comparison.suite.name} · Revision {comparison.suite.revisionNumber}
+            </span>{" "}
+            <span className="block sm:inline-block sm:border-s sm:border-border-strong sm:ps-2">
+              Frozen at{" "}
+              <time dateTime={comparison.createdAt}>
+                {frozenTime.format(new Date(comparison.createdAt))} UTC
+              </time>
+            </span>
+          </>
+        }
         eyebrow={
           <BackLink
             className="hover:text-foreground"
@@ -276,7 +295,7 @@ export default async function BenchmarkComparisonPage({
               requiresScorerChoice={requiresScorerChoice}
               routingDraft={
                 scope.canEdit && isWorkspaceOperator(access.currentMember)
-                  ? { workspaceId, workspaceSlug, factoryId: factory.id }
+                  ? { workspaceId, workspaceSlug, factoryId: factory.id, factoryName: factory.name }
                   : undefined
               }
               firstHref={

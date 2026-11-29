@@ -140,7 +140,12 @@ async function FailureGroupsPage({
 
   return (
     <PageContainer>
-      <PageHeader actions={factorySelector} actionsRightOnDesktop title="Failure groups" />
+      <PageHeader
+        actions={factorySelector}
+        actionsRightOnDesktop
+        className="mb-6 sm:mb-6"
+        title="Failure groups"
+      />
       <section aria-label="Failure groups" className="ui-sheet">
         {!empty ? (
           <FailureGroupFilters
@@ -159,38 +164,49 @@ async function FailureGroupsPage({
           />
         ) : null}
         {page.cohorts.length ? (
-          <ul className="divide-y divide-border">
-            {page.cohorts.map((cohort) => (
-              <li
-                className="grid min-w-0 gap-4 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(17rem,auto)] sm:items-center sm:p-5"
-                key={cohort.id}
-              >
-                <div className="min-w-0 space-y-2">
-                  <Link
-                    className="break-words font-semibold underline-offset-4 hover:underline"
-                    href={workspaceFailureGroupPath(workspaceSlug, cohort.id, preserved)}
-                    prefetch={false}
-                  >
-                    {failureGroupTitle(cohort)}
-                    <span className="sr-only">
-                      {" "}
-                      · {agentNames.get(cohort.agent_id) ?? "Agent unavailable"} ·{" "}
-                      {failureGroupTask(cohort)}
-                    </span>
-                  </Link>
-                  <p className="type-secondary break-words text-muted">
-                    {agentNames.get(cohort.agent_id) ?? "Agent unavailable"}
-                    {" · "}
-                    {failureGroupTask(cohort)} ·{" "}
-                    {cohort.symptom_kind === "scorer" ? "Scorer failure" : "Validation failure"}
-                  </p>
-                  <FailureGroupStatus cohort={cohort} compact />
-                  <FailureGroupLimits cohort={cohort} />
-                </div>
-                <FailureGroupCounts cohort={cohort} />
-              </li>
-            ))}
-          </ul>
+          <>
+            <div
+              aria-hidden="true"
+              className="type-label hidden grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-5 border-b border-border bg-control-hover px-5 py-2 text-muted md:grid"
+            >
+              <span>Failure group</span>
+              <span>Run evidence</span>
+            </div>
+            <ul className="divide-y divide-border">
+              {page.cohorts.map((cohort) => (
+                <li
+                  className="grid min-w-0 gap-3 p-4 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] md:gap-5 md:p-5"
+                  key={cohort.id}
+                >
+                  <div className="min-w-0 space-y-1.5">
+                    <Link
+                      className="rounded-sm font-semibold underline decoration-border-strong underline-offset-4 [overflow-wrap:anywhere] hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      href={workspaceFailureGroupPath(workspaceSlug, cohort.id, preserved)}
+                      prefetch={false}
+                    >
+                      {failureGroupTitle(cohort)}
+                      <span className="sr-only">
+                        {" "}
+                        · {agentNames.get(cohort.agent_id) ?? "Agent unavailable"} ·{" "}
+                        {failureGroupTask(cohort)}
+                      </span>
+                    </Link>
+                    <FailureGroupStatus cohort={cohort} compact />
+                    <p className="type-secondary break-words text-muted">
+                      {agentNames.get(cohort.agent_id) ?? "Agent unavailable"}
+                      {" · "}
+                      {failureGroupTask(cohort)} ·{" "}
+                      {cohort.symptom_kind === "scorer" ? "Scorer failure" : "Validation failure"}
+                    </p>
+                    <FailureGroupLimits cohort={cohort} />
+                  </div>
+                  <div className="min-w-0 border-t border-border pt-2 md:border-t-0 md:pt-0">
+                    <FailureGroupCounts cohort={cohort} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
         ) : (
           <div className="space-y-2 px-4 py-6 sm:px-5">
             <h2 className="type-section-title">

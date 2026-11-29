@@ -28,11 +28,6 @@ type Spend = BenchmarkComparison["spend"];
 type Scorer = BenchmarkComparison["scorers"][number];
 
 const number = new Intl.NumberFormat("en-US");
-const datetime = new Intl.DateTimeFormat("en-US", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "UTC",
-});
 const qualityLabels = {
   pass: "Pass",
   fail: "Fail",
@@ -574,6 +569,7 @@ export function BenchmarkComparisonResults({
 
   return (
     <>
+      {frontier}
       <PageSection title="Comparison summary">
         <div className="ui-sheet type-secondary divide-y divide-border">
           <BenchmarkComparisonSchedule state={comparison.scheduleState} handoff={scheduleHandoff} />
@@ -587,14 +583,6 @@ export function BenchmarkComparisonResults({
               <MetadataItem label="Replay policy" value={policyLabel} />
               <MetadataItem label="Repetitions" value={comparison.repetitions} />
               <MetadataItem label="Configurations" value={comparison.candidateCount} />
-              <MetadataItem
-                label="Frozen at"
-                value={
-                  <time dateTime={comparison.createdAt}>
-                    {datetime.format(new Date(comparison.createdAt))} UTC
-                  </time>
-                }
-              />
               <MetadataItem label="Seed" value={comparison.seed} />
               <MetadataItem label="Trial timeout" value={duration(comparison.timeoutMs)} />
             </MetadataList>
@@ -618,7 +606,6 @@ export function BenchmarkComparisonResults({
           </div>
         </div>
       </PageSection>
-      {frontier}
       <Configurations
         candidates={candidates}
         definitionLabels={definitionLabels}

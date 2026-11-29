@@ -14,6 +14,7 @@ const context = {
   workspaceId: id(1),
   workspaceSlug: "delivery-team",
   factoryId: id(2),
+  factoryName: "Product delivery",
   experimentId: id(3),
   suiteRevisionId: id(4),
   scorerRevisionId: id(5),
@@ -53,6 +54,12 @@ it("retains an unchanged draft request on retry and opens the exact saved draft"
 
   const dialog = renderRoutingDraft();
   expect(dialog.getByText("This saves a draft. It doesn’t change live routing.")).toBeVisible();
+  expect(dialog.getByText("Factory: Product delivery")).toBeVisible();
+  expect(
+    within(dialog.getByRole("group", { name: "Evidence requirements" })).getByRole("spinbutton", {
+      name: "Minimum resolved trials",
+    }),
+  ).toHaveValue(8);
   expect(dialog.getByRole("spinbutton", { name: "Quality floor (%)" })).toHaveValue(82.75);
   expect(dialog.getByRole("spinbutton", { name: "Minimum resolved trials" })).toHaveValue(8);
   fireEvent.change(dialog.getByRole("textbox", { name: "Task class name" }), {

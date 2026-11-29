@@ -97,6 +97,7 @@ export async function ImprovementQualification({
   return (
     <PageSection
       anchorId="benchmark-qualification"
+      className="min-w-0 [&>header]:mb-3 [&>header]:flex-wrap"
       title="Benchmark qualification"
       statusBadge={<Status compact {...states[state]} />}
     >
@@ -113,11 +114,11 @@ export async function ImprovementQualification({
                   : (reason ?? "Open the exact comparisons to inspect the recorded evidence.")}
         </p>
         {comparisons.length ? (
-          <ul className="grid gap-3 sm:grid-cols-2">
+          <ul className="divide-y divide-border border-t border-border">
             {comparisons.map(({ label, comparison }) => {
               const suite = suites?.find(({ id }) => id === comparison.suiteRevisionId);
               return (
-                <li className="space-y-1" key={label}>
+                <li className="space-y-1 py-2 first:pt-3 last:pb-0" key={label}>
                   {suite ? (
                     <Link
                       className="type-label underline underline-offset-4"

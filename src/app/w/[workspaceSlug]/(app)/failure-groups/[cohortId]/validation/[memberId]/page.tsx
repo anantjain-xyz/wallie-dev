@@ -109,89 +109,94 @@ export default async function FailureValidationPage({
         eyebrowAsPlain
         description={failureMemberLabel(member)}
       />
-      <PageSection title="Recorded check">
-        <div className="ui-sheet space-y-4 p-4 sm:p-5">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <p className="type-body min-w-0 font-semibold [overflow-wrap:anywhere]" translate="no">
-              {check.key}
-            </p>
-            <Status {...outcomes[check.status]} />
+      <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.4fr)]">
+        <PageSection className="min-w-0 [&>header]:mb-3" title="Recorded check">
+          <div className="ui-sheet space-y-4 p-4 sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <p
+                className="min-w-0 font-mono text-base font-semibold [overflow-wrap:anywhere]"
+                translate="no"
+              >
+                {check.key}
+              </p>
+              <Status {...outcomes[check.status]} />
+            </div>
+            <dl className="space-y-2">
+              <div>
+                <dt className="type-label text-muted">Command</dt>
+                <dd className="type-secondary [overflow-wrap:anywhere]">
+                  <code>{check.command}</code>
+                </dd>
+              </div>
+              <div>
+                <dt className="type-label text-muted">Exit code</dt>
+                <dd className="type-secondary tabular-nums">{check.exitCode ?? "Not recorded"}</dd>
+              </div>
+            </dl>
+            {check.missingRequiredReports.length ? (
+              <p className="type-secondary text-muted [overflow-wrap:anywhere]">
+                Missing required reports: {check.missingRequiredReports.join(", ")}
+              </p>
+            ) : null}
           </div>
-          <dl className="space-y-2">
-            <div>
-              <dt className="type-label text-muted">Command</dt>
-              <dd className="type-secondary [overflow-wrap:anywhere]">
-                <code>{check.command}</code>
-              </dd>
-            </div>
-            <div>
-              <dt className="type-label text-muted">Exit code</dt>
-              <dd className="type-secondary tabular-nums">{check.exitCode ?? "Not recorded"}</dd>
-            </div>
-          </dl>
-          {check.missingRequiredReports.length ? (
-            <p className="type-secondary text-muted [overflow-wrap:anywhere]">
-              Missing required reports: {check.missingRequiredReports.join(", ")}
-            </p>
-          ) : null}
-        </div>
-      </PageSection>
-      <PageSection title="Check output">
-        <div className="ui-sheet space-y-4 p-4 sm:p-5">
-          {logPreview ? (
-            <pre
-              className="type-annotation max-h-96 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]"
-              aria-label="Check log preview"
-              tabIndex={0}
-            >
-              {logPreview}
-            </pre>
-          ) : (
-            <p className="type-secondary text-muted">
-              {logUnavailable
-                ? "The log couldn’t be loaded."
-                : logId
-                  ? "The recorded log is empty."
-                  : "No log was recorded for this check."}
-            </p>
-          )}
-          {logUnavailable ? (
-            <a
-              className="ui-button"
-              href={failureValidationPath(workspaceSlug, cohort.data, memberKey.data, backQuery)}
-            >
-              Reload log
-            </a>
-          ) : null}
-          {truncated ? (
-            <p className="type-annotation text-muted">
-              Showing the start of the log. Download it for the full output.
-            </p>
-          ) : null}
-          {logId ? (
-            <ValidationEvidenceDownload
-              key={logId}
-              assetId={logId}
-              assetBase={assetBase}
-              label="Download log"
-            />
-          ) : null}
-          {reports.length ? (
-            <ul className="space-y-2">
-              {reports.map((report) => (
-                <li key={report.id}>
-                  <ValidationEvidenceDownload
-                    assetId={report.id}
-                    assetBase={assetBase}
-                    label={`Download report: ${report.evidence_key}`}
-                    report
-                  />
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-      </PageSection>
+        </PageSection>
+        <PageSection className="min-w-0 [&>header]:mb-3" title="Check output">
+          <div className="ui-sheet space-y-4 p-4 sm:p-5">
+            {logPreview ? (
+              <pre
+                className="type-annotation max-h-96 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]"
+                aria-label="Check log preview"
+                tabIndex={0}
+              >
+                {logPreview}
+              </pre>
+            ) : (
+              <p className="type-secondary text-muted">
+                {logUnavailable
+                  ? "The log couldn’t be loaded."
+                  : logId
+                    ? "The recorded log is empty."
+                    : "No log was recorded for this check."}
+              </p>
+            )}
+            {logUnavailable ? (
+              <a
+                className="ui-button"
+                href={failureValidationPath(workspaceSlug, cohort.data, memberKey.data, backQuery)}
+              >
+                Reload log
+              </a>
+            ) : null}
+            {truncated ? (
+              <p className="type-annotation text-muted">
+                Showing the start of the log. Download it for the full output.
+              </p>
+            ) : null}
+            {logId ? (
+              <ValidationEvidenceDownload
+                key={logId}
+                assetId={logId}
+                assetBase={assetBase}
+                label="Download log"
+              />
+            ) : null}
+            {reports.length ? (
+              <ul className="space-y-2">
+                {reports.map((report) => (
+                  <li key={report.id}>
+                    <ValidationEvidenceDownload
+                      assetId={report.id}
+                      assetBase={assetBase}
+                      label={`Download report: ${report.evidence_key}`}
+                      report
+                    />
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        </PageSection>
+      </div>
       <a
         className="type-secondary text-muted underline underline-offset-4"
         href={browserEvidencePath(member.session_id, { runId })}

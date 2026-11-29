@@ -123,6 +123,7 @@ export default async function BenchmarkSuitePage({
       />
       <PageHeader
         title={selected.name}
+        className="mb-6 sm:mb-6"
         description={`${factory.name} · ${benchmarkPurposeLabel(selected.purpose)}${factory.status === "archived" ? " · Archived" : ""}`}
         eyebrow={
           <BackLink
@@ -187,183 +188,194 @@ export default async function BenchmarkSuitePage({
             )}
           </PageSection>
         ) : null}
-        {comparisons ? (
-          <PageSection
-            anchorId="frozen-comparisons"
-            title="Frozen comparisons"
-            tagline={`Comparisons for Revision ${selected.revision_number}`}
-          >
-            <div className="ui-sheet divide-y divide-border">
-              {comparisons.items.length ? (
-                <ul className="divide-y divide-border">
-                  {comparisons.items.map((comparison) => (
-                    <li
-                      className="flex min-w-0 flex-wrap items-baseline justify-between gap-2 px-4 py-3 sm:px-5"
-                      key={comparison.experimentId}
-                    >
-                      <Link
-                        className="type-label min-w-0 underline decoration-border underline-offset-4 hover:text-accent"
-                        href={workspaceBenchmarkComparisonPath(
-                          workspaceSlug,
-                          selected.suite_id,
-                          comparison.experimentId,
-                          factoryQuery,
-                        )}
-                        prefetch={false}
-                      >
-                        Comparison from{" "}
-                        <TimeDisplay initialNow={now} value={comparison.createdAt} />
-                      </Link>
-                      <p className="type-annotation text-muted">
-                        {comparison.counts.planned} planned · {comparison.counts.terminal} finished
-                        ·{" "}
-                        {comparison.scheduleState === "unconfigured"
-                          ? "Not scheduled"
-                          : `${comparison.counts.pending} pending`}{" "}
-                        · {comparison.counts.excluded} excluded
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="type-secondary px-4 py-3 text-muted sm:px-5">
-                  {comparisonPage.data.beforeExperimentId
-                    ? "No comparisons on this page."
-                    : "No comparisons were saved for this revision."}
-                  {!comparisonPage.data.beforeExperimentId && latest.revision_number > 1 ? (
-                    <>
-                      {" "}
-                      <Link className="underline underline-offset-4" href="#revision-history">
-                        Browse other revisions
-                      </Link>
-                      {" to find their comparisons."}
-                    </>
-                  ) : null}
-                </p>
-              )}
-              {comparisonPage.data.beforeExperimentId || comparisons.nextCursor ? (
-                <nav
-                  className="flex flex-wrap gap-2 px-4 py-3 sm:px-5"
-                  aria-label="Frozen comparison pages"
-                >
-                  {comparisonPage.data.beforeExperimentId ? (
-                    <Link
-                      className="ui-button"
-                      href={`${suitePath({ revision: selected.id })}#frozen-comparisons`}
-                      prefetch={false}
-                    >
-                      Latest comparisons
-                    </Link>
-                  ) : null}
-                  {comparisons.nextCursor ? (
-                    <Link
-                      className="ui-button"
-                      href={`${suitePath({
-                        revision: selected.id,
-                        beforeComparisonCreatedAt: comparisons.nextCursor.createdAt,
-                        beforeComparisonId: comparisons.nextCursor.experimentId,
-                      })}#frozen-comparisons`}
-                      prefetch={false}
-                    >
-                      Older comparisons
-                    </Link>
-                  ) : null}
-                </nav>
-              ) : null}
-            </div>
-          </PageSection>
-        ) : null}
-        <PageSection
-          anchorId="suite-membership"
-          className="scroll-mt-24"
-          title="Tasks in this revision"
-          statusBadge={
-            <Status
-              label={`Revision ${selected.revision_number}${historical ? " · Historical" : ""}`}
-              value={historical ? "archived" : "approved"}
-            />
+        <div
+          className={
+            comparisons
+              ? "grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]"
+              : undefined
           }
         >
-          <BenchmarkMembershipFocus key={selected.id} />
-          <div className="ui-sheet divide-y divide-border">
-            {selected.selection_tags ? (
-              <p className="type-secondary px-4 py-3 text-muted [overflow-wrap:anywhere] sm:px-5">
-                Selection tags: {selected.selection_tags.join(", ")}
-              </p>
-            ) : null}
-            {members.length ? (
-              <ul className="divide-y divide-border">
-                {members.map((task) => {
-                  const latestTask = latestTasks.get(task.task_id);
-                  const availability = benchmarkEligibilityLabel(task.replay_eligibility);
-                  return (
-                    <li className="min-w-0 space-y-3 px-4 py-4 sm:px-5" key={task.id}>
-                      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                        <h3 className="type-label min-w-0 break-words text-foreground">
-                          {task.name}
-                        </h3>
-                        <p className="type-annotation text-muted">{availability}</p>
-                      </div>
-                      {task.eligibility_reason ? (
-                        <p className="type-secondary whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">
-                          {task.eligibility_reason}
-                        </p>
-                      ) : null}
-                      <details className="rounded-md border border-border">
-                        <summary className="type-label cursor-pointer px-3 py-2.5">
-                          Task details
-                        </summary>
-                        <div className="space-y-3 px-3 pb-3">
-                          <MetadataList>
-                            <MetadataItem label="Task revision" value={task.revision_number} />
-                            <MetadataItem
-                              label="Tags"
-                              value={task.tags.length ? task.tags.join(", ") : "None"}
-                            />
-                            <MetadataItem label="Replay eligibility" value={availability} />
-                            <MetadataItem
-                              label="Source run"
-                              value={
-                                <BenchmarkTaskSource
-                                  source={task.source}
-                                  workspaceSlug={workspaceSlug}
-                                />
-                              }
-                            />
-                          </MetadataList>
-                          <div>
-                            <h4 className="type-label mb-1 text-foreground">Acceptance criteria</h4>
-                            <p className="type-secondary whitespace-pre-wrap [overflow-wrap:anywhere]">
-                              {task.acceptance_criteria}
-                            </p>
-                          </div>
+          <PageSection
+            anchorId="suite-membership"
+            className="min-w-0 scroll-mt-24 [&>header]:mb-3 [&>header]:flex-wrap"
+            title="Tasks in this revision"
+            statusBadge={
+              <Status
+                label={`Revision ${selected.revision_number}${historical ? " · Historical" : ""}`}
+                value={historical ? "archived" : "approved"}
+              />
+            }
+          >
+            <BenchmarkMembershipFocus key={selected.id} />
+            <div className="ui-sheet divide-y divide-border">
+              {selected.selection_tags ? (
+                <p className="type-secondary px-4 py-3 text-muted [overflow-wrap:anywhere] sm:px-5">
+                  Selection tags: {selected.selection_tags.join(", ")}
+                </p>
+              ) : null}
+              {members.length ? (
+                <ul className="divide-y divide-border">
+                  {members.map((task) => {
+                    const latestTask = latestTasks.get(task.task_id);
+                    const availability = benchmarkEligibilityLabel(task.replay_eligibility);
+                    return (
+                      <li className="min-w-0 space-y-3 px-4 py-4 sm:px-5" key={task.id}>
+                        <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                          <h3 className="type-label min-w-0 break-words text-foreground">
+                            {task.name}
+                          </h3>
+                          <p className="type-annotation text-muted">{availability}</p>
                         </div>
-                      </details>
-                      {latestTask && latestTask.id !== task.id ? (
-                        <p className="type-secondary text-muted">
-                          Task revision {latestTask.revision_number} is available to select in a new
-                          suite revision.
+                        {task.eligibility_reason ? (
+                          <p className="type-secondary whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">
+                            {task.eligibility_reason}
+                          </p>
+                        ) : null}
+                        <details className="rounded-md border border-border">
+                          <summary className="type-label cursor-pointer px-3 py-2.5">
+                            Task details
+                          </summary>
+                          <div className="space-y-3 px-3 pb-3">
+                            <MetadataList>
+                              <MetadataItem label="Task revision" value={task.revision_number} />
+                              <MetadataItem
+                                label="Tags"
+                                value={task.tags.length ? task.tags.join(", ") : "None"}
+                              />
+                              <MetadataItem label="Replay eligibility" value={availability} />
+                              <MetadataItem
+                                label="Source run"
+                                value={
+                                  <BenchmarkTaskSource
+                                    source={task.source}
+                                    workspaceSlug={workspaceSlug}
+                                  />
+                                }
+                              />
+                            </MetadataList>
+                            <div>
+                              <h4 className="type-label mb-1 text-foreground">
+                                Acceptance criteria
+                              </h4>
+                              <p className="type-secondary whitespace-pre-wrap [overflow-wrap:anywhere]">
+                                {task.acceptance_criteria}
+                              </p>
+                            </div>
+                          </div>
+                        </details>
+                        {latestTask && latestTask.id !== task.id ? (
+                          <p className="type-secondary text-muted">
+                            Task revision {latestTask.revision_number} is available to select in a
+                            new suite revision.
+                          </p>
+                        ) : null}
+                        {latestTask ? (
+                          <TaskCurationEditor
+                            workspaceId={workspaceId}
+                            factoryId={factory.id}
+                            revision={latestTask}
+                          />
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="type-secondary px-4 py-5 text-muted sm:px-5">
+                  No tasks were saved in this revision. Add tasks in a new revision before comparing
+                  configurations.
+                </p>
+              )}
+            </div>
+          </PageSection>
+          {comparisons ? (
+            <PageSection
+              anchorId="frozen-comparisons"
+              className="min-w-0 [&>header]:mb-3"
+              title="Frozen comparisons"
+              tagline={`Comparisons for Revision ${selected.revision_number}`}
+            >
+              <div className="ui-sheet divide-y divide-border">
+                {comparisons.items.length ? (
+                  <ul className="divide-y divide-border">
+                    {comparisons.items.map((comparison) => (
+                      <li
+                        className="min-w-0 space-y-1.5 px-4 py-3 sm:px-5"
+                        key={comparison.experimentId}
+                      >
+                        <Link
+                          className="type-secondary rounded-sm font-semibold text-accent underline underline-offset-4 [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                          href={workspaceBenchmarkComparisonPath(
+                            workspaceSlug,
+                            selected.suite_id,
+                            comparison.experimentId,
+                            factoryQuery,
+                          )}
+                          prefetch={false}
+                        >
+                          Comparison from{" "}
+                          <TimeDisplay initialNow={now} value={comparison.createdAt} />
+                        </Link>
+                        <p className="type-annotation text-muted">
+                          {comparison.counts.planned} planned · {comparison.counts.terminal}{" "}
+                          finished ·{" "}
+                          {comparison.scheduleState === "unconfigured"
+                            ? "Not scheduled"
+                            : `${comparison.counts.pending} pending`}{" "}
+                          · {comparison.counts.excluded} excluded
                         </p>
-                      ) : null}
-                      {latestTask ? (
-                        <TaskCurationEditor
-                          workspaceId={workspaceId}
-                          factoryId={factory.id}
-                          revision={latestTask}
-                        />
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p className="type-secondary px-4 py-5 text-muted sm:px-5">
-                No tasks were saved in this revision. Add tasks in a new revision before comparing
-                configurations.
-              </p>
-            )}
-          </div>
-        </PageSection>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="type-secondary px-4 py-3 text-muted sm:px-5">
+                    {comparisonPage.data.beforeExperimentId
+                      ? "No comparisons on this page."
+                      : "No comparisons were saved for this revision."}
+                    {!comparisonPage.data.beforeExperimentId && latest.revision_number > 1 ? (
+                      <>
+                        {" "}
+                        <Link className="underline underline-offset-4" href="#revision-history">
+                          Browse other revisions
+                        </Link>
+                        {" to find their comparisons."}
+                      </>
+                    ) : null}
+                  </p>
+                )}
+                {comparisonPage.data.beforeExperimentId || comparisons.nextCursor ? (
+                  <nav
+                    className="flex flex-wrap gap-2 px-4 py-3 sm:px-5"
+                    aria-label="Frozen comparison pages"
+                  >
+                    {comparisonPage.data.beforeExperimentId ? (
+                      <Link
+                        className="ui-button"
+                        href={`${suitePath({ revision: selected.id })}#frozen-comparisons`}
+                        prefetch={false}
+                      >
+                        Latest comparisons
+                      </Link>
+                    ) : null}
+                    {comparisons.nextCursor ? (
+                      <Link
+                        className="ui-button"
+                        href={`${suitePath({
+                          revision: selected.id,
+                          beforeComparisonCreatedAt: comparisons.nextCursor.createdAt,
+                          beforeComparisonId: comparisons.nextCursor.experimentId,
+                        })}#frozen-comparisons`}
+                        prefetch={false}
+                      >
+                        Older comparisons
+                      </Link>
+                    ) : null}
+                  </nav>
+                ) : null}
+              </div>
+            </PageSection>
+          ) : null}
+        </div>
         {editing ? (
           <PageSection anchorId="edit-suite" className="scroll-mt-24" title="Edit suite">
             <SuiteCurationForm

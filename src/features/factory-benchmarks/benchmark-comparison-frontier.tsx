@@ -71,8 +71,12 @@ function rate(value: number) {
 
 function candidateLabel(candidate: Identity) {
   const role = benchmarkCandidateRole(candidate.position);
+  return [role, candidateConfiguration(candidate)].filter(Boolean).join(" · ");
+}
+
+function candidateConfiguration(candidate: Identity) {
   const harness = benchmarkHarnessNames[candidate.plannedHarness] ?? candidate.plannedHarness;
-  return [role, harness, candidate.plannedModel].filter(Boolean).join(" · ");
+  return [harness, candidate.plannedModel].filter(Boolean).join(" · ");
 }
 
 function rowId(key: string) {
@@ -91,71 +95,78 @@ function Constraints({
   requiresScorerChoice: boolean;
 }) {
   const { policy, scorer, scorers } = frontier;
+  const form = scorer ? (
+    <form
+      action={action}
+      method="get"
+      className="grid min-w-0 grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap"
+    >
+      {Object.entries(preservedQuery).map(([name, value]) =>
+        value === undefined ? null : <input key={name} name={name} type="hidden" value={value} />,
+      )}
+      <SelectField
+        className="col-span-2 sm:min-w-48"
+        defaultValue={requiresScorerChoice ? "" : scorer.id}
+        emptyOption={
+          requiresScorerChoice ? { label: "Choose a frozen scorer", value: "" } : undefined
+        }
+        key={requiresScorerChoice ? "choose-scorer" : scorer.id}
+        label="Frozen scorer"
+        labelClassName="type-label"
+        name="scorerRevisionId"
+        options={scorers.map(({ id, name, revisionNumber }) => ({
+          label: benchmarkScorerLabel(name, revisionNumber),
+          value: id,
+        }))}
+        required
+        wrap
+      />
+      <label className="type-label grid gap-1.5">
+        Quality floor (%)
+        <input
+          className="ui-input w-full sm:w-32"
+          name="qualityFloorPercent"
+          type="number"
+          min={0}
+          max={100}
+          step={0.01}
+          defaultValue={policy.qualityFloorBps / 100}
+          required
+        />
+      </label>
+      <label className="type-label grid gap-1.5">
+        Minimum resolved trials
+        <input
+          className="ui-input w-full sm:w-40"
+          name="minResolvedTrials"
+          type="number"
+          min={2}
+          max={10_000}
+          defaultValue={policy.minimumResolved}
+          required
+        />
+      </label>
+      <button className="ui-button col-span-2 justify-self-start" type="submit">
+        {requiresScorerChoice ? "Show results for scorer" : "Apply constraints"}
+      </button>
+    </form>
+  ) : null;
   return (
-    <div className="space-y-3 px-4 py-4 sm:px-5">
-      {scorer ? (
-        <form
-          action={action}
-          method="get"
-          className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap"
-        >
-          {Object.entries(preservedQuery).map(([name, value]) =>
-            value === undefined ? null : (
-              <input key={name} name={name} type="hidden" value={value} />
-            ),
-          )}
-          <SelectField
-            className="col-span-2 sm:min-w-48"
-            defaultValue={requiresScorerChoice ? "" : scorer.id}
-            emptyOption={
-              requiresScorerChoice ? { label: "Choose a frozen scorer", value: "" } : undefined
-            }
-            key={requiresScorerChoice ? "choose-scorer" : scorer.id}
-            label="Frozen scorer"
-            labelClassName="type-label"
-            name="scorerRevisionId"
-            options={scorers.map(({ id, name, revisionNumber }) => ({
-              label: benchmarkScorerLabel(name, revisionNumber),
-              value: id,
-            }))}
-            required
-            wrap
-          />
-          <label className="type-label grid gap-1.5">
-            Quality floor (%)
-            <input
-              className="ui-input w-full sm:w-32"
-              name="qualityFloorPercent"
-              type="number"
-              min={0}
-              max={100}
-              step={0.01}
-              defaultValue={policy.qualityFloorBps / 100}
-              required
-            />
-          </label>
-          <label className="type-label grid gap-1.5">
-            Minimum resolved trials
-            <input
-              className="ui-input w-full sm:w-40"
-              name="minResolvedTrials"
-              type="number"
-              min={2}
-              max={10_000}
-              defaultValue={policy.minimumResolved}
-              required
-            />
-          </label>
-          <button className="ui-button col-span-2 justify-self-start" type="submit">
-            {requiresScorerChoice ? "Show results for scorer" : "Apply constraints"}
-          </button>
-        </form>
-      ) : null}
-      <p className="type-secondary text-muted">
+    <div className="space-y-2 px-4 py-3 sm:px-5">
+      {requiresScorerChoice && form}
+      <p className="type-secondary max-w-[75ch] text-muted">
         {rate(policy.qualityFloorBps)} pass floor · {number.format(policy.minimumResolved)} resolved
         trials minimum. Cost includes measured execution and all attempts of the selected scorer
         across the same eligible trials.
       </p>
+      {!requiresScorerChoice && form && (
+        <details className="min-w-0">
+          <summary className="type-secondary min-h-11 w-fit cursor-pointer rounded-sm py-2 font-semibold text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-0 sm:py-0.5">
+            Edit constraints
+          </summary>
+          <div className="pt-2">{form}</div>
+        </details>
+      )}
     </div>
   );
 }
@@ -163,62 +174,76 @@ function Constraints({
 function Recommendation({ frontier }: { frontier: BenchmarkFrontier }) {
   const { cohort, recommendation, scorer } = frontier;
   const { status, candidates, candidateCount, meanCostUsd, passRateBps, reason } = recommendation;
+  const visibleKeys = new Set(frontier.items.map(({ candidateKey }) => candidateKey));
   const heading = {
     recommended: "Recommended configuration",
     tied: "Equally recommended configurations",
     unavailable: "No recommendation",
   }[status];
   return (
-    <div className="space-y-2 px-4 py-4 sm:px-5">
-      <h3 className="type-label font-semibold">{heading}</h3>
-      {scorer ? (
-        <p className="type-secondary">
-          Scoring basis: {benchmarkScorerLabel(scorer.name, scorer.revisionNumber)}
+    <div className="grid gap-3 rounded-t-[var(--content-radius)] bg-control-hover px-4 py-4 sm:px-5 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] md:gap-6">
+      <div className="min-w-0 space-y-2">
+        <h3 className="text-lg leading-tight font-semibold tracking-tight sm:text-xl">{heading}</h3>
+        {candidates.length ? (
+          <ul className="type-secondary space-y-0.5">
+            {candidates.map((candidate) => (
+              <li className="break-words font-medium" key={candidate.candidateKey}>
+                {visibleKeys.has(candidate.candidateKey) ? (
+                  <a
+                    className="rounded-sm text-accent underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    href={`#${rowId(candidate.candidateKey)}`}
+                  >
+                    {candidateLabel(candidate)}
+                  </a>
+                ) : (
+                  candidateLabel(candidate)
+                )}
+              </li>
+            ))}
+            {candidateCount > candidates.length ? (
+              <li className="text-muted">
+                +{number.format(candidateCount - candidates.length)} more
+              </li>
+            ) : null}
+          </ul>
+        ) : null}
+        <p className="type-secondary max-w-[70ch] text-muted tabular-nums">
+          {meanCostUsd !== null && passRateBps !== null
+            ? `${usd(meanCostUsd)} per trial · ${rate(passRateBps)} pass rate. `
+            : null}
+          {unavailableReasons[reason]}
+          {reason === "no_scorer"
+            ? " Freeze a new comparison with the scorer you want to use."
+            : null}
         </p>
-      ) : null}
-      {candidates.length ? (
-        <ul className="type-secondary flex flex-wrap gap-x-4 gap-y-1">
-          {candidates.map((candidate) => (
-            <li className="break-words font-medium" key={candidate.candidateKey}>
-              {candidateLabel(candidate)}
-            </li>
+        {status === "unavailable" && scorer ? (
+          <Link className="type-secondary underline underline-offset-4" href="#comparison-trials">
+            Inspect trial evidence
+          </Link>
+        ) : null}
+      </div>
+      <div className="min-w-0 space-y-1.5 border-t border-border pt-2.5 md:border-t-0 md:pt-0">
+        {scorer ? (
+          <p className="type-secondary font-medium break-words">
+            Scoring basis: {benchmarkScorerLabel(scorer.name, scorer.revisionNumber)}
+          </p>
+        ) : null}
+        <dl className="type-annotation grid grid-cols-2 gap-x-3 gap-y-1 tabular-nums">
+          {Object.entries({
+            "Configurations on frontier": frontier.frontierCount,
+            "Shared eligible slots per configuration": cohort.eligibleSlotCount,
+            "Matched task revisions": cohort.taskRevisionCount,
+            "Planned trials": cohort.plannedTrialCount,
+            "Eligible trials": cohort.eligibleTrialCount,
+            "Excluded trials": cohort.excludedTrialCount,
+          }).map(([label, value]) => (
+            <div className="flex min-w-0 items-baseline gap-1.5" key={label}>
+              <dt className="text-muted">{label}</dt>
+              <dd className="font-semibold">{number.format(value)}</dd>
+            </div>
           ))}
-          {candidateCount > candidates.length ? (
-            <li className="text-muted">
-              +{number.format(candidateCount - candidates.length)} more
-            </li>
-          ) : null}
-        </ul>
-      ) : null}
-      <p className="type-secondary text-muted">
-        {meanCostUsd !== null && passRateBps !== null
-          ? `${usd(meanCostUsd)} per trial · ${rate(passRateBps)} pass rate. `
-          : null}
-        {unavailableReasons[reason]}
-        {reason === "no_scorer"
-          ? " Freeze a new comparison with the scorer you want to use."
-          : null}
-      </p>
-      {status === "unavailable" && scorer ? (
-        <Link className="type-secondary underline underline-offset-4" href="#comparison-trials">
-          Inspect trial evidence
-        </Link>
-      ) : null}
-      <dl className="type-secondary flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
-        {Object.entries({
-          "Configurations on frontier": frontier.frontierCount,
-          "Shared eligible slots per configuration": cohort.eligibleSlotCount,
-          "Matched task revisions": cohort.taskRevisionCount,
-          "Planned trials": cohort.plannedTrialCount,
-          "Eligible trials": cohort.eligibleTrialCount,
-          "Excluded trials": cohort.excludedTrialCount,
-        }).map(([label, value]) => (
-          <div className="flex gap-1.5" key={label}>
-            <dt className="text-muted">{label}</dt>
-            <dd>{number.format(value)}</dd>
-          </div>
-        ))}
-      </dl>
+        </dl>
+      </div>
     </div>
   );
 }
@@ -282,9 +307,6 @@ function FrontierChart({ frontier }: { frontier: BenchmarkFrontier }) {
 
   return (
     <figure className="space-y-2 px-4 py-4 sm:px-5" aria-labelledby="frontier-plot-caption">
-      <figcaption className="type-label font-semibold" id="frontier-plot-caption">
-        Measured cost and pass rate
-      </figcaption>
       {points.length ? (
         <>
           <p className="type-secondary text-muted">
@@ -410,22 +432,33 @@ function CandidateRows({
   canApplyRouting?: boolean;
 }) {
   return (
-    <table className="type-secondary w-full table-fixed text-left tabular-nums">
+    <table
+      className="type-secondary w-full table-fixed text-left tabular-nums max-sm:block"
+      role="table"
+    >
       <caption className="sr-only">Frontier configuration results</caption>
-      <thead>
-        <tr className="text-muted">
-          <th className="w-[35%] px-2 py-2 pl-4 font-medium sm:px-5" scope="col">
+      <thead className="bg-control-hover max-sm:sr-only" role="rowgroup">
+        <tr className="text-muted" role="row">
+          <th
+            className="w-[35%] px-2 py-2 pl-4 font-medium sm:px-5"
+            role="columnheader"
+            scope="col"
+          >
             Configuration
           </th>
-          <th className="w-[30%] px-2 py-2 font-medium sm:px-5" scope="col">
+          <th className="w-[30%] px-2 py-2 font-medium sm:px-5" role="columnheader" scope="col">
             Quality
           </th>
-          <th className="w-[35%] px-2 py-2 pr-4 font-medium sm:px-5" scope="col">
+          <th
+            className="w-[35%] px-2 py-2 pr-4 font-medium sm:px-5"
+            role="columnheader"
+            scope="col"
+          >
             Cost
           </th>
         </tr>
       </thead>
-      <tbody>
+      <tbody className="max-sm:block" role="rowgroup">
         {frontier.items.map((candidate) => {
           const { candidateKey, status, counts, quality, cost, spread, dominatedBy } = candidate;
           const label =
@@ -436,13 +469,24 @@ function CandidateRows({
           const observedCostSpread = costSpread(candidate);
           return (
             <tr
-              className="scroll-mt-10 border-t border-border align-top focus-visible:outline-2 focus-visible:outline-accent"
+              className="scroll-mt-10 border-t border-border align-top focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent max-sm:grid max-sm:grid-cols-2"
               id={rowId(candidateKey)}
               key={candidateKey}
+              role="row"
               tabIndex={-1}
             >
-              <th className="space-y-1 break-words px-2 py-3 pl-4 font-normal sm:px-5" scope="row">
-                <span className="block font-medium">{candidateLabel(candidate)}</span>
+              <th
+                className="min-w-0 space-y-1 px-4 py-3 font-normal [overflow-wrap:anywhere] max-sm:col-span-2 sm:px-5 data-[recommended=true]:border-s-2 data-[recommended=true]:border-s-accent"
+                data-recommended={candidate.isRecommended}
+                role="rowheader"
+                scope="row"
+              >
+                {candidate.position !== null && (
+                  <span className="block text-sm font-semibold">
+                    {benchmarkCandidateRole(candidate.position)}
+                  </span>
+                )}
+                <span className="block text-muted">{candidateConfiguration(candidate)}</span>
                 <span className="block text-muted">
                   {benchmarkRuntimeNames[candidate.plannedRuntime] ?? candidate.plannedRuntime}
                 </span>
@@ -471,8 +515,17 @@ function CandidateRows({
                   />
                 ) : null}
               </th>
-              <td className="space-y-1 break-words px-2 py-3 sm:px-5">
-                <p className="font-medium">
+              <td
+                className="min-w-0 space-y-1 px-4 pb-3 [overflow-wrap:anywhere] sm:px-5 sm:pt-3"
+                role="cell"
+              >
+                <span
+                  className="type-annotation block font-semibold text-muted sm:hidden"
+                  aria-hidden="true"
+                >
+                  Quality
+                </span>
+                <p className="text-base leading-tight font-semibold tracking-tight sm:text-lg">
                   {quality.passRateBps === null
                     ? "Pass rate unavailable"
                     : `${rate(quality.passRateBps)} pass rate`}
@@ -496,8 +549,17 @@ function CandidateRows({
                     : "Repeat spread unavailable"}
                 </p>
               </td>
-              <td className="space-y-1 break-words px-2 py-3 pr-4 sm:px-5">
-                <p className="font-medium">
+              <td
+                className="min-w-0 space-y-1 px-4 pb-3 [overflow-wrap:anywhere] sm:px-5 sm:pt-3"
+                role="cell"
+              >
+                <span
+                  className="type-annotation block font-semibold text-muted sm:hidden"
+                  aria-hidden="true"
+                >
+                  Cost
+                </span>
+                <p className="text-base leading-tight font-semibold tracking-tight sm:text-lg">
                   {cost.meanCostUsd === null
                     ? "Mean cost unavailable"
                     : `${usd(cost.meanCostUsd)} per trial`}
@@ -558,7 +620,12 @@ export function BenchmarkComparisonFrontier({
   requiresScorerChoice: boolean;
   firstHref?: string;
   nextHref?: string;
-  routingDraft?: { workspaceId: string; workspaceSlug: string; factoryId: string };
+  routingDraft?: {
+    workspaceId: string;
+    workspaceSlug: string;
+    factoryId: string;
+    factoryName: string;
+  };
 }) {
   const constraints = (
     <Constraints
@@ -585,11 +652,14 @@ export function BenchmarkComparisonFrontier({
     );
   }
   return (
-    <PageSection anchorId="cost-quality-frontier" title="Cost and quality frontier">
+    <PageSection
+      anchorId="cost-quality-frontier"
+      className="min-w-0 [&>header]:mb-3"
+      title="Cost and quality frontier"
+    >
       <div className="ui-sheet min-w-0 divide-y divide-border">
         <Recommendation frontier={frontier} />
         {constraints}
-        <FrontierChart frontier={frontier} />
         {frontier.items.length ? (
           routingDraft && frontier.scorer ? (
             <BenchmarkRoutingDraft
@@ -608,6 +678,15 @@ export function BenchmarkComparisonFrontier({
             <CandidateRows frontier={frontier} />
           )
         ) : null}
+        <details className="min-w-0">
+          <summary
+            className="type-secondary min-h-11 cursor-pointer rounded-sm px-4 py-3 font-semibold text-accent hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:px-5"
+            id="frontier-plot-caption"
+          >
+            Measured cost and pass rate
+          </summary>
+          <FrontierChart frontier={frontier} />
+        </details>
         {firstHref || nextHref ? (
           <nav
             aria-label="Frontier configuration pages"

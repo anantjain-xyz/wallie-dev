@@ -107,13 +107,13 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
     await expect(page).not.toHaveURL(/[?&]environment=/);
     expect(new URL(page.url()).searchParams.get("to")).toBe(fixture.to);
     await page.goto(comparison);
-    await editDates();
     const formatDate = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
     await expect(
       page.getByText(
         new RegExp(`Previous period: ${formatDate.format(new Date(fixture.comparisonFrom))}`, "u"),
       ),
     ).toBeVisible();
+    await expect(page.getByText("Current period outcomes", { exact: true })).toBeVisible();
 
     for (const section of [
       "Work flow",

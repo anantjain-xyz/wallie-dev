@@ -14,7 +14,7 @@ import {
   applyAnalyticsFields,
 } from "./analytics-navigation";
 import type { AnalyticsFilterErrors, AnalyticsQuery } from "./analytics-query";
-import { dimensionLabels, windowLabel } from "./analytics-view-shared";
+import { dimensionLabels } from "./analytics-view-shared";
 
 export function AnalyticsReportingFilters({
   action,
@@ -291,11 +291,6 @@ export function AnalyticsReportingFilters({
               Reset reporting filters
             </Link>
           </div>
-        )}
-        {mode === "period" && query.comparison && (
-          <p className="type-secondary text-muted">
-            Previous period: {windowLabel(query.comparison)} (end excluded).
-          </p>
         )}
       </form>
     </section>

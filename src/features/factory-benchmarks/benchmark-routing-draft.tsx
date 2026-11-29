@@ -38,7 +38,7 @@ export function DraftRoutingChangeButton({ candidate }: { candidate: Candidate }
     <button
       aria-haspopup="dialog"
       aria-label={`Draft routing change for ${candidate.label}`}
-      className="ui-button mt-2 max-w-full px-2 text-left whitespace-normal"
+      className="ui-button mt-2 min-h-11 max-w-full px-2 text-left whitespace-normal sm:min-h-0"
       onClick={(event) => selectCandidate(candidate, event.currentTarget)}
       type="button"
     >
@@ -51,6 +51,7 @@ type DraftContext = {
   workspaceId: string;
   workspaceSlug: string;
   factoryId: string;
+  factoryName: string;
   experimentId: string;
   suiteRevisionId: string;
   scorerRevisionId: string;
@@ -79,6 +80,7 @@ export function BenchmarkRoutingDraft({
     workspaceId,
     workspaceSlug,
     factoryId,
+    factoryName,
     experimentId,
     suiteRevisionId,
     scorerRevisionId,
@@ -156,7 +158,28 @@ export function BenchmarkRoutingDraft({
         open={candidate !== null}
       >
         <DialogContent
-          description={candidate?.label}
+          description={
+            candidate && (
+              <>
+                <span className="block text-xs font-medium">Selected configuration</span>
+                <span className="block font-semibold text-foreground [overflow-wrap:anywhere]">
+                  {candidate.label}
+                </span>
+                <span className="block [overflow-wrap:anywhere]">Factory: {factoryName}</span>
+                {!draftId && (
+                  <span className="mt-3 block space-y-1 border-s-2 border-accent bg-control-muted px-3 py-2 leading-snug">
+                    <strong className="block text-foreground">
+                      This saves a draft. It doesn’t change live routing.
+                    </strong>
+                    <span className="block">
+                      Adds or updates the rule for this task class in the factory’s draft, using
+                      this configuration and the limits below.
+                    </span>
+                  </span>
+                )}
+              </>
+            )
+          }
           dismissible={!action.isBusy}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
@@ -183,22 +206,21 @@ export function BenchmarkRoutingDraft({
           ) : (
             <form className="space-y-4" onChange={() => setMessage(null)} onSubmit={submit}>
               <InlineActionMessage message={message} />
-              <p className="type-secondary text-muted">
-                This saves a draft. It doesn’t change live routing.
-              </p>
               <fieldset
                 aria-busy={action.isBusy}
                 className="min-w-0 space-y-4"
                 disabled={action.isBusy}
               >
                 <legend className="sr-only">Routing draft settings</legend>
-                <div className="grid gap-3 sm:grid-cols-2">
+                <fieldset className="grid min-w-0 grid-cols-2 items-end gap-2.5 sm:gap-3">
+                  <legend className="type-label mb-1.5 text-muted">Task class</legend>
                   <label className="type-label grid gap-1.5">
                     Task class name
                     <input
                       className="ui-input w-full min-w-0"
                       maxLength={120}
                       name="taskClassName"
+                      autoComplete="off"
                       required
                     />
                   </label>
@@ -208,11 +230,16 @@ export function BenchmarkRoutingDraft({
                       className="ui-input w-full min-w-0"
                       maxLength={60}
                       name="taskClassSlug"
+                      autoComplete="off"
                       pattern="[a-z0-9]+(-[a-z0-9]+)*"
                       required
+                      spellCheck={false}
                       title="Use lowercase letters, numbers, and hyphens."
                     />
                   </label>
+                </fieldset>
+                <fieldset className="grid min-w-0 grid-cols-2 items-end gap-2.5 sm:gap-3">
+                  <legend className="type-label mb-1.5 text-muted">Evidence requirements</legend>
                   <label className="type-label grid gap-1.5">
                     Quality floor (%)
                     <input
@@ -239,6 +266,9 @@ export function BenchmarkRoutingDraft({
                       type="number"
                     />
                   </label>
+                </fieldset>
+                <fieldset className="grid min-w-0 grid-cols-2 items-end gap-2.5 sm:gap-3">
+                  <legend className="type-label mb-1.5 text-muted">Optional ceilings</legend>
                   <label className="type-label grid gap-1.5">
                     Maximum mean cost (USD)
                     <input
@@ -261,7 +291,7 @@ export function BenchmarkRoutingDraft({
                       type="number"
                     />
                   </label>
-                </div>
+                </fieldset>
                 <p className="type-secondary text-muted">
                   Leave cost and latency limits blank to omit those ceilings.
                 </p>
