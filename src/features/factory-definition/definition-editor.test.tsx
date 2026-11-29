@@ -655,8 +655,12 @@ function setup({
     updateReadyProviders(readySandboxProviders: FactoryEditorSnapshot["readySandboxProviders"]) {
       snapshot = { ...snapshot, readySandboxProviders };
     },
-    advanceActivation(refresh = true) {
-      snapshot = { ...snapshot, activationNumber: snapshot.activationNumber + 1 };
+    advanceActivation(refresh = true, active = snapshot.published) {
+      snapshot = {
+        ...snapshot,
+        published: active,
+        activationNumber: snapshot.activationNumber + 1,
+      };
       if (refresh) fireEvent(window, new Event("focus"));
     },
     updateDraft(change: Partial<Omit<SerialFactoryDefinition, "schemaVersion">>, number = 10) {
@@ -937,7 +941,7 @@ it.each(["publish", "rollback"] as const)(
     fireEvent.click(screen.getByRole("button", { name: "Check change status" }));
     await screen.findByText(
       type === "publish"
-        ? "This draft is the published definition for new sessions."
+        ? "This draft was published at activation #3."
         : /The exact result is still unconfirmed/i,
     );
     expect(requests.filter(({ body }) => body.action === "publish")).toHaveLength(1);
@@ -1351,12 +1355,18 @@ it("activates an immutable selected revision using the displayed activation guar
 it.each([1, 2])(
   "checks the exact rollback occurrence (%s), not just the same revision",
   async (target) => {
-    const { requests } = setup({
+    const { advanceActivation, requests } = setup({
       rollbackResponse: Response.json({ error: "Gateway lost response." }, { status: 504 }),
       activationEvidence: {
         rollbackTargetActivationNumber: target,
         routingMode: "shadow",
         canary: null,
+      },
+      readSelection: (query) => {
+        if (target === 1 && query.has("includeActivationEvidence")) {
+          advanceActivation(false, published);
+        }
+        return undefined;
       },
     });
     fireEvent.click(await screen.findByRole("button", { name: /Activation #1/ }));
@@ -1370,9 +1380,13 @@ it.each([1, 2])(
     fireEvent.click(await screen.findByRole("button", { name: "Check change status" }));
     await screen.findByText(
       target === 1
-        ? "This factory is using the selected revision for new sessions."
+        ? "The selected revision was restored at activation #3."
         : /The exact result is still unconfirmed/i,
     );
+    if (target === 1) {
+      fireEvent.click(screen.getByRole("button", { name: "Reload definition" }));
+      await screen.findByRole("button", { name: /Activation #4, .*current/ });
+    }
     expect(requests.filter(({ body }) => body.action === "rollback")).toHaveLength(1);
   },
 );

@@ -1075,13 +1075,11 @@ export function FactoryDefinitionEditor({
         return isCurrent ? success : `${acknowledged} A newer activation is now current.`;
       const evidence = exact.activationEvidence;
       if (!evidence || (expectedMode && evidence.routingMode !== expectedMode)) return null;
-      if (operation === "rollback") {
-        if (evidence.rollbackTargetActivationNumber !== targetActivationNumber) return null;
-        return isCurrent
-          ? "This factory is using the selected revision for new sessions."
-          : "The selected revision was restored at the expected activation. A newer activation is now current.";
-      }
-      if (evidence.rollbackTargetActivationNumber !== null) return null;
+      if (
+        evidence.rollbackTargetActivationNumber !==
+        (operation === "rollback" ? targetActivationNumber : null)
+      )
+        return null;
       if (operation === "activate-routing") {
         const activeCanary = evidence.canary;
         if (
@@ -1097,17 +1095,17 @@ export function FactoryDefinitionEditor({
         )
           return null;
       }
-      return operation === "activate-routing"
-        ? isCurrent
-          ? canary
-            ? "The selected routing canary is active."
-            : "The selected routing is active for new sessions."
-          : "The selected routing was activated. A newer activation is now current."
-        : isCurrent
-          ? expectedMode === "shadow"
-            ? "This draft is published. Routing is in shadow mode."
-            : "This draft is the published definition for new sessions."
-          : "This draft was published at the expected activation. A newer activation is now current.";
+      const recorded =
+        operation === "rollback"
+          ? "The selected revision was restored"
+          : operation === "activate-routing"
+            ? canary
+              ? "The selected routing canary started"
+              : "The selected routing was activated"
+            : "This draft was published";
+      const shadow = expectedMode === "shadow" ? " Routing started in shadow mode." : "";
+      const newer = isCurrent ? "" : " A newer activation is now current.";
+      return `${recorded} at activation #${activationNumber}.${shadow}${newer}`;
     }
   }
 
