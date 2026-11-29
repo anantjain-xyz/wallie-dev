@@ -61,6 +61,7 @@ import {
 import { finishInteraction } from "@/lib/telemetry/interaction-rum";
 import { workflowIntakeSelectionSchema } from "@/lib/factory-workflows/intake-selection";
 import { workflowAuthoringApiPath } from "@/lib/routes";
+import { cn } from "@/lib/utils";
 
 export type { SessionCreationScope } from "@/features/sessions/creation-destination";
 
@@ -1112,6 +1113,50 @@ function CreateSessionDialogBody({
   const dialogDisabled = isSubmitting || unconfirmed;
   const factoryOptions = destination.catalog?.factories;
   const factoryUnavailable = Boolean(factoryOptions?.length && destination.unavailable);
+  const chooseFactory =
+    !!factoryOptions?.length && (factoryOptions.length > 1 || !destination.factory);
+  const fixedWorkflowLabel = factoryConflictsWithRetry
+    ? undefined
+    : unconfirmedAttempt && !launchConflictsWithRetry
+      ? unconfirmedAttempt.workflowLabel
+      : workflowLaunchRequested
+        ? (workflowOptions.find(({ activationId }) => activationId === workflowLaunchActivationId)
+            ?.label ?? "Workflow from this link")
+        : undefined;
+  const showWorkflowChoice =
+    !unconfirmed &&
+    !workflowLaunchRequested &&
+    Boolean(workflowOptions.length || workflowActivationId || workflowOptionsError);
+  const workflowNotice =
+    unconfirmed ||
+    (!fixedWorkflowLabel && !showWorkflowChoice) ? null : workflowLaunchActivationId === null ? (
+      <>This workflow link is invalid. Return to Workflows and open a new launch.</>
+    ) : workflowLaunchRequested && repositorySnapshot.data && !defaultRepositoryAvailable ? (
+      <>This workflow needs the factory’s default repository, which is unavailable.</>
+    ) : factoryDefinitionDigest && selectedGithubRepositoryId && !workflowRepositoryAvailable ? (
+      <>Choose the factory’s default repository to use a published workflow.</>
+    ) : workflowOptionsError ? (
+      <>
+        Published workflows are unavailable.{" "}
+        <button
+          type="button"
+          className="underline underline-offset-4"
+          onClick={() => setWorkflowOptionsRevision((revision) => revision + 1)}
+        >
+          Reload workflows
+        </button>
+      </>
+    ) : workflowSelectionUnavailable ? (
+      <>
+        {workflowLaunchRequested && (!repositorySnapshot.data || repositorySnapshot.isStale)
+          ? "Checking the factory’s current session options…"
+          : factoryDefinitionDigest && targetFactoryId && !currentWorkflowCatalog
+            ? "Loading current workflows…"
+            : workflowLaunchRequested
+              ? "This published workflow is no longer available. Return to Workflows to choose another."
+              : "The selected workflow changed. Choose a current workflow or the default pipeline."}
+      </>
+    ) : null;
   const repositoryField = repositoryCacheKey ? (
     <RepositoryField
       disabled={dialogDisabled}
@@ -1134,10 +1179,12 @@ function CreateSessionDialogBody({
       }}
     >
       <DialogContent
-        bodyClassName="flex min-h-0 flex-col"
-        className="flex max-w-xl flex-col overflow-hidden"
+        bodyClassName="mt-3 flex min-h-0 flex-col"
+        className="flex w-[min(39rem,calc(100vw_-_var(--overlay-gutter-inline)_-_var(--overlay-gutter-inline-end)))] flex-col overflow-hidden max-sm:[&>.ui-dialog-close]:size-11"
         dismissible={!isSubmittingHere && !hasActiveAttachmentOperation}
-        title="New session"
+        title={
+          <span className="type-section-title block sm:text-[24px] sm:leading-8">New session</span>
+        }
         onCloseAutoFocus={onCloseAutoFocus}
         onEscapeKeyDown={(event) => {
           if (document.getElementById(factoryFieldId)?.getAttribute("aria-expanded") === "true") {
@@ -1163,7 +1210,7 @@ function CreateSessionDialogBody({
           onSubmit={handleSubmit}
         >
           <div
-            className="space-y-5 overflow-y-auto overscroll-contain px-1 pb-5"
+            className="space-y-4 overflow-y-auto overscroll-contain px-1 pt-0.5 pb-4"
             data-select-scroll-boundary
             onFocusCapture={(event) => {
               const body = event.currentTarget;
@@ -1179,7 +1226,7 @@ function CreateSessionDialogBody({
             }}
           >
             {launchConflictsWithRetry && !factoryConflictsWithRetry ? (
-              <div className="space-y-2 rounded-[6px] border border-warning/20 bg-warning-soft px-3 py-2">
+              <div className="space-y-2 rounded-[6px] border border-s-2 border-warning/25 bg-warning-soft px-3 py-2">
                 <p className="text-sm text-warning" role="status">
                   An earlier request may already have created a session.
                   {openOriginalDraft
@@ -1196,7 +1243,7 @@ function CreateSessionDialogBody({
                 role="status"
                 ref={errorRef}
                 tabIndex={-1}
-                className="rounded-[6px] border border-danger/20 bg-danger-soft px-4 py-3 text-sm text-danger"
+                className="rounded-[6px] border border-s-2 border-danger/25 bg-danger-soft px-3 py-3 text-sm text-danger focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
               >
                 <p>{visibleErrorMessage}</p>
                 {setupHref ? (
@@ -1206,32 +1253,61 @@ function CreateSessionDialogBody({
                 ) : null}
               </div>
             ) : null}
-            {factoryOptions?.length && (factoryOptions.length > 1 || !destination.factory) ? (
-              <SelectField
-                aria-describedby={factoryUnavailable ? "session-factory-unavailable" : undefined}
-                aria-required="true"
-                disabled={hasActiveAttachmentOperation}
-                fallbackLabel="Choose a factory"
-                id={factoryFieldId}
-                label="Factory"
-                onValueChange={(id) => {
-                  destination.choose(id);
-                  if (factoryOptions.length === 1) {
-                    requestAnimationFrame(() =>
-                      fixedFactoryRef.current?.focus({ preventScroll: true }),
-                    );
-                  }
-                }}
-                options={factoryOptions.map(({ id, name }) => ({ label: name, value: id }))}
-                triggerClassName="min-h-11 sm:min-h-9"
-                value={destination.factory?.id ?? ""}
-                wrap
-              />
-            ) : targetFactoryName ? (
-              <dl className="space-y-1" ref={fixedFactoryRef} tabIndex={-1}>
-                <dt className="text-sm font-medium">Factory</dt>
-                <dd className="text-sm text-muted wrap-anywhere">{targetFactoryName}</dd>
-              </dl>
+            {chooseFactory || targetFactoryName || fixedWorkflowLabel ? (
+              <div className="grid min-w-0 gap-2 rounded-[6px] border border-s-2 border-border border-s-border-control bg-control-hover px-3 py-2.5 focus-within:border-s-accent">
+                <div
+                  className={cn(
+                    "grid min-w-0 gap-2",
+                    fixedWorkflowLabel && "sm:grid-cols-2 sm:gap-3",
+                  )}
+                >
+                  {chooseFactory ? (
+                    <SelectField
+                      aria-describedby={
+                        factoryUnavailable ? "session-factory-unavailable" : undefined
+                      }
+                      aria-required="true"
+                      disabled={hasActiveAttachmentOperation}
+                      fallbackLabel="Choose a factory"
+                      id={factoryFieldId}
+                      label="Factory"
+                      onValueChange={(id) => {
+                        destination.choose(id);
+                        if (factoryOptions.length === 1) {
+                          requestAnimationFrame(() =>
+                            fixedFactoryRef.current?.focus({ preventScroll: true }),
+                          );
+                        }
+                      }}
+                      options={factoryOptions.map(({ id, name }) => ({ label: name, value: id }))}
+                      triggerClassName="min-h-11 bg-sheet sm:min-h-9"
+                      value={destination.factory?.id ?? ""}
+                      wrap
+                    />
+                  ) : targetFactoryName ? (
+                    <dl className="min-w-0 space-y-0.5" ref={fixedFactoryRef} tabIndex={-1}>
+                      <dt className="type-label text-muted">Factory</dt>
+                      <dd className="type-body font-semibold wrap-anywhere">{targetFactoryName}</dd>
+                    </dl>
+                  ) : null}
+                  {fixedWorkflowLabel ? (
+                    <dl className="min-w-0 space-y-0.5 border-t border-border pt-2 sm:border-s sm:border-t-0 sm:ps-3 sm:pt-0">
+                      <dt className="type-label text-muted">Workflow</dt>
+                      <dd className="type-body font-semibold wrap-anywhere">
+                        {fixedWorkflowLabel}
+                      </dd>
+                    </dl>
+                  ) : null}
+                </div>
+                {fixedWorkflowLabel && workflowNotice ? (
+                  <p
+                    className="max-w-[65ch] border-t border-border pt-2 type-secondary text-warning"
+                    role="status"
+                  >
+                    {workflowNotice}
+                  </p>
+                ) : null}
+              </div>
             ) : null}
             {destination.editable ? (
               !destination.catalog ? (
@@ -1259,7 +1335,7 @@ function CreateSessionDialogBody({
               ) : null
             ) : null}
             {factoryConflictsWithRetry ? (
-              <div className="space-y-2 rounded-[6px] border border-warning/20 bg-warning-soft px-3 py-2">
+              <div className="space-y-2 rounded-[6px] border border-s-2 border-warning/25 bg-warning-soft px-3 py-2">
                 <p className="text-sm text-warning" role="status">
                   A session may already exist in{" "}
                   {unconfirmedAttempt.snapshot.factoryName ?? "the original factory"}.
@@ -1293,8 +1369,8 @@ function CreateSessionDialogBody({
               </div>
             ) : null}
             {!scopeOptionsReady ? repositoryField : null}
-            <div className="space-y-2">
-              <label className="text-sm font-semibold text-foreground" htmlFor="session-prompt">
+            <div className="space-y-2 border-b border-border pb-3">
+              <label className="text-[15px] font-semibold text-foreground" htmlFor="session-prompt">
                 Prompt
               </label>
               <textarea
@@ -1313,7 +1389,7 @@ function CreateSessionDialogBody({
                     .filter((file): file is File => file !== null);
                   if (files.length > 0) handleImageFiles(files);
                 }}
-                className="ui-textarea min-h-32 leading-6"
+                className="ui-textarea min-h-28 text-[15px] leading-6"
                 placeholder="Describe the work…"
                 ref={promptRef}
               />
@@ -1378,25 +1454,34 @@ function CreateSessionDialogBody({
               </p>
             ) : null}
 
-            <div className="space-y-2">
-              <label className="text-sm font-semibold text-foreground" htmlFor="session-title">
-                Title <span className="type-annotation font-normal text-muted">(optional)</span>
-              </label>
-              <input
-                id="session-title"
-                autoComplete="off"
-                name="title"
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                className="ui-input"
-                disabled={hasLinearIssue || isSubmitting || unconfirmed}
-                placeholder={
-                  hasLinearIssue ? "From the linked Linear issue" : "Generated from the prompt"
-                }
-              />
+            <div
+              className={cn(
+                "grid min-w-0 gap-4",
+                scopeOptionsReady &&
+                  repositorySelectOptions.length > 0 &&
+                  !repositorySnapshot.isStale &&
+                  "sm:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]",
+              )}
+            >
+              <div className="min-w-0 space-y-2">
+                <label className="text-sm font-semibold text-foreground" htmlFor="session-title">
+                  Title <span className="type-annotation font-normal text-muted">(optional)</span>
+                </label>
+                <input
+                  id="session-title"
+                  autoComplete="off"
+                  name="title"
+                  value={title}
+                  onChange={(event) => setTitle(event.target.value)}
+                  className="ui-input"
+                  disabled={hasLinearIssue || isSubmitting || unconfirmed}
+                  placeholder={
+                    hasLinearIssue ? "From the linked Linear issue" : "Generated from the prompt"
+                  }
+                />
+              </div>
+              {scopeOptionsReady ? repositoryField : null}
             </div>
-
-            {scopeOptionsReady ? repositoryField : null}
 
             {scopeOptionsReady && repositorySnapshot.data && factoryDefinitionDigest ? (
               <dl className="space-y-1">
@@ -1443,95 +1528,43 @@ function CreateSessionDialogBody({
               />
             ) : null}
 
-            {!factoryConflictsWithRetry &&
-            (unconfirmed ||
-              workflowOptions.length ||
-              workflowActivationId ||
-              workflowOptionsError ||
-              workflowLaunchRequested) ? (
+            {showWorkflowChoice ? (
               <div className="min-w-0 space-y-2">
-                {unconfirmedAttempt || workflowLaunchRequested ? (
-                  <div className="space-y-1">
-                    <p className="text-sm font-medium">Workflow</p>
-                    <p className="type-secondary wrap-anywhere">
-                      {unconfirmedAttempt?.workflowLabel ??
-                        workflowOptions.find(
-                          ({ activationId }) => activationId === workflowActivationId,
-                        )?.label ??
-                        "Workflow from this link"}
-                    </p>
-                  </div>
-                ) : (
-                  <SelectField
-                    disabled={
-                      isSubmitting ||
-                      draftSpecification ||
-                      overrideChoice !== null ||
-                      ((!factoryDefinitionDigest ||
-                        repositorySnapshot.isStale ||
-                        !workflowRepositoryAvailable) &&
-                        !workflowActivationId)
-                    }
-                    emptyOption={defaultWorkflowOption}
-                    label="Workflow"
-                    labelClassName="text-sm font-medium"
-                    onValueChange={setWorkflowActivationId}
-                    options={[
-                      ...(workflowSelectionUnavailable
-                        ? [
-                            {
-                              disabled: true,
-                              label: "Choose a current workflow",
-                              value: workflowActivationId,
-                            },
-                          ]
-                        : []),
-                      ...eligibleWorkflowOptions.map(({ activationId, label }) => ({
-                        label,
-                        value: activationId,
-                      })),
-                    ]}
-                    value={workflowActivationId}
-                    wrap
-                  />
-                )}
-                {unconfirmed ? null : workflowLaunchActivationId === null ? (
+                <SelectField
+                  disabled={
+                    isSubmitting ||
+                    draftSpecification ||
+                    overrideChoice !== null ||
+                    ((!factoryDefinitionDigest ||
+                      repositorySnapshot.isStale ||
+                      !workflowRepositoryAvailable) &&
+                      !workflowActivationId)
+                  }
+                  emptyOption={defaultWorkflowOption}
+                  label="Workflow"
+                  labelClassName="text-sm font-medium"
+                  onValueChange={setWorkflowActivationId}
+                  options={[
+                    ...(workflowSelectionUnavailable
+                      ? [
+                          {
+                            disabled: true,
+                            label: "Choose a current workflow",
+                            value: workflowActivationId,
+                          },
+                        ]
+                      : []),
+                    ...eligibleWorkflowOptions.map(({ activationId, label }) => ({
+                      label,
+                      value: activationId,
+                    })),
+                  ]}
+                  value={workflowActivationId}
+                  wrap
+                />
+                {workflowNotice ? (
                   <p className="type-secondary text-warning" role="status">
-                    This workflow link is invalid. Return to Workflows and open a new launch.
-                  </p>
-                ) : workflowLaunchRequested &&
-                  repositorySnapshot.data &&
-                  !defaultRepositoryAvailable ? (
-                  <p className="type-secondary text-warning" role="status">
-                    This workflow needs the factory’s default repository, which is unavailable.
-                  </p>
-                ) : factoryDefinitionDigest &&
-                  selectedGithubRepositoryId &&
-                  !workflowRepositoryAvailable ? (
-                  <p className="type-secondary text-warning" role="status">
-                    Choose the factory’s default repository to use a published workflow.
-                  </p>
-                ) : workflowOptionsError ? (
-                  <p className="type-secondary text-warning" role="status">
-                    Published workflows are unavailable.{" "}
-                    <button
-                      type="button"
-                      className="underline underline-offset-4"
-                      onClick={() => setWorkflowOptionsRevision((revision) => revision + 1)}
-                    >
-                      Reload workflows
-                    </button>
-                  </p>
-                ) : workflowSelectionUnavailable ? (
-                  <p className="type-secondary text-warning" role="status">
-                    {workflowLaunchRequested &&
-                    (!repositorySnapshot.data || repositorySnapshot.isStale)
-                      ? "Checking the factory’s current session options…"
-                      : factoryDefinitionDigest && targetFactoryId && !currentWorkflowCatalog
-                        ? "Loading current workflows…"
-                        : workflowLaunchRequested
-                          ? "This published workflow is no longer available. Return to Workflows to choose another."
-                          : "The selected workflow changed. Choose a current workflow or the default pipeline."}
+                    {workflowNotice}
                   </p>
                 ) : null}
               </div>
@@ -1635,18 +1668,18 @@ function CreateSessionDialogBody({
                   onClose();
                   onReset();
                 }}
-                className="min-h-9 rounded px-0.5 text-xs text-muted underline underline-offset-2 hover:text-danger focus-visible:outline-2 focus-visible:outline-offset-2 disabled:no-underline"
+                className="min-h-11 rounded px-0.5 text-xs text-muted underline underline-offset-2 hover:text-danger focus-visible:outline-2 focus-visible:outline-offset-2 disabled:no-underline sm:min-h-9"
               >
                 Discard draft
               </button>
             ) : null}
           </div>
-          <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
+          <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
             <button
               type="button"
               disabled={isSubmittingHere || hasActiveAttachmentOperation}
               onClick={() => onClose()}
-              className="ui-button"
+              className="ui-button min-h-11 sm:min-h-9"
             >
               Close
             </button>
@@ -1676,7 +1709,7 @@ function CreateSessionDialogBody({
                       stageCount: stageOptions.length,
                     })
               }
-              className="ui-button-primary"
+              className="ui-button-primary min-h-11 sm:min-h-9"
             >
               <ActionButtonLabel
                 idle={unconfirmed ? "Retry original request" : "Start session"}

@@ -46,16 +46,13 @@ export function PipelineFactoryOverview({
           <section aria-labelledby={headingId} key={factory.id}>
             <header className="mb-2 flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <h2
-                  className="break-words text-base font-semibold leading-snug text-foreground"
-                  id={headingId}
-                >
+                <h2 className="type-section-title [overflow-wrap:anywhere]" id={headingId}>
                   {factory.name}
                 </h2>
               </div>
               <Link
                 aria-label={`Open board for ${factory.name}`}
-                className="ui-button min-h-11 shrink-0 px-3 md:min-h-9"
+                className="ui-button min-h-11 shrink-0 border-border-control px-3 md:min-h-9"
                 href={withFactoryQuery(workspaceBasePath(workspaceSlug), factory.id)}
               >
                 Open board
@@ -63,7 +60,7 @@ export function PipelineFactoryOverview({
             </header>
             <div className="ui-sheet divide-y divide-border">
               {stages.length === 0 ? (
-                <p className="px-4 py-3 text-sm text-muted">No unarchived sessions</p>
+                <p className="px-3.5 py-3 type-body text-muted">No unarchived sessions</p>
               ) : (
                 stages.map((lane) => {
                   const key = pipelineLaneKey(lane);
@@ -74,28 +71,29 @@ export function PipelineFactoryOverview({
                       aria-labelledby={
                         showPipeline ? `${stageHeadingId} ${pipelineLabelId}` : stageHeadingId
                       }
+                      className="grid min-w-0 lg:grid-cols-[9rem_minmax(0,1fr)]"
                       data-pipeline-lane={key}
                       key={key}
                     >
-                      <div className="flex items-baseline justify-between gap-3 border-b border-border/70 px-4 py-2">
-                        <div className="min-w-0 break-words">
+                      <div className="flex items-baseline justify-between gap-2 border-b border-border bg-control-hover px-3.5 py-2.5 lg:border-e lg:border-b-0">
+                        <div className="min-w-0 [overflow-wrap:anywhere]">
                           <h3
-                            className="inline text-[13px] font-semibold text-foreground"
+                            className="type-body font-semibold text-foreground"
                             id={stageHeadingId}
                           >
                             {lane.name}
                           </h3>
                           {showPipeline ? (
-                            <span className="ml-2 text-xs text-muted" id={pipelineLabelId}>
+                            <span className="block text-xs text-muted" id={pipelineLabelId}>
                               {lane.pipeline.name}
                             </span>
                           ) : null}
                         </div>
-                        <span className="shrink-0 font-mono text-xs tabular-nums text-muted">
+                        <span className="shrink-0 text-xs tabular-nums text-muted">
                           {lane.totalCount}
                         </span>
                       </div>
-                      {renderStage(lane)}
+                      <div className="min-w-0">{renderStage(lane)}</div>
                     </section>
                   );
                 })

@@ -11,12 +11,11 @@ const cardTitleWidths = ["w-10/12", "w-8/12", "w-11/12"];
 
 function PipelineCardSkeleton({ index }: { index: number }) {
   return (
-    <article className="ui-sheet border-border/80 p-3">
-      <div className="space-y-2">
-        <SkeletonBlock className={`h-4 ${cardTitleWidths[index % cardTitleWidths.length]}`} />
-        <SkeletonBlock className="h-5 w-28 rounded-full" />
-        <SkeletonBlock className="h-3 w-7/12" />
-        <SkeletonBlock className="h-3 w-5/12" />
+    <article className={pipelineLayout.laneRow}>
+      <SkeletonBlock className={`h-4 ${cardTitleWidths[index % cardTitleWidths.length]}`} />
+      <div className="mt-2 flex items-center justify-between gap-3">
+        <SkeletonBlock className="h-4 w-28 max-w-1/2" />
+        <SkeletonBlock className="h-3 w-20 max-w-1/3" />
       </div>
     </article>
   );
@@ -32,12 +31,10 @@ function PipelineLaneSkeleton({ index, mobileVisible }: { index: number; mobileV
           <SkeletonBlock className="h-[23px] w-24" />
           <SkeletonBlock className="h-3 w-5" />
         </div>
-        <div className={pipelineLayout.laneSummary}>
-          <SkeletonBlock className="h-4 w-8/12" />
-        </div>
+        <SkeletonBlock className="mt-1 h-4 w-8/12" />
       </header>
 
-      <div className="flex flex-1 flex-col gap-2">
+      <div className="divide-y divide-border">
         <PipelineCardSkeleton index={index} />
       </div>
     </section>
@@ -85,8 +82,7 @@ export function PipelineLoadingSkeleton({
           </div>
 
           <div aria-hidden="true" className={pipelineLayout.controls}>
-            <div className={cn(FILTER_SEARCH_CLASS, "sm:flex sm:items-center sm:gap-2")}>
-              <SkeletonBlock className="mb-1 h-4 w-11 shrink-0 sm:mb-0" />
+            <div className={cn(FILTER_SEARCH_CLASS, "max-w-[44rem]")}>
               <div className="flex min-w-0 flex-1 items-center gap-1.5">
                 <SkeletonBlock
                   className={cn(FILTER_CONTROL_CLASS, "min-w-0 flex-1 pointer-coarse:h-11")}

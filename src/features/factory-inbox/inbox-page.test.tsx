@@ -129,6 +129,19 @@ describe("FactoryInboxPage", () => {
     },
   );
 
+  it("reads the decision and blocker before the exact work link", () => {
+    renderInbox({ items: [review], counts: { review: 1, clarification: 0 }, nextCursor: null });
+    const target = screen.getByRole("link", { name: "Payment integration" });
+    for (const label of ["Awaiting review", "Open blocking request"]) {
+      const status = screen.getByText(label, { exact: true });
+      expect(status).toBeVisible();
+      expect(
+        status.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+    expect(screen.queryByRole("button", { name: "Open blocking request" })).not.toBeInTheDocument();
+  });
+
   it.each([false, true])(
     "preserves an exact Inbox handoff and resets only the cursor when changing views (All: %s)",
     async (allFactories) => {

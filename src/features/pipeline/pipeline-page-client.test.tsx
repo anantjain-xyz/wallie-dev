@@ -921,7 +921,7 @@ describe("PipelinePageClient", () => {
 
     expect(view.container.firstElementChild?.classList).toContain("flex");
     expect(view.container.firstElementChild?.classList).toContain(
-      "pipeline-wide:h-[calc(100svh-3rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))]",
+      "pipeline-wide:h-[calc(100svh-var(--shell-scroll-padding)-env(safe-area-inset-bottom))]",
     );
     expect(view.container.querySelector("[data-pipeline-board]")?.getAttribute("style")).toContain(
       "--pipeline-stage-count: 2",
@@ -933,6 +933,7 @@ describe("PipelinePageClient", () => {
     expect(boardRegion.className).toContain("min-h-0");
     expect(boardRegion.className).toContain("flex-1");
     expect(boardRegion.classList).toContain("pipeline-wide:overflow-auto");
+    expect(boardRegion.classList).toContain("focus-visible:-outline-offset-2");
     expect(boardRegion.classList).not.toContain("overflow-auto");
     expect(boardRegion.className).not.toContain("max-h-");
     expect(boardRegion.getAttribute("tabindex")).toBe("0");

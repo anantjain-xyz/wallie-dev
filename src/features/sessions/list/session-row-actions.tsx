@@ -26,6 +26,7 @@ import {
   SessionDetailLink,
   SessionDetailLinkPrefetchBoundary,
 } from "@/features/sessions/components/session-detail-link";
+import { sessionInlineStatusClass } from "@/features/sessions/components/sessions-workbench";
 import {
   resolveOptimisticArchive,
   resolveOptimisticTitle,
@@ -488,7 +489,7 @@ export function SessionRowIsland({
                   href={detailHref}
                   trackSessionsToDetail
                   aria-label={`Open session #${session.number}: ${displayTitle}`}
-                  className="sessions-ledger-session-title min-w-0 break-words text-[14px] font-medium text-foreground hover:text-accent focus-visible:[outline-offset:-2px]!"
+                  className="sessions-ledger-session-title min-w-0 break-words font-semibold text-foreground hover:text-accent focus-visible:[outline-offset:-2px]!"
                   ref={titleLinkRef}
                 >
                   {displayTitle}
@@ -504,23 +505,13 @@ export function SessionRowIsland({
               <Status compact className="sessions-ledger-archived" value="archived" />
             ) : null}
             {connections ? <div className="sessions-ledger-connections">{connections}</div> : null}
-            {/* Narrow cards: keep metadata under the title (not flush under #). Decorative;
-                the real table cells below stay available to assistive tech. */}
             <div aria-hidden="true" className="sessions-ledger-title-flow">
-              <span
-                className={
-                  factoryName
-                    ? "min-w-0 break-words text-foreground"
-                    : "sessions-ledger-title-flow-stage"
-                }
-              >
-                {stageName}
-              </span>
-              <span className="sessions-ledger-title-flow-separator">·</span>
-              <span className="sessions-ledger-title-flow-status">
-                {statusLabel ?? resolveStatusDefinition(displayStatus).label}
-              </span>
-              <span className="sessions-ledger-title-flow-separator">·</span>
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                <span className="text-foreground [overflow-wrap:anywhere]">{stageName}</span>
+                <span className="font-semibold">
+                  {statusLabel ?? resolveStatusDefinition(displayStatus).label}
+                </span>
+              </div>
               <span className="sessions-ledger-title-flow-updated">Updated {updated}</span>
               {repositoryLabel ? (
                 <span className="sessions-ledger-title-flow-repository">{repositoryLabel}</span>
@@ -542,12 +533,19 @@ export function SessionRowIsland({
 
       <div className="sessions-ledger-cell sessions-ledger-cell-stage" role="cell">
         <span className="sessions-ledger-cell-label">Stage</span>
-        <span className="sessions-ledger-cell-value text-[13px] text-foreground">{stageName}</span>
+        <span className="sessions-ledger-cell-value type-secondary text-foreground [overflow-wrap:anywhere]">
+          {stageName}
+        </span>
       </div>
 
       <div className="sessions-ledger-cell sessions-ledger-cell-status" role="cell">
         <span className="sessions-ledger-cell-label">Status</span>
-        <Status compact label={statusLabel} value={displayStatus} />
+        <Status
+          className={sessionInlineStatusClass}
+          compact
+          label={statusLabel}
+          value={displayStatus}
+        />
       </div>
 
       <div

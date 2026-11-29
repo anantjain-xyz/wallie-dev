@@ -1615,7 +1615,12 @@ describe("CreateSessionDialog accessibility", () => {
         expect(screen.queryByRole("combobox", { name: "Workflow" })).not.toBeInTheDocument();
         const start = screen.getByRole("button", { name: "Start session" });
         if (state === "current") {
-          expect(await screen.findByText(published.label)).toBeVisible();
+          const target = await screen.findByText(published.label);
+          expect(target).toBeVisible();
+          expect(
+            target.compareDocumentPosition(screen.getByLabelText("Prompt")) &
+              Node.DOCUMENT_POSITION_FOLLOWING,
+          ).toBeTruthy();
           expect(clientMocks.createSessionFromClient).not.toHaveBeenCalled();
           await user.click(start);
           expect(clientMocks.createSessionFromClient).toHaveBeenCalledWith(
@@ -1628,7 +1633,12 @@ describe("CreateSessionDialog accessibility", () => {
             state === "invalid"
               ? /workflow link is invalid/
               : /published workflow is no longer available/;
-          expect(await screen.findByText(reason)).toBeVisible();
+          const blocker = await screen.findByText(reason);
+          expect(blocker).toBeVisible();
+          expect(
+            blocker.compareDocumentPosition(screen.getByLabelText("Prompt")) &
+              Node.DOCUMENT_POSITION_FOLLOWING,
+          ).toBeTruthy();
           expect(start).toBeDisabled();
           const form = start.closest("form");
           expect(form).not.toBeNull();
@@ -1705,6 +1715,8 @@ describe("CreateSessionDialog accessibility", () => {
       expect(
         screen.getByText(/An earlier request may already have created a session/),
       ).toBeVisible();
+      expect(screen.getByText(manual.label)).toBeVisible();
+      expect(screen.queryByText(linked.label)).not.toBeInTheDocument();
       fireEvent.submit(blockedRetry.closest("form")!);
       expect(clientMocks.createSessionFromClient).toHaveBeenCalledOnce();
 
