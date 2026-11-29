@@ -1,5 +1,5 @@
 import { isWallieCheckpointRef } from "@/lib/checkpoint-ref";
-import { shellQuote } from "./command";
+import { runBufferedSandboxCommand, shellQuote } from "./command";
 import type { SandboxHandle } from "./types";
 
 export type SandboxCheckpoint = { sha: string; ref?: string };
@@ -80,12 +80,16 @@ export async function checkoutSandboxCheckpoint(input: {
     `test "$(git rev-parse --verify 'HEAD^{commit}')" = ${shellQuote(sha)} || exit 72`,
     `test "$(git symbolic-ref --short HEAD)" = ${shellQuote(input.branch)} || exit 72`,
   ].join("\n");
-  const process = await input.sandbox.exec("bash", ["-lc", script], {
-    cwd: input.sandbox.repoPath,
-    signal: input.signal,
-    env: { ...input.gitEnvironment, GIT_TERMINAL_PROMPT: "0" },
-  });
-  const [, code] = await Promise.all([process.output(), process.exitCode]);
+  const { exitCode: code } = await runBufferedSandboxCommand(
+    input.sandbox,
+    "bash",
+    ["-lc", script],
+    {
+      cwd: input.sandbox.repoPath,
+      signal: input.signal,
+      env: { ...input.gitEnvironment, GIT_TERMINAL_PROMPT: "0" },
+    },
+  );
   input.signal?.throwIfAborted();
   if (code !== 0)
     throw new SandboxCheckpointRecoveryError(

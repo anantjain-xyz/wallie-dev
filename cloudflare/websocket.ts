@@ -1,3 +1,8 @@
+import {
+  outboundWebSocketTrace,
+  type OutboundWebSocketFailure,
+} from "../src/lib/sandbox/outbound-websocket";
+
 /** Browser-shaped outbound socket for SDKs in Workers, where connections are
  * established through fetch's Upgrade API rather than Node's ws constructor.
  */
@@ -23,9 +28,11 @@ export default class OutboundWebSocket {
   private socket?: WebSocket;
   private events = new EventTarget();
   private closing?: { code?: number; reason?: string };
+  private readonly trace = outboundWebSocketTrace.getStore();
 
   constructor(url: string | URL, protocols: string | string[] = []) {
     this.url = String(url);
+    if (this.trace) this.trace.started = true;
     void this.connect(typeof protocols === "string" ? [protocols] : protocols);
   }
 
@@ -40,6 +47,7 @@ export default class OutboundWebSocket {
   }
 
   private async connect(protocols: string[]) {
+    let status: number | undefined;
     try {
       const url = new URL(this.url);
       if (!["ws:", "wss:"].includes(url.protocol) || url.username || url.password)
@@ -52,6 +60,7 @@ export default class OutboundWebSocket {
         },
         redirect: "manual",
       });
+      status = response.status;
       const socket = response.webSocket;
       if (response.status !== 101 || !socket) {
         await response.body?.cancel();
@@ -66,6 +75,13 @@ export default class OutboundWebSocket {
       });
       socket.addEventListener("close", (event) => {
         if (this.readyState === this.CLOSED) return;
+        if (
+          this.trace &&
+          !this.closing &&
+          (!event.wasClean || (event.code !== 1000 && event.code !== 1005))
+        ) {
+          this.trace.failure = { phase: "midstream", closeCode: event.code };
+        }
         this.readyState = this.CLOSED;
         const closed = new CloseEvent("close", {
           code: event.code,
@@ -75,7 +91,7 @@ export default class OutboundWebSocket {
         this.onclose?.(closed);
         this.dispatchEvent(closed);
       });
-      socket.addEventListener("error", () => this.fail());
+      socket.addEventListener("error", () => this.fail({ phase: "midstream" }));
       socket.accept();
       if (this.closing) {
         socket.close(this.closing.code, this.closing.reason);
@@ -86,12 +102,13 @@ export default class OutboundWebSocket {
       this.onopen?.(opened);
       this.dispatchEvent(opened);
     } catch {
-      this.fail();
+      this.fail({ phase: "upgrade", status });
     }
   }
 
-  private fail() {
+  private fail(failure: OutboundWebSocketFailure) {
     if (this.readyState === this.CLOSED) return;
+    if (this.trace && !this.closing) this.trace.failure = failure;
     this.readyState = this.CLOSED;
     // Browser sockets emit asynchronously. A fast rejected Upgrade must allow
     // an async SDK factory's caller to attach its listeners before failure.

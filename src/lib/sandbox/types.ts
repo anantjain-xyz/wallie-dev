@@ -46,6 +46,8 @@ export interface SandboxExecHandle {
   kill(signal?: "SIGTERM" | "SIGKILL" | "SIGINT"): Promise<void>;
 }
 
+export type SandboxCommandResult = { exitCode: number; stdout: string; stderr: string };
+
 /**
  * Per-session sandbox. Owns one git clone, one working branch, and one
  * long-lived filesystem that persists across multiple `exec()` calls (so
@@ -62,6 +64,12 @@ export interface SandboxHandle {
    * resolves once the process finishes.
    */
   exec(cmd: string, args: string[], opts?: SandboxExecOptions): Promise<SandboxExecHandle>;
+  /** Execute without opening a live log stream when the provider supports it. */
+  execBuffered?(
+    cmd: string,
+    args: string[],
+    opts?: SandboxExecOptions,
+  ): Promise<SandboxCommandResult>;
   /** Write a file inside the sandbox. Creates parent dirs as needed. */
   writeFile(path: string, data: string | Buffer, opts?: { mode?: number }): Promise<void>;
   /** Read a file as UTF-8 text. Returns null if missing. */

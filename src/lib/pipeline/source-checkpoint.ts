@@ -6,7 +6,7 @@ import {
   ScopedCredentialCleanupError,
   verifyScopedCredentialCleanup,
 } from "@/lib/agent-runner/scoped-credentials";
-import { shellQuote } from "@/lib/sandbox/command";
+import { runBufferedSandboxCommand, shellQuote } from "@/lib/sandbox/command";
 import { WALLIE_GIT_IDENTITY_ENV } from "@/lib/sandbox/commit-author";
 import type { SandboxHandle } from "@/lib/sandbox/types";
 
@@ -168,14 +168,18 @@ type CaptureSourceCheckpointInput = {
 
 /** Capture the checkout's base before the agent changes branches or commits. */
 export async function readSourceBase(
-  sandbox: Pick<SandboxHandle, "exec">,
+  sandbox: Pick<SandboxHandle, "exec" | "execBuffered">,
   signal?: AbortSignal,
 ): Promise<string> {
-  const proc = await sandbox.exec("git", ["rev-parse", "--verify", "HEAD^{commit}"], { signal });
-  const [output, code] = await Promise.all([proc.output(), proc.exitCode]);
+  const { exitCode, stdout } = await runBufferedSandboxCommand(
+    sandbox,
+    "git",
+    ["rev-parse", "--verify", "HEAD^{commit}"],
+    { signal },
+  );
   signal?.throwIfAborted();
-  const sha = output.stdout.trim();
-  if (code !== 0 || !COMMIT_SHA.test(sha))
+  const sha = stdout.trim();
+  if (exitCode !== 0 || !COMMIT_SHA.test(sha))
     throw new Error("Could not identify the source checkout's base commit.");
   return sha;
 }

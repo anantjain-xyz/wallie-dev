@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocked = vi.hoisted(() => {
   class DaytonaNotFoundError extends Error {}
   return {
-    Daytona: vi.fn(),
+    Daytona: Object.assign(vi.fn(), { createAxiosInstance: vi.fn() }),
     DaytonaNotFoundError,
     prepare: vi.fn(),
   };
