@@ -245,6 +245,10 @@ async function queueBriefRejection(exact = false) {
       initialFormattedArtifactKey: `${initialData.session.id}:product:id:${initialData.session.currentArtifactId}`,
     });
   const view = render(detail(), { wrapper: OverlayProvider });
+  if (!exact) {
+    expect(screen.getByRole("tab", { name: "Full artifact", selected: true })).toBeVisible();
+    fireEvent.click(screen.getByRole("tab", { name: "Review brief" }));
+  }
   const brief = await screen.findByRole("region", { name: "Artifact changes" });
   await within(brief).findByText(artifact.payload);
   const note = "Keep the keyboard focus visible.";
@@ -865,7 +869,7 @@ describe("SessionDetailPageClient", () => {
 
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(brief).not.toBeInTheDocument();
-    expect(screen.getByRole("tabpanel", { name: "Review brief" })).toBeInTheDocument();
+    expect(screen.getByRole("tabpanel", { name: "Full artifact" })).toBeInTheDocument();
     await settle(Response.json({ error: "Old review changed." }, { status: 409 }));
     fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
     await screen.findByText("No inline comments on this artifact yet.");
@@ -1396,14 +1400,17 @@ describe("SessionDetailPageClient", () => {
     },
   );
 
-  it("keeps creator and creation time in the compact session header", () => {
+  it("keeps creator and creation time in session context while factory scope stays in the header", () => {
     const data = makeSessionDetailData();
     data.creatorDisplayName = "Ada Lovelace";
     data.factoryName = "Delivery factory";
     const html = renderDetail({ data });
 
-    expect(html).toContain("Ada Lovelace");
-    expect(html.indexOf("Ada Lovelace")).toBeLessThan(html.indexOf('aria-label="Pipeline stages"'));
+    const document = new DOMParser().parseFromString(html, "text/html");
+    const context = document.getElementById("session-context");
+    expect(context?.textContent).toContain("Ada Lovelace");
+    expect(context?.querySelector("time")?.dateTime).toBe("2026-06-07T10:00:00.000Z");
+    expect(document.querySelector("header")?.textContent).toContain("Factory: Delivery factory");
     expect(html).toContain("Created");
     expect(html).toContain('dateTime="2026-06-07T10:00:00.000Z"');
     expect(html).toContain(">2026-06-07 10:00 UTC</time>");
@@ -1428,24 +1435,26 @@ describe("SessionDetailPageClient", () => {
     expect(html).toContain("Approval queues Security check.");
   });
 
-  it("keeps the artifact and run content before the sticky decision in document order", () => {
+  it("keeps the artifact before the decision, followed by run history and session context", () => {
     const html = renderDetail();
     const document = new DOMParser().parseFromString(html, "text/html");
     const artifact = document.querySelector('section[aria-label="Product artifact"]')!;
     const decision = document.getElementById("session-review-decision")!;
+    const body = artifact.querySelector('[aria-label="Artifact tools"]')!;
+    const runs = document.getElementById("session-run-activity")!;
+    const context = document.getElementById("session-context")!;
     expect(decision.textContent).toContain("Request changes");
     expect(decision.querySelector('[aria-label="Approve Product"]')?.textContent?.trim()).toMatch(
       /Approve$/,
     );
-    expect(
-      artifact.compareDocumentPosition(decision) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      document.getElementById("session-run-activity")!.compareDocumentPosition(decision) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(artifact.querySelector('[aria-label="Session context"]')).toBeNull();
-    expect(document.querySelector('header [aria-label="Session context"]')).not.toBeNull();
+    expect(body.compareDocumentPosition(decision) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(decision.compareDocumentPosition(runs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(runs.compareDocumentPosition(context) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(artifact.contains(decision)).toBe(true);
+    expect(artifact.contains(context)).toBe(false);
+    expect(document.querySelector('a[href="#session-context"]')?.textContent).toBe(
+      "Session context",
+    );
     expect(html).not.toContain('aria-label="Current execution"');
   });
 
@@ -1554,12 +1563,13 @@ describe("SessionDetailPageClient", () => {
     data.session.archivedAt = "2026-07-01T00:00:00.000Z";
     const html = renderDetail({ data });
     const document = new DOMParser().parseFromString(html, "text/html");
-    const unarchive = [...document.querySelectorAll("header button")].find((button) =>
+    const unarchive = [...document.querySelectorAll("#session-context button")].find((button) =>
       button.textContent?.includes("Unarchive"),
     );
     expect(html).toContain("This archived session is read-only.");
     expect(document.querySelector('header [data-status="archived"]')).toBeNull();
     expect(html).not.toContain("Request changes");
+    expect(document.getElementById("session-review-decision")).toBeNull();
     expect(unarchive).toBeDefined();
     expect(unarchive?.className.split(/\s+/)).toContain("ui-button");
     expect(unarchive?.textContent).toContain("Unarchive");
@@ -1582,8 +1592,13 @@ describe("SessionDetailPageClient", () => {
     expect(html).not.toContain("Request changes");
   });
 
-  it("keeps the original request collapsed by default in the header", () => {
+  it("keeps the original request collapsed by default in session context", () => {
     const html = renderDetail();
+    const document = new DOMParser().parseFromString(html, "text/html");
+    const original = [...document.querySelectorAll("#session-context button")].find(
+      (button) => button.textContent === "Original request",
+    );
+    expect(original?.getAttribute("aria-expanded")).toBe("false");
     expect(html).toContain("Original request");
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain("Collapsed — expand");
@@ -1663,6 +1678,8 @@ it("replays an unconfirmed exact clarification answer and keeps approval closed"
   expect(screen.queryByRole("button", { name: /^Approve / })).toBeNull();
 
   const input = screen.getByRole("textbox", { name: "Your answer" });
+  const toolbar = screen.getByRole("group", { name: "Specification tools" });
+  expect(input.compareDocumentPosition(toolbar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   await waitFor(() => expect(input).toBeEnabled());
   fireEvent.change(input, { target: { value: "  Start in Europe.  " } });
   fireEvent.click(screen.getByRole("button", { name: "Send answer" }));

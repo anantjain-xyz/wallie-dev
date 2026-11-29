@@ -14,7 +14,7 @@ test.beforeEach(({ baseURL }) => {
   }
 });
 
-for (const width of [390, 1440]) {
+for (const width of [320, 390, 1440]) {
   test(`keeps review decisions within reach at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 720 });
     await signIn(page, sessionPath);
@@ -31,7 +31,9 @@ for (const width of [390, 1440]) {
       .evaluateAll((buttons) => [
         ...new Set(buttons.map((button) => Math.round(button.getBoundingClientRect().top))),
       ]);
-    expect(toolRows).toHaveLength(1);
+    if (width >= 390) expect(toolRows).toHaveLength(1);
+    else expect(toolRows.length).toBeLessThanOrEqual(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 
     await tools.getByRole("tab", { name: /^(Rendered|Full artifact)$/ }).click();
     const reader = page.getByRole("region", { name: "Artifact text" });
@@ -39,8 +41,13 @@ for (const width of [390, 1440]) {
     await lastHeading.evaluate((node) => node.scrollIntoView({ block: "center" }));
     await expect(lastHeading).toBeInViewport({ ratio: 1 });
     await expect(decision).toBeInViewport({ ratio: 1 });
-    const [end, bar] = await Promise.all([lastHeading.boundingBox(), decision.boundingBox()]);
-    expect(end!.y + end!.height).toBeLessThan(bar!.y);
+    const [end, bar, artifact] = await Promise.all([
+      lastHeading.boundingBox(),
+      decision.boundingBox(),
+      reader.boundingBox(),
+    ]);
+    if (width >= 1024) expect(artifact!.x + artifact!.width).toBeLessThanOrEqual(bar!.x);
+    else expect(end!.y + end!.height).toBeLessThan(bar!.y);
 
     await requestChanges.press("Enter");
     const dialog = page.getByRole("dialog", { name: "Request changes" });
@@ -48,6 +55,7 @@ for (const width of [390, 1440]) {
     await expect(dialog).toHaveAccessibleDescription(
       "Queues another Plan attempt with your feedback.",
     );
+    await expect(dialog.getByRole("heading")).toContainText(/Plan v\d+/);
     await expect(decision).toBeHidden();
     const note = dialog.getByRole("textbox", { name: "Feedback for Wallie" });
     await note.fill("Keep this note when reopening.");
@@ -92,7 +100,9 @@ test("waits for the exact approval and keeps review available after a stale resp
   } finally {
     release.resolve();
   }
-  await expect(page.getByText("This review changed. Refresh before approving.")).toBeVisible();
+  await expect(
+    page.getByText("This review changed. Refresh the review before approving."),
+  ).toBeVisible();
   await expect(review).toBeVisible();
   await expect(approve).toBeEnabled();
 });

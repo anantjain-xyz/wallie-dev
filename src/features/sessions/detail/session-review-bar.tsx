@@ -488,22 +488,33 @@ export function SessionReviewBar({
     }
   }
 
+  const feedbackArtifact = rejectionArtifactRef.current;
+  const feedbackVersion = feedbackArtifact
+    ? `${rejectionStageRef.current} v${feedbackArtifact.version}`
+    : null;
+
   return (
     <>
       <section
         aria-labelledby={decisionHeadingId}
-        id={SESSION_REVIEW_DECISION_ID}
+        id={mode.kind === "reviewable" ? SESSION_REVIEW_DECISION_ID : undefined}
         tabIndex={-1}
         inert={dialogOpen || Boolean(blockingTarget)}
         className={cn(
           reviewLayout.decision,
-          "mt-4 rounded-t-md border border-border bg-sheet pt-2 shadow-[0_-4px_20px_-12px_var(--border-strong)] focus-visible:outline-accent",
+          "min-w-0 rounded-b-md pt-2",
           "pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]",
           "pb-[max(0.75rem,env(safe-area-inset-bottom))]",
           (dialogOpen || blockingTarget) && "invisible",
         )}
       >
-        <h2 className="sr-only" id={decisionHeadingId}>
+        <h2
+          className={cn(
+            "sr-only text-sm font-semibold text-foreground",
+            reviewLayout.decisionHeading,
+          )}
+          id={decisionHeadingId}
+        >
           Stage decision
         </h2>
         {mode.kind === "reviewable" &&
@@ -567,7 +578,12 @@ export function SessionReviewBar({
             ) : null}
           </div>
         ) : null}
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-4">
+        <div
+          className={cn(
+            "flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-4",
+            reviewLayout.decisionActions,
+          )}
+        >
           {mode.kind === "reviewable" && mode.canApprove ? (
             approveDescription ? (
               <p className="min-w-0 text-xs leading-5 text-foreground [overflow-wrap:anywhere]">
@@ -589,7 +605,7 @@ export function SessionReviewBar({
           )}
           <div
             className={cn(
-              "gap-2 sm:flex sm:shrink-0",
+              "gap-2 sm:flex sm:shrink-0 sm:flex-wrap",
               mode.kind === "reviewable" && mode.canApprove ? "grid grid-cols-2" : "flex",
             )}
           >
@@ -629,7 +645,7 @@ export function SessionReviewBar({
                 type="button"
                 aria-label={phaseActionPending === "approve" ? undefined : approveLabel}
                 aria-describedby={approveDescription ? approveDescriptionId : undefined}
-                className="ui-button-primary min-h-11 min-w-0 whitespace-normal focus-visible:outline-accent sm:min-h-9"
+                className="ui-button-primary min-h-11 min-w-0 flex-1 whitespace-normal focus-visible:outline-accent sm:min-h-9"
                 disabled={phaseActionBusy || approvalBlocked}
                 onClick={(event) => {
                   if (phaseActionBusy || approvalBlocked) return;
@@ -714,11 +730,22 @@ export function SessionReviewBar({
             feedbackTitleRef.current?.focus();
           }}
           title={
-            <span ref={feedbackTitleRef} tabIndex={-1}>
-              Request changes
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span ref={feedbackTitleRef} tabIndex={-1}>
+                Request changes
+              </span>
+              {feedbackVersion ? (
+                <span
+                  aria-hidden="true"
+                  className="rounded-sm bg-control-muted px-1.5 py-0.5 text-xs font-medium [overflow-wrap:anywhere]"
+                >
+                  {feedbackVersion}
+                </span>
+              ) : null}
             </span>
           }
         >
+          {feedbackVersion ? <p className="sr-only">{feedbackVersion}</p> : null}
           {artifactChanged || reviewUnavailable ? (
             <p className="mb-4 text-sm text-danger" role="alert">
               {artifactChanged
@@ -731,12 +758,43 @@ export function SessionReviewBar({
               {selectionNotice}
             </p>
           ) : null}
+          <label className="block text-xs font-semibold text-foreground" htmlFor={feedbackFieldId}>
+            Feedback for Wallie
+          </label>
+          <textarea
+            ref={feedbackRef}
+            id={feedbackFieldId}
+            autoComplete="off"
+            name="feedback"
+            value={feedbackDraft}
+            aria-invalid={Boolean(displayedError)}
+            aria-describedby={displayedError ? feedbackErrorId : feedbackCountId}
+            onChange={(event) => {
+              setFeedbackDraft(event.target.value);
+              if (feedbackError) setFeedbackError(null);
+            }}
+            className="ui-textarea mt-2 min-h-24"
+            disabled={phaseActionBusy}
+          />
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p id={feedbackCountId} className="text-xs text-muted">
+              {Array.from(feedbackDraft.trim()).length}/{FEEDBACK_MAX}
+              {sessionId ? " · Optional if you include a thread." : ""}
+            </p>
+            {displayedError ? (
+              <p id={feedbackErrorId} className="text-xs text-danger" role="alert">
+                {displayedError}
+              </p>
+            ) : null}
+          </div>
           {sessionId ? (
             <fieldset
-              className="mb-4 min-w-0 space-y-2"
+              className="mt-4 min-w-0 space-y-2 border-t border-border pt-2"
               disabled={phaseActionBusy || artifactChanged || reviewUnavailable}
             >
-              <legend className="text-xs font-semibold text-foreground">Inline comments</legend>
+              <legend className="pr-2 text-xs font-semibold text-foreground">
+                Inline comments
+              </legend>
               {reviewLoading ? (
                 <p className="text-xs text-muted" role="status">
                   {reviewSnapshot ? "Checking for updates…" : "Loading inline comments…"}
@@ -854,33 +912,6 @@ export function SessionReviewBar({
               </div>
             </fieldset>
           ) : null}
-          <label className="block text-xs font-semibold text-foreground" htmlFor={feedbackFieldId}>
-            Feedback for Wallie
-          </label>
-          <textarea
-            ref={feedbackRef}
-            id={feedbackFieldId}
-            value={feedbackDraft}
-            aria-invalid={Boolean(displayedError)}
-            aria-describedby={displayedError ? feedbackErrorId : feedbackCountId}
-            onChange={(event) => {
-              setFeedbackDraft(event.target.value);
-              if (feedbackError) setFeedbackError(null);
-            }}
-            className="ui-textarea mt-2 min-h-24"
-            disabled={phaseActionBusy}
-          />
-          <div className="mt-2 flex items-center justify-between gap-3">
-            <p id={feedbackCountId} className="type-annotation text-muted">
-              {Array.from(feedbackDraft.trim()).length}/{FEEDBACK_MAX}
-              {sessionId ? " · Optional if you include a thread." : ""}
-            </p>
-            {displayedError ? (
-              <p id={feedbackErrorId} className="text-xs text-danger" role="alert">
-                {displayedError}
-              </p>
-            ) : null}
-          </div>
           <DialogFooter className="flex-wrap">
             {sessionId ? (
               <button

@@ -58,9 +58,9 @@ export function SessionReviewHandoff({
   return (
     <section
       aria-labelledby="session-review-handoff-heading"
-      className="relative flex min-w-0 items-start gap-2 py-1"
+      className="relative flex min-w-0 items-start gap-2"
     >
-      <span ref={markRef} className="mt-0.5 shrink-0 text-accent">
+      <span ref={markRef} className="mt-0.5 shrink-0 text-accent" hidden={!confirmation}>
         <WallieMark className="size-5" />
       </span>
       <div className="min-w-0">
@@ -71,7 +71,7 @@ export function SessionReviewHandoff({
           >
             {title}
           </h2>
-          {status ? <p className="mt-1 text-sm text-foreground">{status}</p> : null}
+          {status ? <p className="mt-1 text-sm text-muted">{status}</p> : null}
           {detail ? <p className="mt-1 text-sm text-muted">{detail}</p> : null}
         </div>
         {onRetry ? (
@@ -92,11 +92,7 @@ export function SessionReviewHandoff({
           </Link>
         ) : jumpLabel ? (
           <a
-            className={
-              jumpLabel === "Jump to decision"
-                ? "sr-only focus:not-sr-only focus:absolute focus:z-10 focus:rounded-md focus:bg-sheet focus:p-2 focus:text-accent focus:outline-accent"
-                : "inline-flex min-h-11 items-center gap-1 rounded-[4px] text-sm text-muted hover:text-foreground hover:underline focus-visible:outline-accent sm:min-h-8"
-            }
+            className="sr-only focus:not-sr-only focus:absolute focus:z-20 focus:rounded-md focus:bg-sheet focus:p-2 focus:text-accent focus:outline-accent"
             href={`#${SESSION_REVIEW_DECISION_ID}`}
             onClick={jumpToDecision}
           >

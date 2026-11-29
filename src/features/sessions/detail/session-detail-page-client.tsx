@@ -57,6 +57,7 @@ import { RecoveryDeferredError } from "@/features/wallie/realtime-recovery";
 import { resolveReviewMode } from "@/features/sessions/detail/review-mode";
 import { SessionActivityArchivedAtProvider } from "@/features/sessions/detail/session-activity-client";
 import { SessionDetailHeader } from "./session-detail-header";
+import { SESSION_CONTEXT_ID, SessionInspector } from "./session-inspector";
 import { ArchivedRetentionActions } from "./archived-retention-actions";
 import { useApprovalReview } from "./use-approval-review";
 import { useReviewEvidence } from "./use-review-evidence";
@@ -1636,9 +1637,9 @@ function SessionDetailContent({
     }
   }
 
-  const headerActions = session.archivedAt ? (
-    <div className="flex flex-col items-end gap-1">
-      <div className="flex flex-wrap items-center justify-end gap-2">
+  const archiveActions = session.archivedAt ? (
+    <div className="mt-3 space-y-1">
+      <div className="flex flex-wrap items-center gap-2">
         <ArchivedRetentionActions
           initialStatus={
             initialData.retainedContent
@@ -1728,6 +1729,7 @@ function SessionDetailContent({
       onDisplayedArtifactChange={setDisplayedArtifact}
       onRefreshSession={refreshSession}
       persistStageInUrl={!selectedStageIsCurrent}
+      preferFullArtifact={selectedStageIsCurrent && !hasFailedRun}
       readOnlyReason={readOnlyReason ?? (exactReadOnly ? "historical_review" : null)}
       rejectionCount={selectedStageIsCurrent ? (session.rejectionCount ?? 0) : undefined}
       retainBriefFor={
@@ -1763,17 +1765,27 @@ function SessionDetailContent({
 
   function keepFocusedContentAboveDecision(event: FocusEvent<HTMLDivElement>) {
     const target = event.target;
-    if (!event.currentTarget.contains(target) || !target.matches(":focus-visible")) return;
-    const bar = document.getElementById(SESSION_REVIEW_DECISION_ID)?.closest("section");
-    if (!bar?.classList.contains(reviewLayout.decision)) return;
+    if (!event.currentTarget.contains(target)) return;
+    const bar = document.getElementById(SESSION_REVIEW_DECISION_ID);
+    if (!bar?.classList.contains(reviewLayout.decision) || bar.contains(target)) return;
     requestAnimationFrame(() => {
       if (document.activeElement !== target) return;
       const style = getComputedStyle(bar);
-      if (style.position !== "sticky" || style.visibility !== "visible") return;
+      if (
+        style.position !== "sticky" ||
+        style.insetBlockEnd === "auto" ||
+        style.visibility !== "visible"
+      )
+        return;
       const content = target.getBoundingClientRect();
       const decision = bar.getBoundingClientRect();
       const focusBottom = Math.min(content.bottom, content.top + 80);
-      if (focusBottom > decision.top && content.top < decision.bottom) {
+      if (
+        content.right > decision.left &&
+        content.left < decision.right &&
+        focusBottom > decision.top &&
+        content.top < decision.bottom
+      ) {
         window.scrollBy({
           behavior: "instant",
           top: focusBottom - decision.top + 8,
@@ -1783,20 +1795,15 @@ function SessionDetailContent({
   }
 
   return (
-    <PageContainer className={`px-3 pb-4 pt-4 sm:pt-7 ${reviewLayout.page}`}>
-      <div onFocusCapture={keepFocusedContentAboveDecision}>
+    <div className={reviewLayout.surface} onFocusCapture={keepFocusedContentAboveDecision}>
+      <PageContainer className="px-3 pb-6 pt-4 sm:pt-7">
         <VisibleInteractionBoundary action="sessions_to_detail" />
         <SessionDetailHeader
-          actions={headerActions}
+          actions={session.archivedAt ? null : archiveActions}
           browseReturn={browseReturn}
-          creatorDisplayName={creatorDisplayName}
           factoryName={initialData.factoryName}
-          initialNow={renderNow}
-          repository={repository}
-          reviewHandoff={<SessionReviewHandoff {...handoff} />}
-          session={session}
+          sessionNumber={session.number}
           workspaceSlug={initialData.workspaceSlug}
-          workflowInspection={workflowInspection}
           title={
             <EditableSessionTitle
               onTitleChanged={handleTitleChanged}
@@ -1820,13 +1827,28 @@ function SessionDetailContent({
           title={`Stop work and archive session #${session.number}?`}
         />
         <SessionCompletionSummary session={session} />
-        <div className="mb-3">
+        <div className="mb-3 flex min-w-0 items-center gap-3 border-b border-border">
           <StageTimeline
             onSelect={handleSelectStage}
+            archived={Boolean(session.archivedAt)}
             selectionDisabled={Boolean(exactTarget)}
             selectedStageSlug={selectedStageSlug}
             timeline={stageTimeline}
           />
+          <a
+            className="inline-flex min-h-11 shrink-0 items-center rounded-[4px] text-xs font-medium text-muted hover:text-foreground hover:underline focus-visible:outline-accent"
+            href={`#${SESSION_CONTEXT_ID}`}
+            onClick={(event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              const context = document.getElementById(SESSION_CONTEXT_ID);
+              if (!context) return;
+              event.preventDefault();
+              context.focus({ preventScroll: true });
+              context.scrollIntoView({ block: "start", behavior: "instant" });
+            }}
+          >
+            Session context
+          </a>
         </div>
         <SessionStageWorkspace
           stageName={selectedStageName}
@@ -1839,7 +1861,51 @@ function SessionDetailContent({
               : "No output was recorded for this stage."
           }
           artifact={artifactViewer}
-          artifactNamedAbove={artifactNamedAbove}
+          reviewHeader={handoff.title ? <SessionReviewHandoff {...handoff} /> : undefined}
+          context={
+            <SessionInspector
+              archiveActions={session.archivedAt ? archiveActions : undefined}
+              creatorDisplayName={creatorDisplayName}
+              initialNow={renderNow}
+              repository={repository}
+              returnTo={browseReturn?.href}
+              session={session}
+              workflowInspection={
+                workflowInspection
+                  ? { header: workflowInspection, workspaceSlug: initialData.workspaceSlug }
+                  : undefined
+              }
+              workspaceSlug={initialData.workspaceSlug}
+            />
+          }
+          decision={
+            <SessionReviewBar
+              sessionId={session.id}
+              approvalReview={approvalReview}
+              verificationState={verificationState}
+              deliveryEvidenceAvailable={verification?.requirements.deliveryMode === "code"}
+              onRefreshReview={refreshReview}
+              stageNames={stageNames}
+              exactReviewRevision={exactTarget?.reviewRevision}
+              approveLabel={`Approve ${selectedStageName}`}
+              approveDescription={approvalEffect}
+              mode={
+                showsSpecificationControl || (decisionMode.kind !== "reviewable" && handoff.status)
+                  ? { kind: "running" }
+                  : decisionMode
+              }
+              onApprove={(artifact, revision) =>
+                void handlePhaseAction("approve", artifact, undefined, undefined, revision)
+              }
+              onReject={(feedback, artifact, submission) =>
+                handlePhaseAction("reject", artifact, feedback, submission)
+              }
+              requestError={phaseActionError}
+              reviewArtifact={reviewArtifact}
+              phaseActionPending={phaseActionPending}
+              stageName={selectedStageName}
+            />
+          }
           evidence={
             stageFocus === "run" || exactReadOnly ? null : (
               <SessionReviewEvidenceView
@@ -1910,34 +1976,8 @@ function SessionDetailContent({
             </SessionRefreshContext.Provider>
           }
         />
-      </div>
-      <SessionReviewBar
-        sessionId={session.id}
-        approvalReview={approvalReview}
-        verificationState={verificationState}
-        deliveryEvidenceAvailable={verification?.requirements.deliveryMode === "code"}
-        onRefreshReview={refreshReview}
-        stageNames={stageNames}
-        exactReviewRevision={exactTarget?.reviewRevision}
-        approveLabel={`Approve ${selectedStageName}`}
-        approveDescription={approvalEffect}
-        mode={
-          showsSpecificationControl || (decisionMode.kind !== "reviewable" && handoff.status)
-            ? { kind: "running" }
-            : decisionMode
-        }
-        onApprove={(artifact, revision) =>
-          void handlePhaseAction("approve", artifact, undefined, undefined, revision)
-        }
-        onReject={(feedback, artifact, submission) =>
-          handlePhaseAction("reject", artifact, feedback, submission)
-        }
-        requestError={phaseActionError}
-        reviewArtifact={reviewArtifact}
-        phaseActionPending={phaseActionPending}
-        stageName={selectedStageName}
-      />
-    </PageContainer>
+      </PageContainer>
+    </div>
   );
 }
 
