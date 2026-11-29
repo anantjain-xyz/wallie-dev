@@ -56,7 +56,10 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
       baseURL: fixture.app,
       email: fixture.viewerEmail,
     });
-    await page.getByRole("link", { name: "Analytics", exact: true }).click();
+    await page
+      .getByRole("navigation", { name: "Workspace navigation", exact: true })
+      .getByRole("link", { name: "Insights", exact: true })
+      .click();
     await waitForAnalytics(page);
 
     await page.getByRole("combobox", { name: "Factory", exact: true }).click();
@@ -67,16 +70,18 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
     await expect(page).toHaveURL(new RegExp(`[?&]factory=${fixture.factoryId}(?:&|$)`));
     const editDates = () => page.getByText("Reporting filters", { exact: true }).click();
     await editDates();
-    await page.getByLabel("From date (UTC)", { exact: true }).fill(fixture.from);
-    await page.getByLabel("To date (UTC, exclusive)", { exact: true }).fill(fixture.to);
+    await page.getByLabel("Start date (UTC)", { exact: true }).fill(fixture.from);
+    await page.getByLabel("End date (UTC, not included)", { exact: true }).fill(fixture.to);
     await page.getByRole("checkbox", { name: "Compare with previous period" }).check();
     await page.getByRole("button", { name: "Apply filters", exact: true }).click();
     await expect(page).toHaveURL(/[?&]compare=previous(?:&|$)/);
-    await page.getByRole("combobox", { name: "Deployment environment", exact: true }).click();
+    await page
+      .getByRole("combobox", { name: "Environment for deployment timing", exact: true })
+      .click();
     await page.getByRole("option", { name: "production", exact: true }).click();
     await expect(page).toHaveURL(/[?&]environment=production(?:&|#|$)/);
-    await expect(page.getByLabel("From date (UTC)", { exact: true })).toHaveValue(fixture.from);
-    await expect(page.getByLabel("To date (UTC, exclusive)", { exact: true })).toHaveValue(
+    await expect(page.getByLabel("Start date (UTC)", { exact: true })).toHaveValue(fixture.from);
+    await expect(page.getByLabel("End date (UTC, not included)", { exact: true })).toHaveValue(
       fixture.to,
     );
     const invalidEnvironment = new URLSearchParams(analyticsFilter);
@@ -85,7 +90,7 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
     await expect(
       page.getByRole("region", { name: "Reporting filters" }).getByRole("alert"),
     ).toContainText("Choose a deployment environment");
-    await expect(page.getByLabel("From date (UTC)", { exact: true })).toHaveValue(fixture.from);
+    await expect(page.getByLabel("Start date (UTC)", { exact: true })).toHaveValue(fixture.from);
     await expect(page.getByRole("combobox", { name: "Factory", exact: true })).toHaveAttribute(
       "data-value",
       fixture.factoryId,
@@ -235,10 +240,10 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
     await waitForAnalytics(page);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await capture(page, info, "03-analytics-mobile-dark");
-    const menu = page.getByRole("button", { name: "Workspace navigation: Analytics" });
+    const menu = page.getByRole("button", { name: "Workspace navigation: Insights" });
     await menu.press("Enter");
     const drawer = page.getByRole("dialog", { name: "Workspace pages" });
-    await expect(drawer.getByRole("link", { name: "Analytics", exact: true })).toHaveAttribute(
+    await expect(drawer.getByRole("link", { name: "Insights", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
     );

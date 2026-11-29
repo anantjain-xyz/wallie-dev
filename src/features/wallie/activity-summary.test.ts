@@ -118,7 +118,7 @@ describe("activity-summary helpers", () => {
 
   it("labels operations and message sources with distinct copy", () => {
     expect(currentOperationLabel({ run: run({ status: "queued" }), stalled: false })).toBe(
-      "Waiting in queue",
+      "Queued",
     );
     expect(currentOperationLabel({ run: run(), stalled: true })).toBe("No recent activity");
     expect(currentOperationLabel({ run: run(), stalled: false })).toBe("Working");
@@ -127,7 +127,7 @@ describe("activity-summary helpers", () => {
     expect(formatMessageSourceLabel("tool_call")).toBe("Tool use");
     expect(messagesLoadingCopy()).toBe("Loading run messages…");
     expect(messagesEmptyCopy()).toContain("No messages");
-    expect(messagesFailedCopy()).toContain("Collapse and expand");
+    expect(messagesFailedCopy()).toContain("Close and reopen");
     expect(connectionStateCopy("reconnecting")).toContain("Reconnecting");
     expect(connectionStateCopy("recovered")).toContain("restored");
   });

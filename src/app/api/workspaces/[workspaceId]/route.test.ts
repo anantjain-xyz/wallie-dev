@@ -147,7 +147,9 @@ describe("PATCH /api/workspaces/[workspaceId]", () => {
     const response = await PATCH(requestWith({ name: "Northwind" }), routeContext());
 
     expect(response.status).toBe(500);
-    await expect(response.json()).resolves.toEqual({ error: "Failed to update workspace name." });
+    await expect(response.json()).resolves.toEqual({
+      error: "Couldn’t save the workspace name. Try again.",
+    });
   });
 });
 

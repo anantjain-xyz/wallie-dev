@@ -434,7 +434,7 @@ async function editAndSave(
 
 async function startSession(page: Page, prompt: string, stageName: string) {
   await page.getByRole("button", { name: "New session" }).click();
-  const dialog = page.getByRole("dialog", { name: "Start a new session" });
+  const dialog = page.getByRole("dialog", { name: "New session" });
   await dialog.getByLabel("Prompt", { exact: true }).fill(prompt);
   const admission = page.waitForResponse(
     (response) =>

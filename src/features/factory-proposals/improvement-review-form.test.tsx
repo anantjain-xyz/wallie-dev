@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -70,7 +70,7 @@ it("submits feedback for the displayed revision and stops writes when that revis
     action: "investigate",
     note: "Check the affected stage.",
   });
-  expect(screen.queryByRole("button", { name: "Dismiss proposal" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Dismiss revision" })).toBeNull();
   expect(screen.getByRole("alert")).toBe(document.activeElement);
   fireEvent.click(screen.getByRole("button", { name: "Reload review" }));
   await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
@@ -113,9 +113,9 @@ it("confirms dismissal of the displayed revision and keeps the note on Escape", 
   review();
   const note = screen.getByRole("textbox", { name: "Review note" });
   await user.type(note, "Keep the receipts.");
-  const trigger = screen.getByRole("button", { name: "Dismiss proposal" });
+  const trigger = screen.getByRole("button", { name: "Dismiss revision" });
   await user.click(trigger);
-  const confirmation = await screen.findByRole("alertdialog", { name: "Dismiss this revision?" });
+  const confirmation = await screen.findByRole("alertdialog", { name: "Dismiss revision 1?" });
   expect(confirmation.textContent).toContain("prevents publication of revision 1");
   await waitFor(() =>
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" })),
@@ -126,7 +126,8 @@ it("confirms dismissal of the displayed revision and keeps the note on Escape", 
   expect(note).toHaveProperty("value", "Keep the receipts.");
   await waitFor(() => expect(document.activeElement).toBe(trigger));
   await user.keyboard("{Enter}");
-  await user.click(await screen.findByRole("button", { name: "Dismiss revision" }));
+  const reopened = await screen.findByRole("alertdialog", { name: "Dismiss revision 1?" });
+  await user.click(within(reopened).getByRole("button", { name: "Dismiss revision" }));
   expect(await screen.findByText("Review saved.")).toHaveProperty("role", "status");
   const [, init] = request.mock.calls[0];
   expect(proposalReviewCommandSchema.parse(JSON.parse(init.body))).toMatchObject({
@@ -152,7 +153,7 @@ it("restores review with a separate draft when replay hits an already displayed 
   first.unmount();
 
   review({ version: 3 });
-  fireEvent.click(screen.getByRole("button", { name: "Retry review" }));
+  fireEvent.click(screen.getByRole("button", { name: "Retry same review" }));
   await screen.findByText("Review changed.");
   expect(screen.getByRole("textbox", { name: "Review note" })).toHaveProperty("value", "");
   expect(screen.getByRole("textbox", { name: "Unsubmitted note · Revision 1" })).toHaveProperty(
@@ -178,7 +179,7 @@ it("does not restore an older draft cleared while a new review is pending", asyn
   });
   fireEvent.click(screen.getByRole("button", { name: "Request revision" }));
   expect(request).toHaveBeenCalledOnce();
-  fireEvent.click(screen.getByRole("button", { name: "Clear draft" }));
+  fireEvent.click(screen.getByRole("button", { name: "Discard note for revision 1" }));
   expect(screen.queryByRole("textbox", { name: "Unsubmitted note · Revision 1" })).toBeNull();
   response.resolve(Response.json({ error: "Review changed." }, { status: 409 }));
   expect(
@@ -218,18 +219,18 @@ it("replays the original request after a reload updates the displayed review ver
   );
   firstReview.unmount();
   const anotherReviewer = review({ member: "63700000-0000-4000-8000-000000000004" });
-  expect(screen.queryByRole("button", { name: "Retry review" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Retry same review" })).toBeNull();
   anotherReviewer.unmount();
 
   review({ version: 3, canReview: false });
   expect(screen.queryByRole("button", { name: "Request revision" })).toBeNull();
   expect(screen.getByText("Request revision · Revision 1")).toBeDefined();
-  fireEvent.click(screen.getByRole("button", { name: "Retry review" }));
+  fireEvent.click(screen.getByRole("button", { name: "Retry same review" }));
   expect(
     await screen.findByText("Revision request recorded. No revision was started."),
   ).toHaveProperty("role", "status");
   const [first, replay] = request.mock.calls;
   expect(first[1].body).toBe(replay[1].body);
-  expect(screen.queryByRole("button", { name: "Retry review" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Retry same review" })).toBeNull();
   expect(refresh).toHaveBeenCalledOnce();
 });

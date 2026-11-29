@@ -48,7 +48,7 @@ it("submits runs selected on different pages and clears selections when membersh
   fireEvent.click(screen.getByRole("checkbox", { name: second.label }));
   expect(screen.getByText("2 runs selected")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Split group" }));
-  await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Review saved."));
+  await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Group split."));
   expect(fetchMock).toHaveBeenCalledWith(
     endpoint,
     expect.objectContaining({

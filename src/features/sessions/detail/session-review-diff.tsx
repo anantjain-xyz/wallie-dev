@@ -75,7 +75,7 @@ function SessionReviewDiffRevision({
           </h3>
           {historical ? (
             <span className="text-xs text-warning">
-              Current canonical PR diff · not the historical artifact above
+              Changes for the current pull request, not this artifact version.
             </span>
           ) : null}
         </div>
@@ -148,23 +148,46 @@ function SessionReviewDiffRevision({
                 {value.draft ? <span>Draft</span> : null}
               </div>
               {revisionMismatch ? (
-                <p
-                  className="mt-2 rounded-[4px] border border-warning/20 bg-warning-soft px-3 py-2 text-xs text-warning"
-                  role="status"
-                >
-                  The displayed diff has head{" "}
-                  <code className="font-mono">{shortSha(value.headSha)}</code> and base{" "}
-                  <code className="font-mono">{shortSha(value.baseSha)}</code>, while delivery
-                  verification observed head{" "}
-                  <code className="font-mono">{shortSha(observedHeadSha)}</code> and base{" "}
-                  <code className="font-mono">{shortSha(observedBaseSha)}</code>. Refresh delivery
-                  readiness before approving. Reload code changes to inspect the current revision.
-                </p>
+                <div className="mt-2 rounded-[4px] border border-warning/20 bg-warning-soft px-3 py-2 text-xs text-warning">
+                  <p role="status">
+                    This diff and delivery verification cover different revisions. Refresh
+                    verification before approving. Reload code changes to inspect the current
+                    revision.
+                  </p>
+                  <details className="mt-2">
+                    <summary className="cursor-pointer">Revision details</summary>
+                    <dl className="mt-2 grid grid-cols-2 gap-2">
+                      <div>
+                        <dt>Diff head</dt>
+                        <dd>
+                          <code>{shortSha(value.headSha)}</code>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Diff base</dt>
+                        <dd>
+                          <code>{shortSha(value.baseSha)}</code>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Verified head</dt>
+                        <dd>
+                          <code>{shortSha(observedHeadSha)}</code>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Verified base</dt>
+                        <dd>
+                          <code>{shortSha(observedBaseSha)}</code>
+                        </dd>
+                      </div>
+                    </dl>
+                  </details>
+                </div>
               ) : null}
               {value.truncated ? (
                 <p className="mt-2 text-xs text-muted">
-                  This diff is intentionally bounded. Open GitHub for the complete file and line
-                  view.
+                  Only part of the diff is shown. Open the full diff on GitHub.
                 </p>
               ) : null}
               {value.files.length === 0 ? (
@@ -203,7 +226,7 @@ function SessionReviewDiffRevision({
                               rel="noreferrer"
                               target="_blank"
                             >
-                              Open file
+                              Open file on GitHub
                               <span className="sr-only"> (opens in a new tab)</span>
                             </a>
                           ) : null}
@@ -217,8 +240,7 @@ function SessionReviewDiffRevision({
                       ) : null}
                       {file.patchUnavailable ? (
                         <p className="mt-2 text-xs text-muted">
-                          GitHub did not return a text diff for this file (binary or too large).
-                          Open the file on GitHub to inspect it.
+                          GitHub didn’t provide a text diff for this file.
                         </p>
                       ) : null}
                       {file.patchTruncated ? (

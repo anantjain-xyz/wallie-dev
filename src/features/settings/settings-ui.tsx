@@ -130,9 +130,9 @@ function metricNote(
   estimated: boolean,
   hasKnownValue: boolean,
 ): string | undefined {
-  if (unavailable && !hasKnownValue) return "Provider did not report";
-  if (unavailable && estimated) return "Partial · includes estimates";
-  if (unavailable) return "Partial · some runs unavailable";
+  if (unavailable && !hasKnownValue) return "No reliable usage data";
+  if (unavailable && estimated) return "Partial total with estimates.";
+  if (unavailable) return "Partial total. Some runs have no usage data.";
   if (estimated) return "Includes estimates";
   return undefined;
 }

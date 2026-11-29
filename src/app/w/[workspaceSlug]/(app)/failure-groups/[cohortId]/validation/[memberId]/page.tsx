@@ -8,6 +8,7 @@ import { failureValidationPath } from "@/features/factory-failures/failure-evide
 import { failureMemberLabel } from "@/features/factory-failures/failure-member-labels";
 import { loadFailureGroupScope } from "@/features/factory-failures/failure-group-scope";
 import { loadFailureValidation } from "@/features/factory-failures/failure-validation-data";
+import { ValidationEvidenceDownload } from "@/features/factory-failures/validation-evidence-download";
 import { browserEvidencePath } from "@/features/wallie/browser-evidence-contracts";
 import {
   failureCohortIdSchema,
@@ -22,6 +23,16 @@ const outcomes = {
   failed: { label: "Failed", value: "failed" },
   stale: { label: "Stale result", value: "needs_attention" },
   error: { label: "Check error", value: "failed" },
+} as const;
+
+const unavailableEvidence = {
+  expired: ["Evidence expired", "The saved log expired."],
+  withheld: ["Evidence withheld", "The saved receipt or a supporting file is withheld."],
+  not_viewable: [
+    "Evidence couldn’t be shown",
+    "A saved receipt or supporting file has expired or is withheld.",
+  ],
+  unavailable: ["Evidence unavailable", "This check couldn’t be opened."],
 } as const;
 
 export default async function FailureValidationPage({
@@ -71,18 +82,16 @@ export default async function FailureValidationPage({
     />
   );
   if (!result?.evidence || !member) {
+    const state = result && result.state !== "available" ? result.state : "unavailable";
+    const [heading, explanation] = unavailableEvidence[state];
     return (
       <PageContainer>
         {resourceScope}
         <PageHeader title="Validation evidence" eyebrow={back} eyebrowAsPlain />
         <section className="ui-sheet space-y-2 p-5">
-          <h2 className="type-label">
-            {result?.state === "withheld" ? "Evidence withheld" : "Evidence unavailable"}
-          </h2>
+          <h2 className="type-label">{heading}</h2>
           <p className="type-secondary text-muted">
-            {result?.state === "withheld"
-              ? "The receipt or its supporting files are no longer available for review."
-              : "This exact check couldn’t be opened. Return to the group to check what evidence is still available."}
+            {explanation} Return to the failure group to see other evidence.
           </p>
         </section>
       </PageContainer>
@@ -151,7 +160,7 @@ export default async function FailureValidationPage({
               className="ui-button"
               href={failureValidationPath(workspaceSlug, cohort.data, memberKey.data, backQuery)}
             >
-              Retry log
+              Reload log
             </a>
           ) : null}
           {truncated ? (
@@ -160,20 +169,23 @@ export default async function FailureValidationPage({
             </p>
           ) : null}
           {logId ? (
-            <a className="ui-button" href={`${assetBase}/${logId}`}>
-              Download log
-            </a>
+            <ValidationEvidenceDownload
+              key={logId}
+              assetId={logId}
+              assetBase={assetBase}
+              label="Download log"
+            />
           ) : null}
           {reports.length ? (
             <ul className="space-y-2">
               {reports.map((report) => (
                 <li key={report.id}>
-                  <a
-                    className="type-secondary break-words underline underline-offset-4"
-                    href={`${assetBase}/${report.id}`}
-                  >
-                    Download report: {report.evidence_key}
-                  </a>
+                  <ValidationEvidenceDownload
+                    assetId={report.id}
+                    assetBase={assetBase}
+                    label={`Download report: ${report.evidence_key}`}
+                    report
+                  />
                 </li>
               ))}
             </ul>

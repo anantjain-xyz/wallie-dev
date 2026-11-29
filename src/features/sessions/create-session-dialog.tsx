@@ -124,7 +124,7 @@ export function getLinearUrlError(value: string) {
     return null;
   }
 
-  return "Must be a Linear issue URL.";
+  return "Paste a Linear issue link.";
 }
 
 function isSessionOptionsChangedError(error: unknown) {
@@ -255,6 +255,7 @@ function CreateSessionDialogBody({
   const errorRef = useRef<HTMLDivElement>(null);
   const fixedFactoryRef = useRef<HTMLDListElement>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);
+  const linearRef = useRef<HTMLInputElement>(null);
   const submitInFlightRef = useRef(false);
   const sessionCommittedRef = useRef(false);
   const disposedRef = useRef(false);
@@ -306,7 +307,7 @@ function CreateSessionDialogBody({
       onPreviewChange &&
       (!destination.editable || previewVisibleRef.current)
     ) {
-      showPendingPreview(attemptRef.current.snapshot);
+      showPendingPreview(attemptRef.current.snapshot, unconfirmed);
     } else if (!attemptRef.current && scopeOptionsReady) {
       refreshExpiredImages();
     }
@@ -465,7 +466,7 @@ function CreateSessionDialogBody({
   }, [open, targetFactoryId, factoryDefinitionDigest, workflowOptionsRevision, workspaceId]);
   const specificationUnavailable = draftSpecification && !canDraftSpecification;
   const specificationReadiness =
-    "This factory needs an available named agent to draft a specification. Uncheck to start without one.";
+    "No eligible agent can draft a specification in this factory. Uncheck to start without one.";
   const repositoryOptions = repositorySnapshot.data?.repositoryOptions ?? [];
   const stageOptions = repositorySnapshot.data?.stageOptions ?? [];
   const excludedStageIdSet = new Set(excludedStageIds);
@@ -507,7 +508,7 @@ function CreateSessionDialogBody({
     if (!scopeOptionsReady || submitInFlightRef.current || attemptRef.current) return;
     const availableSlots = maxSessionAttachments - imageDraftsRef.current.length;
     if (availableSlots <= 0) {
-      setAttachmentMessage("A session may include at most five images.");
+      setAttachmentMessage("Add up to 5 images.");
       return;
     }
 
@@ -523,9 +524,9 @@ function CreateSessionDialogBody({
     const validFiles = selectedFiles.filter((file) => !rejectedFiles.includes(file));
 
     if (files.length > availableSlots) {
-      setAttachmentMessage("Only the first available images were added; the limit is five.");
+      setAttachmentMessage("You can add up to 5 images. Some files were skipped.");
     } else if (rejectedFiles.length > 0) {
-      setAttachmentMessage("Use PNG, JPEG, or WebP images under 4 MB each.");
+      setAttachmentMessage("Use PNG, JPEG, or WebP images up to 4 MB each.");
     } else {
       setAttachmentMessage(null);
     }
@@ -574,13 +575,13 @@ function CreateSessionDialogBody({
             : image,
         ),
       );
-    } catch (error) {
+    } catch {
       updateImageDrafts((current) =>
         current.map((image) =>
           image.clientId === clientId
             ? {
                 ...image,
-                error: error instanceof Error ? error.message : "Image upload failed.",
+                error: "Couldn’t upload this image.",
                 status: "error",
               }
             : image,
@@ -775,7 +776,7 @@ function CreateSessionDialogBody({
     // A lost response may have committed and bound the images. Replay the exact
     // request before refreshing options or uploads that were valid at submission.
     if (unconfirmed && attemptRef.current) {
-      await submitAttempt({ ...attemptRef.current, scopeKey });
+      await submitAttempt({ ...attemptRef.current, scopeKey }, true);
       return;
     }
 
@@ -798,7 +799,7 @@ function CreateSessionDialogBody({
       setErrorMessage(
         repositoryOptions.length
           ? "Choose a writable factory repository."
-          : "Reconnect a writable factory repository before starting a session.",
+          : "This factory needs a writable repository to start a session.",
       );
       return;
     }
@@ -807,7 +808,7 @@ function CreateSessionDialogBody({
     if (workflowSelectionUnavailable) {
       setErrorMessage(
         workflowLaunchRequested
-          ? "The requested publication is unavailable. Close and return to Workflows."
+          ? "This published workflow is no longer available. Return to Workflows to choose another."
           : "Choose a current published workflow or the default pipeline.",
       );
       return;
@@ -846,7 +847,7 @@ function CreateSessionDialogBody({
     const nextLinearError = getLinearUrlError(linearUrl);
     if (nextLinearError) {
       setLinearError(nextLinearError);
-      setErrorMessage("Fix the Linear URL before submitting.");
+      linearRef.current?.focus();
       return;
     }
 
@@ -909,7 +910,7 @@ function CreateSessionDialogBody({
     await submitAttempt(attempt);
   }
 
-  function showPendingPreview(snapshot: PendingSessionSnapshot) {
+  function showPendingPreview(snapshot: PendingSessionSnapshot, replay = false) {
     if (!onPreviewChange) return;
     previewVisibleRef.current = true;
     const dismiss = () => {
@@ -923,7 +924,7 @@ function CreateSessionDialogBody({
       }
     };
     onPreviewChange({
-      content: <PendingSessionCreation snapshot={snapshot} onDismiss={dismiss} />,
+      content: <PendingSessionCreation snapshot={snapshot} onDismiss={dismiss} replay={replay} />,
       dismiss,
     });
     onClose("preview");
@@ -947,14 +948,14 @@ function CreateSessionDialogBody({
     setSetupHref(undefined);
   }
 
-  async function submitAttempt(attempt: SessionCreationAttempt) {
+  async function submitAttempt(attempt: SessionCreationAttempt, replay = false) {
     clearRecoveryToast();
     attemptRef.current = attempt;
     setErrorMessage(null);
     setSetupHref(undefined);
     submitInFlightRef.current = true;
     setSubmittingScopeKey(attempt.scopeKey);
-    showPendingPreview(attempt.snapshot);
+    showPendingPreview(attempt.snapshot, replay);
     try {
       const result = await createSessionFromClient(attempt.input);
       if (disposedRef.current) return;
@@ -997,14 +998,18 @@ function CreateSessionDialogBody({
       if (disposedRef.current) return;
       const scopeCurrent = dialogContextRef.current.scopeKey === attempt.scopeKey;
       submitInFlightRef.current = false;
+      const code = error instanceof Error && "code" in error ? error.code : undefined;
+      const requestAlreadyCreated = code === "session_request_conflict";
+      const knownRejection =
+        error instanceof Error && "creationRejected" in error && error.creationRejected === true;
       const rejected =
-        error instanceof Error &&
-        (("creationRejected" in error && error.creationRejected === true) ||
-          ("code" in error &&
-            (error.code === "session_options_changed" ||
-              error.code === "session_attachments_changed")));
+        requestAlreadyCreated ||
+        code === "session_options_changed" ||
+        code === "session_attachments_changed" ||
+        (!replay && knownRejection);
       setUnconfirmedAttempt(rejected ? null : attempt);
-      if (rejected) attemptRef.current = null;
+      if (requestAlreadyCreated) keepDraftWithoutAttempt(attempt);
+      else if (rejected) attemptRef.current = null;
       if (isSessionOptionsChangedError(error)) {
         invalidateSessionRepositoryCache(workspaceId, attempt.input.factoryId);
         if (scopeCurrent && attempt.input.routingOverride) invalidateOverrideChoice();
@@ -1029,14 +1034,22 @@ function CreateSessionDialogBody({
         error.code === "session_attachments_changed" &&
         refreshExpiredImages(true)
       ) {
-        setErrorMessage("Images expired or changed. Refreshing; start once ready.");
+        setErrorMessage(
+          "Refreshing changed or expired images. Start the session once they’re ready.",
+        );
       } else if (scopeCurrent) {
         setErrorMessage(
-          rejected
-            ? error instanceof Error
-              ? error.message
-              : "Failed to create session."
-            : "Creation unconfirmed. Draft saved. Retry to check the original request.",
+          requestAlreadyCreated
+            ? "A session was already created for that request. Check Sessions before starting another."
+            : code === "session_options_changed"
+              ? "Session options changed. Review the refreshed options, then start again."
+              : rejected
+                ? error instanceof Error
+                  ? error.message
+                  : "Couldn’t start the session."
+                : knownRejection && error instanceof Error
+                  ? `Couldn’t check the original request. A session may already exist. Your draft is still here. ${error.message}`
+                  : "A session may already exist. Your draft is still here. Retry the original request.",
         );
         if (error instanceof Error && "setupHref" in error && typeof error.setupHref === "string") {
           setSetupHref(error.setupHref);
@@ -1051,8 +1064,9 @@ function CreateSessionDialogBody({
       if (reopen) onReopen?.();
       else if ((onPreviewChange || !scopeCurrent) && shouldOfferRecovery) {
         notifyResult("recovery", {
-          title: "Session creation needs attention.",
-          description: "Your draft is saved.",
+          title: requestAlreadyCreated
+            ? "A session was already created for that request."
+            : "Check your session request",
           tone: "danger",
           duration: Infinity,
           action: {
@@ -1123,7 +1137,7 @@ function CreateSessionDialogBody({
         bodyClassName="flex min-h-0 flex-col"
         className="flex max-w-xl flex-col overflow-hidden"
         dismissible={!isSubmittingHere && !hasActiveAttachmentOperation}
-        title="Start a new session"
+        title="New session"
         onCloseAutoFocus={onCloseAutoFocus}
         onEscapeKeyDown={(event) => {
           if (document.getElementById(factoryFieldId)?.getAttribute("aria-expanded") === "true") {
@@ -1167,9 +1181,9 @@ function CreateSessionDialogBody({
             {launchConflictsWithRetry && !factoryConflictsWithRetry ? (
               <div className="space-y-2 rounded-[6px] border border-warning/20 bg-warning-soft px-3 py-2">
                 <p className="text-sm text-warning" role="status">
-                  Another request is unconfirmed.
+                  An earlier request may already have created a session.
                   {openOriginalDraft
-                    ? " Retry it from the original draft."
+                    ? " Open its draft to retry."
                     : " Close this link and reopen New session to retry it."}
                 </p>
                 {originalDraftAction}
@@ -1229,9 +1243,9 @@ function CreateSessionDialogBody({
                   className="flex flex-wrap items-center justify-between gap-2 text-sm"
                   role="alert"
                 >
-                  <p>{destination.catalog.error}</p>
+                  <p>Couldn’t load factories.</p>
                   <button className="ui-button" onClick={destination.reload} type="button">
-                    Retry factories
+                    Reload factories
                   </button>
                 </div>
               ) : destination.catalog.factories?.length === 0 ? (
@@ -1240,16 +1254,15 @@ function CreateSessionDialogBody({
                 </p>
               ) : factoryUnavailable ? (
                 <p className="text-sm text-warning" id="session-factory-unavailable" role="status">
-                  You can’t start a session in that factory. Choose another factory.
+                  You can’t start a session in this factory. Choose another.
                 </p>
               ) : null
             ) : null}
             {factoryConflictsWithRetry ? (
               <div className="space-y-2 rounded-[6px] border border-warning/20 bg-warning-soft px-3 py-2">
                 <p className="text-sm text-warning" role="status">
-                  Creation is unconfirmed in{" "}
-                  {unconfirmedAttempt.snapshot.factoryName ?? "the default factory"}. A session may
-                  already exist.
+                  A session may already exist in{" "}
+                  {unconfirmedAttempt.snapshot.factoryName ?? "the original factory"}.
                   {!launchConflictsWithRetry &&
                   factoryOptions?.some(({ id }) => id === unconfirmedAttempt.input.factoryId)
                     ? " Select that factory above to retry."
@@ -1259,17 +1272,23 @@ function CreateSessionDialogBody({
                 </p>
                 {originalDraftAction}
                 {destination.editable && scopeOptionsReady && targetFactoryId ? (
-                  <button
-                    className="ui-button min-h-9"
-                    disabled={isSubmitting}
-                    onClick={() => {
-                      keepDraftWithoutAttempt(unconfirmedAttempt);
-                      requestAnimationFrame(() => promptRef.current?.focus());
-                    }}
-                    type="button"
-                  >
-                    Use draft for a new session
-                  </button>
+                  <>
+                    <p className="text-sm text-warning">
+                      Starting from this draft makes a separate request. The earlier session may
+                      still exist.
+                    </p>
+                    <button
+                      className="ui-button min-h-9"
+                      disabled={isSubmitting}
+                      onClick={() => {
+                        keepDraftWithoutAttempt(unconfirmedAttempt);
+                        requestAnimationFrame(() => promptRef.current?.focus());
+                      }}
+                      type="button"
+                    >
+                      Use draft in this factory
+                    </button>
+                  </>
                 ) : null}
               </div>
             ) : null}
@@ -1322,6 +1341,7 @@ function CreateSessionDialogBody({
                 <input
                   id="session-linear"
                   disabled={dialogDisabled}
+                  aria-invalid={Boolean(linearError)}
                   aria-describedby={
                     [
                       linearError ? "session-linear-error" : null,
@@ -1338,11 +1358,12 @@ function CreateSessionDialogBody({
                   onBlur={handleLinearBlur}
                   className="ui-input"
                   placeholder="https://linear.app/…"
+                  ref={linearRef}
                   type="url"
                 />
                 {hasLinearIssue && !prompt.trim() ? (
                   <p className="type-annotation text-muted">
-                    Uses the linked issue’s description when the prompt is empty.
+                    Wallie will use the issue description.
                   </p>
                 ) : null}
                 {linearError ? (
@@ -1353,7 +1374,7 @@ function CreateSessionDialogBody({
               </div>
             ) : scopeOptionsReady && linearDraftUrl.trim() ? (
               <p className="type-annotation text-muted" role="status">
-                The draft’s Linear link is saved, but won’t be sent to this factory.
+                The Linear link stays in this draft but won’t be sent to this factory.
               </p>
             ) : null}
 
@@ -1384,18 +1405,16 @@ function CreateSessionDialogBody({
                   {stageOptions.map((stage) => stage.name).join(" → ")}
                 </dd>
               </dl>
+            ) : scopeOptionsReady && repositorySnapshot.data && stageOptions.length === 0 ? (
+              <p role="status">
+                This pipeline has no stages. Ask a workspace admin to configure it.
+              </p>
             ) : scopeOptionsReady && repositorySnapshot.data ? (
               <MultiSelectField
                 description="Uncheck stages to skip them."
                 disabled={dialogDisabled || repositorySnapshot.isStale}
-                emptyMessage="No pipeline stages are configured."
-                error={
-                  stageOptions.length === 0
-                    ? "Workspace pipeline has no stages."
-                    : selectedStageIds.length === 0
-                      ? "Select at least one stage."
-                      : undefined
-                }
+                emptyMessage="This pipeline has no stages. Ask a workspace admin to configure it."
+                error={selectedStageIds.length === 0 ? "Select at least one stage." : undefined}
                 id="session-stages"
                 label="Stages"
                 onValuesChange={(values) => {
@@ -1413,8 +1432,12 @@ function CreateSessionDialogBody({
                 }))}
                 summary={
                   selectedStageIds.length === stageOptions.length
-                    ? `All ${stageOptions.length} stages.`
-                    : `${selectedStageIds.length} of ${stageOptions.length} stages.`
+                    ? stageOptions.length === 1
+                      ? "1 stage selected"
+                      : `All ${stageOptions.length} stages`
+                    : selectedStageIds.length === 0
+                      ? "No stages selected"
+                      : `${selectedStageIds.length} of ${stageOptions.length} stages`
                 }
                 values={selectedStageIds}
               />
@@ -1435,7 +1458,7 @@ function CreateSessionDialogBody({
                         workflowOptions.find(
                           ({ activationId }) => activationId === workflowActivationId,
                         )?.label ??
-                        "Requested publication"}
+                        "Workflow from this link"}
                     </p>
                   </div>
                 ) : (
@@ -1474,7 +1497,7 @@ function CreateSessionDialogBody({
                 )}
                 {unconfirmed ? null : workflowLaunchActivationId === null ? (
                   <p className="type-secondary text-warning" role="status">
-                    This workflow link is invalid. Close and start from Workflows again.
+                    This workflow link is invalid. Return to Workflows and open a new launch.
                   </p>
                 ) : workflowLaunchRequested &&
                   repositorySnapshot.data &&
@@ -1507,7 +1530,7 @@ function CreateSessionDialogBody({
                       : factoryDefinitionDigest && targetFactoryId && !currentWorkflowCatalog
                         ? "Loading current workflows…"
                         : workflowLaunchRequested
-                          ? "This publication is no longer available. Close and return to Workflows."
+                          ? "This published workflow is no longer available. Return to Workflows to choose another."
                           : "The selected workflow changed. Choose a current workflow or the default pipeline."}
                   </p>
                 ) : null}
@@ -1545,7 +1568,7 @@ function CreateSessionDialogBody({
                       ? specificationReadiness
                       : overrideChoice
                         ? "Use the routing policy to draft a specification."
-                        : "Review the first stage’s specification before implementation starts."}
+                        : "Review the specification before implementation starts."}
                   </span>
                 </span>
               </label>
@@ -1556,7 +1579,7 @@ function CreateSessionDialogBody({
                 <SelectField
                   disabled={isSubmitting || unconfirmed || repositorySnapshot.isStale}
                   emptyOption={{ label: "Use routing policy", value: "" }}
-                  label="Configuration for this session"
+                  label="Routing for this session"
                   labelClassName="text-sm font-medium"
                   onValueChange={(target) => {
                     if (target) setOverrideChoice({ scope: overrideScope, target });
@@ -1656,9 +1679,9 @@ function CreateSessionDialogBody({
               className="ui-button-primary"
             >
               <ActionButtonLabel
-                idle={unconfirmed ? "Retry creation" : "Start session"}
+                idle={unconfirmed ? "Retry original request" : "Start session"}
                 pending={isSubmittingHere}
-                pendingLabel="Starting…"
+                pendingLabel={unconfirmed ? "Retrying…" : "Starting…"}
               />
             </button>
           </footer>
@@ -1697,7 +1720,7 @@ export function RepositoryField({
         className="rounded-[6px] border border-border bg-control-muted px-3 py-2 text-xs text-muted"
         role="status"
       >
-        Loading repositories…
+        Loading session options…
       </div>
     );
   }
@@ -1729,7 +1752,7 @@ export function RepositoryField({
   if (!snapshot.data) {
     return (
       <div aria-live="polite" className="text-xs text-muted" role="status">
-        Preparing repository options…
+        Loading session options…
       </div>
     );
   }
@@ -1761,8 +1784,8 @@ export function RepositoryField({
           role="status"
         >
           {snapshot.data.factoryDefinitionDigest
-            ? "Reconnect a writable factory repository before starting a session."
-            : "No repositories available. Starting without one."}
+            ? "This factory needs a writable repository to start a session."
+            : "This session will start without a repository."}
         </div>
       )}
 
@@ -1774,7 +1797,7 @@ export function RepositoryField({
         >
           <span>
             {snapshot.isRefreshing
-              ? "Refreshing repository options…"
+              ? "Refreshing session options…"
               : snapshot.error
                 ? `Session options may be out of date. ${snapshot.error}`
                 : "Session options may be out of date."}

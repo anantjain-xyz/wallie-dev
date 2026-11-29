@@ -97,6 +97,7 @@ export type WallieRunCardProps = {
   retryLocked: boolean;
   retryStageName?: string;
   retryDescription?: string;
+  retryConfiguration?: string;
   run: WallieRun;
   stallTimeoutMs: number;
 };
@@ -121,6 +122,7 @@ export const WallieRunCard = memo(function WallieRunCard({
   retryLocked,
   retryStageName,
   retryDescription,
+  retryConfiguration,
   run,
   stallTimeoutMs,
 }: WallieRunCardProps) {
@@ -163,13 +165,12 @@ export const WallieRunCard = memo(function WallieRunCard({
         cancelControl
       ) : run.canCancel ? (
         <button
-          aria-label="Cancel run"
           className={cn("ui-button", prominent && "text-danger")}
           disabled={cancelLocked}
           onClick={() => void onCancel(run.id)}
           type="button"
         >
-          {actionPending ? "Stopping…" : prominent ? "Stop run" : "Stop"}
+          {actionPending ? "Stopping…" : "Stop run"}
         </button>
       ) : null}
       {run.canRetry && (isPrimary || isExpanded) ? (
@@ -180,11 +181,7 @@ export const WallieRunCard = memo(function WallieRunCard({
           onClick={() => void onRetry(run.id)}
           type="button"
         >
-          {actionPending
-            ? "Retrying…"
-            : retryStageName
-              ? `Retry ${retryStageName} stage`
-              : "Retry Run"}
+          {actionPending ? "Retrying…" : retryStageName ? `Retry ${retryStageName}` : "Retry run"}
         </button>
       ) : null}
     </div>
@@ -305,24 +302,22 @@ export const WallieRunCard = memo(function WallieRunCard({
             {controls}
           </div>
           <p className="mt-2 text-xs leading-5 text-muted">{formatWallieRunUsage(run.usage)}</p>
-          {!isExpanded && run.isActive ? (
+          {!isExpanded && run.isActive && run.status !== "queued" ? (
             <div className="mt-4 min-w-0 space-y-2 rounded-[6px] bg-control-muted p-3 sm:p-4">
               {latest?.kind === "tool_call" && working && !stalled ? (
                 <p className="text-xs text-muted">{currentOperationLabel({ run, stalled })}</p>
-              ) : progress && run.status !== "queued" ? (
+              ) : progress ? (
                 <p className="text-xs text-muted">Latest update</p>
               ) : null}
-              {progress && run.status !== "queued" ? (
+              {progress ? (
                 <div className="text-sm leading-6 text-foreground">
                   <ActivityText text={progress.messageMd} />
                 </div>
               ) : (
                 <p className="text-sm text-foreground">
-                  {run.status === "queued"
-                    ? "The worker has not started this run yet."
-                    : latest
-                      ? "Open the full log for activity details."
-                      : "Activity will appear here as the run progresses."}
+                  {latest
+                    ? "Open the full log for activity details."
+                    : "Activity will appear here as the run progresses."}
                 </p>
               )}
             </div>
@@ -352,11 +347,13 @@ export const WallieRunCard = memo(function WallieRunCard({
           <p className="font-medium">
             {run.failure
               ? `${run.failure.categoryLabel}: ${run.failure.cause}`
-              : "Failure cause unavailable"}
+              : "Failure cause wasn’t recorded"}
           </p>
           <p className="mt-1 text-xs leading-5 text-muted">
             {run.failure?.recovery ??
-              "Cause not recorded. Review activity or ask a workspace admin before retrying."}
+              (run.messages.length > 0 || !messagesLoaded
+                ? "Check run activity before retrying."
+                : "Ask a workspace admin before retrying.")}
           </p>
         </div>
       ) : null}
@@ -367,12 +364,17 @@ export const WallieRunCard = memo(function WallieRunCard({
         <LiveConnectionNotice
           state={connectionState}
           onRetry={onReconnect}
+          retryLabel="Reconnect"
           className={prominent ? undefined : "pl-6"}
         />
       ) : null}
       {stalled ? (
         <p className={cn("mt-2 text-sm text-warning", !prominent && "pl-6")} role="status">
-          This run may be stalled. Cancel it before retrying.
+          This run may be stalled.
+          {!cancelLocked &&
+          (isPrimary && cancelControl !== undefined ? Boolean(cancelControl) : run.canCancel)
+            ? " Stop it before retrying."
+            : ""}
         </p>
       ) : null}
 
@@ -404,6 +406,14 @@ export const WallieRunCard = memo(function WallieRunCard({
                 Run details
               </summary>
               <dl className="mt-2 grid min-w-0 gap-3 sm:grid-cols-2">
+                {run.canRetry && retryConfiguration ? (
+                  <div className="sm:col-span-2">
+                    <dt>Retry configuration</dt>
+                    <dd className="text-foreground">
+                      Requires setup for this run’s {run.runType} mode. {retryConfiguration}
+                    </dd>
+                  </div>
+                ) : null}
                 <div>
                   <dt>Agent</dt>
                   <dd className="break-all text-foreground">

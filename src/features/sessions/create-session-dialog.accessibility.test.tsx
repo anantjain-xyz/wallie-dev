@@ -267,11 +267,9 @@ describe("factory session composer", () => {
       } else {
         await act(async () => pending.reject(new TypeError("Lost the response")));
         expect(screen.getByText(/A session may already exist/)).toBeVisible();
-        expect(screen.queryByText("Session creation needs attention.")).not.toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Retry creation" })).toBeDisabled();
-        await user.click(
-          await screen.findByRole("button", { name: "Use draft for a new session" }),
-        );
+        expect(screen.queryByText("Check your session request")).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Retry original request" })).toBeDisabled();
+        await user.click(await screen.findByRole("button", { name: "Use draft in this factory" }));
       }
 
       expect(screen.getByLabelText("Prompt")).toHaveValue("Preserve the draft and its image");
@@ -406,7 +404,7 @@ describe("factory session composer", () => {
 
       const picker = await screen.findByRole("combobox", { name: "Factory" });
       expect(picker).toHaveTextContent("Choose a factory");
-      expect(picker).toHaveAccessibleDescription(/Choose another factory/);
+      expect(picker).toHaveAccessibleDescription(/Choose another\./);
       expect(clientMocks.loadSessionRepositoryOptionsFromClient).not.toHaveBeenCalled();
       expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();
       await user.click(picker);
@@ -475,10 +473,7 @@ describe("factory session composer", () => {
       expect(await screen.findByRole("combobox", { name: "Workflow" })).toHaveTextContent(
         "Default pipeline",
       );
-      await pick(
-        screen.getByRole("combobox", { name: "Configuration for this session" }),
-        /Fallback/,
-      );
+      await pick(screen.getByRole("combobox", { name: "Routing for this session" }), /Fallback/);
       await user.type(screen.getByRole("textbox", { name: "Reason for override" }), routingReason);
       await pick(picker, central.name);
       expect(
@@ -523,9 +518,9 @@ describe("factory session composer", () => {
     await user.click(picker);
     await user.click(screen.getByRole("option", { name: central.name }));
     await act(async () => pending.reject(new TypeError("Failed to fetch")));
-    expect(screen.getByText(/Creation is unconfirmed in Bench factory/)).toBeVisible();
+    expect(screen.getByText(/A session may already exist in Bench factory/)).toBeVisible();
     expect(screen.getByText(/Select that factory above to retry/)).toBeVisible();
-    expect(screen.getByRole("button", { name: "Retry creation" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Retry original request" })).toBeDisabled();
     expect(clientMocks.createSessionFromClient).toHaveBeenCalledOnce();
     expect(clientMocks.deletePendingSessionAttachmentFromClient).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Prompt")).toHaveValue("Preserve this upload");
@@ -536,7 +531,7 @@ describe("factory session composer", () => {
       canonicalUrl: "/w/acme/sessions/42",
       number: 42,
     });
-    await user.click(screen.getByRole("button", { name: "Retry creation" }));
+    await user.click(screen.getByRole("button", { name: "Retry original request" }));
     expect(clientMocks.createSessionFromClient).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({
@@ -652,7 +647,7 @@ describe("CreateSessionDialog accessibility", () => {
       } else {
         expect(screen.queryByRole("checkbox", { name: "Draft a specification first" })).toBeNull();
         expect(
-          screen.getByText("Reconnect a writable factory repository before starting a session."),
+          screen.getByText("This factory needs a writable repository to start a session."),
         ).toBeVisible();
         expect(start).toBeDisabled();
         expect(clientMocks.createSessionFromClient).not.toHaveBeenCalled();
@@ -729,7 +724,7 @@ describe("CreateSessionDialog accessibility", () => {
       </OverlayProvider>,
     );
 
-    expect(await screen.findByRole("dialog", { name: "Start a new session" })).toBeVisible();
+    expect(await screen.findByRole("dialog", { name: /^New session$/ })).toBeVisible();
     const loadingStatus = screen.getByText("Loading session form…").closest('[role="status"]');
     expect(loadingStatus).toHaveAttribute("aria-busy", "true");
     expect(loadingStatus).toHaveTextContent("Loading session form…");
@@ -745,7 +740,7 @@ describe("CreateSessionDialog accessibility", () => {
       </OverlayProvider>,
     );
 
-    expect(await screen.findByRole("dialog", { name: "Start a new session" })).toBeVisible();
+    expect(await screen.findByRole("dialog", { name: /^New session$/ })).toBeVisible();
 
     await user.keyboard("{Escape}");
 
@@ -782,7 +777,7 @@ describe("CreateSessionDialog accessibility", () => {
       </OverlayProvider>,
     );
 
-    const dialog = await screen.findByRole("dialog", { name: "Start a new session" });
+    const dialog = await screen.findByRole("dialog", { name: "New session" });
     expect(within(dialog).getByText("Factory").parentElement).toHaveTextContent("Default Factory");
   });
 
@@ -818,8 +813,8 @@ describe("CreateSessionDialog accessibility", () => {
       </OverlayProvider>,
     );
 
-    const dialog = await screen.findByRole("dialog", { name: "Start a new session" });
-    expect(dialog).toHaveAccessibleName("Start a new session");
+    const dialog = await screen.findByRole("dialog", { name: "New session" });
+    expect(dialog).toHaveAccessibleName("New session");
     expect(dialog).not.toHaveAttribute("aria-describedby");
     expect(screen.queryByText("Work to start")).toBeNull();
     await waitFor(() => expect(screen.getByLabelText("Prompt")).toHaveFocus());
@@ -1070,12 +1065,12 @@ describe("CreateSessionDialog accessibility", () => {
     const linearInput = await screen.findByLabelText("Linear issue URL");
     await user.type(linearInput, "https://linear.app/acme/settings");
     await user.tab();
-    expect(screen.getByText("Must be a Linear issue URL.")).toBeVisible();
+    expect(screen.getByText("Paste a Linear issue link.")).toBeVisible();
 
     await user.clear(linearInput);
     await user.type(linearInput, "https://linear.app/acme/issue/TEAM-42/title");
 
-    expect(screen.queryByText("Must be a Linear issue URL.")).toBeNull();
+    expect(screen.queryByText("Paste a Linear issue link.")).toBeNull();
     expect(screen.getByLabelText("Title (optional)")).toBeDisabled();
   });
 
@@ -1112,7 +1107,7 @@ describe("CreateSessionDialog accessibility", () => {
       </OverlayProvider>,
     );
 
-    const stagesButton = await screen.findByRole("button", { name: "Stages All 2 stages." });
+    const stagesButton = await screen.findByRole("button", { name: "Stages All 2 stages" });
     stagesButton.focus();
     await user.keyboard(" ");
     expect(stagesButton).toHaveAttribute("aria-expanded", "true");
@@ -1122,7 +1117,7 @@ describe("CreateSessionDialog accessibility", () => {
     expect(buildCheckbox).toBeChecked();
 
     await user.click(buildCheckbox);
-    expect(screen.getByRole("button", { name: "Stages 1 of 2 stages." })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Stages 1 of 2 stages" })).toBeVisible();
     await user.click(planCheckbox);
     expect(screen.getByText("Select at least one stage.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();
@@ -1191,19 +1186,19 @@ describe("CreateSessionDialog accessibility", () => {
       </OverlayProvider>,
     );
 
-    expect(await screen.findByRole("button", { name: "Stages All 1 stages." })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Stages 1 stage selected" })).toBeVisible();
     await user.type(screen.getByLabelText("Prompt"), "Build the dashboard");
     await user.click(screen.getByRole("button", { name: "Start session" }));
 
     expect(
       await screen.findByText(
-        "The workspace pipeline changed. Refresh the stage options and try again.",
+        "Session options changed. Review the refreshed options, then start again.",
       ),
     ).toBeVisible();
     await waitFor(() =>
       expect(clientMocks.loadSessionRepositoryOptionsFromClient).toHaveBeenCalledTimes(2),
     );
-    expect(await screen.findByRole("button", { name: "Stages All 2 stages." })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Stages All 2 stages" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Start session" })).toBeEnabled();
   });
 
@@ -1278,7 +1273,7 @@ describe("CreateSessionDialog accessibility", () => {
 
     const prompt = await screen.findByLabelText("Prompt");
     await user.type(prompt, "Build the dashboard");
-    const stages = await screen.findByRole("button", { name: "Stages All 1 stages." });
+    const stages = await screen.findByRole("button", { name: "Stages 1 stage selected" });
     const formFields = [
       screen.getByLabelText("Add images"),
       screen.getByLabelText("Linear issue URL"),
@@ -1293,7 +1288,7 @@ describe("CreateSessionDialog accessibility", () => {
 
     await user.keyboard("{Enter}");
     expect(stages).toHaveAttribute("aria-expanded", "true");
-    const dialog = screen.getByRole("dialog", { name: "Start a new session" });
+    const dialog = screen.getByRole("dialog", { name: "New session" });
     const remainingControls = [
       screen.getByRole("checkbox", { name: "Plan (Plan the work)" }),
       screen.getByRole("button", { name: "Discard draft" }),
@@ -1325,7 +1320,7 @@ describe("CreateSessionDialog accessibility", () => {
     render(<DraftHarness />);
 
     const prompt = await screen.findByLabelText("Prompt");
-    const dialog = screen.getByRole("dialog", { name: "Start a new session" });
+    const dialog = screen.getByRole("dialog", { name: "New session" });
     const body = prompt.closest("form")?.firstElementChild;
     if (!(body instanceof HTMLElement)) throw new Error("Session form body is missing.");
 
@@ -1412,7 +1407,7 @@ describe("CreateSessionDialog accessibility", () => {
     render(<DraftHarness />);
 
     const repository = await screen.findByRole("combobox", { name: "Repository" });
-    const dialog = screen.getByRole("dialog", { name: "Start a new session" });
+    const dialog = screen.getByRole("dialog", { name: "New session" });
     const body = repository.closest("form")?.firstElementChild;
     if (!(body instanceof HTMLElement)) throw new Error("Session form body is missing.");
     dialog.style.transform = "translateX(-50%)";
@@ -1493,7 +1488,7 @@ describe("CreateSessionDialog accessibility", () => {
 
     expect(checkbox).toBeChecked();
     expect(checkbox).toBeEnabled();
-    expect(checkbox).toHaveAccessibleDescription(/available named agent/);
+    expect(checkbox).toHaveAccessibleDescription(/No eligible agent/);
     const start = screen.getByRole("button", { name: "Start session" });
     expect(start).toBeDisabled();
     await user.keyboard("{Meta>}{Enter}{/Meta}");
@@ -1630,7 +1625,9 @@ describe("CreateSessionDialog accessibility", () => {
           );
         } else {
           const reason =
-            state === "invalid" ? /workflow link is invalid/ : /publication is no longer available/;
+            state === "invalid"
+              ? /workflow link is invalid/
+              : /published workflow is no longer available/;
           expect(await screen.findByText(reason)).toBeVisible();
           expect(start).toBeDisabled();
           const form = start.closest("form");
@@ -1695,7 +1692,7 @@ describe("CreateSessionDialog accessibility", () => {
       rerender(dialog(true, linked.activationId));
       expect(screen.getByText(linked.label)).toBeVisible();
       await user.click(screen.getByRole("button", { name: "Start session" }));
-      await screen.findByText(/Creation unconfirmed/);
+      await screen.findByText(/A session may already exist/);
       const [original] = clientMocks.createSessionFromClient.mock.calls[0]!;
       expect(original.workflowSelection).toEqual({
         workflowId: linked.workflowId,
@@ -1703,9 +1700,11 @@ describe("CreateSessionDialog accessibility", () => {
       });
 
       rerender(dialog(true, manual.activationId));
-      const blockedRetry = screen.getByRole("button", { name: "Retry creation" });
+      const blockedRetry = screen.getByRole("button", { name: "Retry original request" });
       expect(blockedRetry).toBeDisabled();
-      expect(screen.getByText(/Another request is unconfirmed/)).toBeVisible();
+      expect(
+        screen.getByText(/An earlier request may already have created a session/),
+      ).toBeVisible();
       fireEvent.submit(blockedRetry.closest("form")!);
       expect(clientMocks.createSessionFromClient).toHaveBeenCalledOnce();
 
@@ -1718,7 +1717,7 @@ describe("CreateSessionDialog accessibility", () => {
       expect(screen.queryByText(manual.label)).not.toBeInTheDocument();
       expect(screen.queryByRole("combobox", { name: "Workflow" })).not.toBeInTheDocument();
       expect(screen.queryByText(/Choose a current workflow/)).not.toBeInTheDocument();
-      await user.click(screen.getByRole("button", { name: "Retry creation" }));
+      await user.click(screen.getByRole("button", { name: "Retry original request" }));
       expect(clientMocks.createSessionFromClient).toHaveBeenCalledTimes(2);
       expect(clientMocks.createSessionFromClient).toHaveBeenNthCalledWith(2, original);
     } finally {
@@ -2075,6 +2074,40 @@ function OptimisticDraftHarness() {
 }
 
 describe("optimistic session creation", () => {
+  it("keeps the original request when replay access is denied without a creation receipt", async () => {
+    prepareDraftOptions();
+    clientMocks.createSessionFromClient
+      .mockRejectedValueOnce(new TypeError("Dropped response"))
+      .mockRejectedValueOnce(
+        Object.assign(new Error("You can’t start a session with these factory settings."), {
+          code: "factory_access_denied",
+          status: 403,
+          creationRejected: true,
+        }),
+      )
+      .mockRejectedValueOnce(
+        Object.assign(new Error("Already created"), {
+          code: "session_request_conflict",
+          status: 409,
+        }),
+      );
+    const user = userEvent.setup();
+    render(<OptimisticDraftHarness />);
+    await fillImageDraft(user);
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    await user.click(await screen.findByRole("button", { name: "Retry original request" }));
+    expect(await screen.findByText(/Couldn’t check the original request/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Start session" })).toBeNull();
+    expect(screen.getByLabelText("Prompt")).toHaveValue("Build a useful thing");
+    await user.click(screen.getByRole("button", { name: "Retry original request" }));
+    expect(await screen.findByText(/A session was already created for that request/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Retry original request" })).toBeNull();
+    const [original, deniedReplay, conflictReplay] = clientMocks.createSessionFromClient.mock.calls;
+    expect(deniedReplay[0]).toEqual(original[0]);
+    expect(conflictReplay[0]).toEqual(original[0]);
+    expect(clientMocks.deletePendingSessionAttachmentFromClient).not.toHaveBeenCalled();
+  });
+
   it("lets browser history navigation win before the new pathname commits", async () => {
     prepareDraftOptions();
     let finish!: (value: unknown) => void;
@@ -2109,14 +2142,14 @@ describe("optimistic session creation", () => {
     await user.click(screen.getByRole("button", { name: "Start session" }));
     await user.click(await screen.findByRole("button", { name: /Back to workspace/ }));
     await act(async () => fail(new TypeError("Failed to fetch")));
-    expect(await screen.findByText("Session creation needs attention.")).toBeVisible();
+    expect(await screen.findByText("Check your session request")).toBeVisible();
     await user.click(screen.getByText("Reopen composer"));
-    await waitFor(() => expect(screen.queryByText("Session creation needs attention.")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Check your session request")).toBeNull());
     clientMocks.createSessionFromClient.mockResolvedValueOnce({
       canonicalUrl: "/w/acme/sessions/42",
       number: 42,
     });
-    await user.click(screen.getByRole("button", { name: "Retry creation" }));
+    await user.click(screen.getByRole("button", { name: "Retry original request" }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/w/acme/sessions/42"));
     expect(screen.queryByRole("button", { name: "Open draft" })).toBeNull();
   });
@@ -2188,17 +2221,17 @@ describe("optimistic session creation", () => {
     const user = userEvent.setup();
     render(<OptimisticDraftHarness />);
     await fillImageDraft(user);
-    const choice = await screen.findByRole("combobox", { name: "Configuration for this session" });
+    const choice = await screen.findByRole("combobox", { name: "Routing for this session" });
     await user.click(choice);
     await user.click(
-      (
-        await screen.findByRole("listbox", { name: "Configuration for this session" })
-      ).querySelector(`[role="option"][data-value="${routingTarget}"]`) as HTMLElement,
+      (await screen.findByRole("listbox", { name: "Routing for this session" })).querySelector(
+        `[role="option"][data-value="${routingTarget}"]`,
+      ) as HTMLElement,
     );
     expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();
     await user.type(screen.getByLabelText("Reason for override"), routingReason);
     await user.click(screen.getByRole("button", { name: "Start session" }));
-    await screen.findByText(/Creation unconfirmed/);
+    await screen.findByText(/A session may already exist/);
     expect(screen.getByLabelText("Prompt")).toBeDisabled();
     expect(screen.getByRole("button", { name: "Discard draft" })).toBeDisabled();
     const original = clientMocks.createSessionFromClient.mock.calls[0]![0];
@@ -2219,7 +2252,7 @@ describe("optimistic session creation", () => {
         canonicalUrl: "/w/acme/sessions/42",
         number: 42,
       });
-      await user.click(await screen.findByRole("button", { name: "Retry creation" }));
+      await user.click(await screen.findByRole("button", { name: "Retry original request" }));
       await waitFor(() => expect(clientMocks.createSessionFromClient).toHaveBeenCalledTimes(2));
       expect(clientMocks.createSessionFromClient.mock.calls[1]![0]).toEqual(original);
       expect(clientMocks.uploadSessionAttachmentFromClient).toHaveBeenCalledOnce();
@@ -2242,14 +2275,14 @@ describe("optimistic session creation", () => {
       .mockResolvedValueOnce({ canonicalUrl: "/w/acme/sessions/42", number: 42 });
     const user = userEvent.setup();
     render(<OptimisticDraftHarness />);
-    const choice = await screen.findByRole("combobox", { name: "Configuration for this session" });
+    const choice = await screen.findByRole("combobox", { name: "Routing for this session" });
     expect(choice).toHaveAttribute("data-value", "");
     await user.type(screen.getByLabelText("Prompt"), "Start the routing task");
     await user.click(choice);
     await user.click(
-      (
-        await screen.findByRole("listbox", { name: "Configuration for this session" })
-      ).querySelector(`[role="option"][data-value="${routingTarget}"]`) as HTMLElement,
+      (await screen.findByRole("listbox", { name: "Routing for this session" })).querySelector(
+        `[role="option"][data-value="${routingTarget}"]`,
+      ) as HTMLElement,
     );
     await user.type(screen.getByLabelText("Reason for override"), routingReason);
     await user.click(screen.getByRole("button", { name: "Start session" }));
@@ -2260,14 +2293,14 @@ describe("optimistic session creation", () => {
     expect(screen.getByLabelText("Prompt")).toHaveValue("Start the routing task");
 
     const refreshedChoice = screen.getByRole("combobox", {
-      name: "Configuration for this session",
+      name: "Routing for this session",
     });
     await waitFor(() => expect(refreshedChoice).toBeEnabled());
     await user.click(refreshedChoice);
     await user.click(
-      (
-        await screen.findByRole("listbox", { name: "Configuration for this session" })
-      ).querySelector(`[role="option"][data-value="${routingTarget}"]`) as HTMLElement,
+      (await screen.findByRole("listbox", { name: "Routing for this session" })).querySelector(
+        `[role="option"][data-value="${routingTarget}"]`,
+      ) as HTMLElement,
     );
     expect(screen.getByLabelText("Reason for override")).toHaveValue(routingReason);
     await user.click(screen.getByRole("button", { name: "Start session" }));
@@ -2333,7 +2366,7 @@ describe("optimistic session creation", () => {
       const view = render(<OptimisticDraftHarness />);
       await fillImageDraft(user);
       await user.click(screen.getByRole("button", { name: "Start session" }));
-      if (state === "unconfirmed") await screen.findByText(/Creation unconfirmed/);
+      if (state === "unconfirmed") await screen.findByText(/A session may already exist/);
       view.unmount();
       if (state === "pending")
         await act(async () => finish({ canonicalUrl: "/w/acme/sessions/42", number: 42 }));
@@ -2491,7 +2524,7 @@ it("renews files after an authoritative attachment conflict without duplicating 
     sizeBytes: 8,
   });
   await user.click(screen.getByRole("button", { name: "Start session" }));
-  await screen.findByText(/Images expired or changed/);
+  await screen.findByText(/Refreshing changed or expired images/);
   await waitFor(() =>
     expect(clientMocks.uploadSessionAttachmentFromClient).toHaveBeenCalledTimes(2),
   );

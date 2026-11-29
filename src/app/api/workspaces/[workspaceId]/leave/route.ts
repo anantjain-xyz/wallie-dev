@@ -44,7 +44,7 @@ export async function POST(_request: Request, context: LeaveRouteContext) {
 
   if (access.context.currentMember.role === "owner") {
     return NextResponse.json(
-      { error: "The workspace owner cannot leave. Delete the workspace instead." },
+      { error: "The workspace owner can’t leave the workspace." },
       { status: 403 },
     );
   }

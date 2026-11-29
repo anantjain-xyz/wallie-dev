@@ -12,7 +12,7 @@ test("cancel and browser Back return from a direct launch to the original factor
   const launch = `${workspacePath}/sessions?${new URLSearchParams({ create: "1", returnTo: origin })}`;
   await page.goto(origin);
   await page.goto(launch);
-  const dialog = page.getByRole("dialog", { name: "Start a new session" });
+  const dialog = page.getByRole("dialog", { name: "New session" });
   await expect(dialog).toBeVisible();
   expect(new URL(page.url()).searchParams.get("returnTo")).toBe(origin);
   await page.keyboard.press("Escape");
@@ -228,7 +228,7 @@ test("a newer workflow launch keeps its publication and return while an earlier 
 
   try {
     await page.goto(launch(earlier.activationId, origin("earlier")));
-    const dialog = page.getByRole("dialog", { name: "Start a new session", exact: true });
+    const dialog = page.getByRole("dialog", { name: "New session", exact: true });
     await dialog.getByLabel("Prompt", { exact: true }).fill("Prepare the earlier release");
     await dialog.getByRole("button", { name: "Start session", exact: true }).click();
     const preview = page.locator("[data-session-creation]");
@@ -294,7 +294,7 @@ test("retry returns to the original launch when only the workflow return address
 
   try {
     await page.goto(original);
-    const dialog = page.getByRole("dialog", { name: "Start a new session", exact: true });
+    const dialog = page.getByRole("dialog", { name: "New session", exact: true });
     await dialog.getByLabel("Prompt", { exact: true }).fill("Prepare the release");
     await dialog.getByRole("button", { name: "Start session", exact: true }).click();
     await expect(page).toHaveURL(`${sessions}?factory=${factoryId}`);
@@ -304,7 +304,7 @@ test("retry returns to the original launch when only the workflow return address
 
     await page.evaluate((href) => window.history.pushState(null, "", href), later);
     await expect(page).toHaveURL(later);
-    const retry = dialog.getByRole("button", { name: "Retry creation", exact: true });
+    const retry = dialog.getByRole("button", { name: "Retry original request", exact: true });
     await expect(retry).toBeDisabled();
     expect(requests).toHaveLength(1);
     const recovery = dialog.getByRole("button", { name: "Open original draft", exact: true });
@@ -443,9 +443,9 @@ test("a lost response retries the same request and keeps its preview until the c
   });
   await expect(page.getByText(/68 B · Ready/)).toBeVisible();
   await page.getByRole("button", { name: "Start session" }).click();
-  await expect(page.getByRole("button", { name: "Retry creation" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry original request" })).toBeVisible();
   await expect(page.getByLabel("Prompt", { exact: true })).toBeDisabled();
-  await page.getByRole("button", { name: "Retry creation" }).click();
+  await page.getByRole("button", { name: "Retry original request" }).click();
   const preview = page.locator("[data-session-creation]");
   await expect(preview).toBeVisible();
   await expect.poll(() => requests.length).toBe(2);

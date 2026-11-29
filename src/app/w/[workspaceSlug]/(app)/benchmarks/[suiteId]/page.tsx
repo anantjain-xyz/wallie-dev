@@ -276,7 +276,7 @@ export default async function BenchmarkSuitePage({
         <PageSection
           anchorId="suite-membership"
           className="scroll-mt-24"
-          title="Suite membership"
+          title="Tasks in this revision"
           statusBadge={
             <Status
               label={`Revision ${selected.revision_number}${historical ? " · Historical" : ""}`}

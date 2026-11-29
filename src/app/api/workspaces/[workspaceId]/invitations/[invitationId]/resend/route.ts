@@ -29,10 +29,6 @@ type RouteContext = {
   }>;
 };
 
-function errorMessage(error: unknown, fallback: string) {
-  return error instanceof Error && error.message ? error.message : fallback;
-}
-
 export async function POST(request: Request, context: RouteContext) {
   const parsedParams = workspaceInvitationActionParamsSchema.safeParse(await context.params);
 
@@ -74,7 +70,10 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   if (!existingInvitation) {
-    return NextResponse.json({ error: "Pending invitation not found." }, { status: 404 });
+    return NextResponse.json(
+      { error: "This invitation is no longer pending. Refresh Invitations." },
+      { status: 404 },
+    );
   }
 
   const token = createWorkspaceInvitationToken();
@@ -95,7 +94,7 @@ export async function POST(request: Request, context: RouteContext) {
 
   if (!savedInvitation) {
     return NextResponse.json(
-      { error: "That invitation changed. Refresh and try again." },
+      { error: "This invitation changed. Refresh the invitations before trying again." },
       { status: 409 },
     );
   }
@@ -106,11 +105,13 @@ export async function POST(request: Request, context: RouteContext) {
       admin,
       email: existingInvitation.email,
     });
-  } catch (error) {
+  } catch {
     await undoInvitationDelivery({ admin, previous: existingInvitation, saved: savedInvitation });
 
     return NextResponse.json(
-      { error: errorMessage(error, "Wallie could not resend that invitation email.") },
+      {
+        error: "Couldn’t confirm the new invitation email. Check Invitations before trying again.",
+      },
       { status: 502 },
     );
   }

@@ -151,7 +151,7 @@ describe("New factory dialog", () => {
     expect(slugInput).toHaveValue("support-ops");
     expect(dialog.queryByRole("button", { name: "Create factory" })).not.toBeInTheDocument();
 
-    await user.click(dialog.getByRole("button", { name: "Check factories" }));
+    await user.click(dialog.getByRole("button", { name: "Check factory list" }));
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(push).not.toHaveBeenCalled();

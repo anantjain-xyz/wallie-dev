@@ -54,7 +54,10 @@ export async function PATCH(request: Request, context: WorkspaceRouteContext) {
     .single();
 
   if (updateError || !updatedRow) {
-    return NextResponse.json({ error: "Failed to update workspace name." }, { status: 500 });
+    return NextResponse.json(
+      { error: "Couldn’t save the workspace name. Try again." },
+      { status: 500 },
+    );
   }
 
   return NextResponse.json(

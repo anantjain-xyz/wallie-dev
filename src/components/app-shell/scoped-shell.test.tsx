@@ -303,7 +303,7 @@ describe("scoped application shell", () => {
     render(shell({ options: archived, snapshot: receipt(archived) }));
     expect(header().getByText("No factory access", { exact: true })).toBeVisible();
     expect(header().queryByRole("combobox", { name: "Factory" })).toBeNull();
-    expect(screen.queryByRole("dialog", { name: "Start a new session" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "New session" })).toBeNull();
     fireEvent.click(header().getByRole("button", { name: "New session" }));
     expect(await screen.findByText(/can’t start a session in any active factory/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();

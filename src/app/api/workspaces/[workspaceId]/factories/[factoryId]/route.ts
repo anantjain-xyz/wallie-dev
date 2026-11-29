@@ -89,7 +89,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
             ? { code: FACTORY_SLUG_TAKEN, error: FACTORY_SLUG_TAKEN_MESSAGE }
             : {
                 code: FACTORY_SLUG_CHANGED,
-                error: "The factory slug changed. Reload and try again.",
+                error: "The factory slug changed. Discard your edit to load the saved slug.",
               },
           { status, headers },
         );
@@ -100,7 +100,10 @@ export async function PATCH(request: Request, { params }: RouteContext) {
       return errorResponse("Could not save the factory slug.", status);
     }
     if (code === "PT409" && action === "rename") {
-      return errorResponse("The factory name changed. Reload and try again.", status);
+      return errorResponse(
+        "The factory name changed. Discard your edit to load the saved name.",
+        status,
+      );
     }
     if (code === "PT409") {
       return errorResponse("The factory is already in the requested state.", status);

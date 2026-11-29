@@ -189,7 +189,7 @@ function InteractionMotionContent({
                 onApprove={() => setPhaseStatus("approved")}
                 onReject={() => {
                   setPhaseStatus("rejected");
-                  return Promise.resolve(true);
+                  return Promise.resolve("accepted");
                 }}
                 reviewArtifact={artifactId ? { artifactId, stageId: "build", version } : null}
                 phaseActionPending={null}

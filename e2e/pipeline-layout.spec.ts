@@ -48,7 +48,7 @@ for (const viewport of [
     const page = await context.newPage();
     try {
       await page.goto("/dev/pipeline-layout?loading=1");
-      await expect(page.getByRole("status", { name: "Loading pipeline" })).toBeVisible();
+      await expect(page.getByRole("status", { name: "Loading Sessions Board" })).toBeVisible();
       const loading = await layoutGeometry(page);
       expect(loading.boardOverflow).toBe("visible");
       expect(loading.visibleLanes).toBe(1);

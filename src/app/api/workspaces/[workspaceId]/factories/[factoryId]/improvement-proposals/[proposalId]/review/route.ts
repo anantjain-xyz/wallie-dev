@@ -57,7 +57,7 @@ export async function POST(request: Request, { params }: ReviewRoute) {
   } catch (error) {
     if (error && typeof error === "object" && "code" in error && error.code === "PT409") {
       return factoryProposalError(
-        "The proposal revision or discussion changed. Reload before reviewing.",
+        "The revision or discussion changed. Reload the review before submitting again.",
         409,
       );
     }

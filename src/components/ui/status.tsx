@@ -61,7 +61,7 @@ export const STATUS_DEFINITIONS = {
     tone: "attention",
   },
   in_progress: {
-    description: "The agent is generating the stage artifact.",
+    description: "Work is queued or in progress.",
     icon: "progress",
     label: "In progress",
     tone: "progress",

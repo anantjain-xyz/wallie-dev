@@ -243,10 +243,10 @@ async function waitForSettings(page: Page) {
 }
 
 async function waitForNewSession(page: Page) {
-  await expect(page.getByRole("dialog", { name: "Start a new session" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "New session" })).toBeVisible();
   await expect(page.locator("#session-title")).toBeVisible();
   await expect(page.getByText("Loading session form…")).toHaveCount(0);
-  await expect(page.getByText("Loading repositories…")).toHaveCount(0);
+  await expect(page.getByText("Loading session options…")).toHaveCount(0);
   await expect(page.locator("#session-stages")).toBeVisible();
 }
 

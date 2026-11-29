@@ -99,15 +99,31 @@ export function reviewErrorResponse(error: unknown) {
     error && typeof error === "object" && "code" in error ? String(error.code) : undefined;
   if (code === "55000" || code === "PT409") {
     return reviewJson(
-      { error: "This stage is closed for review changes. Refresh the session." },
+      {
+        code: "review_closed",
+        error: "This stage is closed for review changes. Refresh the session.",
+      },
       409,
     );
   }
   if (code === "40001") {
-    return reviewJson({ error: "This review changed. Refresh it before saving again." }, 409);
+    return reviewJson(
+      {
+        code: "stale_revision",
+        error: "The review changed. Check the latest version before trying again.",
+      },
+      409,
+    );
   }
   if (code === "23505") {
-    return reviewJson({ error: "This request id was already used with different content." }, 409);
+    return reviewJson(
+      {
+        code: "request_conflict",
+        error:
+          "This submission conflicts with an earlier one. Refresh the thread before trying again.",
+      },
+      409,
+    );
   }
   if (code === "42501") {
     return reviewJson({ error: "You do not have permission to change this review." }, 403);

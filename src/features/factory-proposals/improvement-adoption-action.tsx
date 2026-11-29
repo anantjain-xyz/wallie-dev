@@ -45,8 +45,8 @@ export function ImprovementAdoptionAction({
 
   return (
     <DestructiveConfirmationDialog
-      actionLabel="Verify GitHub and adopt"
-      description="Wallie verifies the human approval and merge on GitHub. Future sessions will use the adopted configuration."
+      actionLabel="Verify and adopt"
+      description="Wallie checks that a person approved the pull request and it was merged on GitHub. This changes the configuration for new sessions."
       errorMessage={error}
       onConfirm={() => void adopt()}
       onOpenChange={(value) => {
@@ -56,7 +56,7 @@ export function ImprovementAdoptionAction({
       open={open}
       pending={pending}
       pendingLabel="Verifying reviewed merge…"
-      title="Adopt the reviewed configuration?"
+      title="Adopt this configuration?"
       trigger={
         <button className="ui-button ui-button-primary" disabled={complete} type="button">
           {complete ? "Configuration adopted" : "Adopt configuration"}

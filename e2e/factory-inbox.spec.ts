@@ -327,7 +327,7 @@ test("Inbox opens exact reviews and reconciles supersession, approval and access
     const stale = await context.newPage();
     await stale.goto(originalHref);
     await expect(stale.getByText(defaultReview.body, { exact: true })).toBeVisible();
-    await expect(stale.getByText("This review link is no longer current.")).toBeVisible();
+    await expect(stale.getByText("This link points to an older review.")).toBeVisible();
     await expect(stale.getByRole("button", { name: /^Approve / })).toHaveCount(0);
     await stale.close();
 
@@ -365,7 +365,7 @@ test("Inbox opens exact reviews and reconciles supersession, approval and access
     );
     expect(new URL(page.url()).searchParams.get("factory")).toBe(delegated.id);
     await expect(main.getByText("No pending clarifications in this factory.")).toBeVisible();
-    await expect(main.getByRole("link", { name: "View all factories" })).toHaveAttribute(
+    await expect(main.getByRole("link", { name: "View Inbox across factories" })).toHaveAttribute(
       "href",
       `${workspacePath}/inbox?factory=all&kind=clarification`,
     );
@@ -399,16 +399,15 @@ test("Inbox opens exact reviews and reconciles supersession, approval and access
       ),
       context.setOffline(false),
     ]);
-    await expect(main.getByText("Factory unavailable.")).toBeVisible();
+    await expect(
+      main.getByText("No active factories are available to you. Ask a workspace admin for access."),
+    ).toBeVisible();
     await expect(main.getByText(delegatedTitle, { exact: true })).toHaveCount(0);
     await expect(itemTypes).toHaveCount(0);
-    await main.getByRole("link", { name: "View all factories" }).press("Enter");
-    await expect(page).toHaveURL(`${allInboxHref}&kind=review`);
+    expect(new URL(page.url()).searchParams.get("factory")).toBe(delegated.id);
+    expect(new URL(page.url()).searchParams.get("kind")).toBe("review");
     await expect(factory).toHaveCount(0);
-    await expect(itemTypes.getByRole("link", { name: "Reviews 0" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    await expect(main.getByRole("link", { name: "View Inbox across factories" })).toHaveCount(0);
   } finally {
     if (workspaceId) await write(admin.from("workspaces").delete().eq("id", workspaceId));
     for (const user of users) await write(admin.auth.admin.deleteUser(user));

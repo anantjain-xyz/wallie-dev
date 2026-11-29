@@ -1,7 +1,7 @@
 # Run retention and exports
 
 Workspace owners and admins manage run retention and request exports under
-**Settings → Advanced → Run history**.
+**Settings → Usage & retention → Retention and exports**.
 
 | Data                                                                                                 | Retention rule                                                                                                                                               |
 | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -13,6 +13,11 @@ Workspace owners and admins manage run retention and request exports under
 Limits accept whole days from 1 to 3650 and apply to existing content. Workers
 mark expired transcripts and evidence before purging their data. Catalog entries
 continue to explain why content is unavailable.
+
+Saves compare all three reviewed limits against the current policy under the
+workspace lock. Shortening any limit requires confirmation against those same
+values. When another editor saves first, Wallie reloads the current limits and
+keeps the editor’s changed fields for review. Saving does not run a sweep.
 
 The ordered-events migration removes the superseded transcript copies and
 expires exports that included them. It keeps explicit worker diagnostics and

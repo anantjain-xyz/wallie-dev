@@ -40,16 +40,16 @@ export function SessionsZeroState({
       )}
     >
       <p className="text-[14px] font-semibold text-foreground">
-        {hasArchivedSessions ? "No active sessions" : "No sessions yet"}
+        {hasArchivedSessions ? "No unarchived sessions" : "No sessions yet"}
       </p>
       <p className="mt-2 max-w-sm text-[13px] leading-5 text-muted">
         {hasArchivedSessions
           ? shouldResumeSetup
-            ? "All sessions archived. Finish setup to start another."
-            : "All sessions archived."
+            ? "All sessions are archived. Finish setup to start a session."
+            : "All sessions are archived."
           : shouldResumeSetup
-            ? "Finish setup to start a session."
-            : "Start with a task or Linear issue."}
+            ? "Set up this workspace to start sessions."
+            : "Start from a prompt."}
       </p>
       <div className="mt-5">
         {shouldResumeSetup ? (

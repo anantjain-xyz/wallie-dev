@@ -318,7 +318,7 @@ describe("SessionDetailPageClient", () => {
     renderExactReview(data, target);
 
     await waitFor(() => expect(screen.getByText(artifact.payload)).toBeVisible());
-    expect(screen.getByText("This review link is no longer current.")).toBeVisible();
+    expect(screen.getByText("This link points to an older review.")).toBeVisible();
     expect(screen.getByRole("link", { name: "Open current review" })).toHaveAttribute(
       "href",
       "/w/acme/sessions/7",
@@ -359,7 +359,7 @@ describe("SessionDetailPageClient", () => {
 
     const input = await screen.findByRole("textbox", { name: "Your answer" });
     await waitFor(() => expect(input).toBeEnabled());
-    const submit = screen.getByRole("button", { name: "Submit answer" });
+    const submit = screen.getByRole("button", { name: "Send answer" });
     fireEvent.change(input, { target: { value: "Launch in Europe first." } });
     expect(submit).toBeEnabled();
 
@@ -379,9 +379,9 @@ describe("SessionDetailPageClient", () => {
 
     readSpecification = Promise.resolve(new Response(null, { status: 403 }));
     fireEvent.focus(window);
-    expect(await screen.findByText("Could not verify this review link.")).toBeVisible();
+    expect(await screen.findByText("Couldn’t verify this clarification.")).toBeVisible();
     expect(screen.queryByRole("textbox", { name: "Your answer" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Submit answer" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send answer" })).toBeNull();
   });
 
   it("does not replace the anchored specification question with a newer question", async () => {
@@ -413,10 +413,10 @@ describe("SessionDetailPageClient", () => {
     });
     renderExactReview(data, target);
 
-    expect(await screen.findByText("This review link is no longer current.")).toBeVisible();
+    expect(await screen.findByText("This link points to an older review.")).toBeVisible();
     await waitFor(() => expect(screen.getByText(artifact.payload)).toBeVisible());
     expect(screen.queryByText(question)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Submit answer" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send answer" })).toBeNull();
     expect(request.mock.calls.some(([, options]) => options?.method === "POST")).toBe(false);
   });
 
@@ -442,7 +442,7 @@ describe("SessionDetailPageClient", () => {
 
     await waitFor(() => expect(screen.getByText(artifact.payload)).toBeVisible());
     expect(screen.getByRole("region", { name: "Product artifact" })).toBeVisible();
-    expect(screen.getByText("This review link is no longer current.")).toBeVisible();
+    expect(screen.getByText("This review is no longer open.")).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Approve / })).toBeNull();
     expect(request.mock.calls.some(([url]) => String(url).includes("stage=build"))).toBe(false);
   });
@@ -605,7 +605,7 @@ describe("SessionDetailPageClient", () => {
     expect(screen.queryByRole("button", { name: /^Approve / })).toBeNull();
     expect(screen.queryByRole("button", { name: "Request changes" })).toBeNull();
     expect(screen.queryByText("Old cached output")).toBeNull();
-    expect(screen.getByText(/current artifact cannot be identified safely/i)).toBeTruthy();
+    expect(screen.getByText(/couldn’t confirm the current artifact/i)).toBeTruthy();
     expect(screen.getByText("Retry recovery enabled")).toBeTruthy();
     // The evidence panel reads readiness; it must not fetch a review or mutation.
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -735,10 +735,12 @@ describe("SessionDetailPageClient", () => {
     expect(
       (screen.getByRole("textbox", { name: "Feedback for Wallie" }) as HTMLTextAreaElement).value,
     ).toBe("Keep the keyboard focus visible.");
-    expect(screen.getByRole("button", { name: "Queue rerun" }).hasAttribute("disabled")).toBe(
-      false,
+    expect(
+      screen.getByRole("button", { name: "Retry same submission" }).hasAttribute("disabled"),
+    ).toBe(false);
+    expect(within(screen.getByRole("dialog")).getByRole("alert")).toHaveTextContent(
+      "Rerun not confirmed.",
     );
-    expect(within(screen.getByRole("dialog")).getByRole("alert")).toHaveTextContent("Try again");
   });
 
   it.each([
@@ -818,6 +820,10 @@ describe("SessionDetailPageClient", () => {
             artifactVersion: target.artifactVersion,
             currentStage: data.session.pipeline.stages[0],
             currentStageId: target.stageId,
+            feedbackBatchId,
+            revisionJobId: "job-1",
+            revisionRunId: "run-1",
+            revisionGeneration: "job-1",
             phaseStatus: "rejected",
             rejectionCount: 1,
             updatedAt: "2026-06-07T12:00:00.000Z",
@@ -834,7 +840,9 @@ describe("SessionDetailPageClient", () => {
         );
         expect(screen.getByText("awaiting_review")).toBeInTheDocument();
         expect(brief).toBeInTheDocument();
-        expect(within(dialog).getByRole("alert")).toHaveTextContent("Review changed.");
+        expect(within(dialog).getByRole("alert")).toHaveTextContent(
+          "The artifact or review changed.",
+        );
         expect(within(dialog).getByRole("textbox", { name: "Feedback for Wallie" })).toHaveValue(
           note,
         );
@@ -1008,6 +1016,9 @@ describe("SessionDetailPageClient", () => {
               rejectionCount: 1,
               updatedAt: "2026-06-07T12:00:00.000Z",
               feedbackBatchId: batch ? feedbackBatchId : undefined,
+              ...(batch
+                ? { revisionJobId: "job-1", revisionRunId: "run-1", revisionGeneration: "job-1" }
+                : {}),
               ...(status >= 400 ? { error: "Submission rejected." } : {}),
             },
             { status },
@@ -1039,8 +1050,8 @@ describe("SessionDetailPageClient", () => {
         expect(mocked.pushToast).toHaveBeenCalledWith(
           expect.objectContaining({
             title:
-              status >= 400
-                ? "Could not queue changes."
+              status >= 400 || (action === "reject" && !batch)
+                ? "Rerun not confirmed."
                 : action === "reject"
                   ? "Changes queued."
                   : "Review approved.",
@@ -1083,19 +1094,19 @@ describe("SessionDetailPageClient", () => {
         initialFormattedArtifactKey: null,
       }),
     );
-    await act(async () => fireEvent.click(view.getByRole("button", { name: "Archive" })));
+    await act(async () => fireEvent.click(view.getByRole("button", { name: "Archive session" })));
     const undo = mocked.pushToast.mock.calls.find(([toast]) => toast.action?.label === "Undo")?.[0]
       .action;
     expect(undo).toBeDefined();
     await act(async () => undo!.onClick());
-    expect((view.getByRole("button", { name: "Archive" }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
+    expect(
+      (view.getByRole("button", { name: "Archive session" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
     expect(mocked.refresh).not.toHaveBeenCalled();
     mocked.refresh.mockImplementation(() => {
-      expect((view.getByRole("button", { name: "Archive" }) as HTMLButtonElement).disabled).toBe(
-        false,
-      );
+      expect(
+        (view.getByRole("button", { name: "Archive session" }) as HTMLButtonElement).disabled,
+      ).toBe(false);
     });
     await act(async () =>
       finishUndo(
@@ -1153,7 +1164,7 @@ describe("SessionDetailPageClient", () => {
         }),
       ),
     );
-    const archive = screen.getByRole("button", { name: "Archive" });
+    const archive = screen.getByRole("button", { name: "Archive session" });
     fireEvent.click(archive);
     const confirmation = await screen.findByRole("alertdialog");
     expect(confirmation).toHaveAccessibleDescription(/Unarchiving won’t restart this run/);
@@ -1165,14 +1176,14 @@ describe("SessionDetailPageClient", () => {
     expect(requests).toEqual([]);
     fireEvent.click(archive);
     await act(async () =>
-      fireEvent.click(screen.getByRole("button", { name: "Stop run and archive" })),
+      fireEvent.click(screen.getByRole("button", { name: "Stop work and archive" })),
     );
     expect(requests).toEqual(["POST"]);
     const undo = mocked.pushToast.mock.calls.find(([toast]) => toast.action?.label === "Undo")?.[0];
     expect(undo?.description).toMatch(/doesn’t restart the run/);
     await act(async () => undo?.action?.onClick());
     expect(requests).toEqual(["POST", "DELETE"]);
-    expect(screen.getByRole("button", { name: "Archive" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Archive session" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: /^Approve / })).toBeNull();
   });
 
@@ -1288,7 +1299,8 @@ describe("SessionDetailPageClient", () => {
     const data = makeSessionDetailData();
     data.session.phaseStatus = "approved";
     const html = renderDetail({ data });
-    expect(html).toContain("Approval does not merge the pull request or deploy the code");
+    expect(html).toContain("The final stage is approved.");
+    expect(html).not.toContain("Check GitHub");
     expect(html).toContain("No pull request is linked to this session.");
     expect(html).not.toContain("Open pull request");
   });
@@ -1345,14 +1357,14 @@ describe("SessionDetailPageClient", () => {
       headerMatch?.[2]?.indexOf("<h1") ?? 0,
     );
     expect(headerMatch?.[2]).toContain(data.session.title);
-    expect(headerMatch?.[2]).toContain('aria-label="Archive"');
+    expect(headerMatch?.[2]).toContain('aria-label="Archive session"');
     expect(headerMatch?.[2]).not.toMatch(/line-clamp|overflow-hidden|truncate/);
   });
 
   it("renders the header Archive control as a compact icon button", () => {
     const html = renderDetail();
     const document = new DOMParser().parseFromString(html, "text/html");
-    const archive = document.querySelector('header button[aria-label="Archive"]');
+    const archive = document.querySelector('header button[aria-label="Archive session"]');
 
     expect(archive).not.toBeNull();
     expect(archive?.className.split(/\s+/)).toContain("ui-icon-button");
@@ -1461,7 +1473,7 @@ describe("SessionDetailPageClient", () => {
       },
     ];
     const html = renderDetail({
-      activity: createElement("div", null, "Run activity is temporarily unavailable"),
+      activity: createElement("div", null, "Couldn’t load run history"),
       data,
       initialFormattedArtifact: createElement("article", null, "Rendered artifact"),
       initialFormattedArtifactKey: "11111111-1111-4111-8111-111111111111:product:id:artifact-1",
@@ -1505,7 +1517,7 @@ describe("SessionDetailPageClient", () => {
     ];
     const html = renderDetail({
       data,
-      activity: createElement(SessionActivityPlaceholder, null, "Loading activity…"),
+      activity: createElement(SessionActivityPlaceholder, null, "Loading run history…"),
     });
 
     expect(html).toContain(">Plan</span>");
@@ -1515,9 +1527,9 @@ describe("SessionDetailPageClient", () => {
     expect(html).not.toContain("Waiting for this stage’s artifact");
     expect(html).toContain("Stop run");
     expect(html).toContain("ui-button text-danger");
-    expect(html.indexOf("Stop run")).toBeGreaterThan(html.indexOf('aria-label="Archive"'));
+    expect(html.indexOf("Stop run")).toBeGreaterThan(html.indexOf('aria-label="Archive session"'));
     const document = new DOMParser().parseFromString(html, "text/html");
-    const archive = document.querySelector('header button[aria-label="Archive"]');
+    const archive = document.querySelector('header button[aria-label="Archive session"]');
     expect(archive?.className.split(/\s+/)).toContain("ui-icon-button");
     expect(archive?.textContent?.trim()).toBe("");
     expect(html).not.toContain("Wallie is generating this stage’s artifact.");
@@ -1551,13 +1563,13 @@ describe("SessionDetailPageClient", () => {
     expect(unarchive).toBeDefined();
     expect(unarchive?.className.split(/\s+/)).toContain("ui-button");
     expect(unarchive?.textContent).toContain("Unarchive");
-    expect(document.querySelector('header button[aria-label="Archive"]')).toBeNull();
+    expect(document.querySelector('header button[aria-label="Archive session"]')).toBeNull();
   });
 
   it("keeps Request changes when the viewer cannot approve", () => {
     const html = renderDetail({ canReview: false });
     expect(html).toContain("Request changes");
-    expect(html).toContain("Only stage approvers can approve.");
+    expect(html).toContain("You can request changes. A stage approver must approve.");
     expect(html).not.toContain("Approve Product");
   });
 
@@ -1653,10 +1665,14 @@ it("replays an unconfirmed exact clarification answer and keeps approval closed"
   const input = screen.getByRole("textbox", { name: "Your answer" });
   await waitFor(() => expect(input).toBeEnabled());
   fireEvent.change(input, { target: { value: "  Start in Europe.  " } });
-  fireEvent.click(screen.getByRole("button", { name: "Submit answer" }));
-  expect(await screen.findByText("Answer unconfirmed. Your draft was kept.")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
+  expect(
+    await screen.findByText(
+      "Answer not confirmed. Retry without changing it to resend the same answer.",
+    ),
+  ).toBeVisible();
   expect(input).toHaveValue("  Start in Europe.  ");
-  fireEvent.click(screen.getByRole("button", { name: "Submit answer" }));
+  fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
 
   expect(await screen.findByRole("heading", { name: "Clarification answered" })).toBeVisible();
   expect(attempts).toHaveLength(2);
@@ -1718,7 +1734,7 @@ it("waits for an authoritative current specification before offering approval", 
     }),
   );
   for (let refresh = 0; refresh < 2; refresh++) {
-    expect(await screen.findByText("Could not confirm clarification status.")).toBeVisible();
+    expect(await screen.findByText("Couldn’t check this clarification.")).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Approve / })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Refresh clarification" }));
   }
@@ -1774,7 +1790,7 @@ it("shows an accepted budget exhaustion after reloading the parked specification
   ).toBeVisible();
   expect(screen.getByText("The specification’s execution budget is exhausted.")).toBeVisible();
   expect(screen.queryByRole("button", { name: /^Approve / })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Submit answer" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Send answer" })).toBeNull();
 });
 
 it("does not promise automatic archival for a Linear-linked manual-merge workflow", () => {

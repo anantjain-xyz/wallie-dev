@@ -46,7 +46,10 @@ export async function POST(request: Request, { params }: RouteContext) {
 
   const body = createFactorySchema.safeParse(await request.json().catch(() => null));
   if (!body.success) {
-    return errorResponse("Provide a factory name and lowercase hyphenated slug.", 400);
+    return errorResponse(
+      "Enter a factory name and a slug using lowercase letters, numbers, and single hyphens.",
+      400,
+    );
   }
 
   try {

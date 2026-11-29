@@ -11,17 +11,18 @@ type FailureProps = { notFound?: boolean; reset?: () => void };
 
 export function RunInspectorFailure(props: FailureProps) {
   const { workspaceSlug } = useParams<{ workspaceSlug: string }>();
+  const recovery = { ...props, title: props.notFound ? "Run unavailable" : undefined };
   return (
     <Suspense
       fallback={
         <PageFailure
-          {...props}
+          {...recovery}
           returnHref={workspaceRunsPath(workspaceSlug)}
           returnLabel="Back to runs"
         />
       }
     >
-      <ContextualRunFailure {...props} workspaceSlug={workspaceSlug} />
+      <ContextualRunFailure {...recovery} workspaceSlug={workspaceSlug} />
     </Suspense>
   );
 }
@@ -29,7 +30,7 @@ export function RunInspectorFailure(props: FailureProps) {
 function ContextualRunFailure({
   workspaceSlug,
   ...props
-}: FailureProps & { workspaceSlug: string }) {
+}: FailureProps & { title?: string; workspaceSlug: string }) {
   const values = useSearchParams().getAll("fromRuns");
   const returnTo = runListReturn(workspaceSlug, values.length === 1 ? values[0] : undefined);
   return (

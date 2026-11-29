@@ -518,7 +518,7 @@ export function BenchmarkComparisonForm({
         </p>
         <p className="type-secondary text-muted">
           {taskCount > 0
-            ? "Both configurations use the same saved task inputs. Freezing does not start trials."
+            ? "Both configurations use the same task revisions. Freezing saves the comparison without running trials."
             : "An empty suite can be saved, but needs at least one frozen task to compare configurations."}
         </p>
       </div>
@@ -671,7 +671,7 @@ export function BenchmarkComparisonForm({
           >
             <p className="type-label text-success">Comparison frozen</p>
             <p className="type-secondary">
-              Trials haven’t started. View the comparison for scheduling prerequisites.
+              Trials haven’t started. Open the comparison for scheduling instructions.
             </p>
             <p className="type-secondary">
               {receipt.materializedTrialCount} planned · {receipt.eligibleTrialCount} eligible ·{" "}

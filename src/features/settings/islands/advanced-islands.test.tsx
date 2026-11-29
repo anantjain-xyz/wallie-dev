@@ -49,11 +49,11 @@ describe("MaintenanceIsland", () => {
     render(<MaintenanceIsland canManage workspaceId="workspace-1" workspaceName="Acme Lab" />);
 
     expect(screen.getByText("Acme Lab")).toBeInTheDocument();
-    expect(screen.getByText(/worker handles orphaned sandboxes separately/)).toBeInTheDocument();
+    expect(screen.getByText(/stop their sandboxes, and archive sessions/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Run maintenance" }));
 
     const result = await screen.findByRole("status");
-    expect(result).toHaveTextContent("Maintenance pass finished.");
+    expect(result).toHaveTextContent("Maintenance finished.");
     expect(screen.queryByText("Processing")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Maintenance" })).not.toBeInTheDocument();
     expect(document.getElementById("maintenance")).toBeNull();
@@ -79,7 +79,7 @@ describe("MaintenanceIsland", () => {
     fireEvent.click(screen.getByRole("button", { name: "Run maintenance" }));
 
     const result = await screen.findByRole("status");
-    expect(result).toHaveTextContent("Maintenance returned partial results.");
+    expect(result).toHaveTextContent("Maintenance finished with incomplete checks.");
     expect(result).toHaveTextContent("Stalled-job recovery did not finish.");
     expect(result).toHaveTextContent("Linear paused checks because of its rate limit.");
     expect(result).toHaveTextContent("GitHub verification failed for 1 pull request.");
@@ -105,7 +105,7 @@ describe("MaintenanceIsland", () => {
     fireEvent.click(screen.getByRole("button", { name: "Run maintenance" }));
 
     const result = await screen.findByRole("status");
-    expect(result).toHaveTextContent("Maintenance returned partial results.");
+    expect(result).toHaveTextContent("Maintenance finished with incomplete checks.");
     expect(result).toHaveTextContent("GitHub verification did not finish.");
     const refreshedCell = screen.getByText("GitHub checks refreshed").parentElement!;
     expect(within(refreshedCell).getByText("1")).toBeInTheDocument();
@@ -129,8 +129,15 @@ describe("MaintenanceIsland", () => {
     expect(run).toHaveTextContent("Running…");
     expect(screen.queryByText("Jobs queued for retry")).not.toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
-    finish(Response.json({ error: "Rate limit exceeded. Please retry later." }, { status: 429 }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Please retry later");
+    finish(
+      Response.json(
+        { error: "Rate limit exceeded." },
+        { status: 429, headers: { "Retry-After": "17" } },
+      ),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Too many requests. Try again in 17 seconds.",
+    );
     expect(screen.queryByText("Jobs queued for retry")).not.toBeInTheDocument();
   });
 

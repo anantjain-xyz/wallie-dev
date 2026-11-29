@@ -23,7 +23,7 @@ import {
   benchmarkHarnessNames,
   benchmarkReasonLabel,
   benchmarkRuntimeNames,
-  benchmarkTrialStatuses,
+  benchmarkTrialDisplayState,
 } from "./benchmark-trial-labels";
 import { BenchmarkTrialRefresh } from "./benchmark-trial-refresh";
 import { BenchmarkTrialTranscriptRetry } from "./benchmark-trial-transcript-retry";
@@ -66,7 +66,7 @@ function ExactBrowserMedia({
             ? owner
               ? "No browser evidence matches the original run’s accepted commit and tree."
               : "No matching original run is available."
-            : "No browser evidence matches this trial’s accepted output commit and tree."
+            : "No browser evidence for the accepted output commit and tree."
         }
       />
     );
@@ -106,13 +106,16 @@ export function BenchmarkTrialEvidenceView({
   const role = benchmarkCandidateRole(candidate.position);
   const runtime = benchmarkRuntimeNames[candidate.workerRuntime] ?? candidate.workerRuntime;
   const active = trial.status === "pending" || trial.status === "running";
+  const { label, value, notScheduled } = benchmarkTrialDisplayState(trial);
   const { resultDigest } = output;
   const outputAccepted = output.availability === "available" && resultDigest !== null;
-  const outputMissing = active
-    ? "Not available yet."
-    : trial.status === "succeeded" && source.availability === "unavailable"
-      ? "Accepted output is unavailable because the original evidence could not be read."
-      : "No accepted output.";
+  const outputMissing = notScheduled
+    ? "Not scheduled. No accepted output."
+    : active
+      ? "No accepted output yet."
+      : trial.status === "succeeded" && source.availability === "unavailable"
+        ? "Accepted output is unavailable because the original evidence could not be read."
+        : "No accepted output.";
   const transcriptEndpoint = `${endpoint}/transcript`;
   const backLink = (
     <BackLink className="hover:text-foreground" href={comparisonHref} prefetch={false}>
@@ -140,7 +143,7 @@ export function BenchmarkTrialEvidenceView({
         actions={
           <>
             <span role="status">
-              <Status {...benchmarkTrialStatuses[trial.status]} />
+              <Status label={label} value={value} />
             </span>
             <BenchmarkTrialRefresh />
           </>
@@ -341,9 +344,11 @@ export function BenchmarkTrialEvidenceView({
               <EvidenceState
                 availability={diff.availability}
                 missing={
-                  active
-                    ? "Not available yet."
-                    : "An exact output diff was not retained for this trial."
+                  notScheduled
+                    ? "Not scheduled. No output diff."
+                    : active
+                      ? "No output diff yet."
+                      : "An exact output diff was not retained for this trial."
                 }
               />
             )}
@@ -374,9 +379,11 @@ export function BenchmarkTrialEvidenceView({
                 missing={
                   output.transcriptExpiredAt
                     ? "This transcript expired under the workspace retention policy."
-                    : active
-                      ? "Not available yet."
-                      : "No retained transcript is available for this trial."
+                    : notScheduled
+                      ? "Not scheduled. No transcript."
+                      : active
+                        ? "No transcript yet."
+                        : "No retained transcript is available for this trial."
                 }
               />
             </div>

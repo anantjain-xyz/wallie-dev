@@ -15,11 +15,11 @@ import {
   buildSessionsListHref,
   sessionsPaginationDirection,
 } from "@/features/sessions/list/sessions-list-mutations";
-import { SESSION_LIST_DEFAULT_SORT } from "@/features/sessions/list/sessions-list-query-state";
 import type { SessionFilterKey, SessionListQueryState } from "@/features/sessions/types";
 import { workspaceSessionsPath } from "@/lib/routes";
 
 type SessionsPageProps = {
+  emptyFactoryScope?: { manageHref?: string };
   factoryId?: string;
   factoryName?: string;
   factoryQuery?: string;
@@ -64,13 +64,13 @@ function SessionsEmptyPanel({
   title,
 }: {
   action?: ReactNode;
-  body: string;
+  body?: string;
   title: string;
 }) {
   return (
     <div className="ui-sheet flex flex-col items-center border-dashed px-6 py-16 text-center">
       <p className="text-[14px] font-semibold text-foreground">{title}</p>
-      <p className="mt-2 max-w-sm text-[13px] leading-5 text-muted">{body}</p>
+      {body ? <p className="mt-2 max-w-sm text-[13px] leading-5 text-muted">{body}</p> : null}
       {action ? <div className="mt-5 flex flex-wrap justify-center gap-2">{action}</div> : null}
     </div>
   );
@@ -91,6 +91,7 @@ function withExplicitScope(href: string, scope: SessionFilterKey) {
  * the only hydrated surfaces; row text/metadata/links render on the server.
  */
 export function SessionsPage({
+  emptyFactoryScope,
   factoryId,
   factoryQuery,
   factorySelector,
@@ -116,16 +117,13 @@ export function SessionsPage({
   const returnTo = listHref(queryState);
   const firstPageHref = listHref({ ...queryState, cursor: null });
   const clearFiltersScope = queryState.scope === "all" ? "all" : "active";
-  const clearFiltersHref =
-    clearFiltersScope === "all" || queryState.sort !== SESSION_LIST_DEFAULT_SORT
-      ? listHref({
-          cursor: null,
-          query: "",
-          scope: clearFiltersScope,
-          sort: queryState.sort,
-          stageSlug: null,
-        })
-      : null;
+  const clearFiltersHref = listHref({
+    cursor: null,
+    query: "",
+    scope: clearFiltersScope,
+    sort: queryState.sort,
+    stageSlug: null,
+  });
   const viewAllHref = listHref({
     cursor: null,
     query: "",
@@ -134,12 +132,7 @@ export function SessionsPage({
     stageSlug: null,
   });
   const acrossFactoriesHref = workspaceSessionsPath(workspaceSlug, { factory: "all" });
-  const canWiden =
-    !aggregateScope || queryState.scope !== "all" || queryState.stageSlug || queryState.status;
-  const widenedSearchHref = listHref(
-    { ...queryState, cursor: null, scope: "all", stageSlug: null, status: undefined },
-    "all",
-  );
+  const widenedSearchHref = listHref({ ...queryState, cursor: null }, "all");
 
   // A locally hidden last row is not an empty result set: later pages and other
   // slices can still hold sessions, so the fallback stays page-local.
@@ -156,7 +149,7 @@ export function SessionsPage({
     return (
       <SessionsEmptyPanel
         action={action ?? undefined}
-        body="Refresh the list or change filters to see more sessions."
+        body={action ? undefined : "Refresh the list or change filters to see more sessions."}
         title="No sessions on this page"
       />
     );
@@ -179,8 +172,7 @@ export function SessionsPage({
                 Back to first page
               </Link>
             }
-            body="This page is empty. Return to the first page to keep browsing."
-            title="No more sessions on this page"
+            title="No sessions on this page"
           />
         );
       case "filtered":
@@ -188,21 +180,27 @@ export function SessionsPage({
           <SessionsEmptyPanel
             action={
               <>
-                {canWiden ? (
+                {!aggregateScope ? (
                   <Link className="ui-button" href={widenedSearchHref}>
-                    Search all sessions in accessible factories
+                    {queryState.query.trim()
+                      ? "Search across factories"
+                      : "View sessions across factories"}
+                  </Link>
+                ) : queryState.scope === "active" ? (
+                  <Link
+                    className="ui-button"
+                    href={listHref({ ...queryState, cursor: null, scope: "all" })}
+                  >
+                    Include archived sessions
                   </Link>
                 ) : null}
-                {clearFiltersHref ? (
-                  <Link className="ui-button" href={clearFiltersHref}>
-                    {queryState.scope === "archived"
-                      ? "Show unfiltered, unarchived sessions"
-                      : "Show unfiltered sessions"}
-                  </Link>
-                ) : null}
+                <Link className="ui-button" href={clearFiltersHref}>
+                  {queryState.scope === "archived"
+                    ? "Show unarchived sessions"
+                    : "Clear search and filters"}
+                </Link>
               </>
             }
-            body="No sessions match the search and filters in this scope."
             title="No matching sessions"
           />
         );
@@ -225,11 +223,7 @@ export function SessionsPage({
                 View all sessions
               </Link>
             }
-            body={
-              resolution.scope === "active"
-                ? "All sessions are archived."
-                : "No sessions are archived."
-            }
+            body={resolution.scope === "active" ? "All sessions are archived." : undefined}
             title={
               resolution.scope === "active" ? "No unarchived sessions" : "No archived sessions"
             }
@@ -237,10 +231,7 @@ export function SessionsPage({
         );
       case "scope-empty":
         return resolution.aggregate ? (
-          <SessionsEmptyPanel
-            body="No sessions across accessible factories yet."
-            title="No sessions yet"
-          />
+          <SessionsEmptyPanel title="No sessions across these factories yet" />
         ) : (
           <SessionsEmptyPanel
             action={
@@ -248,8 +239,7 @@ export function SessionsPage({
                 View sessions across factories
               </Link>
             }
-            body="No sessions in this factory yet."
-            title="No sessions yet"
+            title="No sessions in this factory yet"
           />
         );
     }
@@ -273,16 +263,30 @@ export function SessionsPage({
         titleAsChild
       />
 
-      <SessionsCommandBar
-        key={factoryQuery ?? ""}
-        factoryQuery={factoryQuery}
-        queryState={initialData.queryState}
-        scopeFacets={initialData.scopeFacets}
-        stageFacets={initialData.stageFacets}
-        workspaceSlug={workspaceSlug}
-      />
+      {emptyFactoryScope ? null : (
+        <SessionsCommandBar
+          key={factoryQuery ?? ""}
+          factoryQuery={factoryQuery}
+          queryState={initialData.queryState}
+          scopeFacets={initialData.scopeFacets}
+          stageFacets={initialData.stageFacets}
+          workspaceSlug={workspaceSlug}
+        />
+      )}
 
-      {sessions.length === 0 ? (
+      {emptyFactoryScope ? (
+        <SessionsEmptyPanel
+          action={
+            emptyFactoryScope.manageHref ? (
+              <Link className="ui-button" href={emptyFactoryScope.manageHref}>
+                Manage factories
+              </Link>
+            ) : undefined
+          }
+          body={emptyFactoryScope.manageHref ? undefined : "Ask a workspace admin for access."}
+          title="No active factories available"
+        />
+      ) : sessions.length === 0 ? (
         renderListEmpty(initialData.hasAnySession)
       ) : (
         <SessionsLedgerVisibilityProvider
@@ -315,7 +319,9 @@ export function SessionsPage({
         </SessionsLedgerVisibilityProvider>
       )}
 
-      {sessions.length > 0 && (queryState.cursor || initialData.nextCursor) ? (
+      {!emptyFactoryScope &&
+      sessions.length > 0 &&
+      (queryState.cursor || initialData.nextCursor) ? (
         <nav
           aria-label="Session pages"
           className="mt-4 flex flex-wrap items-center justify-between gap-2"

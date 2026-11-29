@@ -396,7 +396,7 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
 
     await page.goto(analytics);
     const exports = page.getByRole("region", { name: "Export analytics" });
-    await exports.getByRole("button", { name: "Create export snapshot", exact: true }).click();
+    await exports.getByRole("button", { name: "Create snapshot", exact: true }).click();
     const json = await download(page, "JSON");
     const csv = await download(page, "CSV");
     const firstDocument: unknown = JSON.parse(json.bytes.toString("utf8"));
@@ -623,7 +623,7 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
     await expect(evidence).toContainText(correction.deploymentObservationId);
     await expect(evidence).not.toContainText(fixture.deploymentObservationId);
 
-    await exports.getByRole("button", { name: "Create export snapshot", exact: true }).click();
+    await exports.getByRole("button", { name: "Create snapshot", exact: true }).click();
     const nextJson = await download(page, "JSON");
     const nextDocument: unknown = JSON.parse(nextJson.bytes.toString("utf8"));
     const next = snapshot.parse(nextDocument);

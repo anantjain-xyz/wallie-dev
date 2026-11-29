@@ -155,7 +155,7 @@ export function SessionConversationPanel({
     >
       {view.status === "unavailable" ? (
         <p role="status" className="text-xs text-muted">
-          Conversation unavailable.
+          This conversation isn’t available.
         </p>
       ) : null}
       {loading ? (

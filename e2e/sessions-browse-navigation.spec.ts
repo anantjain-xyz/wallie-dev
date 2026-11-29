@@ -13,7 +13,7 @@ const currentView = (page: Page) => views(page).locator('[aria-current="page"]')
 const status = (page: Page) => page.getByRole("combobox", { name: "Filter by status" });
 
 async function applyBoardSearch(page: Page, query: string) {
-  const input = page.getByRole("searchbox", { name: "Search active board" });
+  const input = page.getByRole("searchbox", { name: "Search Board sessions" });
   await input.fill(query);
   await expect(page.getByRole("button", { name: "Search", exact: true })).toBeEnabled();
   await input.press("Enter");
@@ -38,7 +38,7 @@ test("one Sessions entry marks both views and carries compatible factory and sta
   await expect(sessions).toHaveAttribute("aria-current", "page");
   await expect(currentView(page)).toHaveText("Board");
 
-  const boardSearch = page.getByRole("searchbox", { name: "Search active board" });
+  const boardSearch = page.getByRole("searchbox", { name: "Search Board sessions" });
   await status(page).click();
   await page.getByRole("option", { name: "Awaiting review", exact: true }).click();
   await expect(page).toHaveURL(`${boardPath}?status=awaiting_review`);
@@ -144,9 +144,12 @@ test("archived list filters and deep links return intact without carrying search
   await expect(
     page.getByRole("main").getByText("No matching sessions", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Clear", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Reset filters", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Clear search", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Show unfiltered sessions" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Clear search and filters" })).toHaveAttribute(
+    "href",
+    `${listPath}?scope=active&factory=all`,
+  );
   await page.goto(`${listPath}?factory=unavailable`);
   await expect(page.getByRole("heading", { name: "Factory unavailable" })).toBeVisible();
   await expect(board).toHaveAttribute("href", `${boardPath}?factory=unavailable`);
@@ -173,7 +176,7 @@ test("the All factories overview links to the exact board and restores applied s
   await expect(overview.getByRole("tablist")).toHaveCount(0);
 
   const query = "PR #12";
-  const search = page.getByRole("searchbox", { name: "Search active board" });
+  const search = page.getByRole("searchbox", { name: "Search Board sessions" });
   const match = overview.getByRole("link", {
     name: "Review session Keyboard shortcuts for session triage",
   });
@@ -257,7 +260,7 @@ test("Back keeps the saved Board stage even if another stage has the only match"
   await signIn(page, boardPath);
   await status(page).click();
   await page.getByRole("option", { name: "Awaiting review", exact: true }).click();
-  const search = page.getByRole("searchbox", { name: "Search active board" });
+  const search = page.getByRole("searchbox", { name: "Search Board sessions" });
   await applyBoardSearch(page, "Google Workspace");
   const plan = page.getByRole("tab", { name: "Plan, 1 matching session" });
   const build = page.getByRole("tab", { name: "Build, 0 matching sessions" });
@@ -325,7 +328,7 @@ test("a Board status edit keeps automatic stage selection responsive", async ({ 
   await expect(build).toBeVisible();
 
   await status(page).click();
-  await page.getByRole("option", { name: "Changes requested", exact: true }).click();
+  await page.getByRole("option", { name: "Changes requested or stopped", exact: true }).click();
   await expect(page).toHaveURL(`${boardPath}?status=rejected`);
   await expect(page.getByRole("tab", { name: "Plan, 0 matching sessions" })).toBeVisible();
   await expect(build).toHaveAttribute("aria-selected", "true");
@@ -339,7 +342,7 @@ test("another account cannot recover the previous Board search in the same tab",
   await signIn(page, boardPath);
   await status(page).click();
   await page.getByRole("option", { name: "Awaiting review", exact: true }).click();
-  const search = page.getByRole("searchbox", { name: "Search active board" });
+  const search = page.getByRole("searchbox", { name: "Search Board sessions" });
   await applyBoardSearch(page, previousSearch);
   await expect(page.getByText("0 matching sessions", { exact: true })).toBeVisible();
   const saved = await page.evaluate(() => ({

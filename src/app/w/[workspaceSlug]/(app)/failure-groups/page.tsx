@@ -4,7 +4,6 @@ import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { FactorySelector } from "@/features/factories/factory-selector";
-import { FactoryUnavailable } from "@/features/factories/factory-unavailable";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 import { FailureGroupFilters } from "@/features/factory-failures/failure-group-filters";
 import { loadFailureGroupScope } from "@/features/factory-failures/failure-group-scope";
@@ -30,41 +29,35 @@ import {
   workspaceFailureGroupPath,
   workspaceFailureGroupsPath,
   workspaceRunsPath,
-  workspaceSessionsPath,
 } from "@/lib/routes";
 
 const FAILURE_GROUPS_FACTORY_RESET_PARAMS = ["revision"] as const;
 
-function UnavailableFactory({
-  factories,
-  workspaceSlug,
-}: {
-  factories: FactorySelectionOption[];
-  workspaceSlug: string;
-}) {
-  if (!factories.length)
-    return <FactoryUnavailable title="Failure groups" workspaceSlug={workspaceSlug} />;
+function UnavailableFactory({ factories }: { factories: FactorySelectionOption[] }) {
   return (
     <PageContainer>
       <PageHeader
         title="Failure groups"
         actionsRightOnDesktop
         actions={
-          <FactorySelector
-            factories={factories}
-            resetParams={FAILURE_GROUPS_FACTORY_RESET_PARAMS}
-            selectedValue="unavailable"
-          />
+          factories.length ? (
+            <FactorySelector
+              factories={factories}
+              resetParams={FAILURE_GROUPS_FACTORY_RESET_PARAMS}
+              selectedValue="unavailable"
+            />
+          ) : undefined
         }
       />
       <section className="ui-sheet space-y-3 p-5">
-        <h2 className="type-label">Factory unavailable</h2>
+        <h2 className="type-label">
+          {factories.length ? "Factory unavailable" : "No active factories available to you"}
+        </h2>
         <p className="type-secondary text-muted">
-          Choose an accessible factory from the Factory picker to browse its failure groups.
+          {factories.length
+            ? "Choose another factory."
+            : "Ask a workspace admin to check setup or access."}
         </p>
-        <Link className="ui-button" href={workspaceSessionsPath(workspaceSlug, { factory: "all" })}>
-          View accessible sessions
-        </Link>
       </section>
     </PageContainer>
   );
@@ -88,7 +81,8 @@ async function FailureGroupsPage({
     loadFailureGroupScope(workspaceSlug, search.factory),
     loadActiveWorkspaceFactoryOptions(workspaceSlug),
   ]);
-  if (!scope) return <UnavailableFactory factories={factories} workspaceSlug={workspaceSlug} />;
+  if (!scope || scope.factory.status !== "active")
+    return <UnavailableFactory factories={factories} />;
   const factorySelector = (
     <FactorySelector
       factories={factories}
@@ -118,7 +112,7 @@ async function FailureGroupsPage({
     listFailureCohorts(scope.supabase, scope, query.data),
     loadFailureActivation(scope.supabase, scope),
   ]);
-  if (!page) return <UnavailableFactory factories={factories} workspaceSlug={workspaceSlug} />;
+  if (!page) return <UnavailableFactory factories={factories} />;
   const [revisions, pinned, agentNames] = await Promise.all([
     listFailureRevisionPage(scope.supabase, scope, active),
     loadFailureRevisionOptions(
@@ -146,16 +140,7 @@ async function FailureGroupsPage({
 
   return (
     <PageContainer>
-      <PageHeader
-        actions={factorySelector}
-        actionsRightOnDesktop
-        title="Failure groups"
-        description={
-          scope.factory.status === "archived"
-            ? "This factory is archived. You can browse evidence, but reviews are closed."
-            : undefined
-        }
-      />
+      <PageHeader actions={factorySelector} actionsRightOnDesktop title="Failure groups" />
       <section aria-label="Failure groups" className="ui-sheet">
         {!empty ? (
           <FailureGroupFilters
@@ -210,7 +195,7 @@ async function FailureGroupsPage({
           <div className="space-y-2 px-4 py-6 sm:px-5">
             <h2 className="type-section-title">
               {page.cursor_unavailable
-                ? "This results page is no longer available"
+                ? "This page of results is unavailable"
                 : after
                   ? "No more failure groups"
                   : filtered
@@ -220,7 +205,7 @@ async function FailureGroupsPage({
             {!filtered && !after ? (
               <>
                 <p className="type-secondary text-muted">
-                  Related scorer and validation failures appear here as evidence is recorded.
+                  Groups form when Wallie records related scorer or validation failures.
                 </p>
                 <Link
                   className="ui-button"
@@ -242,7 +227,7 @@ async function FailureGroupsPage({
                 className="ui-button"
                 href={workspaceFailureGroupsPath(workspaceSlug, preserved)}
               >
-                First page
+                View first page
               </Link>
             ) : null}
             {page.next_cohort_id ? (

@@ -58,8 +58,13 @@ const PhaseActionBodySchema = z
     message: "Feedback submissions can only request changes.",
   });
 
-function errorResponse(code: SessionMutationErrorCode, error: string, status: number) {
-  return NextResponse.json<SessionMutationErrorResponse>({ code, error }, { status });
+function errorResponse(
+  code: SessionMutationErrorCode,
+  error: string,
+  status: number,
+  reason?: SessionMutationErrorResponse["reason"],
+) {
+  return NextResponse.json<SessionMutationErrorResponse>({ code, error, reason }, { status });
 }
 
 export async function POST(request: Request, { params }: Params) {
@@ -187,6 +192,7 @@ export async function POST(request: Request, { params }: Params) {
             "invalid_state",
             "Request a scope revision with acceptance criteria supported by the retained evidence.",
             422,
+            "scope_revision",
           );
         }
         if (result.errorCode === "PT423") {
@@ -194,6 +200,7 @@ export async function POST(request: Request, { params }: Params) {
             "invalid_state",
             "Answer the current clarification before approving.",
             409,
+            "unanswered_clarification",
           );
         }
         if (result.errorCode === "PT409") {
@@ -202,6 +209,7 @@ export async function POST(request: Request, { params }: Params) {
               "invalid_state",
               "The workflow is still starting. Refresh this review after it starts, then approve.",
               409,
+              "workflow_starting",
             );
           }
           return errorResponse(
@@ -213,16 +221,18 @@ export async function POST(request: Request, { params }: Params) {
         if (result.errorCode === "PT428")
           return errorResponse(
             "pr_readiness",
-            "PR readiness is not current or not Ready. Refresh PR verification and approve again.",
+            "Delivery readiness isn’t confirmed. Refresh verification before approving.",
             409,
           );
-        return errorResponse(
-          "stale_version",
-          result.errorCode === "PT412"
-            ? "This review changed. Refresh the review before approving."
-            : (result.error ?? "Approval failed"),
-          409,
-        );
+        if (result.errorCode === "approval_preparation_failed")
+          return errorResponse("mutation_failed", "Couldn’t prepare the next stage.", 422);
+        if (!result.errorCode || result.errorCode === "PT412" || result.errorCode === "40001")
+          return errorResponse(
+            "stale_version",
+            "This review changed. Refresh the review before approving.",
+            409,
+          );
+        return errorResponse("mutation_failed", "Couldn’t confirm the approval.", 500);
       }
       return loadMutationResult(supabase, timing, sessionRow.id);
     }
@@ -255,6 +265,7 @@ export async function POST(request: Request, { params }: Params) {
             "mutation_conflict",
             "This preparation is already part of the workflow. An approver can continue it. To revise the preparation, start a new session.",
             409,
+            "workflow_started",
           );
         }
         const scopeError = feedbackScopeError(result.errorCode);
@@ -355,11 +366,7 @@ async function loadMutationResult(
         { status: 202 },
       );
     }
-    return errorResponse(
-      "mutation_failed",
-      error?.message ?? "Wallie could not reconcile that session action.",
-      500,
-    );
+    return errorResponse("reconciliation_required", "Couldn’t confirm the session action.", 500);
   }
 
   return NextResponse.json<SessionPhaseMutationResult>({

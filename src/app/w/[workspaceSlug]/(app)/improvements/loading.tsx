@@ -5,7 +5,7 @@ export default function ImprovementsLoading() {
   return (
     <PageContainer className="space-y-5">
       <p className="sr-only" role="status">
-        Loading improvements
+        Loading improvements…
       </p>
       <SkeletonBlock className="h-9 w-44" />
       <div className="ui-sheet space-y-4 p-5">

@@ -404,9 +404,11 @@ it("describes OAuth registration revocation as workspace-wide and names affected
       workspaceId={scope.workspaceId}
     />,
   );
-  await userEvent.click(screen.getByRole("button", { name: "Revoke client" }));
+  await userEvent.click(
+    screen.getByRole("button", { name: "Revoke registration for Deployment viewer" }),
+  );
   const dialog = within(screen.getByRole("alertdialog"));
-  expect(dialog.getByText(/workspace registration and all its connections/)).toBeVisible();
+  expect(dialog.getByText(/workspace registration and disconnects this app/)).toBeVisible();
   expect(dialog.getByText("Affected factories: Release, Operations.")).toBeVisible();
 });
 

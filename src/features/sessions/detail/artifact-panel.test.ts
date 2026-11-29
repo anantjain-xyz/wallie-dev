@@ -457,7 +457,7 @@ describe("ArtifactPanel", () => {
     await user.keyboard("{Enter}");
     expect(calls()).toEqual([selectedBodyUrl]);
     const inspector = screen.getByRole("button", {
-      name: "Inspect artifact provenance",
+      name: "Show artifact provenance",
       expanded: false,
     });
     inspector.focus();
@@ -477,7 +477,7 @@ describe("ArtifactPanel", () => {
     ]);
     await user.click(screen.getByRole("button", { name: "Evidence", expanded: false }));
     await user.click(
-      screen.getByRole("button", { name: "Inspect artifact provenance", expanded: false }),
+      screen.getByRole("button", { name: "Show artifact provenance", expanded: false }),
     );
     await waitFor(() =>
       expect(calls()).toEqual([
@@ -513,7 +513,7 @@ describe("ArtifactPanel", () => {
       }),
     );
     expect(screen.queryByText("Latest formatted")).toBeNull();
-    expect(await screen.findByText(/current artifact is unavailable/i)).toBeTruthy();
+    expect(await screen.findByText(/couldn’t confirm the current artifact/i)).toBeTruthy();
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -593,7 +593,7 @@ describe("ArtifactPanel", () => {
     const artifactTab = screen.getByRole("tab", { name: "Rendered" });
     artifactTab.focus();
     fireEvent.keyDown(artifactTab, { key: "ArrowRight" });
-    fireEvent.keyDown(screen.getByRole("tab", { name: "Raw" }), { key: "ArrowRight" });
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Markdown" }), { key: "ArrowRight" });
 
     expect(screen.getByRole("tab", { name: "Versions" }).getAttribute("aria-selected")).toBe(
       "true",
@@ -1696,7 +1696,7 @@ describe("ArtifactPanel", () => {
     renderPanel({ initialFormattedArtifact: null, initialFormattedArtifactKey: null });
 
     expect((await screen.findByRole("alert")).textContent).toContain("Formatting unavailable");
-    fireEvent.click(screen.getByRole("tab", { name: "Raw" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Markdown" }));
     expect(screen.getByText("# Latest")).toBeTruthy();
   });
 
@@ -1714,7 +1714,7 @@ describe("ArtifactPanel", () => {
     });
 
     renderPanel();
-    fireEvent.click(screen.getByRole("tab", { name: "Raw" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Markdown" }));
     fireEvent.click(screen.getByRole("button", { name: "Copy Markdown" }));
 
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("# Latest"));
@@ -1741,13 +1741,13 @@ describe("ArtifactPanel", () => {
     });
 
     renderPanel();
-    fireEvent.click(screen.getByRole("tab", { name: "Raw" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Markdown" }));
     fireEvent.click(screen.getByRole("button", { name: "Copy Markdown" }));
 
     await waitFor(() =>
       expect(mockedToast.pushToast).toHaveBeenCalledWith({
         priority: "assertive",
-        title: "Could not copy Markdown.",
+        title: "Couldn’t copy Markdown. Select the text to copy it.",
         tone: "danger",
       }),
     );
