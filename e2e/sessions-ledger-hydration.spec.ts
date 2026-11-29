@@ -41,6 +41,43 @@ test.describe("sessions ledger 50-row fixture", () => {
       page.getByRole("button", { name: "Actions for session #1", exact: true }),
     ).toBeVisible();
 
+    // Long repository names must truncate inside the Repository column without
+    // overlapping the adjacent Updated column, both at full desktop and just
+    // above the 53rem compact-card breakpoint.
+    for (const width of [1280, 916]) {
+      await page.setViewportSize({ width, height: 800 });
+      const firstRow = page.locator(".session-list-row").first();
+      const repoMetrics = await firstRow.evaluate((row) => {
+        const repoCell = row.querySelector<HTMLElement>(".sessions-ledger-cell-repository");
+        const repoValue = repoCell?.querySelector<HTMLElement>("span:last-child");
+        const updatedCell = row.querySelector<HTMLElement>(".sessions-ledger-cell-updated");
+        if (!repoCell || !repoValue || !updatedCell) return null;
+        const style = getComputedStyle(repoValue);
+        const repoCellRect = repoCell.getBoundingClientRect();
+        const repoValueRect = repoValue.getBoundingClientRect();
+        const updatedRect = updatedCell.getBoundingClientRect();
+        return {
+          clientWidth: repoValue.clientWidth,
+          display: style.display,
+          overflow: style.overflow,
+          repoCellRight: repoCellRect.right,
+          repoValueRight: repoValueRect.right,
+          scrollWidth: repoValue.scrollWidth,
+          textOverflow: style.textOverflow,
+          updatedLeft: updatedRect.left,
+        };
+      });
+      expect(repoMetrics).not.toBeNull();
+      expect(repoMetrics!.display).toBe("block");
+      expect(repoMetrics!.overflow).toBe("hidden");
+      expect(repoMetrics!.textOverflow).toBe("ellipsis");
+      expect(repoMetrics!.scrollWidth).toBeGreaterThan(repoMetrics!.clientWidth);
+      expect(repoMetrics!.repoValueRight).toBeLessThanOrEqual(repoMetrics!.repoCellRight + 1);
+      expect(repoMetrics!.repoValueRight).toBeLessThanOrEqual(repoMetrics!.updatedLeft);
+    }
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+
     // Open overflow and archive via shared toast flow (no confirm dialog).
     await page.getByRole("button", { name: "Actions for session #1", exact: true }).click();
     await expect(page.getByRole("menuitem", { name: "Archive session" })).toBeVisible();
@@ -71,6 +108,26 @@ test.describe("sessions ledger 50-row fixture", () => {
     expect(mobileTitleMetrics.clientHeight).toBeLessThanOrEqual(mobileTitleMetrics.lineHeight * 2);
     expect(mobileTitleMetrics.clientHeight).toBeGreaterThan(mobileTitleMetrics.lineHeight * 2 - 2);
     expect(mobileTitleMetrics.scrollHeight).toBeGreaterThan(mobileTitleMetrics.clientHeight);
+
+    const mobileRepoMetrics = await page
+      .locator(".session-list-row")
+      .first()
+      .evaluate((row) => {
+        const repo = row.querySelector<HTMLElement>(".sessions-ledger-title-flow-repository");
+        if (!repo) return null;
+        return {
+          clientWidth: repo.clientWidth,
+          repoRight: repo.getBoundingClientRect().right,
+          rowRight: row.getBoundingClientRect().right,
+          scrollWidth: repo.scrollWidth,
+          viewportOverflow:
+            document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+    expect(mobileRepoMetrics).not.toBeNull();
+    expect(mobileRepoMetrics!.scrollWidth).toBeGreaterThan(mobileRepoMetrics!.clientWidth);
+    expect(mobileRepoMetrics!.repoRight).toBeLessThanOrEqual(mobileRepoMetrics!.rowRight + 1);
+    expect(mobileRepoMetrics!.viewportOverflow).toBeLessThanOrEqual(1);
 
     const title = page.getByRole("link", {
       name: "Open session #25: Seeded ledger session 25",
