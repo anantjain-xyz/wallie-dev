@@ -25,6 +25,7 @@ type NavigationLink = {
   active: boolean;
   href: string;
   label: string;
+  opensInNewTab?: true;
 };
 
 export function getGroupedWorkspaceNavigation({
@@ -106,6 +107,7 @@ export function getGroupedWorkspaceNavigation({
       routeTab("scorers", "Scorers"),
       ...(managed ? [routeTab("automations", "Automations")] : []),
       ...(managed ? [routeTab("governance", "Access")] : []),
+      { active: false, href: "/docs", label: "API docs", opensInNewTab: true },
     ];
   }
 
@@ -145,19 +147,24 @@ export function WorkspaceGroupTabs({
 
   if (tabs.length === 0) return null;
   const links = (entries: readonly NavigationLink[]) =>
-    entries.map(({ active, href, label }) => (
+    entries.map(({ active, href, label, opensInNewTab }) => (
       <Link
         aria-current={active ? "page" : undefined}
+        aria-label={opensInNewTab ? `${label} (opens in a new tab)` : undefined}
         className={cn(
           "ui-top-nav-tab min-h-11 sm:min-h-8",
           singleRow ? "shrink-0" : "text-wrap",
           active && "ui-top-nav-tab-active",
+          opensInNewTab && "gap-1",
         )}
         href={href}
         key={label}
         prefetch={false}
+        rel={opensInNewTab ? "noopener noreferrer" : undefined}
+        target={opensInNewTab ? "_blank" : undefined}
       >
         {label}
+        {opensInNewTab ? <span aria-hidden="true">↗</span> : null}
       </Link>
     ));
 

@@ -75,6 +75,7 @@ describe("grouped workspace navigation", () => {
     expect(markup).toContain('aria-label="Insights views"');
     expect(markup).toContain('aria-label="Insights sections"');
     expect(markup.match(/aria-current="page"/gu)).toHaveLength(2);
+    expect(markup).not.toContain('href="/docs"');
   });
 
   it("recognizes Inbox as the origin of a review without carrying the inbox filter as the resource owner", () => {
@@ -94,8 +95,8 @@ describe("grouped workspace navigation", () => {
   it("offers one ordered row of real links to the same resolved factory", () => {
     const factory = nav({ pathname: "/w/tandem/settings/factory-definition" });
     expect(factory.sections).toEqual([]);
-    expect(factory.tabs).toEqual(
-      [
+    expect(factory.tabs).toEqual([
+      ...[
         ["Pipeline", "settings/factory-definition"],
         ["Graph workflows", "workflows"],
         ["Agents", "agents"],
@@ -109,12 +110,16 @@ describe("grouped workspace navigation", () => {
         label,
         href: `/w/tandem/${path}?factory=mobile`,
       })),
-    );
+      { active: false, href: "/docs", label: "API docs", opensInNewTab: true },
+    ]);
     const markup = renderToStaticMarkup(
       <WorkspaceGroupTabs label="Factory" singleRow {...factory} />,
     );
     expect(markup.match(/<nav /gu)).toHaveLength(1);
     expect(markup.match(/aria-current="page"/gu)).toHaveLength(1);
+    expect(markup).toContain('aria-label="API docs (opens in a new tab)"');
+    expect(markup).toContain('rel="noopener noreferrer"');
+    expect(markup).toContain('target="_blank"');
     expect(markup).not.toMatch(/>Configuration<|>Knowledge<|>Definition</u);
   });
 
@@ -146,8 +151,8 @@ describe("grouped workspace navigation", () => {
         factories,
         scope: { kind: "factory", factory },
       }).tabs.map(({ label }) => label);
-    expect(labels([reader], false)).toEqual(["Agents", "Scorers"]);
-    expect(labels([retired], true)).toEqual(["Agents", "Scorers"]);
+    expect(labels([reader], false)).toEqual(["Agents", "Scorers", "API docs"]);
+    expect(labels([retired], true)).toEqual(["Agents", "Scorers", "API docs"]);
     expect(labels([mobile], false)).toEqual([
       "Graph workflows",
       "Agents",
@@ -156,7 +161,19 @@ describe("grouped workspace navigation", () => {
       "Scorers",
       "Automations",
       "Access",
+      "API docs",
     ]);
+  });
+
+  it("offers the unscoped docs link when no factory is available", () => {
+    const { tabs } = nav({
+      pathname: "/w/tandem/agents",
+      canManageDefinition: false,
+      factories: [],
+      scope: { kind: "unavailable" },
+    });
+    expect(tabs.map(({ label }) => label)).toEqual(["Agents", "Scorers", "API docs"]);
+    expect(tabs.at(-1)?.href).toBe("/docs");
   });
 
   it.each([
@@ -175,6 +192,7 @@ describe("grouped workspace navigation", () => {
       href: `/w/tandem/settings/factory-definition?factory=${request}`,
       label: "Pipeline",
     });
-    expect(tabs.every(({ href }) => href.endsWith(`?factory=${request}`))).toBe(true);
+    expect(tabs.slice(0, -1).every(({ href }) => href.endsWith(`?factory=${request}`))).toBe(true);
+    expect(tabs.at(-1)?.href).toBe("/docs");
   });
 });

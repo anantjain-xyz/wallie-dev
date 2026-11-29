@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 
 import { AdvancedRateLimits } from "@/features/settings/advanced-rate-limits";
@@ -242,7 +243,21 @@ async function AdvancedDetails({ initialData, setupData }: SettingsServerShellPr
   return (
     <Section
       anchorId="rate-limits"
-      tagline="These are configured request limits, not your remaining allowance."
+      tagline={
+        <>
+          These are configured request limits, not your remaining allowance.{" "}
+          <Link
+            aria-label="API rate limits (opens in a new tab)"
+            className="whitespace-nowrap text-link underline underline-offset-2"
+            href="/docs/api#errors-and-limits"
+            prefetch={false}
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            API rate limits <span aria-hidden="true">↗</span>
+          </Link>
+        </>
+      }
       title="Rate limits"
     >
       <AdvancedRateLimits limits={data.rateLimits} />

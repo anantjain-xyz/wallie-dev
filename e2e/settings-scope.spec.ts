@@ -123,6 +123,30 @@ test("an unavailable section is not linked from the outline", async ({ page }) =
   );
 });
 
+test("opens the API limits reference without leaving Advanced settings", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/dev/settings?category=advanced&role=member");
+  const originalUrl = page.url();
+  const link = page
+    .locator("#rate-limits")
+    .getByRole("link", { name: "API rate limits (opens in a new tab)", exact: true });
+  await expect(link).toHaveAttribute("href", "/docs/api#errors-and-limits");
+  await expect(link).toHaveAttribute("target", "_blank");
+  await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+
+  const [reference] = await Promise.all([page.waitForEvent("popup"), link.click()]);
+  try {
+    await expect(reference).toHaveURL(new URL("/docs/api#errors-and-limits", originalUrl).href);
+    await expect(
+      reference.getByRole("heading", { name: "Errors and limits", exact: true }),
+    ).toBeInViewport();
+    await expect(page).toHaveURL(originalUrl);
+    await expect(link).toBeVisible();
+  } finally {
+    await reference.close();
+  }
+});
+
 test("both the canonical secrets destination and legacy alias focus Workspace secrets", async ({
   page,
 }) => {
