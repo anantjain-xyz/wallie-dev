@@ -33,7 +33,7 @@ export function ClaudeCodeConnectionPanel({
   initialStatus,
   onStatusChange,
 }: ClaudeCodeConnectionPanelProps = {}) {
-  const { applyStatus, check, refresh, status } = useProviderAccessStatus(
+  const { applyStatus, check, refresh, status, updateStatus } = useProviderAccessStatus(
     endpoint,
     initialStatus,
     onStatusChange,
@@ -44,7 +44,7 @@ export function ClaudeCodeConnectionPanel({
   const actionInFlightRef = useRef(false);
   const keyInputRef = useRef<HTMLInputElement>(null);
   const { pushToast } = useOptionalToast();
-  const removal = useProviderRemoval("Claude Code", status, refresh);
+  const removal = useProviderRemoval("Claude Code", status, refresh, actionInFlightRef);
   const isBusy = saving || removal.pending;
 
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
@@ -123,7 +123,11 @@ export function ClaudeCodeConnectionPanel({
                     fallbackFocusRef: keyInputRef,
                     tag: current.credentialTag,
                     onRemoved: () => {
-                      applyStatus({ checkedAt: new Date().toISOString(), connected: false });
+                      updateStatus((latest) =>
+                        latest.credentialTag === current.credentialTag
+                          ? { checkedAt: new Date().toISOString(), connected: false }
+                          : latest,
+                      );
                       setCredential("");
                       setError(null);
                     },
@@ -158,7 +162,7 @@ export function ClaudeCodeConnectionPanel({
         <div className="flex justify-end">
           <button
             className="ui-button-primary"
-            disabled={isBusy || !credential.trim()}
+            disabled={isBusy || removal.checking || !credential.trim()}
             type="submit"
           >
             <ActionButtonLabel

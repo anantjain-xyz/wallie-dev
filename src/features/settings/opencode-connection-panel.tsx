@@ -83,10 +83,13 @@ export function OpenCodeConnectionPanel({
   const saveInFlight = useRef(false);
   const zenInputRef = useRef<HTMLInputElement>(null);
   const providerInputRef = useRef<HTMLInputElement>(null);
-  const removal = useProviderRemoval("OpenCode", status, refresh);
+  const removal = useProviderRemoval("OpenCode", status, refresh, saveInFlight);
   const isBusy = saving !== null || removal.pending;
   const saveProviderDisabled =
-    isBusy || trimmedProviderId.length === 0 || providerCredential.trim().length === 0;
+    isBusy ||
+    removal.checking ||
+    trimmedProviderId.length === 0 ||
+    providerCredential.trim().length === 0;
   const dirty = Boolean(credential || providerCredential || providerOverride !== null);
 
   useEffect(() => {
@@ -199,7 +202,7 @@ export function OpenCodeConnectionPanel({
     );
   }
 
-  const saveDisabled = isBusy || credential.trim().length === 0;
+  const saveDisabled = isBusy || removal.checking || credential.trim().length === 0;
   const providers = status.providers ?? [];
   const replacesProvider = providers.some(({ providerId }) => providerId === trimmedProviderId);
   const providerQuery = trimmedProviderId.toLowerCase();

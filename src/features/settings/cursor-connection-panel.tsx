@@ -36,7 +36,7 @@ export function CursorConnectionPanel({
   onStatusChange?: (status: CursorConnectionStatus) => void;
   workspaceId?: string;
 }) {
-  const { applyStatus, check, receiveExternalStatus, refresh, status } = useProviderAccessStatus(
+  const { check, receiveExternalStatus, refresh, status, updateStatus } = useProviderAccessStatus(
     endpoint,
     initialStatus,
     onStatusChange,
@@ -52,7 +52,7 @@ export function CursorConnectionPanel({
   const signInRef = useRef<HTMLButtonElement>(null);
   const receivedStatus = useRef(initialStatus);
   const { pushToast } = useOptionalToast();
-  const removal = useProviderRemoval("Cursor", status, refresh);
+  const removal = useProviderRemoval("Cursor", status, refresh, connectInFlight);
   const isBusy = connecting || removal.pending;
 
   useEffect(() => {
@@ -218,12 +218,16 @@ export function CursorConnectionPanel({
                     fallbackFocusRef: signInRef,
                     tag: current.credentialTag,
                     onRemoved: () => {
-                      applyStatus({ checkedAt: new Date().toISOString(), connected: false });
+                      updateStatus((latest) =>
+                        latest.credentialTag === current.credentialTag
+                          ? { checkedAt: new Date().toISOString(), connected: false }
+                          : latest,
+                      );
                       setFlow(null);
                       setError(null);
                       setNotice(null);
                     },
-                    successMessage: "Cursor disconnected from Wallie.",
+                    successMessage: "Saved Cursor sign-in removed.",
                     title: "Disconnect Cursor?",
                   }
                 : null
@@ -247,7 +251,7 @@ export function CursorConnectionPanel({
           ) : null}
           <button
             className="ui-button-primary"
-            disabled={isBusy}
+            disabled={isBusy || removal.checking}
             onClick={() => void connect()}
             ref={signInRef}
             type="button"

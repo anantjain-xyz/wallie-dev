@@ -73,7 +73,10 @@ export function useProviderAccessStatus<T extends ConnectionStatus>(
 
   const updateStatus = useCallback(
     (update: (current: T) => T) => {
-      if (latest.current) applyStatus(update(latest.current));
+      const current = latest.current;
+      if (!current) return;
+      const next = update(current);
+      if (next !== current) applyStatus(next);
     },
     [applyStatus],
   );

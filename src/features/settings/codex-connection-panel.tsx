@@ -238,7 +238,7 @@ export function CodexConnectionPanel({
   sandboxConnectionUnavailable,
   workspaceId,
 }: CodexConnectionPanelProps) {
-  const { applyStatus, check, refresh, status } = useProviderAccessStatus(
+  const { applyStatus, check, refresh, status, updateStatus } = useProviderAccessStatus(
     endpoint,
     initialStatus,
     onStatusChange,
@@ -260,7 +260,7 @@ export function CodexConnectionPanel({
   const actionInFlightRef = useRef(false);
   const methodRef = useRef<HTMLButtonElement>(null);
   const { pushToast } = useOptionalToast();
-  const removal = useProviderRemoval("Codex", status, refresh);
+  const removal = useProviderRemoval("Codex", status, refresh, actionInFlightRef);
   const isBusy = pendingAction !== null || removal.pending;
 
   const deviceFlowCallbackUrl = useCallback(
@@ -504,7 +504,7 @@ export function CodexConnectionPanel({
     connectFlash,
     activeType === "chatgpt_auth_json" && status?.connected === true,
   );
-  const saveDisabled = isBusy || credential.trim().length === 0;
+  const saveDisabled = isBusy || removal.checking || credential.trim().length === 0;
   const chatGptBlocked =
     !workspaceId || !sandboxConnectionReady || sandboxConnectionUnavailable === true;
 
@@ -590,7 +590,11 @@ export function CodexConnectionPanel({
                   tag: current.credentialTag,
                   onRemoved: () => {
                     setMethodOverride(type);
-                    applyStatus({ checkedAt: new Date().toISOString(), connected: false });
+                    updateStatus((latest) =>
+                      latest.credentialTag === current.credentialTag
+                        ? { checkedAt: new Date().toISOString(), connected: false }
+                        : latest,
+                    );
                     setCredential("");
                     setExpiresOn("");
                     setDeviceFlow(null);
@@ -598,7 +602,7 @@ export function CodexConnectionPanel({
                   },
                   successMessage:
                     activeAction === "chatgpt"
-                      ? "ChatGPT disconnected from Wallie."
+                      ? "Saved ChatGPT sign-in removed."
                       : activeAction === "key"
                         ? "OpenAI API key removed."
                         : "Codex access token removed.",
@@ -630,7 +634,7 @@ export function CodexConnectionPanel({
                     ? "bg-control-hover text-foreground"
                     : "text-muted hover:text-foreground"
                 }`}
-                disabled={isBusy}
+                disabled={isBusy || removal.checking}
                 key={type}
                 onClick={() => handleCredentialTypeChange(type)}
                 ref={credentialType === type ? methodRef : undefined}
@@ -645,7 +649,7 @@ export function CodexConnectionPanel({
             <ChatGptSubscriptionControls
               blocked={chatGptBlocked}
               deviceFlow={deviceFlow}
-              isBusy={isBusy}
+              isBusy={isBusy || removal.checking}
               onCancel={handleCancelChatGptSignIn}
               onSandboxConnectionSelect={onSandboxConnectionSelect}
               onStart={handleStartChatGptSignIn}

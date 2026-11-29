@@ -56,6 +56,7 @@ export function useProviderRemoval<T>(
   provider: string,
   status: T | null,
   refresh: (keepVisible?: boolean) => Promise<T | null>,
+  mutationLock: RefObject<boolean>,
 ) {
   const [removal, setRemoval] = useState<Removal | null>(null);
   const [open, setOpen] = useState(false);
@@ -64,33 +65,30 @@ export function useProviderRemoval<T>(
   const [checking, setChecking] = useState(false);
   const [checkMessage, setCheckMessage] = useState<string | null>(null);
   const inFlight = useRef(false);
-  const checkingRef = useRef(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const { pushToast } = useOptionalToast();
 
   async function request(resolve: ResolveRemoval<T>, trigger: HTMLButtonElement | null) {
-    if (!status || checkingRef.current || inFlight.current) return;
+    if (!status || mutationLock.current) return;
     let next = resolve(status);
     if (!next) return;
+    mutationLock.current = true;
     setCheckMessage(null);
     if (!next.tag) {
-      checkingRef.current = true;
       setChecking(true);
-      try {
-        const current = await refresh(true);
-        if (!current) return;
-        next = resolve(current);
-        if (!next?.tag) {
+      const current = await refresh(true);
+      setChecking(false);
+      next = current ? resolve(current) : null;
+      if (!next?.tag) {
+        mutationLock.current = false;
+        if (current) {
           setCheckMessage(
             next
               ? "Wallie couldn’t identify the saved credential. Check access again before removing it."
               : "That credential is no longer saved.",
           );
-          return;
         }
-      } finally {
-        checkingRef.current = false;
-        setChecking(false);
+        return;
       }
     }
     triggerRef.current = trigger;
@@ -100,12 +98,15 @@ export function useProviderRemoval<T>(
   }
 
   function close(nextOpen: boolean) {
-    setOpen(nextOpen);
-    if (nextOpen || !error) return;
-    checkingRef.current = true;
+    if (nextOpen) return;
+    setOpen(false);
+    if (!error) {
+      mutationLock.current = false;
+      return;
+    }
     setChecking(true);
     void refresh(true).finally(() => {
-      checkingRef.current = false;
+      mutationLock.current = false;
       setChecking(false);
     });
   }
@@ -126,6 +127,7 @@ export function useProviderRemoval<T>(
       if (response.status !== 204) throw new ProviderRequestError(response.status);
       removal.onRemoved();
       setOpen(false);
+      mutationLock.current = false;
       pushToast({ priority: "polite", title: removal.successMessage, tone: "success" });
     } catch (error) {
       setError(
@@ -144,6 +146,7 @@ export function useProviderRemoval<T>(
   }
 
   return {
+    checking,
     pending,
     request,
     feedback:

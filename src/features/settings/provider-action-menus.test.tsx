@@ -1,6 +1,15 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
@@ -13,6 +22,7 @@ import { CodexConnectionPanel } from "@/features/settings/codex-connection-panel
 import { CursorConnectionPanel } from "@/features/settings/cursor-connection-panel";
 import { OpenCodeConnectionPanel } from "@/features/settings/opencode-connection-panel";
 import { ACCESS_REQUEST_TIMEOUT_MS } from "@/features/settings/access-request-deadline";
+import { useProviderRemoval } from "@/features/settings/provider-removal";
 
 const generation = "11111111-1111-4111-8111-111111111111";
 const replacementGeneration = "22222222-2222-4222-8222-222222222222";
@@ -403,6 +413,81 @@ describe("provider action menus", () => {
     expect(dialog).toHaveAccessibleDescription(expect.stringContaining("confirmed@example.test"));
     expect(dialog).not.toHaveTextContent("cached@example.test");
     expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("holds the Claude Code mutation lock from checking a legacy seed through confirmation", async () => {
+    const checked = Promise.withResolvers<{ credentialTag?: string }>();
+    const refresh = vi.fn(() => checked.promise);
+    const lock = { current: true };
+    const { result } = renderHook(() =>
+      useProviderRemoval<{ credentialTag?: string }>("Claude Code", {}, refresh, lock),
+    );
+    const request = () =>
+      result.current.request(
+        ({ credentialTag }) => ({
+          action: "key",
+          description: "Remove the saved key from your Wallie account.",
+          endpoint: "/api/claude-code/connection",
+          fallbackFocusRef: { current: null },
+          onRemoved: vi.fn(),
+          successMessage: "Anthropic API key removed.",
+          tag: credentialTag,
+          title: "Remove your Anthropic API key?",
+        }),
+        null,
+      );
+
+    await act(request);
+    expect(refresh).not.toHaveBeenCalled();
+    lock.current = false;
+    let pending: Promise<void>;
+    await act(async () => {
+      pending = request();
+    });
+    expect(result.current.checking).toBe(true);
+    expect(lock.current).toBe(true);
+    await act(async () => {
+      checked.resolve({ credentialTag: generation });
+      await pending;
+    });
+    expect(result.current.dialog?.props.open).toBe(true);
+    expect(lock.current).toBe(true);
+    await act(async () => result.current.dialog?.props.onOpenChange(false));
+    expect(lock.current).toBe(false);
+  });
+
+  it("keeps newer Cursor status when an older successful removal receipt arrives", async () => {
+    const user = userEvent.setup();
+    const deleted = Promise.withResolvers<Response>();
+    vi.stubGlobal("fetch", vi.fn().mockReturnValue(deleted.promise));
+    const change = vi.fn();
+    const original = {
+      accountEmail: "original@example.test",
+      checkedAt: new Date().toISOString(),
+      connected: true,
+      credentialTag: generation,
+    };
+    const view = (status: typeof original) => (
+      <OverlayProvider>
+        <CursorConnectionPanel initialStatus={status} onStatusChange={change} />
+      </OverlayProvider>
+    );
+    const { rerender } = render(view(original));
+    await user.click(screen.getByRole("button", { name: "Cursor credential actions" }));
+    await user.click(screen.getByRole("menuitem", { name: "Disconnect Cursor" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Disconnect Cursor?" });
+    await user.click(within(dialog).getByRole("button", { name: "Disconnect Cursor" }));
+    rerender(
+      view({
+        ...original,
+        accountEmail: "newer@example.test",
+        credentialTag: replacementGeneration,
+      }),
+    );
+    await act(async () => deleted.resolve(new Response(null, { status: 204 })));
+    expect(screen.getByText("newer@example.test")).toBeVisible();
+    expect(screen.queryByText("Not connected")).not.toBeInTheDocument();
+    expect(change).not.toHaveBeenCalled();
   });
 
   it("requires fresh confirmation when another tab replaces the named Cursor account", async () => {
