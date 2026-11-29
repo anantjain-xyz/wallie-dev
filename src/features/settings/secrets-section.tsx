@@ -1,7 +1,7 @@
 "use client";
 
 import type { Dispatch, SetStateAction } from "react";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
@@ -13,6 +13,7 @@ import type {
   UpsertWorkspaceSecretResponse,
   WorkspaceSecretPreview,
 } from "@/lib/secrets/contracts";
+import { LINEAR_API_KEY_NAME, normalizeWorkspaceSecretKey } from "@/lib/secrets/keys";
 
 type SecretsSectionProps = {
   canManage: boolean;
@@ -35,7 +36,10 @@ export function WorkspaceSecretsPanel({
   const [secretValue, setSecretValue] = useState("");
   const [secretPendingDeletion, setSecretPendingDeletion] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const otherSecrets = secrets.filter((secret) => secret.key !== "LINEAR_API_KEY");
+  const secretNameErrorId = useId();
+  const normalizedKey = normalizeWorkspaceSecretKey(secretKey);
+  const isLinearKey = normalizedKey === LINEAR_API_KEY_NAME;
+  const otherSecrets = secrets.filter((secret) => secret.key !== LINEAR_API_KEY_NAME);
 
   const saveSecret = useApiAction<UpsertWorkspaceSecretResponse, [string, string]>({
     call: (key, value) =>
@@ -96,7 +100,8 @@ export function WorkspaceSecretsPanel({
   });
 
   function handleSaveSecret() {
-    if (!secretKey.trim() || !secretValue.trim()) {
+    if (isLinearKey) return;
+    if (!normalizedKey || !secretValue.trim()) {
       setFlashMessage({
         kind: "error",
         text: "Enter a secret name and value.",
@@ -104,7 +109,7 @@ export function WorkspaceSecretsPanel({
       return;
     }
 
-    void saveSecret.run(secretKey.trim().toUpperCase(), secretValue);
+    void saveSecret.run(normalizedKey, secretValue);
   }
 
   async function handleDeleteSecret(key: string) {
@@ -115,20 +120,33 @@ export function WorkspaceSecretsPanel({
   return canManage ? (
     <div className="space-y-8">
       <div className="space-y-4">
-        <label className="block space-y-1.5">
-          <span className="text-[13px] font-medium text-foreground">Secret name</span>
-          <input
-            autoCapitalize="characters"
-            autoComplete="off"
-            className="ui-input"
-            disabled={saveSecret.isBusy || deleteSecret.isBusy}
-            name="secretKey"
-            onChange={(event) => setSecretKey(event.target.value)}
-            placeholder="SERVICE_API_KEY…"
-            spellCheck={false}
-            value={secretKey}
-          />
-        </label>
+        <div className="space-y-1.5">
+          <label className="block space-y-1.5">
+            <span className="text-[13px] font-medium text-foreground">Secret name</span>
+            <input
+              aria-describedby={isLinearKey ? secretNameErrorId : undefined}
+              aria-invalid={isLinearKey || undefined}
+              autoCapitalize="characters"
+              autoComplete="off"
+              className="ui-input"
+              disabled={saveSecret.isBusy || deleteSecret.isBusy}
+              name="secretKey"
+              onChange={(event) => setSecretKey(event.target.value)}
+              placeholder="SERVICE_API_KEY…"
+              spellCheck={false}
+              value={secretKey}
+            />
+          </label>
+          {isLinearKey ? (
+            <p className="text-[13px] text-danger" id={secretNameErrorId} role="alert">
+              Save the Linear API key in{" "}
+              <a className="underline underline-offset-2" href="#linear">
+                Integrations → Linear
+              </a>
+              .
+            </p>
+          ) : null}
+        </div>
         <label className="block space-y-1.5">
           <span className="text-[13px] font-medium text-foreground">Secret value</span>
           <textarea
@@ -144,7 +162,7 @@ export function WorkspaceSecretsPanel({
         <div className="flex justify-end">
           <button
             className="ui-button-primary"
-            disabled={saveSecret.isBusy || deleteSecret.isBusy}
+            disabled={saveSecret.isBusy || deleteSecret.isBusy || isLinearKey}
             onClick={handleSaveSecret}
             type="button"
           >

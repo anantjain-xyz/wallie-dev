@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import type {
   AgentConfigFieldErrors,
@@ -60,6 +60,7 @@ import type {
   UpsertWorkspaceSecretResponse,
   WorkspaceSecretPreview,
 } from "@/lib/secrets/contracts";
+import { LINEAR_API_KEY_NAME, normalizeWorkspaceSecretKey } from "@/lib/secrets/keys";
 
 import type { OnboardingStepDraftState, OnboardingStepProps } from "./types";
 
@@ -105,10 +106,6 @@ function SecretValueInput({
   );
 }
 
-function normalizeSecretKey(key: string) {
-  return key.trim().toUpperCase();
-}
-
 function secretPreviewLabel(secret: WorkspaceSecretPreview | undefined) {
   if (!secret) {
     return "Not saved";
@@ -124,8 +121,8 @@ function repositoryVariableKeys(
   const keys = new Set<string>();
   const rows: string[] = [];
   const addKey = (rawKey: string) => {
-    const key = normalizeSecretKey(rawKey);
-    if (!key || key === "LINEAR_API_KEY" || keys.has(key)) {
+    const key = normalizeWorkspaceSecretKey(rawKey);
+    if (!key || key === LINEAR_API_KEY_NAME || keys.has(key)) {
       return;
     }
     keys.add(key);
@@ -252,17 +249,8 @@ function updateSecretInData(
 
   return {
     ...currentData,
-    linearSecret: secret.key === "LINEAR_API_KEY" ? secret : currentData.linearSecret,
     setupHealth: {
       ...currentData.setupHealth,
-      linearKey:
-        secret.key === "LINEAR_API_KEY"
-          ? {
-              configured: true,
-              status: "present",
-              updatedAt: secret.updatedAt,
-            }
-          : currentData.setupHealth.linearKey,
       workspaceSecrets: {
         configuredKeys,
       },
@@ -451,6 +439,7 @@ export default function RuntimeStep({
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [openCodeDraft, setOpenCodeDraft] = useState<OnboardingStepDraftState | null>(null);
   const nextNewSecretRowId = useRef(1);
+  const secretNameErrorId = useId();
   const handleCodexStatusChange = useCallback(
     (status: CodexConnectionStatus) =>
       onDataChange((current) => updateCodexConnectionInData(current, status)),
@@ -548,20 +537,22 @@ export default function RuntimeStep({
     agentConfigValueToDraft(key, getRecommendedAgentConfigDefault(key, defaultsProvider));
   const envSuggestions = data.github.primaryProfile?.envKeySuggestions ?? [];
   const secretByKey = new Map(
-    data.workspaceSecrets.map((secret) => [normalizeSecretKey(secret.key), secret]),
+    data.workspaceSecrets.map((secret) => [normalizeWorkspaceSecretKey(secret.key), secret]),
   );
   const repositoryVariables = repositoryVariableKeys(envSuggestions, data.workspaceSecrets);
-  const repositorySecretDrafts = repositoryVariables
-    .map((key) => ({ key, value: secretValueDrafts[key] ?? "" }))
-    .filter((draft) => Boolean(draft.value.trim()));
-  const completeNewSecretDrafts = newSecretRows.filter(
-    (row) => Boolean(row.key.trim()) && Boolean(row.value.trim()),
+  const repositoryConfigDrafts = [
+    ...repositoryVariables
+      .map((key) => ({ key, value: secretValueDrafts[key] ?? "" }))
+      .filter((draft) => Boolean(draft.value.trim())),
+    ...newSecretRows.map(({ key, value }) => ({ key: normalizeWorkspaceSecretKey(key), value })),
+  ];
+  const hasLinearKeyDraft = repositoryConfigDrafts.some(({ key }) => key === LINEAR_API_KEY_NAME);
+  const hasPartialSecretDraft = repositoryConfigDrafts.some(
+    ({ key, value }) => Boolean(key) !== Boolean(value.trim()),
   );
-  const hasPartialNewSecretDraft = newSecretRows.some((row) => {
-    const hasKey = Boolean(row.key.trim());
-    const hasValue = Boolean(row.value.trim());
-    return hasKey !== hasValue;
-  });
+  const repositoryConfigEntries = repositoryConfigDrafts.filter(
+    ({ key, value }) => Boolean(key) && Boolean(value.trim()),
+  );
   const visibleConfigKeys = new Set(fields.map((field) => field.configKey));
   const missingDefaultKeys = ALLOWED_AGENT_CONFIG_KEYS.filter(
     (key) =>
@@ -581,8 +572,9 @@ export default function RuntimeStep({
     data.canManage &&
     !isSaving &&
     busyAction === null &&
-    !hasPartialNewSecretDraft &&
-    (repositorySecretDrafts.length > 0 || completeNewSecretDrafts.length > 0);
+    !hasLinearKeyDraft &&
+    !hasPartialSecretDraft &&
+    repositoryConfigEntries.length > 0;
 
   useEffect(() => {
     onRuntimeStateChange({ hasInvalidDrafts, hasUnsavedDrafts, readiness });
@@ -708,7 +700,7 @@ export default function RuntimeStep({
   }
 
   function handleSecretDraftChange(key: string, value: string) {
-    setSecretValueDrafts((current) => ({ ...current, [normalizeSecretKey(key)]: value }));
+    setSecretValueDrafts((current) => ({ ...current, [key]: value }));
   }
 
   function handleAddNewSecretRow() {
@@ -734,9 +726,10 @@ export default function RuntimeStep({
   async function handleSaveRepositoryConfig() {
     if (!canSaveRepositoryConfig) return;
 
-    const entries = [...repositorySecretDrafts, ...completeNewSecretDrafts];
     setRuntimeMessage(null);
-    if (new Set(entries.map(({ key }) => normalizeSecretKey(key))).size !== entries.length) {
+    if (
+      new Set(repositoryConfigEntries.map(({ key }) => key)).size !== repositoryConfigEntries.length
+    ) {
       setRuntimeError("Use each variable name once. Review the duplicate names before saving.");
       return;
     }
@@ -748,10 +741,9 @@ export default function RuntimeStep({
     const unconfirmed =
       "Couldn’t confirm the last save. Check Workspace secrets before retrying the remaining rows.";
     try {
-      for (const entry of entries) {
-        const key = normalizeSecretKey(entry.key);
+      for (const { key, value } of repositoryConfigEntries) {
         const response = await fetch("/api/secrets", {
-          body: JSON.stringify({ key, value: entry.value, workspaceId: data.workspace.id }),
+          body: JSON.stringify({ key, value, workspaceId: data.workspace.id }),
           headers: { "content-type": "application/json" },
           method: "POST",
         });
@@ -774,7 +766,9 @@ export default function RuntimeStep({
           return next;
         });
         setNewSecretRows((current) =>
-          current.filter((row) => normalizeSecretKey(row.key) !== key || !row.value.trim()),
+          current.filter(
+            (row) => normalizeWorkspaceSecretKey(row.key) !== key || !row.value.trim(),
+          ),
         );
       }
     } catch {
@@ -783,7 +777,9 @@ export default function RuntimeStep({
       setBusyAction(null);
     }
     if (failure) {
-      setRuntimeError(`Saved ${savedCount} of ${entries.length} variables. ${failure}`);
+      setRuntimeError(
+        `Saved ${savedCount} of ${repositoryConfigEntries.length} variables. ${failure}`,
+      );
     } else {
       setRuntimeMessage(`Saved ${savedCount} environment variable${savedCount === 1 ? "" : "s"}.`);
     }
@@ -1039,6 +1035,10 @@ export default function RuntimeStep({
                 <div className="space-y-2 px-4 py-3" key={row.id}>
                   <div className="flex min-w-0 items-center gap-2">
                     <input
+                      {...(normalizeWorkspaceSecretKey(row.key) === LINEAR_API_KEY_NAME && {
+                        "aria-describedby": secretNameErrorId,
+                        "aria-invalid": true,
+                      })}
                       aria-label="New variable name"
                       autoCapitalize="characters"
                       autoComplete="off"
@@ -1074,6 +1074,23 @@ export default function RuntimeStep({
             </div>
           ) : null}
 
+          {hasLinearKeyDraft ? (
+            <div className="space-y-2 border-t border-border px-4 py-3">
+              <p className="text-[13px] text-danger" id={secretNameErrorId} role="alert">
+                {LINEAR_API_KEY_NAME} is managed in the Linear step. Change or remove any rows with
+                this name to save the other variables.
+              </p>
+              <button
+                className="ui-button"
+                disabled={isSaving || pending}
+                onClick={() => onSelectStep("linear")}
+                type="button"
+              >
+                Go to Linear setup
+              </button>
+            </div>
+          ) : null}
+
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-4">
             <button
               className="ui-button gap-1.5"
@@ -1085,7 +1102,7 @@ export default function RuntimeStep({
               Add variable
             </button>
             <div className="flex items-center gap-3">
-              {hasPartialNewSecretDraft ? (
+              {hasPartialSecretDraft && !hasLinearKeyDraft ? (
                 <span className="text-xs text-muted">
                   Enter a name and value for each new variable.
                 </span>
