@@ -749,6 +749,13 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     const principal = await read(
       admin.from("service_principals").select("id").eq("factory_id", visibleFactory.id).single(),
     );
+    await expect(page).toHaveURL(
+      `${governancePath}?factory=${visibleFactory.id}&principal=${principal.id}`,
+    );
+    await expect(
+      main.getByRole("heading", { name: "Release runner", level: 1, exact: true }),
+    ).toBeVisible();
+    await main.locator("summary").getByText("Approve an execution grant", { exact: true }).click();
     await selectDropdownOption(
       page.getByRole("combobox", { name: "Service principal", exact: true }),
       principal.id,
