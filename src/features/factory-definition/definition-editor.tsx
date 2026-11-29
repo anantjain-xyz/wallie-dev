@@ -121,7 +121,7 @@ type WriteRecovery = {
   refreshRepositories: boolean;
   submittedInput?: DraftInput;
   checked?: boolean;
-  verify: (current: EditorWorkspace) => Promise<VerifiedWrite | null> | VerifiedWrite | null;
+  verify: (current: EditorWorkspace) => Promise<VerifiedWrite | null>;
 };
 type ActivationReceipt = { revisionId: string; activationNumber: number; id?: string };
 
@@ -680,7 +680,6 @@ export function FactoryDefinitionEditor({
       const selectionAtStart = selectionRequest.current;
       const current = await loadWorkspace();
       setSnapshot(current.snapshot);
-      if (writeRecovery?.checked) setWriteRecovery(null);
       setHistory(current.history);
       setPreview(null);
       setConflict(false);
@@ -698,6 +697,16 @@ export function FactoryDefinitionEditor({
         } catch (error) {
           if (!signal?.aborted) throw error;
         }
+      }
+      if (writeRecovery?.checked) {
+        setWriteRecovery(null);
+        setFeedback(
+          {
+            kind: "info",
+            text: "Latest definition loaded. The earlier change is still unconfirmed.",
+          },
+          writeRecovery.atDraft,
+        );
       }
     });
   }
@@ -773,7 +782,7 @@ export function FactoryDefinitionEditor({
         refreshRepositories: operation !== "save",
         submittedInput: operation === "save" ? edit?.input : undefined,
         message: { kind: "info", text: receipt === undefined ? unconfirmed : acknowledged },
-        verify: (current) => verify(current, receipt),
+        verify: async (current) => verify(current, receipt),
       });
     });
   }
@@ -783,7 +792,7 @@ export function FactoryDefinitionEditor({
     await run("check-write", async () => {
       try {
         const current = await loadWorkspace();
-        const verified = await writeRecovery.verify(current);
+        const verified = await writeRecovery.verify(current).catch(() => null);
         setSnapshot(current.snapshot);
         setHistory(current.history);
         setPreview(null);

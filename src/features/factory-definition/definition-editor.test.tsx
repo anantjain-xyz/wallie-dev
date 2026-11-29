@@ -944,6 +944,51 @@ it.each(["publish", "rollback"] as const)(
   },
 );
 
+it("keeps a write unconfirmed but allows review when only exact activation evidence is unavailable", async () => {
+  let workspaceUnavailable = false;
+  const readEvidence = vi.fn();
+  const { requests } = setup({
+    publishResponse: () => Response.json({ error: "Gateway lost response." }, { status: 504 }),
+    readSnapshot: () =>
+      workspaceUnavailable
+        ? Response.json({ error: "Current definition unavailable." }, { status: 503 })
+        : undefined,
+    readSelection: (query) => {
+      if (!query.has("includeActivationEvidence")) return;
+      readEvidence(query.get("activationNumber"));
+      return Promise.resolve(Response.json({ error: "Evidence unavailable." }, { status: 503 }));
+    },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: /Activation #1/ }));
+  const publish = await screen.findByRole("button", { name: "Review publication" });
+  await waitFor(() => expect(publish).toBeEnabled());
+  fireEvent.click(publish);
+  const dialog = within(await screen.findByRole("alertdialog", { name: "Publish this draft?" }));
+  fireEvent.click(dialog.getByRole("button", { name: "Publish draft" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Check change status" }));
+  await screen.findByText(/The exact result is still unconfirmed/);
+  expect(readEvidence).toHaveBeenCalledExactlyOnceWith("3");
+  expect(screen.getByRole("button", { name: /Activation #3, .*current/ })).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: "Roll back to this revision" }),
+  ).not.toBeInTheDocument();
+
+  const reviewLatest = screen.getByRole("button", { name: "Review latest definition" });
+  workspaceUnavailable = true;
+  fireEvent.click(reviewLatest);
+  await screen.findByText("Couldn’t load the definition data. Try again.");
+  expect(
+    screen.queryByRole("button", { name: "Roll back to this revision" }),
+  ).not.toBeInTheDocument();
+
+  workspaceUnavailable = false;
+  fireEvent.click(reviewLatest);
+  await screen.findByText("Latest definition loaded. The earlier change is still unconfirmed.");
+  expect(screen.queryByRole("button", { name: "Check change status" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Roll back to this revision" })).toBeDisabled();
+  expect(requests.map(({ body }) => body.action)).toEqual(["publish"]);
+});
+
 it("shows credential rotation status and saves only the selected binding reference", async () => {
   const bindingId = id(32);
   const { requests } = setup({
