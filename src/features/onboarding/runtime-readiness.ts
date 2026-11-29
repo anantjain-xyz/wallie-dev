@@ -13,6 +13,8 @@ import {
 } from "@/lib/agent-config/contracts";
 import { isMissingOrEmptyAgentProvider } from "@/lib/agent-config/drafts";
 import { canSkipOnboardingStep } from "@/features/onboarding/flow";
+import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
+import { sandboxCheckCredentialExpired } from "@/features/onboarding/check-presentation";
 import type {
   OnboardingSetupHealth,
   WorkspaceOnboardingState,
@@ -140,10 +142,10 @@ export function buildRuntimeReadiness(input: {
   const requirements: RuntimeRequirement[] = [
     {
       detail: invalidConfig.length
-        ? invalidConfig.map((item) => `${item.key}: ${item.error}`).join(" ")
-        : "Agent configuration values are valid.",
+        ? "Review the highlighted agent settings."
+        : "The agent settings meet the setup requirements.",
       id: "agent-config",
-      label: "Agent config",
+      label: "Agent settings",
       passed: invalidConfig.length === 0,
       step: "runtime",
     },
@@ -153,8 +155,10 @@ export function buildRuntimeReadiness(input: {
     case "codex":
       requirements.push({
         detail: input.codexConnection.connected
-          ? "Current user has a connected Codex credential."
-          : "Connect the current user's Codex credential.",
+          ? "Your account has a Codex credential."
+          : input.codexConnection.status === "expired" || input.codexConnection.reconnectRequired
+            ? "Reconnect your Codex credential, then verify again."
+            : "Connect Codex for your account.",
         id: "codex-connection",
         label: "Codex credential",
         passed: input.codexConnection.connected,
@@ -165,8 +169,8 @@ export function buildRuntimeReadiness(input: {
       requirements.push(
         {
           detail: input.claudeCodeConnection.connected
-            ? "Current user has a connected Anthropic API key."
-            : "Connect the current user's Anthropic API key.",
+            ? "Your account has an Anthropic API key saved."
+            : "Save an Anthropic API key for your account.",
           id: "claude-code-connection",
           label: "Anthropic API key",
           passed: input.claudeCodeConnection.connected,
@@ -199,8 +203,11 @@ export function buildRuntimeReadiness(input: {
     case "cursor":
       requirements.push({
         detail: input.cursorConnection?.connected
-          ? "Current user has a connected Cursor account."
-          : "Sign in with Cursor to use the models available on your plan.",
+          ? "Your account has a Cursor connection."
+          : input.cursorConnection?.status === "expired" ||
+              input.cursorConnection?.reconnectRequired
+            ? "Reconnect Cursor, then verify again."
+            : "Sign in with Cursor to use the models available on your plan.",
         id: "cursor-connection",
         label: "Cursor account",
         passed: input.cursorConnection?.connected === true,
@@ -217,11 +224,11 @@ export function buildRuntimeReadiness(input: {
       requirements.push({
         detail: hasProviderKey
           ? isZen
-            ? "Current user has a connected OpenCode Zen API key."
-            : `Current user has a connected API key for OpenCode provider "${providerId}".`
+            ? "Your account has an OpenCode Zen API key saved."
+            : `Your account has a key saved for OpenCode provider “${providerId}”.`
           : isZen
-            ? "Connect the current user's OpenCode Zen API key."
-            : `Add an API key for OpenCode provider "${providerId}" in Settings.`,
+            ? "Save an OpenCode Zen API key for your account."
+            : `Save an API key for OpenCode provider “${providerId}”.`,
         id: isZen ? "opencode-connection" : "opencode-provider-connection",
         label: isZen ? "OpenCode Zen API key" : `OpenCode ${providerId} API key`,
         passed: hasProviderKey,
@@ -384,7 +391,7 @@ export function buildVerifyChecklist(input: {
           ? `Analyze and save a repository profile for ${input.health.selectedRepository.fullName}.`
           : "Select a repository before saving a repository profile.",
       id: "repository-profile",
-      label: "Selected repository profile saved",
+      label: "Repository profile",
       passed: input.health.primaryRepositoryProfile.configured,
       step: "repository",
     },
@@ -392,10 +399,14 @@ export function buildVerifyChecklist(input: {
       detail: input.health.selectedRepository.configured
         ? input.health.repositorySetup.status === "ready"
           ? "Selected repository setup is ready."
-          : `Selected repository setup is ${input.health.repositorySetup.status}.`
+          : input.health.repositorySetup.status === "pr_open"
+            ? "Merge the repository’s setup pull request before verifying."
+            : input.health.repositorySetup.status === "conflict"
+              ? "Review the conflicting skill files in repository setup."
+              : "Prepare the repository before verifying setup."
         : "Select a repository before running Wallie setup.",
       id: "repository-setup",
-      label: "Selected repository setup ready",
+      label: "Repository setup",
       passed:
         input.health.repositorySetup.status === "ready" &&
         input.health.repositorySetup.repositoryId === primaryRepositoryId,
@@ -410,7 +421,7 @@ export function buildVerifyChecklist(input: {
           ? "Pipeline step completed."
           : "Complete the pipeline step.",
       id: "pipeline",
-      label: useSetupHealth ? "Pipeline configured" : "Pipeline completed",
+      label: useSetupHealth ? "Pipeline configured" : "Pipeline review",
       passed: pipelinePassed,
       step: "pipeline",
       ...stepCompletionStatus(pipelinePassed),
@@ -440,20 +451,20 @@ export function buildVerifyChecklist(input: {
           ? "Runtime step completed or skipped."
           : "Complete the Runtime step.",
       id: "runtime",
-      label: useSetupHealth ? "Runtime configured" : "Runtime completed",
+      label: "Agent settings",
       passed: runtimePassed,
       step: "runtime",
       ...stepCompletionStatus(runtimePassed),
     },
     {
       detail: runtimeReadiness.canComplete
-        ? `Provider requirements are satisfied for ${runtimeReadiness.provider}.`
+        ? `Your account meets the setup requirements for ${AGENT_PROVIDER_LABELS[runtimeReadiness.provider]}.`
         : runtimeReadiness.requirements
             .filter((requirement) => !requirement.passed)
             .map((requirement) => requirement.detail)
             .join(" "),
       id: "provider-credentials",
-      label: "Provider credentials valid",
+      label: useSetupHealth ? "Your provider access" : "Agent access",
       passed: runtimeReadiness.canComplete,
       step: "runtime",
     },
@@ -461,8 +472,7 @@ export function buildVerifyChecklist(input: {
       detail: sandboxConnection.connected
         ? `Connected to ${sandboxConnection.displayName ?? sandboxConnection.providerLabel}.`
         : sandboxConnection.status === "error"
-          ? (sandboxConnection.lastValidationError ??
-            `The saved ${sandboxConnection.providerLabel} connection is invalid.`)
+          ? `Wallie couldn’t validate the saved ${sandboxConnection.providerLabel} connection. Review or replace it.`
           : `Connect ${sandboxConnection.providerLabel} before running Wallie sessions.`,
       id: "vercel-sandbox",
       label: `${sandboxConnection.providerLabel} connected`,
@@ -479,7 +489,9 @@ export function buildVerifyChecklist(input: {
           : latestSelectedRepositoryCheckStatus === "running"
             ? "Sandbox capability check is still running."
             : latestSelectedRepositoryCheckStatus === "error"
-              ? (latestCheck?.errorText ?? "Latest sandbox capability check failed.")
+              ? sandboxCheckCredentialExpired(latestCheck)
+                ? "Reconnect your agent, then run the sandbox check again."
+                : "The last sandbox check didn’t pass. Review its result before trying again."
               : latestSelectedRepositoryCheckStatus === "stale"
                 ? `Run a sandbox capability check for the connected ${sandboxConnection.providerLabel} account.`
                 : primaryRepositoryId

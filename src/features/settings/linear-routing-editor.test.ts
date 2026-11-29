@@ -52,7 +52,7 @@ describe("Linear routing editor", () => {
         },
         stages.map((stage) => stage.slug),
       ),
-    ).toBe("Automated land stage must match a current default pipeline stage.");
+    ).toBe("Stage for automated landing must match a current default pipeline stage.");
     expect(
       validateLinearRoutingDraftStages(
         {
@@ -84,7 +84,7 @@ describe("Linear routing editor", () => {
     );
 
     expect(html).toContain("Rework stage");
-    expect(html).toContain("Automated land stage");
+    expect(html).toContain("Stage for automated landing");
     expect(html).toContain("Status mappings");
     expect(html).toContain("Stage routing");
     expect(html).toContain("Linear status names");
@@ -116,7 +116,7 @@ describe("Linear routing editor", () => {
     expect(html).toContain('data-value="renamed-stage"');
     expect(html).not.toContain(">renamed-stage</span>");
     expect(html).toContain("Saved stage unavailable");
-    expect(html).toContain("Choose a replacement from the current pipeline before saving.");
+    expect(html).toContain("Choose a stage from the current pipeline before saving.");
   });
 
   it("shows configured automated landing behavior", () => {

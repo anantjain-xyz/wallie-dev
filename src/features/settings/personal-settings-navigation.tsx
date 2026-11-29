@@ -13,31 +13,63 @@ import {
   type SetStateAction,
 } from "react";
 
+type GuardReason = "pending" | "dirty" | "changes";
+type GuardCounts = Record<GuardReason, number>;
+const warningCopy = {
+  pending: "Wait for your changes to finish saving, then open Personal.",
+  dirty: "Save or discard your unsaved changes before opening Personal.",
+  changes: "Finish your changes before opening Personal.",
+} satisfies Record<GuardReason, string>;
+
 const PersonalNavigationContext = createContext<{
-  blocked: boolean;
-  setBlockers: Dispatch<SetStateAction<number>>;
+  reason: GuardReason | null;
+  setBlockers: Dispatch<SetStateAction<GuardCounts>>;
 } | null>(null);
 
 export function PersonalSettingsNavigation({ children }: { children: ReactNode }) {
-  const [blockers, setBlockers] = useState(0);
+  const [blockers, setBlockers] = useState<GuardCounts>({ dirty: 0, pending: 0, changes: 0 });
   return (
-    <PersonalNavigationContext.Provider value={{ blocked: blockers > 0, setBlockers }}>
+    <PersonalNavigationContext.Provider
+      value={{
+        reason: blockers.pending
+          ? "pending"
+          : blockers.dirty
+            ? "dirty"
+            : blockers.changes
+              ? "changes"
+              : null,
+        setBlockers,
+      }}
+    >
       {children}
     </PersonalNavigationContext.Provider>
   );
 }
 
-export function useBlockPersonalSettings(blocked: boolean) {
+export function useBlockPersonalSettings(dirtyOrLegacyBlocked: boolean, pending?: boolean) {
   const setBlockers = useContext(PersonalNavigationContext)?.setBlockers;
+  const reason: GuardReason | null = pending
+    ? "pending"
+    : dirtyOrLegacyBlocked
+      ? pending === undefined
+        ? "changes"
+        : "dirty"
+      : null;
   useLayoutEffect(() => {
-    if (!blocked || !setBlockers) return;
-    setBlockers((count) => count + 1);
-    return () => setBlockers((count) => count - 1);
-  }, [blocked, setBlockers]);
+    if (!reason || !setBlockers) return;
+    const change = (delta: 1 | -1) =>
+      setBlockers((counts) => ({
+        ...counts,
+        [reason]: counts[reason] + delta,
+      }));
+    change(1);
+    return () => change(-1);
+  }, [reason, setBlockers]);
 }
 
 export function usePersonalSettingsGuard() {
-  const blocked = useContext(PersonalNavigationContext)?.blocked ?? false;
+  const reason = useContext(PersonalNavigationContext)?.reason ?? null;
+  const blocked = reason !== null;
   const [showWarning, setShowWarning] = useState(false);
   if (!blocked && showWarning) setShowWarning(false);
   const stopNavigation = useCallback(() => {
@@ -46,9 +78,9 @@ export function usePersonalSettingsGuard() {
     return true;
   }, [blocked]);
   const warning =
-    blocked && showWarning ? (
+    reason && showWarning ? (
       <p className="my-1 w-full type-secondary text-muted" role="status">
-        Save or discard your changes before opening Personal settings.
+        {warningCopy[reason]}
       </p>
     ) : null;
   return { stopNavigation, warning };

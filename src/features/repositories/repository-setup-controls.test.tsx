@@ -183,13 +183,13 @@ describe("repository setup cards", () => {
     const error = cardMarkup("error");
 
     expect(setupRequired).toContain('aria-label="Not set up"');
-    expect(setupRequired).toContain(">Install skills</button>");
+    expect(setupRequired).toContain(">Prepare Wallie skills</button>");
     expect(openPr).toContain('aria-label="Setup PR open"');
-    expect(openPr).toContain("View setup PR");
+    expect(openPr).toContain("Review setup pull request");
     expect(conflict).toContain('aria-label="Conflict"');
-    expect(conflict).toContain("Existing skill files need review.");
+    expect(conflict).toContain("Review the listed skill files in GitHub, then retry setup.");
     expect(error).toContain('aria-label="Error"');
-    expect(error).toContain("GitHub read failed");
+    expect(error).toContain("Check the setup pull request or GitHub access, then try again.");
 
     for (const html of [setupRequired, openPr, conflict, error]) {
       expect(html).not.toContain(">Selected</span>");

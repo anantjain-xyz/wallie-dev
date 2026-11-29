@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
+import { githubReturnFeedback } from "@/features/github/connection-presentation";
 import type { SettingsPageData } from "@/features/settings/data";
 import { AgentConfigSection } from "@/features/settings/agent-config-section";
 import { FactorySettingsForm, useFactorySettings } from "@/features/settings/factory-settings";
@@ -13,7 +14,6 @@ import { RepositoryAnalysisSection } from "@/features/settings/repository-analys
 import { WorkspaceSecretsPanel } from "@/features/settings/secrets-section";
 import { SandboxProviderSection } from "@/features/settings/sandbox-provider-section";
 import { useIslandFeedback } from "@/features/settings/islands/island-feedback";
-import type { FlashMessage } from "@/features/settings/settings-types";
 import { Section } from "@/features/settings/settings-ui";
 import {
   applySandboxSettingsToData,
@@ -51,32 +51,7 @@ export function GithubIntegrationIsland({
   workspaceId: string;
 }) {
   const [github, setGithub] = useState(initialGithub);
-  const initialMessage: FlashMessage | null = (() => {
-    switch (githubStatus) {
-      case "connected":
-        return {
-          kind: "success",
-          text: "GitHub App installation connected and repositories synced.",
-        };
-      case "config_missing":
-        return {
-          kind: "error",
-          text: "GitHub installed. Missing server configuration prevents sync.",
-        };
-      case "invalid_state":
-        return {
-          kind: "error",
-          text: "GitHub installation expired or unverified. Restart installation in Settings.",
-        };
-      case "failed":
-        return {
-          kind: "error",
-          text: "GitHub installation failed. Check server configuration and retry.",
-        };
-      default:
-        return null;
-    }
-  })();
+  const initialMessage = githubReturnFeedback(githubStatus, initialGithub.installation);
   const { feedback, setMessage } = useIslandFeedback(initialMessage);
 
   return (
@@ -198,6 +173,7 @@ export function LinearIntegrationIsland({ initialData }: { initialData: Settings
       loadingStages={factory?.phase === "loading" || factory?.phase === "error"}
       isLoadingSecrets={false}
       linearSecret={linearSecret}
+      onReloadOptions={factory?.reload}
       onRoutingSaved={(nextRouting) => {
         setRouting(nextRouting);
         dispatchSettingsDataChanged(initialData.workspace.id, (current: SettingsPageData) =>
@@ -247,7 +223,7 @@ export function WorkspaceSecretsIntegrationIsland({
     <Section
       anchorId="workspace-secrets"
       heading="h3"
-      tagline={`Secrets stored here belong to ${initialData.workspace.name}. Wallie encrypts secret values and shows previews only.`}
+      tagline="Saved values are encrypted. This list shows previews only."
       title="Workspace secrets"
     >
       {feedback}

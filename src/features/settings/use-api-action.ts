@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from "react";
 
 import { idleActionFeedback, type ActionFeedback } from "@/components/ui/action-feedback";
 import type { FlashMessage } from "@/features/settings/settings-types";
+import { workspaceActionError } from "@/features/settings/workspace-action-error";
 
 type ApiActionText<TResponse, TArgs extends unknown[]> =
   | string
@@ -18,10 +19,24 @@ type ApiActionOptions<TResponse, TArgs extends unknown[], TResult> = {
   call: (...args: TArgs) => Promise<Response> | Response;
   errorText: ApiActionErrorText<TArgs>;
   onError?: (message: string, error: unknown, args: TArgs) => Promise<TResult> | TResult;
-  onSuccess?: (payload: TResponse, args: TArgs) => Promise<TResult> | TResult;
+  onSuccess?: (payload: TResponse, args: TArgs, response: Response) => Promise<TResult> | TResult;
+  safeError?: {
+    messages?: Readonly<Record<string, string>>;
+    unconfirmed?: string;
+  };
   setFlashMessage: (message: FlashMessage) => void;
   successText?: ApiActionText<TResponse, TArgs>;
 };
+
+class ApiResponseError extends Error {
+  constructor(
+    readonly status: number,
+    readonly payload: { code?: string; error?: string } | null,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 
 export async function readResponseJson<T>(response: Response) {
   const payload = (await response.json().catch(() => null)) as
@@ -33,9 +48,16 @@ export async function readResponseJson<T>(response: Response) {
     | null;
 
   if (!response.ok) {
-    const detail = payload?.missing?.length ? ` Missing: ${payload.missing.join(", ")}.` : "";
+    const detail =
+      Array.isArray(payload?.missing) && payload.missing.length
+        ? ` Missing: ${payload.missing.join(", ")}.`
+        : "";
 
-    throw new Error((payload?.error ?? "Request failed.") + detail);
+    throw new ApiResponseError(
+      response.status,
+      payload,
+      (payload?.error ?? "Request failed.") + detail,
+    );
   }
 
   if (!payload) {
@@ -57,21 +79,12 @@ function resolveSuccessText<TResponse, TArgs extends unknown[]>(
   return successText ?? null;
 }
 
-function resolveErrorText<TArgs extends unknown[]>(
-  errorText: ApiActionErrorText<TArgs>,
-  error: unknown,
-  args: TArgs,
-) {
-  const fallback = typeof errorText === "function" ? errorText(error, args) : errorText;
-
-  return error instanceof Error && error.message ? error.message : fallback;
-}
-
 export function useApiAction<TResponse, TArgs extends unknown[] = [], TResult = void>({
   call,
   errorText,
   onError,
   onSuccess,
+  safeError,
   setFlashMessage,
   successText,
 }: ApiActionOptions<TResponse, TArgs, TResult>) {
@@ -91,7 +104,7 @@ export function useApiAction<TResponse, TArgs extends unknown[] = [], TResult = 
       try {
         const response = await call(...args);
         const payload = await readResponseJson<TResponse>(response);
-        const result = await onSuccess?.(payload, args);
+        const result = await onSuccess?.(payload, args, response);
         const message = resolveSuccessText(successText, payload, args);
 
         if (message) {
@@ -102,7 +115,24 @@ export function useApiAction<TResponse, TArgs extends unknown[] = [], TResult = 
 
         return result;
       } catch (error) {
-        const message = resolveErrorText(errorText, error, args);
+        const fallback = typeof errorText === "function" ? errorText(error, args) : errorText;
+        let message = error instanceof Error && error.message ? error.message : fallback;
+        if (safeError) {
+          if (error instanceof ApiResponseError) {
+            const key = error.payload?.code ?? error.payload?.error;
+            message =
+              workspaceActionError(error.status, error.payload) ??
+              (typeof key === "string" &&
+              safeError.messages &&
+              Object.hasOwn(safeError.messages, key)
+                ? safeError.messages[key]
+                : undefined) ??
+              (error.status >= 500 ? safeError.unconfirmed : undefined) ??
+              fallback;
+          } else {
+            message = safeError.unconfirmed ?? fallback;
+          }
+        }
 
         setFlashMessage({ kind: "error", text: message });
         setFeedback({ message, status: "error" });
@@ -112,7 +142,7 @@ export function useApiAction<TResponse, TArgs extends unknown[] = [], TResult = 
         setIsBusy(false);
       }
     },
-    [call, errorText, onError, onSuccess, setFlashMessage, successText],
+    [call, errorText, onError, onSuccess, safeError, setFlashMessage, successText],
   );
 
   return { feedback, isBusy, run };

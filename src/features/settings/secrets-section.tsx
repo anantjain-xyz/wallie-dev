@@ -50,14 +50,19 @@ export function WorkspaceSecretsPanel({
         },
         method: "POST",
       }),
-    errorText: "Workspace secret save failed.",
-    onSuccess: (payload) => {
+    errorText: "Couldn’t save the secret. Check its name and value, then try again.",
+    safeError: {
+      unconfirmed:
+        "Couldn’t confirm the secret was saved. Refresh and check Workspace secrets before trying again.",
+    },
+    onSuccess: (payload, [key]) => {
+      if (payload.secret?.key !== key) throw new Error("Missing workspace secret receipt");
       setSecrets((currentSecrets) => upsertSecretPreview(currentSecrets, payload.secret));
       setSecretKey("");
       setSecretValue("");
     },
     setFlashMessage,
-    successText: (payload) => `Saved preview for ${payload.secret.key}.`,
+    successText: (payload) => `Saved ${payload.secret.key}.`,
   });
 
   const deleteSecret = useApiAction<DeleteWorkspaceSecretResponse, [string], boolean>({
@@ -68,12 +73,17 @@ export function WorkspaceSecretsPanel({
           method: "DELETE",
         },
       ),
-    errorText: "Workspace secret deletion failed.",
+    errorText: "Couldn’t delete the secret. Try again.",
+    safeError: {
+      unconfirmed:
+        "Couldn’t confirm deletion. Refresh and check Workspace secrets before trying again.",
+    },
     onError: (message) => {
       setDeleteError(message);
       return false;
     },
-    onSuccess: (payload) => {
+    onSuccess: (payload, [key]) => {
+      if (payload.deletedKey !== key) throw new Error("Missing deletion receipt");
       setSecrets((currentSecrets) =>
         currentSecrets.filter((secret) => secret.key !== payload.deletedKey),
       );
@@ -89,7 +99,7 @@ export function WorkspaceSecretsPanel({
     if (!secretKey.trim() || !secretValue.trim()) {
       setFlashMessage({
         kind: "error",
-        text: "Enter both a secret key and a secret value.",
+        text: "Enter a secret name and value.",
       });
       return;
     }
@@ -106,11 +116,12 @@ export function WorkspaceSecretsPanel({
     <div className="space-y-8">
       <div className="space-y-4">
         <label className="block space-y-1.5">
-          <span className="text-[13px] font-medium text-foreground">Secret key</span>
+          <span className="text-[13px] font-medium text-foreground">Secret name</span>
           <input
             autoCapitalize="characters"
             autoComplete="off"
             className="ui-input"
+            disabled={saveSecret.isBusy || deleteSecret.isBusy}
             name="secretKey"
             onChange={(event) => setSecretKey(event.target.value)}
             placeholder="SERVICE_API_KEY…"
@@ -123,6 +134,7 @@ export function WorkspaceSecretsPanel({
           <textarea
             autoComplete="off"
             className="ui-textarea min-h-28"
+            disabled={saveSecret.isBusy || deleteSecret.isBusy}
             name="secretValue"
             onChange={(event) => setSecretValue(event.target.value)}
             placeholder="Paste the secret value…"
@@ -132,7 +144,7 @@ export function WorkspaceSecretsPanel({
         <div className="flex justify-end">
           <button
             className="ui-button-primary"
-            disabled={saveSecret.isBusy}
+            disabled={saveSecret.isBusy || deleteSecret.isBusy}
             onClick={handleSaveSecret}
             type="button"
           >
@@ -148,7 +160,9 @@ export function WorkspaceSecretsPanel({
       {isLoadingSecrets ? (
         <p className="text-[13px] text-muted">Loading secret previews…</p>
       ) : otherSecrets.length === 0 ? (
-        <p className="text-[13px] text-muted">No workspace secrets yet.</p>
+        <p className="text-[13px] text-muted">
+          {secrets.length ? "No other workspace secrets yet." : "No workspace secrets yet."}
+        </p>
       ) : (
         <ul className="divide-y divide-border rounded-[6px] border border-border bg-sheet">
           {otherSecrets.map((secret) => (
@@ -156,15 +170,16 @@ export function WorkspaceSecretsPanel({
               className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"
               key={secret.id}
             >
-              <div className="space-y-0.5">
+              <div className="min-w-0 space-y-0.5 [overflow-wrap:anywhere]">
                 <p className="text-[13px] font-medium text-foreground">{secret.key}</p>
                 <p className="font-mono text-xs text-muted">
                   {secret.valuePreview ?? "preview unavailable"}
                 </p>
               </div>
               <DestructiveConfirmationDialog
-                actionLabel={`Delete ${secret.key}`}
-                description={`Deleting ${secret.key} permanently removes its encrypted value. Any integration or agent that depends on it will stop working until the secret is saved again.`}
+                actionLabel="Delete secret"
+                cancelLabel="Keep secret"
+                description="This permanently removes the saved value. Integrations and agents that need it may stop working until you save it again."
                 errorMessage={secretPendingDeletion === secret.key ? deleteError : null}
                 onConfirm={() => void handleDeleteSecret(secret.key)}
                 onOpenChange={(open) => {
@@ -174,7 +189,7 @@ export function WorkspaceSecretsPanel({
                 open={secretPendingDeletion === secret.key}
                 pending={deleteSecret.isBusy && secretPendingDeletion === secret.key}
                 pendingLabel="Deleting…"
-                title={`Delete ${secret.key}?`}
+                title={<span className="[overflow-wrap:anywhere]">Delete {secret.key}?</span>}
                 trigger={
                   <button
                     aria-label={`Delete ${secret.key}`}
@@ -193,7 +208,7 @@ export function WorkspaceSecretsPanel({
     </div>
   ) : (
     <p className="text-[13px] leading-6 text-muted">
-      Workspace admins can manage encrypted secret previews from this surface.
+      Workspace owners and admins can manage secrets.
     </p>
   );
 }

@@ -77,7 +77,7 @@ test("legacy URLs keep their scope and mobile jump links focus the destination",
   );
   await expect(page.getByRole("heading", { name: "Agent runtime" })).toBeFocused();
   await expect(page.locator("#github").getByRole("alert")).toContainText(
-    "GitHub installation failed.",
+    "Couldn’t finish connecting GitHub. Try installing the app again.",
   );
 
   const rail = page.getByRole("navigation", { name: "Settings categories" });
@@ -93,7 +93,7 @@ test("legacy URLs keep their scope and mobile jump links focus the destination",
   await page.keyboard.press("Enter");
   await expect(jump).toHaveAttribute("aria-expanded", "true");
   await link.press("Enter");
-  await expect(page.getByRole("heading", { name: "Connector resources" })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Factory connectors" })).toBeFocused();
   await expect(page).toHaveURL(
     (url) =>
       url.hash === "#connector-resources" && url.searchParams.get("factory") === selectedFactoryId,
@@ -106,7 +106,7 @@ test("legacy URLs keep their scope and mobile jump links focus the destination",
 test("an unavailable section is not linked from the outline", async ({ page }) => {
   await page.goto("/dev/settings?state=error");
   await expect(
-    page.getByRole("heading", { name: "Integration details unavailable" }),
+    page.getByRole("heading", { name: "Couldn’t load integration details." }),
   ).toBeVisible();
   const outline = page
     .getByRole("navigation", { name: "Settings categories" })
@@ -142,7 +142,8 @@ test("changing connector selection never retargets or drops the default factory 
   await page.goto(`/dev/settings?factory=${selectedFactoryId}#connector-resources`);
   const connectors = page.locator("#connector-resources");
   const factory = page.locator("#factory-configuration");
-  await expect(connectors).toContainText("Selected factory: Support factory");
+  const picker = connectors.getByRole("combobox", { name: "Factory", exact: true });
+  await expect(picker).toHaveText("Support factory");
   await expect(factory).toContainText("Product factory is the workspace default.");
   await expect(factory.getByRole("button", { name: "Publish draft" })).toBeDisabled();
 
@@ -150,24 +151,26 @@ test("changing connector selection never retargets or drops the default factory 
   await model.fill("gpt-unsaved");
   await expect(factory).toContainText("Save or discard your edits before publishing.");
   await expect(page.locator("#provider-access")).toHaveCount(0);
-  const providerAccess = page.locator("#runtime").getByRole("link", { name: "Provider access" });
+  const providerAccess = page
+    .locator("#runtime")
+    .getByRole("link", { name: "Manage my provider access" });
   await expect(providerAccess).toHaveAttribute(
     "href",
     "/w/northwind/settings?category=personal&provider=codex#provider-access",
   );
   await providerAccess.click();
   await expect(
-    page.getByText("Save or discard your changes before opening Personal settings."),
+    page.getByText("Save or discard your unsaved changes before opening Personal."),
   ).toBeVisible();
 
-  await connectors.getByRole("combobox", { name: "Factory", exact: true }).click();
+  await picker.click();
   await page.getByRole("option", { name: "Product factory", exact: true }).click();
   await expect(page).toHaveURL((url) => url.searchParams.get("factory") === defaultFactoryId);
-  await expect(connectors).toContainText("Selected factory: Product factory");
+  await expect(picker).toHaveText("Product factory");
   await expect(model).toHaveValue("gpt-unsaved");
-  await expect(factory.getByRole("link", { name: "Review configuration tests" })).toHaveAttribute(
+  await expect(factory.getByRole("link", { name: "Open configuration tests" })).toHaveAttribute(
     "href",
-    "/w/northwind/settings/factory-definition#candidate-tests",
+    `/w/northwind/settings/factory-definition?factory=${defaultFactoryId}#candidate-tests`,
   );
 });
 
@@ -185,25 +188,25 @@ test("every Personal entry preserves another runtime section's unsaved edits", a
   await expect(
     page
       .getByRole("navigation", { name: "Settings categories" })
-      .getByText("Save or discard your changes before opening Personal settings."),
+      .getByText("Save or discard your unsaved changes before opening Personal."),
   ).toBeVisible();
   await expect(page).toHaveURL((url) => url.pathname === "/dev/settings" && !url.hash);
   await expect(attempts).toHaveValue(expected);
   for (const [region, name] of [
-    [runtime, "Provider access"],
-    [page.locator("#verify"), "Open provider access"],
+    [runtime, "Manage my provider access"],
+    [page.locator("#verify"), "Manage my provider access"],
     [page.getByRole("navigation", { name: "Settings categories" }), "Personal"],
   ] as const) {
     await region.getByRole("link", { name, exact: true }).click();
     await expect(
-      region.getByText("Save or discard your changes before opening Personal settings."),
+      region.getByText("Save or discard your unsaved changes before opening Personal."),
     ).toBeVisible();
     await expect(page).toHaveURL((url) => url.pathname === "/dev/settings");
     await expect(attempts).toHaveValue(expected);
   }
   await attempts.fill(initial);
   await expect(
-    page.getByText("Save or discard your changes before opening Personal settings."),
+    page.getByText("Save or discard your unsaved changes before opening Personal."),
   ).toHaveCount(0);
 });
 

@@ -85,8 +85,10 @@ test("Settings and Sessions launches keep scoped recovery and exact run returns"
   await signIn(page, settings);
   const main = page.getByRole("main");
 
-  await main.getByRole("link", { name: "Manage automations", exact: true }).click();
-  await expect(page).toHaveURL(automations);
+  await main.getByRole("link", { name: /^Manage automations for /u }).click();
+  await expect(page).toHaveURL(
+    (url) => url.pathname === automations && url.searchParams.has("factory"),
+  );
   await main.getByRole("link", { name: "New rule", exact: true }).click();
   await expect(page).toHaveURL((url) => url.searchParams.has("factory"));
   const factory = new URL(page.url()).searchParams.get("factory");
@@ -97,9 +99,11 @@ test("Settings and Sessions launches keep scoped recovery and exact run returns"
 
   await page.goto(settings);
   await main
-    .getByRole("link", { name: /^(Open definition editor|Review configuration tests)$/u })
+    .getByRole("link", { name: /^(Open Pipeline editor|Open configuration tests)$/u })
     .click();
-  await expect(page).toHaveURL((url) => url.pathname === definition);
+  await expect(page).toHaveURL(
+    (url) => url.pathname === definition && url.searchParams.get("factory") === factory,
+  );
 
   await page.goto(`${sessions}?factory=all`);
   await page

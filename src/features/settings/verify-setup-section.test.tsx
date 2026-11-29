@@ -102,8 +102,8 @@ afterEach(() => {
 });
 
 it.each([
-  ["Factory draft capability", "draft"],
-  ["Published factory capability", "revision"],
+  ["Factory draft sandbox check", "draft"],
+  ["Published factory sandbox check", "revision"],
 ])("keeps workspace readiness separate from %s", (heading, kind) => {
   mock.useFactory.mockReturnValue({
     phase: "ready",
@@ -123,11 +123,11 @@ it.each([
   expect(screen.getByRole("heading", { name: heading })).toBeVisible();
   expect(screen.getByText(/fixture-org\/demo · E2B/u)).toBeVisible();
   expect(screen.getByText("Linear API key and session routing")).toBeVisible();
-  expect(screen.getByRole("link", { name: "Open Factory connector resources" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Factory connectors" })).toHaveAttribute(
     "href",
     "#connector-resources",
   );
-  expect(screen.getByRole("link", { name: "Open provider access" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Manage my provider access" })).toHaveAttribute(
     "href",
     "/w/fixture-workspace/settings?category=personal&provider=cursor#provider-access",
   );

@@ -5,6 +5,10 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Status } from "@/components/ui/status";
 import { useOptionalLiveRegion } from "@/components/ui/live-region";
 import {
+  pipelineSaveError,
+  pipelineSaveUnconfirmed,
+} from "@/features/settings/pipeline-save-presentation";
+import {
   appendDraftStage,
   fieldErrorsForStage,
   keepKnownApproverIds,
@@ -209,8 +213,7 @@ function PipelineEditorControlsForm({
     });
 
     if (!response.ok) {
-      const body = (await response.json().catch(() => null)) as { error?: string } | null;
-      setError(body?.error ?? "Couldn’t save pipeline. Edits kept.");
+      setError(pipelineSaveError(response.status, await response.json().catch(() => null)));
       finishInteraction("save_settings", "error");
       return;
     }
@@ -219,18 +222,19 @@ function PipelineEditorControlsForm({
       pipeline?: PipelineConfiguration;
     } | null;
     const savedPipeline = body?.pipeline;
-    const nextStages = savedPipeline
-      ? draftsFromPipeline(savedPipeline, workspaceMembers)
-      : stagesToSave.map((stage) => ({ ...stage, slugManual: true }));
-    const nextName = savedPipeline?.name ?? name;
-    const nextRules = savedPipeline?.operatingRulesMd ?? operatingRules;
+    if (!savedPipeline?.id || !Array.isArray(savedPipeline.stages)) {
+      setError(pipelineSaveUnconfirmed);
+      finishInteraction("save_settings", "error");
+      return;
+    }
+    const nextStages = draftsFromPipeline(savedPipeline, workspaceMembers);
+    const nextName = savedPipeline.name;
+    const nextRules = savedPipeline.operatingRulesMd ?? "";
 
     setName(nextName);
     setOperatingRules(nextRules);
     setStages(nextStages);
-    if (savedPipeline) {
-      setArchivedStages(archivedDraftsFromPipeline(savedPipeline, workspaceMembers));
-    }
+    setArchivedStages(archivedDraftsFromPipeline(savedPipeline, workspaceMembers));
     setBaseline(
       serializePipelineDraft({
         name: nextName,
@@ -241,9 +245,7 @@ function PipelineEditorControlsForm({
     setHasAttemptedSave(false);
     setError(null);
     setSavedAt(new Date());
-    if (savedPipeline) {
-      onPipelineSaved?.(savedPipeline);
-    }
+    onPipelineSaved?.(savedPipeline);
     announce("Pipeline saved.");
     finishInteraction("save_settings", "success");
   }
@@ -285,11 +287,7 @@ function PipelineEditorControlsForm({
         await savePipeline(stagesToSave);
       } catch (caught: unknown) {
         finishInteraction("save_settings", "error");
-        setError(
-          caught instanceof Error
-            ? `${caught.message} Edits kept. Retry.`
-            : "Couldn’t save pipeline. Edits kept.",
-        );
+        setError(revision && caught instanceof Error ? caught.message : pipelineSaveUnconfirmed);
       } finally {
         saveInFlightRef.current = false;
       }
@@ -441,6 +439,7 @@ function PipelineEditorControlsForm({
           if (!open) setRemoveIndex(null);
         }}
         open={removeIndex !== null && removeStage !== undefined}
+        requiresPublish={Boolean(revision)}
         restoreFocusRef={removeFocusRef}
         stageLabel={
           removeStage && removeIndex !== null ? stageDisplayName(removeStage, removeIndex) : "stage"

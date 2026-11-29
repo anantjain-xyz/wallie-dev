@@ -181,9 +181,9 @@ describe("GitHubConnectionPanel", () => {
     expect(markup).not.toContain("acme/repo-1");
     expect(markup).not.toContain("acme/repo-2");
     expect(markup).not.toContain(">Select</button>");
-    expect(markup).not.toContain("Install skills");
-    expect(markup).not.toContain("Mark skills as installed");
-    expect(markup).not.toContain("View setup PR");
+    expect(markup).not.toContain("Prepare Wallie skills");
+    expect(markup).not.toContain("Confirm manual installation");
+    expect(markup).not.toContain("Review setup pull request");
     expect(markup).not.toContain("Primary");
     expect(markup).not.toContain("Setup PR open");
   });
@@ -242,9 +242,9 @@ describe("GitHubConnectionPanel", () => {
     );
 
     expect(markup.replaceAll(/<!--.*?-->/gu, "")).toContain(
-      "GitHub App installation is blocked by missing server configuration.",
+      "This Wallie deployment needs a GitHub App.",
     );
-    expect(markup).toContain("GitHub delivery updates are off until webhooks are configured.");
+    expect(markup).toContain("Automatic GitHub updates are off.");
     expect(markup).toMatch(/<details>.*GITHUB_WEBHOOK_SECRET.*<\/details>/u);
     expect(markup).not.toContain("cannot finish this step or continue");
   });

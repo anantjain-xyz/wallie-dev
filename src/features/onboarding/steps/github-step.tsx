@@ -62,7 +62,7 @@ export default function GitHubStep({
           {blocker ? <p>{blocker}</p> : null}
           {!data.canManage ? (
             <p className="text-muted">
-              Read only. Ask a workspace owner or admin to{" "}
+              Ask a workspace owner or admin to{" "}
               {installDisabled ? "contact the deployment operator" : "manage GitHub access"}.
             </p>
           ) : null}

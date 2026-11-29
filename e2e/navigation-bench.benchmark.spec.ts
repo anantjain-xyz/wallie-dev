@@ -237,7 +237,7 @@ async function waitForSettings(page: Page) {
   await expect(page.getByRole("status", { name: "Loading integration details" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Pipeline", exact: true })).toBeVisible();
   await expect(
-    page.getByRole("alert").filter({ hasText: "Integration details unavailable" }),
+    page.getByRole("alert").filter({ hasText: "Couldn’t load integration details." }),
   ).toHaveCount(0);
   await waitForShellHydration(page);
 }

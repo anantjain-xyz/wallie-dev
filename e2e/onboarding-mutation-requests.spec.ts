@@ -74,7 +74,7 @@ test("onboarding navigation saves once without a follow-up route refresh", async
         pipelineWrites.push(request);
       }
     });
-    await page.getByRole("button", { name: "Use Plan → Build" }).click();
+    await page.getByRole("button", { name: "Keep Plan → Build" }).click();
     await expect(page.getByRole("heading", { name: "Connect Linear (optional)" })).toBeFocused();
     await expect(page.getByRole("button", { name: "Skip Linear" })).toBeInViewport();
     await expect.poll(() => mutationRequests.length).toBe(2);

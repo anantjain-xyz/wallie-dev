@@ -11,7 +11,7 @@ import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { BackLink } from "@/components/ui/back-link";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { useOptionalRouteProgress } from "@/components/ui/route-progress";
-import { useOptionalToast } from "@/components/ui/toast";
+import { githubReturnFeedback } from "@/features/github/connection-presentation";
 import type { WorkspaceGitHubData, WorkspaceGitHubRepository } from "@/features/github/data";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import {
@@ -33,7 +33,6 @@ import { reduceOnboardingMutationData } from "@/features/onboarding/mutation-red
 import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
 import {
   buildRuntimeReadiness,
-  verifyBlockersFromChecklist,
   type RuntimeReadiness,
 } from "@/features/onboarding/runtime-readiness";
 import { ActiveOnboardingStep } from "@/features/onboarding/steps/active-step";
@@ -44,6 +43,8 @@ import {
   getSetupVerificationChecklist,
   getVerificationRecovery,
   hasActiveGithubRepositories,
+  onboardingProgressConflict,
+  onboardingWorkspaceActionError,
   repositoryStepBlocker,
 } from "@/features/onboarding/verification-presentation";
 import {
@@ -65,6 +66,7 @@ import type { RepositoryProfileState } from "@/lib/repo-inference/contracts";
 import type { SandboxCapabilityCheckState } from "@/lib/sandbox-capabilities/contracts";
 import {
   workspaceBasePath,
+  loginPath,
   workspaceOnboardingPath,
   workspaceSessionsPath,
   workspaceSettingsPath,
@@ -72,6 +74,7 @@ import {
 import { cn } from "@/lib/utils";
 
 type OnboardingPageClientProps = {
+  githubStatus?: string | string[];
   initialData: WorkspaceOnboardingData;
   initialNow?: string;
   viewerId?: string;
@@ -311,6 +314,7 @@ export function scrollOnboardingSetupToTop(target?: {
 }
 
 export function OnboardingPageClient({
+  githubStatus,
   initialData,
   initialNow,
   viewerId,
@@ -318,11 +322,16 @@ export function OnboardingPageClient({
   const renderNow = initialNow ?? "1970-01-01T00:00:00.000Z";
   const router = useRouter();
   const { startNavigation } = useOptionalRouteProgress();
-  const { pushToast } = useOptionalToast();
   const [data, setData] = useState(initialData);
   const [sessionDialog, setSessionDialog] = useState<"closed" | "open" | null>(null);
   const newSessionRef = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [githubFeedback, setGithubFeedback] = useState(() =>
+    githubReturnFeedback(githubStatus, initialData.github.installation),
+  );
+  const [serverBlockerIds, setServerBlockerIds] = useState<string[]>([]);
+  const [completionUnconfirmed, setCompletionUnconfirmed] = useState(false);
   const [runtimeCompletionState, setRuntimeCompletionState] = useState<RuntimeCompletionState>(
     () => {
       const readiness = runtimeReadinessFromData(initialData);
@@ -398,7 +407,7 @@ export function OnboardingPageClient({
       runtimeCompletionState.hasInvalidDrafts ||
       runtimeCompletionState.hasUnsavedDrafts ||
       !data.setupHealth.sandboxConnection.connected);
-  const verifyChecklist = getSetupVerificationChecklist(data);
+  const verifyChecklist = getSetupVerificationChecklist(data, serverBlockerIds);
   const firstBlocker = verifyChecklist.find((item) => !item.passed);
   const verifyCompletionBlocked = Boolean(firstBlocker);
   const verificationRunning = data.setupHealth.latestSandboxCapabilityCheck?.status === "running";
@@ -452,12 +461,20 @@ export function OnboardingPageClient({
   async function persistOnboarding(
     changes: WorkspaceOnboardingUpdatePayload,
     mutation: PersistOnboardingAction,
+    savedMessage?: string,
   ) {
     if (!data.canManage || saveInFlightRef.current) return null;
 
     saveInFlightRef.current = true;
     setSavingAction(mutation.savingAction);
     setError(null);
+    setNotice(null);
+    setGithubFeedback(null);
+    setServerBlockerIds([]);
+    setCompletionUnconfirmed(false);
+    const fallback = savedMessage
+      ? `${savedMessage} Setup progress wasn’t confirmed. Retry updating progress.`
+      : "Couldn’t save setup progress. Try again.";
 
     try {
       const response = await fetch(`/api/workspaces/${data.workspace.id}/onboarding`, {
@@ -481,27 +498,26 @@ export function OnboardingPageClient({
         const nextData = reduceOnboardingMutationData(latestDataRef.current, body);
         latestDataRef.current = nextData;
         setData(nextData);
-        throw new Error(body.error);
+        setError(
+          savedMessage
+            ? `${savedMessage} ${onboardingProgressConflict}`
+            : onboardingProgressConflict,
+        );
+        return null;
       }
 
       if (!response.ok || body?.kind !== "onboarding-mutation") {
-        const message = body && "error" in body ? body.error : "Failed to save onboarding state.";
-        throw new Error(message);
+        const specific = onboardingWorkspaceActionError(response.status, body);
+        setError(specific && savedMessage ? `${savedMessage} ${specific}` : (specific ?? fallback));
+        return null;
       }
 
       const nextData = reduceOnboardingMutationData(latestDataRef.current, body);
       latestDataRef.current = nextData;
       setData(nextData);
       return nextData;
-    } catch (caught) {
-      const message = caught instanceof Error ? caught.message : "Failed to save onboarding state.";
-      setError(message);
-      pushToast({
-        description: message,
-        priority: "assertive",
-        title: "Setup could not be saved.",
-        tone: "danger",
-      });
+    } catch {
+      setError(fallback);
       return null;
     } finally {
       saveInFlightRef.current = false;
@@ -510,8 +526,9 @@ export function OnboardingPageClient({
   }
 
   async function refreshOnboarding(action: string) {
-    if (!data.canManage) return null;
+    if (!data.canManage || saveInFlightRef.current) return null;
 
+    saveInFlightRef.current = true;
     setSavingAction(action);
     setError(null);
 
@@ -522,7 +539,11 @@ export function OnboardingPageClient({
 
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(body?.error ?? "Failed to refresh onboarding state.");
+        setError(
+          onboardingWorkspaceActionError(response.status, body) ??
+            "Couldn’t refresh setup. Try again.",
+        );
+        return null;
       }
 
       const nextData = (await response.json()) as WorkspaceOnboardingData & {
@@ -533,35 +554,32 @@ export function OnboardingPageClient({
       delete nextData.vercelSandboxConnection;
       latestDataRef.current = nextData;
       setData(nextData);
+      setServerBlockerIds([]);
+      setCompletionUnconfirmed(false);
       return nextData;
-    } catch (caught) {
-      const message =
-        caught instanceof Error ? caught.message : "Failed to refresh onboarding state.";
-      setError(message);
-      pushToast({
-        description: message,
-        priority: "assertive",
-        title: "Setup could not be refreshed.",
-        tone: "danger",
-      });
+    } catch {
+      setError("Couldn’t refresh setup. Try again.");
       return null;
     } finally {
+      saveInFlightRef.current = false;
       setSavingAction(null);
     }
   }
 
-  async function completeCurrentStep(action: string) {
+  async function completeCurrentStep(action: string, savedMessage?: string) {
     const patch = buildOnboardingStepCompletionPatch(latestDataRef.current.onboarding);
-    if (!patch) return;
+    if (!patch) return true;
 
-    const nextData = await persistOnboarding(patch, {
-      action: "step-complete",
-      savingAction: action,
-      step: latestDataRef.current.onboarding.currentStep,
-    });
-    if (!nextData) {
-      throw new Error("Failed to save onboarding state.");
-    }
+    const nextData = await persistOnboarding(
+      patch,
+      {
+        action: "step-complete",
+        savingAction: action,
+        step: latestDataRef.current.onboarding.currentStep,
+      },
+      savedMessage,
+    );
+    return Boolean(nextData);
   }
 
   async function completePipelineStep(
@@ -571,7 +589,7 @@ export function OnboardingPageClient({
     const nextData = applySavedPipelineToData(latestDataRef.current, pipeline);
     latestDataRef.current = nextData;
     setData(nextData);
-    await completeCurrentStep(action);
+    return completeCurrentStep(action, "Pipeline saved.");
   }
 
   async function continueSetup() {
@@ -594,7 +612,13 @@ export function OnboardingPageClient({
   }
 
   async function completeOnboarding() {
-    if (!data.canManage || saveInFlightRef.current || verifyCompletionBlocked) return;
+    if (
+      !data.canManage ||
+      saveInFlightRef.current ||
+      verifyCompletionBlocked ||
+      completionUnconfirmed
+    )
+      return;
 
     saveInFlightRef.current = true;
     setSavingAction("complete");
@@ -608,7 +632,7 @@ export function OnboardingPageClient({
       });
       const body = (await response.json().catch(() => null)) as
         | (WorkspaceOnboardingMutationErrorResponse & {
-            blockers?: ReturnType<typeof verifyBlockersFromChecklist>;
+            blockers?: Array<{ id: string }>;
           })
         | WorkspaceOnboardingConflictResponse
         | WorkspaceOnboardingMutationDelta
@@ -618,16 +642,28 @@ export function OnboardingPageClient({
         const nextData = reduceOnboardingMutationData(latestDataRef.current, body);
         latestDataRef.current = nextData;
         setData(nextData);
-        throw new Error(body.error);
+        setError(onboardingProgressConflict);
+        return;
       }
 
       if (!response.ok || body?.kind !== "onboarding-mutation") {
-        const blockerText =
-          body && "blockers" in body && body.blockers?.length
-            ? ` Blocked: ${body.blockers.map((blocker) => blocker.label).join(", ")}.`
-            : "";
-        const message = body && "error" in body ? body.error : "Failed to complete onboarding.";
-        throw new Error(message + blockerText);
+        const ids =
+          body?.kind === "onboarding-mutation-error" && Array.isArray(body.blockers)
+            ? body.blockers.flatMap((blocker) =>
+                typeof blocker?.id === "string" ? [blocker.id] : [],
+              )
+            : [];
+        if (ids.length > 0) {
+          setServerBlockerIds(ids);
+          setError("Setup isn’t ready to finish. Review All checks below.");
+        } else {
+          const specific = onboardingWorkspaceActionError(response.status, body);
+          setError(
+            specific ?? "Couldn’t confirm setup completion. Refresh checks before trying again.",
+          );
+          if (!specific) setCompletionUnconfirmed(true);
+        }
+        return;
       }
 
       const nextData = reduceOnboardingMutationData(latestDataRef.current, body);
@@ -635,15 +671,9 @@ export function OnboardingPageClient({
       setData(nextData);
       startNavigation(afterCompletionDestination);
       router.replace(afterCompletionDestination);
-    } catch (caught) {
-      const message = caught instanceof Error ? caught.message : "Failed to complete onboarding.";
-      setError(message);
-      pushToast({
-        description: message,
-        priority: "assertive",
-        title: "Setup could not be completed.",
-        tone: "danger",
-      });
+    } catch {
+      setCompletionUnconfirmed(true);
+      setError("Couldn’t confirm setup completion. Refresh checks before trying again.");
     } finally {
       saveInFlightRef.current = false;
       setSavingAction(null);
@@ -750,8 +780,10 @@ export function OnboardingPageClient({
     });
   }
 
-  function handleRepositorySetupMessage(message: FlashMessage) {
-    setError(message.kind === "error" ? message.text : null);
+  function handleRepositorySetupMessage(message: FlashMessage | null) {
+    setGithubFeedback(null);
+    setError(message?.kind === "error" ? message.text : null);
+    setNotice(message?.kind === "success" ? message.text : null);
   }
 
   function guardLink(event: { preventDefault: () => void }, destination: string) {
@@ -785,7 +817,20 @@ export function OnboardingPageClient({
     isVerifyingStep && (data.canManage || isCompleted) ? (
       <div className="flex flex-wrap items-center gap-2">
         {data.canManage ? (
-          prerequisite ? (
+          serverBlockerIds.length || completionUnconfirmed ? (
+            <button
+              className="ui-button-primary min-h-11"
+              disabled={navigationDisabled}
+              onClick={() => void refreshOnboarding("verify:refresh")}
+              type="button"
+            >
+              <ActionButtonLabel
+                idle="Refresh checks"
+                pending={savingAction === "verify:refresh"}
+                pendingLabel="Refreshing…"
+              />
+            </button>
+          ) : prerequisite ? (
             <button
               className="ui-button-primary min-h-11"
               data-step-link={prerequisite.step}
@@ -824,7 +869,7 @@ export function OnboardingPageClient({
               type="button"
             >
               <ActionButtonLabel
-                idle={hasCompletedBefore ? "Finish setup" : "Create your first task"}
+                idle={hasCompletedBefore ? "Finish setup" : "Finish setup and open a new session"}
                 pending={savingAction === "complete"}
                 pendingLabel="Saving…"
               />
@@ -910,12 +955,43 @@ export function OnboardingPageClient({
                   role="alert"
                 >
                   {error}
+                  {error.includes("You’re not signed in.") ? (
+                    <Link
+                      className="ml-2 underline"
+                      href={loginPath(workspaceOnboardingPath(data.workspace.slug))}
+                    >
+                      Sign in
+                    </Link>
+                  ) : null}
+                </div>
+              ) : null}
+              {notice ? (
+                <p className="type-secondary text-muted" role="status">
+                  {notice}
+                </p>
+              ) : null}
+              {githubFeedback ? (
+                <div
+                  className="space-y-2 border-l-2 border-border pl-3 type-secondary"
+                  role={githubFeedback.kind === "error" ? "alert" : "status"}
+                >
+                  <p>{githubFeedback.text}</p>
+                  {activeStep.id !== "github" ? (
+                    <button
+                      className="ui-button"
+                      disabled={navigationDisabled}
+                      onClick={() => requestStep("github")}
+                      type="button"
+                    >
+                      Go to GitHub setup
+                    </button>
+                  ) : null}
                 </div>
               ) : null}
 
               {!isVerifyingStep && !data.canManage && activeStep.id !== "github" ? (
                 <p className="text-[13px] leading-5 text-muted">
-                  Workspace settings are read only. Ask a workspace owner or admin to make changes.
+                  A workspace owner or admin can change setup.
                 </p>
               ) : null}
               {stepBlocker ? (
@@ -963,9 +1039,7 @@ export function OnboardingPageClient({
                 onPipelineCompleted={completePipelineStep}
                 onDataChange={updateData}
                 onDraftStateChange={onStepDraftStateChange}
-                onRefresh={async (action) => {
-                  await refreshOnboarding(action);
-                }}
+                onRefresh={async (action) => Boolean(await refreshOnboarding(action))}
                 onRepositoryOnboardingChange={updateRepositoryOnboarding}
                 onRepositorySetupMessage={handleRepositorySetupMessage}
                 onRuntimeStateChange={setRuntimeCompletionState}
@@ -974,6 +1048,8 @@ export function OnboardingPageClient({
                 onSelectGithubRepository={selectGithubRepository}
                 step={activeStep.id}
                 verificationActions={verificationActions}
+                verificationChecklist={verifyChecklist}
+                verificationNeedsRefresh={serverBlockerIds.length > 0 || completionUnconfirmed}
               />
 
               {!isVerifyingStep &&
@@ -1035,7 +1111,7 @@ export function OnboardingPageClient({
                       onClick={() => requestStep("verify")}
                       type="button"
                     >
-                      Review readiness
+                      Review verification
                     </button>
                     {sessionsLink}
                   </>
@@ -1056,7 +1132,7 @@ export function OnboardingPageClient({
                     </button>
                     {data.canManage ? (
                       <p className="text-xs leading-4 text-muted" id="onboarding-exit-hint">
-                        You can resume saved progress later.
+                        Saved progress is kept.
                       </p>
                     ) : null}
                   </>
@@ -1069,7 +1145,7 @@ export function OnboardingPageClient({
       <DestructiveConfirmationDialog
         actionLabel="Discard changes"
         cancelLabel="Keep editing"
-        description="Your unsaved changes on this step will be lost. Saved setup progress will be kept."
+        description="Changes on this step will be lost. Saved progress is kept."
         onConfirm={() => {
           leaveFocusRef.current = null;
           setLeaveAction(null);

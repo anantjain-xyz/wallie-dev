@@ -71,7 +71,7 @@ describe("SandboxCapabilitySection capability tiles", () => {
       },
     });
 
-    expect(markup).toContain("node: command not found");
+    expect(markup).toContain("Node.js isn’t available in this sandbox.");
     expect(markup).toContain("bg-danger-soft");
   });
 

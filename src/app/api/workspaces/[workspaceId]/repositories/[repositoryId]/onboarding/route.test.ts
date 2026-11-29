@@ -21,6 +21,7 @@ vi.mock("@/lib/repo-onboarding/server", () => ({
 }));
 
 import { WorkspaceDeletingError } from "@/lib/workspaces/resource-operations";
+import { REPOSITORY_SETUP_PR_RESULT_HEADER } from "@/lib/repo-onboarding/contracts";
 import * as repositoryOnboardingRoute from "./route";
 import { PATCH, POST } from "./route";
 
@@ -86,6 +87,22 @@ describe("repository onboarding route", () => {
       workspaceId: WORKSPACE_ID,
     });
   });
+
+  it.each(["created", "existing"] as const)(
+    "reports the %s pull request without changing the response body or status",
+    async (pullRequestResult) => {
+      grantAccess();
+      mocked.createSupabaseAdminClient.mockReturnValue({});
+      mocked.startRepositoryOnboarding.mockResolvedValue({ onboarding, pullRequestResult });
+      const response = await POST(
+        new Request("http://localhost", { method: "POST" }),
+        routeContext(),
+      );
+      expect(response.status).toBe(200);
+      expect(response.headers.get(REPOSITORY_SETUP_PR_RESULT_HEADER)).toBe(pullRequestResult);
+      await expect(response.json()).resolves.toEqual({ onboarding });
+    },
+  );
 
   it("returns a conflict when deletion starts after authorization succeeds", async () => {
     grantAccess();

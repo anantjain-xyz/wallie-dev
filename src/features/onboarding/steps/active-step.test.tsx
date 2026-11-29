@@ -41,7 +41,7 @@ describe("deferred onboarding steps", () => {
 
   it("uses a geometry-stable loading surface", () => {
     const html = renderToStaticMarkup(createElement(StepLoading));
-    expect(html).toContain('aria-label="Loading setup step"');
+    expect(html).toContain('aria-label="Loading setup step…"');
     expect(html).toContain("min-h-[420px]");
   });
 });

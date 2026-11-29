@@ -441,6 +441,7 @@ function setup({
       requests.push({ path: pathname, body });
       return Response.json({
         check: {
+          id: id(41),
           checkedAt: createdAt,
           capabilities: {},
           githubRepositoryId: body.repositoryId,
@@ -1383,8 +1384,8 @@ it("explains a newer activation and preserves unsaved input when the reviewer re
 
 it("checks readiness for the selected revision's provider and refreshes it with the editor", async () => {
   const { updateReadyProviders } = setup();
-  const runCheck = () => screen.getByRole("button", { name: "Run capability check" });
-  await screen.findByRole("button", { name: "Run capability check" });
+  const runCheck = () => screen.getByRole("button", { name: "Run sandbox check" });
+  await screen.findByRole("button", { name: "Run sandbox check" });
   await waitFor(() => expect(runCheck()).toBeEnabled());
 
   fireEvent.click(screen.getByRole("button", { name: /Activation #1/ }));
@@ -1440,13 +1441,13 @@ it("checks the selected writable repository and excludes read-only context", asy
   expect(screen.queryByRole("option", { name: "acme/engineering-docs" })).toBeNull();
   fireEvent.click(screen.getByRole("option", { name: "acme/worker" }));
   expect(selection).toHaveTextContent("acme/worker");
-  const run = screen.getByRole("button", { name: "Run capability check" });
+  const run = screen.getByRole("button", { name: "Run sandbox check" });
   await waitFor(() => expect(run).toBeEnabled());
   expect(capabilityReads).toContain(
     `${endpoint}/capability-check?draftId=${draft.id}&repositoryId=${id(12)}`,
   );
   fireEvent.click(run);
-  await screen.findByText("Sandbox capability check passed.");
+  await screen.findByText("Sandbox check passed.");
   expect(requests).toContainEqual({
     path: `${endpoint}/capability-check`,
     body: { target: { kind: "draft", id: draft.id }, repositoryId: id(12) },

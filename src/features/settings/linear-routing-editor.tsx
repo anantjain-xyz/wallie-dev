@@ -19,6 +19,7 @@ type LinearRoutingEditorProps = {
   canManage: boolean;
   factoryRevisionId?: string | null;
   onDraftStateChange?: (state: { dirty: boolean; pending: boolean }) => void;
+  onReloadOptions?: () => Promise<boolean | void>;
   onSaved?: (routing: LinearRoutingConfig) => Promise<void> | void;
   routing: LinearRoutingConfig;
   stages: Pick<PipelineStage, "id" | "name" | "slug">[];
@@ -58,18 +59,24 @@ export function splitStatuses(value: string): string[] {
   return statuses;
 }
 
+const noRoutingStages = "Publish a pipeline with at least one stage before saving Linear routing.";
+const staleRoutingOptions =
+  "The published pipeline changed. Reload routing options before saving again.";
+
 export function validateLinearRoutingDraftStages(
   draft: Pick<LinearRoutingDraft, "landStageSlug" | "reworkStageSlug">,
   stageOptions: readonly string[],
 ) {
   if (stageOptions.length === 0) {
-    return "Load a default pipeline with at least one stage before saving Linear routing.";
+    return noRoutingStages;
   }
 
   const available = new Set(stageOptions);
   const requiredRoutes = [
     ["Rework stage", draft.reworkStageSlug],
-    ...(draft.landStageSlug ? ([["Automated land stage", draft.landStageSlug]] as const) : []),
+    ...(draft.landStageSlug
+      ? ([["Stage for automated landing", draft.landStageSlug]] as const)
+      : []),
   ] as const;
 
   for (const [label, slug] of requiredRoutes) {
@@ -125,6 +132,7 @@ export function LinearRoutingEditor({
   canManage,
   factoryRevisionId,
   onDraftStateChange,
+  onReloadOptions,
   onSaved,
   routing,
   stages,
@@ -135,6 +143,7 @@ export function LinearRoutingEditor({
       canManage={canManage}
       factoryRevisionId={factoryRevisionId}
       onDraftStateChange={onDraftStateChange}
+      onReloadOptions={onReloadOptions}
       onSaved={onSaved}
       routing={routing}
       stages={stages}
@@ -147,6 +156,7 @@ export function LinearRoutingControls({
   canManage,
   factoryRevisionId,
   onDraftStateChange,
+  onReloadOptions,
   onSaved,
   routing,
   stages,
@@ -159,6 +169,8 @@ export function LinearRoutingControls({
   const draft = edits?.draft ?? routingDraftFromConfig(routing);
   const pipelineChanged = edits !== null && edits.factoryRevisionId !== factoryRevisionId;
   const [feedbackMessage, setFeedbackMessage] = useState<FlashMessage | null>(null);
+  const [needsReload, setNeedsReload] = useState(false);
+  const [reloading, setReloading] = useState(false);
   const fieldId = useId();
 
   const stageOptions = useMemo(() => stages.map((stage) => stage.slug), [stages]);
@@ -171,14 +183,10 @@ export function LinearRoutingControls({
     }));
   }, [stages]);
   const stageLabels = new Map(stageSelectOptions.map(({ label, value }) => [value, label]));
+  const stageError = validateLinearRoutingDraftStages(draft, stageOptions);
 
   const saveRouting = useApiAction<LinearRoutingResponse>({
     call: () => {
-      const stageError = validateLinearRoutingDraftStages(draft, stageOptions);
-      if (stageError) {
-        return Response.json({ error: stageError }, { status: 400 });
-      }
-
       return fetch(`/api/workspaces/${workspaceId}/linear-routing`, {
         body: JSON.stringify({
           ...buildRoutingPayload(draft),
@@ -188,8 +196,22 @@ export function LinearRoutingControls({
         method: "PUT",
       });
     },
-    errorText: "Linear routing save failed.",
+    errorText: "Couldn’t save Linear routing. Check the status names and stages, then try again.",
+    safeError: {
+      messages: {
+        "The published pipeline changed. Reload the routing options before saving.":
+          staleRoutingOptions,
+        "Route targets must be part of the active pipeline.":
+          "Choose stages from the current pipeline before saving.",
+        "Active workspace manager access is required.":
+          "Only workspace owners and admins can do this.",
+      },
+    },
+    onError: (message) => {
+      if (message === staleRoutingOptions) setNeedsReload(true);
+    },
     onSuccess: async (payload) => {
+      if (!payload.routing) throw new Error("Missing Linear routing receipt");
       setEdits(null);
       await onSaved?.(payload.routing);
     },
@@ -198,7 +220,7 @@ export function LinearRoutingControls({
   });
   const dirty =
     edits !== null && JSON.stringify(draft) !== JSON.stringify(routingDraftFromConfig(routing));
-  const pending = saveRouting.isBusy;
+  const pending = saveRouting.isBusy || reloading;
   useEffect(() => {
     onDraftStateChange?.({ dirty, pending });
   }, [dirty, onDraftStateChange, pending]);
@@ -223,14 +245,28 @@ export function LinearRoutingControls({
     void saveRouting.run();
   }
 
+  async function reloadOptions() {
+    if (!onReloadOptions || reloading) return;
+    setReloading(true);
+    try {
+      if ((await onReloadOptions()) === false) throw new Error("Routing reload failed");
+      setNeedsReload(false);
+      setFeedbackMessage(null);
+    } catch {
+      setFeedbackMessage({ kind: "error", text: "Couldn’t reload routing options. Try again." });
+    } finally {
+      setReloading(false);
+    }
+  }
+
   return (
     <div className="space-y-8">
       <section className="space-y-4">
         <div className="max-w-2xl space-y-1">
           <h3 className="text-[14px] font-semibold text-foreground">Status mappings</h3>
           <p className="text-[13px] leading-5 text-muted">
-            Map the Linear status names your team uses to the Wallie behavior each status should
-            trigger.
+            Enter the Linear status names that trigger each Wallie action. Separate names with
+            commas.
           </p>
         </div>
 
@@ -256,7 +292,7 @@ export function LinearRoutingControls({
                   <input
                     aria-label={`${LINEAR_ROUTE_LABELS[key]} Linear status names`}
                     className="ui-input"
-                    disabled={!canManage}
+                    disabled={!canManage || pending}
                     onChange={(event) => updateStatus(key, event.target.value)}
                     value={draft.statusMappings[key]}
                   />
@@ -289,9 +325,8 @@ export function LinearRoutingControls({
         <div className="max-w-2xl space-y-1">
           <h3 className="text-[14px] font-semibold text-foreground">Stage routing</h3>
           <p className="text-[13px] leading-5 text-muted">
-            Choose the pipeline stages Wallie should use when Linear moves a session into rework or
-            an optional automated landing flow. Leave landing manual to pause at Merging and archive
-            at Done.
+            Choose where rework goes. With manual merge, Wallie pauses at Merging and archives the
+            session at Done.
           </p>
         </div>
 
@@ -299,7 +334,7 @@ export function LinearRoutingControls({
           {(
             [
               { key: "reworkStageSlug", label: "Rework stage", optional: false },
-              { key: "landStageSlug", label: "Automated land stage", optional: true },
+              { key: "landStageSlug", label: "Stage for automated landing", optional: true },
             ] as const
           ).map(({ key, label, optional }) => {
             const value = draft[key];
@@ -327,7 +362,7 @@ export function LinearRoutingControls({
                 />
                 {missing ? (
                   <p className="text-xs leading-5 text-muted" id={hintId}>
-                    Choose a replacement from the current pipeline before saving.
+                    Choose a stage from the current pipeline before saving.
                   </p>
                 ) : null}
               </div>
@@ -336,8 +371,29 @@ export function LinearRoutingControls({
         </div>
       </section>
 
-      {canManage ? (
+      {stages.length === 0 ? (
+        <p className="text-xs text-muted" role="status">
+          {factoryRevisionId === undefined
+            ? "Save a default pipeline with at least one stage before saving Linear routing."
+            : noRoutingStages}
+        </p>
+      ) : null}
+      {canManage || (needsReload && onReloadOptions) ? (
         <div className="flex flex-col items-end gap-2 border-t border-border pt-4">
+          {needsReload && onReloadOptions ? (
+            <button
+              className="ui-button"
+              disabled={pending}
+              onClick={() => void reloadOptions()}
+              type="button"
+            >
+              <ActionButtonLabel
+                idle="Reload routing options"
+                pending={reloading}
+                pendingLabel="Loading…"
+              />
+            </button>
+          ) : null}
           {pipelineChanged ? (
             <button
               className="ui-button"
@@ -347,12 +403,14 @@ export function LinearRoutingControls({
               }}
               type="button"
             >
-              Reset edits to use the published pipeline
+              Discard routing edits
             </button>
           ) : null}
           <button
             className="ui-button-primary"
-            disabled={saveRouting.isBusy || stages.length === 0 || pipelineChanged}
+            disabled={
+              !canManage || pending || Boolean(stageError) || pipelineChanged || needsReload
+            }
             onClick={handleSaveRouting}
             type="button"
           >

@@ -21,7 +21,7 @@ const resource: ConnectorResource = {
   connectionStatus: "connected",
   githubRequests: [{ enabled: true, revision: 2, sourceKind: "issue", labelId: 90 }],
 };
-const intakeLabel = { name: "Intake label", exact: true };
+const intakeLabel = { name: "Request label", exact: true };
 
 afterEach(() => {
   cleanup();
@@ -71,7 +71,7 @@ it("finds the saved repository label beyond the first page and preselects its ex
   expect(await screen.findByText("Review requested")).toBeVisible();
   expect(screen.getByText(/issue requests in fixture-org\/demo/u)).toBeVisible();
   expect(fetchMock).toHaveBeenCalledTimes(2);
-  await user.click(screen.getByRole("button", { name: "Edit intake label" }));
+  await user.click(screen.getByRole("button", { name: "Edit request label" }));
   const picker = screen.getByRole("combobox", intakeLabel);
   expect(picker).toHaveAttribute("data-value", "90");
   expect(picker).toHaveTextContent("Review requested");
@@ -81,13 +81,13 @@ it("finds the saved repository label beyond the first page and preselects its ex
   });
   expect(saved).toHaveAttribute("data-value", "90");
   expect(saved).toHaveAttribute("aria-selected", "true");
-  expect(screen.getByRole("button", { name: "Save intake label" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Save request label" })).toBeDisabled();
   await user.click(saved);
   updateRules([{ enabled: true, revision: 3, sourceKind: "issue", labelId: 91 }]);
   const refreshedPicker = await screen.findByRole("combobox", intakeLabel);
   expect(refreshedPicker).toHaveAttribute("data-value", "91");
   expect(refreshedPicker).toHaveTextContent("Alternate label");
-  expect(screen.getByRole("button", { name: "Save intake label" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Save request label" })).toBeDisabled();
 });
 
 it("keeps an unresolved saved label selected but skips it when choosing a replacement", async () => {
@@ -95,9 +95,9 @@ it("keeps an unresolved saved label selected but skips it when choosing a replac
   vi.stubGlobal("fetch", fetchMock);
   const { user } = renderRule();
 
-  await user.click(screen.getByRole("button", { name: "Edit intake label" }));
+  await user.click(screen.getByRole("button", { name: "Edit request label" }));
   const picker = await screen.findByRole("combobox", intakeLabel);
-  const save = screen.getByRole("button", { name: "Save intake label" });
+  const save = screen.getByRole("button", { name: "Save request label" });
   expect(picker).toHaveAttribute("data-value", "90");
   expect(picker).toHaveTextContent("Label unavailable — choose a replacement.");
   expect(save).toBeDisabled();
@@ -137,7 +137,7 @@ it("retains a draft through failed pagination and retries, and saves only a chos
   await user.click(screen.getByRole("button", retry));
 
   const picker = await screen.findByRole("combobox", intakeLabel);
-  const save = screen.getByRole("button", { name: "Save intake label" });
+  const save = screen.getByRole("button", { name: "Save request label" });
   expect(picker).toHaveTextContent("Choose a label");
   expect(picker).toHaveAttribute("data-value", "");
   expect(save).toBeDisabled();
@@ -172,7 +172,7 @@ it("retains a draft through failed pagination and retries, and saves only a chos
   ).toEqual([null, null, "2", "2"]);
   expect(onChanged).not.toHaveBeenCalled();
   await user.click(save);
-  expect(await screen.findByText("GitHub intake label saved.")).toBeVisible();
+  expect(await screen.findByText("GitHub request label saved.")).toBeVisible();
   expect(fetchMock).toHaveBeenLastCalledWith(
     "/api/fixture/connectors/setup",
     expect.objectContaining({

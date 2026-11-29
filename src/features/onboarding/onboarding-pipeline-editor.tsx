@@ -3,6 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 
 import { useOptionalLiveRegion } from "@/components/ui/live-region";
+import {
+  pipelineSaveError,
+  pipelineSaveUnconfirmed,
+} from "@/features/settings/pipeline-save-presentation";
 import type { OnboardingStepDraftState } from "@/features/onboarding/steps/types";
 import {
   appendDraftStage,
@@ -32,8 +36,9 @@ import type { SessionPipeline } from "@/features/sessions/types";
 type OnboardingPipelineEditorProps = {
   canManage: boolean;
   navigationPending?: boolean;
-  onCompleted: (action: string, pipeline: SessionPipeline) => Promise<void>;
+  onCompleted: (action: string, pipeline: SessionPipeline) => Promise<boolean>;
   onDraftStateChange?: (state: OnboardingStepDraftState) => void;
+  onRetryProgress: () => Promise<boolean>;
   pipeline: SessionPipeline | null;
   workspaceId: string;
   workspaceMembers: WorkspaceMemberSummary[];
@@ -44,6 +49,7 @@ export function OnboardingPipelineEditor({
   navigationPending,
   onCompleted,
   onDraftStateChange,
+  onRetryProgress,
   pipeline,
   workspaceId,
   workspaceMembers,
@@ -57,6 +63,7 @@ export function OnboardingPipelineEditor({
   const [hasAttemptedSave, setHasAttemptedSave] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [progressPending, setProgressPending] = useState(false);
   const [removeIndex, setRemoveIndex] = useState<number | null>(null);
   const removeFocusRef = useRef<HTMLElement | null>(null);
   const validation: PipelineDraftValidationResult = hasAttemptedSave
@@ -152,25 +159,18 @@ export function OnboardingPipelineEditor({
       });
 
       if (!response.ok) {
-        const body = (await response.json().catch(() => null)) as { error?: string } | null;
-        setError(body?.error ?? "Couldn’t save pipeline. Edits kept.");
+        setError(pipelineSaveError(response.status, await response.json().catch(() => null)));
         return;
       }
 
-      const body = (await response.json()) as { pipeline: SessionPipeline };
-      // Normalize drafts from the saved response before advancing onboarding so a
-      // failed step persist still keeps server stage IDs (slug lock + rewrite safety).
-      const saved = body.pipeline;
+      const { pipeline: saved } = (await response.json()) as { pipeline: SessionPipeline };
+      if (!saved?.id || !Array.isArray(saved.stages)) throw new Error("Missing saved pipeline");
       setName(saved.name);
       setOperatingRules(saved.operatingRulesMd ?? "");
       setStages(keepKnownApproverIds(saved.stages.map(stageToDraft), workspaceMembers));
-      await onCompleted("pipeline:save", saved);
-    } catch (caught) {
-      setError(
-        caught instanceof Error
-          ? `${caught.message} Edits kept. Retry.`
-          : "Couldn’t save pipeline. Edits kept.",
-      );
+      setProgressPending(!(await onCompleted("pipeline:save", saved)));
+    } catch {
+      setError(pipelineSaveUnconfirmed);
     } finally {
       setIsSaving(false);
     }
@@ -194,7 +194,11 @@ export function OnboardingPipelineEditor({
             Pipeline name
           </label>
           <input
-            aria-describedby={`pipeline-name-description${!validation.ok && validation.field === "pipeline-name" ? " pipeline-name-error" : ""}`}
+            aria-describedby={
+              !validation.ok && validation.field === "pipeline-name"
+                ? "pipeline-name-error"
+                : undefined
+            }
             aria-invalid={!validation.ok && validation.field === "pipeline-name" ? true : undefined}
             id="pipeline-name"
             type="text"
@@ -204,9 +208,6 @@ export function OnboardingPipelineEditor({
             className={`ui-input min-w-[240px] ${!validation.ok && validation.field === "pipeline-name" ? "border-danger" : ""}`}
             maxLength={80}
           />
-          <p className="type-annotation text-muted" id="pipeline-name-description">
-            Identifies this pipeline throughout the workspace.
-          </p>
           {!validation.ok && validation.field === "pipeline-name" ? (
             <p className="text-xs font-medium text-danger" id="pipeline-name-error">
               {validation.message}
@@ -276,7 +277,18 @@ export function OnboardingPipelineEditor({
         isPending={isSaving || Boolean(navigationPending)}
         onAddStage={handleAddStage}
         onSave={() => void savePipeline()}
+        saveDisabled={progressPending && !dirty}
       />
+      {progressPending && !dirty && canManage ? (
+        <button
+          className="ui-button-primary min-h-11"
+          disabled={!editable}
+          onClick={async () => setProgressPending(!(await onRetryProgress()))}
+          type="button"
+        >
+          {navigationPending ? "Updating progress…" : "Retry updating progress"}
+        </button>
+      ) : null}
       {dirty && !isSaving ? (
         <p className="text-xs text-muted" role="status">
           Unsaved changes

@@ -279,9 +279,9 @@ describe("PipelineEditor accessibility", () => {
     ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Archive Build from position 3 of 3" }));
-    expect(screen.getByRole("alertdialog")).toHaveAccessibleName("Archive Build?");
-    expect(screen.getByText(/Existing sessions keep the stage/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Archive Build" }));
+    expect(screen.getByRole("alertdialog")).toHaveAccessibleName("Archive Build when you save?");
+    expect(screen.getByText(/Existing sessions keep it/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Mark for archive" }));
     expect(screen.getAllByRole("textbox", { name: "Name" })).toHaveLength(2);
     expect(screen.getByDisplayValue("Intake")).toBeInTheDocument();
     expect(screen.getByText("Archived stages (1)")).toBeInTheDocument();
@@ -314,6 +314,7 @@ describe("PipelineEditor accessibility", () => {
       .mockResolvedValueOnce({
         json: async () => ({ error: "Server unavailable" }),
         ok: false,
+        status: 503,
       })
       .mockResolvedValueOnce({
         json: async () => ({ pipeline, success: true }),
@@ -328,7 +329,11 @@ describe("PipelineEditor accessibility", () => {
     await user.type(nameField, "Revised");
     await user.click(screen.getByRole("button", { name: "Save pipeline" }));
 
-    await waitFor(() => expect(screen.getByText(/Server unavailable/)).toBeInTheDocument());
+    await waitFor(() =>
+      expect(
+        screen.getByText("Couldn’t confirm the pipeline was saved. Your edits are still here."),
+      ).toBeInTheDocument(),
+    );
     expect(nameField).toHaveValue("Revised");
     await user.click(screen.getByRole("button", { name: "Retry save" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
@@ -417,8 +422,8 @@ describe("PipelineEditor accessibility", () => {
     renderEditor();
 
     await user.click(screen.getByRole("button", { name: "Archive Plan from position 1 of 2" }));
-    expect(screen.getByRole("alertdialog")).toHaveAccessibleName("Archive Plan?");
-    await user.click(screen.getByRole("button", { name: "Archive Plan" }));
+    expect(screen.getByRole("alertdialog")).toHaveAccessibleName("Archive Plan when you save?");
+    await user.click(screen.getByRole("button", { name: "Mark for archive" }));
 
     await waitFor(() => {
       expect(screen.getAllByRole("textbox", { name: "Name" })).toHaveLength(1);

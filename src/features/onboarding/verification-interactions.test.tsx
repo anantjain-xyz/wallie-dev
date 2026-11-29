@@ -59,7 +59,7 @@ describe("onboarding verification", () => {
     const data = verificationData();
     data.agentConfig = { agent_effort: "high" };
     render(<OnboardingPageClient initialData={data} />);
-    const agentSummary = diagnosticRow("Runtime completed");
+    const agentSummary = diagnosticRow("Agent settings");
     expect(agentSummary).toHaveTextContent("codex · gpt-5.6-sol");
     expect(agentSummary).not.toHaveTextContent("undefined");
   });
@@ -79,7 +79,7 @@ describe("onboarding verification", () => {
         values: data.agentConfig,
       };
       render(<OnboardingPageClient initialData={data} />);
-      const agentSummary = diagnosticRow("Runtime completed");
+      const agentSummary = diagnosticRow("Agent settings");
       expect(agentSummary).toHaveTextContent(configured ? "Done" : "Defaults");
       expect(agentSummary).not.toHaveTextContent(configured ? "Defaults" : "Done");
       expect(agentSummary).toHaveTextContent("codex · gpt-5.6-sol");
@@ -104,12 +104,12 @@ describe("onboarding verification", () => {
 
   it("keeps saved connections distinct from verification and collapses configuration", () => {
     render(<OnboardingPageClient initialData={verificationData()} />);
-    expect(screen.getByText("Verification required")).toBeVisible();
+    expect(screen.getByText("Setup isn’t verified yet")).toBeVisible();
     expect(screen.queryByText("Setup status")).not.toBeInTheDocument();
     expect(allChecks()).not.toHaveAttribute("open");
     expect(verificationButton("Verify setup")).toBeEnabled();
     expect(
-      verifyPanel().queryByRole("button", { name: "Create your first task" }),
+      verifyPanel().queryByRole("button", { name: "Finish setup and open a new session" }),
     ).not.toBeInTheDocument();
     const linearStep = desktopSteps().getByRole("button", { name: /Linear.*optional.*Skipped/ });
     expect(linearStep).not.toHaveTextContent("Completed");
@@ -201,9 +201,11 @@ describe("onboarding verification", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Checking your setup…");
     await act(async () => vi.advanceTimersByTimeAsync(2000));
     expect(screen.getByText("Setup is ready")).toBeVisible();
-    expect(verificationButton("Create your first task")).toBeEnabled();
+    expect(verificationButton("Finish setup and open a new session")).toBeEnabled();
 
-    await act(async () => fireEvent.click(verificationButton("Create your first task")));
+    await act(async () =>
+      fireEvent.click(verificationButton("Finish setup and open a new session")),
+    );
     expect(fetchMock).toHaveBeenLastCalledWith(
       "/api/workspaces/workspace-1/onboarding/complete",
       expect.objectContaining({
@@ -220,16 +222,127 @@ describe("onboarding verification", () => {
     );
     render(<OnboardingPageClient initialData={verificationData()} />);
     await act(async () => fireEvent.click(verificationButton("Verify setup")));
-    expect(screen.getByRole("alert")).toHaveTextContent("Unable to connect to sandbox.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t start verification. Try again.");
     expect(verificationButton("Verify setup")).toBeEnabled();
   });
+
+  it("keeps a check running across an unavailable status response and recovers on the next poll", async () => {
+    vi.useFakeTimers();
+    const data = verificationData();
+    data.setupHealth.latestSandboxCapabilityCheck = verificationCheck("running");
+    fetchMock
+      .mockResolvedValueOnce(Response.json({ error: "Provider diagnostics" }, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ check: verificationCheck() }));
+    render(<OnboardingPageClient initialData={data} />);
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    expect(verifyPanel().getByRole("alert")).toHaveTextContent(
+      "Couldn’t refresh verification status. Wallie will check again.",
+    );
+    expect(verificationButton("Checking…")).toBeDisabled();
+    expect(verifyPanel().queryByText("Verification failed")).not.toBeInTheDocument();
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    expect(verifyPanel().queryByRole("alert")).not.toBeInTheDocument();
+    expect(verificationButton("Finish setup and open a new session")).toBeEnabled();
+  });
+
+  it("bounds a stalled response body and polls the same running check again", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const timeout = new AbortController();
+      setTimeout(() => timeout.abort(), ms);
+      return timeout.signal;
+    });
+    const data = verificationData();
+    data.setupHealth.latestSandboxCapabilityCheck = verificationCheck("running");
+    const next = Promise.withResolvers<Response>();
+    fetchMock
+      .mockImplementationOnce(async (_url, init) => {
+        const signal = init?.signal;
+        if (!signal) throw new Error("The poll must carry an abort signal");
+        const response = new Response();
+        response.json = () =>
+          new Promise((_resolve, reject) => {
+            signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+          });
+        return response;
+      })
+      .mockReturnValueOnce(next.promise);
+    render(<OnboardingPageClient initialData={data} />);
+    await act(async () => vi.advanceTimersByTimeAsync(11_000));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTimeAsync(3_000));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(verifyPanel().getByRole("alert")).toHaveTextContent("Wallie will check again.");
+    expect(verificationButton("Checking…")).toBeDisabled();
+    await act(async () => next.resolve(Response.json({ check: verificationCheck() })));
+    expect(verificationButton("Finish setup and open a new session")).toBeEnabled();
+  });
+
+  it.each([
+    [
+      "codex",
+      "gpt-5.6-sol",
+      "The saved Codex credential has expired. Update the Codex credential in Settings.",
+    ],
+    ["cursor", "auto", "The Cursor connection expired. Reconnect Cursor in Settings."],
+  ] as const)(
+    "lets %s retry after the viewer saves a newer credential",
+    async (provider, model, errorText) => {
+      const data = verificationData();
+      data.agentConfig = { agent_provider: provider, agent_model: model };
+      data.setupHealth.agentConfig.values = data.agentConfig;
+      const check = {
+        ...verificationCheck("error"),
+        agentProvider: provider,
+        agentModel: model,
+        errorText,
+      };
+      data.setupHealth.latestSandboxCapabilityCheck = check;
+      const connection = { ...data.setupHealth.codexConnection, updatedAt: check.checkedAt };
+      const credentialKey = provider === "codex" ? "codexConnection" : "cursorConnection";
+      const first = render(
+        <OnboardingPageClient
+          initialData={{
+            ...data,
+            setupHealth: { ...data.setupHealth, [credentialKey]: connection },
+          }}
+        />,
+      );
+      expect(verificationButton("Review agent access")).toBeEnabled();
+      first.unmount();
+
+      fetchMock.mockResolvedValueOnce(Response.json({ check: { ...check, status: "running" } }));
+      render(
+        <OnboardingPageClient
+          initialData={{
+            ...data,
+            setupHealth: {
+              ...data.setupHealth,
+              [credentialKey]: { ...connection, updatedAt: "2026-09-07T19:00:00.000Z" },
+            },
+          }}
+        />,
+      );
+      expect(diagnosticRow("Sandbox capability check")).toHaveTextContent(
+        "Run verification again.",
+      );
+      await act(async () => fireEvent.click(verificationButton("Retry verification")));
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/workspaces/workspace-1/sandbox-capability-check",
+        expect.objectContaining({ method: "POST" }),
+      );
+      expect(verificationButton("Checking…")).toBeDisabled();
+    },
+  );
 
   it("shows a failed check and retries it without losing the saved configuration", async () => {
     const data = verificationData();
     data.setupHealth.latestSandboxCapabilityCheck = verificationCheck("error");
     fetchMock.mockResolvedValueOnce(Response.json({ check: verificationCheck("running") }));
     render(<OnboardingPageClient initialData={data} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Agent sign-in expired.");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Agent CLI didn’t pass. Open All checks for details.",
+    );
     await act(async () => fireEvent.click(verificationButton("Retry verification")));
     expect(verificationButton("Checking…")).toBeDisabled();
     expect(allChecks()).not.toHaveAttribute("open");
@@ -267,10 +380,8 @@ describe("onboarding verification", () => {
     );
     render(<OnboardingPageClient initialData={data} />);
     expect(verifyPanel().queryByRole("button", { name: "Verify setup" })).not.toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Connect the current user's Codex credential.",
-    );
-    await act(async () => fireEvent.click(verificationButton("Fix agent access")));
+    expect(screen.getByRole("status")).toHaveTextContent("Connect Codex for your account.");
+    await act(async () => fireEvent.click(verificationButton("Review agent access")));
     expect(screen.getByText("Editing runtime")).toBeVisible();
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/workspaces/workspace-1/onboarding",
@@ -282,7 +393,7 @@ describe("onboarding verification", () => {
     {
       archived: true,
       blocker: "No active repositories are available.",
-      action: "Fix GitHub access",
+      action: "Go to GitHub setup",
       step: "github",
     },
     {
@@ -327,6 +438,7 @@ describe("onboarding verification", () => {
     (kind) => {
       const data = verificationData();
       data.onboarding.status = "completed";
+      data.onboarding.completedAt = "2026-09-06T19:15:00.000Z";
       data.setupHealth.latestSandboxCapabilityCheck = verificationCheck();
       data.pipeline = kind === "missing" ? null : { ...data.pipeline!, stages: [] };
       data.setupHealth.defaultPipeline = {
@@ -342,7 +454,7 @@ describe("onboarding verification", () => {
           ? "This workspace has no default pipeline."
           : "The current default pipeline has no stages.",
       );
-      expect(screen.getByText("Setup was completed previously.")).toBeVisible();
+      expect(screen.getByText(/^Setup completed/)).toBeVisible();
       expect(screen.queryByText("Setup is ready")).not.toBeInTheDocument();
       expect(diagnosticRow("Current default pipeline")).toHaveTextContent("Missing");
       expect(verificationButton("Open pipeline step")).toHaveAttribute(
@@ -362,7 +474,7 @@ describe("onboarding verification", () => {
     fireEvent.submit(document.getElementById("onboarding-verification")!);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(
-      screen.getByText("Read only. Ask a workspace owner or admin to verify the current setup."),
+      screen.getByText("Ask a workspace owner or admin to verify the current setup."),
     ).toBeVisible();
   });
 
@@ -380,10 +492,10 @@ describe("onboarding verification", () => {
         "/w/northwind/sessions",
       );
       expect(
-        verifyPanel().queryByRole("button", { name: "Create your first task" }),
+        verifyPanel().queryByRole("button", { name: "Finish setup and open a new session" }),
       ).not.toBeInTheDocument();
       expect(screen.getByText("Setup is ready")).toBeVisible();
-      expect(screen.getByText("Setup was completed previously.")).toBeVisible();
+      expect(screen.queryByText(/^Setup completed/)).not.toBeInTheDocument();
       expect(fetchMock).not.toHaveBeenCalled();
     },
   );
@@ -411,11 +523,9 @@ describe("onboarding verification", () => {
     data.setupHealth.latestSandboxCapabilityCheck = verificationCheck();
     render(<OnboardingPageClient initialData={data} />);
     expect(
-      verifyPanel().queryByRole("button", { name: "Create your first task" }),
+      verifyPanel().queryByRole("button", { name: "Finish setup and open a new session" }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByText("Read only. Ask a workspace owner or admin to finish setup."),
-    ).toBeVisible();
+    expect(screen.getByText("Ask a workspace owner or admin to finish setup.")).toBeVisible();
     fireEvent.submit(document.getElementById("onboarding-verification")!);
     expect(router.replace).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
@@ -436,7 +546,7 @@ describe("onboarding verification", () => {
     expect(router.replace).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(
-      screen.getByText("Read only. Ask a workspace owner or admin to verify the current setup."),
+      screen.getByText("Ask a workspace owner or admin to verify the current setup."),
     ).toBeVisible();
   });
 
@@ -462,9 +572,9 @@ describe("onboarding verification", () => {
         );
         expect(screen.getByText("Editing runtime")).toBeVisible();
         expect(
-          screen.queryByRole("button", { name: "Create your first task" }),
+          screen.queryByRole("button", { name: "Finish setup and open a new session" }),
         ).not.toBeInTheDocument();
-        const review = screen.getByRole("button", { name: "Review readiness" });
+        const review = screen.getByRole("button", { name: "Review verification" });
         expect(review).toBeEnabled();
         expect(review).not.toHaveAttribute("form");
         await act(async () => fireEvent.click(review));
@@ -478,7 +588,7 @@ describe("onboarding verification", () => {
               : state === "stale"
                 ? "Verify again"
                 : state === "blocked"
-                  ? "Fix agent access"
+                  ? "Review agent access"
                   : "Verify setup";
         if (role === "member") {
           expect(verifyPanel().queryByRole("button", { name: label })).not.toBeInTheDocument();
@@ -511,7 +621,7 @@ describe("onboarding verification", () => {
         "/w/northwind/sessions",
       );
       expect(
-        screen.queryByRole("button", { name: "Create your first task" }),
+        screen.queryByRole("button", { name: "Finish setup and open a new session" }),
       ).not.toBeInTheDocument();
       expect(fetchMock).not.toHaveBeenCalled();
     });

@@ -89,8 +89,8 @@ export function ConnectorDeliveryHistory({
           }}
           options={[
             { label: "All deliveries", value: "all" },
-            { label: "Ingress", value: "ingress" },
-            { label: "Outbound", value: "outbound" },
+            { label: "Incoming", value: "ingress" },
+            { label: "Outgoing", value: "outbound" },
           ]}
           triggerClassName={`gap-1.5 px-2.5 ${FILTER_CONTROL_CLASS}`}
           value={lane}
@@ -134,7 +134,8 @@ function DeliveryPage({
 
   const loadMore = useApiAction<ConnectorDeliveryPage, [string]>({
     call: (cursor) => fetch(`${url}&cursor=${encodeURIComponent(cursor)}`),
-    errorText: "Could not load more deliveries.",
+    errorText: "Couldn’t load more deliveries. Try again.",
+    safeError: {},
     onSuccess: (payload) => {
       const next = connectorDeliveryPageSchema.parse(payload);
       setData((current) =>
@@ -154,12 +155,22 @@ function DeliveryPage({
       const response = await fetch(`${endpoint}/deliveries/retry`, connectorCommand(command));
       if (response.status === 409) {
         refresh();
-        throw new Error("This delivery changed. Review its current status before trying again.");
+        return Response.json({ error: "delivery_changed" }, { status: 409 });
       }
       return response;
     },
-    errorText: "Could not schedule this delivery.",
-    onSuccess: async () => {
+    errorText: (_error, [command]) =>
+      command.mode === "observe"
+        ? "Couldn’t schedule a provider status check. Reload history and try again."
+        : "Couldn’t schedule a retry. Reload history and try again.",
+    safeError: {
+      messages: {
+        delivery_changed: "This delivery changed. Review its current status before trying again.",
+      },
+      unconfirmed: "Couldn’t confirm scheduling. Reload delivery history before trying again.",
+    },
+    onSuccess: async (payload) => {
+      if (payload.scheduled !== true) throw new Error("Missing scheduling receipt");
       setData(null);
       setReload((value) => value + 1);
     },
@@ -221,7 +232,9 @@ function DeliveryPage({
         </ul>
       ) : (
         <p className="rounded-md border border-border px-3 py-4 text-sm text-muted">
-          No deliveries for this resource.
+          {lane === "all"
+            ? "No deliveries for this resource."
+            : `No ${lane === "ingress" ? "incoming" : "outgoing"} deliveries for this resource.`}
         </p>
       )}
       {data ? (
@@ -371,7 +384,7 @@ function DeliveryRow({
       </div>
       {row.canRetry ? (
         <button className="ui-button" disabled={retryDisabled} onClick={onRetry} type="button">
-          {retrying ? "Scheduling…" : row.uncertain ? "Check provider status" : "Schedule retry"}
+          {retrying ? "Scheduling…" : row.uncertain ? "Schedule status check" : "Schedule retry"}
         </button>
       ) : null}
     </li>

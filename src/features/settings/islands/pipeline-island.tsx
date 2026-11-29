@@ -52,7 +52,7 @@ export function PipelineIsland({
       statusBadge={
         pipelineDirty ? <Status label="Unsaved changes" value="needs_attention" /> : null
       }
-      tagline={`${scope}Each stage runs, then awaits approval. Archiving affects future sessions; existing sessions keep their stages.`}
+      tagline={`${scope}Each stage waits for approval. Archiving a stage doesn’t remove it from existing sessions.`}
       title="Pipeline"
     >
       <PipelineEditor
