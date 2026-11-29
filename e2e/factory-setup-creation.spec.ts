@@ -100,6 +100,7 @@ test("factory setup opens on request and keeps exact scope and drafts", async ({
     await expect(newScorer).toBeFocused();
 
     await page.goto(`${workspace}/workflows${secondary}`);
+    await expect(page.getByRole("heading", { name: "Graph workflows", ...name })).toBeVisible();
     const serial = page.getByRole("link", { name: "Edit serial pipeline" });
     await expect(serial).toHaveAttribute(
       "href",
@@ -107,8 +108,8 @@ test("factory setup opens on request and keeps exact scope and drafts", async ({
     );
     await expect(
       page
-        .getByRole("region", { name: "Graph workflows" })
-        .getByText("No workflows in this factory yet."),
+        .getByRole("region", { name: "Workflow directory", ...name })
+        .getByText("No workflows in this factory yet.", name),
     ).toBeVisible();
     await expect(workflowName).toHaveCount(0);
     const newWorkflow = page.getByRole("button", { name: "New workflow", ...name });
@@ -141,7 +142,13 @@ test("factory setup opens on request and keeps exact scope and drafts", async ({
     for (const [directory, section, noMatch, role, action] of [
       ["agents", "Factory agents", "No matching agents.", "link", "New agent"],
       ["scorers", "Factory scorers", "No scorers match this search", "link", "New scorer"],
-      ["workflows", "Graph workflows", "No workflows match that name", "button", "New workflow"],
+      [
+        "workflows",
+        "Workflow directory",
+        "No workflows match that name in this factory.",
+        "button",
+        "New workflow",
+      ],
     ] as const) {
       await page.goto(`${workspace}/${directory}${secondary}&q=missing-fixture-name`);
       await expect(page.getByRole("region", { name: section })).toContainText(noMatch);
@@ -156,7 +163,7 @@ test("factory setup opens on request and keeps exact scope and drafts", async ({
     await newPrincipal.click();
     const principalDialog = page.getByRole("dialog", { name: "New service principal", ...name });
     await expect(principalDialog).toHaveAccessibleDescription(
-      /Product delivery.*does not grant access or issue credentials/,
+      /^(?:Create an identity in Product delivery\. This does not grant access or issue credentials|Creates an identity in Product delivery without granting access or issuing credentials)\.$/,
     );
     await expect(principalName).toBeFocused();
     expect(
@@ -199,7 +206,7 @@ test("factory setup opens on request and keeps exact scope and drafts", async ({
       await expect(reader.getByRole("link", { name: "New scorer", ...name })).toHaveCount(0);
       await reader.goto(`${workspace}/workflows${primary}`);
       await expect(
-        reader.getByRole("heading", { name: "Factory unavailable", ...name }),
+        reader.getByRole("heading", { name: "Factory manager access needed", ...name }),
       ).toBeVisible();
       await expect(reader.getByRole("button", { name: "New workflow", ...name })).toHaveCount(0);
       await expect(reader.getByRole("link", { name: "Edit serial pipeline" })).toHaveCount(0);
