@@ -537,7 +537,12 @@ export function CodexConnectionPanel({
       ) : null}
 
       {!status ? (
-        <ProviderAccessStatusFeedback check={check} provider="Codex" retry={() => void refresh()} />
+        <ProviderAccessStatusFeedback
+          check={check}
+          provider="Codex"
+          retry={() => void refresh()}
+          retryFocusRef={removal.retryFocusRef}
+        />
       ) : null}
 
       {status && !connectionValue ? (

@@ -593,4 +593,62 @@ describe("provider action menus", () => {
       "GET",
     ]);
   });
+
+  it.each([
+    { receipt: "removed", focus: "key field" },
+    { receipt: "unavailable", focus: "retry button" },
+    { receipt: "removed", focus: "another setting" },
+  ])("keeps focus on $focus after a delayed $receipt recheck", async ({ receipt, focus }) => {
+    const user = userEvent.setup();
+    const recheck = Promise.withResolvers<Response>();
+    const fetchMock = vi.fn((_url: string, init?: RequestInit) =>
+      init?.method === "DELETE"
+        ? Promise.resolve(Response.json({}, { status: 503 }))
+        : recheck.promise,
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <OverlayProvider>
+        <ClaudeCodeConnectionPanel
+          initialStatus={{
+            checkedAt: new Date().toISOString(),
+            connected: true,
+            credentialTag: generation,
+          }}
+        />
+        <button type="button">Another setting</button>
+      </OverlayProvider>,
+    );
+    const trigger = screen.getByRole("button", { name: "Claude Code credential actions" });
+    await user.click(trigger);
+    await user.click(screen.getByRole("menuitem", { name: "Remove API key" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Remove API key" }));
+    await user.click(await within(dialog).findByRole("button", { name: "Close and check access" }));
+    await waitFor(() => expect(trigger).toHaveFocus());
+
+    const another = screen.getByRole("button", { name: "Another setting" });
+    if (focus === "another setting") await user.click(another);
+    await act(async () =>
+      recheck.resolve(
+        receipt === "unavailable"
+          ? Response.json({}, { status: 503 })
+          : Response.json({ checkedAt: new Date().toISOString(), connected: false }),
+      ),
+    );
+    expect(trigger).not.toBeInTheDocument();
+    await waitFor(() => {
+      const target =
+        focus === "retry button"
+          ? screen.getByRole("button", { name: "Retry status check" })
+          : focus === "key field"
+            ? screen.getByLabelText("Anthropic API key")
+            : another;
+      expect(target).toHaveFocus();
+    });
+    expect(fetchMock.mock.calls.map(([, options]) => options?.method ?? "GET")).toEqual([
+      "DELETE",
+      "GET",
+    ]);
+  });
 });

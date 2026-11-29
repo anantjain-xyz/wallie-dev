@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 
 import { Status } from "@/components/ui/status";
 import { withAccessDeadline } from "@/features/settings/access-request-deadline";
@@ -148,10 +148,12 @@ export function ProviderAccessStatusFeedback({
   check,
   provider,
   retry,
+  retryFocusRef,
 }: {
   check: CheckState;
   provider: string;
   retry: () => void;
+  retryFocusRef: RefObject<HTMLButtonElement | null>;
 }) {
   if (check === "checking") {
     return <Status label={`Checking ${provider} access…`} role="status" value="running" />;
@@ -165,7 +167,7 @@ export function ProviderAccessStatusFeedback({
       <p className="text-[13px] leading-5 text-danger" role="alert">
         {message}
       </p>
-      <button className="ui-button min-h-9" onClick={retry} type="button">
+      <button className="ui-button min-h-9" onClick={retry} ref={retryFocusRef} type="button">
         Retry status check
       </button>
     </div>

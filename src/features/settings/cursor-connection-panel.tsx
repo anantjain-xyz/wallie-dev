@@ -162,7 +162,12 @@ export function CursorConnectionPanel({
 
   if (!status) {
     return (
-      <ProviderAccessStatusFeedback check={check} provider="Cursor" retry={() => void refresh()} />
+      <ProviderAccessStatusFeedback
+        check={check}
+        provider="Cursor"
+        retry={() => void refresh()}
+        retryFocusRef={removal.retryFocusRef}
+      />
     );
   }
 

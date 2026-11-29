@@ -85,6 +85,7 @@ export function ClaudeCodeConnectionPanel({
         check={check}
         provider="Claude Code"
         retry={() => void refresh()}
+        retryFocusRef={removal.retryFocusRef}
       />
     );
   }

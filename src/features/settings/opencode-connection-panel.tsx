@@ -197,6 +197,7 @@ export function OpenCodeConnectionPanel({
           check={check}
           provider="OpenCode"
           retry={() => void refresh()}
+          retryFocusRef={removal.retryFocusRef}
         />
       </div>
     );

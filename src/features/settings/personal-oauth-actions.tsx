@@ -29,7 +29,7 @@ export function DisconnectPersonalClient({
   const [checking, checkCurrentConnection] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
-  const disconnected = useRef(false);
+  const focusSection = useRef(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const { pushToast } = useOptionalToast();
 
@@ -58,7 +58,7 @@ export function DisconnectPersonalClient({
         setError("Sign in to Wallie to disconnect this app.");
         return;
       }
-      disconnected.current = true;
+      focusSection.current = true;
       setOpen(false);
       pushToast({ priority: "polite", title: `${name} disconnected.`, tone: "success" });
       router.refresh();
@@ -88,16 +88,19 @@ export function DisconnectPersonalClient({
       onOpenChange={(value) => {
         if (value && checking) return;
         setOpen(value);
-        if (!value && error) checkCurrentConnection(() => router.refresh());
+        if (!value && error) {
+          focusSection.current = true;
+          checkCurrentConnection(() => router.refresh());
+        }
         setError(null);
-        if (value) disconnected.current = false;
+        if (value) focusSection.current = false;
       }}
       open={open}
       pending={pending}
       pendingLabel="Disconnecting…"
       restoreFocusRef={{
         get current() {
-          return disconnected.current
+          return focusSection.current
             ? (document
                 .getElementById("connected-clients")
                 ?.querySelector<HTMLElement>("[data-settings-heading]") ?? null)

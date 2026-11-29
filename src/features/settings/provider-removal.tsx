@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, type RefObject, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 
 import { ActionMenu } from "@/components/ui/action-menu";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
@@ -65,8 +65,18 @@ export function useProviderRemoval<T>(
   const [checking, setChecking] = useState(false);
   const [checkMessage, setCheckMessage] = useState<string | null>(null);
   const inFlight = useRef(false);
+  const recoverFocus = useRef(false);
+  const retryFocusRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const { pushToast } = useOptionalToast();
+
+  useEffect(() => {
+    if (checking || !recoverFocus.current) return;
+    recoverFocus.current = false;
+    if (triggerRef.current?.isConnected || document.activeElement !== document.body) return;
+    const target = status ? removal?.fallbackFocusRef.current : retryFocusRef.current;
+    target?.focus();
+  }, [checking, removal, status]);
 
   async function request(resolve: ResolveRemoval<T>, trigger: HTMLButtonElement | null) {
     if (!status || mutationLock.current) return;
@@ -104,6 +114,7 @@ export function useProviderRemoval<T>(
       mutationLock.current = false;
       return;
     }
+    recoverFocus.current = true;
     setChecking(true);
     void refresh(true).finally(() => {
       mutationLock.current = false;
@@ -149,6 +160,7 @@ export function useProviderRemoval<T>(
     checking,
     pending,
     request,
+    retryFocusRef,
     feedback:
       checking || checkMessage ? (
         <p className="text-xs leading-5 text-muted" role="status">
@@ -170,7 +182,7 @@ export function useProviderRemoval<T>(
           get current() {
             return triggerRef.current?.isConnected
               ? triggerRef.current
-              : removal.fallbackFocusRef.current;
+              : (removal.fallbackFocusRef.current ?? retryFocusRef.current);
           },
         }}
         title={<span className="[overflow-wrap:anywhere]">{removal.title}</span>}
