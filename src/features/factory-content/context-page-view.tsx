@@ -89,7 +89,15 @@ export function ContextPageView({
   query: Parameters<typeof loadContextPage>[1];
 }) {
   const { workspaceSlug } = scope;
-  const rootPath = workspaceContextPath(workspaceSlug, { factory: scope.factory.id });
+  const sourcePage = {
+    after: query.after,
+    grantAfter: query.grantAfter,
+    repoAfter: query.repoAfter,
+  };
+  const rootPath = workspaceContextPath(workspaceSlug, {
+    factory: scope.factory.id,
+    ...sourcePage,
+  });
   const canChange = scope.factory.status === "active";
   const actionScope = {
     workspaceSlug,
@@ -111,14 +119,43 @@ export function ContextPageView({
     !revision.content_purged_at;
   const status = source ? sourceStatus(source.status, access) : "unavailable";
   const [sourceValue, sourceLabel] = sourceStatuses[status];
+  const repository = source && (data?.repositoryNames[source.id] ?? "Repository unavailable");
+  const historical = Boolean(revision && source && revision.id !== source.current_revision_id);
+  const canAdd = canChange && !query.source && Boolean(data?.options.length);
 
   return (
     <PageContainer className="pt-5 sm:pt-10">
       <PageHeader
-        actions={factorySelector}
+        actions={
+          <>
+            {factorySelector}
+            {canAdd && data?.items.length ? (
+              <a className="ui-button ui-button-primary" href="#add-context-source">
+                Add a source
+              </a>
+            ) : null}
+          </>
+        }
         actionsRightOnDesktop
-        title="Context"
-        eyebrow={factorySelector ? undefined : scope.factory.name}
+        className="mb-6 sm:mb-7"
+        title={
+          source ? (
+            <code className="font-mono text-[0.9em] [overflow-wrap:anywhere]">
+              {source.file_path}
+            </code>
+          ) : (
+            "Context"
+          )
+        }
+        eyebrow={
+          source && canChange ? (
+            <BackLink href={rootPath}>All sources</BackLink>
+          ) : !factorySelector ? (
+            scope.factory.name
+          ) : undefined
+        }
+        eyebrowAsPlain={Boolean(source)}
+        description={repository || undefined}
       />
       <div className="space-y-8">
         {!canChange && (
@@ -138,24 +175,139 @@ export function ContextPageView({
           </section>
         ) : source ? (
           <>
-            <PageSection
-              className="[overflow-wrap:anywhere]"
-              title={source.file_path}
-              actions={
-                canChange ? (
-                  <BackLink className="ui-button" href={rootPath}>
-                    All sources
-                  </BackLink>
-                ) : undefined
-              }
-            >
+            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+              <section aria-label="Selected source revision" className="ui-sheet min-w-0">
+                {query.revision && !data.revision && (
+                  <p className="type-secondary p-4 text-muted">
+                    The requested source revision is unavailable.
+                  </p>
+                )}
+                {revision && (
+                  <div className="space-y-3 p-4 sm:p-5">
+                    <h2 className="type-section-title">
+                      {revision.id === source.current_revision_id
+                        ? "Current revision"
+                        : "Selected historical revision"}
+                    </h2>
+                    <MetadataList className="sm:grid-cols-1">
+                      <MetadataItem
+                        label="Revision commit"
+                        value={
+                          <span className="text-lg font-medium">
+                            {revision.upstream_revision.slice(0, 12)}
+                          </span>
+                        }
+                        monospace
+                      />
+                    </MetadataList>
+                    <p className="type-body font-medium">
+                      {revision.id === publishedPin?.revisionId
+                        ? "This exact revision is pinned in the published definition."
+                        : pinStatusUnavailable
+                          ? "Wallie could not verify the published pin for this revision."
+                          : publishedPin
+                            ? "The published definition pins a different revision of this source."
+                            : "This revision is not pinned in the published definition."}
+                    </p>
+                    <MetadataList>
+                      <MetadataItem
+                        label="Recorded"
+                        value={<TimeDisplay value={revision.created_at} initialNow={now} />}
+                      />
+                      <MetadataItem
+                        label="Size"
+                        value={
+                          revision.content_bytes === null
+                            ? "Unavailable"
+                            : `${revision.content_bytes.toLocaleString("en")} bytes`
+                        }
+                      />
+                      {revision.content_purged_at ? (
+                        <MetadataItem
+                          label="Saved text removed"
+                          value={
+                            <TimeDisplay value={revision.content_purged_at} initialNow={now} />
+                          }
+                        />
+                      ) : null}
+                    </MetadataList>
+                    {canChange && (
+                      <p className="type-secondary text-muted">
+                        A pin selects an exact revision for new sessions. To see what a run used,
+                        open Frozen inputs on that run.
+                      </p>
+                    )}
+                    {canPropose ? (
+                      scope.isOperator ? (
+                        <div className="space-y-2">
+                          <p className="type-secondary text-muted">
+                            Opens an unsaved proposal in Pipeline. Add the pin, save a draft, then
+                            publish it to select this revision for new sessions.
+                          </p>
+                          <Link
+                            className={historical ? "ui-button ui-button-primary" : "ui-button"}
+                            href={factoryContextPinHref(workspaceSlug, scope.factory.id, {
+                              sourceId: source.id,
+                              revisionId: revision.id,
+                            })}
+                          >
+                            Open pin proposal
+                          </Link>
+                        </div>
+                      ) : (
+                        <p className="type-secondary text-muted">
+                          Ask a workspace owner or admin to pin this revision. Send them the{" "}
+                          <Link
+                            className="underline underline-offset-4"
+                            href={workspaceContextPath(workspaceSlug, {
+                              factory: scope.factory.id,
+                              ...sourcePage,
+                              source: source.id,
+                              revision: revision.id,
+                            })}
+                          >
+                            exact revision link
+                          </Link>
+                          .
+                        </p>
+                      )
+                    ) : canChange ? (
+                      <p className="type-secondary text-muted">
+                        {revision.content_purged_at
+                          ? "This revision’s saved text was removed. Choose a retained revision."
+                          : "This revision is not currently eligible for a pin. Check source and grant access above."}
+                      </p>
+                    ) : null}
+                    <details>
+                      <summary className="type-secondary w-fit cursor-pointer rounded-sm py-2 focus-visible:outline-2 focus-visible:outline-accent">
+                        Technical details
+                      </summary>
+                      <div className="mt-2 [overflow-wrap:anywhere]">
+                        <MetadataList>
+                          <MetadataItem label="Revision ID" value={revision.id} monospace />
+                          <MetadataItem
+                            label="Upstream commit"
+                            value={revision.upstream_revision}
+                            monospace
+                          />
+                          <MetadataItem
+                            label="Content digest"
+                            value={revision.content_sha256}
+                            monospace
+                          />
+                        </MetadataList>
+                      </div>
+                    </details>
+                  </div>
+                )}
+                {!revision && !query.revision && (
+                  <p className="type-secondary p-4 text-muted">No saved revisions.</p>
+                )}
+              </section>
               <div className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">
+                <h2 className="type-section-title">Source access</h2>
                 <Status value={sourceValue} label={sourceLabel} />
-                <MetadataList>
-                  <MetadataItem
-                    label="Repository"
-                    value={data.repositoryNames[source.id] ?? "Repository unavailable"}
-                  />
+                <MetadataList className="sm:grid-cols-1">
                   <MetadataItem
                     label="Execution grant"
                     value={
@@ -189,6 +341,7 @@ export function ContextPageView({
                           className="underline underline-offset-4"
                           href={workspaceContextPath(workspaceSlug, {
                             factory: scope.factory.id,
+                            ...sourcePage,
                             source: source.id,
                             revision: publishedPin.revisionId,
                           })}
@@ -258,10 +411,13 @@ export function ContextPageView({
                     repository={data.repositoryNames[source.id]}
                     isPinned={Boolean(publishedPin)}
                     canSync={access === "available" || access === "unavailable"}
+                    primarySync={!historical || !canPropose || !scope.isOperator}
                   />
                 )}
                 <details>
-                  <summary className="type-label w-fit cursor-pointer">Source identifiers</summary>
+                  <summary className="type-secondary w-fit cursor-pointer rounded-sm py-2 focus-visible:outline-2 focus-visible:outline-accent">
+                    Source identifiers
+                  </summary>
                   <div className="mt-2">
                     <MetadataList>
                       <MetadataItem label="Source ID" value={source.id} monospace />
@@ -271,125 +427,9 @@ export function ContextPageView({
                   </div>
                 </details>
               </div>
-            </PageSection>
+            </div>
             <PageSection title="Revision history">
               <div className="ui-sheet min-w-0 divide-y divide-border">
-                {query.revision && !data.revision && (
-                  <p className="type-secondary p-4 text-muted">
-                    The requested source revision is unavailable.
-                  </p>
-                )}
-                {revision && (
-                  <div className="space-y-3 p-4 sm:p-5">
-                    <h3 className="type-label">
-                      {revision.id === source.current_revision_id
-                        ? "Current revision"
-                        : "Selected historical revision"}
-                    </h3>
-                    <MetadataList>
-                      <MetadataItem
-                        label="Revision commit"
-                        value={revision.upstream_revision.slice(0, 12)}
-                        monospace
-                      />
-                      <MetadataItem
-                        label="Recorded"
-                        value={<TimeDisplay value={revision.created_at} initialNow={now} />}
-                      />
-                      <MetadataItem
-                        label="Size"
-                        value={
-                          revision.content_bytes === null
-                            ? "Unavailable"
-                            : `${revision.content_bytes.toLocaleString("en")} bytes`
-                        }
-                      />
-                      {revision.content_purged_at ? (
-                        <MetadataItem
-                          label="Saved text removed"
-                          value={
-                            <TimeDisplay value={revision.content_purged_at} initialNow={now} />
-                          }
-                        />
-                      ) : null}
-                    </MetadataList>
-                    <p className="type-secondary text-muted">
-                      {revision.id === publishedPin?.revisionId
-                        ? "This exact revision is pinned in the published definition."
-                        : pinStatusUnavailable
-                          ? "Wallie could not verify the published pin for this revision."
-                          : publishedPin
-                            ? "The published definition pins a different revision of this source."
-                            : "This revision is not pinned in the published definition."}
-                    </p>
-                    {canChange && (
-                      <p className="type-secondary text-muted">
-                        A pin selects an exact revision for new sessions. To see what a run used,
-                        open Frozen inputs on that run.
-                      </p>
-                    )}
-                    {canPropose ? (
-                      scope.isOperator ? (
-                        <div className="space-y-2">
-                          <p className="type-secondary text-muted">
-                            Opens an unsaved proposal in Pipeline. Add the pin, save a draft, then
-                            publish it to select this revision for new sessions.
-                          </p>
-                          <Link
-                            className="ui-button ui-button-primary"
-                            href={factoryContextPinHref(workspaceSlug, scope.factory.id, {
-                              sourceId: source.id,
-                              revisionId: revision.id,
-                            })}
-                          >
-                            Open pin proposal
-                          </Link>
-                        </div>
-                      ) : (
-                        <p className="type-secondary text-muted">
-                          Ask a workspace owner or admin to pin this revision. Send them the{" "}
-                          <Link
-                            className="underline underline-offset-4"
-                            href={workspaceContextPath(workspaceSlug, {
-                              factory: scope.factory.id,
-                              source: source.id,
-                              revision: revision.id,
-                            })}
-                          >
-                            exact revision link
-                          </Link>
-                          .
-                        </p>
-                      )
-                    ) : canChange ? (
-                      <p className="type-secondary text-muted">
-                        {revision.content_purged_at
-                          ? "This revision’s saved text was removed. Choose a retained revision."
-                          : "This revision is not currently eligible for a pin. Check source and grant access above."}
-                      </p>
-                    ) : null}
-                    <details>
-                      <summary className="type-label w-fit cursor-pointer">
-                        Technical details
-                      </summary>
-                      <div className="mt-2 [overflow-wrap:anywhere]">
-                        <MetadataList>
-                          <MetadataItem label="Revision ID" value={revision.id} monospace />
-                          <MetadataItem
-                            label="Upstream commit"
-                            value={revision.upstream_revision}
-                            monospace
-                          />
-                          <MetadataItem
-                            label="Content digest"
-                            value={revision.content_sha256}
-                            monospace
-                          />
-                        </MetadataList>
-                      </div>
-                    </details>
-                  </div>
-                )}
                 {data.history.length ? (
                   <ul className="divide-y divide-border">
                     {data.history.map((item) => (
@@ -402,6 +442,7 @@ export function ContextPageView({
                           aria-current={revision?.id === item.id ? "true" : undefined}
                           href={workspaceContextPath(workspaceSlug, {
                             factory: scope.factory.id,
+                            ...sourcePage,
                             source: source.id,
                             revision: item.id,
                             before: query.before,
@@ -429,6 +470,7 @@ export function ContextPageView({
                       className="ui-button"
                       href={workspaceContextPath(workspaceSlug, {
                         factory: scope.factory.id,
+                        ...sourcePage,
                         source: source.id,
                         revision: query.revision,
                         before: data.nextRevision,
@@ -448,44 +490,59 @@ export function ContextPageView({
               className="ui-sheet min-w-0 divide-y divide-border"
             >
               {data.items.length ? (
-                <ul className="divide-y divide-border">
-                  {data.items.map((item) => {
-                    const [value, label] =
-                      sourceStatuses[sourceStatus(item.status, data.access[item.id])];
-                    const repository = data.repositoryNames[item.id] ?? "Repository unavailable";
-                    const pin = data.publishedDocuments?.some(
-                      ({ sourceId }) => sourceId === item.id,
-                    );
-                    return (
-                      <li
-                        className="flex min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5"
-                        key={item.id}
-                      >
-                        <Link
-                          aria-label={`${item.file_path} — ${repository}`}
-                          className="min-w-0 underline-offset-4 hover:underline [overflow-wrap:anywhere]"
-                          href={workspaceContextPath(workspaceSlug, {
-                            factory: scope.factory.id,
-                            source: item.id,
-                          })}
+                <>
+                  <div
+                    aria-hidden="true"
+                    className="type-secondary hidden grid-cols-[minmax(0,1.5fr)_minmax(8.5rem,0.7fr)_minmax(0,0.9fr)] gap-4 bg-control-hover px-5 py-2.5 text-muted md:grid"
+                  >
+                    <span>GitHub file</span>
+                    <span>Sync status</span>
+                    <span>Published pin</span>
+                  </div>
+                  <ul className="divide-y divide-border">
+                    {data.items.map((item) => {
+                      const [value, label] =
+                        sourceStatuses[sourceStatus(item.status, data.access[item.id])];
+                      const repository = data.repositoryNames[item.id] ?? "Repository unavailable";
+                      const pin = data.publishedDocuments?.some(
+                        ({ sourceId }) => sourceId === item.id,
+                      );
+                      return (
+                        <li
+                          className="grid min-w-0 gap-2 px-4 py-4 sm:px-5 md:grid-cols-[minmax(0,1.5fr)_minmax(8.5rem,0.7fr)_minmax(0,0.9fr)] md:items-center md:gap-4"
+                          key={item.id}
                         >
-                          <span className="block font-semibold">{item.file_path}</span>
-                          <span className="type-annotation block text-muted">{repository}</span>
-                        </Link>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Status value={value} label={label} />
-                          <span className="type-annotation text-muted">
-                            {pin
-                              ? "Pinned in published definition"
-                              : pinStatusUnavailable
-                                ? "Pin status unavailable"
-                                : "Not pinned"}
-                          </span>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
+                          <Link
+                            aria-label={`${item.file_path} — ${repository}`}
+                            className="min-w-0 underline-offset-4 hover:underline [overflow-wrap:anywhere]"
+                            href={workspaceContextPath(workspaceSlug, {
+                              factory: scope.factory.id,
+                              ...sourcePage,
+                              source: item.id,
+                            })}
+                          >
+                            <span className="block font-mono text-sm font-medium">
+                              {item.file_path}
+                            </span>
+                            <span className="type-secondary block text-muted">{repository}</span>
+                          </Link>
+                          <div className="flex flex-wrap items-center gap-2 md:contents">
+                            <div>
+                              <Status value={value} label={label} />
+                            </div>
+                            <span className="type-secondary text-muted">
+                              {pin
+                                ? "Pinned in published definition"
+                                : pinStatusUnavailable
+                                  ? "Pin status unavailable"
+                                  : "Not pinned"}
+                            </span>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
               ) : (
                 <div className="space-y-2 px-4 py-5 sm:px-5">
                   <h2 className="type-label">
@@ -523,10 +580,16 @@ export function ContextPageView({
                 </div>
               )}
             </section>
-            {canChange && (
-              <PageSection title="Add a source">
-                {data.options.length ? (
-                  <>
+            {canChange &&
+              (data.options.length ? (
+                <details
+                  className="max-w-2xl"
+                  open={(!data.items.length && !query.after) || Boolean(query.grantAfter)}
+                >
+                  <summary className="type-section-title w-fit cursor-pointer rounded-sm py-2 focus-visible:outline-2 focus-visible:outline-accent">
+                    Add a source
+                  </summary>
+                  <div className="mt-2 scroll-mt-24" id="add-context-source" tabIndex={-1}>
                     <ContextRegistration
                       key={`${scope.factory.id}/${query.grantAfter}/${query.repoAfter}`}
                       scope={actionScope}
@@ -545,8 +608,10 @@ export function ContextPageView({
                         More repositories
                       </Link>
                     )}
-                  </>
-                ) : (
+                  </div>
+                </details>
+              ) : (
+                <PageSection title="Add a source">
                   <div className="ui-sheet space-y-3 p-4 sm:p-5">
                     <p className="type-secondary text-muted">
                       {data.optionsUnavailable
@@ -570,9 +635,8 @@ export function ContextPageView({
                       <ContextAccessRecovery scope={scope} />
                     )}
                   </div>
-                )}
-              </PageSection>
-            )}
+                </PageSection>
+              ))}
           </>
         )}
       </div>

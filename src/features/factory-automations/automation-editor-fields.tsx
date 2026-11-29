@@ -401,7 +401,11 @@ export function AutomationEditorFields({
         defaultValue={
           matchesCurrent ? (activeTarget?.id ?? "agent") : initial ? "saved" : undefined
         }
-        fallbackLabel="No approved agent or workflow available"
+        fallbackLabel={
+          assignments.length
+            ? "Choose an agent or workflow"
+            : "No approved agent or workflow available"
+        }
         onValueChange={changed}
         wrap
       />

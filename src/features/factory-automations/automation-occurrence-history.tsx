@@ -56,17 +56,17 @@ export function AutomationOccurrenceHistory({
   nextHref?: string;
 }) {
   return (
-    <PageSection
-      title="Event history"
-      tagline="See which events started a session, are waiting, or didn’t start one."
-    >
+    <PageSection anchorId="automation-event-history" className="scroll-mt-24" title="Event history">
       {history ? (
         history.occurrences.length ? (
           <ol className="ui-sheet min-w-0 divide-y divide-border" aria-label="Rule events">
             {history.occurrences.map((occurrence) => {
               const status = statuses[occurrence.status];
               return (
-                <li key={occurrence.id} className="grid min-w-0 gap-3 p-4 text-sm sm:px-6">
+                <li
+                  key={occurrence.id}
+                  className="grid min-w-0 gap-x-4 gap-y-2 p-4 text-sm sm:px-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]"
+                >
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                     <span
                       className={cn("rounded px-2 py-0.5 text-xs font-semibold", status.className)}
@@ -95,7 +95,7 @@ export function AutomationOccurrenceHistory({
                       </Link>
                     ) : null}
                   </div>
-                  <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-muted">
+                  <div className="type-secondary flex flex-wrap items-baseline gap-x-4 gap-y-1 text-muted">
                     <span>
                       Received <OccurrenceTime value={occurrence.recordedAt} />
                     </span>

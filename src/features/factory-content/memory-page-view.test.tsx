@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import type { loadMemoryPage, MemoryEligibility } from "./content-data";
@@ -196,6 +196,38 @@ it("keeps approval and current eligibility distinct on the index", () => {
   expect(screen.getAllByText("Approved")).toHaveLength(2);
   expect(screen.getByText("Expired")).toBeTruthy();
   expect(screen.getByText("Eligible for future runs")).toBeTruthy();
+});
+
+it("puts pending items first within the current page and keeps the exact filtered return", () => {
+  const pendingMemory = { ...detail.memory, id: id("14"), pending_revision_id: live.id };
+  render(
+    <MemoryPageView
+      query={listQuery}
+      scope={scope}
+      data={{
+        asOf,
+        detail: null,
+        list: {
+          nextMemory: undefined,
+          proposalAvailability: "unavailable",
+          items: [
+            { ...detail.memory, title: "Approved checklist", eligibility: "eligible" },
+            { ...pendingMemory, title: "Pending checklist", eligibility: "awaiting-review" },
+          ],
+        },
+      }}
+    />,
+  );
+  const list = screen.getByRole("region", { name: "Factory memory" });
+  const pending = within(list).getByRole("link", { name: "Pending checklist" });
+  const approved = within(list).getByRole("link", { name: "Approved checklist" });
+  expect(pending.compareDocumentPosition(approved) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const href = new URL(pending.getAttribute("href")!, "https://wallie.example.test");
+  expect(Object.fromEntries(href.searchParams)).toEqual({
+    factory: scope.factory.id,
+    ...listQuery,
+    memory: pendingMemory.id,
+  });
 });
 
 it("keeps an archived view read-only and offers retry for active proposal errors", () => {
