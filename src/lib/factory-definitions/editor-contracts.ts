@@ -12,6 +12,7 @@ import {
   factoryDefinitionSourceSchema,
   serialFactoryDefinitionSchema,
 } from "./schema";
+import { archivedFactoryStageSchema, pipelineNameSchema } from "./settings-contracts";
 import { factorySetupSnapshotSchema } from "./setup-contracts";
 
 const uuid = z.string().uuid();
@@ -27,6 +28,7 @@ const documentSchema = contentSchema.extend({
   kind: z.enum(["draft", "revision"]),
   createdAt,
   sourceDraftId: uuid.nullable(),
+  pipelineName: pipelineNameSchema.optional(),
   activationNumber: activationNumber.positive().optional(),
   activationEvidence: z
     .object({
@@ -50,6 +52,15 @@ export const factoryEditorSnapshotSchema = z.object({
     .object({ source: z.union([serialFactoryDefinitionSchema, emptyFactorySetupSourceSchema]) })
     .nullable(),
   readySandboxProviders: z.array(sandboxProviderSchema),
+  pipeline: z
+    .object({
+      id: uuid,
+      name: z.string(),
+      liveName: z.string(),
+      archivedStages: archivedFactoryStageSchema.array(),
+    })
+    .optional(),
+  defaultPipeline: z.object({ id: uuid, hasActiveStages: z.boolean() }).nullable().optional(),
   setup: factorySetupSnapshotSchema.optional(),
 });
 export const factoryEditorSnapshotResponseSchema = z.object({

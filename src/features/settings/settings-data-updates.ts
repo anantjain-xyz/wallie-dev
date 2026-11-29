@@ -42,25 +42,6 @@ export function updateGithubInSettingsData(
   };
 }
 
-export function updatePipelineInSettingsData(
-  currentData: SettingsPageData,
-  pipeline: NonNullable<SettingsPageData["pipeline"]>,
-): SettingsPageData {
-  return {
-    ...currentData,
-    pipeline,
-    setupHealth: {
-      ...currentData.setupHealth,
-      defaultPipeline: {
-        configured: pipeline.stages.length > 0,
-        pipelineId: pipeline.id,
-        stageCount: pipeline.stages.length,
-        status: pipeline.stages.length > 0 ? "ready" : "missing",
-      },
-    },
-  };
-}
-
 export function updateLinearRoutingInSettingsData(
   currentData: SettingsPageData,
   routing: SettingsPageData["linearRouting"],

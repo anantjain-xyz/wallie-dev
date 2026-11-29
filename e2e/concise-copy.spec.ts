@@ -138,34 +138,6 @@ for (const width of [1440, 390]) {
     await expect(composer).toHaveCount(0);
   });
 
-  test(`pipeline validation and failed saves retain edits at ${width}px`, async ({
-    page,
-  }, info) => {
-    await page.setViewportSize({ width, height: 900 });
-    let fail = true;
-    await page.route("**/api/workspaces/*/pipeline", (route) =>
-      route.fulfill(fail ? { status: 503, json: {} } : { json: {} }),
-    );
-    await page.goto("/dev/pipeline-editor");
-    const name = page.getByRole("textbox", { name: "Pipeline name" });
-    await name.fill("");
-    await page.getByRole("button", { name: "Save pipeline", exact: true }).click();
-    await expect(name).toBeFocused();
-    await capture(page, info, "pipeline-validation");
-    await name.fill("Concise pipeline");
-    await page.getByRole("button", { name: "Save pipeline", exact: true }).click();
-    await expect(page.locator("main [role=alert]")).toContainText(
-      "Couldn’t confirm the pipeline was saved. Your edits are still here.",
-    );
-    await expect(name).toHaveValue("Concise pipeline");
-    await capture(page, info, "pipeline-save-error");
-    fail = false;
-    await page.getByRole("button", { name: "Save pipeline", exact: true }).click();
-    await expect(page.locator("main [role=alert]")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Save pipeline", exact: true })).toBeDisabled();
-    await capture(page, info, "pipeline-saved");
-  });
-
   test(`recovery and settings states remain usable at ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/dev/copy-states");

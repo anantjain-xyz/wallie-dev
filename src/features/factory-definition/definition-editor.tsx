@@ -8,7 +8,11 @@ import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { PageContainer, PageHeader, PageSection } from "@/components/ui/page-shell";
 import { FactoryCapabilityProbe } from "@/features/factory-definition/capability-probe";
 import { DraftConflictReview } from "@/features/factory-definition/draft-conflict-review";
-import { sameDefinitionValue, type DraftInput } from "@/features/factory-definition/draft-review";
+import {
+  sameDefinitionValue,
+  type DraftInput,
+  type DraftReviewValue,
+} from "@/features/factory-definition/draft-review";
 import { FactoryExecutionProfilePanel } from "@/features/factory-definition/execution-profile-panel";
 import {
   draftSavedSchema,
@@ -65,6 +69,7 @@ import {
 import { definitionReferencePins } from "@/lib/factory-definitions/named-reference-contracts";
 import { parseFactoryDefinitionJson } from "@/lib/factory-definitions/parse-json";
 import { compareFactoryDefinitions } from "@/lib/factory-definitions/semantic-diff";
+import { pipelineNameSchema } from "@/lib/factory-definitions/settings-contracts";
 import {
   FACTORY_DEFINITION_SCORERS_SCHEMA_VERSION,
   MAX_FACTORY_SCORER_REVISIONS,
@@ -97,6 +102,8 @@ type Selection = (
 type Edit = {
   input: DraftInput;
   original: SerialFactoryDefinition;
+  originalPipelineName?: string;
+  pipelineRename?: { pipelineId: string; name: string };
   activationNumber: number;
   draftId: string | null;
 };
@@ -119,7 +126,7 @@ type WriteRecovery = {
   message: FlashMessage;
   atDraft: boolean;
   refreshRepositories: boolean;
-  submittedInput?: DraftInput;
+  submittedEdit?: Edit;
   checked?: boolean;
   verify: (current: EditorWorkspace) => Promise<VerifiedWrite | null>;
 };
@@ -206,6 +213,7 @@ function editFrom(
   }
   return {
     original,
+    originalPipelineName: snapshot.pipeline?.name,
     input:
       mode === "structured"
         ? { kind: "structured", value }
@@ -216,9 +224,22 @@ function editFrom(
 }
 
 function editChanged(edit: Edit) {
+  if (edit.pipelineRename) return true;
   return edit.input.kind === "structured"
     ? sourceText(edit.input.value) !== sourceText(edit.original)
     : edit.input.text !== sourceText(edit.original);
+}
+
+function checkedPipelineRename(edit: Edit) {
+  const rename = edit.pipelineRename;
+  if (!rename) return undefined;
+  const name = pipelineNameSchema.safeParse(rename.name);
+  if (!name.success) {
+    throw new FactoryEditorRequestError("Correct the pipeline name.", 422, [
+      { path: ["pipelineName"], message: name.error.issues[0].message },
+    ]);
+  }
+  return { ...rename, name: name.data };
 }
 
 function expectedVersion(edit: Edit) {
@@ -340,6 +361,11 @@ export function FactoryDefinitionEditor({
   const nextSetupFocus = useRef<string | null>(null);
   const dirty = edit ? editChanged(edit) : false;
   const latestSource = snapshot ? workingSource(snapshot) : undefined;
+  const latestPipelineName = snapshot?.pipeline?.name;
+  const latestReviewValue = useMemo(
+    () => latestSource && { source: latestSource, pipelineName: latestPipelineName },
+    [latestPipelineName, latestSource],
+  );
   const stale =
     edit !== null &&
     snapshot !== null &&
@@ -347,7 +373,8 @@ export function FactoryDefinitionEditor({
       edit.draftId !== (snapshot.draft?.id ?? null) ||
       (!edit.draftId &&
         edit.activationNumber === 0 &&
-        !sameDefinitionValue(edit.original, latestSource)));
+        (!sameDefinitionValue(edit.original, latestSource) ||
+          edit.originalPipelineName !== latestPipelineName)));
   const busy = loading || pending !== null;
   const locked = busy || conflict || stale || Boolean(writeRecovery);
   const conflictReason = writeRecovery
@@ -363,6 +390,15 @@ export function FactoryDefinitionEditor({
     history?.activations.find(({ revisionId }) => revisionId === selectedRevision)
       ?.activationNumber;
   const draft = snapshot?.draft ?? null;
+  const draftRename =
+    draft?.pipelineName !== snapshot?.pipeline?.liveName ? draft?.pipelineName : undefined;
+  const previewName = edit?.pipelineRename?.name.trim() ?? edit?.originalPipelineName;
+  const comparedRename = !preview
+    ? draftRename
+    : preview.bundle.pipelineId === snapshot?.pipeline?.id &&
+        previewName !== snapshot.pipeline.liveName
+      ? previewName
+      : undefined;
   const emptyPipeline = edit
     ? edit.input.kind === "structured"
       ? !edit.input.value.stages.length
@@ -546,7 +582,9 @@ export function FactoryDefinitionEditor({
       scrolledSelectionUrl.current === href
     )
       return;
-    const anchor = document.getElementById(hash.slice(1));
+    const anchor =
+      document.getElementById(hash.slice(1)) ??
+      (hash === "#definition-field-stages" ? document.getElementById("factory-setup") : null);
     if (!anchor) return;
     revealDefinitionControl(anchor);
     anchor.scrollIntoView?.({ block: "start" });
@@ -664,7 +702,36 @@ export function FactoryDefinitionEditor({
   }
 
   function replaceInput(input: DraftInput) {
-    setEdit((current) => (current ? { ...current, input } : current));
+    setEdit((current) =>
+      current
+        ? {
+            ...current,
+            input,
+            pipelineRename:
+              input.kind === "structured" &&
+              input.value.pipeline !== current.pipelineRename?.pipelineId
+                ? undefined
+                : current.pipelineRename,
+          }
+        : current,
+    );
+    setPreview(null);
+    setDiagnostics([]);
+    setFeedback(null);
+  }
+
+  function renamePipeline(name: string | undefined) {
+    setEdit((current) =>
+      current
+        ? {
+            ...current,
+            pipelineRename:
+              name !== undefined && name !== current.originalPipelineName && snapshot?.pipeline
+                ? { pipelineId: snapshot.pipeline.id, name }
+                : undefined,
+          }
+        : current,
+    );
     setPreview(null);
     setDiagnostics([]);
     setFeedback(null);
@@ -712,11 +779,19 @@ export function FactoryDefinitionEditor({
   }
 
   async function compile(current: Edit) {
+    const rename = checkedPipelineRename(current);
     const { content } = await fetchFactoryEditor(
       editorApi,
       factoryEditorPreviewResponseSchema,
       factoryEditorPost({ ...expectedVersion(current), source: current.input }),
     );
+    if (rename && content.bundle.pipelineId !== rename.pipelineId) {
+      throw new FactoryEditorRequestError(
+        "The new name belongs to a different pipeline. Switch back or clear the rename.",
+        422,
+        [],
+      );
+    }
     return content;
   }
 
@@ -780,7 +855,7 @@ export function FactoryDefinitionEditor({
       setWriteRecovery({
         atDraft: operation !== "setup",
         refreshRepositories: operation !== "save",
-        submittedInput: operation === "save" ? edit?.input : undefined,
+        submittedEdit: operation === "save" ? (edit ?? undefined) : undefined,
         message: { kind: "info", text: receipt === undefined ? unconfirmed : acknowledged },
         verify: async (current) => verify(current, receipt),
       });
@@ -800,7 +875,7 @@ export function FactoryDefinitionEditor({
           !!verified &&
           typeof verified !== "string" &&
           verified.currentDraftId === current.snapshot.draft?.id &&
-          sameDefinitionValue(edit?.input, writeRecovery.submittedInput);
+          sameDefinitionValue(edit, writeRecovery.submittedEdit);
         if (!dirty || sameSavedInput) setEdit(editFrom(current.snapshot, edit?.input.kind));
         refreshProfile();
         if (verified) {
@@ -842,7 +917,12 @@ export function FactoryDefinitionEditor({
         const { draft } = await fetchFactoryEditor(
           api,
           draftSavedSchema,
-          factoryEditorPost({ action: "draft", ...expectedVersion(edit), source: edit.input }),
+          factoryEditorPost({
+            action: "draft",
+            ...expectedVersion(edit),
+            source: edit.input,
+            pipelineRename: checkedPipelineRename(edit),
+          }),
         );
         if (draft.baseActivationNumber !== edit.activationNumber)
           throw new Error("Unexpected draft receipt.");
@@ -871,6 +951,7 @@ export function FactoryDefinitionEditor({
     ): Promise<VerifiedWrite | null> {
       const latest = current.snapshot.draft;
       const sameBase = current.snapshot.activationNumber === submitted.activationNumber;
+      const expectedName = submitted.pipelineRename?.name.trim();
       if (receipt) {
         const saved =
           latest?.id === receipt.id
@@ -879,14 +960,21 @@ export function FactoryDefinitionEditor({
         if (
           saved.id !== receipt.id ||
           saved.kind !== "draft" ||
-          saved.digest !== receipt.canonicalDigest
+          saved.digest !== receipt.canonicalDigest ||
+          (expectedName !== undefined && saved.pipelineName !== expectedName)
         )
           return null;
         return latest?.id === saved.id && sameBase
           ? { text: savedText, currentDraftId: saved.id }
           : "Draft saved. The current draft or published definition has changed since then.";
       }
-      if (!latest || latest.id === submitted.draftId || !sameBase) return null;
+      if (
+        !latest ||
+        latest.id === submitted.draftId ||
+        !sameBase ||
+        (expectedName !== undefined && latest.pipelineName !== expectedName)
+      )
+        return null;
       const raw =
         submitted.input.kind === "structured"
           ? { ok: true, value: submitted.input.value }
@@ -906,11 +994,14 @@ export function FactoryDefinitionEditor({
   }
 
   async function provision(action: FactorySetupAction) {
-    if (!snapshot?.setup || dirty || locked) return;
+    const repairing = action.action === "repair-default-pipeline";
+    if (!snapshot || dirty || locked || (!snapshot.setup && !repairing)) return;
     const success =
       action.action === "assign-repository"
         ? "Repository assigned."
-        : "Pipeline created. Add a stage to start your draft.";
+        : repairing
+          ? "Starter stages restored to the live default pipeline."
+          : "Pipeline created. Add a stage to start your draft.";
     await runWrite({
       operation: "setup",
       commit: () =>
@@ -934,7 +1025,9 @@ export function FactoryDefinitionEditor({
         setPreview(null);
         refreshProfile();
         nextSetupFocus.current =
-          action.action === "create-pipeline" ? "definition-field-stages" : "factory-setup";
+          action.action === "create-pipeline" || (repairing && workingSource(current.snapshot))
+            ? "definition-field-stages"
+            : "factory-setup";
         setFeedback({ kind: "success", text: status });
       },
       verify: verifySetup,
@@ -943,6 +1036,16 @@ export function FactoryDefinitionEditor({
     });
 
     async function verifySetup(current: EditorWorkspace, receipt?: { id: string }) {
+      if (action.action === "repair-default-pipeline") {
+        const live = current.snapshot.defaultPipeline;
+        if (receipt && receipt.id !== action.pipelineId) return null;
+        if (live?.id === action.pipelineId && live.hasActiveStages) {
+          return receipt ? success : "The live default pipeline now has stages.";
+        }
+        return receipt
+          ? "The repair was recorded, but the live default pipeline is unavailable."
+          : null;
+      }
       const setup = current.snapshot.setup;
       if (!setup) return null;
       if (action.action === "create-pipeline") {
@@ -1281,13 +1384,17 @@ export function FactoryDefinitionEditor({
     return `${workspaceFactoryDefinitionPath(workspaceSlug, { ...query, factory: factoryId })}#candidate-tests`;
   }
 
-  function resetToLatest(source?: SerialFactoryDefinition) {
+  function resetToLatest(value?: DraftReviewValue) {
     if (!snapshot) return;
     const latest = editFrom(snapshot, edit?.input.kind);
+    const source = value?.source;
+    const name = value?.pipelineName;
+    const keepRename = source && name !== undefined && name !== latest?.originalPipelineName;
     setEdit(
       source && latest
         ? {
             ...latest,
+            ...(keepRename ? { pipelineRename: { pipelineId: source.pipeline, name } } : {}),
             input:
               latest.input.kind === "json"
                 ? { kind: "json", text: sourceText(source) }
@@ -1301,9 +1408,10 @@ export function FactoryDefinitionEditor({
       source
         ? {
             kind: "info",
-            text: sameDefinitionValue(source, latest?.original)
-              ? "You’re up to date with the latest definition."
-              : "Reviewed edits applied. Save the draft to share them.",
+            text:
+              !keepRename && sameDefinitionValue(source, latest?.original)
+                ? "You’re up to date with the latest definition."
+                : "Reviewed edits applied. Save the draft to share them.",
           }
         : null,
     );
@@ -1417,6 +1525,85 @@ export function FactoryDefinitionEditor({
           snapshot={snapshot}
           workspaceSlug={workspaceSlug}
         />
+      ) : snapshot ? (
+        <div className="scroll-mt-8" id="factory-setup" tabIndex={-1}>
+          {!edit ||
+          snapshot.defaultPipeline?.hasActiveStages === false ||
+          snapshot.defaultPipeline === null ? (
+            <section
+              className="ui-sheet mb-6 space-y-3 p-4 sm:p-5"
+              aria-labelledby="default-pipeline-setup"
+            >
+              <h2 className="type-section-title" id="default-pipeline-setup">
+                Default pipeline setup
+              </h2>
+              {snapshot.defaultPipeline === null ? (
+                <p className="type-secondary text-muted">
+                  This workspace has no default pipeline. Ask the workspace owner to contact Wallie
+                  support to restore it.
+                </p>
+              ) : snapshot.defaultPipeline?.hasActiveStages === false ? (
+                <>
+                  <p className="type-secondary text-muted">
+                    The live default pipeline has no stages. Restore Plan → Build for setup and
+                    legacy sessions. Previously archived Plan and Build stages keep their IDs and
+                    contents. This doesn’t change any saved or published Factory definition.
+                  </p>
+                  <button
+                    className="ui-button"
+                    disabled={locked || dirty}
+                    onClick={() => {
+                      if (snapshot.defaultPipeline)
+                        void provision({
+                          action: "repair-default-pipeline",
+                          pipelineId: snapshot.defaultPipeline.id,
+                        });
+                    }}
+                    type="button"
+                  >
+                    <ActionButtonLabel
+                      idle="Restore starter stages"
+                      pending={pending === "setup"}
+                      pendingLabel="Restoring…"
+                    />
+                  </button>
+                  {dirty ? (
+                    <p className="type-annotation text-muted">
+                      Save or discard draft edits before repairing the live pipeline.
+                    </p>
+                  ) : null}
+                </>
+              ) : null}
+              {!edit ? (
+                repositories.length ? (
+                  snapshot.defaultPipeline?.hasActiveStages ? (
+                    <p className="type-secondary text-muted">
+                      The saved pipeline couldn’t start a draft. Contact Wallie support if reloading
+                      doesn’t help.
+                    </p>
+                  ) : null
+                ) : (
+                  <p className="type-secondary text-muted">
+                    <Link
+                      className="text-accent underline underline-offset-2"
+                      href={`${workspaceSettingsPath(workspaceSlug, { category: "integrations", factory: factoryId })}#github`}
+                    >
+                      Connect GitHub
+                    </Link>{" "}
+                    and{" "}
+                    <Link
+                      className="text-accent underline underline-offset-2"
+                      href={`${workspaceSettingsPath(workspaceSlug, { category: "integrations", factory: factoryId })}#repository`}
+                    >
+                      prepare a repository
+                    </Link>{" "}
+                    before creating the first draft.
+                  </p>
+                )
+              ) : null}
+            </section>
+          ) : null}
+        </div>
       ) : null}
       {snapshot && (edit || !snapshot.setup || conflict || selected) ? (
         <div
@@ -1448,10 +1635,11 @@ export function FactoryDefinitionEditor({
                   <DraftConflictReview
                     busy={busy}
                     input={edit.input}
-                    latest={latestSource}
+                    latest={latestReviewValue}
                     onApply={resetToLatest}
                     onDiscard={() => resetToLatest()}
-                    original={edit.original}
+                    original={{ source: edit.original, pipelineName: edit.originalPipelineName }}
+                    pipelineName={edit.pipelineRename?.name ?? edit.originalPipelineName}
                   />
                 ) : null}
                 <dl className="grid gap-3 break-all text-xs sm:grid-cols-2">
@@ -1608,6 +1796,18 @@ export function FactoryDefinitionEditor({
                         )}
                         repositories={repositories}
                         namedReferences={namedReferences}
+                        onPipelineNameChange={renamePipeline}
+                        pipelineNameError={
+                          diagnostics.find(({ path }) => path[0] === "pipelineName")?.message
+                        }
+                        pipeline={
+                          snapshot.pipeline
+                            ? {
+                                ...snapshot.pipeline,
+                                name: edit.pipelineRename?.name ?? snapshot.pipeline.name,
+                              }
+                            : undefined
+                        }
                         publishedAgentRevision={snapshot.published?.source.implementationAgent}
                         routingQualification={workingTarget?.routingQualification}
                         workingAgent={
@@ -1623,20 +1823,35 @@ export function FactoryDefinitionEditor({
                         onChange={(value) => replaceInput({ kind: "structured", value })}
                       />
                     ) : (
-                      <label className="block min-w-0 space-y-2 text-sm font-medium">
-                        <span>Definition JSON</span>
-                        <textarea
-                          className="ui-textarea min-h-72 w-full resize-y font-mono text-sm"
-                          id="definition-json"
-                          rows={14}
-                          disabled={busy}
-                          onChange={(event) =>
-                            replaceInput({ kind: "json", text: event.target.value })
-                          }
-                          spellCheck={false}
-                          value={edit.input.text}
-                        />
-                      </label>
+                      <>
+                        {edit.pipelineRename ? (
+                          <p className="type-secondary text-muted">
+                            Pending pipeline name: {edit.pipelineRename.name || "(empty)"}.{" "}
+                            <button
+                              className="ui-button"
+                              disabled={busy}
+                              onClick={() => renamePipeline(undefined)}
+                              type="button"
+                            >
+                              Clear rename
+                            </button>
+                          </p>
+                        ) : null}
+                        <label className="block min-w-0 space-y-2 text-sm font-medium">
+                          <span>Definition JSON</span>
+                          <textarea
+                            className="ui-textarea min-h-72 w-full resize-y font-mono text-sm"
+                            id="definition-json"
+                            rows={14}
+                            disabled={busy}
+                            onChange={(event) =>
+                              replaceInput({ kind: "json", text: event.target.value })
+                            }
+                            spellCheck={false}
+                            value={edit.input.text}
+                          />
+                        </label>
+                      </>
                     )}
                     <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
                       <button
@@ -1754,19 +1969,30 @@ export function FactoryDefinitionEditor({
                         recoveryHref={publishRecoveryHref}
                         onPublish={publish}
                         diff={
-                          <FactorySemanticDiff
-                            before={snapshot.published?.bundle ?? null}
-                            after={draft.bundle}
-                            afterLabel="Saved draft"
-                            {...diffOptions}
-                          />
+                          <>
+                            {draftRename ? (
+                              <p className="type-secondary">
+                                Pipeline name: {snapshot.pipeline?.liveName} → {draftRename}
+                              </p>
+                            ) : null}
+                            <FactorySemanticDiff
+                              before={snapshot.published?.bundle ?? null}
+                              after={draft.bundle}
+                              afterLabel="Saved draft"
+                              {...diffOptions}
+                            />
+                          </>
                         }
                         changeCount={(() => {
                           const comparison = compareFactoryDefinitions(
                             snapshot.published?.bundle ?? null,
                             draft.bundle,
                           );
-                          return comparison.fields.length + comparison.stages.length;
+                          return (
+                            comparison.fields.length +
+                            comparison.stages.length +
+                            Number(Boolean(draftRename))
+                          );
                         })()}
                       />
                     ) : null}
@@ -1790,23 +2016,6 @@ export function FactoryDefinitionEditor({
                       </p>
                     ) : null}
                   </>
-                ) : !snapshot.setup ? (
-                  <p className="type-secondary text-muted">
-                    <Link
-                      className="text-accent underline underline-offset-2"
-                      href={`${workspaceSettingsPath(workspaceSlug, { category: "integrations" })}#pipeline`}
-                    >
-                      Set up a pipeline
-                    </Link>{" "}
-                    with at least one stage and{" "}
-                    <Link
-                      className="text-accent underline underline-offset-2"
-                      href={`${workspaceSettingsPath(workspaceSlug, { category: "integrations", factory: factoryId })}#github`}
-                    >
-                      connect a repository
-                    </Link>{" "}
-                    to create the first draft for this factory.
-                  </p>
                 ) : null}
               </div>
             </PageSection>
@@ -1865,12 +2074,19 @@ export function FactoryDefinitionEditor({
             {preview || snapshot.draft || snapshot.published ? (
               <PageSection anchorId="semantic-diff" title="Changes to the definition">
                 {preview || snapshot.draft ? (
-                  <FactorySemanticDiff
-                    before={snapshot.published?.bundle ?? null}
-                    after={(preview ?? snapshot.draft)?.bundle ?? null}
-                    afterLabel={preview ? "Validated edit" : "Saved draft"}
-                    {...diffOptions}
-                  />
+                  <>
+                    {snapshot.pipeline && comparedRename ? (
+                      <p className="type-secondary">
+                        Pipeline name: {snapshot.pipeline.liveName} → {comparedRename}
+                      </p>
+                    ) : null}
+                    <FactorySemanticDiff
+                      before={snapshot.published?.bundle ?? null}
+                      after={(preview ?? snapshot.draft)?.bundle ?? null}
+                      afterLabel={preview ? "Validated edit" : "Saved draft"}
+                      {...diffOptions}
+                    />
+                  </>
                 ) : (
                   <p className="type-secondary text-muted">
                     Validate an edit to compare it with the published definition.

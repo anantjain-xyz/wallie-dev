@@ -6,7 +6,7 @@ import { useOptionalLiveRegion } from "@/components/ui/live-region";
 import {
   pipelineSaveError,
   pipelineSaveUnconfirmed,
-} from "@/features/settings/pipeline-save-presentation";
+} from "@/features/pipeline/pipeline-save-presentation";
 import type { OnboardingStepDraftState } from "@/features/onboarding/steps/types";
 import {
   appendDraftStage,
@@ -15,6 +15,7 @@ import {
   moveDraftStage,
   OperatingRulesField,
   PipelineEditorControls,
+  PipelineTextField,
   PipelineValidationSummary,
   pipelineValidationTargetId,
   RemoveStageDialog,
@@ -32,6 +33,7 @@ import {
   type WorkspaceMemberSummary,
 } from "@/features/pipeline/editor-primitives";
 import type { SessionPipeline } from "@/features/sessions/types";
+import { notifySessionRepositoriesChanged } from "@/features/sessions/session-repository-cache-events";
 
 type OnboardingPipelineEditorProps = {
   canManage: boolean;
@@ -165,6 +167,7 @@ export function OnboardingPipelineEditor({
 
       const { pipeline: saved } = (await response.json()) as { pipeline: SessionPipeline };
       if (!saved?.id || !Array.isArray(saved.stages)) throw new Error("Missing saved pipeline");
+      notifySessionRepositoriesChanged(workspaceId);
       setName(saved.name);
       setOperatingRules(saved.operatingRulesMd ?? "");
       setStages(keepKnownApproverIds(saved.stages.map(stageToDraft), workspaceMembers));
@@ -188,32 +191,20 @@ export function OnboardingPipelineEditor({
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-end gap-4">
-        <div className="block space-y-1.5">
-          <label className="text-[13px] font-medium text-foreground" htmlFor="pipeline-name">
-            Pipeline name
-          </label>
-          <input
-            aria-describedby={
-              !validation.ok && validation.field === "pipeline-name"
-                ? "pipeline-name-error"
-                : undefined
-            }
-            aria-invalid={!validation.ok && validation.field === "pipeline-name" ? true : undefined}
-            id="pipeline-name"
-            type="text"
-            value={name}
-            disabled={!editable}
-            onChange={(event) => setName(event.target.value)}
-            className={`ui-input min-w-[240px] ${!validation.ok && validation.field === "pipeline-name" ? "border-danger" : ""}`}
-            maxLength={80}
-          />
-          {!validation.ok && validation.field === "pipeline-name" ? (
-            <p className="text-xs font-medium text-danger" id="pipeline-name-error">
-              {validation.message}
-            </p>
-          ) : null}
-        </div>
+      <div className="max-w-sm">
+        <PipelineTextField
+          description="Identifies this pipeline throughout the workspace."
+          disabled={!editable}
+          error={
+            !validation.ok && validation.field === "pipeline-name" ? validation.message : undefined
+          }
+          id="pipeline-name"
+          label="Pipeline name"
+          maxLength={80}
+          onChange={setName}
+          placeholder="Default"
+          value={name}
+        />
       </div>
 
       <OperatingRulesField

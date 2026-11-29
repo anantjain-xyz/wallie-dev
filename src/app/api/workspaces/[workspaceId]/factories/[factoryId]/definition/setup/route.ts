@@ -55,19 +55,26 @@ export async function POST(request: Request, { params }: Context) {
 
     const { user, workspace } = access.context;
     const { expectedActivationNumber, expectedDraftId } = command.data;
-    const { data, error } = await createSupabaseAdminClient().rpc(
-      "provision_factory_serial_setup",
-      {
-        p_workspace_id: workspace.id,
-        p_factory_id: factoryId,
-        p_actor_user_id: user.id,
-        p_expected_activation_number: expectedActivationNumber,
-        ...(expectedDraftId ? { p_expected_draft_id: expectedDraftId } : {}),
-        ...(command.data.action === "assign-repository"
-          ? { p_repository_id: command.data.repositoryId }
-          : {}),
-      },
-    );
+    const admin = createSupabaseAdminClient();
+    const version = {
+      p_workspace_id: workspace.id,
+      p_factory_id: factoryId,
+      p_actor_user_id: user.id,
+      p_expected_activation_number: expectedActivationNumber,
+      ...(expectedDraftId ? { p_expected_draft_id: expectedDraftId } : {}),
+    };
+    const { data, error } =
+      command.data.action === "repair-default-pipeline"
+        ? await admin.rpc("repair_empty_default_pipeline", {
+            ...version,
+            p_pipeline_id: command.data.pipelineId,
+          })
+        : await admin.rpc("provision_factory_serial_setup", {
+            ...version,
+            ...(command.data.action === "assign-repository"
+              ? { p_repository_id: command.data.repositoryId }
+              : {}),
+          });
     if (error || !data) {
       const status = statusByCode[error?.code as keyof typeof statusByCode];
       return respond(

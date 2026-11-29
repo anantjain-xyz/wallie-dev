@@ -14,10 +14,15 @@ const assignRepository = z.object({
   repositoryId: z.string().uuid(),
 });
 const createPipeline = z.object({ action: z.literal("create-pipeline") });
+const repairDefaultPipeline = z.object({
+  action: z.literal("repair-default-pipeline"),
+  pipelineId: z.string().uuid(),
+});
 
 export const factorySetupCommandSchema = z.discriminatedUnion("action", [
   version.merge(assignRepository).strict(),
   version.merge(createPipeline).strict(),
+  version.merge(repairDefaultPipeline).strict(),
 ]);
 export const factorySetupRepositoryOptionsSchema = z.object({ repositories: repository.array() });
 export const factorySetupMutationResponseSchema = z.object({ id: z.string().uuid() });
@@ -28,5 +33,7 @@ export const factorySetupSnapshotSchema = z.object({
   enabledSandboxProviders: sandboxProviderSchema.array(),
 });
 
-export type FactorySetupAction = z.infer<typeof assignRepository | typeof createPipeline>;
+export type FactorySetupAction = z.infer<
+  typeof assignRepository | typeof createPipeline | typeof repairDefaultPipeline
+>;
 export type FactorySetupSnapshot = z.infer<typeof factorySetupSnapshotSchema>;

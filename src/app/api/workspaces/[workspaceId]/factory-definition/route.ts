@@ -10,6 +10,7 @@ import {
   factoryDefinitionSourceSchema,
 } from "@/lib/factory-definitions/schema";
 import { parseFactoryDefinitionJson } from "@/lib/factory-definitions/serialization";
+import { pipelineNameSchema } from "@/lib/factory-definitions/settings-contracts";
 import { selectFactory } from "@/lib/factory-definitions/storage";
 import { routingCanarySelectionSchema } from "@/lib/model-routing/canary-contracts";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -34,6 +35,10 @@ const commandSchema = z.discriminatedUnion("action", [
       action: z.literal("draft"),
       expectedActivationNumber: factoryDefinitionExpectedActivationSchema,
       expectedDraftId: z.string().uuid().nullable().optional(),
+      pipelineRename: z
+        .object({ pipelineId: z.string().uuid(), name: pipelineNameSchema })
+        .strict()
+        .optional(),
       source: factoryDefinitionSourceSchema,
     })
     .strict(),

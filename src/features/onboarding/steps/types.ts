@@ -26,6 +26,7 @@ export type OnboardingStepDraftState = { dirty: boolean; pending: boolean };
 
 export type OnboardingStepProps = {
   data: WorkspaceOnboardingData;
+  defaultPipelineHref?: string;
   initialNow?: string;
   isSaving: boolean;
   onCompleteStep: (action: string, savedMessage?: string) => Promise<boolean>;

@@ -3,7 +3,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { notifySessionRepositoriesChanged } from "@/features/sessions/session-repository-cache-events";
-import { SETTINGS_PIPELINE_CHANGED } from "@/features/settings/settings-island-events";
 import {
   getSessionRepositorySnapshot,
   invalidateSessionRepositoryCache,
@@ -141,17 +140,6 @@ describe("session repository cache", () => {
     expect(getSessionRepositorySnapshot(key).isStale).toBe(true);
   });
 
-  it("invalidates cached creation options when their pipeline is saved", async () => {
-    const load = vi.fn(async () => result);
-    await loadSessionRepositories(key, { load, now: 100 });
-
-    window.dispatchEvent(
-      new CustomEvent(SETTINGS_PIPELINE_CHANGED, { detail: { id: "pipeline-1" } }),
-    );
-
-    expect(getSessionRepositorySnapshot(key).isStale).toBe(true);
-  });
-
   it.each(["initial", "refresh"])(
     "revalidates an invalidated %s read before publishing it",
     async (mode) => {
@@ -203,9 +191,7 @@ describe("session repository cache", () => {
       )
       .mockResolvedValueOnce(updated);
     const pending = loadSessionRepositories(key, { load });
-    window.dispatchEvent(
-      new CustomEvent(SETTINGS_PIPELINE_CHANGED, { detail: { id: "pipeline-1" } }),
-    );
+    notifySessionRepositoriesChanged(key.workspaceId);
     resolveOld(result);
     await expect(pending).resolves.toEqual(updated);
     expect(load).toHaveBeenCalledTimes(2);

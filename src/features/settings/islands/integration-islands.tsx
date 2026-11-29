@@ -30,11 +30,9 @@ import {
   replaySettingsDataChanges,
   subscribeToSettingsSandboxChanges,
   SETTINGS_GITHUB_CHANGED,
-  SETTINGS_PIPELINE_CHANGED,
   SETTINGS_SANDBOX_CHANGED,
   SETTINGS_SECRETS_CHANGED,
   type GithubChangedDetail,
-  type PipelineChangedDetail,
   type SandboxChangedDetail,
   type SecretsChangedDetail,
 } from "@/features/settings/settings-island-events";
@@ -128,7 +126,6 @@ export function VercelIntegrationIsland({ initialData }: { initialData: Settings
 export function LinearIntegrationIsland({ initialData }: { initialData: SettingsPageData }) {
   const factory = useFactorySettings();
   const published = factory?.snapshot?.published;
-  const [pipeline, setPipeline] = useState(initialData.pipeline);
   const [routing, setRouting] = useState(initialData.linearRouting);
   const [secrets, setSecrets] = useState(initialData.workspaceSecrets);
   const broadcastSecrets = useRef(false);
@@ -136,12 +133,6 @@ export function LinearIntegrationIsland({ initialData }: { initialData: Settings
     broadcastSecrets.current = true;
     setSecrets(update);
   };
-  useEffect(() => {
-    const handlePipelineChange = (event: Event) =>
-      setPipeline((event as CustomEvent<PipelineChangedDetail>).detail);
-    window.addEventListener(SETTINGS_PIPELINE_CHANGED, handlePipelineChange);
-    return () => window.removeEventListener(SETTINGS_PIPELINE_CHANGED, handlePipelineChange);
-  }, []);
   useEffect(() => {
     const handleSecretsChange = (event: Event) =>
       setSecrets((event as CustomEvent<SecretsChangedDetail>).detail);
@@ -157,7 +148,7 @@ export function LinearIntegrationIsland({ initialData }: { initialData: Settings
     );
   }, [initialData.workspace.id, secrets]);
   const linearSecret = secrets.find((secret) => secret.key === "LINEAR_API_KEY") ?? null;
-  const liveStages = pipeline?.stages ?? [];
+  const liveStages = initialData.pipeline?.stages ?? [];
   const stages = factory?.snapshot?.published ? factory.snapshot.publishedStages : liveStages;
 
   function publishedSlug(id: string | undefined, slug: string | null) {

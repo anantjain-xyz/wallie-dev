@@ -9,7 +9,11 @@ export type DraftInput =
   | { kind: "json"; text: string };
 
 type Agent = SerialFactoryDefinition["agent"];
-type DefinitionKey = Exclude<keyof SerialFactoryDefinition, "agent"> | "scorerRevisionIds";
+type DefinitionKey =
+  | Exclude<keyof SerialFactoryDefinition, "agent">
+  | "scorerRevisionIds"
+  | "pipelineName";
+export type DraftReviewValue = { source: SerialFactoryDefinition; pipelineName?: string };
 type Path = readonly [DefinitionKey] | readonly ["agent", keyof Agent];
 type Field = readonly [label: string, path: Path];
 type Group = { label: string; fields: readonly Field[] };
@@ -33,6 +37,7 @@ const groups = [
     label: "Pipeline and workflow",
     fields: [
       ["Pipeline", ["pipeline"]],
+      ["Pipeline name", ["pipelineName"]],
       ["Stages and order", ["stages"]],
     ],
   },
@@ -78,7 +83,8 @@ export function sameDefinitionValue(left: unknown, right: unknown) {
   return orderedJson(left) === orderedJson(right);
 }
 
-function readField(source: SerialFactoryDefinition, [key, subkey]: Path) {
+function readField({ source, pipelineName }: DraftReviewValue, [key, subkey]: Path) {
+  if (key === "pipelineName") return pipelineName;
   if (key === "agent") return source.agent[subkey];
   if (key === "scorerRevisionIds") {
     return "scorerRevisionIds" in source ? source.scorerRevisionIds : undefined;
@@ -87,9 +93,10 @@ function readField(source: SerialFactoryDefinition, [key, subkey]: Path) {
 }
 
 export function planDraftReview(
-  original: SerialFactoryDefinition,
+  original: DraftReviewValue,
   input: DraftInput,
-  latest: SerialFactoryDefinition,
+  latest: DraftReviewValue,
+  pipelineName?: string,
 ) {
   const decoded =
     input.kind === "json"
@@ -103,7 +110,7 @@ export function planDraftReview(
       message: parsed.error.issues[0]?.message ?? "Correct the definition to compare your edits.",
     };
   }
-  const mine = parsed.data;
+  const mine = { source: parsed.data, pipelineName };
   const changes = groups.flatMap(({ label, fields }) => {
     let mineChanged = false;
     let latestChanged = false;
@@ -139,11 +146,12 @@ export function planDraftReview(
 }
 
 export function resolveDraftReview(
-  latest: SerialFactoryDefinition,
+  latest: DraftReviewValue,
   plan: Extract<ReturnType<typeof planDraftReview>, { ok: true }>,
   choices: Readonly<Record<string, "mine" | "latest">>,
 ) {
-  const source = { ...latest, agent: { ...latest.agent } };
+  const source = { ...latest.source, agent: { ...latest.source.agent } };
+  let pipelineName = latest.pipelineName;
   for (const { kind, label, fields } of plan.changes) {
     if (kind === "conflict" && !choices[label]) return null;
     if (kind !== "mine" && !(kind === "conflict" && choices[label] === "mine")) continue;
@@ -153,10 +161,11 @@ export function resolveDraftReview(
       mine,
     } of fields) {
       if (key === "agent") Object.assign(source.agent, { [subkey]: mine });
+      else if (key === "pipelineName") pipelineName = typeof mine === "string" ? mine : undefined;
       else if (mine === undefined) Reflect.deleteProperty(source, key);
       else Object.assign(source, { [key]: mine });
     }
   }
   const result = serialFactoryDefinitionSchema.safeParse(source);
-  return result.success ? result.data : null;
+  return result.success ? { source: result.data, pipelineName } : null;
 }

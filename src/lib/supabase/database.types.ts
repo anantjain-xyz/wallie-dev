@@ -16950,6 +16950,17 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      repair_empty_default_pipeline: {
+        Args: {
+          p_actor_user_id: string
+          p_expected_activation_number: number
+          p_expected_draft_id?: string
+          p_factory_id: string
+          p_pipeline_id: string
+          p_workspace_id: string
+        }
+        Returns: string
+      }
       request_factory_diagnosis: {
         Args: {
           p_actor_user_id: string

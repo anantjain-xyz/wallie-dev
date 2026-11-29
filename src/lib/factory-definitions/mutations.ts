@@ -34,6 +34,7 @@ export type FactoryDefinitionMutation =
       action: "draft";
       expectedActivationNumber: number;
       expectedDraftId?: string | null;
+      pipelineRename?: { pipelineId: string; name: string };
       source: FactoryDefinitionSource;
     }
   | { action: "publish"; expectedActivationNumber: number; draftId: string }
@@ -163,10 +164,23 @@ export async function mutateFactoryDefinition({
         delete metadata.pipelineName;
         delete metadata.archivedStages;
       }
+      if (command.pipelineRename) {
+        if (command.pipelineRename.pipelineId !== compiled.bundle.pipelineId)
+          return invalidDefinition([
+            {
+              path: ["pipelineName"],
+              code: "missing_reference",
+              message:
+                "The new name belongs to a different pipeline. Switch back or clear the rename.",
+            },
+          ]);
+        metadata.pipelineName = command.pipelineRename.name;
+      }
       const { data, error } = await saveSettingsFactoryDraft({
         client: admin,
         scope,
         expectedDraftId: currentId,
+        archiveLiveStages: !current && command.expectedActivationNumber === 0,
         compiled,
         metadata,
         routingDraft,

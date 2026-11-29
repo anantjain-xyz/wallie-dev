@@ -6,6 +6,8 @@ import { z } from "zod";
 
 import { RECOMMENDED_AGENT_EFFORT } from "@/lib/agent-config/contracts";
 import { candidateSmokeStartSchema } from "@/lib/factory-definitions/candidate-smoke-contracts";
+import { factoryEditorSnapshotResponseSchema } from "@/lib/factory-definitions/editor-contracts";
+import { factorySettingsResponseSchema } from "@/lib/factory-definitions/settings-contracts";
 import {
   compiledFactoryDefinitionSchema,
   serialFactoryDefinitionSchema,
@@ -651,6 +653,452 @@ async function recordSkillPromptManifest(
     }
   }
 }
+
+test("Default Pipeline cutover preserves setup, shared drafts, publication and member reads", async ({
+  baseURL,
+  browser,
+  page,
+}, info) => {
+  test.skip(
+    process.env.WALLIE_FACTORY_QUALIFICATION !== "1",
+    "Requires disposable local Supabase.",
+  );
+  test.setTimeout(150_000);
+  const app = localUrl(baseURL);
+  const supabase = localUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const key = process.env.SUPABASE_SECRET_KEY;
+  if (!key) throw new Error("Export the disposable local Supabase service key.");
+  const admin = createClient<Database>(supabase, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const slug = `pipeline-cutover-${randomUUID().slice(0, 8)}`;
+  const users: string[] = [];
+  const workspaces: string[] = [];
+  async function account(role: string) {
+    const email = `${slug}-${role}@example.test`;
+    const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true });
+    if (error) throw error;
+    const { user } = data;
+    users.push(user.id);
+    return { id: user.id, email };
+  }
+
+  try {
+    const owner = await account("owner");
+    const workspace = await checked(
+      admin.rpc("create_workspace", {
+        actor_user_id: owner.id,
+        actor_email: owner.email,
+        requested_slug: slug,
+        workspace_name: "Northwind Studio",
+      }),
+    );
+    workspaces.push(workspace.id);
+    const root = `/w/${slug}`;
+    const settings = `${root}/settings`;
+    const workspaceApi = `/api/workspaces/${workspace.id}`;
+    const workspaceSettings = `${workspaceApi}/factory-definition/settings`;
+    const pipeline = await checked(
+      admin
+        .from("pipelines")
+        .select("id,factory_id,name")
+        .eq("workspace_id", workspace.id)
+        .eq("is_default", true)
+        .single(),
+    );
+    const definition = `${settings}/factory-definition?factory=${pipeline.factory_id}`;
+    const definitionApi = `${workspaceApi}/factories/${pipeline.factory_id}/definition`;
+    const other = await checked(
+      admin.rpc("create_factory", {
+        p_workspace_id: workspace.id,
+        p_actor_user_id: owner.id,
+        p_name: "Support factory",
+        p_slug: "support",
+      }),
+    );
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+    await signInViaMagicLink(page, `${root}/onboarding`, { baseURL: app, email: owner.email });
+
+    await test.step("First-run review does not need a repository or a draft", async () => {
+      await page
+        .getByRole("complementary")
+        .getByRole("button", { name: "Pipeline", exact: true })
+        .click();
+      await expect(page.getByRole("heading", { name: "Review pipeline" })).toBeVisible();
+      await page.getByRole("button", { name: "Keep Plan → Build" }).click();
+      await expect(page.getByRole("heading", { name: "Connect Linear (optional)" })).toBeVisible();
+      const row = await checked(
+        admin
+          .from("workspace_onboarding")
+          .select("completed_steps")
+          .eq("workspace_id", workspace.id)
+          .single(),
+      );
+      expect(row.completed_steps).toContain("pipeline");
+      await page
+        .getByRole("complementary")
+        .getByRole("button", { name: "Pipeline Completed", exact: true })
+        .click();
+      await expect(page.getByRole("link", { name: "Open Default pipeline" })).toHaveAttribute(
+        "href",
+        `${definition}#definition-field-stages`,
+      );
+      await expect(page.getByRole("button", { name: "Save pipeline" })).toHaveCount(0);
+    });
+    await test.step("The old bookmark stays in Integrations and hands off to the Default", async () => {
+      await page.goto(`${settings}?category=workspace&factory=${other.id}#pipeline`);
+      const handoff = page.locator("#pipeline");
+      const open = handoff.getByRole("link", { name: "Open Default pipeline" });
+      await expect(page).toHaveURL(
+        (url) =>
+          url.searchParams.get("category") === "integrations" &&
+          url.searchParams.get("factory") === other.id &&
+          url.hash === "#pipeline",
+      );
+      await expect(open).toHaveAttribute("href", `${definition}#definition-field-stages`);
+      await expect(handoff.getByRole("textbox")).toHaveCount(0);
+      await expect(page.locator("#delivery-policy")).toBeVisible();
+      await open.click();
+      const setup = page.locator("#factory-setup");
+      await expect(setup.getByRole("link", { name: "Connect GitHub" })).toHaveAttribute(
+        "href",
+        `${settings}?category=integrations&factory=${pipeline.factory_id}#github`,
+      );
+      await expect(setup.getByRole("link", { name: "prepare a repository" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Restore starter stages" })).toHaveCount(0);
+    });
+
+    const build = await checked(
+      admin
+        .from("pipeline_stages")
+        .select("id")
+        .eq("pipeline_id", pipeline.id)
+        .eq("slug", "build")
+        .single(),
+    );
+    await checked(
+      admin
+        .from("pipeline_stages")
+        .update({ archived_at: new Date().toISOString() })
+        .eq("pipeline_id", pipeline.id),
+    );
+    await test.step("Verify setup and session recovery target the guarded live repair", async () => {
+      const sessionOptions = await page.request.get(
+        `${workspaceApi}/session-repositories?factoryId=${pipeline.factory_id}`,
+      );
+      expect(sessionOptions.status()).toBe(422);
+      expect(await sessionOptions.json()).toMatchObject({
+        code: "factory_pipeline_unavailable",
+        setupHref: `${definition}#factory-setup`,
+      });
+      await page.goto(`${settings}?category=integrations#verify`);
+      const review = page
+        .locator("#verify")
+        .getByRole("link", { name: "Open Default pipeline setup" });
+      await expect(review).toHaveAttribute("href", `${definition}#factory-setup`);
+      await review.click();
+      await expect(page.getByRole("heading", { name: "Default pipeline setup" })).toBeVisible();
+      await page
+        .locator("#factory-setup")
+        .screenshot({ path: info.outputPath("default-pipeline-repair.png") });
+      await page.getByRole("button", { name: "Restore starter stages" }).click();
+      await expect(
+        page.getByText("Starter stages restored to the live default pipeline."),
+      ).toBeVisible();
+      const restored = await checked(
+        admin.from("pipeline_stages").select("archived_at").eq("id", build.id).single(),
+      );
+      expect(restored.archived_at).toBeNull();
+    });
+
+    const broken = await checked(
+      admin.rpc("create_workspace", {
+        actor_user_id: owner.id,
+        actor_email: owner.email,
+        requested_slug: `${slug}-missing`,
+        workspace_name: "Missing default fixture",
+      }),
+    );
+    workspaces.push(broken.id);
+    const brokenFactory = await checked(
+      admin
+        .from("factories")
+        .select("id")
+        .eq("workspace_id", broken.id)
+        .eq("is_default", true)
+        .single(),
+    );
+    await checked(admin.from("pipelines").delete().eq("workspace_id", broken.id));
+    await page.goto(
+      `/w/${broken.slug}/settings/factory-definition?factory=${brokenFactory.id}#factory-setup`,
+    );
+    await expect(page.locator("#factory-setup")).toContainText(
+      "This workspace has no default pipeline.",
+    );
+    await expect(page.getByRole("button", { name: "Restore starter stages" })).toHaveCount(0);
+
+    const fixture = await setupDraftWorkspace(admin, workspace.id, owner.id);
+    await substituteCandidateExecution({
+      page,
+      admin,
+      workspaceId: workspace.id,
+      factoryId: pipeline.factory_id,
+      userId: owner.id,
+      connectionRevision: fixture.connectionRevision,
+    });
+    await checked(
+      admin
+        .from("pipeline_stages")
+        .update({ archived_at: new Date().toISOString() })
+        .eq("id", build.id),
+    );
+    const operator = await account("admin");
+    const member = await account("member");
+    const membership = await checked(
+      admin
+        .from("workspace_members")
+        .insert([
+          {
+            workspace_id: workspace.id,
+            user_id: operator.id,
+            email: operator.email,
+            kind: "human",
+            role: "admin",
+          },
+          {
+            workspace_id: workspace.id,
+            user_id: member.id,
+            email: member.email,
+            kind: "human",
+            role: "member",
+          },
+        ])
+        .select("id,role"),
+    );
+    await checked(
+      admin.rpc("grant_factory_membership", {
+        p_workspace_id: workspace.id,
+        p_factory_id: pipeline.factory_id,
+        p_actor_user_id: owner.id,
+        p_member_id: membership.find(({ role }) => role === "member")!.id,
+        p_role: "member",
+      }),
+    );
+    const initial = factorySettingsResponseSchema.parse(
+      await (await page.request.get(workspaceSettings)).json(),
+    ).snapshot!;
+    const staged = await page.request.post(workspaceSettings, {
+      data: {
+        action: "save",
+        expectedActivationNumber: 0,
+        expectedDraftId: null,
+        patch: {
+          kind: "pipeline",
+          name: "Existing Default draft",
+          operatingRulesMd: "",
+          stages: initial.pipeline.stages,
+        },
+      },
+    });
+    expect(staged.ok(), await staged.text()).toBe(true);
+    const getSettings = async () =>
+      factorySettingsResponseSchema.parse(await (await page.request.get(workspaceSettings)).json())
+        .snapshot!;
+    await page.goto(`${settings}?category=integrations#delivery-policy`);
+    const policy = page.locator("#delivery-policy");
+    await policy.getByRole("textbox", { name: /Required GitHub checks/ }).fill("fixture-verify");
+    const [policySaved] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === workspaceSettings &&
+          response.request().method() === "POST",
+      ),
+      policy.getByRole("button", { name: "Save delivery policy draft" }).click(),
+    ]);
+    expect(policySaved.ok(), await policySaved.text()).toBe(true);
+    const previous = await getSettings();
+    expect(previous.deliveryPolicy?.requiredChecks).toEqual(["fixture-verify"]);
+    const adminContext = await browser.newContext({ baseURL: app });
+    const memberContext = await browser.newContext({
+      baseURL: app,
+      viewport: { width: 390, height: 844 },
+    });
+    try {
+      const adminPage = await adminContext.newPage();
+      await signInViaMagicLink(adminPage, `${settings}?category=integrations#pipeline`, {
+        baseURL: app,
+        email: operator.email,
+      });
+      const adminLink = adminPage
+        .locator("#pipeline")
+        .getByRole("link", { name: "Open Default pipeline" });
+      await expect(adminLink).toHaveAttribute("href", `${definition}#definition-field-stages`);
+      await adminLink.click();
+      await expect(adminPage.getByRole("textbox", { name: "Pipeline name" })).toHaveValue(
+        "Existing Default draft",
+      );
+
+      const memberPage = await memberContext.newPage();
+      await signInViaMagicLink(memberPage, `${settings}?category=integrations#pipeline`, {
+        baseURL: app,
+        email: member.email,
+      });
+      const readView = memberPage.locator("#pipeline");
+      await expect(readView).toContainText("Live workspace pipeline");
+      await expect(readView).not.toContainText("Existing Default draft");
+      await expect(readView.getByRole("link")).toHaveCount(0);
+      expect((await memberPage.request.get(`${definitionApi}/editor`)).status()).toBe(403);
+      expect(
+        (
+          await memberPage.request.post(`${definitionApi}/setup`, {
+            data: {
+              action: "repair-default-pipeline",
+              pipelineId: pipeline.id,
+              expectedActivationNumber: 0,
+              expectedDraftId: previous.draft!.id,
+            },
+          })
+        ).status(),
+      ).toBe(403);
+
+      await page.goto(`${definition}#definition-field-stages`);
+      const name = page.getByRole("textbox", { name: "Pipeline name" });
+      await expect(name).toHaveValue("Existing Default draft");
+      await name.fill("");
+      await page.getByRole("button", { name: "Validate and preview" }).click();
+      await page.getByRole("link", { name: "Pipeline name", exact: true }).click();
+      await expect(name).toBeFocused();
+      await name.fill("Release pipeline candidate");
+      const archive = page.getByText("Archived stages (1)", { exact: true });
+      await archive.click();
+      await archive
+        .locator("..")
+        .screenshot({ path: info.outputPath("default-pipeline-archive.png") });
+      await page.getByRole("button", { name: "Restore Build to draft" }).click();
+      const buildRow = page
+        .getByRole("listitem")
+        .filter({ has: page.getByRole("heading", { name: "2. Build", exact: true }) })
+        .first();
+      await expect(buildRow.getByRole("heading")).toBeFocused();
+      await buildRow.getByText("Template variables", { exact: true }).click();
+      await expect(
+        buildRow.getByText("{{artifact.previousStages.plan}}", { exact: true }),
+      ).toBeVisible();
+      await page.locator('section[aria-labelledby="definition-field-stages"]').screenshot({
+        path: info.outputPath("default-pipeline-authoring.png"),
+        animations: "disabled",
+      });
+      await page.getByRole("button", { name: "Save draft", exact: true }).click();
+      await expect(
+        page.getByText("Draft saved. The published definition hasn’t changed."),
+      ).toBeVisible();
+      const saved = await getSettings();
+      expect(saved.draft?.id).not.toBe(previous.draft?.id);
+      expect(saved.pipeline.id).toBe(pipeline.id);
+      expect(saved.pipeline.stages.map(({ id }) => id)).toContain(build.id);
+      expect(saved.pipeline.archivedStages).toHaveLength(0);
+      expect(saved.deliveryPolicy?.requiredChecks).toEqual(["fixture-verify"]);
+      expect(saved.published).toBeNull();
+      const liveName = async () =>
+        (await checked(admin.from("pipelines").select("name").eq("id", pipeline.id).single())).name;
+      expect(await liveName()).toBe(pipeline.name);
+
+      await adminPage.getByRole("textbox", { name: "Pipeline name" }).fill("Stale name");
+      await adminPage.getByRole("button", { name: "Save draft", exact: true }).click();
+      await expect(adminPage.getByRole("button", { name: "Load latest for review" })).toBeVisible();
+      const review = page.getByRole("button", { name: "Review publication" });
+      const testDraft = page
+        .getByRole("region", { name: "Draft configuration tests" })
+        .getByRole("button", { name: "Run configuration test" });
+      await expect(review).toBeDisabled();
+      await testDraft.click();
+      await expect(review).toBeEnabled();
+
+      await name.fill("Release pipeline");
+      await page.getByRole("button", { name: "Save draft", exact: true }).click();
+      await expect(
+        page.getByText("Draft saved. The published definition hasn’t changed."),
+      ).toBeVisible();
+      const renamed = await getSettings();
+      expect(renamed.draft?.digest).toBe(saved.draft?.digest);
+      expect(renamed.draft?.id).not.toBe(saved.draft?.id);
+      await expect(review).toBeDisabled();
+      const untested = await page.request.post(`${definitionApi}/settings`, {
+        data: {
+          action: "publish",
+          expectedActivationNumber: 0,
+          draftId: renamed.draft?.id,
+        },
+      });
+      expect(untested.status()).toBe(422);
+      await testDraft.click();
+      await expect(review).toBeEnabled();
+      await review.click();
+      await page
+        .getByRole("alertdialog", { name: "Publish this draft?" })
+        .getByRole("button", { name: "Publish draft", exact: true })
+        .click();
+      await expect(page.getByText("Draft published for new sessions.")).toBeVisible();
+      expect(await liveName()).toBe("Release pipeline");
+      expect(
+        (
+          await checked(
+            admin.from("pipeline_stages").select("archived_at").eq("id", build.id).single(),
+          )
+        ).archived_at,
+      ).not.toBeNull();
+
+      await name.fill("Private draft pipeline");
+      await page.getByRole("textbox", { name: "Stage name" }).first().fill("Private draft stage");
+      await page.getByRole("button", { name: "Save draft", exact: true }).click();
+      await expect(
+        page.getByText("Draft saved. The published definition hasn’t changed."),
+      ).toBeVisible();
+      await memberPage.reload();
+      await expect(readView).toContainText("Published pipeline");
+      await expect(readView).toContainText("Release pipeline");
+      await expect(readView).toContainText("2. Build");
+      await expect(readView).not.toContainText("Private draft");
+      await expect(readView.getByRole("textbox")).toHaveCount(0);
+      await readView.screenshot({ path: info.outputPath("default-pipeline-member.png") });
+    } finally {
+      await Promise.all([adminContext.close(), memberContext.close()]);
+    }
+
+    await test.step("A fresh non-default factory provisions its own serial pipeline", async () => {
+      await fixtureRepository(admin, { workspaceId: workspace.id, ...fixture }, "assignable");
+      const otherApi = `${workspaceApi}/factories/${other.id}/definition`;
+      await page.goto(`${settings}/factory-definition?factory=${other.id}#factory-setup`);
+      const setup = page.locator("#factory-setup").locator("..");
+      const repository = setup.getByRole("combobox", { name: "Connected repository" });
+      await expect(
+        repository.getByRole("option", { name: "factory-qualification/assignable" }),
+      ).toBeAttached();
+      await repository.selectOption({ label: "factory-qualification/assignable" });
+      await setup.getByRole("button", { name: "Assign repository", exact: true }).click();
+      await setup.getByRole("button", { name: "Create pipeline", exact: true }).click();
+      await page.getByRole("button", { name: "Add stage", exact: true }).click();
+      await page.getByRole("textbox", { name: "Stage prompt" }).fill("Review {{session.title}}.");
+      await page.getByRole("button", { name: "Save draft", exact: true }).click();
+      await expect(
+        page.getByText("Draft saved. The published definition hasn’t changed."),
+      ).toBeVisible();
+      const state = factoryEditorSnapshotResponseSchema.parse(
+        await (await page.request.get(`${otherApi}/editor`)).json(),
+      ).snapshot;
+      expect(state.draft?.bundle.pipelineId).not.toBe(pipeline.id);
+      expect(state.draft?.bundle.stages.map(({ name }) => name)).toEqual(["Stage 1"]);
+    });
+  } finally {
+    for (const workspaceId of workspaces)
+      await checked(admin.from("workspaces").delete().eq("id", workspaceId));
+    for (const userId of users) {
+      const { error } = await admin.auth.admin.deleteUser(userId);
+      if (error) throw error;
+    }
+  }
+});
 
 test("qualifies definition edit, test, publish, run admission and rollback", async ({
   browser,

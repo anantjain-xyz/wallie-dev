@@ -1,15 +1,18 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { OnboardingPipelineEditor } from "@/features/onboarding/onboarding-pipeline-editor";
 import { stageToDraft, validatePipelineDraft } from "@/features/pipeline/editor-primitives";
+import { PipelineReadView } from "@/features/pipeline/pipeline-read-view";
 
 import type { OnboardingStepProps } from "./types";
 
 export default function PipelineStep({
   data,
+  defaultPipelineHref,
   isSaving,
   onDraftStateChange,
   onCompleteStep,
@@ -18,12 +21,15 @@ export default function PipelineStep({
 }: OnboardingStepProps) {
   const [customizing, setCustomizing] = useState(false);
   const { onboarding, pipeline } = data;
+  const reviewed =
+    onboarding.status === "completed" ||
+    Boolean(onboarding.completedAt) ||
+    onboarding.completedSteps.includes("pipeline");
   const useSavedPlanBuild =
     data.canManage &&
     onKeepPipeline &&
     !customizing &&
-    onboarding.status !== "completed" &&
-    !onboarding.completedSteps.includes("pipeline") &&
+    !reviewed &&
     pipeline?.isDefault &&
     pipeline.stages.length === 2 &&
     pipeline.stages[0]?.slug === "plan" &&
@@ -35,6 +41,22 @@ export default function PipelineStep({
   useEffect(() => {
     if (customizing) document.getElementById("pipeline-name")?.focus();
   }, [customizing]);
+
+  if (pipeline && (reviewed || !data.canManage)) {
+    return (
+      <div className="space-y-3">
+        <PipelineReadView members={data.workspaceMembers} pipeline={pipeline} />
+        {data.canManage && defaultPipelineHref ? (
+          <Link
+            className="ui-button"
+            href={`${defaultPipelineHref}#${pipeline.stages.length ? "definition-field-stages" : "factory-setup"}`}
+          >
+            {pipeline.stages.length ? "Open Default pipeline" : "Open Default pipeline setup"}
+          </Link>
+        ) : null}
+      </div>
+    );
+  }
 
   if (useSavedPlanBuild) {
     return (

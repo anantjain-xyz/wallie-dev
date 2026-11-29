@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { Dispatch, SetStateAction } from "react";
 
 import { Status, configurationStatusFromTone } from "@/components/ui/status";
@@ -20,6 +21,7 @@ import { workspaceSettingsPath } from "@/lib/routes";
 type VerifySetupSectionProps = {
   data: SettingsPageData;
   defaultFactoryName?: string;
+  pipelineRecoveryHref?: string;
   setData: Dispatch<SetStateAction<SettingsPageData>>;
   setFlashMessage: (message: FlashMessage) => void;
 };
@@ -48,9 +50,11 @@ const sandboxLabel = { daytona: "Daytona", e2b: "E2B", vercel: "Vercel Sandbox" 
 
 function ReadinessChecks({
   items,
+  pipelineRecoveryHref,
   providerAccessHref,
 }: {
   items: ReturnType<typeof buildVerifyChecklist>;
+  pipelineRecoveryHref?: string;
   providerAccessHref: string;
 }) {
   return (
@@ -90,6 +94,10 @@ function ReadinessChecks({
                 <PersonalSettingsLink className="ui-button" href={providerAccessHref}>
                   Manage my provider access
                 </PersonalSettingsLink>
+              ) : item.id === "pipeline" && pipelineRecoveryHref ? (
+                <Link className="ui-button" href={pipelineRecoveryHref}>
+                  Open Default pipeline setup
+                </Link>
               ) : (
                 <a className="ui-button" href={`#${stepAnchor[item.step]}`}>
                   {`Open ${stepLabel[item.step]} settings`}
@@ -106,6 +114,7 @@ function ReadinessChecks({
 export function VerifySetupSection({
   data,
   defaultFactoryName,
+  pipelineRecoveryHref,
   setData,
   setFlashMessage,
 }: VerifySetupSectionProps) {
@@ -156,7 +165,11 @@ export function VerifySetupSection({
             </p>
           </div>
           {needsAttention.length ? (
-            <ReadinessChecks items={needsAttention} providerAccessHref={providerAccessHref} />
+            <ReadinessChecks
+              items={needsAttention}
+              pipelineRecoveryHref={pipelineRecoveryHref}
+              providerAccessHref={providerAccessHref}
+            />
           ) : (
             <Status label="Workspace checks passed" value="healthy" />
           )}

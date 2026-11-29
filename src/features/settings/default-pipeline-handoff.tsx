@@ -1,0 +1,87 @@
+"use client";
+
+import Link from "next/link";
+
+import { PipelineReadView } from "@/features/pipeline/pipeline-read-view";
+import { DeliveryPolicySection } from "@/features/settings/delivery-policy-section";
+import { useFactorySettings } from "@/features/settings/factory-settings";
+import type { SettingsPageData } from "@/features/settings/data";
+import { Section } from "@/features/settings/settings-ui";
+
+export function DefaultPipelineHandoff({
+  canManage,
+  editorHref,
+  factoryName,
+  pipeline,
+  workspaceMembers,
+}: Pick<SettingsPageData, "canManage" | "pipeline" | "workspaceMembers"> & {
+  editorHref?: string;
+  factoryName?: string;
+}) {
+  const factory = useFactorySettings();
+  const published =
+    factory?.snapshot?.published && !factory.snapshot.draft ? factory.snapshot.pipeline : null;
+  const readPipeline = published ?? (factory?.phase === "legacy" ? pipeline : null);
+
+  return (
+    <Section anchorId="pipeline" heading="h3" title="Pipeline">
+      {canManage ? (
+        <div className="space-y-3">
+          <p className="type-secondary text-muted">
+            Edit, test and publish the pipeline for {factoryName ?? "the default factory"} in
+            Factory.
+          </p>
+          {editorHref ? (
+            <Link className="ui-button" href={`${editorHref}#definition-field-stages`}>
+              Open Default pipeline
+            </Link>
+          ) : (
+            <p className="type-secondary text-muted">
+              The default factory is unavailable. Contact Wallie support to restore it.
+            </p>
+          )}
+        </div>
+      ) : factory?.phase === "loading" ? (
+        <p className="type-secondary text-muted" role="status">
+          Loading pipeline…
+        </p>
+      ) : factory?.phase === "error" || (factory?.phase === "ready" && !published) ? (
+        <p className="type-secondary text-muted">
+          Couldn’t load the published pipeline. Refresh to try again.
+        </p>
+      ) : (
+        <div className="space-y-3">
+          {readPipeline ? (
+            <p className="type-secondary text-muted">
+              {published ? "Published pipeline" : "Live workspace pipeline"} · Read only
+            </p>
+          ) : null}
+          <PipelineReadView members={workspaceMembers} pipeline={readPipeline} />
+        </div>
+      )}
+    </Section>
+  );
+}
+
+export function DefaultDeliveryPolicy({
+  canManage,
+  livePipelineId,
+  workspaceId,
+}: {
+  canManage: boolean;
+  livePipelineId?: string;
+  workspaceId: string;
+}) {
+  const factory = useFactorySettings();
+  const pipelineId = factory?.snapshot?.pipeline.id ?? livePipelineId;
+  if (!pipelineId) return null;
+  return (
+    <Section anchorId="delivery-policy" heading="h3" title="Delivery policy">
+      <DeliveryPolicySection
+        canManage={canManage}
+        pipelineId={pipelineId}
+        workspaceId={workspaceId}
+      />
+    </Section>
+  );
+}

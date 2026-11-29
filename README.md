@@ -239,7 +239,7 @@ workspaces/[workspaceId]/maintenance/tick/                      <- privileged ma
 #### Features (`src/features/`) -- domain-grouped
 
 - **sessions/** -- session CRUD plus the server-rendered Sessions ledger and artifact-first Review Workbench. `list/` owns the searchable/sortable ledger; `detail/` owns the narrow review payload, lazy artifact versions, streamed activity, and Realtime reconciliation.
-- **pipeline/** -- the review-focused workspace dashboard plus shared pipeline editor primitives. The editor itself is surfaced from Settings and onboarding.
+- **pipeline/** -- the review-focused workspace dashboard plus shared pipeline controls. Author definitions in Factory → Pipeline; first-run workspace setup has its own review step.
 - **github/** -- GitHub App install + sync: `service.ts`, `webhooks.ts`, `contracts.ts`.
 - **settings/** -- streamed, category-based workspace settings with isolated client islands for integrations, pipeline, advanced controls, and workspace administration.
 - **onboarding/** -- snapshot-backed multi-step setup for GitHub, repository analysis, pipeline, optional Linear, agent/runtime, and final verification.
@@ -286,7 +286,7 @@ app/
     `-- (app)/                        (route group with the real product UI)
         |-- (pipeline)/               review-focused dashboard at the workspace root
         |-- sessions/                 list + /[sessionNumber] detail
-        `-- settings/                 integrations, pipeline editor, advanced, workspace
+        `-- settings/                 integrations, Factory Pipeline, advanced, workspace
 
 components/
 |-- app-shell/   (shell, header, sidebar)
@@ -538,7 +538,7 @@ The worker heartbeats into `worker_heartbeats`, uses the concurrency-aware `clai
 
 1. Open `http://localhost:3000`, sign up / log in via Supabase Auth.
 2. Create a workspace, then complete its onboarding: connect GitHub, analyze/select a repository, review the pipeline, optionally connect Linear, connect the agent/runtime, and verify setup.
-3. Use **Settings -> Sandbox provider** later to connect or switch Vercel, E2B, or Daytona. Other credentials and repository connections remain under **Settings -> Integrations**; the pipeline editor lives under **Settings -> Pipeline**.
+3. Use **Settings -> Sandbox provider** later to connect or switch Vercel, E2B, or Daytona. Other credentials and repository connections remain under **Settings -> Integrations**; use **Factory -> Pipeline** to edit, test, and publish stages.
 4. Create a session from the Sessions ledger, watch the worker claim its first job, then approve or request changes on the resulting artifact from the Review Workbench.
 
 ### Tunnel: what must be publicly reachable
