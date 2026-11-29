@@ -39,7 +39,10 @@ test.describe("API docs without page JavaScript", () => {
     await expect(page.locator("#authentication")).toBeInViewport();
     await nav.getByRole("link", { name: "API reference", exact: true }).press("Enter");
     await expect(page).toHaveURL(/\/docs\/api$/);
-    await expect(main.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(
+      main.getByRole("heading", { level: 1, name: "API reference", exact: true }),
+    ).toBeVisible();
+    await expect(page).toHaveTitle("API reference | Wallie");
     await page.goto("/docs/api#listFactorySessions");
     await expect(page.locator("#listFactorySessions")).toBeInViewport();
 

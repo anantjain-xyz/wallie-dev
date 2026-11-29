@@ -167,6 +167,7 @@ it("renders each operation anchor and keeps example HTML literal", () => {
   const html = renderToStaticMarkup(<FactoryApiReferencePage />);
 
   expect(html.match(/<h1\b/g)).toHaveLength(1);
+  expect(html).toContain("<h1>API reference</h1>");
   expect(html).toContain('href="/api/v1/openapi.json"');
   expect(html).toContain('href="/docs/quickstart#authentication"');
   for (const [id] of [...reads, ...writes]) {
