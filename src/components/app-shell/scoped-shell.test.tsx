@@ -396,7 +396,7 @@ describe("scoped application shell", () => {
     {
       page: "settings/factory-definition",
       search: "revision=old",
-      cancel: "Stay",
+      cancel: "Keep editing",
       discard: "Discard and switch",
       guard: (
         <FactoryDefinitionSwitch

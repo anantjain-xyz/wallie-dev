@@ -61,7 +61,12 @@ const choices: WorkflowEditorCatalog = {
   nextCursors: { writers: null, prompts: promptCursor, approvers: null, profiles: null },
 };
 
-function openEditor(snapshot = initial, editorChoices = choices, recoveryOwner = id(31)) {
+function openEditor(
+  snapshot = initial,
+  editorChoices = choices,
+  recoveryOwner = id(31),
+  canOpenPipeline = true,
+) {
   return render(
     <PortalRootProvider>
       <WorkflowEditor
@@ -69,6 +74,7 @@ function openEditor(snapshot = initial, editorChoices = choices, recoveryOwner =
         choices={editorChoices}
         workspaceSlug="acme"
         factoryId={id(6)}
+        canOpenPipeline={canOpenPipeline}
         endpoint={endpoint}
         recoveryOwner={recoveryOwner}
       />
@@ -104,8 +110,8 @@ it("keeps later choices on a same-base reload and preserves the saved missing pr
   expect(fetch).toHaveBeenCalledWith(`${endpoint}?${query}`, {
     cache: "no-store",
   });
-  fireEvent.click(screen.getByRole("button", { name: "Load current draft" }));
-  await screen.findByText("Current draft loaded.");
+  fireEvent.click(screen.getByRole("button", { name: "Load latest draft" }));
+  await screen.findByText("Latest draft loaded.");
   expect(prompt).toHaveAttribute("data-value", missingPrompt);
   fireEvent.click(prompt);
   fireEvent.click(await screen.findByRole("option", { name: laterPrompt.label }));
@@ -146,8 +152,8 @@ it.each([
 
     const name = `Load more ${label}`;
     expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Load current draft" }));
-    await screen.findByText("Current draft loaded.");
+    fireEvent.click(screen.getByRole("button", { name: "Load latest draft" }));
+    await screen.findByText("Latest draft loaded.");
     fireEvent.click(screen.getByRole("button", { name }));
     await screen.findByText(`More ${label} loaded.`);
     const query = new URLSearchParams({
@@ -176,8 +182,8 @@ it("uses the new exact grant after loading a draft with a switched base activati
   fireEvent.click(screen.getByText("Workflow policies"));
   expect(screen.getByLabelText("Use approved factory grant · Version 1")).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: "Load current draft" }));
-  await screen.findByText("Current draft loaded.");
+  fireEvent.click(screen.getByRole("button", { name: "Load latest draft" }));
+  await screen.findByText("Latest draft loaded.");
   expect(fetch).toHaveBeenCalledWith(`${endpoint}?includeChoices=true`, { cache: "no-store" });
   expect(screen.queryByLabelText("Use approved factory grant · Version 1")).toBeNull();
   expect(screen.getByLabelText("Use approved factory grant · Version 2")).toBeInTheDocument();
@@ -311,12 +317,12 @@ it("rebases and publishes after removing the previous primary grant and retainin
   const removeObsolete = "Remove obsolete factory grants";
   expect(screen.queryByRole("button", { name: removeObsolete })).toBeNull();
 
-  fireEvent.click(screen.getByRole("button", { name: "Load current draft" }));
-  await screen.findByText("Current draft loaded.");
+  fireEvent.click(screen.getByRole("button", { name: "Load latest draft" }));
+  await screen.findByText("Latest draft loaded.");
   fireEvent.click(screen.getByRole("button", { name: removeObsolete }));
   expect(screen.queryByRole("button", { name: removeObsolete })).toBeNull();
   fireEvent.click(screen.getByRole("checkbox", { name: "Use approved factory grant · Version 2" }));
-  fireEvent.click(screen.getByRole("button", { name: "Rebase and save draft" }));
+  fireEvent.click(screen.getByRole("button", { name: "Update and save draft" }));
   await screen.findByText("Draft saved.");
 
   fireEvent.click(screen.getByRole("button", { name: "Publish draft" }));
@@ -476,7 +482,7 @@ it("saves and publishes the product template with scoped roles and source-stage 
   }
   fireEvent.click(screen.getByRole("combobox", { name: "Reviewer prompt revision" }));
   fireEvent.click(await screen.findByRole("option", { name: reviewer.label }));
-  fireEvent.click(screen.getByRole("button", { name: "Apply template" }));
+  fireEvent.click(screen.getByRole("button", { name: "Use template in draft" }));
   fireEvent.click(screen.getByText("Advanced step settings"));
   expect(screen.getByRole("textbox", { name: "Step ID" })).toHaveValue("scope.approval");
   fireEvent.click(save);
@@ -559,17 +565,15 @@ it("keeps stale edits until reload is confirmed, then restores a kept copy witho
   await screen.findByText(/Your edits are still here/);
   expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
 
-  fireEvent.click(screen.getByRole("button", { name: "Load current draft" }));
+  fireEvent.click(screen.getByRole("button", { name: "Load latest draft" }));
   fireEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: "Load current draft" }));
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Keep a recovery copy and load latest" }),
-  );
+  fireEvent.click(screen.getByRole("button", { name: "Load latest draft" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Keep copy and load latest" }));
   await screen.findByText("Editing draft 25");
-  expect(screen.getByText("Live revision 1")).toBeInTheDocument();
+  expect(screen.getByText("Published from draft 1")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Publish draft 25" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Review recovery copy" }));
   expect(await screen.findByText(/This copy predates the latest draft/)).toBeInTheDocument();
@@ -584,6 +588,88 @@ it("keeps stale edits until reload is confirmed, then restores a kept copy witho
     }),
   ).toBeInTheDocument();
 });
+
+it.each([true, false])(
+  "shows a Pipeline link only with workspace permission (%s)",
+  (permission) => {
+    openEditor({ ...initial, baseDefinition: null }, choices, id(31), permission);
+    if (permission) {
+      expect(screen.getByRole("link", { name: "Open Pipeline" })).toHaveAttribute(
+        "href",
+        `/w/acme/settings/factory-definition?factory=${id(6)}`,
+      );
+    } else {
+      expect(screen.queryByRole("link", { name: "Open Pipeline" })).toBeNull();
+      expect(
+        screen.getByText(
+          "Ask a workspace owner or admin to publish a factory definition in Pipeline.",
+        ),
+      ).toBeVisible();
+    }
+    expect(screen.queryByRole("button", { name: "Save draft" })).toBeNull();
+  },
+);
+
+it.each(["transport", "acknowledged"])(
+  "checks a %s save and keeps edits made after it",
+  async (kind) => {
+    const draftId = id(91);
+    const receipt = { action: "save", receipt: { draftId, digest, created: true } };
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    const submitted = () => {
+      const command = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body));
+      const graph = workflowGraphSchema.parse(command.graph);
+      return Response.json({
+        ...initial,
+        graph,
+        draftId,
+        selectedDraftId: draftId,
+        selectedDraftGraph: graph,
+        selectedDraftDigest: digest,
+      });
+    };
+    if (kind === "transport") {
+      fetch
+        .mockRejectedValueOnce(new TypeError("connection lost"))
+        .mockResolvedValueOnce(Response.json({ result: receipt }))
+        .mockImplementationOnce(async () => submitted());
+    } else {
+      fetch
+        .mockResolvedValueOnce(Response.json(receipt))
+        .mockResolvedValueOnce(Response.json({ error: "Read unavailable." }, { status: 503 }))
+        .mockImplementationOnce(async () => submitted());
+    }
+    vi.stubGlobal("fetch", fetch);
+    openEditor();
+    fireEvent.click(screen.getByRole("button", { name: "Add step" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    const check = await screen.findByRole("button", { name: "Check change status" });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      kind === "transport" ? "Couldn’t confirm" : "Draft saved",
+    );
+    expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Add step" }));
+    fireEvent.click(check);
+    await screen.findByText("Draft saved. Your newer edits are still here.");
+    expect(screen.getByText("Unsaved changes")).toBeVisible();
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      endpoint,
+      kind === "transport" ? `${endpoint}?check=receipt` : `${endpoint}?draftId=${draftId}`,
+      `${endpoint}?draftId=${draftId}`,
+    ]);
+    if (kind === "transport") {
+      const lookup = fetch.mock.calls[1]?.[1];
+      expect(lookup?.method).toBe("POST");
+      expect(JSON.parse(String(lookup?.body))).toEqual({
+        action: "check-receipt",
+        command: JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)),
+      });
+    }
+    expect(
+      fetch.mock.calls.filter(([url, init]) => url === endpoint && init?.method === "POST"),
+    ).toHaveLength(1);
+  },
+);
 
 it("offers interrupted changes only to their owner and can open the history link after discard", async () => {
   const liveId = id(48);
@@ -605,7 +691,7 @@ it("offers interrupted changes only to their owner and can open the history link
   openEditor(current);
   fireEvent.click(screen.getByRole("button", { name: "Review recovery copy" }));
   fireEvent.click(await screen.findByRole("button", { name: "Restore as unsaved changes" }));
-  const liveLink = screen.getByRole("link", { name: "Inspect live revision 2" });
+  const liveLink = screen.getByRole("link", { name: "View published version" });
   fireEvent.click(liveLink);
   fireEvent.click(await screen.findByRole("button", { name: "Discard changes and leave" }));
   expect(router.push).toHaveBeenCalledWith(liveLink.getAttribute("href"));
@@ -628,13 +714,13 @@ it("distinguishes old and live historical deep links without enabling mutations"
     ],
   };
   const { unmount } = openEditor(current);
-  expect(screen.getByText("Saved draft 1 · Read only")).toBeInTheDocument();
-  expect(screen.getByText("Viewing an inactive revision")).toBeInTheDocument();
+  expect(screen.getByText("Draft 1 · Read only")).toBeInTheDocument();
+  expect(screen.getByText("Viewing an earlier draft")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Publish draft/ })).toBeNull();
   unmount();
   openEditor({ ...current, selectedDraftId: liveId });
-  expect(screen.getByText("Saved draft 3 · Read only")).toBeInTheDocument();
-  expect(screen.getByText("Live revision 3 · Viewing live")).toBeInTheDocument();
+  expect(screen.getByText("Draft 3 · Read only")).toBeInTheDocument();
+  expect(screen.getByText("Published from draft 3 · Viewing published draft")).toBeInTheDocument();
 });
 
 it("focuses the parent control for indexed route and approver diagnostics", async () => {
@@ -783,6 +869,6 @@ it("keeps filtered and unavailable approvers selected until removed and saves ID
     },
   });
   save.resolve(Response.json({ error: "Draft not saved." }, { status: 422 }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Draft not saved.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t change this workflow.");
   expect(member(bravo.label)).toBeEnabled();
 });

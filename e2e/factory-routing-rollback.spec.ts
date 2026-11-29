@@ -460,7 +460,7 @@ test("qualifies an exact benchmark candidate and rolls back its canary while an 
       await expect(trigger).toBeEnabled({ timeout: 75_000 });
       await trigger.focus();
       await page.keyboard.press("Enter");
-      const dialog = page.getByRole("alertdialog", { name: "Activate this revision?" });
+      const dialog = page.getByRole("alertdialog", { name: "Roll back to this revision?" });
       await expect(
         dialog.getByText(`#${candidate.activationNumber}`, { exact: true }),
       ).toBeVisible();
@@ -475,7 +475,7 @@ test("qualifies an exact benchmark candidate and rolls back its canary while an 
             new URL(entry.url()).pathname === definitionApi && entry.request().method() === "POST",
           { timeout: 75_000 },
         ),
-        dialog.getByRole("button", { name: "Activate revision" }).click(),
+        dialog.getByRole("button", { name: "Roll back" }).click(),
       ]);
       expect(response.request().postDataJSON()).toEqual(rollbackCommand);
       const { activation } = activationSchema.parse(await checkedJson(response, 201));
@@ -484,7 +484,9 @@ test("qualifies an exact benchmark candidate and rolls back its canary while an 
         revisionId: baseline.revisionId,
       });
       expect(await readRunningAttempt()).toEqual(before);
-      await expect(page.getByText("Selected revision activated for new sessions.")).toBeVisible({
+      await expect(
+        page.getByText("Rolled back to the selected revision for new sessions."),
+      ).toBeVisible({
         timeout: 75_000,
       });
       const history = factoryEditorHistoryResponseSchema.parse(

@@ -176,6 +176,33 @@ function workflowAuthoringFingerprint(command: WorkflowAuthoringCommand) {
     : null;
 }
 
+export async function readWorkflowAuthoringReceipt(
+  admin: Client,
+  scope: Author,
+  command: WorkflowAuthoringCommand,
+) {
+  const requestFingerprint = workflowAuthoringFingerprint(command);
+  if (!requestFingerprint) return null;
+  const { data, error } = await admin.rpc("find_factory_workflow_authoring_receipt", {
+    p_workspace_id: scope.workspaceId,
+    p_factory_id: scope.factoryId,
+    p_workflow_id: scope.workflowId,
+    p_actor_user_id: scope.actorUserId,
+    p_request_id: command.requestId,
+    p_action: command.action,
+    p_request_fingerprint: requestFingerprint,
+  });
+  if (error) throw error;
+  if (!data) return null;
+  return command.action === "save"
+    ? ({ ok: true, action: "save", receipt: workflowSaveReceiptSchema.parse(data) } as const)
+    : ({
+        ok: true,
+        action: "publish",
+        receipt: workflowPublishReceiptSchema.parse(data),
+      } as const);
+}
+
 export async function mutateWorkflowAuthoring(
   reader: Client,
   createAdmin: () => Client,
@@ -192,27 +219,7 @@ export async function mutateWorkflowAuthoring(
   const { baseDefinition: base } = command.expected;
   const admin = createAdmin();
   const requestFingerprint = workflowAuthoringFingerprint(command);
-  const findReceipt = async () => {
-    if (!requestFingerprint) return null;
-    const { data, error } = await admin.rpc("find_factory_workflow_authoring_receipt", {
-      p_workspace_id: scope.workspaceId,
-      p_factory_id: scope.factoryId,
-      p_workflow_id: scope.workflowId,
-      p_actor_user_id: scope.actorUserId,
-      p_request_id: command.requestId,
-      p_action: command.action,
-      p_request_fingerprint: requestFingerprint,
-    });
-    if (error) throw error;
-    if (!data) return null;
-    return command.action === "save"
-      ? ({ ok: true, action: "save", receipt: workflowSaveReceiptSchema.parse(data) } as const)
-      : ({
-          ok: true,
-          action: "publish",
-          receipt: workflowPublishReceiptSchema.parse(data),
-        } as const);
-  };
+  const findReceipt = () => readWorkflowAuthoringReceipt(admin, scope, command);
   const existing = await findReceipt();
   if (existing) return existing;
   if (command.action === "publish" && !sameBase(snapshot.selectedDraftBaseDefinition, base)) {

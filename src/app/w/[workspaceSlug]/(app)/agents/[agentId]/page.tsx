@@ -124,7 +124,7 @@ export default async function AgentDetailPage({
             className="hover:text-foreground"
             href={workspaceAgentsPath(workspaceSlug, detailQuery)}
           >
-            Agents
+            Back to agents
           </BackLink>
         }
         eyebrowAsPlain
@@ -149,7 +149,7 @@ export default async function AgentDetailPage({
               <>
                 {configHref && (
                   <Link className="ui-button" href={configHref}>
-                    Configure bindings
+                    Select this prompt in Pipeline
                   </Link>
                 )}
                 {runsHref && (
@@ -162,16 +162,16 @@ export default async function AgentDetailPage({
             tagline={
               selected ? (
                 <>
-                  Published:{" "}
+                  Published prompt:{" "}
                   {publishedPrompt
                     ? `Revision ${publishedPrompt.revision_number}`
                     : bindings
                       ? "Revision unavailable"
                       : "None for this agent"}
-                  {" · "}Viewing: Revision {selected.revision_number}
+                  {" · "}Viewing revision {selected.revision_number}
                   {selected.id !== publishedPrompt?.id &&
                     (agent.is_default && selected.revision_number === 1
-                      ? " (factory default)"
+                      ? " (default fallback)"
                       : " (saved only)")}
                 </>
               ) : undefined
@@ -235,7 +235,7 @@ export default async function AgentDetailPage({
                     )}
                     {revision.id === latest?.id && <span className="type-label">Latest saved</span>}
                     {agent.is_default && revision.revision_number === 1 && (
-                      <span className="type-label">Factory default</span>
+                      <span className="type-label">Default fallback</span>
                     )}
                     <time className="type-annotation" dateTime={revision.created_at}>
                       {revisionDate.format(new Date(revision.created_at))}

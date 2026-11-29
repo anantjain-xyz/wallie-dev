@@ -13,6 +13,7 @@ type RouteContext = { params: Promise<{ workspaceId: string; factoryId: string }
 const querySchema = z
   .object({
     afterId: z.string().uuid().optional(),
+    slug: createFactoryAgentSchema.shape.slug.optional(),
     limit: z.coerce.number().int().min(1).max(100).default(50),
   })
   .strict();
@@ -33,7 +34,7 @@ export async function POST(request: Request, { params }: RouteContext) {
   const command = createFactoryAgentSchema.safeParse(await request.json().catch(() => null));
   if (!command.success)
     return Response.json(
-      { error: "Provide an agent name, slug, and valid prompt." },
+      { error: "Enter an agent name, identifier, and valid prompt." },
       { status: 400, headers },
     );
   try {
@@ -46,7 +47,13 @@ export async function POST(request: Request, { params }: RouteContext) {
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
     return Response.json(
-      { error: "Could not create the agent." },
+      code === "23505"
+        ? {
+            code: "identifier_in_use",
+            error:
+              "This identifier is already in use in this factory. Choose a different identifier.",
+          }
+        : { error: "Could not create the agent." },
       {
         status: factoryErrorStatus(typeof code === "string" ? code : undefined),
         headers,

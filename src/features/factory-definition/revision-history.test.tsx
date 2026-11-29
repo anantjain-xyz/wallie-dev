@@ -118,7 +118,7 @@ it("links immutable source and invalidates an open confirmation when the selecti
   );
 
   fireEvent.click(screen.getByRole("button", { name: "Roll back to this revision" }));
-  const dialog = await screen.findByRole("alertdialog", { name: "Activate this revision?" });
+  const dialog = await screen.findByRole("alertdialog", { name: "Roll back to this revision?" });
   expect(within(dialog).getByText("Current activation")).toBeVisible();
   expect(within(dialog).getByText("#2")).toBeVisible();
   expect(within(dialog).getByText("Selected revision digest")).toBeVisible();
@@ -138,7 +138,7 @@ it("links immutable source and invalidates an open confirmation when the selecti
   );
   expect(within(dialog).getByText("#2")).toBeVisible();
   expect(within(dialog).getByText(savedRevision.digest)).toBeVisible();
-  expect(within(dialog).getByRole("button", { name: "Activate revision" })).toBeDisabled();
+  expect(within(dialog).getByRole("button", { name: "Roll back" })).toBeDisabled();
   expect(onRollback).not.toHaveBeenCalled();
 });
 
@@ -151,7 +151,7 @@ it("keeps rollback errors in the confirmation dialog", async () => {
   });
 
   fireEvent.click(screen.getByRole("button", { name: "Roll back to this revision" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Activate revision" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Roll back" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent("Reload before retrying.");
   expect(screen.getByRole("alertdialog")).toBeVisible();
@@ -170,11 +170,11 @@ it("closes the rollback fence when the same revision is selected at another acti
     wrapper: PortalRootProvider,
   });
   fireEvent.click(screen.getByRole("button", { name: "Roll back to this revision" }));
-  const dialog = await screen.findByRole("alertdialog", { name: "Activate this revision?" });
+  const dialog = await screen.findByRole("alertdialog", { name: "Roll back to this revision?" });
   expect(within(dialog).getByText("#1")).toBeVisible();
 
   rerender(<FactoryRevisionHistory {...props} selectedActivationNumber={3} />);
-  expect(within(dialog).getByRole("button", { name: "Activate revision" })).toBeDisabled();
+  expect(within(dialog).getByRole("button", { name: "Roll back" })).toBeDisabled();
   expect(onRollback).not.toHaveBeenCalled();
 });
 
@@ -184,10 +184,10 @@ it("disables confirmation when a newer read withdraws activation eligibility", a
     wrapper: PortalRootProvider,
   });
   fireEvent.click(screen.getByRole("button", { name: "Roll back to this revision" }));
-  const dialog = await screen.findByRole("alertdialog", { name: "Activate this revision?" });
+  const dialog = await screen.findByRole("alertdialog", { name: "Roll back to this revision?" });
   rerender(
     <FactoryRevisionHistory {...baseProps} activationEligible={false} onRollback={onRollback} />,
   );
-  expect(within(dialog).getByRole("button", { name: "Activate revision" })).toBeDisabled();
+  expect(within(dialog).getByRole("button", { name: "Roll back" })).toBeDisabled();
   expect(onRollback).not.toHaveBeenCalled();
 });

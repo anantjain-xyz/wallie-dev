@@ -43,7 +43,7 @@ export function scorerWriteFailure(error: unknown) {
       ? error.code
       : undefined;
   const messages: Record<string, string> = {
-    "42501": "Only a factory manager can publish scorer revisions.",
+    "42501": "You need permission to manage this factory to publish scorer revisions.",
     P0002: "The scorer is unavailable in this factory.",
     P0011: "This factory is archived.",
     PT409: "The scorer changed. Reload the latest revision before publishing.",

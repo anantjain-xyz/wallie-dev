@@ -127,9 +127,9 @@ function readDetail() {
 it("names both directory roles and preserves the scoped search through pagination and details", async () => {
   render(await readDirectory());
   const directory = within(screen.getByRole("region", { name: "Factory agents" }));
-  expect(directory.getByRole("searchbox", { name: "Search agents by name or slug" })).toHaveValue(
-    "Release",
-  );
+  expect(
+    directory.getByRole("searchbox", { name: "Search agents by name or identifier" }),
+  ).toHaveValue("Release");
   expect(directory.getByText("Factory default")).toBeVisible();
   expect(directory.getByText("Used by published definition")).toBeVisible();
   expect(directory.getByRole("link", { name: agent.name })).toHaveAttribute(
@@ -250,17 +250,19 @@ it("recovers locally from an inaccessible factory and from a stale or wrong-scop
 it("shows readers the published and viewed revisions without implying readiness or exposing the grant ID", async () => {
   const { container } = render(await readDetail());
   expect(
-    screen.getByText("Published: Revision 1 · Viewing: Revision 2 (saved only)"),
+    screen.getByText("Published prompt: Revision 1 · Viewing revision 2 (saved only)"),
   ).toBeVisible();
   expect(screen.getByText("Published for new sessions · Revision 1")).toBeVisible();
-  expect(screen.getByText(/Readiness not checked on this page.*workspace operator/)).toBeVisible();
+  expect(screen.getByText(/Readiness isn’t checked here.*workspace owner or admin/)).toBeVisible();
   expect(screen.getByText(/Known configuration issue: The configured model/)).toBeVisible();
   expect(screen.getByText("Grant details unavailable · v3")).toBeVisible();
   expect(container).not.toHaveTextContent(grantId);
-  expect(screen.queryByRole("link", { name: "Configure bindings" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "Review readiness" })).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("link", { name: "Select this prompt in Pipeline" }),
+  ).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Check execution readiness" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Save prompt revision" })).not.toBeInTheDocument();
-  const back = screen.getByRole("link", { name: "Agents" });
+  const back = screen.getByRole("link", { name: "Back to agents" });
   expect(back).toHaveAttribute(
     "href",
     `/w/release/agents?factory=${factory.id}&q=Release&after=${after}`,
@@ -315,12 +317,12 @@ it("links operators to the exact definition and prompt and shows permitted refer
   expect(
     screen.getByRole("link", { name: "View grant in Governance" }).getAttribute("href"),
   ).toContain(`grant=${grantId}`);
-  expect(screen.getByRole("link", { name: "Review readiness" }).getAttribute("href")).toContain(
-    `revision=${definitionId}#execution-profile`,
-  );
-  expect(screen.getByRole("link", { name: "Configure bindings" }).getAttribute("href")).toContain(
-    `implementationAgent=${publishedPrompt.id}`,
-  );
+  expect(
+    screen.getByRole("link", { name: "Check execution readiness" }).getAttribute("href"),
+  ).toContain(`revision=${definitionId}#execution-profile`);
+  expect(
+    screen.getByRole("link", { name: "Select this prompt in Pipeline" }).getAttribute("href"),
+  ).toContain(`implementationAgent=${publishedPrompt.id}`);
   expect(screen.getByRole("textbox", { name: "Implementation prompt" })).toHaveValue(
     latest.prompt_md,
   );
@@ -334,8 +336,8 @@ it("distinguishes the legacy default from an agent outside an existing published
     hasPublishedDefinition: false,
   });
   const legacy = render(await readDetail());
-  expect(screen.getByText("No definition published")).toBeVisible();
-  expect(screen.getByText(/Legacy execution.*initial prompt/)).toBeVisible();
+  expect(screen.getByText("No factory definition published")).toBeVisible();
+  expect(screen.getByText(/For runs without a pinned prompt.*Revision 1/)).toBeVisible();
   legacy.unmount();
 
   loaders.loadAgentDetail.mockResolvedValueOnce({
@@ -345,7 +347,7 @@ it("distinguishes the legacy default from an agent outside an existing published
   });
   render(await readDetail());
   expect(screen.getByText("This agent is not selected in the published definition")).toBeVisible();
-  expect(screen.queryByText(/Legacy execution/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/For runs without a pinned prompt/)).not.toBeInTheDocument();
 });
 vi.mock("@/components/app-shell/workspace-factory-page.server", () => ({
   scopeFactoryIndex: (Page: unknown) => Page,

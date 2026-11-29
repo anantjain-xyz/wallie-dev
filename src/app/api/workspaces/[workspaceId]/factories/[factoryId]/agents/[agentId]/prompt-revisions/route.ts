@@ -59,7 +59,9 @@ export async function POST(request: Request, { params }: RouteContext) {
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
     return Response.json(
-      { error: "Could not save the agent prompt revision." },
+      code === "PT409"
+        ? { code: "stale_revision", error: "A newer prompt revision was saved." }
+        : { error: "Could not save the agent prompt revision." },
       {
         status: factoryErrorStatus(typeof code === "string" ? code : undefined),
         headers,

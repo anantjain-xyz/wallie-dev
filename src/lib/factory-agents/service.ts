@@ -13,7 +13,7 @@ type ActorScope = AgentScope & { actorUserId: string };
 
 export async function listFactoryAgents(
   client: Client,
-  input: AgentScope & { afterId?: string; limit: number },
+  input: AgentScope & { afterId?: string; slug?: string; limit: number },
 ) {
   let query = client
     .from("factory_agents")
@@ -23,6 +23,7 @@ export async function listFactoryAgents(
     .order("id")
     .limit(input.limit + 1);
   if (input.afterId) query = query.gt("id", input.afterId);
+  if (input.slug) query = query.eq("slug", input.slug);
   const { data, error } = await query;
   if (error) throw error;
   const agents = data.slice(0, input.limit);

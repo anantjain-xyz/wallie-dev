@@ -10,7 +10,7 @@ import {
 } from "@/lib/factory-definitions/candidate-smoke-contracts";
 import type { FactoryEditorDocument } from "@/lib/factory-definitions/editor-contracts";
 
-import { factoryEditorPost, fetchFactoryEditor } from "./editor-requests";
+import { factoryEditorPost, fetchFactoryEditor, isFactoryWriteRejection } from "./editor-requests";
 
 type History = z.infer<typeof candidateSmokeHistoryResponseSchema>;
 type Candidate = Pick<FactoryEditorDocument, "id" | "kind" | "digest">;
@@ -21,14 +21,17 @@ type PendingAction = {
   command: Action["kind"];
   controller: AbortController;
 };
-type ActionState = PendingAction | { scope: string; kind: "failed"; error: string };
+type ActionState =
+  | PendingAction
+  | { scope: string; kind: "failed"; error: string }
+  | { scope: string; kind: "unconfirmed"; command: Action; previousIds: string[] };
 
 function pageIsVisible() {
   return document.visibilityState !== "hidden";
 }
 
 function requestError(error: unknown, fallback: string) {
-  return error instanceof Error && error.name !== "ZodError" ? error.message : fallback;
+  return isFactoryWriteRejection(error) ? error.message : fallback;
 }
 
 export function useCandidateTests({
@@ -182,7 +185,7 @@ export function useCandidateTests({
     const request: PendingAction = { scope, kind: "pending", command: command.kind, controller };
     mutation.current = request;
     setAction(request);
-    let failure: string | null = null;
+    let outcome: ActionState | null = null;
     try {
       if (command.kind === "start") {
         await fetchFactoryEditor(endpoint, candidateSmokeTestResponseSchema, {
@@ -201,11 +204,13 @@ export function useCandidateTests({
         );
       }
     } catch (error) {
-      failure = requestError(error, "Could not update the test.");
+      outcome = isFactoryWriteRejection(error)
+        ? { scope, kind: "failed", error: requestError(error, "Could not update the test.") }
+        : { scope, kind: "unconfirmed", command, previousIds: tests.map(({ id }) => id) };
     } finally {
       if (mutation.current === request) {
         mutation.current = null;
-        setAction(failure === null ? null : { scope, kind: "failed", error: failure });
+        setAction(outcome);
         refresh();
       }
     }
@@ -220,6 +225,19 @@ export function useCandidateTests({
   const latest = tests.find(
     ({ baseActivationNumber }) => baseActivationNumber === activationNumber,
   );
+  const uncertainCommand = currentAction?.kind === "unconfirmed" ? currentAction.command : null;
+  const observed =
+    uncertainCommand &&
+    tests.some(
+      (test) =>
+        test.target.id === target?.id &&
+        test.target.kind === target?.kind &&
+        test.definitionDigest === target.digest &&
+        test.baseActivationNumber === activationNumber &&
+        (uncertainCommand.kind === "start"
+          ? currentAction?.kind === "unconfirmed" && !currentAction.previousIds.includes(test.id)
+          : test.id === uncertainCommand.testId && test.status === "canceled"),
+    );
   const eligible =
     eligibility?.eligible === true &&
     eligibility.activationNumber === activationNumber &&
@@ -237,7 +255,12 @@ export function useCandidateTests({
       eligibility: eligibility ? { ...eligibility, eligible } : null,
       loading: Boolean(listUrl && !current),
       error: current?.error ?? null,
-      actionError: currentAction?.kind === "failed" ? currentAction.error : null,
+      actionError:
+        currentAction?.kind === "failed"
+          ? currentAction.error
+          : uncertainCommand && !observed
+            ? "Couldn’t confirm the test request. Check the latest test status before trying again."
+            : null,
       pending,
       onStart: () => void mutate({ kind: "start" }),
       onCancel: (testId: string) => void mutate({ kind: "cancel", testId }),

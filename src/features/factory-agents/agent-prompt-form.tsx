@@ -6,6 +6,11 @@ import { z } from "zod";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { useToast } from "@/components/ui/toast";
+import {
+  factoryEditorPost,
+  fetchFactoryEditor,
+  isFactoryWriteRejection,
+} from "@/features/factory-definition/editor-requests";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
@@ -24,7 +29,10 @@ const revisionSchema = z.object({
 });
 const responseSchema = z.object({ revision: revisionSchema });
 const latestSchema = z.object({
-  revisions: z.array(revisionSchema.extend({ prompt_md: z.string() })).min(1),
+  revisions: z.array(revisionSchema.extend({ prompt_md: z.string() })),
+});
+const agentsSchema = z.object({
+  agents: z.array(z.object({ id: z.string().uuid(), slug: z.string(), name: z.string() })),
 });
 type PromptForm =
   | { kind: "create" }
@@ -69,6 +77,9 @@ export function AgentPromptForm({
   const [editedIdentifier, setEditedIdentifier] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ prompt: string; basedOn: number } | null>(null);
   const [conflict, setConflict] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState<PromptCommand | null>(null);
+  const [checked, setChecked] = useState(false);
+  const [canGenerateSuffix, setCanGenerateSuffix] = useState(true);
   const [loadedLatest, setLoadedLatest] = useState<{ prompt: string; revision: number } | null>(
     null,
   );
@@ -119,7 +130,12 @@ export function AgentPromptForm({
         (!create || destination.searchParams.get("new") === "1")
       )
         return;
-      if (window.confirm("Leave without saving your agent draft?")) return;
+      if (
+        window.confirm(
+          create ? "Leave without creating this agent?" : "Leave without saving this prompt?",
+        )
+      )
+        return;
       event.preventDefault();
       event.stopPropagation();
     }
@@ -132,7 +148,13 @@ export function AgentPromptForm({
   }, [create, dirty, factoryId]);
 
   const review = useApiAction<unknown>({
-    call: () => fetch(`${endpoint}?limit=1`, { cache: "no-store" }),
+    async call() {
+      try {
+        return Response.json(await fetchFactoryEditor(`${endpoint}?limit=1`, latestSchema));
+      } catch {
+        throw new Error("Couldn’t load the latest revision. Your edits are still here. Try again.");
+      }
+    },
     errorText: "Could not load the latest revision. Your draft is still here; try again.",
     setFlashMessage: setMessage,
     onSuccess(payload) {
@@ -143,71 +165,160 @@ export function AgentPromptForm({
         latestRow?.agent_id !== form.agentId ||
         latestRow.revision_number <= basedOn
       )
-        throw new Error("Could not find a newer revision. Your draft is still here; try again.");
+        throw new Error("No newer revision is available. Your edits are still here.");
       setLoadedLatest({ prompt: latestRow.prompt_md, revision: latestRow.revision_number });
       setMessage(null);
     },
   });
 
-  const action = useApiAction<unknown, [PromptCommand]>({
-    call: async (command) => {
-      const post = (body: PromptCommand) =>
-        fetch(endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
+  function showRevision(revision: z.output<typeof revisionSchema>, title: string) {
+    setUnconfirmed(null);
+    setDraft(null);
+    setName("");
+    setEditedIdentifier(null);
+    pushToast({ title, tone: "success" });
+    router.push(
+      agentPromptPath(workspaceSlug, revision.agent_id, {
+        factory: factoryId,
+        ...listQuery,
+        revision: revision.id,
+      }),
+    );
+  }
+
+  const action = useApiAction<z.output<typeof responseSchema>, [PromptCommand]>({
+    async call(input) {
+      let command = input;
+      const post = () => fetchFactoryEditor(endpoint, responseSchema, factoryEditorPost(command));
+      try {
+        const result = await post().catch((failure: unknown) => {
+          if (
+            !("slug" in command) ||
+            editedIdentifier !== null ||
+            !canGenerateSuffix ||
+            !isFactoryWriteRejection(failure) ||
+            failure.code !== "identifier_in_use"
+          )
+            throw failure;
+          command = {
+            ...command,
+            slug: `${command.slug.slice(0, 51).replace(/-$/, "")}-${crypto.randomUUID().slice(0, 8)}`,
+          };
+          return post();
         });
-      let response = await post(command);
-      if (response.status === 409 && "slug" in command && editedIdentifier === null) {
-        const suffix = crypto.randomUUID().slice(0, 8);
-        response = await post({
-          ...command,
-          slug: `${command.slug.slice(0, 51).replace(/-$/, "")}-${suffix}`,
-        });
-      }
-      if (response.status === 409) {
-        if ("expectedRevisionNumber" in command) {
+        const revision = result.revision;
+        if (
+          "expectedRevisionNumber" in command
+            ? form.kind !== "revise" ||
+              form.agentId !== revision.agent_id ||
+              revision.revision_number !== command.expectedRevisionNumber + 1
+            : revision.revision_number !== 1
+        )
+          throw new Error("Unexpected prompt receipt.");
+        return Response.json(result);
+      } catch (failure) {
+        if (!isFactoryWriteRejection(failure)) {
+          setUnconfirmed(command);
+          setChecked(false);
+          if ("slug" in command) {
+            setCanGenerateSuffix(false);
+            if ("slug" in input && input.slug !== command.slug) setEditedIdentifier(command.slug);
+          }
+          throw new Error(
+            "Couldn’t confirm the saved prompt revision. Check the agent before retrying.",
+          );
+        }
+        if (failure.code === "stale_revision" && "expectedRevisionNumber" in command) {
           setDraft({ prompt: command.promptMd, basedOn: command.expectedRevisionNumber });
           setConflict(true);
+          throw new Error(
+            "A newer prompt revision was saved. Your edits are still here. Load the latest revision to compare.",
+          );
         }
-        return Response.json(
-          {
-            error: create
-              ? "Choose a unique agent identifier."
-              : "A newer revision was saved. Your draft is unchanged. Review the latest revision before trying again.",
-          },
-          { status: 409 },
+        if (failure.code === "identifier_in_use")
+          throw new Error(
+            "This identifier is already in use in this factory. Choose a different identifier.",
+          );
+        if (failure.status === 403)
+          throw new Error("You need permission to manage this factory to save an agent prompt.");
+        throw new Error(
+          create
+            ? "Couldn’t create the agent. Check its name, identifier, and prompt."
+            : "Couldn’t save the prompt. Check the agent before trying again.",
         );
       }
-      return response;
     },
     errorText: create ? "Could not create the agent." : "Could not save the prompt revision.",
     setFlashMessage: setMessage,
-    onSuccess(payload) {
-      const result = responseSchema.safeParse(payload);
-      if (!result.success) throw new Error("Could not read the saved prompt revision.");
-      const { revision } = result.data;
-      setDraft(null);
-      setName("");
-      setEditedIdentifier(null);
-      pushToast({
-        title: `Revision ${revision.revision_number} saved. Not published.`,
-        tone: "success",
-      });
-      router.push(
-        agentPromptPath(workspaceSlug, revision.agent_id, {
-          factory: factoryId,
-          ...listQuery,
-          revision: revision.id,
-        }),
+    onSuccess({ revision }) {
+      showRevision(
+        revision,
+        create
+          ? `Agent created. Prompt revision ${revision.revision_number} saved.`
+          : `Prompt revision ${revision.revision_number} saved. The published prompt hasn’t changed.`,
       );
     },
   });
-  useDirectoryDraftStatus(dirty, action.isBusy || review.isBusy);
+
+  const check = useApiAction<{ revision: z.output<typeof revisionSchema> | null }, [PromptCommand]>(
+    {
+      async call(command) {
+        try {
+          let targetId = form.kind === "revise" ? form.agentId : null;
+          if ("slug" in command) {
+            const query = new URLSearchParams({ slug: command.slug, limit: "1" });
+            const { agents: candidates } = await fetchFactoryEditor(
+              `${agents}?${query}`,
+              agentsSchema,
+            );
+            targetId =
+              candidates.find(({ slug, name }) => slug === command.slug && name === command.name)
+                ?.id ?? null;
+          }
+          if (!targetId) return Response.json({ revision: null });
+          const revisionNumber =
+            "expectedRevisionNumber" in command ? command.expectedRevisionNumber + 1 : 1;
+          const { revisions } = await fetchFactoryEditor(
+            `${agents}/${targetId}/prompt-revisions?beforeRevisionNumber=${revisionNumber + 1}&limit=1`,
+            latestSchema,
+          );
+          return Response.json({
+            revision:
+              revisions.find(
+                (row) =>
+                  row.agent_id === targetId &&
+                  row.revision_number === revisionNumber &&
+                  row.prompt_md === command.promptMd,
+              ) ?? null,
+          });
+        } catch {
+          throw new Error("Couldn’t check the saved prompt. Your edits are still here. Try again.");
+        }
+      },
+      errorText: "Couldn’t check the saved prompt.",
+      setFlashMessage: setMessage,
+      onSuccess({ revision }) {
+        if (revision)
+          showRevision(
+            revision,
+            `Prompt revision ${revision.revision_number} matches what you submitted.`,
+          );
+        else {
+          setChecked(true);
+          setMessage({
+            kind: "info",
+            text: "No matching prompt revision is visible yet. Your edits are still here.",
+          });
+        }
+      },
+    },
+  );
+  const busy = action.isBusy || review.isBusy || check.isBusy;
+  useDirectoryDraftStatus(dirty, busy);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (conflict || needsReview) return;
+    if (conflict || needsReview || unconfirmed) return;
     const result =
       form.kind === "create"
         ? createFactoryAgentSchema.safeParse({ name, slug, promptMd: prompt })
@@ -233,18 +344,39 @@ export function AgentPromptForm({
   return (
     <form className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5" onSubmit={submit}>
       <InlineActionMessage message={message} />
-      <fieldset
-        aria-busy={action.isBusy || review.isBusy}
-        className="min-w-0 space-y-4"
-        disabled={action.isBusy || review.isBusy}
-      >
+      {unconfirmed ? (
+        <div className="flex flex-wrap gap-2">
+          <button
+            className="ui-button"
+            type="button"
+            disabled={busy}
+            onClick={() => void check.run(unconfirmed)}
+          >
+            <ActionButtonLabel
+              idle="Check saved prompt"
+              pending={check.isBusy}
+              pendingLabel="Checking prompt…"
+            />
+          </button>
+          {checked ? (
+            <button
+              className="ui-button"
+              type="button"
+              disabled={busy}
+              onClick={() => setUnconfirmed(null)}
+            >
+              Back to edits
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      <fieldset aria-busy={busy} className="min-w-0 space-y-4" disabled={busy || !!unconfirmed}>
         <legend className="sr-only">{create ? "Agent details" : "Prompt details"}</legend>
         {!create && (
           <p className="type-secondary text-muted" id={baseHelpId}>
-            <span className="font-semibold text-foreground">
-              Create a revision from Revision {basedOn}.
-            </span>{" "}
-            Saving doesn’t publish. A workspace operator publishes from Factory Definition.
+            <span className="font-semibold text-foreground">Based on revision {basedOn}.</span>{" "}
+            Saving won’t put this prompt into use. A workspace owner or admin can select it in
+            Pipeline and publish the factory definition.
           </p>
         )}
         {(conflict || needsReview) && (
@@ -274,12 +406,12 @@ export function AgentPromptForm({
                     setConflict(false);
                     setMessage({
                       kind: "success",
-                      text: `Draft kept. Review it, then save from Revision ${latest.revision}.`,
+                      text: "Your edits are still here. Review and save them as a new prompt revision.",
                     });
                   }}
                   type="button"
                 >
-                  Keep draft and use Revision {latest.revision}
+                  Keep my edits and use revision {latest.revision} as the base
                 </button>
               </>
             ) : (
@@ -349,8 +481,7 @@ export function AgentPromptForm({
                 value={slug}
               />
               <p className="type-annotation text-muted" id={`${identifierId}-help`}>
-                Generated from the name. Set a different stable identifier before creating the
-                agent.
+                Generated from the agent’s name. You can change it before creating the agent.
               </p>
             </div>
           </details>

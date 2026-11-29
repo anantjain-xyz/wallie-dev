@@ -60,14 +60,14 @@ test("an operator copies, edits, and publishes a scorer preset", async ({
     await rubric.fill("Unsaved rubric change.");
     const scale = page.getByRole("combobox", { name: "Score scale", exact: true });
     await selectDropdownOption(scale, "numeric");
-    await page.getByRole("button", { name: "Restore preset", exact: true }).click();
+    await page.getByRole("button", { name: "Reset to preset", exact: true }).click();
     await page.getByRole("button", { name: "Keep editing" }).click();
     await expect(rubric).toHaveValue("Unsaved rubric change.");
     await showPresets.click();
     await presets.getByRole("link", { name: "Verification", exact: true }).click();
     await page.getByRole("button", { name: "Keep editing" }).click();
     await expect(rubric).toHaveValue("Unsaved rubric change.");
-    await page.getByRole("button", { name: "Restore preset", exact: true }).click();
+    await page.getByRole("button", { name: "Reset to preset", exact: true }).click();
     await page.getByRole("button", { name: "Discard changes" }).click();
     await expect(page.getByLabel("Scorer name", { exact: true })).toHaveValue(redundantPreset);
     await expect(rubric).toHaveValue(original);
@@ -75,7 +75,7 @@ test("an operator copies, edits, and publishes a scorer preset", async ({
 
     await page.getByLabel("Scorer name", { exact: true }).fill("Invoice regression coverage");
     await rubric.fill(customRubric);
-    await page.getByRole("button", { name: "Validate rubric", exact: true }).click();
+    await page.getByRole("button", { name: "Check rubric", exact: true }).click();
     await expect(
       page.getByText("Rubric settings are valid. No runs were evaluated."),
     ).toBeVisible();

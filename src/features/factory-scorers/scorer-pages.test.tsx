@@ -90,9 +90,7 @@ it("shows the exact historical rubric and links that revision for binding withou
   expect(screen.getAllByText("Active in factory")).toHaveLength(2);
   expect(screen.queryByRole("textbox", { name: "Rubric" })).not.toBeInTheDocument();
   expect(
-    screen
-      .getByRole("link", { name: "Bind revision 1 in Factory Definition" })
-      .getAttribute("href"),
+    screen.getByRole("link", { name: "Select revision 1 in Pipeline" }).getAttribute("href"),
   ).toContain(`scorerRevision=${historicalId}`);
 });
 
@@ -132,7 +130,7 @@ it("keeps a dirty draft and its original revision when history paging discovers 
     expect(screen.getByRole("textbox", { name: "Rubric" })).toBe(rubric);
     expect(rubric).toHaveValue("Unpublished rule");
     expect(screen.getByRole("button", { name: "Publish revision" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Copy draft" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Copy edits" })).toBeVisible();
   }
 });
 
@@ -148,7 +146,9 @@ it("gives a read-only member no authoring or binding controls even on the latest
   render(await readDetail(latestId));
   expect(screen.getByRole("heading", { name: "Revision 2" })).toBeVisible();
   expect(screen.queryByRole("textbox", { name: "Rubric" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: /in Factory Definition/ })).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("link", { name: /Select revision .* in Pipeline/ }),
+  ).not.toBeInTheDocument();
 });
 
 it("redirects an exact revision link only after finding its owner in the selected factory", async () => {

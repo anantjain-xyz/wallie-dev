@@ -428,7 +428,9 @@ async function editAndSave(
   await beforeSave?.(next);
   await input.fill(JSON.stringify(next, null, 2));
   await page.getByRole("button", { name: "Save draft" }).click();
-  await expect(page.getByText("Draft saved.", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Draft saved. The published definition hasn’t changed.", { exact: true }),
+  ).toBeVisible();
   return stages[0]!;
 }
 
@@ -738,7 +740,7 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
       page.getByRole("heading", { name: "Prompt revision 1", exact: true }),
     ).toBeVisible();
     await expect(page.locator("pre")).toContainText(firstAgentPrompt.prompt_md);
-    await page.getByRole("link", { name: "Configure bindings", exact: true }).click();
+    await page.getByRole("link", { name: "Select this prompt in Pipeline", exact: true }).click();
     const promptInput = page.getByRole("combobox", {
       name: "Implementation agent prompt revision",
     });
@@ -754,7 +756,7 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
     );
     await page.getByRole("button", { name: "Validate and preview", exact: true }).click();
     await expect(
-      page.getByText("Definition is valid. Review its semantic changes.", { exact: true }),
+      page.getByText("Validation passed. No changes were saved.", { exact: true }),
     ).toBeVisible();
     await expect(
       page
@@ -771,7 +773,9 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
       page.getByRole("button", { name: "Save draft" }).click(),
     ]);
     expect(capabilityRead.ok()).toBe(true);
-    await expect(page.getByText("Draft saved.", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Draft saved. The published definition hasn’t changed.", { exact: true }),
+    ).toBeVisible();
     await expect(promptInput).toContainText("Implementation reviewer · Revision 1");
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({
@@ -790,7 +794,7 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
     });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole("button", { name: "Switch to light mode", exact: true }).click();
-    const publish = page.getByRole("button", { name: "Review and publish saved draft" });
+    const publish = page.getByRole("button", { name: "Review publication" });
     const draftTests = page.getByRole("region", { name: "Draft configuration tests" });
     const firstStage = await editAndSave(page, firstModel, false);
     await expect(publish).toBeDisabled();
@@ -798,7 +802,7 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
     await expect(publish).toBeEnabled();
     await publish.click();
     await page
-      .getByRole("alertdialog", { name: "Publish this saved draft?" })
+      .getByRole("alertdialog", { name: "Publish this draft?" })
       .getByRole("button", { name: "Publish draft", exact: true })
       .click();
     await expect(page.getByText("Draft published for new sessions.")).toBeVisible();
@@ -939,7 +943,7 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
       page.getByRole("link", { name: "Implementation reviewer", exact: true }),
     ).toHaveCount(0);
     await page.getByRole("link", { name: "Private research agent", exact: true }).click();
-    await page.getByRole("link", { name: "Configure bindings", exact: true }).click();
+    await page.getByRole("link", { name: "Select this prompt in Pipeline", exact: true }).click();
     await expect(promptInput).toContainText("Private research agent · Revision 1", {
       timeout: 30_000,
     });
@@ -974,7 +978,7 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
     await expect(publish).toBeEnabled();
     await publish.click();
     await page
-      .getByRole("alertdialog", { name: "Publish this saved draft?" })
+      .getByRole("alertdialog", { name: "Publish this draft?" })
       .getByRole("button", { name: "Publish draft", exact: true })
       .click();
     await expect(page.getByText("Draft published for new sessions.")).toBeVisible();
@@ -1015,7 +1019,7 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
       "href",
       `${agentPage}&revision=${firstAgentPrompt.id}#prompt-revision`,
     );
-    await page.getByRole("link", { name: "Configure bindings", exact: true }).click();
+    await page.getByRole("link", { name: "Select this prompt in Pipeline", exact: true }).click();
     await expect(promptInput).toContainText("Implementation reviewer · Revision 2");
     const grantOption = (
       await openDropdownListbox(
@@ -1073,7 +1077,7 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
     await page.screenshot({ path: testInfo.outputPath("01-candidate-tested.png"), fullPage: true });
     await publish.click();
     await page
-      .getByRole("alertdialog", { name: "Publish this saved draft?" })
+      .getByRole("alertdialog", { name: "Publish this draft?" })
       .getByRole("button", { name: "Publish draft", exact: true })
       .click();
     await expect(page.getByText("Draft published for new sessions.")).toBeVisible();
@@ -1125,8 +1129,12 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
       await expect(readerBindings.getByText(`${skillName} · v1`, { exact: true })).toBeVisible();
       await expect(readerBindings).toContainText("release-evidence · v1 · read_release");
       await expect(readerBindings).not.toContainText("inspect_fixture");
-      await expect(readerPage.getByRole("link", { name: "Configure bindings" })).toHaveCount(0);
-      await expect(readerPage.getByRole("link", { name: "Review readiness" })).toHaveCount(0);
+      await expect(
+        readerPage.getByRole("link", { name: "Select this prompt in Pipeline" }),
+      ).toHaveCount(0);
+      await expect(readerPage.getByRole("link", { name: "Check execution readiness" })).toHaveCount(
+        0,
+      );
       await expect(readerPage.getByRole("button", { name: "Save prompt revision" })).toHaveCount(0);
       await expect(readerPage.locator("main")).not.toContainText(service.ciphertext);
       await expect(readerPage.locator("main")).not.toContainText(siblingService.ciphertext);
@@ -1157,7 +1165,7 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
 
     await page.goto(agentPage);
     await expect(published.getByText(secondModel, { exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Configure bindings" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Select this prompt in Pipeline" })).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath("10-agent-detail-desktop-light.png"),
       fullPage: true,
@@ -1254,11 +1262,13 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
       .click();
     await expect(rollback).toBeEnabled();
     await rollback.click();
-    const confirmation = page.getByRole("alertdialog", { name: "Activate this revision?" });
+    const confirmation = page.getByRole("alertdialog", { name: "Roll back to this revision?" });
     await expect(confirmation.getByText("#2", { exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("03-tested-rollback.png"), fullPage: true });
-    await confirmation.getByRole("button", { name: "Activate revision" }).click();
-    await expect(page.getByText("Selected revision activated for new sessions.")).toBeVisible();
+    await confirmation.getByRole("button", { name: "Roll back" }).click();
+    await expect(
+      page.getByText("Rolled back to the selected revision for new sessions."),
+    ).toBeVisible();
     expect((await activation(3)).revision_id).toBe(original);
     await expectSessionPin(admin, workspace.id, {
       title,

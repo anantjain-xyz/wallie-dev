@@ -45,7 +45,7 @@ type Props = {
 export default scopeFactoryIndex(WorkflowsPage, {
   resetParams: ["after"],
   route: "workflows",
-  title: "Workflows",
+  title: "Graph workflows",
 });
 
 function WorkflowsPage(props: Props) {
@@ -53,7 +53,7 @@ function WorkflowsPage(props: Props) {
     <Suspense
       fallback={
         <PageContainer>
-          <PageHeader title="Workflows" />
+          <PageHeader title="Graph workflows" />
           <p className="type-secondary text-muted" role="status">
             Loading workflows…
           </p>
@@ -87,7 +87,7 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
   if (!factory || !directory) {
     return (
       <PageContainer>
-        <PageHeader title="Workflows" actions={selector} actionsRightOnDesktop />
+        <PageHeader title="Graph workflows" actions={selector} actionsRightOnDesktop />
         <section className="ui-sheet space-y-3 p-5" aria-labelledby="workflow-scope">
           <h2 id="workflow-scope" className="type-section-title">
             Factory unavailable
@@ -143,7 +143,7 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
   return (
     <PageContainer>
       <PageHeader
-        title="Workflows"
+        title="Graph workflows"
         actions={
           <>
             {selector}
@@ -153,10 +153,7 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
         actionsRightOnDesktop
       />
       <div className="grid min-w-0 gap-8">
-        <section className="ui-sheet grid gap-4 p-4 sm:p-5" aria-labelledby="workflow-directory">
-          <h2 id="workflow-directory" className="type-section-title">
-            Graph workflows
-          </h2>
+        <section className="ui-sheet grid gap-4 p-4 sm:p-5" aria-label="Workflow directory">
           {!empty && (
             <Form
               action={workspaceWorkflowsPath(workspaceSlug)}
@@ -166,7 +163,7 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
             >
               <input type="hidden" name="factory" value={factoryId} />
               <label className="type-label" htmlFor="workflow-search">
-                Search workflow names
+                Search workflows by name
               </label>
               <div className="flex flex-wrap items-center gap-2">
                 <input
@@ -183,7 +180,7 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
                 </button>
                 {q ? (
                   <Link className="ui-button" href={clearHref}>
-                    Clear
+                    Clear search
                   </Link>
                 ) : null}
               </div>
@@ -193,7 +190,7 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
             <p className="type-secondary text-muted">
               This page of results is no longer available.{" "}
               <Link href={firstHref} className="underline underline-offset-4">
-                Return to the first page
+                First page
               </Link>
             </p>
           ) : directory.workflows.length ? (
@@ -215,7 +212,7 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
                     className="scroll-mt-6 space-y-3 py-4"
                   >
                     <div className="min-w-0 space-y-1">
-                      <h3 className="font-medium wrap-anywhere">
+                      <h2 className="font-medium wrap-anywhere">
                         <Link
                           href={editHref}
                           className="inline-flex flex-wrap items-baseline gap-x-2 rounded-sm underline-offset-4"
@@ -224,7 +221,7 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
                           <span className="min-w-0">{displayName}</span>
                           <span className="type-secondary text-muted underline">Edit draft</span>
                         </Link>
-                      </h3>
+                      </h2>
                       <p id={`workflow-meta-${workflowId}`} className="type-secondary text-muted">
                         {workflowTemplateLabel(template)} · Created{" "}
                         <time dateTime={createdAt}>{createdDate.format(new Date(createdAt))}</time>
@@ -232,7 +229,7 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
                     </div>
                     <dl className="grid gap-x-5 gap-y-2 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)]">
                       <div>
-                        <dt className="type-label text-muted">Working draft</dt>
+                        <dt className="type-label text-muted">Saved draft</dt>
                         <dd>
                           {draftRevision === null ? "Not saved yet" : `Draft ${draftRevision}`}
                         </dd>
@@ -260,9 +257,9 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
                             draft: publication.draftId,
                           })}
                           className="underline underline-offset-4"
-                          aria-label={`View published revision: ${displayName}, version ${publication.number}`}
+                          aria-label={`View published version: ${displayName}, version ${publication.number}`}
                         >
-                          View published revision
+                          View published version
                         </Link>
                       ) : null}
                       {publication && availability.canLaunch ? (
@@ -274,11 +271,11 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
                             `${directoryHref}#workflow-${workflowId}`,
                             publication.activationId,
                           )}
-                          aria-label={`Start in ${factoryName}: ${displayName}`}
+                          aria-label={`New session in ${factoryName}: ${displayName}`}
                           aria-describedby={`workflow-meta-${workflowId}`}
                           prefetch={false}
                         >
-                          Start in {factoryName}
+                          New session in {factoryName}
                         </Link>
                       ) : publication?.intake === "eligible" && isDefault && setupRequired ? (
                         <Link

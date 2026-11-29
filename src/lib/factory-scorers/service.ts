@@ -22,7 +22,7 @@ const revisionHistoryColumns = "id, scorer_id, revision_number, created_at";
 
 export async function listFactoryScorers(
   client: Client,
-  input: FactoryScope & { afterId?: string; limit: number },
+  input: FactoryScope & { afterId?: string; slug?: string; limit: number },
 ) {
   let query = client
     .from("factory_scorers")
@@ -32,6 +32,7 @@ export async function listFactoryScorers(
     .order("id")
     .limit(input.limit + 1);
   if (input.afterId) query = query.gt("id", input.afterId);
+  if (input.slug) query = query.eq("slug", input.slug);
   const { data, error } = await query;
   if (error) throw error;
   const scorers = data.slice(0, input.limit);
@@ -128,7 +129,7 @@ export async function listFactoryScorerRevisions(
 
 export async function readFactoryScorerRevision(
   client: Client,
-  input: ScorerScope & { revisionId: string },
+  input: ScorerScope & ({ revisionId: string } | { revisionNumber: number }),
 ) {
   const { data, error } = await client
     .from("factory_scorer_revisions")
@@ -136,7 +137,10 @@ export async function readFactoryScorerRevision(
     .eq("workspace_id", input.workspaceId)
     .eq("factory_id", input.factoryId)
     .eq("scorer_id", input.scorerId)
-    .eq("id", input.revisionId)
+    .eq(
+      "revisionId" in input ? "id" : "revision_number",
+      "revisionId" in input ? input.revisionId : input.revisionNumber,
+    )
     .maybeSingle();
   if (error) throw error;
   return data ? scorerRevisionSchema.parse(data) : null;

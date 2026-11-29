@@ -178,7 +178,7 @@ export function DraftConflictReview({
           }}
           type="button"
         >
-          Apply reviewed edits
+          Apply choices to editor
         </button>
         <button className="ui-button" disabled={busy} onClick={onDiscard} type="button">
           Discard my edits

@@ -98,19 +98,21 @@ export function FactorySetupPanel({
       </dl>
       {published && blockers.includes("repository_unavailable") ? (
         <p className="type-secondary text-warning">
-          The published repository is no longer connected to this factory. Choose a connected
-          repository and publish a new draft.
+          The published repository is no longer available to this factory. Choose a connected
+          repository, then save, test, and publish a draft.
         </p>
       ) : draft && !scopedRepo(draft.bundle.repositoryId) ? (
         <p className="type-secondary text-warning">
-          The draft repository is no longer connected to this factory. Choose a connected repository
-          before saving again.
+          The draft repository is no longer available to this factory. Choose a connected repository
+          before saving.
         </p>
       ) : null}
       {!pipelineAvailable && (published || draft) ? (
         <p className="type-secondary text-warning">
-          The configured pipeline is unavailable.
-          {hasPipeline ? " Choose an existing pipeline under References in advanced settings." : ""}
+          The selected pipeline is unavailable.
+          {hasPipeline
+            ? " Open Runtime and advanced settings → References and choose another pipeline."
+            : ""}
         </p>
       ) : null}
       {sandboxUnready ? (
@@ -130,8 +132,8 @@ export function FactorySetupPanel({
         </p>
       ) : published && blockers.includes("sandbox_unavailable") ? (
         <p className="type-secondary text-warning">
-          The published sandbox is unavailable. Restore its connection or publish a draft using a
-          connected sandbox.
+          The published sandbox is unavailable. Reconnect it or save, test, and publish a draft with
+          a connected sandbox.
         </p>
       ) : null}
       {needsRepository ? (
@@ -145,9 +147,6 @@ export function FactorySetupPanel({
         />
       ) : needsPipeline ? (
         <div className="space-y-2">
-          <p className="type-secondary text-muted">
-            Create a serial pipeline to add this factory’s stages.
-          </p>
           <button
             className="ui-button-primary"
             disabled={busy || dirty}
@@ -161,7 +160,7 @@ export function FactorySetupPanel({
         <>
           {!published && pipelineAvailable && edition?.stages.length ? (
             <p className="type-secondary text-muted">
-              Publish a tested draft before starting sessions in this factory.
+              Save and test a draft, then publish it before starting sessions in this factory.
             </p>
           ) : null}
           <details onToggle={(event) => setAssignmentOpen(event.currentTarget.open)}>
@@ -218,11 +217,8 @@ function RepositoryAssignment({
       (options) => {
         if (!signal.aborted) setResult(options);
       },
-      (error: unknown) => {
-        if (!signal.aborted)
-          setResult({
-            error: error instanceof Error ? error.message : "Could not load repositories.",
-          });
+      () => {
+        if (!signal.aborted) setResult({ error: "Couldn’t load connected repositories." });
       },
     );
     return () => controller.abort();
@@ -248,7 +244,7 @@ function RepositoryAssignment({
             setAttempt((current) => current + 1);
           }}
         >
-          Retry repository lookup
+          Try again
         </button>
       </div>
     );
@@ -256,11 +252,10 @@ function RepositoryAssignment({
   if (!result.repositories.length) {
     return (
       <p className="type-secondary text-muted">
-        No unused repositories are available.{" "}
+        No connected repositories are available to assign.{" "}
         <Link className="text-accent underline underline-offset-2" href={`${settings}#github`}>
-          Connect another repository
-        </Link>{" "}
-        in Workspace Settings.
+          Connect a repository
+        </Link>
       </p>
     );
   }
@@ -286,7 +281,7 @@ function RepositoryAssignment({
             onChange={(event) => setSelected(event.target.value)}
             value={selected}
           >
-            <option value="">Choose an unused repository</option>
+            <option value="">Choose a repository</option>
             {result.repositories.map(({ id, fullName }) => (
               <option key={id} value={id}>
                 {fullName}
@@ -299,7 +294,7 @@ function RepositoryAssignment({
         </button>
       </div>
       <p className="type-secondary text-muted" id={`${selectId}-effect`}>
-        Moves the repository to this factory. Repositories already in use stay where they are.
+        Moves this repository to this factory. It won’t change the published default repository.
       </p>
     </form>
   );

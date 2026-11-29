@@ -50,6 +50,33 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("checks for the exact test after an unconfirmed request without starting another", async () => {
+  const receipt = runningReceipt(draft);
+  let check = false;
+  const fetch = vi.fn(async (_url: string, options?: RequestInit) => {
+    if (options?.method === "POST") {
+      check = true;
+      return Response.json({ error: "Lost response." }, { status: 504 });
+    }
+    return history(check ? [receipt] : []);
+  });
+  vi.stubGlobal("fetch", fetch);
+  const { result } = renderHook(() =>
+    useCandidateTests({
+      api,
+      target: draft,
+      activationNumber,
+      active: true,
+    }),
+  );
+  await waitFor(() => expect(result.current.canTest).toBe(true));
+  act(() => result.current.panel.onStart());
+  await waitFor(() => expect(result.current.panel.tests).toContainEqual(receipt));
+  expect(result.current.panel.actionError).toBeNull();
+  act(() => result.current.panel.onStart());
+  expect(fetch.mock.calls.filter(([, options]) => options?.method === "POST")).toHaveLength(1);
+});
+
 it("reconciles a revision on return after aborting its earlier request", async () => {
   const earlierPost = Promise.withResolvers<Response>();
   const currentPost = Promise.withResolvers<Response>();

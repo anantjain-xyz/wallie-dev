@@ -297,8 +297,8 @@ export function FactoryRevisionHistory({
       ) : null}
       <DestructiveConfirmationDialog
         actionDisabled={!canConfirm || busy}
-        actionLabel="Activate revision"
-        description="Future sessions will use this revision. Existing sessions keep their pinned configuration."
+        actionLabel="Roll back"
+        description="New sessions will use this revision. Existing sessions keep their pinned configuration."
         errorMessage={rollbackError}
         onConfirm={() => void confirmRollback()}
         onOpenChange={(open) => {
@@ -319,7 +319,7 @@ export function FactoryRevisionHistory({
         pending={rollbackPending}
         pendingLabel="Activating…"
         restoreFocusRef={headingRef}
-        title="Activate this revision?"
+        title="Roll back to this revision?"
         trigger={
           allowRollback ? (
             <button

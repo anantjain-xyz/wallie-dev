@@ -10,8 +10,12 @@ import { SelectField } from "@/components/ui/select";
 import {
   factoryEditorPost,
   fetchFactoryEditor,
+  isFactoryWriteRejection,
 } from "@/features/factory-definition/editor-requests";
-import { createWorkflowAuthoringSchema } from "@/lib/factory-workflows/authoring-contracts";
+import {
+  createWorkflowAuthoringSchema,
+  workflowAuthoringSnapshotSchema,
+} from "@/lib/factory-workflows/authoring-contracts";
 import { workflowTemplates } from "@/lib/factory-workflows/workflow-templates";
 import { workspaceWorkflowDetailPath } from "@/lib/routes";
 
@@ -51,14 +55,25 @@ export function CreateWorkflowDialog({
   const [templateId, setTemplateId] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const [createdHref, setCreatedHref] = useState<string | null>(null);
   const attempt = useRef<z.input<typeof createWorkflowAuthoringSchema> | null>(null);
   const template = workflowTemplates.find(({ id }) => id === templateId);
   const prerequisite = workflowTemplateBlocker(prerequisites, template?.id);
 
+  function openWorkflow(workflowId: string) {
+    const href = workspaceWorkflowDetailPath(workspaceSlug, workflowId, { factory: factoryId });
+    setCreatedHref(href);
+    setName("");
+    setTemplateId("");
+    setUnconfirmed(false);
+    attempt.current = null;
+    router.push(href);
+  }
+
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || unconfirmed) return;
     const displayName = name.trim();
     if (!displayName) {
       setInvalidName(true);
@@ -78,16 +93,51 @@ export function CreateWorkflowDialog({
     setError("");
     try {
       const { workflow } = await fetchFactoryEditor(endpoint, receipt, factoryEditorPost(command));
-      const href = workspaceWorkflowDetailPath(workspaceSlug, workflow.workflowId, {
-        factory: factoryId,
-      });
-      setCreatedHref(href);
-      setName("");
-      setTemplateId("");
-      attempt.current = null;
-      router.push(href);
+      if (workflow.workflowId !== command.workflowId)
+        throw new Error("Unexpected workflow receipt.");
+      openWorkflow(workflow.workflowId);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "The workflow could not be created.");
+      if (isFactoryWriteRejection(failure)) {
+        setError(
+          failure.status === 403
+            ? "You need permission to manage this factory to create a workflow."
+            : "Couldn’t create the workflow. Check the name and factory before trying again.",
+        );
+      } else {
+        setUnconfirmed(true);
+        setError("Couldn’t confirm the new workflow. Check its status before trying again.");
+      }
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function checkStatus() {
+    const command = attempt.current;
+    if (!command || pending) return;
+    setPending(true);
+    try {
+      const snapshot = await fetchFactoryEditor(
+        `${endpoint}/${command.workflowId}`,
+        workflowAuthoringSnapshotSchema,
+      );
+      if (
+        snapshot.workflowId !== command.workflowId ||
+        snapshot.displayName !== command.displayName ||
+        snapshot.template?.id !== command.template?.id ||
+        snapshot.template?.version !== command.template?.version
+      )
+        throw new Error("Unexpected workflow state.");
+      openWorkflow(snapshot.workflowId);
+    } catch (failure) {
+      if (isFactoryWriteRejection(failure) && failure.status === 404) {
+        setUnconfirmed(false);
+        setError(
+          "The exact workflow isn’t available. If you still have access, you can try creating it again.",
+        );
+      } else {
+        setError("Couldn’t check the workflow. Your changes are still here.");
+      }
     } finally {
       setPending(false);
     }
@@ -110,8 +160,7 @@ export function CreateWorkflowDialog({
       <DialogContent
         description={
           <>
-            {createdHref ? "Saved in " : "Create an unpublished graph workflow in "}
-            <strong className="wrap-anywhere">{factoryName}</strong>.
+            Factory: <strong className="wrap-anywhere">{factoryName}</strong>
           </>
         }
         dismissible={!pending}
@@ -149,7 +198,7 @@ export function CreateWorkflowDialog({
                 }}
                 maxLength={120}
                 required
-                disabled={pending}
+                disabled={pending || unconfirmed}
               />
               {invalidName ? (
                 <p className="type-annotation text-danger" id={`${nameId}-error`} role="alert">
@@ -167,7 +216,7 @@ export function CreateWorkflowDialog({
               emptyOption={{ label: "Blank workflow", value: "" }}
               value={templateId}
               onValueChange={setTemplateId}
-              disabled={pending}
+              disabled={pending || unconfirmed}
               wrap
             />
             <div id={helpId} className="type-secondary space-y-1 text-muted" aria-live="polite">
@@ -175,12 +224,16 @@ export function CreateWorkflowDialog({
               {prerequisite ? (
                 <>
                   <p className="text-warning">{prerequisite}</p>
+                  {prerequisites.state !== "no-definition" && (
+                    <p>You can create the workflow now and configure the template later.</p>
+                  )}
                   <p>
-                    Creating now saves a placeholder.{" "}
                     {setupHref ? (
                       <Link className="underline underline-offset-4" href={setupHref}>
-                        Open Factory Definition
+                        Open Pipeline
                       </Link>
+                    ) : prerequisites.state === "no-definition" ? (
+                      "Ask a workspace owner or admin to publish a factory definition in Pipeline."
                     ) : (
                       "Ask a workspace owner or admin to update this factory’s definition."
                     )}
@@ -201,9 +254,20 @@ export function CreateWorkflowDialog({
                   Close
                 </button>
               </DialogClose>
-              <button type="submit" className="ui-button ui-button-primary" disabled={pending}>
-                {pending ? "Creating…" : "Create workflow"}
-              </button>
+              {unconfirmed ? (
+                <button
+                  type="button"
+                  className="ui-button ui-button-primary"
+                  disabled={pending}
+                  onClick={() => void checkStatus()}
+                >
+                  {pending ? "Checking status…" : "Check workflow status"}
+                </button>
+              ) : (
+                <button type="submit" className="ui-button ui-button-primary" disabled={pending}>
+                  {pending ? "Creating…" : "Create workflow"}
+                </button>
+              )}
             </div>
             <p className="sr-only" role="status">
               {pending ? "Creating workflow…" : ""}

@@ -7,6 +7,7 @@ import {
   loadWorkflowEditorChoices,
 } from "@/features/factory-workflows/authoring-page-data";
 import { WorkflowEditor } from "@/features/factory-workflows/workflow-editor";
+import { isWorkspaceOperator } from "@/features/workspaces/authenticated-context";
 import { readWorkflowAuthoring } from "@/lib/factory-workflows/authoring";
 import { workflowAuthoringApiPath, workspaceWorkflowDetailPath } from "@/lib/routes";
 
@@ -63,6 +64,7 @@ export default async function WorkflowEditorPage({
         choices={choices}
         workspaceSlug={workspaceSlug}
         factoryId={factoryId}
+        canOpenPipeline={isWorkspaceOperator(pageScope.currentMember)}
         recoveryOwner={pageScope.user.id}
         endpoint={workflowAuthoringApiPath(workspaceId, factoryId, workflow.data)}
       />

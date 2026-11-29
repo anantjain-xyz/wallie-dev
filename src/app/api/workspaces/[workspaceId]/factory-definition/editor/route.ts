@@ -25,10 +25,15 @@ const querySchema = z
       .transform(Number)
       .pipe(z.number().int().safe().positive())
       .optional(),
+    includeActivationEvidence: z.literal("true").optional(),
   })
   .strict()
-  .refine(({ revisionId, draftId, activationNumber }) =>
-    draftId ? !revisionId && !activationNumber : !activationNumber || Boolean(revisionId),
+  .refine(({ revisionId, draftId, activationNumber, includeActivationEvidence }) =>
+    includeActivationEvidence
+      ? Boolean(revisionId && activationNumber && !draftId)
+      : draftId
+        ? !revisionId && !activationNumber
+        : !activationNumber || Boolean(revisionId),
   );
 
 function respond(body: unknown, status = 200) {
@@ -49,7 +54,7 @@ export async function GET(request: Request, { params }: FactoryDefinitionRouteCo
     });
     if (!access.ok) return respond({ error: access.error }, access.status);
     const { workspace: authorized, supabase } = access.context;
-    const { draftId, revisionId, activationNumber } = selection.data;
+    const { draftId, revisionId, activationNumber, includeActivationEvidence } = selection.data;
     const target: FactoryDefinitionTarget | null = draftId
       ? { kind: "draft", id: draftId }
       : revisionId
@@ -62,6 +67,7 @@ export async function GET(request: Request, { params }: FactoryDefinitionRouteCo
         target,
         workspace.data.factoryId,
         activationNumber,
+        includeActivationEvidence === "true",
       );
       return document
         ? respond({ document })

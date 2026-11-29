@@ -9,6 +9,7 @@ import { SelectField } from "@/components/ui/select";
 import {
   factoryEditorPost,
   fetchFactoryEditor,
+  isFactoryWriteRejection,
 } from "@/features/factory-definition/editor-requests";
 import { dateFormatter } from "@/features/settings/settings-ui";
 import {
@@ -52,6 +53,8 @@ export function ServiceCredentialsPanel({
   const [revokeOpen, setRevokeOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [unconfirmed, setUnconfirmed] = useState<FactorySecretBindingCommand | null>(null);
+  const [needsRefresh, setNeedsRefresh] = useState(false);
   const refreshButton = useRef<HTMLButtonElement>(null);
   const { agentId, bindingId, grantId, grantVersion, provider } = scope;
   const query = new URLSearchParams({
@@ -72,6 +75,7 @@ export function ServiceCredentialsPanel({
         if (signal.aborted) return;
         setSnapshot(result);
         setLoadError(false);
+        setNeedsRefresh(false);
       })
       .catch(() => {
         if (!signal.aborted) setLoadError(true);
@@ -88,8 +92,62 @@ export function ServiceCredentialsPanel({
     setRefresh((previous) => previous + 1);
   }
 
+  async function refreshStatus() {
+    if (!unconfirmed) {
+      reload();
+      return;
+    }
+    const attempted = unconfirmed;
+    const check = new URL(url, window.location.origin);
+    if (attempted.action === "revoke") check.searchParams.set("bindingId", attempted.bindingId);
+    setLoading(true);
+    setError(null);
+    try {
+      const state = await fetchFactoryEditor(
+        check.pathname + check.search,
+        factorySecretBindingResponseSchema,
+      );
+      if (attempted.action === "revoke") {
+        if (
+          state.binding?.id === attempted.bindingId &&
+          state.binding.status === "revoked" &&
+          state.binding.version === attempted.expectedVersion + 1
+        ) {
+          setNotice("This binding is revoked. The saved workspace secret stays.");
+        } else {
+          setError(
+            "Couldn’t confirm the revocation. Check the current binding before trying again.",
+          );
+        }
+      } else {
+        const secret = state.eligibleSecrets.find(({ id }) => id === attempted.workspaceSecretId);
+        if (
+          state.grantMatches &&
+          secret &&
+          [state.binding, state.availableBinding].some(
+            (binding) => binding?.status === "ready" && binding.secretKey === secret.key,
+          )
+        ) {
+          setNotice(
+            "This agent and grant have a binding for the selected secret. The definition is unchanged.",
+          );
+        } else {
+          setError(
+            "Couldn’t confirm the attachment. Check the current binding before trying again.",
+          );
+        }
+      }
+      setUnconfirmed(null);
+      onChanged?.();
+      reload();
+    } catch {
+      setError("Couldn’t check the credential binding. Refresh status to try again.");
+      setLoading(false);
+    }
+  }
+
   async function mutate(command: FactorySecretBindingCommand) {
-    if (loading || pending) return;
+    if (loading || pending || unconfirmed || needsRefresh) return;
     setPending(command.action);
     setError(null);
     setNotice(null);
@@ -101,11 +159,28 @@ export function ServiceCredentialsPanel({
       );
       setRevokeOpen(false);
       setSecretId("");
-      setNotice(command.action === "attach" ? "Saved secret attached." : "Binding revoked.");
+      setNotice(
+        command.action === "attach"
+          ? "Secret attached to this agent and grant. The definition is unchanged."
+          : "Binding revoked. The saved workspace secret stays.",
+      );
       onChanged?.();
       reload();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not change the credential binding.");
+      setRevokeOpen(false);
+      if (isFactoryWriteRejection(cause)) {
+        if (cause.status === 409) setNeedsRefresh(true);
+        setError(
+          cause.status === 409
+            ? "The binding or grant changed. Refresh status before trying again."
+            : cause.status === 403
+              ? "You don’t have permission to change this credential binding."
+              : "Couldn’t change the credential binding. Refresh status before trying again.",
+        );
+      } else {
+        setUnconfirmed(command);
+        setError("Couldn’t confirm the binding change. Refresh status before trying again.");
+      }
     } finally {
       setPending(null);
     }
@@ -125,6 +200,7 @@ export function ServiceCredentialsPanel({
   const usable = active?.status === "ready" && active.id !== bindingId ? active : null;
   const validSecret = eligibleSecrets?.some((secret) => secret.id === secretId) ? secretId : "";
   const busy = loading || pending !== null;
+  const locked = busy || !!unconfirmed || needsRefresh;
   const settingsHref = `${workspaceSettingsPath(workspaceSlug)}#workspace-secrets`;
   const revokeLabel = availableBinding ? "Revoke available binding" : "Revoke binding";
 
@@ -149,7 +225,7 @@ export function ServiceCredentialsPanel({
         <button
           className="ui-button"
           disabled={busy}
-          onClick={reload}
+          onClick={() => void refreshStatus()}
           ref={refreshButton}
           type="button"
         >
@@ -204,7 +280,7 @@ export function ServiceCredentialsPanel({
           >
             <SelectField
               className="flex-1"
-              disabled={busy}
+              disabled={locked}
               emptyOption={{ label: "Choose a saved secret", value: "" }}
               label="Saved workspace secret"
               onValueChange={setSecretId}
@@ -212,9 +288,9 @@ export function ServiceCredentialsPanel({
               value={validSecret}
               wrap
             />
-            <button className="ui-button" disabled={busy || !validSecret} type="submit">
+            <button className="ui-button" disabled={locked || !validSecret} type="submit">
               <ActionButtonLabel
-                idle="Attach secret"
+                idle="Attach saved secret"
                 pending={pending === "attach"}
                 pendingLabel="Attaching…"
               />
@@ -229,17 +305,18 @@ export function ServiceCredentialsPanel({
           {usable && canUseBinding ? (
             <button
               className="ui-button"
-              disabled={busy}
+              disabled={locked}
               onClick={() => onUseBinding(usable.id)}
               type="button"
             >
-              Use in working definition
+              Add binding to draft
             </button>
           ) : null}
           {active ? (
             <DestructiveConfirmationDialog
               actionLabel={revokeLabel}
-              description="Future runs using this binding will stop before accessing the saved secret."
+              cancelLabel="Keep binding"
+              description="Future runs using this binding can’t access the secret. The saved workspace secret stays."
               errorMessage={error}
               onConfirm={() =>
                 void mutate({
@@ -258,7 +335,7 @@ export function ServiceCredentialsPanel({
               restoreFocusRef={refreshButton}
               title="Revoke this credential binding?"
               trigger={
-                <button className="ui-button-danger" disabled={busy} type="button">
+                <button className="ui-button-danger" disabled={locked} type="button">
                   {revokeLabel}
                 </button>
               }

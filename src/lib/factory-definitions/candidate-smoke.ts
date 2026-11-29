@@ -53,7 +53,7 @@ type FinalResult = {
 const testSummaryColumns =
   "id,target_kind,target_id,definition_digest,base_activation_number,policy_version,status,created_at,lease_expires_at,finished_at,error_text";
 
-const expiredMessage = "The smoke test expired before it recorded a result. Run it again.";
+const expiredMessage = "The configuration test expired before a result was recorded. Run it again.";
 
 function summarizeSmokeTest(
   row: Pick<

@@ -62,7 +62,7 @@ test("an operator authors, binds, and revisits exact scorer revisions", async ({
     await page.getByLabel("Maximum score", { exact: true }).fill("100");
     await page.getByLabel("Pass threshold", { exact: true }).fill("80");
     await page.getByLabel("Fail threshold", { exact: true }).fill("60");
-    await page.getByRole("button", { name: "Validate rubric", exact: true }).click();
+    await page.getByRole("button", { name: "Check rubric", exact: true }).click();
     await capture(page, info, "01-scorer-authoring-light");
 
     let releaseCreate = () => {};
@@ -130,9 +130,7 @@ test("an operator authors, binds, and revisits exact scorer revisions", async ({
     await capture(page, info, "04-scorer-historical-mobile-dark");
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page
-      .getByRole("link", { name: "Bind revision 1 in Factory Definition", exact: true })
-      .click();
+    await page.getByRole("link", { name: "Select revision 1 in Pipeline", exact: true }).click();
     await expect(
       page.getByRole("button", { name: "Remove Invoice verification · Revision 1" }),
     ).toBeVisible();

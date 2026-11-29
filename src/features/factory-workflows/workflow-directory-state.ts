@@ -14,8 +14,8 @@ export function workflowTemplateBlocker(
 ) {
   if (prerequisites.state === "no-definition") {
     return templateId
-      ? "Activate a factory definition before configuring or publishing."
-      : "Activate a factory definition before editing or publishing.";
+      ? "Creating this workflow saves its name and template choice. Publish a factory definition before editing it."
+      : "Creating this workflow saves its name. Publish a factory definition before editing it.";
   }
   if (!templateId) return null;
   if (prerequisites.state === "missing-references") {
@@ -45,20 +45,24 @@ export function workflowDirectoryAvailability(
   intake: "eligible" | "definition_changed" | "unavailable" | undefined,
   { isDefault, setupRequired }: { isDefault: boolean; setupRequired: boolean },
 ) {
-  if (!intake) return { canLaunch: false, message: "Publish a draft to start new sessions." };
+  if (!intake)
+    return { canLaunch: false, message: "Publish a draft to start sessions with this workflow." };
   if (intake === "definition_changed") {
-    return { canLaunch: false, message: "Factory definition changed. Rebase and publish a draft." };
+    return {
+      canLaunch: false,
+      message: "The factory definition changed. Update and save the draft, then publish it again.",
+    };
   }
   if (intake === "unavailable") {
     return {
       canLaunch: false,
-      message: "Unavailable under the current factory intake configuration.",
+      message: "This published version can’t start sessions with the current factory setup.",
     };
   }
   if (!isDefault) {
     return {
       canLaunch: false,
-      message: "Graph workflow launches are available only in the workspace’s default factory.",
+      message: "Start graph workflows in the workspace’s default factory.",
     };
   }
   if (setupRequired) {

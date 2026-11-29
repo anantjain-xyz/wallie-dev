@@ -23,6 +23,7 @@ export function PublishReview({
   testHref,
   pending,
   reason,
+  recoveryHref,
   diff,
   changeCount,
   onPublish,
@@ -33,6 +34,7 @@ export function PublishReview({
   testHref?: string;
   pending: boolean;
   reason: string | null;
+  recoveryHref?: string;
   diff: ReactNode;
   changeCount: number;
   onPublish: (target: PublishTarget) => Promise<void>;
@@ -42,8 +44,8 @@ export function PublishReview({
   const [diffOpen, setDiffOpen] = useState(false);
   const shadow = Boolean(draft.source.modelRouting);
   const effect = shadow
-    ? "New sessions use this definition. Routing records what it would choose without changing the execution profile. Existing sessions keep their pinned configuration."
-    : "New sessions use this definition. Existing sessions keep their pinned configuration.";
+    ? "New sessions will use this definition. Routing will record what it would choose without changing how those sessions run. Existing sessions keep their pinned configuration."
+    : "New sessions in this factory will use this definition. Existing sessions keep their pinned configuration.";
   const ready = !reason && Boolean(passingTest);
   const matches =
     confirmation?.draftId === draft.id &&
@@ -75,10 +77,21 @@ export function PublishReview({
         ) : null}
         {reason ? (
           <p className="type-secondary text-muted">
-            {reason}{" "}
-            <a className="text-accent underline underline-offset-2" href="#saved-draft-tests">
-              Go to configuration tests
-            </a>
+            {reason}
+            {recoveryHref ? (
+              <>
+                {" "}
+                <a className="text-accent underline underline-offset-2" href={recoveryHref}>
+                  {recoveryHref === "#saved-draft-tests"
+                    ? "Go to configuration tests"
+                    : recoveryHref === "#definition-edit-controls"
+                      ? "Go to draft actions"
+                      : recoveryHref === "#draft-conflict"
+                        ? "Review the conflict"
+                        : "Go to change status"}
+                </a>
+              </>
+            ) : null}
           </p>
         ) : null}
       </div>
@@ -120,10 +133,10 @@ export function PublishReview({
         open={Boolean(confirmation)}
         pending={pending}
         pendingLabel="Publishing…"
-        title="Publish this saved draft?"
+        title="Publish this draft?"
         trigger={
           <button className="ui-button" disabled={!ready || pending} type="button">
-            Review and publish saved draft
+            Review publication
           </button>
         }
       >
