@@ -151,7 +151,6 @@ function data(workspaceId = "workspace-1"): SettingsPageData {
       sandboxConnection: deriveActiveSandboxConnectionHealth(sandboxSettings),
     },
     latestSandboxCapabilityCheck: null,
-    rateLimits: [],
     usage: {
       totalInputTokens: null,
       totalOutputTokens: null,

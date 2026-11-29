@@ -21,10 +21,6 @@ vi.mock("@/features/workspaces/authenticated-context", () => ({
   loadAuthenticatedWorkspaceContext: mocked.loadAuthenticatedWorkspaceContext,
 }));
 
-vi.mock("@/lib/rate-limit", () => ({
-  describeRateLimits: () => [{ scope: "agentRuns", endpoint: "agent", max: 4, windowMs: 60_000 }],
-}));
-
 vi.mock("@/lib/server-timing", () => ({
   approximatePayloadSizeBytes: () => 1,
   withServerTiming: async (
@@ -316,7 +312,7 @@ describe("loadSettingsPageData", () => {
     await loader.initialData;
   });
 
-  it("skips onboarding snapshot and returns static rateLimits for the advanced category", async () => {
+  it("loads workspace usage without an onboarding snapshot for the advanced category", async () => {
     const { currentMember, supabase } = buildSupabase({
       member: { id: "member-1", is_active: true, kind: "human", role: "owner" },
       usageResult: Promise.resolve({
@@ -369,7 +365,6 @@ describe("loadSettingsPageData", () => {
       },
     });
     await expect(loader.setupData).resolves.toMatchObject({
-      rateLimits: [{ scope: "agentRuns", endpoint: "agent", max: 4, windowMs: 60_000 }],
       setupHealth: {
         sandboxConnection: {
           connected: false,
@@ -455,7 +450,6 @@ describe("loadSettingsPageData", () => {
       },
     });
     await expect(loader.setupData).resolves.toMatchObject({
-      rateLimits: [{ scope: "agentRuns", endpoint: "agent", max: 4, windowMs: 60_000 }],
       workspaceMembers: [
         {
           avatarUrl: "https://cdn.example.com/ada.png",

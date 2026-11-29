@@ -1,7 +1,5 @@
-import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 
-import { AdvancedRateLimits } from "@/features/settings/advanced-rate-limits";
 import type {
   SettingsInitialData,
   SettingsPageData,
@@ -234,37 +232,6 @@ async function UsageSection({ usage }: { usage: Promise<WorkspaceUsageData> }) {
   );
 }
 
-async function AdvancedDetails({ initialData, setupData }: SettingsServerShellProps) {
-  const setup = await settle(setupData);
-  if (!setup.ok) {
-    return <SettingsSectionError label="Rate limits" minHeight="min-h-96" />;
-  }
-  const data = completeSettingsData(initialData, setup.value);
-  return (
-    <Section
-      anchorId="rate-limits"
-      tagline={
-        <>
-          These are configured request limits, not your remaining allowance.{" "}
-          <Link
-            aria-label="API rate limits (opens in a new tab)"
-            className="whitespace-nowrap text-link underline underline-offset-2"
-            href="/docs/api#errors-and-limits"
-            prefetch={false}
-            rel="noopener noreferrer"
-            target="_blank"
-          >
-            API rate limits <span aria-hidden="true">↗</span>
-          </Link>
-        </>
-      }
-      title="Rate limits"
-    >
-      <AdvancedRateLimits limits={data.rateLimits} />
-    </Section>
-  );
-}
-
 function AdvancedCategory(props: SettingsServerShellProps) {
   return (
     <div className="space-y-10 sm:space-y-12">
@@ -289,9 +256,6 @@ function AdvancedCategory(props: SettingsServerShellProps) {
           </Section>
         </>
       ) : null}
-      <Suspense fallback={<SettingsSectionFallback label="rate limits" minHeight="min-h-96" />}>
-        <AdvancedDetails {...props} />
-      </Suspense>
     </div>
   );
 }

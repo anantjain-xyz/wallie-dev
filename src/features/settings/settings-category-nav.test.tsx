@@ -108,6 +108,10 @@ describe("resolveSettingsHashRoute", () => {
     expect(resolveSettingsHashRoute("#unknown")).toBeNull();
     expect(resolveSettingsHashRoute("#toString")).toBeNull();
   });
+
+  it("does not route the retired Rate limits anchor", () => {
+    expect(resolveSettingsHashRoute("#rate-limits")).toBeNull();
+  });
 });
 
 function FactoryEditorGuard({ busy, dirty }: { busy: boolean; dirty: boolean }) {
@@ -339,7 +343,6 @@ describe("SettingsCategoryNav hash routing", () => {
         ["Usage", "usage"],
         ["Retention and exports", "run-history"],
         ["Maintenance", "maintenance"],
-        ["Rate limits", "rate-limits"],
       ],
     },
     {

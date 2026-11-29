@@ -86,14 +86,6 @@ function settingsCategory(
     searchState: { githubStatus: null },
     setupData: Promise.resolve({
       agentConfig: { agent_provider: "codex" },
-      rateLimits: [
-        {
-          endpoint: "POST /api/workspaces/:id/maintenance/tick",
-          scope: "maintenance",
-          max: 3,
-          windowMs: 60_000,
-        },
-      ],
       workspaceMembers: [],
     } as never),
     usage: Promise.resolve(workspaceUsage),
@@ -199,7 +191,7 @@ describe("Settings server shell", () => {
     }
   });
 
-  it("renders usage, run history, maintenance, and rate-limit content for advanced", async () => {
+  it("renders usage, run history, and maintenance without a rate-limits panel", async () => {
     const html = await renderSettingsCategory("advanced");
 
     expect(html).toContain("Runs started");
@@ -208,9 +200,7 @@ describe("Settings server shell", () => {
     expect(html).toContain('id="maintenance"');
     expect(html).toContain(">Maintenance<");
     expect(html).toContain(">Retention and exports<");
-    expect(html).toContain("3 requests per minute per workspace owner or admin");
-    expect(html).toContain("<summary");
-    expect(html).toContain("POST /api/workspaces/:id/maintenance/tick");
+    expect(html).not.toContain('id="rate-limits"');
     expect(html).toContain("Maintenance island");
     expect(html).not.toContain("Verify setup island");
     expect(html).not.toContain("GitHub integration island");
@@ -221,6 +211,7 @@ describe("Settings server shell", () => {
     const html = await renderSettingsCategory("advanced", false);
 
     expect(html).toContain("Runs started");
+    expect(html).not.toContain('id="rate-limits"');
     expect(html).not.toContain('id="maintenance"');
     expect(html).not.toContain(">Maintenance<");
     expect(html).not.toContain(">Retention and exports<");
@@ -307,7 +298,7 @@ describe("Settings server shell", () => {
     expect(html.replaceAll(/<!--.*?-->/gu, "")).toContain("Couldn’t load integration details.");
   });
 
-  it("explains the scope of Usage, Retention, and configured request limits", async () => {
+  it("explains the scope of Usage and Retention", async () => {
     const html = await renderSettingsCategory("advanced");
 
     expect(html).toContain(
@@ -317,7 +308,6 @@ describe("Settings server shell", () => {
       "Manage how long this workspace keeps run content and request private exports.",
     );
     expect(html).not.toContain("Recover stalled work and refresh linked Linear and GitHub state.");
-    expect(html).toContain("These are configured request limits, not your remaining allowance.");
   });
 
   it("uses geometry-stable section loading and error states", () => {

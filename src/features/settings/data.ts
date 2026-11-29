@@ -9,7 +9,6 @@ import {
 import { loadAuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
 import { normalizeAgentProviderName, type AgentProvider } from "@/lib/agent-config/contracts";
 import { DEFAULT_LINEAR_ROUTING_CONFIG } from "@/lib/linear-routing/contracts";
-import { describeRateLimits, type RateLimitScope } from "@/lib/rate-limit";
 import { loadWorkspaceSandboxOverview, providerLabel } from "@/lib/sandbox-connections/server";
 import { approximatePayloadSizeBytes, withServerTiming } from "@/lib/server-timing";
 import { getWorkspaceAvatarUrl } from "@/lib/storage/workspace-avatar";
@@ -45,16 +44,8 @@ type WorkspaceUsageRow = {
   has_estimated_cost: boolean | null;
 };
 
-export type RateLimitDisplay = {
-  endpoint: string;
-  scope: RateLimitScope;
-  windowMs: number;
-  max: number;
-};
-
 export type SettingsPageData = {
   agentConfig: AgentConfigMap;
-  rateLimits: RateLimitDisplay[];
   usage: WorkspaceUsageData;
   canManage: boolean;
   currentMember: {
@@ -152,15 +143,6 @@ function observeDeferredSection<T>(promise: Promise<T>): Promise<T> {
   return promise;
 }
 
-function describeSettingsRateLimits(): RateLimitDisplay[] {
-  return describeRateLimits().map((entry) => ({
-    endpoint: entry.endpoint,
-    scope: entry.scope,
-    max: entry.max,
-    windowMs: entry.windowMs,
-  }));
-}
-
 function createEmptyGitHubOnboardingData(): WorkspaceOnboardingData["github"] {
   return {
     installation: null,
@@ -194,7 +176,6 @@ function createEmptySettingsSetupData(
       workspaceId,
     },
     pipeline: null,
-    rateLimits: describeSettingsRateLimits(),
     sandboxSettings: {
       activeProvider: "vercel",
       connections: {
@@ -306,7 +287,6 @@ function mapSettingsSetupData(onboardingData: WorkspaceOnboardingData): Settings
     linearSecret: onboardingData.linearSecret,
     onboarding: onboardingData.onboarding,
     pipeline: onboardingData.pipeline,
-    rateLimits: describeSettingsRateLimits(),
     sandboxSettings: onboardingData.sandboxSettings,
     setupHealth: onboardingData.setupHealth,
     workspaceMembers: onboardingData.workspaceMembers,

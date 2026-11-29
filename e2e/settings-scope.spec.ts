@@ -123,27 +123,28 @@ test("an unavailable section is not linked from the outline", async ({ page }) =
   );
 });
 
-test("opens the API limits reference without leaving Advanced settings", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/dev/settings?category=advanced&role=member");
-  const originalUrl = page.url();
-  const link = page
-    .locator("#rate-limits")
-    .getByRole("link", { name: "API rate limits (opens in a new tab)", exact: true });
-  await expect(link).toHaveAttribute("href", "/docs/api#errors-and-limits");
-  await expect(link).toHaveAttribute("target", "_blank");
-  await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+test("keeps the Usage & retention outline scoped by role without Rate limits", async ({ page }) => {
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const role of ["owner", "member"]) {
+      await page.goto(`/dev/settings?category=advanced&role=${role}`);
+      const navigation = page.getByRole("navigation", { name: "Settings categories" });
+      const category = navigation.getByRole("link", { name: "Usage & retention", exact: true });
+      await expect(category).toHaveAttribute("aria-current", "page");
+      const outline = category.locator("..");
+      if (width === 390) await outline.getByRole("button", { name: "Jump to a section" }).click();
 
-  const [reference] = await Promise.all([page.waitForEvent("popup"), link.click()]);
-  try {
-    await expect(reference).toHaveURL(new URL("/docs/api#errors-and-limits", originalUrl).href);
-    await expect(
-      reference.getByRole("heading", { name: "Errors and limits", exact: true }),
-    ).toBeInViewport();
-    await expect(page).toHaveURL(originalUrl);
-    await expect(link).toBeVisible();
-  } finally {
-    await reference.close();
+      const sections =
+        role === "owner" ? ["Usage", "Retention and exports", "Maintenance"] : ["Usage"];
+      await expect(outline.getByRole("list").getByRole("link")).toHaveText(sections);
+      for (const name of sections) {
+        await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+      }
+      await expect(page.locator("#rate-limits")).toHaveCount(0);
+      if (role === "member") {
+        await expect(page.locator("#run-history, #maintenance")).toHaveCount(0);
+      }
+    }
   }
 });
 
