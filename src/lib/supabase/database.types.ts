@@ -8275,6 +8275,7 @@ export type Database = {
         Row: {
           bundle_sha256: string
           checkpoint_path: string
+          handoff_snapshot: boolean
           head_sha: string
           input_sha: string
           rejection_count: number
@@ -8285,6 +8286,7 @@ export type Database = {
         Insert: {
           bundle_sha256: string
           checkpoint_path: string
+          handoff_snapshot?: boolean
           head_sha: string
           input_sha: string
           rejection_count: number
@@ -8295,6 +8297,7 @@ export type Database = {
         Update: {
           bundle_sha256?: string
           checkpoint_path?: string
+          handoff_snapshot?: boolean
           head_sha?: string
           input_sha?: string
           rejection_count?: number
@@ -18090,6 +18093,20 @@ export type Database = {
         }
       }
       save_session_retry_checkpoint: {
+        Args: {
+          p_attempt_count: number
+          p_bundle_sha256: string
+          p_checkpoint_path: string
+          p_deadline_at: string
+          p_head_sha: string
+          p_input_sha: string
+          p_job_id: string
+          p_run_id: string
+          p_upload_operation_id: string
+        }
+        Returns: boolean
+      }
+      save_session_retry_handoff_checkpoint: {
         Args: {
           p_attempt_count: number
           p_bundle_sha256: string

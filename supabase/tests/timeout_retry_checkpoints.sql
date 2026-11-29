@@ -227,11 +227,74 @@ cross join lateral pg_temp.retry_checkpoint_job(b.session_id,i.run_id) receipt;
 select ok(created and not exists(select 1 from public.session_retry_checkpoint_jobs where job_id=fallback.job_id),
   'retrying a different failure does not reuse the timeout checkpoint') from fallback;
 
+update fallback set run_id=pg_temp.start_retry_checkpoint_job(job_id);
+create temp table preferred_candidates as
+select f.job_id,f.run_id,s.workspace_id,c.kind,repeat(c.head,40) as head_sha,repeat(c.digest,64) as digest,
+  s.workspace_id::text||'/'||f.run_id::text||'-retry-1-'||gen_random_uuid()::text||'.bundle' as path,
+  null::uuid as upload_operation_id
+from fallback f cross join build b join public.sessions s on s.id=b.session_id
+cross join (values ('periodic','b','c'),('handoff','d','e'),('late','e','f')) c(kind,head,digest);
+update preferred_candidates set upload_operation_id=public.begin_workspace_resource_operation(
+  workspace_id,'upload','',path,'session-source-checkpoints',clock_timestamp()+interval '5 minutes');
+insert into storage.objects(bucket_id,name) select 'session-source-checkpoints',path from preferred_candidates;
+select ok(public.save_session_retry_checkpoint(job_id,1,run_id,repeat('a',40),head_sha,digest,
+  clock_timestamp()+interval '5 minutes',upload_operation_id,path),
+  'a running attempt keeps its earlier backup') from preferred_candidates where kind='periodic';
+select is(public.save_session_retry_handoff_checkpoint(job_id,1,run_id,repeat('a',40),head_sha,digest,
+  clock_timestamp()+interval '5 minutes',upload_operation_id,path),false,
+  'handoff cannot replace a backup without an owned failure') from preferred_candidates where kind='handoff';
+select is((public.pin_session_validation_plan(run_id,head_sha,repeat('f',40),'{"version":1,"commands":[]}')).commit_sha,
+  head_sha,'lock the exact source from the later handoff') from preferred_candidates where kind='handoff';
+select ok(public.record_session_attempt_timing(job_id,run_id,1,'validation',0,600000),
+  'the attempt starts its validation window') from fallback;
+select ok(public.record_session_attempt_timing(job_id,run_id,1,'validation',0,p_outcome=>'insufficient_runway'),
+  'the owned handoff records an insufficient runway') from fallback;
+select is(public.save_session_retry_handoff_checkpoint(job_id,2,run_id,repeat('a',40),head_sha,digest,
+  clock_timestamp()+interval '5 minutes',upload_operation_id,path),false,
+  'a stale attempt cannot prefer source') from preferred_candidates where kind='handoff';
+select is(public.save_session_retry_handoff_checkpoint(job_id,1,run_id,repeat('a',40),head_sha,digest,
+  clock_timestamp()+interval '5 minutes',upload_operation_id,path),false,
+  'handoff cannot prefer a different commit than the frozen plan') from preferred_candidates where kind='late';
+grant select on preferred_candidates to service_role;
+set local role service_role;
+select ok(public.save_session_retry_handoff_checkpoint(job_id,1,run_id,repeat('a',40),head_sha,digest,
+  clock_timestamp()+interval '5 minutes',upload_operation_id,path),
+  'the exact later handoff supersedes the earlier backup before binding') from preferred_candidates where kind='handoff';
+select ok(public.save_session_retry_handoff_checkpoint(job_id,1,run_id,repeat('a',40),head_sha,digest,
+  clock_timestamp()+interval '5 minutes',upload_operation_id,path),
+  'an identical preferred receipt is idempotent') from preferred_candidates where kind='handoff';
+reset role;
+select ok((select o.resource_id=older.path and o.settled_at is not null
+  from public.workspace_resource_operations o where o.id=preferred.upload_operation_id),
+  'the superseded backup transfers to cleanup, not the preferred object')
+from preferred_candidates older cross join preferred_candidates preferred
+where older.kind='periodic' and preferred.kind='handoff';
+select throws_ok($$update storage.objects set version=gen_random_uuid()::text where bucket_id='session-source-checkpoints'
+  and name=(select path from preferred_candidates where kind='periodic')$$,
+  '23514','Retry checkpoint upload reservation is not active.','once superseded, an old upload cannot recreate the backup');
+select is(public.save_session_retry_checkpoint(job_id,1,run_id,repeat('a',40),head_sha,digest,
+  clock_timestamp()+interval '5 minutes',upload_operation_id,path),false,
+  'a late backup cannot replace the preferred source') from preferred_candidates where kind='late';
+select is(public.fail_session_job_attempt(job_id,1,'The frozen validation plan cannot fit before the finalization reserve.',false,0,run_id),
+  'error','the source is still private when the handoff fails') from fallback;
+create temp table preferred_retry as select receipt.* from build b cross join fallback f
+cross join lateral pg_temp.retry_checkpoint_job(b.session_id,f.run_id) receipt;
+update preferred_retry set run_id=pg_temp.start_retry_checkpoint_job(job_id);
+select is((select head_sha from public.get_session_retry_checkpoint(job_id,1,run_id)),repeat('d',40),
+  'manual Retry restores the exact later handoff instead of the earlier backup') from preferred_retry;
+select is(public.save_session_retry_handoff_checkpoint(job_id,1,run_id,repeat('a',40),head_sha,digest,
+  clock_timestamp()+interval '5 minutes',upload_operation_id,path),false,
+  'the terminal owner cannot mutate the source already bound to Retry') from preferred_candidates where kind='handoff';
+select is((select count(*) from public.session_checkpoint_publications where run_id=fallback.run_id),0::bigint,
+  'the preferred checkpoint never authorizes publication') from fallback;
+
 select ok(not has_table_privilege('authenticated','public.session_retry_checkpoints','select')
   and not has_table_privilege('authenticated','public.session_retry_checkpoint_jobs','select')
   and not has_function_privilege('authenticated','public.get_session_retry_checkpoint(uuid,integer,uuid)','execute')
   and not has_function_privilege('authenticated',
     'public.save_session_retry_checkpoint(uuid,integer,uuid,text,text,text,timestamptz,uuid,text)','execute')
+  and not has_function_privilege('authenticated',
+    'public.save_session_retry_handoff_checkpoint(uuid,integer,uuid,text,text,text,timestamptz,uuid,text)','execute')
   and not has_function_privilege('authenticated',
     'public.enqueue_session_retry_with_checkpoint(uuid,uuid,uuid,uuid,uuid,text,text,text)','execute'),
   'browser roles cannot list, save, restore, or bind private retry checkpoints');

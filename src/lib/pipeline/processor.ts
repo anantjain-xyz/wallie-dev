@@ -318,7 +318,6 @@ async function runStage(input: {
   let retryCheckpointController: AbortController | undefined;
   let saveRejectedSource: ((checkpoint: SourceCheckpoint) => Promise<boolean>) | undefined;
   let handoffSource: SourceCheckpoint | undefined;
-  let savedRetrySource = false;
   let agentSettled = false;
   let timings: AttemptTimings | undefined;
   let activePhase: "agent" | "validation" | "finalization" | undefined;
@@ -1151,6 +1150,7 @@ async function runStage(input: {
             persistRetryCheckpoint({
               ...retryCheckpointContext,
               checkpoint,
+              preferHandoff: true,
               deadlineAt,
               signal: deadline.signal,
               workspaceId: session.workspace_id,
@@ -1163,7 +1163,6 @@ async function runStage(input: {
           void saveSource(checkpointSignal)
             .then((saved) => {
               if (!saved || checkpointSignal.aborted) return;
-              savedRetrySource = true;
               // This timer can finish after the agent stream closes while
               // validation is still running. Keep its checkpoint note in Run history.
               return persistRunMessage(admin, retryCheckpointContext.runId, session.workspace_id, {
@@ -1563,12 +1562,12 @@ async function runStage(input: {
       await endPhase(handoffOutcome(error, signal?.aborted)).catch(() => undefined);
     }
     if (error instanceof AttemptHandoffError && !signal?.aborted && !unsafeCredentialCleanup) {
-      if (agentSettled && handoffSource && !savedRetrySource && saveRejectedSource) {
+      if (agentSettled && handoffSource && saveRejectedSource) {
         clearTimeout(retryCheckpointTimer);
         retryCheckpointController?.abort();
         try {
-          savedRetrySource = await saveRejectedSource(handoffSource);
-          if (savedRetrySource || handoffSource.kind === "unchanged") retainSource = false;
+          const savedHandoffSource = await saveRejectedSource(handoffSource);
+          if (savedHandoffSource || handoffSource.kind === "unchanged") retainSource = false;
         } catch (retryError) {
           if (isScopedCredentialCleanupError(retryError)) await discardUnsafeScopedSandbox();
         }

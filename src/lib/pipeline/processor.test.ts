@@ -1342,7 +1342,7 @@ describe("processPipelineJob (generic stage runner)", () => {
       result: "error",
     });
     expect(mocked.persistRetryCheckpoint).toHaveBeenCalledWith(
-      expect.objectContaining({ checkpoint, deadlineAt, attemptCount: 1 }),
+      expect.objectContaining({ checkpoint, deadlineAt, attemptCount: 1, preferHandoff: true }),
     );
     expect(mocked.saveRetryCheckpoint).not.toHaveBeenCalled();
     expect(rpc).toHaveBeenCalledWith(
@@ -1354,6 +1354,45 @@ describe("processPipelineJob (generic stage runner)", () => {
     );
     expect(mocked.prepareSourceDelivery).not.toHaveBeenCalled();
     expect(insertedArtifacts).toEqual([]);
+  });
+
+  it("offers the exact failed handoff for Retry even when the earlier backup succeeded", async () => {
+    vi.useFakeTimers();
+    try {
+      const { admin } = buildAdminMock({ session: baseSession() });
+      const started = Promise.withResolvers<void>();
+      const finish = Promise.withResolvers<void>();
+      mocked.createAgentRunner.mockReturnValue({
+        ...makeRunner([]),
+        start: vi.fn(async function* () {
+          started.resolve();
+          await finish.promise;
+          yield { type: "completion", taskComplete: true, summary: "Ready", finalOutput: "Output" };
+        }) as AgentRunner["start"],
+      });
+      const checkpoint = {
+        kind: "bundle",
+        baseSha: "a".repeat(40),
+        headSha: "c".repeat(40),
+        bytes: Buffer.from("later frozen fixture"),
+        sha256: "d".repeat(64),
+      };
+      mocked.captureSourceCheckpoint.mockResolvedValueOnce(checkpoint);
+      mocked.validateCheckpoint.mockRejectedValueOnce(new AttemptHandoffError("validation_failed"));
+      const deadlineAt = new Date(Date.now() + 30 * 60_000).toISOString();
+      const operation = processPipelineJob({ admin, job: baseJob(), deadlineAt });
+      await started.promise;
+      await vi.advanceTimersByTimeAsync(19 * 60_000);
+      expect(mocked.saveRetryCheckpoint).toHaveBeenCalledOnce();
+      finish.resolve();
+      await expect(operation).resolves.toMatchObject({ result: "error" });
+      expect(mocked.persistRetryCheckpoint).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ checkpoint, deadlineAt, preferHandoff: true }),
+      );
+      expect(mocked.prepareSourceDelivery).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not start finalization when its exact phase fence no longer owns the run", async () => {

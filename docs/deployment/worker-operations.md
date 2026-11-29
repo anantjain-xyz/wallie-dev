@@ -125,8 +125,11 @@ output. The retry scanner attempts to save eligible committed source before
 the cutoff. An impossible plan, unavailable required check or validation
 expiry also prevents adoption; Wallie can retain the source captured before
 validation for manual Retry, without rereading a checkout where an interrupted
-command may still be winding down. The sandbox wrapper bounds and cancels its
-command process group. A retained bundle is not an accepted checkpoint.
+command may still be winding down. A verified handoff supersedes an earlier
+backup only while the worker still owns the attempt, before retirement and
+before Retry binds the source. If that save fails, the earlier backup remains usable.
+The sandbox wrapper bounds and cancels its command process group. A retained
+bundle is not an accepted checkpoint.
 The existing immutable publication intent, once created from a valid result,
 may recover within its original deadline. PR synchronization remains downstream
 of adoption. Required visual checks still need the existing approved capture

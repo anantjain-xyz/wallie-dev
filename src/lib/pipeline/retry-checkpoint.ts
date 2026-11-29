@@ -62,7 +62,7 @@ export async function saveRetryCheckpoint(
 }
 
 export async function persistRetryCheckpoint(
-  input: RetryCheckpointSave & { checkpoint: SourceCheckpoint },
+  input: RetryCheckpointSave & { checkpoint: SourceCheckpoint; preferHandoff?: true },
 ) {
   const { admin, attemptCount, baseSha, checkpoint, runId, signal } = input;
   if (checkpoint.kind !== "bundle" || checkpoint.baseSha !== baseSha) return false;
@@ -82,17 +82,22 @@ export async function persistRetryCheckpoint(
   signal.throwIfAborted();
 
   const { data, error } = await admin
-    .rpc("save_session_retry_checkpoint", {
-      p_job_id: input.jobId,
-      p_attempt_count: attemptCount,
-      p_run_id: runId,
-      p_input_sha: baseSha,
-      p_head_sha: checkpoint.headSha,
-      p_bundle_sha256: checkpoint.sha256,
-      p_checkpoint_path: path,
-      p_deadline_at: input.deadlineAt,
-      p_upload_operation_id: operationId,
-    })
+    .rpc(
+      input.preferHandoff
+        ? "save_session_retry_handoff_checkpoint"
+        : "save_session_retry_checkpoint",
+      {
+        p_job_id: input.jobId,
+        p_attempt_count: attemptCount,
+        p_run_id: runId,
+        p_input_sha: baseSha,
+        p_head_sha: checkpoint.headSha,
+        p_bundle_sha256: checkpoint.sha256,
+        p_checkpoint_path: path,
+        p_deadline_at: input.deadlineAt,
+        p_upload_operation_id: operationId,
+      },
+    )
     .abortSignal(signal);
   if (error) throw new Error("Could not record the Retry checkpoint.");
   return data === true;
