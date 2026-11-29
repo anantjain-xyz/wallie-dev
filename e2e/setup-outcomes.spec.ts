@@ -97,6 +97,149 @@ for (const width of [1440, 390]) {
       await expect(build).toHaveValue("pnpm docs:build");
     });
 
+    test("reserves the Linear key in Workspace secrets and sends operators to Linear", async ({
+      page,
+    }, info) => {
+      const requests: string[] = [];
+      await page.route("**/api/secrets", (route) => {
+        const { key, workspaceId } = route.request().postDataJSON();
+        requests.push(`${route.request().method()} ${key}`);
+        return route.fulfill({ json: { secret: workspaceSecret(key, { workspaceId }) } });
+      });
+      await page.route("**/api/linear/test-connection?*", (route) => {
+        requests.push(`${route.request().method()} test-connection`);
+        return route.fulfill({ json: { ok: true } });
+      });
+      await page.route("**/api/secrets/LINEAR_API_KEY_BACKUP?*", (route) => {
+        requests.push(`${route.request().method()} LINEAR_API_KEY_BACKUP`);
+        return route.fulfill({ json: { deletedKey: "LINEAR_API_KEY_BACKUP" } });
+      });
+
+      await page.goto("/dev/settings?category=integrations&role=admin#workspace-secrets", {
+        waitUntil: "networkidle",
+      });
+      const secrets = page.locator("#workspace-secrets");
+      const name = secrets.getByLabel("Secret name");
+      const value = secrets.getByLabel("Secret value");
+      const save = secrets.getByRole("button", { name: "Save secret" });
+      const link = secrets.getByRole("link", { name: "Integrations → Linear" });
+      await name.fill("  lInEaR_aPi_KeY  ");
+      await expect(name).toHaveAttribute("aria-invalid", "true");
+      await expect(name).toHaveAccessibleDescription(/Save the Linear API key/u);
+      await expect(link).toHaveAttribute("href", "#linear");
+      await expect(save).toBeDisabled();
+      await capture(page, info, "workspace-secrets-reserved-linear-key");
+
+      await value.fill("fixture-only-value");
+      await expect(save).toBeDisabled();
+      expect(requests).toEqual([]);
+      await link.click();
+      await expect(page).toHaveURL((url) => url.hash === "#linear");
+      const linear = page.locator("#linear");
+      await expect(linear.getByRole("heading", { name: "Linear", exact: true })).toBeFocused();
+      await expect(name).toHaveValue("  lInEaR_aPi_KeY  ");
+      await expect(value).toHaveValue("fixture-only-value");
+      expect(requests).toEqual([]);
+
+      await linear.getByLabel("Linear API key", { exact: true }).fill("fixture-linear-key");
+      await linear.getByRole("button", { name: "Save and test key" }).click();
+      await expect(linear.getByText("Linear accepted the API key.")).toBeVisible();
+      await expect(
+        secrets.getByRole("button", { name: "Delete LINEAR_API_KEY", exact: true }),
+      ).toHaveCount(0);
+      expect(requests).toEqual(["POST LINEAR_API_KEY", "POST test-connection"]);
+
+      await name.fill("  linear_api_key_backup  ");
+      await expect(link).toHaveCount(0);
+      await save.click();
+      await expect(secrets.getByText("Saved LINEAR_API_KEY_BACKUP.")).toBeVisible();
+      await expect(secrets.getByText("...value", { exact: true })).toBeVisible();
+      await secrets.getByRole("button", { name: "Delete LINEAR_API_KEY_BACKUP" }).click();
+      await page
+        .getByRole("alertdialog", { name: "Delete LINEAR_API_KEY_BACKUP?" })
+        .getByRole("button", { name: "Delete secret" })
+        .click();
+      await expect(
+        secrets.getByRole("button", { name: "Delete LINEAR_API_KEY_BACKUP" }),
+      ).toHaveCount(0);
+      expect(requests).toEqual([
+        "POST LINEAR_API_KEY",
+        "POST test-connection",
+        "POST LINEAR_API_KEY_BACKUP",
+        "DELETE LINEAR_API_KEY_BACKUP",
+      ]);
+    });
+
+    test("blocks a mixed Runtime batch and guards the handoff to Linear setup", async ({
+      page,
+    }, info) => {
+      const keys: string[] = [];
+      const steps: string[] = [];
+      await page.route("**/api/secrets", (route) => {
+        const { key } = route.request().postDataJSON();
+        keys.push(key);
+        return route.fulfill({ json: { secret: workspaceSecret(key) } });
+      });
+      await page.route(`${workspaceApi}/onboarding`, (route) => {
+        const { step } = route.request().postDataJSON();
+        steps.push(step);
+        return route.fulfill({
+          json: {
+            kind: "onboarding-mutation",
+            onboarding: { currentStep: step },
+            updatedAt: new Date(0).toISOString(),
+          },
+        });
+      });
+
+      await page.goto("/dev/onboarding?state=runtime", { waitUntil: "networkidle" });
+      const add = page.getByRole("button", { name: "Add variable" });
+      const names = page.getByLabel("New variable name");
+      const values = page.getByLabel("New variable value");
+      const save = page.getByRole("button", { name: "Save variables" });
+      const handoff = page.getByRole("button", { name: "Go to Linear setup" });
+      const dialog = page.getByRole("alertdialog", { name: "Discard unsaved changes?" });
+
+      await add.click();
+      await names.first().fill("  docs_region  ");
+      await values.first().fill("fixture-region");
+      await add.click();
+      await names.last().fill("  lInEaR_aPi_KeY  ");
+      await values.last().fill("fixture-linear-key");
+      await expect(names.last()).toHaveAccessibleDescription(/managed in the Linear step/u);
+      await expect(save).toBeDisabled();
+      expect(keys).toEqual([]);
+      await save.scrollIntoViewIfNeeded();
+      await capture(page, info, "runtime-reserved-linear-key");
+
+      await handoff.click();
+      await expect(dialog).toBeVisible();
+      await capture(page, info, "runtime-linear-handoff-confirmation");
+      await dialog.getByRole("button", { name: "Keep editing" }).click();
+      await expect(handoff).toBeFocused();
+      await expect(names.first()).toHaveValue("  docs_region  ");
+      await expect(values.first()).toHaveValue("fixture-region");
+      await expect(names.last()).toHaveValue("  lInEaR_aPi_KeY  ");
+      await expect(values.last()).toHaveValue("fixture-linear-key");
+      expect(keys).toEqual([]);
+      expect(steps).toEqual([]);
+
+      await page.getByRole("button", { name: "Remove variable row" }).last().click();
+      await save.click();
+      await expect(page.getByText("Saved 1 environment variable.")).toBeVisible();
+      expect(keys).toEqual(["DOCS_REGION"]);
+
+      await add.click();
+      await names.last().fill("LINEAR_API_KEY");
+      await expect(save).toBeDisabled();
+      await handoff.click();
+      await dialog.getByRole("button", { name: "Discard changes" }).click();
+      await expect(page.getByRole("heading", { name: "Connect Linear (optional)" })).toBeFocused();
+      await expect(page.getByLabel("Linear API key", { exact: true })).toBeVisible();
+      await expect.poll(() => steps).toEqual(["linear"]);
+      expect(keys).toEqual(["DOCS_REGION"]);
+    });
+
     test("retests the saved Linear key without saving it twice", async ({ page }, info) => {
       const preview = workspaceSecret("LINEAR_API_KEY", { valuePreview: null });
       let saves = 0;
