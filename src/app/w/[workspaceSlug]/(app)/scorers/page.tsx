@@ -109,7 +109,7 @@ async function ScorersPage({
   if (canEdit && (preset || query.preset === "blank")) {
     return (
       <ScorerDraftGuard>
-        <PageContainer className="pt-5 sm:pt-10">
+        <PageContainer className="max-w-[900px] pt-5 sm:pt-10">
           <PageHeader
             actions={selector}
             actionsRightOnDesktop
@@ -250,7 +250,7 @@ async function ScorersPage({
               <label className="type-label block" htmlFor="search-scorers">
                 Search scorers
               </label>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex max-w-xl flex-wrap items-center gap-2">
                 <input
                   autoComplete="off"
                   className="ui-input min-w-0 flex-1 basis-48"
@@ -279,23 +279,37 @@ async function ScorersPage({
           {scorers.length ? (
             <ul className="divide-y divide-border">
               {scorers.map((scorer) => (
-                <li className="min-w-0 px-4 py-4 sm:px-5" key={scorer.id}>
-                  <Link
-                    className="break-words font-semibold text-foreground underline-offset-4 hover:text-accent hover:underline"
-                    href={workspaceScorerDetailPath(workspaceSlug, scorer.id, factoryQuery)}
-                  >
-                    {scorer.name}
-                  </Link>
-                  {scorer.requirements ? (
-                    <p className="type-secondary mt-1 break-words text-muted">
-                      {scorer.requirements.evidence
-                        .map((kind) => scorerEvidenceLabels[kind])
-                        .join(", ")}
-                      {" · "}
-                      {scorer.requirements.scale === "boolean" ? "Boolean" : "Numeric"}
+                <li
+                  className="grid min-w-0 gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] sm:gap-5 sm:px-5"
+                  key={scorer.id}
+                >
+                  <div className="min-w-0">
+                    <Link
+                      className="font-semibold text-foreground underline underline-offset-4 wrap-anywhere hover:text-accent"
+                      href={workspaceScorerDetailPath(workspaceSlug, scorer.id, factoryQuery)}
+                    >
+                      {scorer.name}
+                    </Link>
+                    <p className="type-annotation mt-1 font-mono text-muted wrap-anywhere">
+                      {scorer.slug}
                     </p>
+                  </div>
+                  {scorer.requirements ? (
+                    <dl className="grid min-w-0 gap-2 border-s border-border ps-3 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,0.6fr)] sm:gap-4 sm:border-s-0 sm:ps-0">
+                      <div className="min-w-0">
+                        <dt className="type-annotation text-muted">Required evidence</dt>
+                        <dd className="wrap-anywhere">
+                          {scorer.requirements.evidence
+                            .map((kind) => scorerEvidenceLabels[kind])
+                            .join(", ")}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="type-annotation text-muted">Score scale</dt>
+                        <dd>{scorer.requirements.scale === "boolean" ? "Boolean" : "Numeric"}</dd>
+                      </div>
+                    </dl>
                   ) : null}
-                  <p className="type-annotation mt-1 break-words text-muted">{scorer.slug}</p>
                 </li>
               ))}
             </ul>

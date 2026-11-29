@@ -443,7 +443,7 @@ export function AgentPromptForm({
           <span className="type-label text-foreground">Implementation prompt</span>
           <textarea
             aria-describedby={create ? undefined : baseHelpId}
-            className="ui-textarea font-mono"
+            className="ui-textarea font-sans leading-relaxed"
             name="prompt"
             onChange={(event) => {
               const text = event.target.value;
@@ -486,17 +486,24 @@ export function AgentPromptForm({
             </div>
           </details>
         )}
-        <button
-          className="ui-button ui-button-primary"
-          disabled={conflict || needsReview}
-          type="submit"
-        >
-          <ActionButtonLabel
-            idle={create ? "Create agent" : "Save prompt revision"}
-            pending={action.isBusy}
-            pendingLabel={create ? "Creating…" : "Saving…"}
-          />
-        </button>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+          {create ? (
+            <p className="type-secondary max-w-[54ch] text-muted">
+              Creates an agent and saves its first prompt. It won’t change which prompt runs.
+            </p>
+          ) : null}
+          <button
+            className="ui-button ui-button-primary"
+            disabled={conflict || needsReview}
+            type="submit"
+          >
+            <ActionButtonLabel
+              idle={create ? "Create agent" : "Save prompt revision"}
+              pending={action.isBusy}
+              pendingLabel={create ? "Creating…" : "Saving…"}
+            />
+          </button>
+        </div>
       </fieldset>
     </form>
   );

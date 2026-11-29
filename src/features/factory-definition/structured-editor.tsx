@@ -236,7 +236,10 @@ export function StructuredFactoryDefinitionEditor({
     const target = focusNext.current;
     if (!target) return;
     focusNext.current = null;
-    document.getElementById(target)?.focus();
+    const element = document.getElementById(target);
+    const disclosure = element?.closest<HTMLDetailsElement>("details[data-definition-stage]");
+    if (disclosure) disclosure.open = true;
+    element?.focus();
   }, [stages]);
 
   function update<K extends keyof SerialFactoryDefinition>(
@@ -807,25 +810,7 @@ export function StructuredFactoryDefinitionEditor({
     <fieldset className="min-w-0 space-y-7" disabled={disabled}>
       <legend className="sr-only">Structured factory definition</legend>
 
-      <section aria-labelledby="definition-field-repositories" className="min-w-0 space-y-4">
-        <h3
-          className="type-section-title text-foreground"
-          id="definition-field-repositories"
-          tabIndex={-1}
-        >
-          Repository bindings
-        </h3>
-        <FactoryRepositoryBindingsEditor
-          onChange={(patch) => onChange({ ...value, ...patch })}
-          repositories={repositories}
-          value={value}
-        />
-      </section>
-
-      <section
-        aria-labelledby="definition-field-stages"
-        className="min-w-0 space-y-4 border-t border-border pt-6"
-      >
+      <section aria-labelledby="definition-field-stages" className="min-w-0 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3
             className="type-section-title scroll-mt-24 text-foreground"
@@ -860,11 +845,174 @@ export function StructuredFactoryDefinitionEditor({
             Save the draft with the selected pipeline to rename it or browse its archived stages.
           </p>
         ) : null}
-        {!stages.length ? (
-          <p className="type-secondary text-muted">
-            Stages run in order. Each stage waits for approval before the next starts.
-          </p>
-        ) : null}
+        <p className="type-secondary max-w-[65ch] text-muted">
+          Stages run in order. Each stage waits for approval before the next starts.
+        </p>
+        <p className="sr-only" role="status">
+          {stageAnnouncement}
+        </p>
+        <ol aria-label="Stage order" className="divide-y divide-border border-y border-border">
+          {stages.map((stage, index) => {
+            const stageLabel = stage.name.trim() || `Stage ${index + 1}`;
+            const stagePrefix = `${editorId}-stage-${index}`;
+            const stageField = `definition-field-stages-${index}`;
+            const key = stageKeys.has(stage.id) ? `${stage.id}:${index}` : stage.id;
+            stageKeys.add(stage.id);
+            return (
+              <li aria-labelledby={`${stagePrefix}-title`} className="min-w-0" key={key}>
+                <details
+                  className="group/stage"
+                  data-definition-stage=""
+                  name={`${editorId}-stages`}
+                  open={index === 0}
+                >
+                  <summary className="min-h-11 cursor-pointer px-3 py-3 text-muted group-open/stage:bg-accent-soft group-open/stage:text-foreground hover:bg-control-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+                    <h4
+                      className="inline break-words text-sm font-semibold text-foreground"
+                      id={`${stagePrefix}-title`}
+                      tabIndex={-1}
+                    >
+                      {index + 1}. {stageLabel}
+                    </h4>
+                  </summary>
+                  <div className="min-w-0 space-y-4 px-3 py-4 sm:px-4">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <TextField
+                        id={`${stageField}-name`}
+                        label="Stage name"
+                        maxLength={80}
+                        onChange={(name) => updateStage(index, { name })}
+                        value={stage.name}
+                      />
+                      <TextField
+                        id={`${stageField}-slug`}
+                        label="Stage slug"
+                        maxLength={64}
+                        onChange={(slug) => updateStage(index, { slug })}
+                        value={stage.slug}
+                      />
+                    </div>
+                    <TextField
+                      id={`${stageField}-description`}
+                      label="Description"
+                      maxLength={500}
+                      onChange={(description) => updateStage(index, { description })}
+                      value={stage.description}
+                    />
+                    <Field label="Stage prompt">
+                      <textarea
+                        className="ui-textarea font-mono"
+                        id={`${stageField}-promptTemplateMd`}
+                        maxLength={20_000}
+                        onChange={(event) =>
+                          updateStage(index, { promptTemplateMd: event.target.value })
+                        }
+                        rows={5}
+                        value={stage.promptTemplateMd}
+                      />
+                    </Field>
+                    <PipelineVariableHelp priorStages={stages.slice(0, index)} />
+                    <fieldset className="space-y-2">
+                      <legend className="text-[13px] font-medium">Who can approve?</legend>
+                      {[true, false].map((anyone) => (
+                        <label
+                          key={String(anyone)}
+                          className="flex min-h-9 items-center gap-2 text-[13px]"
+                        >
+                          <input
+                            checked={stage.anyoneCanApprove === anyone}
+                            className="size-4 accent-accent"
+                            id={anyone ? `${stageField}-anyoneCanApprove` : undefined}
+                            name={`${stagePrefix}-approval`}
+                            onChange={() => updateStage(index, { anyoneCanApprove: anyone })}
+                            type="radio"
+                          />
+                          {anyone ? "Any eligible workspace member" : "Choose approvers"}
+                        </label>
+                      ))}
+                      {!stage.anyoneCanApprove ? (
+                        <>
+                          <MultiSelectField
+                            id={`${stageField}-approverMemberIds`}
+                            label="Approvers"
+                            disabled={disabled}
+                            description="If no members are selected, workspace owners and admins can approve."
+                            emptyMessage="No human members are available."
+                            onValuesChange={(approverMemberIds) =>
+                              updateStage(index, { approverMemberIds })
+                            }
+                            options={[
+                              ...new Set([
+                                ...stage.approverMemberIds,
+                                ...approvers
+                                  .filter(({ unavailable }) => !unavailable)
+                                  .map(({ id }) => id),
+                              ]),
+                            ].map((id) => ({
+                              value: id,
+                              label: displayedReference(
+                                findReference(approvers, id),
+                                "Workspace member unavailable",
+                              ),
+                            }))}
+                            summary={
+                              stage.approverMemberIds.length
+                                ? `${stage.approverMemberIds.length} selected`
+                                : "Choose members"
+                            }
+                            values={stage.approverMemberIds}
+                          />
+                          {namedReferences?.hasMore("approvers") ? (
+                            <button
+                              className="ui-button"
+                              disabled={disabled || Boolean(namedReferences.pending)}
+                              onClick={() => namedReferences.loadMore("approvers")}
+                              type="button"
+                            >
+                              {namedReferences.pending === "approvers"
+                                ? "Loading members…"
+                                : "Show more members"}
+                            </button>
+                          ) : null}
+                        </>
+                      ) : null}
+                    </fieldset>
+                    <div className="flex min-w-0 flex-wrap gap-1.5">
+                      <button
+                        className="ui-button"
+                        aria-label={`Move ${stageLabel} up`}
+                        disabled={index === 0}
+                        onClick={() => moveStage(index, -1)}
+                        type="button"
+                      >
+                        Move up
+                      </button>
+                      <button
+                        className="ui-button"
+                        aria-label={`Move ${stageLabel} down`}
+                        disabled={index === stages.length - 1}
+                        onClick={() => moveStage(index, 1)}
+                        type="button"
+                      >
+                        Move down
+                      </button>
+                      <button
+                        className="ui-button"
+                        aria-label={`Remove stage ${stageLabel} from draft`}
+                        disabled={stages.length === 1}
+                        onClick={() => removeStage(index)}
+                        type="button"
+                      >
+                        Remove stage
+                      </button>
+                    </div>
+                    <ReferenceDetails value={stage.id} />
+                  </div>
+                </details>
+              </li>
+            );
+          })}
+        </ol>
         <details className="min-w-0 space-y-2">
           <summary className="w-fit cursor-pointer py-1 text-sm font-medium">
             Pipeline-wide rules
@@ -880,166 +1028,6 @@ export function StructuredFactoryDefinitionEditor({
             />
           </Field>
         </details>
-        <p className="sr-only" role="status">
-          {stageAnnouncement}
-        </p>
-        <ol aria-label="Stage order" className="space-y-3">
-          {stages.map((stage, index) => {
-            const stageLabel = stage.name.trim() || `Stage ${index + 1}`;
-            const stagePrefix = `${editorId}-stage-${index}`;
-            const stageField = `definition-field-stages-${index}`;
-            const key = stageKeys.has(stage.id) ? `${stage.id}:${index}` : stage.id;
-            stageKeys.add(stage.id);
-            return (
-              <li
-                aria-labelledby={`${stagePrefix}-title`}
-                className="min-w-0 space-y-4 rounded-[6px] border border-border bg-sheet p-4"
-                key={key}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h4
-                    className="min-w-0 break-words text-sm font-semibold text-foreground"
-                    id={`${stagePrefix}-title`}
-                    tabIndex={-1}
-                  >
-                    {index + 1}. {stageLabel}
-                  </h4>
-                  <div className="flex min-w-0 flex-wrap gap-1.5">
-                    <button
-                      className="ui-button"
-                      aria-label={`Move ${stageLabel} up`}
-                      disabled={index === 0}
-                      onClick={() => moveStage(index, -1)}
-                      type="button"
-                    >
-                      Move up
-                    </button>
-                    <button
-                      className="ui-button"
-                      aria-label={`Move ${stageLabel} down`}
-                      disabled={index === stages.length - 1}
-                      onClick={() => moveStage(index, 1)}
-                      type="button"
-                    >
-                      Move down
-                    </button>
-                    <button
-                      className="ui-button"
-                      aria-label={`Remove stage ${stageLabel} from draft`}
-                      disabled={stages.length === 1}
-                      onClick={() => removeStage(index)}
-                      type="button"
-                    >
-                      Remove stage
-                    </button>
-                  </div>
-                </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <TextField
-                    id={`${stageField}-name`}
-                    label="Stage name"
-                    maxLength={80}
-                    onChange={(name) => updateStage(index, { name })}
-                    value={stage.name}
-                  />
-                  <TextField
-                    id={`${stageField}-slug`}
-                    label="Stage slug"
-                    maxLength={64}
-                    onChange={(slug) => updateStage(index, { slug })}
-                    value={stage.slug}
-                  />
-                </div>
-                <TextField
-                  id={`${stageField}-description`}
-                  label="Description"
-                  maxLength={500}
-                  onChange={(description) => updateStage(index, { description })}
-                  value={stage.description}
-                />
-                <Field label="Stage prompt">
-                  <textarea
-                    className="ui-textarea font-mono"
-                    id={`${stageField}-promptTemplateMd`}
-                    maxLength={20_000}
-                    onChange={(event) =>
-                      updateStage(index, { promptTemplateMd: event.target.value })
-                    }
-                    rows={5}
-                    value={stage.promptTemplateMd}
-                  />
-                </Field>
-                <PipelineVariableHelp priorStages={stages.slice(0, index)} />
-                <fieldset className="space-y-2">
-                  <legend className="text-[13px] font-medium">Who can approve?</legend>
-                  {[true, false].map((anyone) => (
-                    <label
-                      key={String(anyone)}
-                      className="flex min-h-9 items-center gap-2 text-[13px]"
-                    >
-                      <input
-                        checked={stage.anyoneCanApprove === anyone}
-                        className="size-4 accent-accent"
-                        id={anyone ? `${stageField}-anyoneCanApprove` : undefined}
-                        name={`${stagePrefix}-approval`}
-                        onChange={() => updateStage(index, { anyoneCanApprove: anyone })}
-                        type="radio"
-                      />
-                      {anyone ? "Any eligible workspace member" : "Choose approvers"}
-                    </label>
-                  ))}
-                  {!stage.anyoneCanApprove ? (
-                    <>
-                      <MultiSelectField
-                        id={`${stageField}-approverMemberIds`}
-                        label="Approvers"
-                        disabled={disabled}
-                        description="If no members are selected, workspace owners and admins can approve."
-                        emptyMessage="No human members are available."
-                        onValuesChange={(approverMemberIds) =>
-                          updateStage(index, { approverMemberIds })
-                        }
-                        options={[
-                          ...new Set([
-                            ...stage.approverMemberIds,
-                            ...approvers
-                              .filter(({ unavailable }) => !unavailable)
-                              .map(({ id }) => id),
-                          ]),
-                        ].map((id) => ({
-                          value: id,
-                          label: displayedReference(
-                            findReference(approvers, id),
-                            "Workspace member unavailable",
-                          ),
-                        }))}
-                        summary={
-                          stage.approverMemberIds.length
-                            ? `${stage.approverMemberIds.length} selected`
-                            : "Choose members"
-                        }
-                        values={stage.approverMemberIds}
-                      />
-                      {namedReferences?.hasMore("approvers") ? (
-                        <button
-                          className="ui-button"
-                          disabled={disabled || Boolean(namedReferences.pending)}
-                          onClick={() => namedReferences.loadMore("approvers")}
-                          type="button"
-                        >
-                          {namedReferences.pending === "approvers"
-                            ? "Loading members…"
-                            : "Show more members"}
-                        </button>
-                      ) : null}
-                    </>
-                  ) : null}
-                </fieldset>
-                <ReferenceDetails value={stage.id} />
-              </li>
-            );
-          })}
-        </ol>
         {archivedStages?.length ? (
           <details>
             <summary className="w-fit cursor-pointer py-1 text-sm font-medium">
@@ -1080,6 +1068,23 @@ export function StructuredFactoryDefinitionEditor({
             </ul>
           </details>
         ) : null}
+      </section>
+      <section
+        aria-labelledby="definition-field-repositories"
+        className="min-w-0 space-y-4 border-t border-border pt-5"
+      >
+        <h3
+          className="type-section-title scroll-mt-20 text-foreground"
+          id="definition-field-repositories"
+          tabIndex={-1}
+        >
+          Repository bindings
+        </h3>
+        <FactoryRepositoryBindingsEditor
+          onChange={(patch) => onChange({ ...value, ...patch })}
+          repositories={repositories}
+          value={value}
+        />
       </section>
       <details
         className="min-w-0 border-t border-border pt-3"

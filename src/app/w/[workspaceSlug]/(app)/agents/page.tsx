@@ -55,11 +55,10 @@ async function AgentsPage({
   if (canEditPrompt && query.new === "1") {
     return (
       <AgentDirectoryDraftScope>
-        <PageContainer className="pt-5 sm:pt-10">
+        <PageContainer className="max-w-[800px] pt-5 sm:pt-10">
           <PageHeader
             actions={selector}
             actionsRightOnDesktop
-            description="Creates an agent and saves its first prompt. It won’t change which prompt runs."
             eyebrow={
               <BackLink
                 className="underline underline-offset-4"
@@ -133,7 +132,7 @@ async function AgentsPage({
               role="search"
             >
               <input name="factory" type="hidden" value={factory.id} />
-              <label className="min-w-0 flex-1 basis-52 space-y-1.5">
+              <label className="min-w-0 max-w-lg flex-1 basis-52 space-y-1.5">
                 <span className="block type-label text-foreground">
                   Search agents by name or identifier
                 </span>
@@ -160,12 +159,12 @@ async function AgentsPage({
             <ul className="divide-y divide-border">
               {agents.map((agent) => (
                 <li
-                  className="flex min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5"
+                  className="grid min-w-0 items-baseline gap-x-5 gap-y-2 px-4 py-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.55fr)] sm:px-5"
                   key={agent.id}
                 >
                   <div className="min-w-0">
                     <Link
-                      className="break-words font-semibold text-foreground underline-offset-4 hover:text-accent hover:underline"
+                      className="font-semibold text-foreground underline underline-offset-4 wrap-anywhere hover:text-accent"
                       href={workspaceAgentDetailPath(workspaceSlug, agent.id, {
                         ...directoryQuery,
                         after,
@@ -173,17 +172,18 @@ async function AgentsPage({
                     >
                       {agent.name}
                     </Link>
-                    <p className="type-annotation mt-1 break-words text-muted">{agent.slug}</p>
+                    <p className="type-annotation mt-1 font-mono text-muted wrap-anywhere">
+                      {agent.slug}
+                    </p>
                   </div>
-                  <div className="flex flex-wrap gap-x-3 gap-y-1">
-                    {(agent.id === implementationAgentId ||
-                      (usesFactoryDefault && agent.is_default)) && (
-                      <span className="type-label text-muted">Used by published definition</span>
-                    )}
-                    {agent.is_default && (
-                      <span className="type-label text-muted">Factory default</span>
-                    )}
-                  </div>
+                  <p className="type-secondary text-muted empty:hidden sm:empty:block">
+                    {agent.id === implementationAgentId || (usesFactoryDefault && agent.is_default)
+                      ? "Used by published definition"
+                      : null}
+                  </p>
+                  <p className="type-secondary text-muted empty:hidden sm:empty:block">
+                    {agent.is_default ? "Factory default" : null}
+                  </p>
                 </li>
               ))}
             </ul>

@@ -350,6 +350,7 @@ function setup({
   setupRepositories = [],
   setupMutation,
   setupAudit,
+  previewResponse,
   draftResponse,
   publishResponse,
   rollbackResponse,
@@ -376,6 +377,7 @@ function setup({
     response: Response;
   };
   setupAudit?: unknown[];
+  previewResponse?: Response;
   draftResponse?: (saved: FactoryEditorDocument) => Response | undefined;
   publishResponse?: (published: FactoryEditorDocument) => Response;
   rollbackResponse?: Response;
@@ -617,7 +619,7 @@ function setup({
     const nextSource =
       body.source.kind === "json" ? JSON.parse(body.source.text) : body.source.value;
     const next = document(8, "draft", nextSource);
-    if (pathname.endsWith("/editor")) return Response.json({ content: next });
+    if (pathname.endsWith("/editor")) return previewResponse ?? Response.json({ content: next });
     snapshot = { ...snapshot, draft: next };
     records.set(next.id, next);
     return (
@@ -1160,6 +1162,32 @@ it("shows saved-draft validation diagnostics inside a rejected publish review", 
   expect(
     await dialog.findByRole("list", { name: "Publish validation diagnostics" }),
   ).toHaveTextContent("Execution grant: The grant is revoked.");
+});
+
+it("reveals a closed stage from a validation diagnostic without writing the draft", async () => {
+  const review = { ...source.stages[0], id: id(91), name: "Review", slug: "review" };
+  const { requests } = setup({
+    initialDraft: document(6, "draft", { ...source, stages: [...source.stages, review] }),
+    previewResponse: Response.json(
+      {
+        error: "The second stage needs a valid slug.",
+        diagnostics: [{ path: ["stages", 1, "slug"], message: "Use a stable slug." }],
+      },
+      { status: 422 },
+    ),
+  });
+
+  const list = await screen.findByRole("list", { name: "Stage order" });
+  const stage = within(list).getByRole("listitem", { name: "2. Review" });
+  const details = stage.querySelector("details");
+  const slug = within(stage).getByLabelText("Stage slug");
+  expect(details).not.toHaveAttribute("open");
+
+  fireEvent.click(screen.getByRole("button", { name: "Validate and preview" }));
+  fireEvent.click(await screen.findByRole("link", { name: "Review · Stage slug" }));
+  expect(details).toHaveAttribute("open");
+  expect(slug).toHaveFocus();
+  expect(requests.map(({ path }) => path)).toEqual([`${endpoint}/editor`]);
 });
 
 it("preserves both operators' edits when they change different fields", async () => {

@@ -153,7 +153,7 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
         actionsRightOnDesktop
       />
       <div className="grid min-w-0 gap-8">
-        <section className="ui-sheet grid gap-4 p-4 sm:p-5" aria-label="Workflow directory">
+        <section className="ui-sheet grid min-w-0 gap-4 p-4 sm:p-5" aria-label="Workflow directory">
           {!empty && (
             <Form
               action={workspaceWorkflowsPath(workspaceSlug)}
@@ -194,7 +194,7 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
               </Link>
             </p>
           ) : directory.workflows.length ? (
-            <ul className="divide-y divide-border border-y border-border">
+            <ul className="divide-y divide-border rounded-md border border-border">
               {directory.workflows.map((workflow) => {
                 const { workflowId, displayName, createdAt, publication, draftRevision, template } =
                   workflow;
@@ -209,16 +209,16 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
                   <li
                     key={workflowId}
                     id={`workflow-${workflowId}`}
-                    className="scroll-mt-6 space-y-3 py-4"
+                    className="grid min-w-0 scroll-mt-20 gap-3 px-3 py-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] lg:gap-5"
                   >
                     <div className="min-w-0 space-y-1">
                       <h2 className="font-medium wrap-anywhere">
                         <Link
                           href={editHref}
-                          className="inline-flex flex-wrap items-baseline gap-x-2 rounded-sm underline-offset-4"
+                          className="inline-flex flex-wrap items-baseline gap-x-2 rounded-sm underline-offset-4 hover:text-accent"
                           aria-describedby={`workflow-meta-${workflowId}`}
                         >
-                          <span className="min-w-0">{displayName}</span>
+                          <span className="min-w-0 underline">{displayName}</span>
                           <span className="type-secondary text-muted underline">Edit draft</span>
                         </Link>
                       </h2>
@@ -227,65 +227,73 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
                         <time dateTime={createdAt}>{createdDate.format(new Date(createdAt))}</time>
                       </p>
                     </div>
-                    <dl className="grid gap-x-5 gap-y-2 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)]">
+                    <dl className="grid min-w-0 gap-x-5 gap-y-3 border-s border-border ps-3 text-sm sm:grid-cols-[minmax(0,0.55fr)_minmax(0,1fr)] lg:border-s-0 lg:ps-0">
                       <div>
                         <dt className="type-label text-muted">Saved draft</dt>
-                        <dd>
+                        <dd className="font-medium">
                           {draftRevision === null ? "Not saved yet" : `Draft ${draftRevision}`}
                         </dd>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <dt className="type-label text-muted">Published version</dt>
-                        <dd>
+                        <dd className="font-medium">
                           {publication
                             ? `Version ${publication.number} · Draft ${publication.draftRevision}`
                             : "Not published"}
                         </dd>
-                      </div>
-                      <div>
-                        <dt className="type-label text-muted">New sessions</dt>
-                        <dd className={availability.canLaunch ? "text-success" : undefined}>
+                        {publication ? (
+                          <dd className="mt-1">
+                            <Link
+                              href={workspaceWorkflowDetailPath(workspaceSlug, workflowId, {
+                                factory: factoryId,
+                                draft: publication.draftId,
+                              })}
+                              className="underline underline-offset-4"
+                              aria-label={`View published version: ${displayName}, version ${publication.number}`}
+                            >
+                              View published version
+                            </Link>
+                          </dd>
+                        ) : null}
+                        <dd
+                          className={
+                            availability.canLaunch
+                              ? "mt-1 text-success"
+                              : "type-secondary mt-1 text-muted"
+                          }
+                        >
+                          <span className="sr-only">New sessions: </span>
                           {availability.message}
                         </dd>
+                        {publication && availability.canLaunch ? (
+                          <dd className="mt-2">
+                            <Link
+                              className="ui-button max-w-full text-left whitespace-normal wrap-anywhere"
+                              href={sessionLaunchHref(
+                                workspaceSlug,
+                                factoryId,
+                                `${directoryHref}#workflow-${workflowId}`,
+                                publication.activationId,
+                              )}
+                              aria-label={`New session in ${factoryName}: ${displayName}`}
+                              aria-describedby={`workflow-meta-${workflowId}`}
+                              prefetch={false}
+                            >
+                              New session in {factoryName}
+                            </Link>
+                          </dd>
+                        ) : publication?.intake === "eligible" && isDefault && setupRequired ? (
+                          <dd className="mt-2">
+                            <Link
+                              className="underline underline-offset-4"
+                              href={workspaceOnboardingPath(workspaceSlug)}
+                            >
+                              Resume workspace setup
+                            </Link>
+                          </dd>
+                        ) : null}
                       </div>
                     </dl>
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-                      {publication ? (
-                        <Link
-                          href={workspaceWorkflowDetailPath(workspaceSlug, workflowId, {
-                            factory: factoryId,
-                            draft: publication.draftId,
-                          })}
-                          className="underline underline-offset-4"
-                          aria-label={`View published version: ${displayName}, version ${publication.number}`}
-                        >
-                          View published version
-                        </Link>
-                      ) : null}
-                      {publication && availability.canLaunch ? (
-                        <Link
-                          className="ui-button max-w-full text-left whitespace-normal wrap-anywhere"
-                          href={sessionLaunchHref(
-                            workspaceSlug,
-                            factoryId,
-                            `${directoryHref}#workflow-${workflowId}`,
-                            publication.activationId,
-                          )}
-                          aria-label={`New session in ${factoryName}: ${displayName}`}
-                          aria-describedby={`workflow-meta-${workflowId}`}
-                          prefetch={false}
-                        >
-                          New session in {factoryName}
-                        </Link>
-                      ) : publication?.intake === "eligible" && isDefault && setupRequired ? (
-                        <Link
-                          className="underline underline-offset-4"
-                          href={workspaceOnboardingPath(workspaceSlug)}
-                        >
-                          Resume workspace setup
-                        </Link>
-                      ) : null}
-                    </div>
                   </li>
                 );
               })}

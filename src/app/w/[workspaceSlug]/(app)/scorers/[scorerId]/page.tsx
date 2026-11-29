@@ -79,6 +79,70 @@ export default async function ScorerDetailPage({
     loadScorerGovernanceData(scope.supabase, governanceScope, scorer.id, query),
   ]);
 
+  const revisionHistory = (
+    <PageSection title="Revision history">
+      {revisions.length ? (
+        <ul className="ui-sheet divide-y divide-border">
+          {revisions.map((entry) => (
+            <li
+              className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-3"
+              key={entry.id}
+            >
+              <ScorerDraftLink
+                aria-current={entry.id === selected.id ? "true" : undefined}
+                className="font-semibold text-foreground underline-offset-4 hover:text-accent hover:underline"
+                href={workspaceScorerDetailPath(workspaceSlug, scorer.id, {
+                  ...revisionFilters,
+                  before: before.data,
+                  revision: entry.id,
+                })}
+              >
+                Revision {entry.revision_number}
+              </ScorerDraftLink>
+              <div className="flex flex-wrap gap-2">
+                {entry.id === latest.id ? (
+                  <Status compact label="Latest published" value="approved" />
+                ) : null}
+                {activePins.includes(entry.id) ? (
+                  <Status compact label="Active in factory" value="approved" />
+                ) : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="type-secondary text-muted">No revisions on this page.</p>
+      )}
+      {before.data || nextBeforeRevisionNumber ? (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {before.data ? (
+            <Link
+              className="ui-button"
+              href={workspaceScorerDetailPath(workspaceSlug, scorer.id, {
+                ...revisionFilters,
+                revision: selected.id,
+              })}
+            >
+              Latest revisions
+            </Link>
+          ) : null}
+          {nextBeforeRevisionNumber ? (
+            <Link
+              className="ui-button"
+              href={workspaceScorerDetailPath(workspaceSlug, scorer.id, {
+                ...revisionFilters,
+                before: nextBeforeRevisionNumber,
+                revision: selected.id,
+              })}
+            >
+              Older revisions
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
+    </PageSection>
+  );
+
   return (
     <ScorerDraftGuard>
       <PageContainer className="pt-5 sm:pt-10">
@@ -131,28 +195,29 @@ export default async function ScorerDetailPage({
             tagline={historical ? "Read-only revision" : undefined}
             title={`Revision ${selected.revision_number}`}
           >
-            <ScorerDefinitionView definition={selected.definition} />
-            {canBind ? (
-              <div className="mt-3 flex flex-wrap gap-2">
-                <ScorerDraftLink
-                  className="ui-button"
-                  href={workspaceFactoryDefinitionPath(workspaceSlug, {
-                    ...factoryQuery,
-                    scorerRevision: selected.id,
-                  })}
-                >
-                  Select revision {selected.revision_number} in Pipeline
-                </ScorerDraftLink>
-              </div>
-            ) : null}
-            <p className="type-secondary mt-3 text-muted">
-              {active ? "Selected in the published definition." : "Published but not selected."}
-              {!active && factory.status === "active"
-                ? canBind
-                  ? " To use this revision for new sessions, select it in Pipeline and publish the factory definition."
-                  : " Ask a workspace owner or admin to select this revision in Pipeline and publish the factory definition."
-                : null}
-            </p>
+            <ScorerDefinitionView definition={selected.definition} history={revisionHistory}>
+              {canBind ? (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <ScorerDraftLink
+                    className="ui-button"
+                    href={workspaceFactoryDefinitionPath(workspaceSlug, {
+                      ...factoryQuery,
+                      scorerRevision: selected.id,
+                    })}
+                  >
+                    Select revision {selected.revision_number} in Pipeline
+                  </ScorerDraftLink>
+                </div>
+              ) : null}
+              <p className="type-secondary mt-3 text-muted">
+                {active ? "Selected in the published definition." : "Published but not selected."}
+                {!active && factory.status === "active"
+                  ? canBind
+                    ? " To use this revision for new sessions, select it in Pipeline and publish the factory definition."
+                    : " Ask a workspace owner or admin to select this revision in Pipeline and publish the factory definition."
+                  : null}
+              </p>
+            </ScorerDefinitionView>
           </PageSection>
           <ScorerTrends
             data={trend}
@@ -201,67 +266,6 @@ export default async function ScorerDetailPage({
               workspaceSlug={workspaceSlug}
             />
           ) : null}
-          <PageSection title="Revision history">
-            {revisions.length ? (
-              <ul className="ui-sheet divide-y divide-border">
-                {revisions.map((entry) => (
-                  <li
-                    className="flex min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5"
-                    key={entry.id}
-                  >
-                    <ScorerDraftLink
-                      aria-current={entry.id === selected.id ? "true" : undefined}
-                      className="font-semibold text-foreground underline-offset-4 hover:text-accent hover:underline"
-                      href={workspaceScorerDetailPath(workspaceSlug, scorer.id, {
-                        ...revisionFilters,
-                        before: before.data,
-                        revision: entry.id,
-                      })}
-                    >
-                      Revision {entry.revision_number}
-                    </ScorerDraftLink>
-                    <div className="flex flex-wrap gap-2">
-                      {entry.id === latest.id ? (
-                        <Status compact label="Latest published" value="approved" />
-                      ) : null}
-                      {activePins.includes(entry.id) ? (
-                        <Status compact label="Active in factory" value="approved" />
-                      ) : null}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="type-secondary text-muted">No revisions on this page.</p>
-            )}
-            {before.data || nextBeforeRevisionNumber ? (
-              <div className="mt-3 flex flex-wrap gap-2">
-                {before.data ? (
-                  <Link
-                    className="ui-button"
-                    href={workspaceScorerDetailPath(workspaceSlug, scorer.id, {
-                      ...revisionFilters,
-                      revision: selected.id,
-                    })}
-                  >
-                    Latest revisions
-                  </Link>
-                ) : null}
-                {nextBeforeRevisionNumber ? (
-                  <Link
-                    className="ui-button"
-                    href={workspaceScorerDetailPath(workspaceSlug, scorer.id, {
-                      ...revisionFilters,
-                      before: nextBeforeRevisionNumber,
-                      revision: selected.id,
-                    })}
-                  >
-                    Older revisions
-                  </Link>
-                ) : null}
-              </div>
-            ) : null}
-          </PageSection>
         </div>
       </PageContainer>
     </ScorerDraftGuard>

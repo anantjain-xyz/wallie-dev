@@ -498,7 +498,7 @@ export function ScorerForm({
         <Field id={`${id}-rubric`} label="Rubric" error={errors.rubric}>
           <textarea
             {...inputProps("rubric")}
-            className="ui-textarea"
+            className="ui-textarea max-w-[70ch] font-sans leading-relaxed"
             required
             rows={6}
             value={values.rubric}
@@ -629,44 +629,46 @@ export function ScorerForm({
           <strong className="font-medium text-foreground">{factoryLabel}</strong>. The revision used
           for new sessions won’t change.
         </p>
-        <div className="flex flex-wrap items-center gap-2">
-          {create && draft.preset ? (
+        <div className="flex flex-wrap items-start justify-between gap-3 border-t border-border pt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {create && draft.preset ? (
+              <button
+                className="ui-button"
+                type="button"
+                onClick={(event) => {
+                  const restore = () => update(initial);
+                  if (guard) guard.guard(restore, event.currentTarget);
+                  else restore();
+                }}
+              >
+                Reset to preset
+              </button>
+            ) : null}
             <button
               className="ui-button"
-              type="button"
-              onClick={(event) => {
-                const restore = () => update(initial);
-                if (guard) guard.guard(restore, event.currentTarget);
-                else restore();
+              disabled={requiresReload}
+              onClick={() => {
+                if (parseDraft())
+                  setMessage({
+                    kind: "success",
+                    text: "Rubric settings are valid. No runs were evaluated.",
+                  });
               }}
+              type="button"
             >
-              Reset to preset
+              Check rubric
             </button>
-          ) : null}
-          <button
-            className="ui-button"
-            disabled={requiresReload}
-            onClick={() => {
-              if (parseDraft())
-                setMessage({
-                  kind: "success",
-                  text: "Rubric settings are valid. No runs were evaluated.",
-                });
-            }}
-            type="button"
-          >
-            Check rubric
-          </button>
-          <button className="ui-button ui-button-primary" disabled={requiresReload} type="submit">
-            <ActionButtonLabel
-              idle={create ? "Publish scorer" : "Publish revision"}
-              pending={action.isBusy}
-              pendingLabel="Publishing…"
-            />
-          </button>
+            <button className="ui-button ui-button-primary" disabled={requiresReload} type="submit">
+              <ActionButtonLabel
+                idle={create ? "Publish scorer" : "Publish revision"}
+                pending={action.isBusy}
+                pendingLabel="Publishing…"
+              />
+            </button>
+          </div>
+          <InlineActionMessage className="min-w-0 max-w-[44ch]" message={message} />
         </div>
       </fieldset>
-      <InlineActionMessage message={message} />
       {unconfirmed ? (
         <div className="space-y-2">
           {verifiedHref ? (
