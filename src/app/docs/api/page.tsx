@@ -12,7 +12,7 @@ import {
 } from "./reference";
 
 export const metadata: Metadata = {
-  title: "Factory API reference",
+  title: "API reference",
   description:
     "Wallie Factory API endpoints for sessions, conversations, runs, artifacts, and session commands.",
   alternates: { canonical: "/docs/api" },
@@ -206,7 +206,7 @@ export default function FactoryApiReferencePage() {
     <DocsPage path="/docs/api">
       <article>
         <header>
-          <h1>Factory API reference</h1>
+          <h1>API reference</h1>
           <p>
             Read sessions, conversations, runs, and exact artifact versions, or submit a command to
             a session. Start with the <Link href="/docs/quickstart">quickstart</Link> for your first
