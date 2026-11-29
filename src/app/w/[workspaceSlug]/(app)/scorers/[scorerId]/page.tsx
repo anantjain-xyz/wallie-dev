@@ -205,7 +205,7 @@ export default async function ScorerDetailPage({
                       scorerRevision: selected.id,
                     })}
                   >
-                    Select revision {selected.revision_number} in Pipeline
+                    Select revision {selected.revision_number} in Runtime &amp; Releases
                   </ScorerDraftLink>
                 </div>
               ) : null}
@@ -213,8 +213,8 @@ export default async function ScorerDetailPage({
                 {active ? "Selected in the published definition." : "Published but not selected."}
                 {!active && factory.status === "active"
                   ? canBind
-                    ? " To use this revision for new sessions, select it in Pipeline and publish the factory definition."
-                    : " Ask a workspace owner or admin to select this revision in Pipeline and publish the factory definition."
+                    ? " To use this revision for new sessions, select it in Runtime & Releases and publish the factory definition."
+                    : " Ask a workspace owner or admin to select this revision in Runtime & Releases and publish the factory definition."
                   : null}
               </p>
             </ScorerDefinitionView>

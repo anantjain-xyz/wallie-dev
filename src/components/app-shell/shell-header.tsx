@@ -18,6 +18,7 @@ import {
 
 import { AccountMenu } from "@/components/app-shell/account-menu";
 import {
+  FactorySubNavigation,
   getGroupedWorkspaceNavigation,
   WorkspaceGroupTabs,
 } from "@/components/app-shell/grouped-workspace-navigation";
@@ -54,6 +55,7 @@ import {
   type ShellNavItem,
   WorkspaceNavLinks,
   WorkspaceSidebar,
+  WorkspaceUtilityLinks,
 } from "@/components/app-shell/workspace-sidebar";
 import {
   WorkspaceSwitcher,
@@ -183,7 +185,7 @@ export function ShellHeader({
     viewerId,
     workspaceId: workspace.id,
   });
-  const { activeItem, sections, sidebar, tabs } = getGroupedWorkspaceNavigation({
+  const { activeItem, groups, sections, sidebar, tabs } = getGroupedWorkspaceNavigation({
     canManageDefinition: canManageFactoryDefinition,
     factories: currentFactories,
     pathname,
@@ -563,6 +565,7 @@ export function ShellHeader({
                       mobile
                     />
                   </nav>
+                  <WorkspaceUtilityLinks mobile />
                 </DialogContent>
               </Dialog>
               <WorkspaceSwitcher
@@ -640,26 +643,43 @@ export function ShellHeader({
             ref={mainRef}
           >
             <RouteEntrance pathname={pathname} />
-            {activeItem ? (
-              <WorkspaceGroupTabs
-                label={activeItem.label}
-                sections={sections}
-                singleRow={activeItem.id === "factory"}
-                tabs={tabs}
-              />
-            ) : null}
-            {isArchivedScope ? (
-              <p className="border-b border-border px-4 py-2 type-secondary text-muted sm:px-6">
-                This factory is archived.
-              </p>
-            ) : null}
-            {visibleCreationPreview?.content}
-            <div
-              className={visibleCreationPreview ? "hidden" : "contents"}
-              hidden={Boolean(visibleCreationPreview)}
-            >
-              {children}
-            </div>
+            {activeItem?.id === "factory" && groups.length > 0 ? (
+              <div className="flex min-w-0 flex-1 flex-col md:min-h-[calc(100svh-var(--shell-scroll-padding))] md:flex-row">
+                <FactorySubNavigation groups={groups} label={activeItem.label} />
+                <div className="min-w-0 flex-1">
+                  {isArchivedScope ? (
+                    <p className="border-b border-border px-4 py-2 type-secondary text-muted sm:px-6">
+                      This factory is archived.
+                    </p>
+                  ) : null}
+                  {visibleCreationPreview?.content}
+                  <div
+                    className={visibleCreationPreview ? "hidden" : "contents"}
+                    hidden={Boolean(visibleCreationPreview)}
+                  >
+                    {children}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <>
+                {activeItem ? (
+                  <WorkspaceGroupTabs label={activeItem.label} sections={sections} tabs={tabs} />
+                ) : null}
+                {isArchivedScope ? (
+                  <p className="border-b border-border px-4 py-2 type-secondary text-muted sm:px-6">
+                    This factory is archived.
+                  </p>
+                ) : null}
+                {visibleCreationPreview?.content}
+                <div
+                  className={visibleCreationPreview ? "hidden" : "contents"}
+                  hidden={Boolean(visibleCreationPreview)}
+                >
+                  {children}
+                </div>
+              </>
+            )}
           </main>
         </div>
       </div>

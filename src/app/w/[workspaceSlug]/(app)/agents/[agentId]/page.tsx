@@ -268,7 +268,7 @@ export default async function AgentDetailPage({
                     <div className="flex flex-wrap gap-2 border-t border-border pt-3">
                       {configHref ? (
                         <Link className="ui-button" href={configHref}>
-                          Select this prompt in Pipeline
+                          Select this prompt in Runtime &amp; Releases
                         </Link>
                       ) : null}
                       {runsHref ? (

@@ -230,7 +230,7 @@ async function ScorersPage({
         actionsRightOnDesktop
         description={
           canEdit
-            ? undefined
+            ? "Evaluation rubrics that grade run outputs against diffs, artifacts, and validation evidence."
             : factory.status === "archived"
               ? `${factoryLabel} · Read only — archived factory`
               : `${factoryLabel} · Only factory managers can publish`

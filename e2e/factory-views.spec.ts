@@ -4,18 +4,18 @@ import { signInViaMagicLink } from "./helpers/auth";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
 
 const views = [
-  ["Pipeline", "settings/factory-definition"],
-  ["Graph workflows", "workflows"],
+  ["Overview", "factory"],
+  ["Workflows", "workflows"],
+  ["Automations", "settings/automations"],
   ["Agents", "agents"],
   ["Context", "context"],
   ["Memory", "memory"],
   ["Scorers", "scorers"],
-  ["Automations", "settings/automations"],
+  ["Runtime & Releases", "settings/factory-definition"],
   ["Access", "governance"],
 ] as const;
 
 const docsName = "API docs (opens in a new tab)";
-const docsText = /^API docs\s*↗$/u;
 
 async function checkDocsLink(page: Page, link: Locator) {
   await expect(link).toHaveAttribute("href", "/docs");
@@ -43,7 +43,7 @@ test("Factory views keep one current link and the selected factory on desktop an
   const fixture = await seedFactoryAnalytics(baseURL);
   const path = (leaf: string) => `/w/${fixture.slug}/${leaf}`;
   const scoped = (leaf: string) => `${path(leaf)}?factory=${fixture.factoryId}`;
-  const pipeline = scoped("settings/factory-definition");
+  const runtime = scoped("settings/factory-definition");
   const row = page.getByRole("navigation", { name: "Factory views" });
   const link = (name: string) => row.getByRole("link", { name, exact: true });
   const current = row.locator('[aria-current="page"]');
@@ -60,34 +60,41 @@ test("Factory views keep one current link and the selected factory on desktop an
       email: fixture.ownerEmail,
     });
     await expectCurrent("Agents");
-    await expect(row.getByRole("link")).toHaveText([...views.map(([label]) => label), docsText]);
+    await expect(row.getByRole("link")).toHaveText(views.map(([label]) => label));
     await expect(page.getByRole("navigation", { name: "Factory sections" })).toHaveCount(0);
     for (const [label, leaf] of views) {
       await expect(link(label)).toHaveAttribute("href", scoped(leaf));
       await expect(link(label)).toBeInViewport({ ratio: 0.99 });
     }
-    await checkDocsLink(page, link(docsName));
+    await checkDocsLink(page, page.getByRole("link", { name: docsName, exact: true }));
     await expectCurrent("Agents");
 
-    await link("Pipeline").click();
-    await expect(page).toHaveURL(pipeline);
-    await expectCurrent("Pipeline");
-    await expect(page.getByRole("heading", { name: "Pipeline", level: 1 })).toBeInViewport();
+    await link("Overview").click();
+    await expect(page).toHaveURL(scoped("factory"));
+    await expectCurrent("Overview");
+    await expect(page.getByRole("heading", { name: "How a session runs here" })).toBeVisible();
+
+    await link("Runtime & Releases").click();
+    await expect(page).toHaveURL(runtime);
+    await expectCurrent("Runtime & Releases");
+    await expect(
+      page.getByRole("heading", { name: "Runtime & Releases", level: 1 }),
+    ).toBeInViewport();
     await expect(page.getByRole("heading", { name: "Setup", exact: true })).toBeInViewport();
     for (const id of ["factory-setup", "definition-field-stages"]) {
-      await page.goto(`${pipeline}#${id}`);
-      await expect(page).toHaveURL(`${pipeline}#${id}`);
+      await page.goto(`${runtime}#${id}`);
+      await expect(page).toHaveURL(`${runtime}#${id}`);
       await expect(page.locator(`#${id}`)).toBeInViewport();
-      await expectCurrent("Pipeline");
+      await expectCurrent("Runtime & Releases");
     }
 
-    await link("Graph workflows").click();
+    await link("Workflows").click();
     await expect(page).toHaveURL(scoped("workflows"));
-    await expectCurrent("Graph workflows");
+    await expectCurrent("Workflows");
     await expect(page.getByRole("region", { name: "Workflow directory" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Edit serial pipeline" })).toHaveAttribute(
+    await expect(page.getByRole("link", { name: "Edit stages", exact: true })).toHaveAttribute(
       "href",
-      `${pipeline}#definition-field-stages`,
+      `${runtime}#definition-field-stages`,
     );
 
     for (const width of [390, 320]) {
@@ -95,8 +102,8 @@ test("Factory views keep one current link and the selected factory on desktop an
       await page.goto(scoped("context"));
       await expectCurrent("Context");
       await expect(current).toBeInViewport({ ratio: 0.99 });
-      await link("Pipeline").focus();
-      for (const [index, label] of [...views.map(([name]) => name), docsName].entries()) {
+      await link("Overview").focus();
+      for (const [index, [label]] of views.entries()) {
         if (index > 0) await page.keyboard.press("Tab");
         await expect(link(label)).toBeFocused();
         await expect(link(label)).toBeInViewport({ ratio: 0.99 });
@@ -104,8 +111,11 @@ test("Factory views keep one current link and the selected factory on desktop an
       await expect(row.getByRole("link").last()).toBeFocused();
       expect(
         await row.evaluate((nav) => ({
-          rowCount: new Set(Array.from(nav.children, (tab) => tab.getBoundingClientRect().top))
-            .size,
+          rowCount: new Set(
+            Array.from(nav.querySelectorAll("a"), (tab) =>
+              Math.round(tab.getBoundingClientRect().top),
+            ),
+          ).size,
           scrolls: nav.scrollWidth > nav.clientWidth,
           overflows: document.documentElement.scrollWidth > innerWidth,
         })),
@@ -136,16 +146,11 @@ test("Factory views keep one current link and the selected factory on desktop an
         email: fixture.viewerEmail,
       });
       const readOnly = reader.getByRole("navigation", { name: "Factory views" });
-      const readerDocs = readOnly.getByRole("link", { name: docsName, exact: true });
-      await expect(readOnly.getByRole("link")).toHaveText(["Agents", "Scorers", docsText]);
+      const readerDocs = reader.getByRole("link", { name: docsName, exact: true });
+      await expect(readOnly.getByRole("link")).toHaveText(["Overview", "Agents", "Scorers"]);
       await checkDocsLink(reader, readerDocs);
       await expect(readOnly.locator('[aria-current="page"]')).toHaveText("Agents");
       await expect(reader.getByRole("link", { name: "New agent" })).toHaveCount(0);
-      await reader.setViewportSize({ width: 390, height: 844 });
-      await readOnly.getByRole("link", { name: "Scorers", exact: true }).focus();
-      await reader.keyboard.press("Tab");
-      await expect(readerDocs).toBeFocused();
-      await expect(readerDocs).toBeInViewport({ ratio: 0.99 });
       await reader.goto(`${path("context")}?factory=${fixture.siblingFactoryId}`);
       await expect(
         reader.getByRole("banner").getByText("Factory unavailable", { exact: true }),

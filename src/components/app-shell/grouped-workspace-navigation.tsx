@@ -17,15 +17,21 @@ const destinations = [
   { id: "sessions", label: "Sessions", entry: "sessions" },
   { id: "runs", label: "Runs", entry: "runs" },
   { id: "insights", label: "Insights", entry: "analytics" },
-  { id: "factory", label: "Factory", entry: "agents" },
+  { id: "factory", label: "Factory", entry: "factory" },
   { id: "settings", label: "Settings", entry: "settings" },
 ] as const satisfies readonly { id: WorkspaceDestination; label: string; entry: WorkspaceRoute }[];
 
-type NavigationLink = {
+export type NavigationLink = {
   active: boolean;
   href: string;
   label: string;
   opensInNewTab?: true;
+};
+
+export type NavigationGroup = {
+  id: string;
+  label?: string;
+  items: NavigationLink[];
 };
 
 export function getGroupedWorkspaceNavigation({
@@ -54,7 +60,6 @@ export function getGroupedWorkspaceNavigation({
   const destination = fromInbox ? "inbox" : location?.destination;
   const managed = factories.some((factory) => factory.canManage && factory.status === "active");
   const definition = canManageDefinition && factories.some(({ status }) => status === "active");
-  const factoryEntry = definition ? "definition" : "agents";
   const unresolvedScope = scope.kind === "global" || scope.kind === "resource-pending";
   const link = (route: WorkspaceRoute, fromFactory = false) =>
     workspaceScopeHref(
@@ -66,8 +71,7 @@ export function getGroupedWorkspaceNavigation({
 
   const sidebar = destinations.map(({ id, label, entry }) => {
     const active = id === destination;
-    const route =
-      active && location && !fromInbox ? location.route : id === "factory" ? factoryEntry : entry;
+    const route = active && location && !fromInbox ? location.route : entry;
     return {
       id,
       label,
@@ -89,6 +93,7 @@ export function getGroupedWorkspaceNavigation({
 
   let tabs: NavigationLink[] = [];
   let sections: NavigationLink[] = [];
+  let groups: NavigationGroup[] = [];
   if (destination === "insights") {
     tabs = [
       tab("analytics", "Analytics"),
@@ -99,19 +104,42 @@ export function getGroupedWorkspaceNavigation({
       sections = [routeTab("failures", "Failure groups"), routeTab("improvements", "Improvements")];
     }
   } else if (destination === "factory") {
-    tabs = [
-      ...(definition ? [routeTab("definition", "Pipeline")] : []),
-      ...(managed ? [routeTab("workflows", "Graph workflows")] : []),
-      routeTab("agents", "Agents"),
-      ...(managed ? [routeTab("context", "Context"), routeTab("memory", "Memory")] : []),
-      routeTab("scorers", "Scorers"),
-      ...(managed ? [routeTab("automations", "Automations")] : []),
-      ...(managed ? [routeTab("governance", "Access")] : []),
-      { active: false, href: "/docs", label: "API docs", opensInNewTab: true },
+    const candidateGroups: NavigationGroup[] = [
+      {
+        id: "overview",
+        items: [routeTab("factory", "Overview")],
+      },
+      {
+        id: "execution",
+        label: "Execution",
+        items: [
+          ...(managed ? [routeTab("workflows", "Workflows")] : []),
+          ...(managed ? [routeTab("automations", "Automations")] : []),
+        ],
+      },
+      {
+        id: "building-blocks",
+        label: "Building blocks",
+        items: [
+          routeTab("agents", "Agents"),
+          ...(managed ? [routeTab("context", "Context"), routeTab("memory", "Memory")] : []),
+          routeTab("scorers", "Scorers"),
+        ],
+      },
+      {
+        id: "environment",
+        label: "Environment",
+        items: [
+          ...(definition ? [routeTab("definition", "Runtime & Releases")] : []),
+          ...(managed ? [routeTab("governance", "Access")] : []),
+        ],
+      },
     ];
+    groups = candidateGroups.filter((group) => group.items.length > 0);
+    tabs = groups.flatMap((group) => group.items);
   }
 
-  return { activeItem: sidebar.find((item) => item.active), sections, sidebar, tabs };
+  return { activeItem: sidebar.find((item) => item.active), groups, sections, sidebar, tabs };
 }
 
 function revealFactoryTab(row: HTMLElement, tab: Element) {
@@ -119,6 +147,85 @@ function revealFactoryTab(row: HTMLElement, tab: Element) {
   const bounds = tab.getBoundingClientRect();
   if (bounds.left < left + 4) row.scrollLeft += bounds.left - (left + 4);
   else if (bounds.right > right - 4) row.scrollLeft += bounds.right - (right - 4);
+}
+
+export function FactorySubNavigation({
+  groups,
+  label,
+}: {
+  groups: readonly NavigationGroup[];
+  label: string;
+}) {
+  const rowRef = useRef<HTMLElement>(null);
+  const activeLabel = groups.flatMap((group) => group.items).find(({ active }) => active)?.label;
+
+  useEffect(() => {
+    const row = rowRef.current;
+    const current = row?.querySelector('[aria-current="page"]');
+    if (!row || !current) return;
+    const revealIfHorizontal = () => {
+      if (row.scrollWidth > row.clientWidth) revealFactoryTab(row, current);
+    };
+    revealIfHorizontal();
+    const resize = new ResizeObserver(revealIfHorizontal);
+    resize.observe(row);
+    return () => resize.disconnect();
+  }, [activeLabel, groups.length]);
+
+  if (groups.length === 0) return null;
+
+  return (
+    <div
+      className="border-b border-border bg-sheet md:sticky md:top-[var(--shell-scroll-padding)] md:h-[calc(100svh-var(--shell-scroll-padding))] md:w-52 md:shrink-0 md:self-start md:overflow-y-auto md:overscroll-contain md:border-r md:border-b-0 md:bg-canvas"
+      data-factory-subnav=""
+    >
+      <nav
+        aria-label={`${label} views`}
+        className="flex items-center gap-1 overflow-x-auto overscroll-x-contain scroll-px-2 px-4 py-1.5 [&::-webkit-scrollbar]:h-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border-strong md:flex-col md:items-stretch md:gap-4 md:overflow-visible md:p-3"
+        onFocus={({ currentTarget, target }) => {
+          if (
+            target.matches(":focus-visible") &&
+            currentTarget.scrollWidth > currentTarget.clientWidth
+          ) {
+            revealFactoryTab(currentTarget, target);
+          }
+        }}
+        ref={rowRef}
+      >
+        {groups.map((group, groupIndex) => (
+          <div
+            className="flex shrink-0 items-center gap-1 md:flex-col md:items-stretch md:gap-0.5"
+            key={group.id}
+            role={group.label ? "group" : undefined}
+            aria-labelledby={group.label ? `factory-nav-group-${group.id}` : undefined}
+          >
+            {groupIndex > 0 ? (
+              <span aria-hidden="true" className="mx-1 h-4 w-px shrink-0 bg-border md:hidden" />
+            ) : null}
+            {group.label ? (
+              <span
+                className="type-annotation hidden px-2.5 pb-1 font-semibold uppercase tracking-[0.06em] text-muted md:block"
+                id={`factory-nav-group-${group.id}`}
+              >
+                {group.label}
+              </span>
+            ) : null}
+            {group.items.map(({ active, href, label: itemLabel }) => (
+              <Link
+                aria-current={active ? "page" : undefined}
+                className="ui-factory-nav-link"
+                href={href}
+                key={itemLabel}
+                prefetch={false}
+              >
+                {itemLabel}
+              </Link>
+            ))}
+          </div>
+        ))}
+      </nav>
+    </div>
+  );
 }
 
 export function WorkspaceGroupTabs({

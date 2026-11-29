@@ -304,11 +304,11 @@ export function AutomationEditor({
           ? "Could not check approved targets. Refresh this page to try again."
           : setupHref
             ? "No approved agent or workflow is available. Check the published definition, its execution grant, and its credential binding."
-            : "No approved agent or workflow is available. Ask a workspace owner or admin to check Pipeline setup."}
+            : "No approved agent or workflow is available. Ask a workspace owner or admin to check Runtime & Releases setup."}
       </p>
       {!setupFailed && setupHref ? (
         <Link href={setupHref} className="text-accent underline underline-offset-4">
-          Review Pipeline setup
+          Review Runtime &amp; Releases setup
         </Link>
       ) : null}
     </div>

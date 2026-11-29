@@ -130,7 +130,9 @@ test("an operator authors, binds, and revisits exact scorer revisions", async ({
     await capture(page, info, "04-scorer-historical-mobile-dark");
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.getByRole("link", { name: "Select revision 1 in Pipeline", exact: true }).click();
+    await page
+      .getByRole("link", { name: "Select revision 1 in Runtime & Releases", exact: true })
+      .click();
     await expect(
       page.getByRole("button", { name: "Remove Invoice verification · Revision 1" }),
     ).toBeVisible();

@@ -320,7 +320,7 @@ export function FactorySettingsPanel({ defaultFactoryId, workspaceSlug }: Defaul
                       : undefined
                   }
                 >
-                  Open Pipeline editor
+                  Open Runtime &amp; Releases
                 </FactorySettingsHandoff>
               ) : null)}
           </div>

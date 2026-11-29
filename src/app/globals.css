@@ -320,6 +320,14 @@
     @apply font-semibold text-foreground underline decoration-border-strong underline-offset-4;
   }
 
+  .ui-factory-nav-link {
+    @apply inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-[6px] px-2.5 text-[13px] font-medium text-muted transition-[color,background-color] duration-150 hover:bg-control-hover hover:text-foreground md:min-h-8 md:w-full;
+  }
+
+  .ui-factory-nav-link[aria-current="page"] {
+    @apply bg-control-muted font-semibold text-foreground md:border-s-2 md:border-accent md:-ms-[2px];
+  }
+
   .ui-shell-nav-link {
     @apply inline-flex min-h-9 shrink-0 items-center rounded-[6px] px-2.5 text-[13px] font-medium text-muted transition-[color,background-color,transform] duration-150 lg:px-3;
   }
@@ -1481,7 +1489,8 @@
 
 [data-shell-header] :where(button, a):focus-visible,
 .ui-workspace-tab:focus-visible,
-.ui-workspace-subnav-link:focus-visible {
+.ui-workspace-subnav-link:focus-visible,
+.ui-factory-nav-link:focus-visible {
   outline-offset: -2px;
   box-shadow: none;
 }
@@ -1546,6 +1555,7 @@
     .ui-top-nav-tab,
     .ui-filter-chip,
     .ui-shell-nav-link,
+    .ui-factory-nav-link,
     .ui-touch-target,
     .ui-dropdown-item,
     .ui-menu-item,
