@@ -4,6 +4,7 @@ import "@testing-library/jest-dom/vitest";
 
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 
 import { verificationData } from "@/features/onboarding/fixtures";
 import { applySandboxSettingsToData } from "@/features/settings/settings-data-updates";
@@ -16,7 +17,11 @@ const mock = vi.hoisted(() => ({
   capability: vi.fn<(props: unknown) => null>(() => null),
 }));
 
-vi.mock("./factory-settings", () => ({ useFactorySettings: mock.useFactory }));
+vi.mock("./factory-settings", () => ({
+  FactorySettingsHandoff: ({ href, children }: { href?: string; children: ReactNode }) =>
+    href ? <a href={href}>{children}</a> : <p>Default factory unavailable</p>,
+  useFactorySettings: mock.useFactory,
+}));
 vi.mock("./sandbox-capability-section", () => ({ SandboxCapabilitySection: mock.capability }));
 vi.mock("@/features/onboarding/runtime-readiness", () => ({
   buildVerifyChecklist: () => [
@@ -112,7 +117,14 @@ it.each([
       ...(kind === "draft" ? { draft: { id: "definition" } } : { published: { id: "definition" } }),
     },
   });
-  render(<VerifySetupSection data={data} setData={vi.fn()} setFlashMessage={vi.fn()} />);
+  render(
+    <VerifySetupSection
+      data={data}
+      defaultFactoryId="default-factory"
+      setData={vi.fn()}
+      setFlashMessage={vi.fn()}
+    />,
+  );
 
   expect(screen.getByRole("heading", { name: "Workspace readiness" })).toBeVisible();
   expect(screen.getByText("Workspace sandbox capability")).toBeVisible();
@@ -130,11 +142,11 @@ it.each([
     "href",
     "/w/fixture-workspace/settings?category=personal&provider=cursor#provider-access",
   );
-  expect(mock.capability.mock.calls[0]?.[0]).toMatchObject({
-    definitionTarget: { id: "definition", kind, repositoryId: "repo-a" },
-    onCheckChange: undefined,
-    sandboxConnected: true,
-  });
+  expect(screen.getByRole("link", { name: "Open Factory sandbox check" })).toHaveAttribute(
+    "href",
+    `/w/fixture-workspace/settings/factory-definition?factory=default-factory&${kind}=definition&capabilityRepository=repo-a#capability-check`,
+  );
+  expect(mock.capability).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -155,9 +167,19 @@ it.each([
 
     expect(mock.capability.mock.calls[0]?.[0]).toMatchObject({
       canManage,
-      definitionTarget: undefined,
       preferredRepositoryId: "repo-a",
       sandboxConnected: enabled,
     });
   },
 );
+
+it("does not fall back to a workspace mutation when the definition status cannot be loaded", () => {
+  mock.useFactory.mockReturnValue({ phase: "error", snapshot: null });
+  render(<VerifySetupSection data={data} setData={vi.fn()} setFlashMessage={vi.fn()} />);
+
+  expect(screen.getByRole("link", { name: "Reload factory configuration" })).toHaveAttribute(
+    "href",
+    "#factory-configuration",
+  );
+  expect(mock.capability).not.toHaveBeenCalled();
+});

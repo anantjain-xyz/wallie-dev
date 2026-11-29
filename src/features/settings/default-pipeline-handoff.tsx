@@ -4,7 +4,10 @@ import Link from "next/link";
 
 import { PipelineReadView } from "@/features/pipeline/pipeline-read-view";
 import { DeliveryPolicySection } from "@/features/settings/delivery-policy-section";
-import { useFactorySettings } from "@/features/settings/factory-settings";
+import {
+  FactoryDraftReviewHandoff,
+  useFactorySettings,
+} from "@/features/settings/factory-settings";
 import type { SettingsPageData } from "@/features/settings/data";
 import { Section } from "@/features/settings/settings-ui";
 
@@ -65,23 +68,33 @@ export function DefaultPipelineHandoff({
 
 export function DefaultDeliveryPolicy({
   canManage,
+  defaultFactoryId,
   livePipelineId,
   workspaceId,
+  workspaceSlug,
 }: {
   canManage: boolean;
+  defaultFactoryId?: string;
   livePipelineId?: string;
   workspaceId: string;
+  workspaceSlug: string;
 }) {
   const factory = useFactorySettings();
   const pipelineId = factory?.snapshot?.pipeline.id ?? livePipelineId;
   if (!pipelineId) return null;
   return (
     <Section anchorId="delivery-policy" heading="h3" title="Delivery policy">
-      <DeliveryPolicySection
-        canManage={canManage}
-        pipelineId={pipelineId}
-        workspaceId={workspaceId}
-      />
+      <div className="space-y-4">
+        <DeliveryPolicySection
+          canManage={canManage}
+          pipelineId={pipelineId}
+          workspaceId={workspaceId}
+        />
+        <FactoryDraftReviewHandoff
+          defaultFactoryId={defaultFactoryId}
+          workspaceSlug={workspaceSlug}
+        />
+      </div>
     </Section>
   );
 }

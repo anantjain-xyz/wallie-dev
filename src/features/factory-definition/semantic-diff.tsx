@@ -1,5 +1,6 @@
 import { Status } from "@/components/ui/status";
 import type { CompiledFactoryDefinition } from "@/lib/factory-definitions/compiler";
+import type { FactoryEditorDocument } from "@/lib/factory-definitions/editor-contracts";
 import {
   grantReferenceKey,
   routingConfigurationKey,
@@ -97,6 +98,7 @@ export function FactorySemanticDiff({
   afterLabel = "Candidate",
   references,
   repositories,
+  stagedPolicies,
 }: {
   before: CompiledFactoryDefinition | null;
   after: CompiledFactoryDefinition | null;
@@ -104,9 +106,10 @@ export function FactorySemanticDiff({
   afterLabel?: string;
   references?: Partial<Record<ReferenceKind, NamedReference[]>>;
   repositories?: readonly { id: string; fullName: string }[];
+  stagedPolicies?: FactoryEditorDocument["stagedPolicies"];
 }) {
   function display(label: string, value: FactoryDiffValue, side: number): FactoryDiffValue {
-    if (value === null || (!references && !repositories)) return value;
+    if (value === null || (!references && !repositories && !stagedPolicies)) return value;
     const bundle = side === 0 ? before : after;
     const name = (kind: ReferenceKind, id: string, fallback: string) =>
       displayedReference(findReference(references?.[kind] ?? [], id), fallback);
@@ -118,9 +121,13 @@ export function FactorySemanticDiff({
       case "Pipeline":
         return name("pipeline", String(value), "Pipeline unavailable");
       case "Execution policy revision":
-        return name("executionPolicy", String(value), "Policy revision unavailable");
+        return side === 1 && stagedPolicies?.execution
+          ? "Staged for this draft"
+          : name("executionPolicy", String(value), "Policy revision unavailable");
       case "Delivery policy revision":
-        return name("deliveryPolicy", String(value), "Policy revision unavailable");
+        return side === 1 && stagedPolicies?.delivery
+          ? "Staged for this draft"
+          : name("deliveryPolicy", String(value), "Policy revision unavailable");
       case "Agent prompt revision":
       case "Implementation agent":
         return prompt

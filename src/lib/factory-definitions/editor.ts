@@ -95,8 +95,19 @@ async function editorDocument(
     bundle,
   };
   if (kind === "draft") {
-    const { pipelineName } = readFactorySettingsMetadata(row.settings_metadata);
+    const { pipelineName, executionPolicy, deliveryPolicy } = readFactorySettingsMetadata(
+      row.settings_metadata,
+    );
     if (pipelineName) document.pipelineName = pipelineName;
+    const execution =
+      executionPolicy?.id === bundle.executionPolicyRevisionId
+        ? executionPolicy.requirements
+        : undefined;
+    const delivery =
+      deliveryPolicy?.id === bundle.deliveryPolicyRevisionId
+        ? deliveryPolicy.requirements
+        : undefined;
+    if (execution || delivery) document.stagedPolicies = { execution, delivery };
   }
   if (kind === "draft" && bundle.modelRouting) {
     const evidenceDraftIds = [row.id];
@@ -427,6 +438,14 @@ export async function loadFactoryEditorSnapshot(
     draft: draftDefinition,
     baseline: baselineSetup?.baseline ?? null,
     readySandboxProviders,
+    sandboxProviders: sandbox.enabledProviders.map((provider) => {
+      const connection = sandbox.connections[provider];
+      return {
+        provider,
+        connectionRevision:
+          connection?.status === "connected" ? (connection.connectionRevision ?? null) : null,
+      };
+    }),
     ...(factory.is_default ? { defaultPipeline: defaultPipelineState } : {}),
     ...(pipeline
       ? {

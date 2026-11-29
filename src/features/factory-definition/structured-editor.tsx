@@ -35,7 +35,7 @@ import {
 } from "@/lib/factory-definitions/schema";
 import { MAX_MCP_BINDINGS, mcpOperationScopeId } from "@/lib/factory-mcp/manifest";
 import { MAX_FACTORY_SKILL_REVISIONS } from "@/lib/factory-skills/contracts";
-import { SANDBOX_PROVIDERS, sandboxProviderSchema } from "@/lib/sandbox-connections/contracts";
+import { sandboxProviderSchema } from "@/lib/sandbox-connections/contracts";
 
 import {
   displayedReference,
@@ -170,6 +170,9 @@ export function StructuredFactoryDefinitionEditor({
   publishedAgentRevision,
   repositories,
   routingQualification,
+  sandboxConnectionsHref,
+  enabledSandboxProviders,
+  readySandboxProviders,
   workingAgent,
   value,
 }: {
@@ -188,6 +191,9 @@ export function StructuredFactoryDefinitionEditor({
   publishedAgentRevision?: string;
   repositories: Parameters<typeof FactoryRepositoryBindingsEditor>[0]["repositories"];
   routingQualification?: RoutingQualificationStatus;
+  sandboxConnectionsHref?: string;
+  enabledSandboxProviders: readonly SerialFactoryDefinition["sandboxProvider"][];
+  readySandboxProviders: readonly SerialFactoryDefinition["sandboxProvider"][];
   workingAgent?: { revisionId: string; agentId: string };
   value: SerialFactoryDefinition;
 }) {
@@ -332,29 +338,61 @@ export function StructuredFactoryDefinitionEditor({
     ]);
   }
 
+  const sandboxAvailable = enabledSandboxProviders.includes(value.sandboxProvider);
+  const sandboxOptions = [
+    ...enabledSandboxProviders.map((provider) => ({
+      label: sandboxLabels[provider],
+      value: provider,
+    })),
+    ...(!sandboxAvailable
+      ? [
+          {
+            disabled: true,
+            label: `${sandboxLabels[value.sandboxProvider]} (unavailable)`,
+            value: value.sandboxProvider,
+          },
+        ]
+      : []),
+  ];
   const advancedFields = (
     <>
       <section
-        aria-labelledby={`${editorId}-runtime`}
+        aria-labelledby="definition-runtime"
         className="min-w-0 space-y-4 border-t border-border pt-6"
       >
-        <h3 className="type-section-title text-foreground" id={`${editorId}-runtime`}>
+        <h3 className="type-section-title text-foreground" id="definition-runtime" tabIndex={-1}>
           Runtime
         </h3>
+        {sandboxConnectionsHref ? (
+          <p className="type-secondary text-muted">
+            The sandbox provider applies to new sessions after publication. Manage workspace
+            connections in{" "}
+            <Link className="underline" href={sandboxConnectionsHref}>
+              Sandbox connections
+            </Link>
+            .
+          </p>
+        ) : null}
+        {!sandboxAvailable || !readySandboxProviders.includes(value.sandboxProvider) ? (
+          <p className="type-secondary text-warning">
+            {sandboxAvailable
+              ? `Connect ${sandboxLabels[value.sandboxProvider]} before running the factory check.`
+              : "The saved sandbox provider isn’t enabled in this deployment. Choose an enabled provider to save the draft."}
+          </p>
+        ) : null}
         <div className="grid gap-4 sm:grid-cols-2">
           <SelectField
             id="definition-field-sandboxProvider"
-            disabled={disabled}
+            disabled={disabled || !enabledSandboxProviders.length}
             label="Sandbox provider"
             onValueChange={(next) => {
               if (disabled) return;
               const provider = sandboxProviderSchema.safeParse(next);
-              if (provider.success) update("sandboxProvider", provider.data);
+              if (provider.success && enabledSandboxProviders.includes(provider.data)) {
+                update("sandboxProvider", provider.data);
+              }
             }}
-            options={SANDBOX_PROVIDERS.map((provider) => ({
-              label: sandboxLabels[provider],
-              value: provider,
-            }))}
+            options={sandboxOptions}
             value={value.sandboxProvider}
           />
           <SelectField

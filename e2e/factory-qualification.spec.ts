@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
-import { RECOMMENDED_AGENT_EFFORT } from "@/lib/agent-config/contracts";
+import { getRecommendedAgentModel, RECOMMENDED_AGENT_EFFORT } from "@/lib/agent-config/contracts";
 import { candidateSmokeStartSchema } from "@/lib/factory-definitions/candidate-smoke-contracts";
 import { factoryEditorSnapshotResponseSchema } from "@/lib/factory-definitions/editor-contracts";
 import { factorySettingsResponseSchema } from "@/lib/factory-definitions/settings-contracts";
@@ -13,6 +13,7 @@ import {
   serialFactoryDefinitionSchema,
   type SerialFactoryDefinition,
 } from "@/lib/factory-definitions/schema";
+import { serializeFactoryDefinition } from "@/lib/factory-definitions/serialization";
 import { mcpOperationScopeId } from "@/lib/factory-mcp/manifest";
 import { getSandboxProviderContract } from "@/lib/sandbox/provider-contract";
 import type { Database } from "@/lib/supabase/database.types";
@@ -1121,6 +1122,517 @@ test("Default Pipeline cutover preserves setup, shared drafts, publication and m
       await checked(admin.from("workspaces").delete().eq("id", workspaceId));
     for (const userId of users) {
       const { error } = await admin.auth.admin.deleteUser(userId);
+      if (error) throw error;
+    }
+  }
+});
+
+test("Default controls hand off the exact scope, writer and saved candidate", async ({
+  baseURL,
+  browser,
+  page,
+}, info) => {
+  test.skip(
+    process.env.WALLIE_FACTORY_QUALIFICATION !== "1",
+    "Requires disposable local Supabase.",
+  );
+  test.setTimeout(150_000);
+  const app = localUrl(baseURL);
+  const supabase = localUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const key = process.env.SUPABASE_SECRET_KEY;
+  if (!key || process.env.WALLIE_WORKER_WAKE_URL || process.env.OPENROUTER_API_KEY)
+    throw new Error("Use disposable Supabase without external worker wake or title generation.");
+  const admin = createClient<Database>(supabase, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const slug = `default-controls-${randomUUID().slice(0, 8)}`;
+  const users: string[] = [];
+  let workspaceId: string | undefined;
+  async function account(role: string) {
+    const email = `${slug}-${role}@example.test`;
+    const result = await admin.auth.admin.createUser({ email, email_confirm: true });
+    if (result.error) throw result.error;
+    users.push(result.data.user.id);
+    return { id: result.data.user.id, email };
+  }
+
+  try {
+    const owner = await account("owner");
+    const workspace = await checked(
+      admin.rpc("create_workspace", {
+        actor_user_id: owner.id,
+        actor_email: owner.email,
+        requested_slug: slug,
+        workspace_name: "Northwind Studio",
+      }),
+    );
+    workspaceId = workspace.id;
+    const fixture = await setupDraftWorkspace(admin, workspace.id, owner.id);
+    const other = await checked(
+      admin.rpc("create_factory", {
+        p_workspace_id: workspace.id,
+        p_actor_user_id: owner.id,
+        p_name: "Support factory",
+        p_slug: "support",
+      }),
+    );
+    const foreignRepository = await fixtureRepository(
+      admin,
+      {
+        workspaceId: workspace.id,
+        factoryId: other.id,
+        installationId: fixture.installationId,
+      },
+      "support",
+    );
+    const settingsPath = `/w/${slug}/settings`;
+    const connectorsScope = `${settingsPath}?factory=${other.id}`;
+    const definitionPath = `${settingsPath}/factory-definition?factory=${fixture.factoryId}`;
+    const workspaceApi = `/api/workspaces/${workspace.id}`;
+    const settingsApi = `${workspaceApi}/factory-definition/settings`;
+    const definitionApi = `${workspaceApi}/factories/${fixture.factoryId}/definition`;
+    const workspaceProbeApi = `${workspaceApi}/sandbox-capability-check`;
+    const factoryProbeApi = `${definitionApi}/capability-check`;
+    const verify = page.locator("#verify");
+    const status = page.locator("#factory-configuration");
+    const runProbe = page.getByRole("button", { name: "Run sandbox check", exact: true });
+    const capability = page.locator("#capability-check");
+    const reviewLink = status.getByRole("link", { name: "Review and test saved draft" });
+    const review = page.getByRole("button", { name: "Review publication" });
+    const probeLink = verify.getByRole("link", { name: "Open Factory sandbox check" });
+    const getSettings = async () => {
+      const result = await page.request.get(settingsApi);
+      expect(result.ok(), await result.text()).toBe(true);
+      return factorySettingsResponseSchema.parse(await result.json()).snapshot!;
+    };
+    const readEditor = async () => {
+      const result = await page.request.get(`${definitionApi}/editor`);
+      expect(result.ok(), await result.text()).toBe(true);
+      return factoryEditorSnapshotResponseSchema.parse(await result.json()).snapshot;
+    };
+    const seedReceipt = async ({
+      revision,
+      digest,
+      model = getRecommendedAgentModel("codex"),
+    }: {
+      revision: string;
+      digest?: string;
+      model?: string;
+    }) =>
+      checked(
+        admin.from("sandbox_capability_checks").insert({
+          workspace_id: workspace.id,
+          github_repository_id: fixture.repositoryId,
+          sandbox_provider: provider,
+          sandbox_connection_revision: revision,
+          agent_provider: "codex",
+          agent_model: model,
+          factory_definition_digest: digest ?? null,
+          status: "success",
+          capabilities: Object.fromEntries(
+            requiredProbes.map((probe) => [probe, { ok: true, detail: null }]),
+          ),
+        }),
+      );
+    let connectionRevision = fixture.connectionRevision;
+    const probeWrites: Array<{ path: string; body: unknown }> = [];
+    const testStarts: string[] = [];
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (request.method() === "POST" && path.endsWith("/candidate-tests")) testStarts.push(path);
+    });
+    await page.route(
+      (url) =>
+        url.pathname === workspaceProbeApi ||
+        (url.pathname.startsWith(workspaceApi) && url.pathname.endsWith("/capability-check")),
+      async (route) => {
+        if (route.request().method() !== "POST") return route.continue();
+        // Substitute hosted execution. Persist the fixture receipt and read it through the real GET.
+        const path = new URL(route.request().url()).pathname;
+        const body = route.request().postDataJSON() as {
+          repositoryId: string;
+          target?: { kind: "draft" | "revision"; id: string };
+        };
+        probeWrites.push({ path, body });
+        expect(body.repositoryId).toBe(fixture.repositoryId);
+        const query = new URLSearchParams({ repositoryId: body.repositoryId });
+        let digest: string | undefined;
+        let model: string | undefined;
+        if (body.target) {
+          expect(path).toBe(factoryProbeApi);
+          const { kind, id } = body.target;
+          query.set(kind === "draft" ? "draftId" : "revisionId", id);
+          const row = await checked(
+            admin
+              .from(kind === "draft" ? "factory_definition_drafts" : "factory_definition_revisions")
+              .select("canonical_digest,definition_json")
+              .eq("id", id)
+              .eq("factory_id", fixture.factoryId)
+              .single(),
+          );
+          digest = row.canonical_digest;
+          model = compiledFactoryDefinitionSchema.parse(JSON.parse(row.definition_json)).agent
+            .model;
+        }
+        await seedReceipt({ revision: connectionRevision, digest, model });
+        const result = await page.request.get(`${path}?${query}`);
+        expect(result.ok(), await result.text()).toBe(true);
+        await route.fulfill({ response: result, status: 202 });
+      },
+    );
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+    await signInViaMagicLink(page, connectorsScope, { baseURL: app, email: owner.email });
+
+    await test.step("No saved target leaves the workspace-only probe and old Verify anchor intact", async () => {
+      await page.goto(`${connectorsScope}&category=workspace#cloud-execution`);
+      await expect(page).toHaveURL(
+        (url) => url.hash === "#verify" && url.searchParams.get("factory") === other.id,
+      );
+      await expect(page.getByRole("heading", { name: "Verify setup", exact: true })).toBeFocused();
+      await expect(verify.getByRole("heading", { name: "Workspace readiness" })).toBeVisible();
+      await expect(probeLink).toHaveCount(0);
+      await expect(runProbe).toBeEnabled();
+      await runProbe.click();
+      await expect(
+        verify.getByText("Latest check for factory-qualification/fixture"),
+      ).toBeVisible();
+      expect(probeWrites).toEqual([
+        { path: workspaceProbeApi, body: { repositoryId: fixture.repositoryId } },
+      ]);
+    });
+
+    let savedDraft: NonNullable<Awaited<ReturnType<typeof readEditor>>["draft"]>;
+    await test.step("Runtime from the sibling connector scope opens Default and replaces a disabled provider", async () => {
+      await page.goto(definitionPath);
+      await page.getByRole("button", { name: "Save draft", exact: true }).click();
+      await expect(
+        page.getByText("Draft saved. The published definition hasn’t changed."),
+      ).toBeVisible();
+      const initial = await readEditor();
+      expect(initial.sandboxProviders?.map(({ provider }) => provider)).not.toContain("daytona");
+      const stored = serializeFactoryDefinition({
+        ...initial.draft!.bundle,
+        sandboxProvider: "daytona",
+      });
+      await checked(
+        admin.rpc("save_settings_factory_definition_draft", {
+          p_workspace_id: workspace.id,
+          p_factory_id: fixture.factoryId,
+          p_actor_user_id: owner.id,
+          p_expected_activation_number: 0,
+          p_expected_draft_id: initial.draft!.id,
+          p_canonical_digest: stored.canonicalDigest,
+          p_definition_json: stored.definitionJson,
+          p_settings_metadata: {},
+        }),
+      );
+      await checked(
+        admin
+          .from("workspace_sandbox_settings")
+          .update({ active_provider: "vercel" })
+          .eq("workspace_id", workspace.id),
+      );
+      const liveProvider = () =>
+        checked(
+          admin
+            .from("workspace_sandbox_settings")
+            .select("active_provider,revision")
+            .eq("workspace_id", workspace.id)
+            .single(),
+        );
+      const before = await liveProvider();
+      await page.goto(`${connectorsScope}#coding-agent`);
+      const runtime = page.locator("#runtime");
+      const link = runtime.getByRole("link", { name: "Open Default runtime" });
+      await expect(
+        page
+          .locator("#connector-resources")
+          .getByRole("combobox", { name: "Factory", exact: true }),
+      ).toHaveText("Support factory");
+      await expect(runtime.getByRole("textbox", { name: "Model" })).toBeVisible();
+      await expect(runtime.getByRole("combobox", { name: "Sandbox provider" })).toHaveCount(0);
+      await expect(link).toHaveAttribute("href", `${definitionPath}#definition-runtime`);
+      await link.press("Enter");
+      await expect(page.getByRole("heading", { name: "Runtime", exact: true })).toBeFocused();
+      const advanced = page.locator("#definition-advanced");
+      await expect(advanced).toHaveAttribute("open", "");
+      const picker = page.getByRole("combobox", { name: "Sandbox provider", exact: true });
+      await expect(picker).toHaveText("Daytona (unavailable)");
+      const back = advanced.getByRole("link", { name: "Sandbox connections" });
+      await expect(back).toHaveAttribute("href", `${settingsPath}#sandbox`);
+      await back.press("Enter");
+      await expect(
+        page.getByRole("heading", { name: "Sandbox connections", exact: true }),
+      ).toBeFocused();
+      await page.goto(`${definitionPath}#definition-runtime`);
+      await expect(picker).toHaveText("Daytona (unavailable)");
+      await page
+        .getByRole("heading", { name: "Runtime", exact: true })
+        .locator("..")
+        .screenshot({ path: info.outputPath("default-runtime-recovery.png") });
+      const listbox = await openDropdownListbox(picker);
+      await expect(listbox.getByRole("option", { name: "Daytona (unavailable)" })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+      await expect(listbox.getByRole("option", { name: "Vercel Sandbox" })).toBeVisible();
+      await listbox.getByRole("option", { name: "E2B", exact: true }).click();
+      await page.getByRole("button", { name: "Save draft", exact: true }).click();
+      await expect(
+        page.getByText("Draft saved. The published definition hasn’t changed."),
+      ).toBeVisible();
+      savedDraft = (await readEditor()).draft!;
+      expect(savedDraft.bundle.sandboxProvider).toBe("e2b");
+      expect(await liveProvider()).toEqual(before);
+      const drafts = await checked(
+        admin
+          .from("factory_definition_drafts")
+          .select("factory_id")
+          .eq("workspace_id", workspace.id),
+      );
+      expect(drafts).toEqual(Array(3).fill({ factory_id: fixture.factoryId }));
+    });
+
+    let draftProbeHref: string;
+    await test.step("Verify links the displayed draft and its writer, and a replacement makes its receipt stale", async () => {
+      await seedReceipt({
+        revision: connectionRevision,
+        digest: savedDraft.digest,
+        model: savedDraft.bundle.agent.model,
+      });
+      await page.goto(`${connectorsScope}#verify`);
+      await expect(verify.getByRole("heading", { name: "Workspace readiness" })).toBeVisible();
+      await expect(probeLink).toHaveAttribute(
+        "href",
+        `${definitionPath}&draft=${savedDraft.id}&capabilityRepository=${fixture.repositoryId}#capability-check`,
+      );
+      draftProbeHref = (await probeLink.getAttribute("href"))!;
+      await expect(verify.getByRole("button", { name: "Run sandbox check" })).toHaveCount(0);
+      connectionRevision = (
+        await checked(
+          admin
+            .from("workspace_e2b_sandbox_connections")
+            .update({
+              encrypted_api_key: "unused-replaced-local-fixture",
+              connection_revision: randomUUID(),
+            })
+            .eq("workspace_id", workspace.id)
+            .select("connection_revision")
+            .single(),
+        )
+      ).connection_revision;
+      expect(connectionRevision).not.toBe(fixture.connectionRevision);
+      await probeLink.press("Enter");
+      await expect(capability).toBeFocused();
+      await expect(capability).toContainText("factory-qualification/fixture");
+      await expect(capability).toContainText("This result doesn’t verify the selected setup.");
+      expect(probeWrites).toHaveLength(1);
+      expect(testStarts).toEqual([]);
+      await capability.screenshot({ path: info.outputPath("default-probe-stale.png") });
+      await runProbe.click();
+      await expect(
+        capability.getByText("Latest check for factory-qualification/fixture"),
+      ).toBeVisible();
+      expect(probeWrites[1]).toEqual({
+        path: factoryProbeApi,
+        body: { target: { kind: "draft", id: savedDraft.id }, repositoryId: fixture.repositoryId },
+      });
+      await page.goto(draftProbeHref.replace(fixture.repositoryId, foreignRepository.id));
+      await expect(capability).toContainText("This writer repository is unavailable");
+      await expect(runProbe).toBeDisabled();
+    });
+
+    await substituteCandidateExecution({
+      page,
+      admin,
+      workspaceId: workspace.id,
+      factoryId: fixture.factoryId,
+      userId: owner.id,
+      connectionRevision,
+    });
+    await test.step("Settings-authored policies are reviewed and tested on one draft before publication", async () => {
+      await page.goto(`${connectorsScope}#delivery-policy`);
+      const delivery = page.locator("#delivery-policy");
+      await expect(status.getByRole("button", { name: "Publish draft", exact: true })).toHaveCount(
+        0,
+      );
+      await delivery
+        .getByRole("textbox", { name: /Required GitHub checks/ })
+        .fill("fixture-policy-check");
+      await expect(reviewLink).toHaveCount(0);
+      const [deliverySaved] = await Promise.all([
+        page.waitForResponse(
+          (response) =>
+            new URL(response.url()).pathname === settingsApi &&
+            response.request().method() === "POST",
+        ),
+        delivery.getByRole("button", { name: "Save delivery policy draft" }).click(),
+      ]);
+      expect(deliverySaved.ok(), await deliverySaved.text()).toBe(true);
+      await expect(reviewLink).toBeVisible();
+      const olderReview = (await reviewLink.getAttribute("href"))!;
+      const execution = page.getByRole("form", { name: "Execution policy" });
+      await execution.getByRole("spinbutton", { name: /Maximum repair attempts/ }).fill("7");
+      await expect(reviewLink).toHaveCount(0);
+      await execution.getByRole("button", { name: "Save to draft" }).click();
+      await expect(reviewLink).toBeVisible();
+      const candidate = await getSettings();
+      const exactDraft = candidate.draft!;
+      const currentReview = `${definitionPath}&draft=${exactDraft.id}&reviewActivation=0#candidate-tests`;
+      await expect(reviewLink).toHaveAttribute("href", currentReview);
+      await expect(
+        delivery.getByRole("link", { name: "Review and test saved draft" }),
+      ).toHaveAttribute("href", currentReview);
+      await expect(
+        page.locator("#runtime").getByRole("link", { name: "Review and test saved draft" }),
+      ).toHaveAttribute("href", currentReview);
+      await status.screenshot({ path: info.outputPath("default-settings-review-link.png") });
+      await reviewLink.press("Enter");
+      await expect(page.locator("#candidate-tests")).toBeFocused();
+      await expect(review).toBeDisabled();
+      expect(testStarts).toEqual([]);
+      await page.getByRole("link", { name: "Review saved draft changes" }).press("Enter");
+      await page.getByText(/Compare saved draft/).click();
+      const comparison = page.locator("#publish-review");
+      const policies = comparison.getByRole("region", { name: "Staged policy requirements" });
+      await expect(
+        policies.getByRole("heading", { name: "Staged execution policy" }),
+      ).toBeVisible();
+      await expect(policies.getByText("7", { exact: true })).toBeVisible();
+      await expect(policies.getByText("fixture-policy-check", { exact: true })).toBeVisible();
+      await expect(comparison.getByText("Staged for this draft", { exact: true })).toHaveCount(2);
+      await policies.screenshot({ path: info.outputPath("default-policy-review.png") });
+      await page.goto(olderReview);
+      await expect(page.locator("#candidate-tests")).toContainText(
+        "The linked draft is no longer current",
+      );
+      await expect(review).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Run configuration test" })).toHaveCount(0);
+      const publish = (draftId: string, expectedActivationNumber: number) =>
+        page.request.post(`${definitionApi}/settings`, {
+          data: { action: "publish", draftId, expectedActivationNumber },
+        });
+      expect(
+        (await publish(new URL(olderReview, app).searchParams.get("draft")!, 0)).status(),
+      ).toBe(409);
+      expect((await publish(exactDraft.id, 0)).status()).toBe(422);
+
+      await page.goto(draftProbeHref);
+      await expect(capability).toContainText(savedDraft.digest.slice(0, 12));
+      await expect(
+        capability.getByText("Latest check for factory-qualification/fixture"),
+      ).toBeVisible();
+      await page.goto(currentReview);
+      await page.getByRole("button", { name: "Run configuration test" }).click();
+      await expect(review).toBeEnabled();
+      expect(testStarts).toEqual([`${definitionApi}/candidate-tests`]);
+      await review.click();
+      await page
+        .getByRole("alertdialog", { name: "Publish this draft?" })
+        .getByRole("button", { name: "Publish draft", exact: true })
+        .click();
+      await expect(page.getByText("Draft published for new sessions.")).toBeVisible();
+      const publishedState = await getSettings();
+      expect(publishedState.activationNumber).toBe(1);
+      expect(publishedState.published?.digest).toBe(exactDraft.digest);
+      expect(publishedState.executionPolicy?.maxRepairAttempts).toBe(7);
+      expect(publishedState.deliveryPolicy?.requiredChecks).toEqual(["fixture-policy-check"]);
+      const effective = (await readEditor()).published!.bundle;
+      const [executionRevision, deliveryRevision] = await Promise.all([
+        checked(
+          admin
+            .from("execution_policy_revisions")
+            .select("requirements")
+            .eq("id", effective.executionPolicyRevisionId!)
+            .single(),
+        ),
+        checked(
+          admin
+            .from("delivery_policy_revisions")
+            .select("requirements")
+            .eq("id", effective.deliveryPolicyRevisionId!)
+            .single(),
+        ),
+      ]);
+      expect(executionRevision.requirements).toMatchObject({ maxRepairAttempts: 7 });
+      expect(deliveryRevision.requirements).toMatchObject({
+        requiredChecks: ["fixture-policy-check"],
+      });
+      expect((await publish(exactDraft.id, 0)).status()).toBe(409);
+    });
+
+    await test.step("A published-only link stays on the revision and members do not receive restricted links", async () => {
+      const publishedState = await getSettings();
+      await page.goto(`${connectorsScope}#verify`);
+      const publishedHref = `${definitionPath}&revision=${publishedState.published!.id}&capabilityRepository=${fixture.repositoryId}#capability-check`;
+      await expect(probeLink).toHaveAttribute("href", publishedHref);
+      const save = await page.request.post(settingsApi, {
+        data: {
+          action: "save",
+          expectedActivationNumber: publishedState.activationNumber,
+          expectedDraftId: null,
+          patch: {
+            kind: "execution-policy",
+            requirements: { ...publishedState.executionPolicy, maxRepairAttempts: 8 },
+          },
+        },
+      });
+      expect(save.ok(), await save.text()).toBe(true);
+      await probeLink.press("Enter");
+      await expect(capability).toBeFocused();
+      await expect(capability).toContainText(
+        `selected revision · ${publishedState.published!.digest.slice(0, 12)}`,
+      );
+      expect(probeWrites).toHaveLength(2);
+      const member = await account("member");
+      await checked(
+        admin.from("workspace_members").insert({
+          workspace_id: workspace.id,
+          user_id: member.id,
+          email: member.email,
+          kind: "human",
+          role: "member",
+        }),
+      );
+      const context = await browser.newContext({
+        baseURL: app,
+        viewport: { width: 390, height: 844 },
+      });
+      try {
+        const memberPage = await context.newPage();
+        await signInViaMagicLink(memberPage, `${settingsPath}#factory-configuration`, {
+          baseURL: app,
+          email: member.email,
+        });
+        const card = memberPage.locator("#factory-configuration");
+        await expect(card).toContainText("Published #1");
+        await expect(card).not.toContainText("Draft");
+        await expect(card.getByRole("button", { name: "Reload configuration" })).toBeEnabled();
+        await expect(
+          memberPage.locator("#verify").getByRole("heading", { name: "Workspace readiness" }),
+        ).toBeVisible();
+        await expect(
+          memberPage.getByRole("link", {
+            name: /Open Default runtime|Open Factory sandbox check|Review and test saved draft/,
+          }),
+        ).toHaveCount(0);
+        expect((await memberPage.request.get(`${definitionApi}/editor`)).status()).toBe(403);
+        expect(
+          (
+            await memberPage.request.get(
+              `${factoryProbeApi}?revisionId=${publishedState.published!.id}&repositoryId=${fixture.repositoryId}`,
+            )
+          ).status(),
+        ).toBe(403);
+      } finally {
+        await context.close();
+      }
+    });
+  } finally {
+    if (workspaceId) await checked(admin.from("workspaces").delete().eq("id", workspaceId));
+    for (const id of users) {
+      const { error } = await admin.auth.admin.deleteUser(id);
       if (error) throw error;
     }
   }

@@ -53,10 +53,57 @@ export function PublishReview({
     confirmation.activationNumber === activationNumber &&
     confirmation.testId === passingTest?.id;
   const changes = `${changeCount} changed ${changeCount === 1 ? "setting or stage" : "settings or stages"}`;
+  const { execution, delivery } = draft.stagedPolicies ?? {};
+  const policies = [
+    ...(execution
+      ? [
+          {
+            title: "Staged execution policy",
+            requirements: [
+              ["Maximum repair attempts", execution.maxRepairAttempts],
+              ["Maximum agent execution time", `${execution.maxExecutionMs / 1000} seconds`],
+              ["Maximum total tokens", execution.maxTotalTokens ?? "No limit"],
+              [
+                "Maximum cost",
+                execution.maxCostUsd === null ? "No limit" : `${execution.maxCostUsd} USD`,
+              ],
+            ],
+          },
+        ]
+      : []),
+    ...(delivery
+      ? [
+          {
+            title: "Staged delivery policy",
+            requirements: [
+              [
+                "Delivery mode",
+                delivery.deliveryMode === "code" ? "Code delivery" : "Analysis only",
+              ],
+              ["Required GitHub checks", delivery.requiredChecks.join(", ") || "None"],
+              ["Required validation evidence", delivery.requiredEvidence.join(", ") || "None"],
+              ["Minimum GitHub approvals", delivery.minimumApprovals],
+              ["Maximum evidence age", `${delivery.freshnessSeconds} seconds`],
+              ["Code owner review", delivery.requireCodeOwnerReview ? "Required" : "Not required"],
+              [
+                "Resolved blocking review threads",
+                delivery.requireResolvedThreads ? "Required" : "Not required",
+              ],
+              [
+                "Final artifact approval",
+                delivery.requireArtifactApprovalForDelivery ? "Required" : "Not required",
+              ],
+            ],
+          },
+        ]
+      : []),
+  ];
   return (
     <section
       aria-label="Publish saved draft"
-      className="min-w-0 space-y-3 border-t border-border pt-4"
+      className="min-w-0 scroll-mt-8 space-y-3 border-t border-border pt-4"
+      id="publish-review"
+      tabIndex={-1}
     >
       <div className="space-y-1">
         <p className="text-sm font-medium">
@@ -102,7 +149,34 @@ export function PublishReview({
         <summary className="cursor-pointer py-2 text-sm font-medium">
           Compare saved draft · {changes}
         </summary>
-        {diffOpen ? diff : null}
+        {diffOpen ? (
+          <>
+            {policies.length ? (
+              <section
+                aria-label="Staged policy requirements"
+                className="space-y-4 rounded-[4px] border border-border p-3"
+              >
+                <p className="type-secondary text-muted">
+                  Publication creates policy revisions from these requirements.
+                </p>
+                {policies.map(({ title, requirements }) => (
+                  <div className="space-y-2" key={title}>
+                    <h3 className="text-sm font-medium">{title}</h3>
+                    <dl className="grid gap-2 text-xs sm:grid-cols-2">
+                      {requirements.map(([label, value]) => (
+                        <div className="min-w-0 break-words" key={label}>
+                          <dt className="text-muted">{label}</dt>
+                          <dd>{value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                ))}
+              </section>
+            ) : null}
+            {diff}
+          </>
+        ) : null}
       </details>
       <DestructiveConfirmationDialog
         actionDisabled={!ready || !matches}

@@ -22,12 +22,16 @@ const idSchema = z
   .string()
   .uuid()
   .transform((id) => id.toLowerCase());
-const activationNumberSchema = z
+const nonnegativeActivationNumberSchema = z
   .string()
-  .regex(/^[1-9]\d*$/)
+  .regex(/^(0|[1-9]\d*)$/)
   .transform(Number)
-  .pipe(z.number().int().safe().positive());
+  .pipe(z.number().int().safe().nonnegative());
+const activationNumberSchema = nonnegativeActivationNumberSchema.pipe(z.number().positive());
 const selectionSchema = z.union([
+  z.object({ draft: idSchema, reviewActivation: nonnegativeActivationNumberSchema }).strict(),
+  z.object({ draft: idSchema, capabilityRepository: idSchema }).strict(),
+  z.object({ revision: idSchema, capabilityRepository: idSchema }).strict(),
   z
     .object({
       revision: idSchema,
@@ -40,7 +44,7 @@ const selectionSchema = z.union([
       ({ activation, restoreFrom }) =>
         restoreFrom === undefined || (activation !== undefined && restoreFrom - 1 === activation),
     ),
-  z.object({ draft: z.string().uuid(), test: z.string().uuid().optional() }).strict(),
+  z.object({ draft: idSchema, test: z.string().uuid().optional() }).strict(),
 ]);
 
 const FACTORY_DEFINITION_RESET_PARAMS = [
@@ -49,6 +53,8 @@ const FACTORY_DEFINITION_RESET_PARAMS = [
   "restoreFrom",
   "draft",
   "test",
+  "reviewActivation",
+  "capabilityRepository",
   "implementationAgent",
   "scorerRevision",
   ...factoryContextHandoffKeys,
@@ -76,6 +82,8 @@ async function FactoryDefinitionPage({
       restoreFrom?: string | string[];
       draft?: string | string[];
       test?: string | string[];
+      reviewActivation?: string | string[];
+      capabilityRepository?: string | string[];
     } & FactoryContextHandoffQuery
   >;
 }) {
@@ -113,7 +121,13 @@ async function FactoryDefinitionPage({
       />
     );
   const selection = selectionSchema.safeParse(target);
-  if ((target.activation !== undefined || target.restoreFrom !== undefined) && !selection.success)
+  const settingsHandoff =
+    target.reviewActivation !== undefined || target.capabilityRepository !== undefined;
+  if (
+    ((settingsHandoff || target.activation !== undefined || target.restoreFrom !== undefined) &&
+      !selection.success) ||
+    (settingsHandoff && !factoryId.data)
+  )
     notFound();
   const { data: factory, error } = await selectFactory(supabase, workspace.id, factoryId.data);
   if (error) throw error;

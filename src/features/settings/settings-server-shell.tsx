@@ -167,10 +167,10 @@ async function IntegrationDetails({
     <>
       <Section
         anchorId="factory-configuration"
-        tagline={`${factoryName ? `${factoryName} is the workspace default.` : "These settings apply to the default factory."}${data.canManage ? " Publish the draft to use it for new sessions." : ""}`}
+        tagline={`${factoryName ? `${factoryName} is the workspace default.` : "These settings apply to the default factory."}${data.canManage ? " Review, test and publish drafts in Factory." : ""}`}
         title="Default factory"
       >
-        <FactorySettingsPanel editorHref={editorHref} />
+        <FactorySettingsPanel defaultFactoryId={factory?.id} workspaceSlug={data.workspace.slug} />
       </Section>
       <DefaultPipelineHandoff
         canManage={data.canManage}
@@ -181,11 +181,18 @@ async function IntegrationDetails({
       />
       <DefaultDeliveryPolicy
         canManage={data.canManage}
+        defaultFactoryId={factory?.id}
         livePipelineId={data.pipeline?.id}
         workspaceId={data.workspace.id}
+        workspaceSlug={data.workspace.slug}
       />
-      <RuntimeIntegrationIsland defaultFactoryName={factoryName} initialData={data} />
+      <RuntimeIntegrationIsland
+        defaultFactoryId={factory?.id}
+        defaultFactoryName={factoryName}
+        initialData={data}
+      />
       <VerifySetupIsland
+        defaultFactoryId={factory?.id}
         defaultFactoryName={factoryName}
         initialData={data}
         pipelineRecoveryHref={editorHref ? `${editorHref}#factory-setup` : undefined}

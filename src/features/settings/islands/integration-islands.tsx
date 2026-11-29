@@ -5,8 +5,11 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import { githubReturnFeedback } from "@/features/github/connection-presentation";
 import type { SettingsPageData } from "@/features/settings/data";
 import { AgentConfigSection } from "@/features/settings/agent-config-section";
-import { FactorySettingsForm, useFactorySettings } from "@/features/settings/factory-settings";
-import { FactorySandboxProviderSettings } from "@/features/settings/factory-sandbox-provider-settings";
+import {
+  FactoryDraftReviewHandoff,
+  FactorySettingsHandoff,
+  useFactorySettings,
+} from "@/features/settings/factory-settings";
 import { ExecutionPolicySection } from "@/features/settings/execution-policy-section";
 import { GitHubInstallSection } from "@/features/settings/github-install-section";
 import { LinearConfigurationSection } from "@/features/settings/linear-configuration-section";
@@ -28,14 +31,12 @@ import {
   dispatchSettingsEvent,
   registerSettingsDataReplayConsumer,
   replaySettingsDataChanges,
-  subscribeToSettingsSandboxChanges,
   SETTINGS_GITHUB_CHANGED,
-  SETTINGS_SANDBOX_CHANGED,
   SETTINGS_SECRETS_CHANGED,
   type GithubChangedDetail,
-  type SandboxChangedDetail,
   type SecretsChangedDetail,
 } from "@/features/settings/settings-island-events";
+import { workspaceFactoryDefinitionPath } from "@/lib/routes";
 
 export function GithubIntegrationIsland({
   canManage,
@@ -107,10 +108,6 @@ export function VercelIntegrationIsland({ initialData }: { initialData: Settings
         canManage={data.canManage}
         onSettingsChange={(settings) => {
           setData((current) => applySandboxSettingsToData(current, settings));
-          dispatchSettingsEvent<SandboxChangedDetail>(SETTINGS_SANDBOX_CHANGED, {
-            settings,
-            workspaceId,
-          });
           dispatchSettingsDataChanged(workspaceId, (current: SettingsPageData) =>
             applySandboxSettingsToData(current, settings),
           );
@@ -231,21 +228,17 @@ export function WorkspaceSecretsIntegrationIsland({
 }
 
 export function RuntimeIntegrationIsland({
+  defaultFactoryId,
   defaultFactoryName,
   initialData,
 }: {
+  defaultFactoryId?: string;
   defaultFactoryName?: string;
   initialData: SettingsPageData;
 }) {
-  const [sandboxData, setSandboxData] = useState(initialData);
+  const factory = useFactorySettings();
+  const workspaceSlug = initialData.workspace.slug;
   const { feedback, setMessage } = useIslandFeedback();
-  useEffect(
-    () =>
-      subscribeToSettingsSandboxChanges(initialData, (settings) =>
-        setSandboxData((current) => applySandboxSettingsToData(current, settings)),
-      ),
-    [initialData],
-  );
 
   return (
     <>
@@ -256,22 +249,39 @@ export function RuntimeIntegrationIsland({
         defaultFactoryName={defaultFactoryName}
         extraContent={
           <>
-            {initialData.canManage ? (
-              <FactorySettingsForm section="sandboxProvider">
-                {(revision) =>
-                  revision ? (
-                    <FactorySandboxProviderSettings
-                      revision={revision}
-                      settings={sandboxData.sandboxSettings}
-                    />
-                  ) : null
-                }
-              </FactorySettingsForm>
+            {initialData.canManage && factory?.phase === "ready" ? (
+              <div className="space-y-2 border-t border-border pt-4">
+                <p className="type-secondary text-muted">
+                  Choose the Default factory’s sandbox provider in Pipeline. Manage workspace
+                  connections in{" "}
+                  <a className="underline" href="#sandbox">
+                    Sandbox connections
+                  </a>
+                  .
+                </p>
+                <FactorySettingsHandoff
+                  href={
+                    defaultFactoryId
+                      ? `${workspaceFactoryDefinitionPath(workspaceSlug, { factory: defaultFactoryId })}#definition-runtime`
+                      : undefined
+                  }
+                >
+                  Open Default runtime
+                </FactorySettingsHandoff>
+              </div>
             ) : null}
             <ExecutionPolicySection
               canManage={initialData.canManage}
               workspaceId={initialData.workspace.id}
             />
+            {initialData.canManage && factory?.snapshot?.draft ? (
+              <div className="mt-4">
+                <FactoryDraftReviewHandoff
+                  defaultFactoryId={defaultFactoryId}
+                  workspaceSlug={workspaceSlug}
+                />
+              </div>
+            ) : null}
           </>
         }
         initialAgentConfig={initialData.agentConfig}

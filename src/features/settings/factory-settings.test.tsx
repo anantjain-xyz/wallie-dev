@@ -17,6 +17,7 @@ import {
 } from "@/lib/factory-definitions/settings-contracts";
 
 const workspaceId = "00000000-0000-4000-8000-000000000001";
+const defaultFactoryId = "00000000-0000-4000-8000-000000000009";
 const firstDraft = { id: "00000000-0000-4000-8000-000000000002", digest: "a".repeat(64) };
 const secondDraft = { id: "00000000-0000-4000-8000-000000000003", digest: "b".repeat(64) };
 const acceptedDraft = { id: "00000000-0000-4000-8000-000000000004", digest: "c".repeat(64) };
@@ -64,7 +65,7 @@ afterEach(() => {
 function renderSettings() {
   return render(
     <FactorySettingsProvider canManage workspaceId={workspaceId}>
-      <FactorySettingsPanel editorHref="/w/demo/settings/factory-definition" />
+      <FactorySettingsPanel defaultFactoryId={defaultFactoryId} workspaceSlug="demo" />
       <AgentConfigSection
         canManage
         extraContent={<ExecutionPolicySection canManage workspaceId={workspaceId} />}
@@ -85,50 +86,11 @@ function runtimeDraftSaveButton() {
   return buttons[0]!;
 }
 
-const allDrafts = [firstDraft, secondDraft, acceptedDraft];
-const testId = "00000000-0000-4000-8000-000000000008";
-
 function stubFactorySettings(
-  handle: (command: FactorySettingsCommand | null) => Response,
-  passingDrafts = allDrafts,
+  handle: (command: FactorySettingsCommand | null) => Response | Promise<Response>,
 ) {
   const api = `/api/workspaces/${workspaceId}/factory-definition`;
-  vi.stubGlobal("fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
-    if (typeof url === "string" && url.startsWith(`${api}/candidate-tests?`)) {
-      const query = new URL(url, "http://wallie.test").searchParams;
-      const draft = passingDrafts.find(
-        ({ id, digest }) => id === query.get("targetId") && digest === query.get("digest"),
-      );
-      expect(query.get("targetKind")).toBe("draft");
-      const tests = draft
-        ? [
-            {
-              id: testId,
-              target: { kind: "draft", id: draft.id },
-              definitionDigest: draft.digest,
-              baseActivationNumber: 1,
-              policyVersion: 1,
-              status: "passed",
-              createdAt: "2026-11-16T18:00:00Z",
-              finishedAt: "2026-11-16T18:01:00Z",
-              evidence: null,
-              error: null,
-            },
-          ]
-        : [];
-      return Response.json({
-        tests,
-        eligibility: {
-          activationNumber: 1,
-          eligible: Boolean(draft),
-          reason: draft
-            ? null
-            : "A current passing smoke test is required for the exact factory candidate.",
-          testId: draft ? testId : null,
-          canTest: true,
-        },
-      });
-    }
+  const fetch = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
     if (url !== `${api}/settings`) return new Response(null, { status: 404 });
 
     const command =
@@ -137,9 +99,17 @@ function stubFactorySettings(
         : null;
     return handle(command);
   });
+  vi.stubGlobal("fetch", fetch);
+  return fetch;
 }
 
-it("saves two sections edited in the same tab and publishes their combined draft", async () => {
+function draftReviewLink(draftId: string) {
+  return `/w/demo/settings/factory-definition?factory=${defaultFactoryId}&draft=${draftId}&reviewActivation=1#candidate-tests`;
+}
+
+const review = () => screen.queryByRole("link", { name: "Review and test saved draft" });
+
+it("saves two sections edited in the same tab and hands off their combined draft", async () => {
   let snapshot = first;
   const commands: FactorySettingsCommand[] = [];
   stubFactorySettings((command) => {
@@ -152,9 +122,8 @@ it("saves two sections edited in the same tab and publishes their combined draft
     ) {
       return Response.json({ error: "Draft changed." }, { status: 409 });
     }
-    if (command.action === "publish") {
-      snapshot = { ...snapshot, activationNumber: 2, published: snapshot.draft, draft: null };
-    } else if (command.patch.kind === "agent") {
+    if (command.action === "publish") throw new Error("Settings must not publish");
+    if (command.patch.kind === "agent") {
       snapshot = { ...snapshot, agent: command.patch.agent, draft: secondDraft };
     } else if (command.patch.kind === "execution-policy") {
       snapshot = { ...snapshot, executionPolicy: command.patch.requirements, draft: acceptedDraft };
@@ -175,7 +144,7 @@ it("saves two sections edited in the same tab and publishes their combined draft
   const revisedDraft = await screen.findByText(secondDraft.digest);
   expect(revisedDraft.closest("details")).not.toHaveAttribute("open");
   expect(repairs()).toHaveValue(8);
-  expect(screen.getByRole("button", { name: "Publish draft" })).toBeDisabled();
+  expect(review()).not.toBeInTheDocument();
 
   fireEvent.click(
     within(screen.getByRole("form", { name: "Execution policy" })).getByRole("button", {
@@ -194,15 +163,8 @@ it("saves two sections edited in the same tab and publishes their combined draft
     patch: { kind: "execution-policy", requirements: { maxRepairAttempts: 8 } },
   });
   expect(await screen.findByText(acceptedDraft.digest)).toBeInTheDocument();
-  await waitFor(() => expect(screen.getByRole("button", { name: "Publish draft" })).toBeEnabled());
-
-  fireEvent.click(screen.getByRole("button", { name: "Publish draft" }));
-  expect(await screen.findByText("No saved draft")).toBeInTheDocument();
-  expect(commands[2]).toEqual({
-    action: "publish",
-    expectedActivationNumber: 1,
-    draftId: acceptedDraft.id,
-  });
+  await waitFor(() => expect(review()).toHaveAttribute("href", draftReviewLink(acceptedDraft.id)));
+  expect(commands).toHaveLength(2);
   expect(screen.getByRole("textbox", { name: "Model" })).toHaveValue("gpt-local");
   expect(repairs()).toHaveValue(8);
 });
@@ -238,7 +200,7 @@ it("keeps a conflict when another dirty section changed before the first draft w
 
   expect(await screen.findByRole("button", { name: "Discard coding agent edits" })).toBeEnabled();
   expect(screen.getByRole("textbox", { name: "Model" })).toHaveValue("gpt-local");
-  expect(screen.getByRole("button", { name: "Publish draft" })).toBeDisabled();
+  expect(review()).not.toBeInTheDocument();
 });
 
 it("preserves two dirty sections on reload and saves only against the version each section opened", async () => {
@@ -258,9 +220,7 @@ it("preserves two dirty sections on reload and saves only against the version ea
       }
       if (command.patch.kind !== "agent") throw new Error("Unexpected patch");
       snapshot = { ...newer, agent: command.patch.agent, draft: acceptedDraft };
-    } else {
-      snapshot = { ...snapshot, activationNumber: 2, published: acceptedDraft, draft: null };
-    }
+    } else throw new Error("Settings must not publish");
     return Response.json({ snapshot });
   });
 
@@ -270,10 +230,10 @@ it("preserves two dirty sections on reload and saves only against the version ea
   const repairs = screen.getByRole("spinbutton", { name: /^Maximum repair attempts/ });
   expect(model).toHaveValue("gpt-5.5");
   expect(repairs).toHaveValue(2);
-  await waitFor(() => expect(screen.getByRole("button", { name: "Publish draft" })).toBeEnabled());
+  expect(review()).toHaveAttribute("href", draftReviewLink(firstDraft.id));
   fireEvent.change(model, { target: { value: "gpt-local" } });
   fireEvent.change(repairs, { target: { value: "8" } });
-  expect(screen.getByRole("button", { name: "Publish draft" })).toBeDisabled();
+  expect(review()).not.toBeInTheDocument();
 
   snapshot = newer;
   fireEvent.click(screen.getByRole("button", { name: "Reload configuration" }));
@@ -309,57 +269,40 @@ it("preserves two dirty sections on reload and saves only against the version ea
     patch: { kind: "agent", agent: { model: "gpt-reapplied" } },
   });
   expect(repairs).toHaveValue(8);
-  expect(screen.getByRole("button", { name: "Publish draft" })).toBeDisabled();
+  expect(review()).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "Discard execution policy edits" }));
   expect(screen.getByRole("spinbutton", { name: /^Maximum repair attempts/ })).toHaveValue(2);
-  await waitFor(() => expect(screen.getByRole("button", { name: "Publish draft" })).toBeEnabled());
-  fireEvent.click(screen.getByRole("button", { name: "Publish draft" }));
-  expect(await screen.findByText("No saved draft")).toBeInTheDocument();
-  expect(commands[2]).toEqual({
-    action: "publish",
-    expectedActivationNumber: 1,
-    draftId: acceptedDraft.id,
-  });
+  expect(review()).toHaveAttribute("href", draftReviewLink(acceptedDraft.id));
+  expect(commands).toHaveLength(2);
 });
 
-it("requires a passing test for the current saved draft before publishing from Settings", async () => {
-  let snapshot = first;
-  const commands: FactorySettingsCommand[] = [];
-  stubFactorySettings(
-    (command) => {
-      if (command) {
-        commands.push(command);
-        if (command.action !== "save" || command.patch.kind !== "agent") {
-          throw new Error("Unexpected command");
-        }
-        snapshot = { ...snapshot, agent: command.patch.agent, draft: secondDraft };
-      }
-      return Response.json({ snapshot });
-    },
-    [firstDraft],
-  );
+it("waits for an outstanding save and does not request candidate eligibility from Settings", async () => {
+  const save = Promise.withResolvers<Response>();
+  const fetch = stubFactorySettings((command) => {
+    if (!command) return Response.json({ snapshot: first });
+    if (command.action !== "save" || command.patch.kind !== "agent")
+      throw new Error("Unexpected command");
+    return save.promise;
+  });
   renderSettings();
 
   const model = await screen.findByRole("textbox", { name: "Model" });
-  const publish = screen.getByRole("button", { name: "Publish draft" });
-  expect(await screen.findByText("Ready to publish this draft.")).toBeVisible();
-  expect(publish).toBeEnabled();
+  expect(review()).toHaveAttribute("href", draftReviewLink(firstDraft.id));
+  expect(screen.queryByRole("button", { name: "Publish draft" })).not.toBeInTheDocument();
 
   fireEvent.change(model, { target: { value: "gpt-local" } });
-  expect(publish).toBeDisabled();
-  expect(screen.queryByText("Ready to publish this draft.")).toBeNull();
+  expect(review()).not.toBeInTheDocument();
   fireEvent.click(runtimeDraftSaveButton());
-  expect(
-    await screen.findByText(
-      "A current passing smoke test is required for the exact factory candidate.",
-    ),
-  ).toBeVisible();
-  expect(publish).toBeDisabled();
-  expect(screen.getByRole("link", { name: "Open configuration tests" })).toHaveAttribute(
-    "href",
-    "/w/demo/settings/factory-definition#candidate-tests",
+  expect(screen.getByText("Wait for your changes to finish before opening Factory.")).toBeVisible();
+  expect(review()).not.toBeInTheDocument();
+  save.resolve(
+    Response.json({
+      snapshot: { ...first, agent: { ...first.agent, model: "gpt-local" }, draft: secondDraft },
+    }),
   );
-  fireEvent.click(publish);
-  expect(commands).toHaveLength(1);
+  await waitFor(() => expect(review()).toHaveAttribute("href", draftReviewLink(secondDraft.id)));
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual(
+    Array(2).fill(`/api/workspaces/${workspaceId}/factory-definition/settings`),
+  );
 });

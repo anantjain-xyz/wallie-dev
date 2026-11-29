@@ -8,15 +8,11 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useId,
   useRef,
   useState,
   type ReactNode,
 } from "react";
 
-import { ActionButtonLabel } from "@/components/ui/action-feedback";
-import { useCandidateTests } from "@/features/factory-definition/use-candidate-tests";
-import { notifySessionRepositoriesChanged } from "@/features/sessions/session-repository-cache-events";
 import { useBlockPersonalSettings } from "@/features/settings/personal-settings-navigation";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import { workspaceActionError } from "@/features/settings/workspace-action-error";
@@ -26,9 +22,10 @@ import {
   type FactorySettingsPatch,
   type FactorySettingsSnapshot,
 } from "@/lib/factory-definitions/settings-contracts";
+import { workspaceFactoryDefinitionPath } from "@/lib/routes";
 
 type Phase = "loading" | "legacy" | "ready" | "error";
-const formSections = ["agent", "sandboxProvider", "executionPolicy", "deliveryPolicy"] as const;
+const formSections = ["agent", "executionPolicy", "deliveryPolicy"] as const;
 type FormSection = (typeof formSections)[number];
 
 type DirtySection = {
@@ -45,8 +42,6 @@ type FactorySettings = {
   busy: boolean;
   conflict: string | null;
   error: string | null;
-  canPublish: boolean;
-  publishEligibility: string | null;
   dirtySections: DirtySections;
   setDirty: (section: FormSection, displayed: FactorySettingsSnapshot | null) => void;
   reload: () => Promise<boolean>;
@@ -54,7 +49,6 @@ type FactorySettings = {
     baseline: FactorySettingsSnapshot,
     patch: FactorySettingsPatch,
   ) => Promise<FactorySettingsSnapshot>;
-  publish: (baseline: FactorySettingsSnapshot) => Promise<void>;
 };
 
 const FactorySettingsContext = createContext<FactorySettings | null>(null);
@@ -66,14 +60,7 @@ export function useFactorySettings() {
 async function readFactorySettings(response: Response, fallback: string) {
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    const error = body && typeof body === "object" && "error" in body ? body.error : null;
-    throw new Error(
-      workspaceActionError(response.status, body) ??
-        (response.status === 422 &&
-        error === "A current passing smoke test is required for the exact factory candidate."
-          ? "Run a configuration test for this draft before publishing."
-          : fallback),
-    );
+    throw new Error(workspaceActionError(response.status, body) ?? fallback);
   }
   const parsed = factorySettingsResponseSchema.safeParse(body);
   if (!parsed.success) throw new Error(fallback);
@@ -96,35 +83,9 @@ export function FactorySettingsProvider({
   const [error, setError] = useState<string | null>(null);
   const [dirtySections, setDirtySections] = useState<DirtySections>({});
   const inFlight = useRef(false);
-  const api = `/api/workspaces/${workspaceId}/factory-definition`;
-  const url = `${api}/settings`;
-  const draft = canManage ? snapshot?.draft : null;
-  const candidateTests = useCandidateTests({
-    api,
-    target: draft ? { ...draft, kind: "draft" } : null,
-    activationNumber: snapshot?.activationNumber ?? 0,
-    active: canManage,
-  });
+  const url = `/api/workspaces/${workspaceId}/factory-definition/settings`;
   const hasDirtySections = Object.keys(dirtySections).length > 0;
   useBlockPersonalSettings(hasDirtySections, busy);
-  const canPublish = candidateTests.eligible && !hasDirtySections && !conflict;
-  let publishEligibility: string | null = null;
-  if (draft && !conflict) {
-    if (hasDirtySections) publishEligibility = "Save or discard your edits before publishing.";
-    else if (canPublish) publishEligibility = "Ready to publish this draft.";
-    else if (candidateTests.panel.error) {
-      publishEligibility =
-        "Couldn’t check if this draft can be published. Reload or open configuration tests.";
-    } else if (candidateTests.panel.eligibility) {
-      const { activationNumber, reason } = candidateTests.panel.eligibility;
-      publishEligibility =
-        activationNumber === snapshot?.activationNumber
-          ? (reason ?? "A current passing test is required to publish this draft.")
-          : "The active factory revision changed. Reload configuration before publishing.";
-    } else {
-      publishEligibility = "Checking whether the draft can be published…";
-    }
-  }
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -174,16 +135,14 @@ export function FactorySettingsProvider({
     inFlight.current = true;
     setBusy(true);
     try {
-      const loaded = await load();
-      candidateTests.refresh();
-      return loaded;
+      return await load();
     } finally {
       setBusy(false);
       inFlight.current = false;
     }
   }
 
-  async function mutate(body: FactorySettingsCommand, submittedDraft?: FactorySettingsSnapshot) {
+  async function save(baseline: FactorySettingsSnapshot, patch: FactorySettingsPatch) {
     if (!canManage || phase !== "ready" || inFlight.current) {
       throw new Error("Factory settings are busy. Try again.");
     }
@@ -191,9 +150,13 @@ export function FactorySettingsProvider({
     setBusy(true);
     setError(null);
     const fallback =
-      body.action === "publish"
-        ? "Couldn’t confirm publication. Reload configuration to check which version is published."
-        : "Couldn’t confirm the draft was saved. Reload configuration before trying again.";
+      "Couldn’t confirm the draft was saved. Reload configuration before trying again.";
+    const body = {
+      action: "save",
+      expectedActivationNumber: baseline.activationNumber,
+      expectedDraftId: baseline.draft?.id ?? null,
+      patch,
+    } satisfies FactorySettingsCommand;
     try {
       const response = await fetch(url, {
         method: "POST",
@@ -210,41 +173,12 @@ export function FactorySettingsProvider({
       const next = await readFactorySettings(response, fallback);
       if (!next) throw new Error(fallback);
       setSnapshot(next);
-      if (submittedDraft) {
-        setDirtySections((current) => advanceUnchangedSections(current, submittedDraft, next));
-      }
+      setDirtySections((current) => advanceUnchangedSections(current, baseline, next));
       setConflict(null);
       return next;
     } finally {
       setBusy(false);
       inFlight.current = false;
-    }
-  }
-
-  function save(baseline: FactorySettingsSnapshot, patch: FactorySettingsPatch) {
-    return mutate(
-      {
-        action: "save",
-        expectedActivationNumber: baseline.activationNumber,
-        expectedDraftId: baseline.draft?.id ?? null,
-        patch,
-      },
-      baseline,
-    );
-  }
-
-  async function publish(baseline: FactorySettingsSnapshot) {
-    if (!baseline.draft || !canPublish) return;
-    try {
-      await mutate({
-        action: "publish",
-        expectedActivationNumber: baseline.activationNumber,
-        draftId: baseline.draft.id,
-      });
-      notifySessionRepositoriesChanged(workspaceId);
-    } catch (caught) {
-      candidateTests.refresh();
-      setError(caught instanceof Error ? caught.message : "The draft could not be published.");
     }
   }
 
@@ -257,13 +191,10 @@ export function FactorySettingsProvider({
         busy,
         conflict,
         error,
-        canPublish,
-        publishEligibility,
         dirtySections,
         setDirty,
         reload,
         save,
-        publish,
       }}
     >
       {children}
@@ -271,28 +202,74 @@ export function FactorySettingsProvider({
   );
 }
 
-export function FactorySettingsPanel({ editorHref }: { editorHref?: string }) {
-  const settings = useFactorySettings();
-  const publishEligibilityId = useId();
-  if (!settings || (settings.phase === "legacy" && !editorHref)) return null;
+type DefaultFactoryScope = { defaultFactoryId?: string; workspaceSlug: string };
 
-  const {
-    phase,
-    snapshot,
-    canManage,
-    busy,
-    conflict,
-    error,
-    canPublish,
-    publishEligibility,
-    dirtySections,
-    reload,
-    publish,
-  } = settings;
+export function FactorySettingsHandoff({ children, href }: { children: ReactNode; href?: string }) {
+  const settings = useFactorySettings();
+  if (!settings?.canManage) return null;
+  if (
+    settings.busy ||
+    Object.keys(settings.dirtySections).length ||
+    settings.conflict ||
+    settings.error
+  ) {
+    return (
+      <p className="type-secondary text-muted" role="status">
+        {settings.busy ? (
+          "Wait for your changes to finish before opening Factory."
+        ) : Object.keys(settings.dirtySections).length ? (
+          "Save or discard your unsaved edits before opening Factory."
+        ) : (
+          <>
+            Reload configuration in{" "}
+            <a className="underline" href="#factory-configuration">
+              Default factory settings
+            </a>{" "}
+            before opening Factory.
+          </>
+        )}
+      </p>
+    );
+  }
+  if (!href) {
+    return (
+      <p className="type-secondary text-muted" role="status">
+        The default factory is unavailable. Refresh Settings to try again.
+      </p>
+    );
+  }
+  return (
+    <Link className="ui-button" href={href} prefetch={false}>
+      {children}
+    </Link>
+  );
+}
+
+export function FactoryDraftReviewHandoff({
+  defaultFactoryId,
+  workspaceSlug,
+}: DefaultFactoryScope) {
+  const settings = useFactorySettings();
+  const snapshot = settings?.snapshot;
+  if (!settings?.canManage || !snapshot?.draft) return null;
+  const href = defaultFactoryId
+    ? `${workspaceFactoryDefinitionPath(workspaceSlug, {
+        factory: defaultFactoryId,
+        draft: snapshot.draft.id,
+        reviewActivation: snapshot.activationNumber,
+      })}#candidate-tests`
+    : undefined;
+  return <FactorySettingsHandoff href={href}>Review and test saved draft</FactorySettingsHandoff>;
+}
+
+export function FactorySettingsPanel({ defaultFactoryId, workspaceSlug }: DefaultFactoryScope) {
+  const settings = useFactorySettings();
+  if (!settings || (settings.phase === "legacy" && !settings.canManage)) return null;
+
+  const { phase, snapshot, canManage, busy, conflict, error, dirtySections, reload } = settings;
   const message = conflict ?? error;
   const draft = snapshot?.draft;
   const published = snapshot?.published;
-  const needsTest = Boolean(draft) && !canPublish;
   return (
     <>
       {phase === "loading" ? (
@@ -318,11 +295,6 @@ export function FactorySettingsPanel({ editorHref }: { editorHref?: string }) {
             </div>
           ) : null}
           <InlineActionMessage message={message ? { kind: "error", text: message } : null} />
-          {publishEligibility && (
-            <p className="text-[13px] text-muted" id={publishEligibilityId} role="status">
-              {publishEligibility}
-            </p>
-          )}
           <div className="flex flex-wrap gap-3">
             {phase !== "legacy" ? (
               <button
@@ -334,25 +306,23 @@ export function FactorySettingsPanel({ editorHref }: { editorHref?: string }) {
                 Reload configuration
               </button>
             ) : null}
-            {canManage && editorHref ? (
-              <Link
-                className="ui-button"
-                href={needsTest ? `${editorHref}#candidate-tests` : editorHref}
-              >
-                {needsTest ? "Open configuration tests" : "Open Pipeline editor"}
-              </Link>
-            ) : null}
-            {canManage && draft && snapshot ? (
-              <button
-                aria-describedby={publishEligibility ? publishEligibilityId : undefined}
-                className="ui-button-primary"
-                disabled={busy || !canPublish}
-                onClick={() => void publish(snapshot)}
-                type="button"
-              >
-                <ActionButtonLabel idle="Publish draft" pending={busy} pendingLabel="Working…" />
-              </button>
-            ) : null}
+            {canManage &&
+              (draft ? (
+                <FactoryDraftReviewHandoff
+                  defaultFactoryId={defaultFactoryId}
+                  workspaceSlug={workspaceSlug}
+                />
+              ) : phase !== "error" ? (
+                <FactorySettingsHandoff
+                  href={
+                    defaultFactoryId
+                      ? workspaceFactoryDefinitionPath(workspaceSlug, { factory: defaultFactoryId })
+                      : undefined
+                  }
+                >
+                  Open Pipeline editor
+                </FactorySettingsHandoff>
+              ) : null)}
           </div>
           {published || (canManage && draft) ? (
             <details className="type-secondary text-muted">
@@ -451,7 +421,6 @@ export function useFactorySettingsForm(section: FormSection) {
 
 const sectionLabels: Record<FormSection, string> = {
   agent: "coding agent",
-  sandboxProvider: "sandbox provider",
   executionPolicy: "execution policy",
   deliveryPolicy: "delivery policy",
 };

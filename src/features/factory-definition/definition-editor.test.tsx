@@ -361,6 +361,7 @@ function setup({
   routingPreview,
   editorProps,
   readSelection,
+  readCapability,
   rejectPublish,
 }: {
   selection?: Parameters<typeof FactoryDefinitionEditor>[0]["selection"];
@@ -389,6 +390,7 @@ function setup({
     query: URLSearchParams,
     signal: RequestInit["signal"],
   ) => Promise<Response> | undefined;
+  readCapability?: (query: URLSearchParams) => Response;
   rejectPublish?: Response;
 } = {}) {
   let snapshot: FactoryEditorSnapshot = initialSnapshot ?? {
@@ -397,6 +399,7 @@ function setup({
     draft: initialDraft,
     baseline: null,
     readySandboxProviders: ["vercel"],
+    sandboxProviders: [{ provider: "vercel", connectionRevision: "vercel-current" }],
   };
   const requests: Array<{ path: string; body: Record<string, unknown> }> = [];
   const records = new Map(
@@ -448,7 +451,7 @@ function setup({
     if (pathname === `${endpoint}/capability-check`) {
       if (options?.method !== "POST") {
         capabilityReads.push(url);
-        return Response.json({ check: null });
+        return readCapability?.(searchParams) ?? Response.json({ check: null });
       }
       const body = JSON.parse(String(options.body));
       requests.push({ path: pathname, body });
@@ -458,6 +461,8 @@ function setup({
           checkedAt: createdAt,
           capabilities: {},
           githubRepositoryId: body.repositoryId,
+          sandboxProvider: "vercel",
+          sandboxConnectionRevision: "vercel-current",
           status: "success",
         },
       });
@@ -1770,6 +1775,93 @@ it("checks the selected writable repository and excludes read-only context", asy
     path: `${endpoint}/capability-check`,
     body: { target: { kind: "draft", id: draft.id }, repositoryId: id(12) },
   });
+});
+
+it("waits for the exact linked revision and marks a replaced connection's receipt stale", async () => {
+  const response = Promise.withResolvers<Response>();
+  const repositoryId = id(3);
+  const { capabilityReads, requests } = setup({
+    selection: { revision: published.id, capabilityRepository: repositoryId },
+    readSelection: () => response.promise,
+    readCapability: () =>
+      Response.json({
+        check: {
+          id: id(41),
+          checkedAt: createdAt,
+          capabilities: {},
+          githubRepositoryId: repositoryId,
+          sandboxProvider: "vercel",
+          sandboxConnectionRevision: "vercel-previous",
+          status: "success",
+        },
+      }),
+  });
+  await screen.findByText("Loading the linked factory definition…");
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Reload definition" })).toBeEnabled(),
+  );
+  expect(capabilityReads).toEqual([]);
+  expect(screen.queryByRole("button", { name: "Run sandbox check" })).toBeNull();
+  response.resolve(Response.json({ document: published }));
+  await screen.findByText("This result doesn’t verify the selected setup.");
+  expect(capabilityReads).toEqual([
+    `${endpoint}/capability-check?revisionId=${published.id}&repositoryId=${repositoryId}`,
+  ]);
+  expect(requests).toEqual([]);
+  fireEvent.click(screen.getByRole("button", { name: "Run sandbox check" }));
+  await screen.findByText("Sandbox check passed.");
+  expect(screen.queryByText("This result doesn’t verify the selected setup.")).toBeNull();
+  expect(requests).toContainEqual({
+    path: `${endpoint}/capability-check`,
+    body: { target: { kind: "revision", id: published.id }, repositoryId },
+  });
+});
+
+it("does not read or probe a linked repository outside the candidate's writers", async () => {
+  const repositoryId = id(12);
+  const { capabilityReads, requests } = setup({
+    selection: { draft: draft.id, capabilityRepository: repositoryId },
+    repositories: [
+      { id: id(3), fullName: "acme/project", isArchived: false },
+      { id: repositoryId, fullName: "acme/not-a-writer", isArchived: false },
+    ],
+  });
+  await screen.findByText(
+    "This writer repository is unavailable for the selected factory definition.",
+  );
+  expect(screen.getByRole("button", { name: "Run sandbox check" })).toBeDisabled();
+  expect(capabilityReads).toEqual([]);
+  expect(requests).toEqual([]);
+});
+
+it("retries an unavailable exact capability target without falling back to the current draft", async () => {
+  let unavailable = true;
+  const repositoryId = id(3);
+  const { capabilityReads } = setup({
+    selection: { revision: published.id, capabilityRepository: repositoryId },
+    readSelection: () =>
+      unavailable ? Promise.resolve(Response.json({}, { status: 404 })) : undefined,
+  });
+  await screen.findByText(/The linked factory definition is unavailable/);
+  expect(capabilityReads).toEqual([]);
+  expect(screen.queryByRole("button", { name: "Run sandbox check" })).toBeNull();
+
+  unavailable = false;
+  fireEvent.click(screen.getByRole("button", { name: "Reload definition" }));
+  const run = await screen.findByRole("button", { name: "Run sandbox check" });
+  await waitFor(() => expect(run).toBeEnabled());
+  expect(capabilityReads).toEqual([
+    `${endpoint}/capability-check?revisionId=${published.id}&repositoryId=${repositoryId}`,
+  ]);
+});
+
+it("does not offer tests or publication when the linked draft's activation is stale", async () => {
+  const { reads, requests } = setup({ selection: { draft: draft.id, reviewActivation: 1 } });
+  await screen.findByText(/The linked draft is no longer current for this activation/);
+  expect(screen.queryByRole("button", { name: "Run configuration test" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Review publication" })).toBeNull();
+  expect(reads.filter((read) => read.includes("candidate-tests"))).toEqual([]);
+  expect(requests).toEqual([]);
 });
 
 it("defers exact receipt evidence and retains a failed attempt when a retest completes", async () => {
