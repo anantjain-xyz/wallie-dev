@@ -14,6 +14,7 @@ import {
   AGENT_EFFORT_SELECT_OPTIONS,
   AGENT_PROVIDER_SELECT_OPTIONS,
 } from "@/components/shared/agent-provider-options";
+import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import { PlusIcon } from "@/components/shared/icons/plus-icon";
 import { XIcon } from "@/components/shared/icons/x-icon";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
@@ -394,18 +395,18 @@ const AGENT_CONFIG_FIELDS: FieldDescriptor[] = [
   },
 ];
 
+const setupDisclosureSummary =
+  "flex min-h-12 cursor-pointer list-none flex-wrap items-center gap-x-2 rounded-[6px] py-2 text-[13px] font-semibold hover:bg-control-hover [&::-webkit-details-marker]:hidden";
+
 function RuntimeRequirementList({
   requirements,
 }: {
   requirements: RuntimeReadiness["requirements"];
 }) {
   return (
-    <div className="space-y-2">
+    <div className="divide-y divide-border">
       {requirements.map((requirement) => (
-        <div
-          className="flex items-start justify-between gap-3 rounded-[6px] border border-border bg-sheet px-3 py-2"
-          key={requirement.id}
-        >
+        <div className="flex items-start justify-between gap-3 py-2" key={requirement.id}>
           <div className="min-w-0">
             <p className="text-xs font-medium text-foreground">{requirement.label}</p>
             <p className="mt-0.5 text-xs leading-5 text-muted">{requirement.detail}</p>
@@ -439,6 +440,7 @@ export default function RuntimeStep({
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [openCodeDraft, setOpenCodeDraft] = useState<OnboardingStepDraftState | null>(null);
   const nextNewSecretRowId = useRef(1);
+  const agentSettingsRef = useRef<HTMLDetailsElement>(null);
   const secretNameErrorId = useId();
   const handleCodexStatusChange = useCallback(
     (status: CodexConnectionStatus) =>
@@ -580,10 +582,16 @@ export default function RuntimeStep({
     onRuntimeStateChange({ hasInvalidDrafts, hasUnsavedDrafts, readiness });
   }, [hasInvalidDrafts, hasUnsavedDrafts, onRuntimeStateChange, readiness, readinessSignature]);
 
+  useEffect(() => {
+    if (hasInvalidDrafts && agentSettingsRef.current) agentSettingsRef.current.open = true;
+  }, [hasInvalidDrafts]);
+
+  const hasRepositoryDrafts =
+    Object.values(secretValueDrafts).some(Boolean) ||
+    newSecretRows.some((row) => Boolean(row.key || row.value));
   const dirty =
     hasUnsavedDrafts ||
-    Object.values(secretValueDrafts).some(Boolean) ||
-    newSecretRows.some((row) => Boolean(row.key || row.value)) ||
+    hasRepositoryDrafts ||
     (selectedProvider === "opencode" && openCodeDraft?.dirty === true);
   const pending =
     busyAction !== null || (selectedProvider === "opencode" && openCodeDraft?.pending === true);
@@ -805,7 +813,7 @@ export default function RuntimeStep({
       ) : null}
 
       <div data-sandbox-connection-href={sandboxConnectionHref}>
-        <h3 className="text-[14px] font-semibold text-foreground">Agent access</h3>
+        <h3 className="text-base font-semibold">Agent access</h3>
         <ProviderAccessPanel
           initialClaudeCodeStatus={{
             checkedAt: data.setupHealth.claudeCodeConnection.checkedAt,
@@ -861,279 +869,297 @@ export default function RuntimeStep({
         />
       </div>
 
-      <div className="min-w-0">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0">
-            <h3 className="text-[14px] font-semibold text-foreground">Agent settings</h3>
-            <p className="mt-1 text-xs leading-5 text-muted">
-              Blank settings use Wallie’s recommended defaults.
-            </p>
-          </div>
-          <button
-            className="ui-button"
-            disabled={!canApplyDefaults}
-            onClick={() => void handleApplyDefaults()}
-            type="button"
-          >
-            {busyAction === "defaults" ? "Saving…" : "Save recommended defaults"}
-          </button>
-        </div>
-
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {providerFieldStatuses.map((status) => (
-            <div className="block space-y-1.5" key={status.field.configKey}>
-              {status.field.configKey === "agent_model" ? (
-                <RuntimeModelField
-                  key={selectedDraftProvider}
-                  disabled={!data.canManage || busyAction !== null || isSaving}
-                  discoveredModels={selectedDraftProvider === "cursor" ? cursorModels : []}
-                  onChange={(value) => handleFieldChange("agent_model", value)}
-                  provider={selectedDraftProvider}
-                  value={status.draft}
-                />
-              ) : status.field.type === "select" && status.field.options ? (
-                <SelectField
-                  disabled={!data.canManage || busyAction !== null || isSaving}
-                  label={status.field.label}
-                  onValueChange={(value) => handleFieldChange(status.field.configKey, value)}
-                  options={status.field.options}
-                  value={status.draft}
-                />
-              ) : (
-                <label className="block space-y-1.5">
-                  <span className="text-xs font-medium text-muted">{status.field.label}</span>
-                  <input
-                    autoComplete="off"
-                    className="ui-input"
-                    disabled={!data.canManage || busyAction !== null || isSaving}
-                    onChange={(event) =>
-                      handleFieldChange(status.field.configKey, event.target.value)
-                    }
-                    placeholder={status.field.placeholder}
-                    type={status.field.type === "number" ? "number" : "text"}
-                    value={status.draft}
-                  />
-                </label>
-              )}
-              {status.validationError ? (
-                <p className="text-xs leading-5 text-danger" role="alert">
-                  {status.validationError}
+      <div>
+        <details className="group min-w-0 border-t border-border" ref={agentSettingsRef}>
+          <summary className={setupDisclosureSummary}>
+            <ChevronDownIcon className="shrink-0 -rotate-90 text-muted group-open:rotate-0" />
+            <span className="mr-auto">Agent settings</span>
+            {hasUnsavedDrafts ? (
+              <span className="text-xs font-normal text-muted">Unsaved changes</span>
+            ) : (
+              <code className="type-code text-muted [overflow-wrap:anywhere]" translate="no">
+                {readiness.model}
+              </code>
+            )}
+          </summary>
+          <div className="pb-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <p className="mt-1 text-xs leading-5 text-muted">
+                  Blank settings use Wallie’s recommended defaults.
                 </p>
-              ) : (
-                <p className="text-xs leading-5 text-muted">{status.field.description}</p>
-              )}
+              </div>
+              <button
+                className="ui-button"
+                disabled={!canApplyDefaults}
+                onClick={() => void handleApplyDefaults()}
+                type="button"
+              >
+                {busyAction === "defaults" ? "Saving…" : "Save recommended defaults"}
+              </button>
             </div>
-          ))}
-        </div>
 
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {executionFieldStatuses.map((status) => (
-            <div className="block space-y-1.5" key={status.field.configKey}>
-              {status.field.type === "select" && status.field.options ? (
-                <SelectField
-                  disabled={!data.canManage || busyAction !== null || isSaving}
-                  label={status.field.label}
-                  onValueChange={(value) => handleFieldChange(status.field.configKey, value)}
-                  options={status.field.options}
-                  value={status.draft}
-                />
-              ) : (
-                <label className="block space-y-1.5">
-                  <span className="text-xs font-medium text-muted">{status.field.label}</span>
-                  <input
-                    autoComplete="off"
-                    className="ui-input"
-                    disabled={!data.canManage || busyAction !== null || isSaving}
-                    onChange={(event) =>
-                      handleFieldChange(status.field.configKey, event.target.value)
-                    }
-                    placeholder={status.field.placeholder}
-                    type={status.field.type === "number" ? "number" : "text"}
-                    value={status.draft}
-                  />
-                </label>
-              )}
-              {status.validationError ? (
-                <p className="text-xs leading-5 text-danger" role="alert">
-                  {status.validationError}
-                </p>
-              ) : (
-                <p className="text-xs leading-5 text-muted">{status.field.description}</p>
-              )}
-            </div>
-          ))}
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-          <div className="min-w-0 text-xs leading-5 text-muted">
-            {hasUnsavedDrafts ? "Save your agent settings before continuing." : null}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              className="ui-button-primary"
-              disabled={!canSaveConfig}
-              onClick={() => void handleSaveConfig()}
-              type="button"
-            >
-              <ActionButtonLabel
-                idle="Save agent settings"
-                pending={busyAction === "config"}
-                pendingLabel="Saving…"
-              />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div className="space-y-4">
-        <div className="rounded-[6px] border border-border bg-sheet">
-          <div className="border-b border-border px-4 py-3">
-            <h3 className="text-[14px] font-semibold text-foreground">
-              Repository environment variables
-            </h3>
-            <p className="mt-1 text-xs leading-5 text-muted">
-              Values are saved as workspace secrets.
-            </p>
-          </div>
-
-          {repositoryVariables.length === 0 ? (
-            <p className="px-4 py-3 text-[13px] text-muted">
-              No variables detected. Add one if your repository needs it.
-            </p>
-          ) : (
-            <div className="divide-y divide-border">
-              {repositoryVariables.map((key) => {
-                const secret = secretByKey.get(key);
-                const draftValue = secretValueDrafts[key] ?? "";
-                return (
-                  <div className="space-y-2 px-4 py-3" key={key}>
-                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                      <code className="break-all font-mono text-[13px] font-medium text-foreground">
-                        {key}
-                      </code>
-                      <Status
-                        label={secret ? secretPreviewLabel(secret) : "Not set"}
-                        value={secret ? "healthy" : "not_started"}
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {providerFieldStatuses.map((status) => (
+                <div className="block space-y-1.5" key={status.field.configKey}>
+                  {status.field.configKey === "agent_model" ? (
+                    <RuntimeModelField
+                      key={selectedDraftProvider}
+                      disabled={!data.canManage || busyAction !== null || isSaving}
+                      discoveredModels={selectedDraftProvider === "cursor" ? cursorModels : []}
+                      onChange={(value) => handleFieldChange("agent_model", value)}
+                      provider={selectedDraftProvider}
+                      value={status.draft}
+                    />
+                  ) : status.field.type === "select" && status.field.options ? (
+                    <SelectField
+                      disabled={!data.canManage || busyAction !== null || isSaving}
+                      label={status.field.label}
+                      onValueChange={(value) => handleFieldChange(status.field.configKey, value)}
+                      options={status.field.options}
+                      value={status.draft}
+                    />
+                  ) : (
+                    <label className="block space-y-1.5">
+                      <span className="text-xs font-medium text-muted">{status.field.label}</span>
+                      <input
+                        autoComplete="off"
+                        className="ui-input"
+                        disabled={!data.canManage || busyAction !== null || isSaving}
+                        onChange={(event) =>
+                          handleFieldChange(status.field.configKey, event.target.value)
+                        }
+                        placeholder={status.field.placeholder}
+                        type={status.field.type === "number" ? "number" : "text"}
+                        value={status.draft}
                       />
-                    </div>
-
-                    <SecretValueInput
-                      ariaLabel={`Value for ${key}`}
-                      disabled={busyAction !== null}
-                      onChange={(value) => handleSecretDraftChange(key, value)}
-                      value={draftValue}
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {newSecretRows.length > 0 ? (
-            <div className="divide-y divide-border border-t border-border">
-              {newSecretRows.map((row) => (
-                <div className="space-y-2 px-4 py-3" key={row.id}>
-                  <div className="flex min-w-0 items-center gap-2">
-                    <input
-                      {...(normalizeWorkspaceSecretKey(row.key) === LINEAR_API_KEY_NAME && {
-                        "aria-describedby": secretNameErrorId,
-                        "aria-invalid": true,
-                      })}
-                      aria-label="New variable name"
-                      autoCapitalize="characters"
-                      autoComplete="off"
-                      className="ui-input h-10 min-w-0 flex-1 font-mono text-[13px]"
-                      disabled={busyAction !== null}
-                      onChange={(event) =>
-                        handleNewSecretRowChange(row.id, "key", event.target.value)
-                      }
-                      placeholder="SECRET_KEY"
-                      spellCheck={false}
-                      value={row.key}
-                    />
-                    <Tooltip content="Remove row">
-                      <button
-                        aria-label="Remove variable row"
-                        className="ui-button h-10 w-10 shrink-0 !px-0 !py-0"
-                        disabled={busyAction !== null}
-                        onClick={() => handleRemoveNewSecretRow(row.id)}
-                        type="button"
-                      >
-                        <XIcon className="h-4 w-4" />
-                      </button>
-                    </Tooltip>
-                  </div>
-                  <SecretValueInput
-                    ariaLabel="New variable value"
-                    disabled={busyAction !== null}
-                    onChange={(value) => handleNewSecretRowChange(row.id, "value", value)}
-                    value={row.value}
-                  />
+                    </label>
+                  )}
+                  {status.validationError ? (
+                    <p className="text-xs leading-5 text-danger" role="alert">
+                      {status.validationError}
+                    </p>
+                  ) : (
+                    <p className="text-xs leading-5 text-muted">{status.field.description}</p>
+                  )}
                 </div>
               ))}
             </div>
-          ) : null}
 
-          {hasLinearKeyDraft ? (
-            <div className="space-y-2 border-t border-border px-4 py-3">
-              <p className="text-[13px] text-danger" id={secretNameErrorId} role="alert">
-                {LINEAR_API_KEY_NAME} is managed in the Linear step. Change or remove any rows with
-                this name to save the other variables.
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {executionFieldStatuses.map((status) => (
+                <div className="block space-y-1.5" key={status.field.configKey}>
+                  {status.field.type === "select" && status.field.options ? (
+                    <SelectField
+                      disabled={!data.canManage || busyAction !== null || isSaving}
+                      label={status.field.label}
+                      onValueChange={(value) => handleFieldChange(status.field.configKey, value)}
+                      options={status.field.options}
+                      value={status.draft}
+                    />
+                  ) : (
+                    <label className="block space-y-1.5">
+                      <span className="text-xs font-medium text-muted">{status.field.label}</span>
+                      <input
+                        autoComplete="off"
+                        className="ui-input"
+                        disabled={!data.canManage || busyAction !== null || isSaving}
+                        onChange={(event) =>
+                          handleFieldChange(status.field.configKey, event.target.value)
+                        }
+                        placeholder={status.field.placeholder}
+                        type={status.field.type === "number" ? "number" : "text"}
+                        value={status.draft}
+                      />
+                    </label>
+                  )}
+                  {status.validationError ? (
+                    <p className="text-xs leading-5 text-danger" role="alert">
+                      {status.validationError}
+                    </p>
+                  ) : (
+                    <p className="text-xs leading-5 text-muted">{status.field.description}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+              <div className="min-w-0 text-xs leading-5 text-muted">
+                {hasUnsavedDrafts ? "Save your agent settings before continuing." : null}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  className="ui-button-primary"
+                  disabled={!canSaveConfig}
+                  onClick={() => void handleSaveConfig()}
+                  type="button"
+                >
+                  <ActionButtonLabel
+                    idle="Save agent settings"
+                    pending={busyAction === "config"}
+                    pendingLabel="Saving…"
+                  />
+                </button>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <details className="group min-w-0 border-t border-border">
+          <summary className={setupDisclosureSummary}>
+            <ChevronDownIcon className="shrink-0 -rotate-90 text-muted group-open:rotate-0" />
+            <span className="mr-auto min-w-0 [overflow-wrap:anywhere]">
+              Repository environment variables
+            </span>
+            {hasRepositoryDrafts ? (
+              <span className="text-xs font-normal text-muted">Unsaved changes</span>
+            ) : repositoryVariables.length ? (
+              <span className="text-xs font-normal text-muted">{repositoryVariables.length}</span>
+            ) : null}
+          </summary>
+          <div className="pb-3">
+            <div className="border-b border-border py-2">
+              <p className="mt-1 text-xs leading-5 text-muted">
+                Values are saved as workspace secrets.
               </p>
+            </div>
+
+            {repositoryVariables.length === 0 ? (
+              <p className="type-secondary py-3 text-muted">
+                No variables detected. Add one if your repository needs it.
+              </p>
+            ) : (
+              <div className="divide-y divide-border">
+                {repositoryVariables.map((key) => {
+                  const secret = secretByKey.get(key);
+                  const draftValue = secretValueDrafts[key] ?? "";
+                  return (
+                    <div className="space-y-2 py-3" key={key}>
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                        <code className="break-all font-mono text-[13px] font-medium text-foreground">
+                          {key}
+                        </code>
+                        <Status
+                          label={secret ? secretPreviewLabel(secret) : "Not set"}
+                          value={secret ? "healthy" : "not_started"}
+                        />
+                      </div>
+
+                      <SecretValueInput
+                        ariaLabel={`Value for ${key}`}
+                        disabled={busyAction !== null}
+                        onChange={(value) => handleSecretDraftChange(key, value)}
+                        value={draftValue}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {newSecretRows.length > 0 ? (
+              <div className="divide-y divide-border border-t border-border">
+                {newSecretRows.map((row) => (
+                  <div className="space-y-2 py-3" key={row.id}>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <input
+                        {...(normalizeWorkspaceSecretKey(row.key) === LINEAR_API_KEY_NAME && {
+                          "aria-describedby": secretNameErrorId,
+                          "aria-invalid": true,
+                        })}
+                        aria-label="New variable name"
+                        autoCapitalize="characters"
+                        autoComplete="off"
+                        className="ui-input h-10 min-w-0 flex-1 font-mono text-[13px]"
+                        disabled={busyAction !== null}
+                        onChange={(event) =>
+                          handleNewSecretRowChange(row.id, "key", event.target.value)
+                        }
+                        placeholder="SECRET_KEY"
+                        spellCheck={false}
+                        value={row.key}
+                      />
+                      <Tooltip content="Remove row">
+                        <button
+                          aria-label="Remove variable row"
+                          className="ui-button h-10 w-10 shrink-0 !px-0 !py-0"
+                          disabled={busyAction !== null}
+                          onClick={() => handleRemoveNewSecretRow(row.id)}
+                          type="button"
+                        >
+                          <XIcon className="h-4 w-4" />
+                        </button>
+                      </Tooltip>
+                    </div>
+                    <SecretValueInput
+                      ariaLabel="New variable value"
+                      disabled={busyAction !== null}
+                      onChange={(value) => handleNewSecretRowChange(row.id, "value", value)}
+                      value={row.value}
+                    />
+                  </div>
+                ))}
+              </div>
+            ) : null}
+
+            {hasLinearKeyDraft ? (
+              <div className="space-y-2 border-t border-border py-3">
+                <p className="text-[13px] text-danger" id={secretNameErrorId} role="alert">
+                  {LINEAR_API_KEY_NAME} is managed in the Linear step. Change or remove any rows
+                  with this name to save the other variables.
+                </p>
+                <button
+                  className="ui-button"
+                  disabled={isSaving || pending}
+                  onClick={() => onSelectStep("linear")}
+                  type="button"
+                >
+                  Go to Linear setup
+                </button>
+              </div>
+            ) : null}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border py-3">
               <button
-                className="ui-button"
-                disabled={isSaving || pending}
-                onClick={() => onSelectStep("linear")}
+                className="ui-button min-h-11 gap-1.5"
+                disabled={busyAction !== null}
+                onClick={handleAddNewSecretRow}
                 type="button"
               >
-                Go to Linear setup
+                <PlusIcon className="h-3.5 w-3.5" />
+                Add variable
               </button>
-            </div>
-          ) : null}
-
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-4">
-            <button
-              className="ui-button gap-1.5"
-              disabled={busyAction !== null}
-              onClick={handleAddNewSecretRow}
-              type="button"
-            >
-              <PlusIcon className="h-3.5 w-3.5" />
-              Add variable
-            </button>
-            <div className="flex items-center gap-3">
-              {hasPartialSecretDraft && !hasLinearKeyDraft ? (
-                <span className="text-xs text-muted">
-                  Enter a name and value for each new variable.
-                </span>
-              ) : null}
-              <button
-                className="ui-button-primary"
-                disabled={!canSaveRepositoryConfig}
-                onClick={() => void handleSaveRepositoryConfig()}
-                type="button"
-              >
-                <ActionButtonLabel
-                  idle="Save variables"
-                  pending={busyAction === "repository-config"}
-                  pendingLabel="Saving…"
-                />
-              </button>
+              <div className="flex min-w-0 flex-wrap items-center gap-3">
+                {hasPartialSecretDraft && !hasLinearKeyDraft ? (
+                  <span className="text-xs text-muted">
+                    Enter a name and value for each new variable.
+                  </span>
+                ) : null}
+                <button
+                  className="ui-button-primary min-h-11"
+                  disabled={!canSaveRepositoryConfig}
+                  onClick={() => void handleSaveRepositoryConfig()}
+                  type="button"
+                >
+                  <ActionButtonLabel
+                    idle="Save variables"
+                    pending={busyAction === "repository-config"}
+                    pendingLabel="Saving…"
+                  />
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </details>
       </div>
 
-      <div className="rounded-[6px] border border-border bg-sheet p-4">
-        <div>
-          <div className="min-w-0">
-            <h3 className="text-[14px] font-semibold text-foreground">Agent checks</h3>
-          </div>
-        </div>
-        <div className="mt-4">
-          <RuntimeRequirementList requirements={readiness.requirements} />
-        </div>
-      </div>
+      <section aria-labelledby="onboarding-agent-checks" className="border-t border-border pt-3">
+        <h3 className="text-base font-semibold" id="onboarding-agent-checks">
+          Agent checks
+        </h3>
+        <RuntimeRequirementList requirements={readiness.requirements} />
+      </section>
     </div>
   );
 }

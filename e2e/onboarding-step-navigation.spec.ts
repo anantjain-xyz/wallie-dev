@@ -43,13 +43,12 @@ for (const { width, height, colorScheme } of [
     await expect(page.getByText("Unsaved changes", { exact: true })).toBeVisible();
 
     const disclosure = page.locator("summary").filter({ hasText: "All setup steps" });
-    if (width === 390) {
-      await expect(page.getByRole("navigation", { name: "Setup steps" })).toHaveCount(0);
-      await disclosure.press("Enter");
-    }
+    await expect(page.getByRole("navigation", { name: "Setup steps" })).toHaveCount(0);
+    await expect(disclosure).toContainText("2 completed");
+    await disclosure.press("Enter");
     const nav = page.getByRole("navigation", { name: "Setup steps" });
     await expect(nav).toHaveCount(1);
-    const sandboxEntry = nav.getByRole("button", { name: "Sandbox" });
+    const sandboxEntry = nav.getByRole("button", { name: "Sandbox Not finished" });
     async function openSandbox() {
       await sandboxEntry.focus();
       await sandboxEntry.press("Enter");
@@ -69,8 +68,9 @@ for (const { width, height, colorScheme } of [
     await dialog.getByRole("button", { name: "Discard changes" }).click();
     const heading = page.getByRole("heading", { name: "Connect a sandbox" });
     await expect(heading).toBeFocused();
-    await expect(page.getByText("Execution access · Step 5 of 7")).toBeVisible();
-    if (width === 390) await expect(nav).toHaveCount(0);
+    await expect(disclosure).toContainText("Step 5 of 7");
+    await expect(disclosure).toContainText("2 completed");
+    await expect(nav).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Go to sandbox check" })).toHaveCount(0);
     await page.getByRole("button", { name: "Replace connection" }).click();
     await page.getByLabel("Vercel token", { exact: true }).fill("synthetic-vercel-token");
@@ -106,18 +106,40 @@ for (const width of [390, 320]) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 });
-    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.emulateMedia({
+      colorScheme: width === 320 ? "dark" : "light",
+      reducedMotion: "reduce",
+    });
     await page.route("**/api/**", (route) => route.abort());
 
     await page.goto("/dev/onboarding?state=stale");
     const status = page.locator("#onboarding-verification").getByRole("status");
     await expect(status).toContainText("Setup has changed");
-    await expect(page.getByText(/Setup completed/)).toBeVisible();
+    await expect(status).toHaveAttribute("aria-live", "polite");
+    await expect(page.getByText(/^Last setup completion:/)).toBeVisible();
+    const scope = page.getByRole("region", { name: "Current setup" });
+    await expect(scope).toContainText("acme/repo-a");
+    await expect(scope).toContainText("gpt-5.6-sol");
+    await expect(scope).toContainText("wallie-sandboxes");
+    await expect(scope).not.toContainText("gpt-previous-model");
     const verify = page.getByRole("button", { name: "Verify again" });
     await expect(verify).toBeInViewport();
     await expect(
       page.getByRole("button", { name: "Finish setup and open a new session", exact: true }),
     ).toHaveCount(0);
+    const stepMap = page.locator("summary").filter({ hasText: "All setup steps" });
+    await expect(stepMap).toContainText("Verification needs attention");
+    await stepMap.press("Enter");
+    const steps = page.getByRole("navigation", { name: "Setup steps" });
+    await expect(steps.getByRole("button", { name: "Verify Needs verification" })).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+    await expect(steps.getByRole("button", { name: "Linear (optional) Skipped" })).toBeVisible();
+    await stepMap.press("Enter");
+    await page.keyboard.press("Tab");
+    await expect(verify).toBeFocused();
+    expect(await verify.evaluate((button) => getComputedStyle(button).outlineStyle)).toBe("solid");
     const details = page.locator("summary").filter({ hasText: "All checks" });
     const previous = page.getByRole("heading", { name: "Previous verification result" });
     await expect(previous).toHaveCount(0);
@@ -128,6 +150,7 @@ for (const width of [390, 320]) {
 
     await page.goto("/dev/onboarding?state=ready");
     await expect(status).toContainText("Setup is ready");
+    await expect(page.getByText(/^Checked /u)).toBeVisible();
     await expect(page.getByRole("link", { name: "Back to sessions" })).toHaveAttribute(
       "href",
       "/w/northwind/sessions",

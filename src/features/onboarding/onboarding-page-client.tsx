@@ -7,6 +7,7 @@ import {
   LazyCreateSessionDialog,
   NewSessionButton,
 } from "@/components/app-shell/new-session-action";
+import { ArrowLeftIcon } from "@/components/shared/icons/arrow-left-icon";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { BackLink } from "@/components/ui/back-link";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
@@ -26,8 +27,6 @@ import {
   getOnboardingStepRailItems,
   onboardingStepIndex,
   ONBOARDING_STEPS,
-  ONBOARDING_GROUPS,
-  type OnboardingStepDisplayState,
 } from "@/features/onboarding/flow";
 import { reduceOnboardingMutationData } from "@/features/onboarding/mutation-reducer";
 import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
@@ -37,7 +36,7 @@ import {
 } from "@/features/onboarding/runtime-readiness";
 import { ActiveOnboardingStep } from "@/features/onboarding/steps/active-step";
 import type { OnboardingStepDraftState } from "@/features/onboarding/steps/types";
-import { SetupCheck } from "@/features/onboarding/setup-check";
+import { SetupStepMap } from "@/features/onboarding/setup-step-map";
 import {
   executionStepBlocker,
   getSetupVerificationChecklist,
@@ -73,6 +72,8 @@ import {
 } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
+import styles from "./onboarding-worksheet.module.css";
+
 type OnboardingPageClientProps = {
   defaultPipelineHref?: string;
   githubStatus?: string | string[];
@@ -98,68 +99,8 @@ type RuntimeCompletionState = {
   readiness: RuntimeReadiness;
 };
 
-const railStateClasses: Record<OnboardingStepDisplayState, string> = {
-  available: "text-muted hover:bg-control-hover hover:text-foreground",
-  blocked: "text-muted opacity-55",
-  completed: "text-muted hover:bg-control-hover hover:text-foreground",
-  skipped: "text-muted hover:bg-control-hover hover:text-foreground",
-};
-
-function StepNavigation({
-  canSelect,
-  isCompleted,
-  items,
-  onSelect,
-}: {
-  canSelect: boolean;
-  isCompleted: boolean;
-  items: ReturnType<typeof getOnboardingStepRailItems>;
-  onSelect: (step: WorkspaceOnboardingStep, returnFocus: HTMLElement) => void;
-}) {
-  return (
-    <nav aria-label="Setup steps">
-      <ul className="space-y-4">
-        {ONBOARDING_GROUPS.map((group) => (
-          <li key={group.title}>
-            <p className="mb-1 px-3 text-[13px] font-semibold text-foreground">{group.title}</p>
-            <ul className="grid grid-cols-2 gap-1 lg:grid-cols-1">
-              {items
-                .filter((step) => group.steps.includes(step.id))
-                .map((step) => (
-                  <li className="min-w-0" key={step.id}>
-                    <button
-                      type="button"
-                      aria-current={step.isActive ? "step" : undefined}
-                      className={cn(
-                        "flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-[6px] px-3 py-2 text-left text-[13px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40 disabled:cursor-not-allowed",
-                        step.isActive
-                          ? "bg-accent-soft text-accent"
-                          : railStateClasses[step.displayState],
-                      )}
-                      disabled={!canSelect || !step.isNavigable}
-                      onClick={(event) => onSelect(step.id, event.currentTarget)}
-                    >
-                      <span className="min-w-0">
-                        {step.shortTitle}
-                        {step.id === "linear" ? (
-                          <span className="text-xs font-normal text-muted"> (optional)</span>
-                        ) : null}
-                      </span>
-                      {step.displayState === "completed" && !isCompleted ? (
-                        <SetupCheck />
-                      ) : step.displayState === "skipped" ? (
-                        <span className="type-annotation shrink-0">Skipped</span>
-                      ) : null}
-                    </button>
-                  </li>
-                ))}
-            </ul>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
+const quietAction =
+  "inline-flex min-h-11 items-center gap-1.5 rounded-[6px] px-2 text-[13px] font-medium hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-60";
 
 function applyGithubHealth(
   health: OnboardingSetupHealth,
@@ -351,7 +292,7 @@ export function OnboardingPageClient({
   const [leaveAction, setLeaveAction] = useState<(() => void) | null>(null);
   const [isStartingVerification, setIsStartingVerification] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const mobileStepsRef = useRef<HTMLDetailsElement>(null);
+  const setupStepsRef = useRef<HTMLDetailsElement>(null);
   const leaveFocusRef = useRef<HTMLElement | null>(null);
   const saveInFlightRef = useRef(false);
   const latestDataRef = useRef(data);
@@ -420,7 +361,7 @@ export function OnboardingPageClient({
   const afterCompletionDestination = hasCompletedBefore
     ? sessionsDestination
     : `${workspaceBasePath(data.workspace.slug)}?create=1`;
-  const stepGroup = ONBOARDING_GROUPS.find((group) => group.steps.includes(activeStep.id))!;
+  const verificationNeedsRefresh = serverBlockerIds.length > 0 || completionUnconfirmed;
   const stepBlocker =
     activeStep.id === "repository"
       ? repositoryStepBlocker(data)
@@ -432,7 +373,7 @@ export function OnboardingPageClient({
   useEffect(() => {
     if (previousStepRef.current === onboarding.currentStep) return;
     previousStepRef.current = onboarding.currentStep;
-    if (mobileStepsRef.current) mobileStepsRef.current.open = false;
+    if (setupStepsRef.current) setupStepsRef.current.open = false;
     scrollOnboardingSetupToTop();
     headingRef.current?.focus({ preventScroll: true });
   }, [onboarding.currentStep]);
@@ -809,7 +750,9 @@ export function OnboardingPageClient({
       aria-disabled={navigationDisabled || undefined}
       className={cn(
         "min-h-11 aria-disabled:cursor-wait aria-disabled:opacity-60",
-        isVerifyingStep && !firstBlocker ? "ui-button-primary" : "ui-button",
+        isVerifyingStep && !firstBlocker && !verificationNeedsRefresh
+          ? "ui-button-primary"
+          : "ui-button",
       )}
       href={sessionsDestination}
       onNavigate={(event) => guardLink(event, sessionsDestination)}
@@ -821,7 +764,7 @@ export function OnboardingPageClient({
     isVerifyingStep && (data.canManage || isCompleted) ? (
       <div className="flex flex-wrap items-center gap-2">
         {data.canManage ? (
-          serverBlockerIds.length || completionUnconfirmed ? (
+          verificationNeedsRefresh ? (
             <button
               className="ui-button-primary min-h-11"
               disabled={navigationDisabled}
@@ -883,34 +826,33 @@ export function OnboardingPageClient({
         {sessionsLink}
       </div>
     ) : null;
-  const stepNavigation = (
-    <StepNavigation
-      canSelect={!navigationDisabled}
-      isCompleted={isCompleted}
-      items={railItems}
-      onSelect={requestStep}
-    />
-  );
   const linearSettingsDestination = `${workspaceSettingsPath(data.workspace.slug, {
     category: "integrations",
   })}#linear`;
 
   return (
-    <div className="min-h-[100svh] bg-sheet text-foreground">
-      <div className="mx-auto w-full max-w-[1080px] pb-[max(2rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-5 sm:px-8 sm:pt-9">
-        <header className="mb-5 flex items-center justify-between gap-3 sm:mb-8">
-          <h1 className="type-page-title min-w-0 [overflow-wrap:anywhere]">
+    <div className="min-h-[100svh] bg-sheet text-foreground dark:bg-canvas">
+      <div className="mx-auto w-full max-w-[944px] pb-[max(2rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.875rem,env(safe-area-inset-top))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pt-[max(1.5rem,env(safe-area-inset-top))]">
+        <header className="mb-2 flex min-h-12 items-start justify-between gap-3 sm:mb-4">
+          <h1 className="min-w-0 pt-2.5 text-[15px] font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-[17px]">
             Set up {data.workspace.name}
           </h1>
           {viewerId ? (
-            <NewSessionButton
-              disabledReason={sessionCreationBlocker}
-              onOpen={() => setSessionDialog("open")}
-              pathname={workspaceOnboardingPath(data.workspace.slug)}
-              ref={newSessionRef}
-              userId={viewerId}
-              workspaceId={data.workspace.id}
-            />
+            <div className={cn("flex max-w-[55%] flex-col items-end gap-1", styles.sessionTrigger)}>
+              <NewSessionButton
+                disabledReason={sessionCreationBlocker}
+                onOpen={() => setSessionDialog("open")}
+                pathname={workspaceOnboardingPath(data.workspace.slug)}
+                ref={newSessionRef}
+                userId={viewerId}
+                workspaceId={data.workspace.id}
+              />
+              {sessionCreationBlocker ? (
+                <p className="max-w-[28ch] text-right text-xs leading-4 text-muted sm:max-w-none">
+                  {sessionCreationBlocker}
+                </p>
+              ) : null}
+            </div>
           ) : null}
         </header>
         {viewerId && sessionDialog ? (
@@ -925,21 +867,28 @@ export function OnboardingPageClient({
           />
         ) : null}
 
-        <main
-          id="main-content"
-          className="grid min-w-0 grid-cols-1 gap-8 lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-12"
-        >
-          <aside className="sticky top-8 hidden h-fit min-w-0 lg:block">{stepNavigation}</aside>
-          <div className="min-w-0">
-            <section aria-labelledby="onboarding-step-title" className="space-y-4">
+        <main id="main-content" className="min-w-0">
+          <SetupStepMap
+            canSelect={!navigationDisabled}
+            disclosureRef={setupStepsRef}
+            hasCompletedBefore={hasCompletedBefore}
+            isCompleted={isCompleted}
+            items={railItems}
+            onSelect={requestStep}
+            verificationNeedsAttention={verifyCompletionBlocked || verificationNeedsRefresh}
+          />
+          <div
+            className={cn(
+              "ui-sheet min-w-0 px-4 py-4 sm:px-8 sm:py-6",
+              activeStep.id === "sandbox" && styles.sandbox,
+              dirtyStep && styles.hasDraft,
+            )}
+          >
+            <section aria-labelledby="onboarding-step-title" className="space-y-4 sm:space-y-5">
               <div>
-                <p className="type-label mb-1 text-muted" id="onboarding-step-position">
-                  {stepGroup.title} · Step {onboardingStepIndex(activeStep.id) + 1} of{" "}
-                  {ONBOARDING_STEPS.length}
-                </p>
                 <h2
                   aria-describedby="onboarding-step-position"
-                  className="type-section-title scroll-mt-4 [text-wrap:balance]"
+                  className="type-display scroll-mt-4 text-[26px] leading-tight [overflow-wrap:anywhere] sm:text-[32px]"
                   id="onboarding-step-title"
                   ref={headingRef}
                   tabIndex={-1}
@@ -947,7 +896,7 @@ export function OnboardingPageClient({
                   {activeStep.title}
                 </h2>
                 {activeStep.description ? (
-                  <p className="mt-1 max-w-2xl text-[13px] leading-5 text-muted">
+                  <p className="type-body mt-1.5 max-w-[68ch] text-muted">
                     {activeStep.description}
                   </p>
                 ) : null}
@@ -1004,10 +953,10 @@ export function OnboardingPageClient({
                 </p>
               ) : null}
               {skipAllowed && !isCompleted && data.canManage ? (
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <div className="flex flex-wrap items-center gap-x-3 border-y border-border py-1">
                   <button
                     type="button"
-                    className="ui-button min-h-11"
+                    className={quietAction}
                     disabled={navigationDisabled}
                     onClick={() => requestLeave(() => void skipStep())}
                   >
@@ -1018,7 +967,8 @@ export function OnboardingPageClient({
                     />
                   </button>
                   {activeStep.id === "linear" ? (
-                    <span className="text-[13px] text-muted">
+                    <span className="type-secondary py-1 text-muted">
+                      {onboarding.skippedSteps.includes("linear") ? "Skipped. " : null}
                       Connect later in{" "}
                       <Link
                         href={linearSettingsDestination}
@@ -1054,7 +1004,7 @@ export function OnboardingPageClient({
                 step={activeStep.id}
                 verificationActions={verificationActions}
                 verificationChecklist={verifyChecklist}
-                verificationNeedsRefresh={serverBlockerIds.length > 0 || completionUnconfirmed}
+                verificationNeedsRefresh={verificationNeedsRefresh}
               />
 
               {!isVerifyingStep &&
@@ -1063,7 +1013,7 @@ export function OnboardingPageClient({
               !requiresInlineCompletion &&
               !githubContinueBlocked ? (
                 <button
-                  className="ui-button-primary min-h-11"
+                  className={cn("ui-button-primary min-h-11", styles.continue)}
                   disabled={
                     navigationDisabled ||
                     repositoryContinueBlocked ||
@@ -1082,27 +1032,22 @@ export function OnboardingPageClient({
               ) : null}
             </section>
 
-            <details className="group mt-6 border-t border-border lg:hidden" ref={mobileStepsRef}>
-              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-sm text-[13px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 [&::-webkit-details-marker]:hidden">
-                <span className="text-muted group-open:rotate-90" aria-hidden="true">
-                  ›
-                </span>
-                All setup steps
-              </summary>
-              <div className="pb-4">{stepNavigation}</div>
-            </details>
-
             {!isCompleted || !isVerifyingStep ? (
-              <footer className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-3 lg:mt-8">
+              <footer className="mt-5 flex flex-wrap items-center gap-x-2 border-t border-border pt-2 sm:mt-6">
                 {data.canManage && canGoBack && !isCompleted ? (
                   <button
                     type="button"
-                    className="ui-button min-h-11"
+                    className={quietAction}
                     disabled={navigationDisabled}
                     onClick={() => requestLeave(() => void goBack())}
                   >
                     <ActionButtonLabel
-                      idle="Back"
+                      idle={
+                        <>
+                          <ArrowLeftIcon />
+                          Back
+                        </>
+                      }
                       pending={savingAction === "back"}
                       pendingLabel="Saving…"
                     />
@@ -1111,7 +1056,7 @@ export function OnboardingPageClient({
                 {isCompleted ? (
                   <>
                     <button
-                      className="ui-button min-h-11"
+                      className={quietAction}
                       disabled={navigationDisabled}
                       onClick={() => requestStep("verify")}
                       type="button"
@@ -1124,7 +1069,7 @@ export function OnboardingPageClient({
                   <>
                     <button
                       type="button"
-                      className="ui-button min-h-11"
+                      className={quietAction}
                       aria-describedby={data.canManage ? "onboarding-exit-hint" : undefined}
                       disabled={navigationDisabled}
                       onClick={() => requestLeave(() => void exitSetup())}
