@@ -66,7 +66,7 @@ function appendPage(item: WorkflowInspection, older: WorkflowInspection): Workfl
   };
 }
 
-function useWorkflowInspection(header: WorkflowInspectionHeader) {
+function useWorkflowInspection(header: WorkflowInspectionHeader, readOnly: boolean) {
   const { sessionId, runId } = header.subject;
   const { sessionId: rootId, workspaceId, factoryId, graphRevisionId } = header.root;
   const [inspection, setInspection] = useState<WorkflowInspection | null>(null);
@@ -144,7 +144,8 @@ function useWorkflowInspection(header: WorkflowInspectionHeader) {
 
   function changeLifecycle(action: LifecycleAction) {
     const root = inspection?.root;
-    if (!root?.canManage || refreshRequired || root.lifecycleStatus === "canceled") return;
+    if (readOnly || !root?.canManage || refreshRequired || root.lifecycleStatus === "canceled")
+      return;
     if (
       (action === "pause" && root.lifecycleStatus !== "running") ||
       (action === "resume" && root.lifecycleStatus !== "paused")
@@ -236,25 +237,28 @@ function useWorkflowInspection(header: WorkflowInspectionHeader) {
 export function WorkflowInspectionPanel({
   header,
   initialNow,
+  readOnly = false,
   workspaceSlug,
 }: {
   header: WorkflowInspectionHeader;
   initialNow: string;
+  readOnly?: boolean;
   workspaceSlug: string;
 }) {
-  const view = useWorkflowInspection(header);
+  const view = useWorkflowInspection(header, readOnly);
   const root = view.inspection?.root;
-  const canChange = Boolean(root?.canManage && root.lifecycleStatus !== "canceled");
+  const canChange = Boolean(!readOnly && root?.canManage && root.lifecycleStatus !== "canceled");
+  const workflowSettingsId = !readOnly && root?.canManage ? root.workflowId : null;
   const working = view.operation !== null;
   const disabled = working || view.refreshRequired;
   return (
-    <div className="min-w-0 space-y-5 rounded-md border border-border bg-sheet p-3 text-sm sm:p-5">
+    <div className="ui-sheet min-w-0 space-y-4 p-3 text-sm sm:p-5">
       {root ? (
-        <header className="space-y-3">
+        <header className="space-y-3 border-b border-border pb-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <Link
-                className="font-medium text-accent underline underline-offset-4"
+                className="rounded-sm font-semibold text-accent underline underline-offset-4"
                 href={workspaceSessionDetailPath(workspaceSlug, root.sessionNumber)}
                 prefetch={false}
               >
@@ -270,29 +274,24 @@ export function WorkflowInspectionPanel({
               Refresh workflow
             </button>
           </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
-            <span>
-              Workflow revision{" "}
-              <code className="font-mono" title={root.workflowDigest}>
-                {root.workflowDigest.slice(0, 12)}
-              </code>
-            </span>
-            <span>Generation {root.generation}</span>
-            {header.subject.sessionId !== root.sessionId ? (
-              <span>Inspecting session #{header.subject.sessionNumber}</span>
-            ) : null}
-            {root.canManage && root.workflowId ? (
-              <Link
-                className="text-accent underline underline-offset-4"
-                href={workspaceWorkflowDetailPath(workspaceSlug, root.workflowId, {
-                  factory: root.factoryId,
-                })}
-                prefetch={false}
-              >
-                Open workflow settings
-              </Link>
-            ) : null}
-          </div>
+          {header.subject.sessionId !== root.sessionId || workflowSettingsId ? (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+              {header.subject.sessionId !== root.sessionId ? (
+                <span>Inspecting session #{header.subject.sessionNumber}</span>
+              ) : null}
+              {workflowSettingsId ? (
+                <Link
+                  className="text-accent underline underline-offset-4"
+                  href={workspaceWorkflowDetailPath(workspaceSlug, workflowSettingsId, {
+                    factory: root.factoryId,
+                  })}
+                  prefetch={false}
+                >
+                  Open workflow settings
+                </Link>
+              ) : null}
+            </div>
+          ) : null}
           {canChange ? (
             <div aria-label="Workflow lifecycle actions" className="flex flex-wrap gap-2">
               <button
@@ -352,9 +351,6 @@ export function WorkflowInspectionPanel({
       ) : null}
       {view.inspection ? (
         <>
-          {view.inspection.budget ? (
-            <WorkflowInspectionBudget budget={view.inspection.budget} />
-          ) : null}
           <WorkflowInspectionTimeline
             events={view.inspection.events}
             initialNow={initialNow}
@@ -366,6 +362,20 @@ export function WorkflowInspectionPanel({
               {view.operation === "older" ? "Loading older events…" : "Load older events"}
             </button>
           ) : null}
+          {view.inspection.budget ? (
+            <WorkflowInspectionBudget budget={view.inspection.budget} />
+          ) : null}
+          <details>
+            <summary className="type-secondary w-fit cursor-pointer rounded-sm px-1 py-3 font-medium text-muted hover:text-foreground sm:py-2">
+              Workflow revision
+            </summary>
+            <p className="type-secondary text-muted">
+              Generation {view.inspection.root.generation}
+            </p>
+            <code className="type-code block [overflow-wrap:anywhere]" translate="no">
+              {view.inspection.root.workflowDigest}
+            </code>
+          </details>
         </>
       ) : null}
     </div>

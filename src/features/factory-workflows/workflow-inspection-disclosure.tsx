@@ -24,10 +24,12 @@ const WorkflowInspectionPanel = dynamic(
 export function WorkflowInspectionDisclosure({
   header,
   initialNow,
+  readOnly = false,
   workspaceSlug,
 }: {
   header: WorkflowInspectionHeader;
   initialNow: string;
+  readOnly?: boolean;
   workspaceSlug: string;
 }) {
   const [state, setState] = useState<"unopened" | "open" | "closed">("unopened");
@@ -39,7 +41,7 @@ export function WorkflowInspectionDisclosure({
         type="button"
         aria-controls={id}
         aria-expanded={open}
-        className="inline-flex min-h-9 items-center gap-1.5 rounded-[4px] text-xs text-muted hover:text-foreground focus-visible:outline-accent"
+        className="type-secondary inline-flex min-h-11 items-center gap-1.5 rounded-sm px-1 font-medium text-foreground hover:text-accent sm:min-h-9"
         onClick={() => setState(open ? "closed" : "open")}
       >
         Workflow
@@ -55,6 +57,7 @@ export function WorkflowInspectionDisclosure({
           <WorkflowInspectionPanel
             header={header}
             initialNow={initialNow}
+            readOnly={readOnly}
             workspaceSlug={workspaceSlug}
           />
         )}

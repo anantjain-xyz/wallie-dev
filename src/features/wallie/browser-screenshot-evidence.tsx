@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { TimeDisplay } from "@/components/shared/time-display";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
+import { cn } from "@/lib/utils";
 
 import {
   browserScreenshotAnchor,
@@ -21,6 +22,7 @@ import {
   useBrowserEvidence,
   useBrowserEvidenceHash,
 } from "./browser-evidence-client";
+import { EvidenceDisclosureButton } from "./evidence-disclosure-button";
 
 const reasonLabels = {
   runtime_unavailable: "The trusted capture runtime was unavailable.",
@@ -67,12 +69,11 @@ export function BrowserScreenshotInspector(scope: BrowserEvidenceInspectorProps)
         `#${browserScreenshotAnchor(record.manifest.assetId)}` === hash,
     );
   return (
-    <section className="mt-2 min-w-0">
-      <button
-        type="button"
-        className="ui-button min-h-11 max-w-full"
-        aria-controls={sectionId}
-        aria-expanded={expanded}
+    <section className={scope.trial ? "mt-2 min-w-0" : "@container min-w-0"}>
+      <EvidenceDisclosureButton
+        controls={sectionId}
+        expanded={expanded}
+        standalone={Boolean(scope.trial)}
         onClick={() => {
           setOpen(!expanded);
           if (expanded) setDismissedHash(hash);
@@ -80,8 +81,12 @@ export function BrowserScreenshotInspector(scope: BrowserEvidenceInspectorProps)
         }}
       >
         Browser screenshots
-      </button>
-      <div id={sectionId} hidden={!expanded} className="mt-3 min-w-0">
+      </EvidenceDisclosureButton>
+      <div
+        id={sectionId}
+        hidden={!expanded}
+        className={scope.trial ? "mt-3 min-w-0" : "min-w-0 px-1.5 pt-1 pb-3"}
+      >
         {expanded && result === null ? (
           <p role="status" className="text-sm text-muted">
             Loading screenshot evidence…
@@ -152,7 +157,13 @@ function ScreenshotRecord({
     ? `${trial.side === "original" ? "Original" : "Output"} screenshot ${number}`
     : record.key;
   const receipt = (
-    <MetadataList className="[overflow-wrap:anywhere]">
+    <MetadataList
+      className={cn(
+        "[overflow-wrap:anywhere]",
+        !trial &&
+          "@max-[36rem]:grid-cols-1 @max-[22rem]:[&>div]:grid-cols-1 @max-[22rem]:[&>div]:gap-1",
+      )}
+    >
       {trial ? <MetadataItem label="Check key" monospace value={record.key} /> : null}
       <MetadataItem
         label="Fixture path"

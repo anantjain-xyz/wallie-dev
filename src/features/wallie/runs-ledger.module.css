@@ -1,0 +1,60 @@
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 42%);
+  align-items: start;
+  gap: 0.5rem 1rem;
+  padding-inline: 1rem;
+}
+
+.columnLabels {
+  display: none;
+}
+
+@media (width < 48rem) {
+  .work {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 0.5rem;
+  }
+
+  .session {
+    display: contents;
+  }
+
+  .sessionLink {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .stage {
+    grid-column: 1 / -1;
+    min-inline-size: 0;
+  }
+
+  .separator {
+    display: none;
+  }
+}
+
+@media (width >= 64rem) {
+  .columns {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.9fr) minmax(0, 0.7fr) minmax(0, 0.55fr);
+    column-gap: 1.25rem;
+    padding-inline: 1.25rem;
+  }
+
+  .columnLabels {
+    display: grid;
+    align-items: center;
+    min-block-size: 2.375rem;
+    border-start-start-radius: var(--content-radius);
+    border-start-end-radius: var(--content-radius);
+    border-block-end: 1px solid var(--border);
+    background: var(--surface-canvas);
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 500;
+  }
+}

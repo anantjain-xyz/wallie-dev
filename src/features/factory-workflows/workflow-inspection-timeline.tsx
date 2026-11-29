@@ -359,8 +359,8 @@ function EventItem({
         data-focused-run={selected || undefined}
         id={anchor(context, event)}
         className={cn(
-          "min-w-0 scroll-mt-8 space-y-1.5 rounded-md border border-border px-3 py-2",
-          selected && "border-accent bg-accent-soft",
+          "min-w-0 scroll-mt-8 space-y-1.5 border-b border-border px-3 py-2.5",
+          selected && "rounded-e-md border-s-2 border-s-accent bg-accent-soft",
         )}
       >
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
@@ -446,9 +446,9 @@ export function WorkflowInspectionTimeline({
   const context = { idPrefix, events, initialNow, subject, workspaceSlug };
   return (
     <section aria-label="Workflow timeline" className="min-w-0">
-      <h3 className="mb-2 font-medium">Execution history</h3>
+      <h3 className="type-section-title mb-2">Execution history</h3>
       {events.length ? (
-        <ol className="grid min-w-0 list-none gap-2">
+        <ol className="ms-1 grid min-w-0 list-none border-s border-border-strong ps-2 sm:ps-3">
           {nestEvents(events).map((row) => (
             <EventItem
               key={`${row.event.kind}:${row.event.id}`}

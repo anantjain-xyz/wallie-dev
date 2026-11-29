@@ -151,6 +151,38 @@ it("opens on keyboard with focus intact and shows the exact run under its nested
   );
 });
 
+it("keeps an archived workflow readable but omits controls for an active factory", async () => {
+  const header = { root: { ...root, workflowId: id(12) }, subject };
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(response(header));
+  vi.stubGlobal("fetch", fetch);
+  const user = userEvent.setup();
+  render(
+    <WorkflowInspectionDisclosure
+      header={header}
+      initialNow={initialNow}
+      readOnly
+      workspaceSlug="demo"
+    />,
+  );
+
+  await user.tab();
+  await user.keyboard("{Enter}");
+  const history = await screen.findByRole("heading", { name: "Execution history" });
+  expect(screen.getByRole("button", { name: "Workflow" })).toHaveFocus();
+  expect(screen.getByRole("link", { name: "Workflow root · Session #41" })).toHaveAttribute(
+    "href",
+    "/w/demo/sessions/41",
+  );
+  expect(screen.queryByRole("button", { name: /Pause workflow|Cancel workflow/ })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Open workflow settings" })).toBeNull();
+  const revision = screen.getByText("Workflow revision");
+  expect(history.compareDocumentPosition(revision) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByText(root.workflowDigest)).not.toBeVisible();
+  await user.click(revision);
+  expect(screen.getByText(root.workflowDigest)).toBeVisible();
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
 it("keeps partial repository delivery, exact review, and pending human approval separate", async () => {
   const header = {
     root: { ...root, canManage: false },
