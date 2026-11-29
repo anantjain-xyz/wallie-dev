@@ -22,6 +22,7 @@ import {
   RepositorySetupMessages,
   RepositorySetupStatus,
 } from "@/features/repositories/repository-setup-controls";
+import { ConnectionEvidence } from "@/features/settings/connection-evidence";
 import type { SettingsPageData } from "@/features/settings/data";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { Section } from "@/features/settings/settings-ui";
@@ -430,19 +431,23 @@ export function RepositoryAnalysisSection({
                   <div className="min-w-0 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <a
-                        className="min-w-0 text-[14px] font-semibold text-foreground transition-colors duration-150 [overflow-wrap:anywhere] hover:text-accent"
+                        className="min-w-0 text-base font-semibold text-foreground [overflow-wrap:anywhere] hover:text-accent"
                         href={repository.htmlUrl}
                         rel="noreferrer"
                         target="_blank"
                       >
                         {repository.fullName}
                       </a>
-                      <RepositorySetupStatus status={repository.onboarding.status} />
+                      {repository.onboarding.status === "ready" ? (
+                        <ConnectionEvidence label="Skills ready" state="ready" />
+                      ) : (
+                        <RepositorySetupStatus status={repository.onboarding.status} />
+                      )}
                     </div>
                   </div>
 
                   {showActionRow ? (
-                    <div className="flex flex-wrap items-center justify-start gap-2 sm:justify-end">
+                    <div className="flex flex-wrap items-center gap-2">
                       {showSetupControls ? (
                         <RepositorySetupControls
                           canManage={data.canManage && !profileBusy}
@@ -466,8 +471,8 @@ export function RepositoryAnalysisSection({
                   ) : null}
 
                   <RepositorySetupMessages repository={repository} />
-                  <details className="type-secondary text-muted">
-                    <summary className="w-fit cursor-pointer hover:text-foreground">
+                  <details className="type-secondary border-t border-border pt-2 text-muted">
+                    <summary className="w-fit cursor-pointer rounded-[4px] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
                       Repository details
                     </summary>
                     <div className="mt-2 space-y-1">

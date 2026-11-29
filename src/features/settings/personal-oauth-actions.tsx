@@ -6,6 +6,7 @@ import { useRef, useState, useTransition, type ReactNode } from "react";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { useOptionalToast } from "@/components/ui/toast";
 import { withAccessDeadline } from "@/features/settings/access-request-deadline";
+import { ConnectionReceipt, quietConnectionAction } from "@/features/settings/connection-evidence";
 import type { FactoryOAuthManagementCommand } from "@/lib/factory-oauth/management-contracts";
 
 export function DisconnectPersonalClient({
@@ -80,7 +81,7 @@ export function DisconnectPersonalClient({
         <>
           This removes the factory access granted by this connection. Other connections are
           unchanged.
-          <span className="mt-2 block">{metadata}</span>
+          <ConnectionReceipt>{metadata}</ConnectionReceipt>
         </>
       }
       errorMessage={error}
@@ -113,7 +114,7 @@ export function DisconnectPersonalClient({
           aria-disabled={checking || undefined}
           aria-describedby={describedBy}
           aria-label={`Disconnect app: ${identity}`}
-          className="ui-button-danger min-h-9"
+          className={quietConnectionAction}
           ref={triggerRef}
           type="button"
         >

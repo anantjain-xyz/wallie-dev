@@ -2,8 +2,8 @@
 
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 
-import { Status } from "@/components/ui/status";
 import { withAccessDeadline } from "@/features/settings/access-request-deadline";
+import { ConnectionEvidence } from "@/features/settings/connection-evidence";
 import { isProviderStatusStale } from "@/features/settings/provider-status-cache";
 
 type ConnectionStatus = {
@@ -156,18 +156,29 @@ export function ProviderAccessStatusFeedback({
   retryFocusRef: RefObject<HTMLButtonElement | null>;
 }) {
   if (check === "checking") {
-    return <Status label={`Checking ${provider} access…`} role="status" value="running" />;
+    return <ConnectionEvidence announce label={`Checking ${provider} access…`} state="checking" />;
   }
   const message =
     check === "signed-out"
       ? `Sign in to Wallie to manage ${provider} access.`
       : `Couldn’t check ${provider} access.`;
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <p className="text-[13px] leading-5 text-danger" role="alert">
-        {message}
-      </p>
-      <button className="ui-button min-h-9" onClick={retry} ref={retryFocusRef} type="button">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-r-[6px] border-l-2 border-danger bg-control-hover p-3">
+      <div className="min-w-0 space-y-1">
+        <ConnectionEvidence
+          label={check === "signed-out" ? "Signed out" : "Status unavailable"}
+          state={check === "signed-out" ? "attention" : "unavailable"}
+        />
+        <p className="type-secondary text-foreground" role="alert">
+          {message}
+        </p>
+      </div>
+      <button
+        className="ui-button-primary min-h-11"
+        onClick={retry}
+        ref={retryFocusRef}
+        type="button"
+      >
         Retry status check
       </button>
     </div>

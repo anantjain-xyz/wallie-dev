@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { FILTER_CONTROL_CLASS } from "@/components/ui/filter-controls";
 import { SelectField } from "@/components/ui/select";
+import { ConnectionEvidence } from "@/features/settings/connection-evidence";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
@@ -46,7 +47,7 @@ const reasonLabel: Partial<Record<ConnectorDeliveryRow["reason"], string>> = {
   rate_limited: "The provider asked Wallie to wait.",
   rejected: "The delivery was rejected.",
   retry_pending: "Processing is scheduled.",
-  uncertain: "Wallie is checking whether the previous attempt reached the provider.",
+  uncertain: "Wallie couldn’t confirm this delivery reached the provider.",
 };
 
 const discoveryFailureLabel = {
@@ -78,7 +79,7 @@ export function ConnectorDeliveryHistory({
   return (
     <section className="space-y-3" aria-label="Delivery history">
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <h3 className="text-sm font-semibold text-foreground">Delivery history</h3>
+        <h3 className="type-section-title">Delivery history</h3>
         <SelectField
           align="end"
           className="w-36 max-w-full space-y-1"
@@ -201,15 +202,18 @@ function DeliveryPage({
   }
 
   const discovery = data?.linearDiscovery;
+  const firstRecheck = data?.deliveries.find(
+    (row) => row.kind === "outbound" && row.uncertain && row.canRetry,
+  );
   return (
     <div className="space-y-3">
       {discovery ? <LinearDiscoveryHealth discovery={discovery} /> : null}
       {loadError ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-r-[6px] border-l-2 border-danger bg-control-hover p-3">
           <p role="alert" className="text-sm text-danger">
             Delivery history is unavailable.
           </p>
-          <button className="ui-button" onClick={refresh} type="button">
+          <button className="ui-button-primary" onClick={refresh} type="button">
             Reload history
           </button>
         </div>
@@ -222,6 +226,7 @@ function DeliveryPage({
           {data.deliveries.map((row) => (
             <DeliveryRow
               key={`${row.kind}:${row.id}`}
+              prioritizeCheck={row === firstRecheck}
               onRetry={() => void schedule(row)}
               retryDisabled={retry.isBusy || loadMore.isBusy}
               retrying={retry.isBusy && retrying === row.id}
@@ -319,12 +324,14 @@ function LinearDiscoveryHealth({
 
 function DeliveryRow({
   onRetry,
+  prioritizeCheck,
   retryDisabled,
   retrying,
   row,
   workspaceSlug,
 }: {
   onRetry: () => void;
+  prioritizeCheck: boolean;
   retryDisabled: boolean;
   retrying: boolean;
   row: ConnectorDeliveryRow;
@@ -337,16 +344,31 @@ function DeliveryRow({
     .filter(Boolean)
     .join(" · ");
   const isFailure = row.status === "failed" || row.status === "denied" || row.status === "blocked";
+  const needsRecheck = row.kind === "outbound" && row.uncertain;
   return (
-    <li className="flex flex-wrap items-start justify-between gap-3 px-3 py-3">
+    <li
+      className={`flex flex-wrap items-start justify-between gap-3 p-3 ${prioritizeCheck ? "border-l-2 border-l-warning bg-control-hover" : ""}`}
+    >
       <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <p className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">{title}</p>
-          <span
-            className={`rounded border px-1.5 py-0.5 text-xs ${isFailure ? "border-danger/20 bg-danger-soft text-danger" : "border-border text-muted"}`}
-          >
-            {statusLabel[row.status] ?? displayToken(row.status)}
-          </span>
+          <ConnectionEvidence
+            label={statusLabel[row.status] ?? displayToken(row.status)}
+            state={
+              isFailure
+                ? "unavailable"
+                : row.status === "delivered"
+                  ? "checked"
+                  : row.status === "observing" ||
+                      row.status === "sending" ||
+                      row.status === "pending" ||
+                      row.status === "queued"
+                    ? "checking"
+                    : needsRecheck || row.status === "unknown"
+                      ? "attention"
+                      : "neutral"
+            }
+          />
         </div>
         {row.reason !== row.status ? (
           <p className="text-sm text-muted">
@@ -361,13 +383,15 @@ function DeliveryRow({
             Next attempt <Timestamp value={row.nextAttemptAt} />
           </p>
         ) : null}
+        <p className="text-xs text-muted tabular-nums">
+          Recorded <Timestamp value={row.recordedAt} />
+        </p>
         <details className="text-xs text-muted">
-          <summary className="w-fit cursor-pointer hover:text-foreground">Delivery details</summary>
+          <summary className="w-fit cursor-pointer rounded-[4px] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+            Delivery details
+          </summary>
           <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
-            <span>
-              Recorded <Timestamp value={row.recordedAt} />
-            </span>
-            {row.attempts ? <span>Attempts {row.attempts}</span> : null}
+            <span>Attempts {row.attempts}</span>
             {row.observationAttempts ? (
               <span>Provider checks {row.observationAttempts}</span>
             ) : null}
@@ -383,8 +407,13 @@ function DeliveryRow({
         ) : null}
       </div>
       {row.canRetry ? (
-        <button className="ui-button" disabled={retryDisabled} onClick={onRetry} type="button">
-          {retrying ? "Scheduling…" : row.uncertain ? "Schedule status check" : "Schedule retry"}
+        <button
+          className={prioritizeCheck ? "ui-button-primary" : "ui-button"}
+          disabled={retryDisabled}
+          onClick={onRetry}
+          type="button"
+        >
+          {retrying ? "Scheduling…" : needsRecheck ? "Schedule status check" : "Schedule retry"}
         </button>
       ) : null}
     </li>

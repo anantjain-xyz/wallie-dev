@@ -271,21 +271,18 @@ export function LinearRoutingControls({
         </div>
 
         <div className="space-y-2">
-          <div className="hidden grid-cols-[minmax(0,1fr)_minmax(0,0.75fr)] gap-x-16 type-annotation font-semibold uppercase text-muted md:grid">
+          <div className="type-secondary hidden grid-cols-[minmax(0,1fr)_minmax(0,0.75fr)] gap-x-12 px-3 font-semibold text-muted md:grid">
             <span>Linear status names</span>
             <span>Wallie action</span>
           </div>
 
-          <div className="divide-y divide-border border-y border-border">
+          <div className="divide-y divide-border rounded-[6px] border border-border bg-sheet">
             {LINEAR_ROUTE_KEYS.map((key) => (
               <div
-                className="grid gap-3 py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,0.75fr)] md:items-center md:gap-x-16"
+                className="grid gap-2 px-3 py-2 md:grid-cols-[minmax(0,1fr)_minmax(0,0.75fr)] md:items-center md:gap-x-12"
                 key={key}
               >
-                <label className="block min-w-0 space-y-1.5">
-                  <span className="block text-xs font-semibold uppercase text-muted md:hidden">
-                    Linear status names
-                  </span>
+                <label className="grid min-w-0 items-center gap-1.5 xl:grid-cols-[minmax(5rem,1fr)_minmax(0,2fr)]">
                   <span className="block text-[13px] font-medium text-foreground">
                     {LINEAR_ROUTE_LABELS[key]}
                   </span>
@@ -299,7 +296,7 @@ export function LinearRoutingControls({
                 </label>
 
                 <div className="min-w-0 md:relative">
-                  <div className="flex items-center gap-2 text-xs font-semibold uppercase text-muted md:hidden">
+                  <div className="flex items-center gap-2 text-xs font-medium text-muted md:hidden">
                     <span>Wallie action</span>
                     <span aria-hidden="true" className="text-[13px] font-medium normal-case">
                       →
@@ -307,7 +304,7 @@ export function LinearRoutingControls({
                   </div>
                   <span
                     aria-hidden="true"
-                    className="hidden text-[15px] font-medium text-muted md:absolute md:-left-10 md:top-1/2 md:block md:-translate-y-1/2"
+                    className="hidden text-[15px] font-medium text-muted md:absolute md:-left-8 md:top-1/2 md:block md:-translate-y-1/2"
                   >
                     →
                   </span>

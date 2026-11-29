@@ -3,8 +3,8 @@
 import { type FormEvent, useRef, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
-import { Status } from "@/components/ui/status";
 import { useOptionalToast } from "@/components/ui/toast";
+import { ConnectionEvidence, CredentialSummary } from "@/features/settings/connection-evidence";
 import {
   ProviderAccessStatusFeedback,
   providerActionError,
@@ -99,51 +99,60 @@ export function ClaudeCodeConnectionPanel({
       ) : null}
 
       {status.connected ? (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-0.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-[13px] font-medium text-foreground">Anthropic API key</p>
-              <Status compact label="Key saved" value="healthy" />
-            </div>
-            {status.updatedAt ? (
-              <p className="text-xs text-muted">Updated {formatDate(status.updatedAt)}</p>
-            ) : null}
-          </div>
-          <ProviderRemovalMenu
-            action="key"
-            disabled={isBusy}
-            label="Claude Code credential actions"
-            onRequest={removal.request}
-            removal={(current) =>
-              current.connected
-                ? {
-                    action: "key",
-                    description:
-                      "This removes the key from your Wallie account. Claude Code sessions you start with personal access will need another key.",
-                    endpoint,
-                    fallbackFocusRef: keyInputRef,
-                    tag: current.credentialTag,
-                    onRemoved: () => {
-                      updateStatus((latest) =>
-                        latest.credentialTag === current.credentialTag
-                          ? { checkedAt: new Date().toISOString(), connected: false }
-                          : latest,
-                      );
-                      setCredential("");
-                      setError(null);
-                    },
-                    successMessage: "Anthropic API key removed.",
-                    title: "Remove your Anthropic API key?",
-                  }
-                : null
-            }
-          />
-        </div>
+        <CredentialSummary
+          label="Key saved"
+          meta={
+            status.updatedAt ? (
+              <time dateTime={status.updatedAt}>Updated {formatDate(status.updatedAt)}</time>
+            ) : null
+          }
+          state="saved"
+          title="Anthropic API key"
+          actions={
+            <ProviderRemovalMenu
+              action="key"
+              disabled={isBusy}
+              label="Claude Code credential actions"
+              onRequest={removal.request}
+              removal={(current) =>
+                current.connected
+                  ? {
+                      action: "key",
+                      description:
+                        "This removes the key from your Wallie account. Claude Code sessions you start with personal access will need another key.",
+                      endpoint,
+                      fallbackFocusRef: keyInputRef,
+                      tag: current.credentialTag,
+                      onRemoved: () => {
+                        updateStatus((latest) =>
+                          latest.credentialTag === current.credentialTag
+                            ? { checkedAt: new Date().toISOString(), connected: false }
+                            : latest,
+                        );
+                        setCredential("");
+                        setError(null);
+                      },
+                      successMessage: "Anthropic API key removed.",
+                      subject: current.updatedAt ? (
+                        <time dateTime={current.updatedAt}>
+                          Updated {formatDate(current.updatedAt)}
+                        </time>
+                      ) : undefined,
+                      title: "Remove your Anthropic API key?",
+                    }
+                  : null
+              }
+            />
+          }
+        />
       ) : (
-        <Status compact label="No key saved" value="not_started" />
+        <ConnectionEvidence label="No key saved" state="neutral" />
       )}
 
-      <form className="space-y-3" onSubmit={handleSave}>
+      <form
+        className={status.connected ? "space-y-3 border-t border-border pt-3" : "space-y-3"}
+        onSubmit={handleSave}
+      >
         <label className="block space-y-1.5">
           <span className="text-xs font-medium text-foreground">Anthropic API key</span>
           <input
@@ -160,7 +169,7 @@ export function ClaudeCodeConnectionPanel({
           />
         </label>
 
-        <div className="flex justify-end">
+        <div className="flex">
           <button
             className="ui-button-primary"
             disabled={isBusy || removal.checking || !credential.trim()}

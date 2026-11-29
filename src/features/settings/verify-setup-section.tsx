@@ -8,6 +8,7 @@ import {
   buildVerifyChecklist,
   capabilityCheckMatchesCurrentSetup,
 } from "@/features/onboarding/runtime-readiness";
+import { quietConnectionAction } from "@/features/settings/connection-evidence";
 import { FactorySettingsHandoff, useFactorySettings } from "@/features/settings/factory-settings";
 import { PersonalSettingsLink } from "@/features/settings/personal-settings-navigation";
 import { SandboxCapabilitySection } from "@/features/settings/sandbox-capability-section";
@@ -62,7 +63,7 @@ function ReadinessChecks({
     <ul className="divide-y divide-border border-y border-border">
       {items.map((item) => (
         <li
-          className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between"
+          className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-start sm:justify-between"
           key={item.id}
         >
           <div className="min-w-0">
@@ -92,15 +93,15 @@ function ReadinessChecks({
             />
             {!item.passed && item.step !== "verify" ? (
               item.id === "provider-credentials" ? (
-                <PersonalSettingsLink className="ui-button" href={providerAccessHref}>
+                <PersonalSettingsLink className={quietConnectionAction} href={providerAccessHref}>
                   Manage my provider access
                 </PersonalSettingsLink>
               ) : item.id === "pipeline" && pipelineRecoveryHref ? (
-                <Link className="ui-button" href={pipelineRecoveryHref}>
+                <Link className={quietConnectionAction} href={pipelineRecoveryHref}>
                   Open Default pipeline setup
                 </Link>
               ) : (
-                <a className="ui-button" href={`#${stepAnchor[item.step]}`}>
+                <a className={quietConnectionAction} href={`#${stepAnchor[item.step]}`}>
                   {`Open ${stepLabel[item.step]} settings`}
                 </a>
               )
@@ -157,35 +158,7 @@ export function VerifySetupSection({
   return (
     <Section anchorId="verify" title="Verify setup">
       <div className="space-y-8">
-        <div className="space-y-3">
-          <div>
-            <h3 className="text-[14px] font-semibold text-foreground">Workspace readiness</h3>
-            <p className="mt-1 text-xs leading-5 text-muted">
-              These checks use workspace defaults. Provider access is checked for your account.
-            </p>
-          </div>
-          {needsAttention.length ? (
-            <ReadinessChecks
-              items={needsAttention}
-              pipelineRecoveryHref={pipelineRecoveryHref}
-              providerAccessHref={providerAccessHref}
-            />
-          ) : (
-            <Status label="Workspace checks passed" value="healthy" />
-          )}
-          {passing.length ? (
-            <details className="type-secondary text-muted">
-              <summary className="w-fit cursor-pointer hover:text-foreground">
-                Passing checks ({passing.length})
-              </summary>
-              <div className="mt-2">
-                <ReadinessChecks items={passing} providerAccessHref={providerAccessHref} />
-              </div>
-            </details>
-          ) : null}
-        </div>
-
-        <div className="border-t border-border pt-6">
+        <div className="rounded-[6px] border border-border bg-sheet p-3 sm:p-4">
           <div className="mb-4 min-w-0">
             <h3 className="text-[14px] font-semibold text-foreground">
               {definition
@@ -252,6 +225,33 @@ export function VerifySetupSection({
               workspaceId={data.workspace.id}
             />
           )}
+        </div>
+        <div className="space-y-3">
+          <div>
+            <h3 className="text-base font-semibold text-foreground">Workspace readiness</h3>
+            <p className="type-secondary mt-1 max-w-[64ch] text-muted">
+              These checks use workspace defaults. Provider access is checked for your account.
+            </p>
+          </div>
+          {needsAttention.length ? (
+            <ReadinessChecks
+              items={needsAttention}
+              pipelineRecoveryHref={pipelineRecoveryHref}
+              providerAccessHref={providerAccessHref}
+            />
+          ) : (
+            <Status label="Workspace checks passed" value="healthy" />
+          )}
+          {passing.length ? (
+            <details className="type-secondary text-muted">
+              <summary className="w-fit cursor-pointer rounded-[4px] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+                Passing checks ({passing.length})
+              </summary>
+              <div className="mt-2">
+                <ReadinessChecks items={passing} providerAccessHref={providerAccessHref} />
+              </div>
+            </details>
+          ) : null}
         </div>
       </div>
     </Section>

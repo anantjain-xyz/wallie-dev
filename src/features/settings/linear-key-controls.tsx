@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
+import { ConnectionEvidence, quietConnectionAction } from "@/features/settings/connection-evidence";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { dateFormatter, InlineActionMessage } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
@@ -27,6 +28,8 @@ type LinearKeyControlsProps = {
   showRoleHint?: boolean;
   workspaceId: string;
 };
+
+const keyAccepted = "Linear accepted the API key.";
 
 export function LinearKeyControls({
   allowDelete = true,
@@ -73,7 +76,7 @@ export function LinearKeyControls({
       await onTestSucceeded?.();
     },
     setFlashMessage: setFeedbackMessage,
-    successText: "Linear accepted the API key.",
+    successText: keyAccepted,
   });
 
   const saveLinearKey = useApiAction<UpsertWorkspaceSecretResponse, [string]>({
@@ -173,22 +176,30 @@ export function LinearKeyControls({
   }
 
   if (isLoadingSecrets) {
-    return <p className="text-[13px] text-muted">Loading Linear API key…</p>;
+    return <ConnectionEvidence announce label="Loading Linear API key…" state="checking" />;
   }
 
   if (savedSecret) {
+    const keyEvidence = (
+      <>
+        <span className="font-mono [overflow-wrap:anywhere]">
+          {savedSecret.valuePreview ?? "Preview unavailable"}
+        </span>
+        <time dateTime={savedSecret.updatedAt}>
+          Updated {dateFormatter.format(new Date(savedSecret.updatedAt))}
+        </time>
+      </>
+    );
     return (
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-1">
-            <p className="font-mono text-xs text-muted">
-              {savedSecret.valuePreview ?? "Preview unavailable"} · updated{" "}
-              {dateFormatter.format(new Date(savedSecret.updatedAt))}
-            </p>
+          <div className="type-secondary flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-muted">
+            <ConnectionEvidence label="Key saved" state="saved" />
+            {keyEvidence}
           </div>
           <div className="flex flex-wrap gap-2">
             <button
-              className="ui-button"
+              className={dirty ? "ui-button" : "ui-button-primary"}
               disabled={busy}
               onClick={() => {
                 setFeedbackMessage(null);
@@ -219,7 +230,7 @@ export function LinearKeyControls({
                 trigger={
                   <button
                     aria-label="Remove Linear API key"
-                    className="ui-button-danger"
+                    className={quietConnectionAction}
                     disabled={busy}
                     type="button"
                   >
@@ -230,7 +241,17 @@ export function LinearKeyControls({
             ) : null}
           </div>
         </div>
-        <InlineActionMessage className="sm:ml-auto sm:max-w-md" message={feedbackMessage} />
+        {feedbackMessage?.kind === "success" && feedbackMessage.text === keyAccepted ? (
+          <div
+            className="type-secondary flex flex-wrap items-center gap-2 rounded-[6px] bg-success-soft p-2 text-success"
+            role="status"
+          >
+            <ConnectionEvidence label="Test passed" state="checked" />
+            <span>{keyAccepted}</span>
+          </div>
+        ) : (
+          <InlineActionMessage message={feedbackMessage} />
+        )}
 
         {allowReplace ? (
           <div className="space-y-3 border-t border-border pt-3">
@@ -274,6 +295,7 @@ export function LinearKeyControls({
 
   return (
     <div className="space-y-3">
+      <ConnectionEvidence label="No key saved" state="neutral" />
       <label className="block space-y-1.5">
         <span className="text-[13px] font-medium text-foreground">Linear API key</span>
         <input

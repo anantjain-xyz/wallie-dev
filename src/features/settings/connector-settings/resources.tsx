@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { SelectField } from "@/components/ui/select";
+import { ConnectionEvidence } from "@/features/settings/connection-evidence";
 import {
   connectorInventorySchema,
   type ConnectorInventory,
@@ -72,12 +73,14 @@ export function ConnectorResources({
   archived = false,
   canManage,
   factoryId,
+  factoryName,
   workspaceId,
   workspaceSlug,
 }: {
   archived?: boolean;
   canManage: boolean;
   factoryId: string;
+  factoryName?: string;
   workspaceId: string;
   workspaceSlug: string;
 }) {
@@ -129,9 +132,8 @@ export function ConnectorResources({
   }
 
   return (
-    <div className="space-y-5 rounded-md border border-border bg-sheet p-4 sm:p-5">
+    <div className="grid min-w-0 items-start gap-x-3 gap-y-4 rounded-md border border-border bg-sheet p-4 sm:p-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.65fr)]">
       <SelectField
-        className="max-w-xs"
         disabled={!inventory}
         label="Provider"
         onValueChange={(next) => {
@@ -142,11 +144,11 @@ export function ConnectorResources({
         value={provider}
       />
       {error ? (
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="col-span-full flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-danger" role="alert">
             Couldn’t load connector resources.
           </p>
-          <button className="ui-button" onClick={refresh} type="button">
+          <button className="ui-button-primary" onClick={refresh} type="button">
             Reload resources
           </button>
         </div>
@@ -154,6 +156,7 @@ export function ConnectorResources({
         <ProviderResources
           archived={archived}
           factoryEndpoint={factoryEndpoint}
+          factoryName={factoryName}
           inventory={inventory}
           key={provider}
           onChanged={refresh}
@@ -174,6 +177,7 @@ export function ConnectorResources({
 function ProviderResources({
   archived,
   factoryEndpoint,
+  factoryName,
   inventory,
   onChanged,
   provider,
@@ -183,6 +187,7 @@ function ProviderResources({
 }: {
   archived: boolean;
   factoryEndpoint: string;
+  factoryName?: string;
   inventory: ConnectorInventory;
   onChanged: () => void;
   provider: ConnectorProvider;
@@ -236,6 +241,10 @@ function ProviderResources({
     (item) => item.id === resource?.externalId,
   )?.label;
   const verifiedContext = verified.catalog?.tenant.label;
+  const selectedSlackWorkspace = slackSetup.setup?.installations.find(
+    (entry) => entry.id === installation?.id,
+  );
+  const slackTeamName = selectedSlackWorkspace?.teamName.trim();
 
   function rememberResourceName() {
     if (!resource || !verifiedName) return;
@@ -243,8 +252,8 @@ function ProviderResources({
   }
 
   return (
-    <div className="space-y-5">
-      <div className="space-y-2">
+    <>
+      <div className="min-w-0 space-y-2">
         {provider === "slack" && installations.length > 1 ? (
           <SelectField
             className="max-w-xs"
@@ -272,7 +281,6 @@ function ProviderResources({
         ) : null}
         {resource ? (
           <SelectField
-            className="max-w-xl"
             label={
               provider === "github"
                 ? "Mapped repository"
@@ -322,10 +330,21 @@ function ProviderResources({
           </>
         ) : null}
         {status ? (
-          <p className="text-sm text-muted">
-            <strong className="font-medium text-foreground">{connectionStatusLabel[status]}</strong>
-            {resource && !resource.enabled ? " · Mapping disabled" : null}
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <ConnectionEvidence
+              label={connectionStatusLabel[status]}
+              state={
+                status === "connected"
+                  ? "linked"
+                  : status === "credential_unavailable"
+                    ? "unavailable"
+                    : "neutral"
+              }
+            />
+            {resource && !resource.enabled ? (
+              <ConnectionEvidence label="Mapping disabled" state="neutral" />
+            ) : null}
+          </div>
         ) : null}
         {!inventory.canConfigure ? (
           <p className="text-sm text-muted">
@@ -335,62 +354,69 @@ function ProviderResources({
           </p>
         ) : null}
       </div>
-      {resource ? (
-        <ConnectorDeliveryHistory
-          endpoint={`${endpoint}/${resource.id}`}
-          key={`${resource.id}:${resource.mappingRevision}:${status}:${policyRevision}`}
-          workspaceSlug={workspaceSlug}
-        />
-      ) : null}
-      {provider === "slack" ? (
-        <SlackConnectorAccess
-          canManage
-          endpoint={endpoint}
-          installationId={installation?.id}
-          key={`${installation?.id}:${installation?.generation}:${installation?.status}`}
-          result={slackResult}
-          setupState={slackSetup}
-        />
-      ) : null}
-      {inventory.canConfigure ? (
-        <ConnectorSetup
-          disabled={refreshing}
-          endpoint={endpoint}
-          installation={installation}
-          installations={installations}
-          onChanged={(resourceId) => {
-            if (resourceId) setSelected(resourceId);
-            onChanged();
-          }}
-          onSelectMapped={(resourceId, name) => {
-            setKnownNames((current) => ({ ...current, [resourceId]: name }));
-            setSelected(resourceId);
-          }}
-          provider={provider}
-          resource={resource}
-          resources={resources}
-        />
-      ) : null}
-      {inventory.canConfigure &&
-      resource?.provider === "github" &&
-      (canUseProvider || resource.githubRequests.some((rule) => rule.enabled)) ? (
-        <GitHubRequestRule
-          canManageLabels={canUseProvider}
-          disabled={refreshing}
-          endpoint={endpoint}
-          key={resource.id}
-          onChanged={onChanged}
-          resource={resource}
-        />
-      ) : null}
-      {inventory.canConfigure && resource?.provider === "linear" && canUseProvider ? (
-        <LinearConnectorPolicies
-          factoryEndpoint={factoryEndpoint}
-          onChanged={() => setPolicyRevision((value) => value + 1)}
-          key={`${resource.id}:${resource.mappingRevision}`}
-          resource={resource}
-        />
-      ) : null}
-    </div>
+      <div className="col-span-full min-w-0 space-y-5 border-t border-border pt-4">
+        {resource ? (
+          <ConnectorDeliveryHistory
+            endpoint={`${endpoint}/${resource.id}`}
+            key={`${resource.id}:${resource.mappingRevision}:${status}:${policyRevision}`}
+            workspaceSlug={workspaceSlug}
+          />
+        ) : null}
+        {provider === "slack" ? (
+          <SlackConnectorAccess
+            canManage
+            endpoint={endpoint}
+            installationId={installation?.id}
+            key={`${installation?.id}:${installation?.generation}:${installation?.status}`}
+            result={slackResult}
+            setupState={slackSetup}
+          />
+        ) : null}
+        {inventory.canConfigure ? (
+          <ConnectorSetup
+            disabled={refreshing}
+            endpoint={endpoint}
+            factoryName={factoryName}
+            installation={installation}
+            installations={installations}
+            installationName={
+              slackTeamName !== selectedSlackWorkspace?.teamId ? slackTeamName : undefined
+            }
+            onChanged={(resourceId) => {
+              if (resourceId) setSelected(resourceId);
+              onChanged();
+            }}
+            onSelectMapped={(resourceId, name) => {
+              setKnownNames((current) => ({ ...current, [resourceId]: name }));
+              setSelected(resourceId);
+            }}
+            provider={provider}
+            resource={resource}
+            resourceName={resource ? (verifiedName ?? knownNames[resource.id]) : undefined}
+            resources={resources}
+          />
+        ) : null}
+        {inventory.canConfigure &&
+        resource?.provider === "github" &&
+        (canUseProvider || resource.githubRequests.some((rule) => rule.enabled)) ? (
+          <GitHubRequestRule
+            canManageLabels={canUseProvider}
+            disabled={refreshing}
+            endpoint={endpoint}
+            key={resource.id}
+            onChanged={onChanged}
+            resource={resource}
+          />
+        ) : null}
+        {inventory.canConfigure && resource?.provider === "linear" && canUseProvider ? (
+          <LinearConnectorPolicies
+            factoryEndpoint={factoryEndpoint}
+            onChanged={() => setPolicyRevision((value) => value + 1)}
+            key={`${resource.id}:${resource.mappingRevision}`}
+            resource={resource}
+          />
+        ) : null}
+      </div>
+    </>
   );
 }

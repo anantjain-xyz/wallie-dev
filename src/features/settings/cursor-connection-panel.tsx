@@ -3,9 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
-import { Status } from "@/components/ui/status";
 import { useOptionalToast } from "@/components/ui/toast";
 import { withAccessDeadline } from "@/features/settings/access-request-deadline";
+import { ConnectionEvidence, CredentialSummary } from "@/features/settings/connection-evidence";
 import {
   ProviderAccessStatusFeedback,
   providerActionError,
@@ -185,65 +185,70 @@ export function CursorConnectionPanel({
         </p>
       ) : null}
       {status.connected || reconnect ? (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0 [overflow-wrap:anywhere]">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-[13px] font-medium text-foreground">
-                {status.accountEmail ?? "Cursor account"}
-              </p>
-              <Status
-                compact
-                label={status.expired ? "Expired" : reconnect ? "Reconnect required" : "Connected"}
-                value={status.expired ? "blocked" : reconnect ? "needs_attention" : "healthy"}
-              />
-            </div>
-            {status.expired ? (
-              <p className="mt-1 text-xs text-muted">
-                Cursor access expired. Reconnect to use your plan.
-              </p>
-            ) : reconnect ? (
-              <p className="mt-1 text-xs text-muted">Reconnect Cursor to use your plan.</p>
-            ) : status.expiresAt ? (
-              <p className="mt-1 text-xs text-muted">
-                Access expires {formatDate(status.expiresAt)}
-              </p>
-            ) : null}
-          </div>
-          <ProviderRemovalMenu
-            action="cursor"
-            disabled={isBusy}
-            label="Cursor credential actions"
-            onRequest={removal.request}
-            removal={(current) =>
-              current.connected || current.expired || current.reconnectRequired
-                ? {
-                    action: "cursor",
-                    description: `This removes ${current.accountEmail ? `the Cursor sign-in for ${current.accountEmail}` : "your Cursor sign-in"} from your Wallie account. To use your Cursor plan in new sessions, sign in again.`,
-                    endpoint,
-                    fallbackFocusRef: signInRef,
-                    tag: current.credentialTag,
-                    onRemoved: () => {
-                      updateStatus((latest) =>
-                        latest.credentialTag === current.credentialTag
-                          ? { checkedAt: new Date().toISOString(), connected: false }
-                          : latest,
-                      );
-                      setFlow(null);
-                      setError(null);
-                      setNotice(null);
-                    },
-                    successMessage: "Saved Cursor sign-in removed.",
-                    title: "Disconnect Cursor?",
-                  }
-                : null
-            }
-          />
-        </div>
+        <CredentialSummary
+          description={
+            status.expired
+              ? "Cursor access expired. Reconnect to use your plan."
+              : reconnect
+                ? "Reconnect Cursor to use your plan."
+                : undefined
+          }
+          label={status.expired ? "Expired" : reconnect ? "Reconnect required" : "Connected"}
+          meta={
+            status.expiresAt ? (
+              <time dateTime={status.expiresAt}>
+                {status.expired ? "Expired on" : "Access expires"} {formatDate(status.expiresAt)}
+              </time>
+            ) : null
+          }
+          state={reconnect ? "attention" : "linked"}
+          title={status.accountEmail ?? "Cursor account"}
+          actions={
+            <ProviderRemovalMenu
+              action="cursor"
+              disabled={isBusy}
+              label="Cursor credential actions"
+              onRequest={removal.request}
+              removal={(current) =>
+                current.connected || current.expired || current.reconnectRequired
+                  ? {
+                      action: "cursor",
+                      description:
+                        "This removes your Cursor sign-in from your Wallie account. To use your Cursor plan in new sessions, sign in again.",
+                      endpoint,
+                      fallbackFocusRef: signInRef,
+                      tag: current.credentialTag,
+                      onRemoved: () => {
+                        updateStatus((latest) =>
+                          latest.credentialTag === current.credentialTag
+                            ? { checkedAt: new Date().toISOString(), connected: false }
+                            : latest,
+                        );
+                        setFlow(null);
+                        setError(null);
+                        setNotice(null);
+                      },
+                      successMessage: "Saved Cursor sign-in removed.",
+                      subject: current.accountEmail ? (
+                        <>
+                          <span className="type-secondary block text-muted">Cursor sign-in</span>
+                          <strong className="block font-semibold text-foreground">
+                            {current.accountEmail}
+                          </strong>
+                        </>
+                      ) : undefined,
+                      title: "Disconnect Cursor?",
+                    }
+                  : null
+              }
+            />
+          }
+        />
       ) : (
-        <Status compact label="Not connected" value="not_started" />
+        <ConnectionEvidence label="Not connected" state="neutral" />
       )}
       {!status.connected ? (
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {activeFlowId && flow?.loginUrl ? (
             <a
               className="ui-button-secondary"

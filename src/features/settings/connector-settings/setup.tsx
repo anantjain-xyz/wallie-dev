@@ -4,6 +4,11 @@ import { useRef, useState } from "react";
 
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { SelectField } from "@/components/ui/select";
+import {
+  ConnectionEvidence,
+  ConnectionReceipt,
+  quietConnectionAction,
+} from "@/features/settings/connection-evidence";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
@@ -154,44 +159,75 @@ function CatalogChoices({
 export function ConnectorSetup({
   disabled,
   endpoint,
+  factoryName,
   installation,
+  installationName,
   installations,
   onChanged,
   onSelectMapped,
   provider,
   resource,
+  resourceName,
   resources,
 }: {
   disabled: boolean;
   endpoint: string;
+  factoryName?: string;
   installation?: ConnectorInstallation;
+  installationName?: string;
   installations: ConnectorInstallation[];
   onChanged: (resourceId?: string) => void;
   onSelectMapped?: (resourceId: string, name: string) => void;
   provider: ConnectorProvider;
   resource?: ConnectorResource;
+  resourceName?: string;
   resources: ConnectorResource[];
 }) {
   const [linearKind, setLinearKind] = useState<"team" | "project">("team");
   const kind = provider === "github" ? "repository" : provider === "slack" ? "channel" : linearKind;
-  const [confirm, setConfirm] = useState<MappingConfirmation | null>(null);
+  const [confirm, setConfirm] = useState<{
+    command: MappingConfirmation;
+    detail?: string;
+    subject: string;
+    title: string;
+  } | null>(null);
   const [message, setMessage] = useState<FlashMessage | null>(null);
   const setupHeadingRef = useRef<HTMLHeadingElement>(null);
   const restoreFocusRef = useRef<HTMLElement>(null);
   const action = useConnectorSetup(endpoint, setMessage, onChanged);
   const inactive = disabled || action.isBusy;
-  const disconnecting = confirm?.action === "disconnect";
+  const disconnecting = confirm?.command.action === "disconnect";
 
   function openConfirmation(command: MappingConfirmation, opener: HTMLButtonElement) {
     restoreFocusRef.current = opener;
     setMessage(null);
-    setConfirm(command);
+    if (command.action === "disconnect" && installation) {
+      const label = provider === "github" ? "GitHub" : provider === "linear" ? "Linear" : "Slack";
+      setConfirm({
+        command,
+        detail:
+          provider === "github"
+            ? `Installation ${installation.externalInstallationId}`
+            : `${provider === "slack" ? "Workspace" : "Organization"} ${installation.externalTenantId}`,
+        subject: installationName ?? label,
+        title: `Disconnect ${label} from this workspace?`,
+      });
+    } else if (command.action === "disable" && resource) {
+      const name = resourceName || resource.label?.trim();
+      const subject = name || "this resource";
+      setConfirm({
+        command,
+        detail: name ? undefined : `Provider resource ${resource.externalId}`,
+        subject: factoryName ? `${factoryName} · ${subject}` : subject,
+        title: `Disable mapping for ${subject}?`,
+      });
+    }
   }
 
   async function confirmChange() {
     if (!confirm) return;
     setMessage(null);
-    if (await action.run(confirm)) {
+    if (await action.run(confirm.command)) {
       restoreFocusRef.current = setupHeadingRef.current;
       setConfirm(null);
     }
@@ -202,7 +238,7 @@ export function ConnectorSetup({
       <h3 className="text-sm font-semibold text-foreground" ref={setupHeadingRef} tabIndex={-1}>
         Connector setup
       </h3>
-      <p className="text-sm text-muted">
+      <p className="type-secondary max-w-[64ch] text-muted">
         {provider === "github" ? (
           <>
             Set up the{" "}
@@ -257,7 +293,7 @@ export function ConnectorSetup({
         <div className="flex flex-wrap gap-2">
           {resource?.enabled ? (
             <button
-              className="ui-button"
+              className={quietConnectionAction}
               disabled={inactive}
               onClick={(event) =>
                 openConfirmation(
@@ -277,7 +313,7 @@ export function ConnectorSetup({
           ) : null}
           {installation.status !== "disconnected" ? (
             <button
-              className="ui-button"
+              className={quietConnectionAction}
               disabled={inactive}
               onClick={(event) =>
                 openConfirmation(
@@ -299,9 +335,20 @@ export function ConnectorSetup({
       <DestructiveConfirmationDialog
         actionLabel={disconnecting ? "Disconnect connector" : "Disable mapping"}
         description={
-          disconnecting
-            ? "Every factory in this workspace that uses this installation loses the connection. Delivery history stays available."
-            : "New work and replies through this mapping will stop. Delivery history stays available."
+          <>
+            <ConnectionReceipt>
+              <span className="type-secondary block text-muted">
+                {disconnecting ? "Shared workspace installation" : "Selected factory mapping"}
+              </span>
+              <strong className="block font-semibold text-foreground">{confirm?.subject}</strong>
+              {confirm?.detail ? (
+                <span className="type-secondary block text-muted">{confirm.detail}</span>
+              ) : null}
+            </ConnectionReceipt>
+            {disconnecting
+              ? "Every factory in this workspace that uses this installation loses the connection. Delivery history stays available."
+              : "New work and replies through this mapping will stop. Delivery history stays available."}
+          </>
         }
         errorMessage={message?.kind === "error" ? message.text : null}
         onConfirm={() => void confirmChange()}
@@ -312,15 +359,7 @@ export function ConnectorSetup({
         pending={action.isBusy}
         pendingLabel={disconnecting ? "Disconnecting…" : "Disabling mapping…"}
         restoreFocusRef={restoreFocusRef}
-        title={
-          disconnecting ? (
-            `Disconnect ${provider === "github" ? "GitHub" : provider === "linear" ? "Linear" : "Slack"} from this workspace?`
-          ) : (
-            <span className="[overflow-wrap:anywhere]">
-              Disable mapping for {resource?.label ?? "this resource"}?
-            </span>
-          )
-        }
+        title={<span className="[overflow-wrap:anywhere]">{confirm?.title}</span>}
       />
       {confirm === null ? <InlineActionMessage message={message} /> : null}
     </div>
@@ -409,7 +448,7 @@ function MapResource({
   return (
     <div className="space-y-3">
       <button
-        className="ui-button"
+        className={catalog ? "ui-button" : "ui-button-primary"}
         disabled={disabled || busy}
         onClick={() => getOptions()}
         type="button"
@@ -426,10 +465,10 @@ function MapResource({
       </button>
       {catalog ? (
         <div className="space-y-3 rounded-md border border-border p-3">
-          <p className="text-sm text-muted">
-            Access confirmed for{" "}
-            <strong className="font-medium text-foreground">{catalog.tenant.label}</strong>
-          </p>
+          <ConnectionEvidence
+            label={`Access confirmed for ${catalog.tenant.label}`}
+            state="checked"
+          />
           {authority?.status !== "connected" && provider === "slack" ? (
             <p className="text-sm text-muted">
               Slack workspace access changed. Reload its channels.

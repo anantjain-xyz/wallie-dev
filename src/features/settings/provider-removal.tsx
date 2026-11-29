@@ -7,6 +7,7 @@ import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confi
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useOptionalToast } from "@/components/ui/toast";
 import { withAccessDeadline } from "@/features/settings/access-request-deadline";
+import { ConnectionReceipt } from "@/features/settings/connection-evidence";
 import {
   providerActionError,
   ProviderRequestError,
@@ -47,6 +48,7 @@ type Removal = {
   tag?: string;
   onRemoved: () => void;
   successMessage: string;
+  subject?: ReactNode;
   title: ReactNode;
 };
 
@@ -171,7 +173,12 @@ export function useProviderRemoval<T>(
       <DestructiveConfirmationDialog
         actionLabel={error ? null : actions[removal.action].actionLabel}
         cancelLabel={error ? "Close and check access" : actions[removal.action].cancelLabel}
-        description={<span className="[overflow-wrap:anywhere]">{removal.description}</span>}
+        description={
+          <>
+            {removal.subject ? <ConnectionReceipt>{removal.subject}</ConnectionReceipt> : null}
+            <span className="block [overflow-wrap:anywhere]">{removal.description}</span>
+          </>
+        }
         errorMessage={error}
         onConfirm={() => void confirm()}
         onOpenChange={close}
@@ -206,7 +213,7 @@ export function ProviderRemovalMenu<T>({
 }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   return (
-    <ActionMenu disabled={disabled} label={label} ref={triggerRef}>
+    <ActionMenu className="size-11 sm:size-9" disabled={disabled} label={label} ref={triggerRef}>
       <DropdownMenuItem
         className="text-danger"
         onSelect={() => onRequest(removal, triggerRef.current)}

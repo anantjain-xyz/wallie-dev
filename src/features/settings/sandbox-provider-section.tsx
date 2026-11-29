@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { PageSection } from "@/components/ui/page-shell";
-import { Status } from "@/components/ui/status";
+import { ConnectionEvidence, quietConnectionAction } from "@/features/settings/connection-evidence";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { Section } from "@/features/settings/settings-ui";
 import { VercelTargetPicker } from "@/features/settings/vercel-target-picker";
@@ -355,11 +355,14 @@ export function SandboxProviderSection({
               <legend className="text-[13px] font-semibold text-foreground">
                 Choose a provider to configure
               </legend>
-              <div className="mt-3 grid gap-3 md:grid-cols-3">
+              <div className="mt-2.5 flex flex-wrap gap-2">
                 {enabledProviders.map((provider) => {
                   const status = connectionStatus(provider.id);
                   return (
-                    <label className="block cursor-pointer" key={provider.id}>
+                    <label
+                      className="block min-w-0 flex-[1_1_11rem] cursor-pointer"
+                      key={provider.id}
+                    >
                       <input
                         checked={selectedProvider === provider.id}
                         className="peer sr-only"
@@ -370,21 +373,21 @@ export function SandboxProviderSection({
                         value={provider.id}
                       />
                       <span
-                        className={`block h-full rounded-[6px] border p-4 transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent ${
+                        className={`block h-full rounded-[6px] border p-3 transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent ${
                           selectedProvider === provider.id
                             ? "border-accent bg-accent-soft"
                             : "border-border bg-sheet hover:border-border-strong"
                         }`}
                       >
-                        <span className="flex items-center justify-between gap-2">
+                        <span className="flex flex-wrap items-center gap-1.5">
                           <span className="text-[13px] font-semibold text-foreground">
                             {provider.label}
                           </span>
                           {status.active ? (
-                            <Status label="Workspace default" value="healthy" />
+                            <ConnectionEvidence label="Workspace default" state="neutral" />
                           ) : null}
                         </span>
-                        <span className="mt-2 block text-xs leading-5 text-muted">
+                        <span className="mt-1.5 block text-xs leading-5 text-muted">
                           {provider.description}
                         </span>
                       </span>
@@ -400,7 +403,7 @@ export function SandboxProviderSection({
           )}
 
           {selectedProvider && selectedStatus ? (
-            <div className="w-full space-y-3">
+            <div className="w-full min-w-0 space-y-3 rounded-[6px] border border-border bg-sheet p-3 sm:p-4">
               {selectedStatus.connection?.status === "error" ? (
                 <p className="text-xs text-danger">
                   {selectedStatus.connection.lastValidationError ===
@@ -509,14 +512,22 @@ function SavedConnectionSummary({
 }) {
   const connection = status.connection;
   if (!connection) return null;
+  const vercel = provider === "vercel" ? (connection as VercelSandboxConnectionPreview) : null;
 
   return (
     <div className="space-y-3">
       <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
         <div className="min-w-0 space-y-1">
-          <Heading className="text-[13px] font-semibold text-foreground">
+          <Heading className="text-base font-semibold text-foreground">
             {providerLabel(provider)} {status.connected ? "connected" : "saved"}
           </Heading>
+          {vercel ? (
+            <p className="type-secondary break-words text-muted">
+              {vercel.projectName
+                ? `Project: ${vercel.projectName}`
+                : "Connected project · name unavailable"}
+            </p>
+          ) : null}
           <p className="font-mono text-xs text-muted">{secretPreview(provider, connection)}</p>
           <p className="text-xs text-muted">
             Updated {connectionUpdatedAtFormatter.format(new Date(connection.updatedAt))}
@@ -555,13 +566,10 @@ function ConnectionMetadata({
     const vercel = connection as VercelSandboxConnectionPreview;
     return (
       <div className="space-y-2">
-        <p className="break-words text-xs text-muted">
-          {vercel.projectName
-            ? `Project: ${vercel.projectName}`
-            : "Connected project · name unavailable"}
-        </p>
         <details className="text-xs">
-          <summary className="w-fit cursor-pointer text-muted">Connection details</summary>
+          <summary className="w-fit cursor-pointer rounded-[4px] text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+            Connection details
+          </summary>
           <dl className="mt-2 grid gap-1 break-all select-text">
             <MetadataRow label="Team ID" value={vercel.teamId} />
             <MetadataRow label="Project ID" value={vercel.projectId} />
@@ -662,7 +670,7 @@ function ProviderActions({
           trigger={
             <button
               aria-label={`Disconnect ${providerLabel(provider)}`}
-              className="ui-button-danger"
+              className={quietConnectionAction}
               disabled={disabled}
               type="button"
             >
@@ -672,12 +680,21 @@ function ProviderActions({
         />
       ) : null}
       {showCapabilityLink && status.active && status.connected ? (
-        <a className="ui-button" href="#verify">
+        <a className={canManage ? "ui-button-primary" : "ui-button"} href="#verify">
           Go to sandbox check
         </a>
       ) : null}
       {onReplace ? (
-        <button className="ui-button" disabled={disabled} onClick={onReplace} type="button">
+        <button
+          className={
+            showCapabilityLink && status.active && status.connected
+              ? quietConnectionAction
+              : "ui-button"
+          }
+          disabled={disabled}
+          onClick={onReplace}
+          type="button"
+        >
           Replace connection
         </button>
       ) : null}

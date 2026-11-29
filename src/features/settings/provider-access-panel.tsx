@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import type { ReactNode } from "react";
 
 import type { ClaudeCodeConnectionStatus } from "@/features/settings/claude-code-connection-panel";
 import type { CodexConnectionStatus } from "@/features/settings/codex-connection-panel";
@@ -90,6 +91,32 @@ const OpenCodeConnectionPanel = dynamic(
   },
 );
 
+function AccessPanel({
+  children,
+  scope,
+  heading,
+  variant,
+}: {
+  children: ReactNode;
+  scope: string;
+  heading: boolean;
+  variant: NonNullable<ProviderAccessPanelProps["variant"]>;
+}) {
+  return (
+    <div
+      className={
+        variant === "card"
+          ? "min-w-0 space-y-3 rounded-[6px] border border-border bg-sheet p-4"
+          : "min-w-0 space-y-3 border-t border-border pt-3"
+      }
+    >
+      {heading ? <h3 className="type-body font-semibold text-foreground">Agent access</h3> : null}
+      {children}
+      <p className="type-secondary max-w-[64ch] border-t border-border pt-3 text-muted">{scope}</p>
+    </div>
+  );
+}
+
 export function ProviderAccessPanel({
   connectFlash,
   initialClaudeCodeStatus,
@@ -113,24 +140,14 @@ export function ProviderAccessPanel({
   variant = "card",
   workspaceId,
 }: ProviderAccessPanelProps) {
-  const className =
-    variant === "card"
-      ? "rounded-[6px] border border-border bg-sheet p-4"
-      : "border-t border-border pt-4";
-  const heading = showHeading ? (
-    <h3 className="text-[14px] font-semibold text-foreground">Agent access</h3>
-  ) : null;
-
   switch (provider) {
     case "codex":
       return (
-        <div className={className}>
-          <div className="mb-3 min-w-0">
-            {heading}
-            <p className="mt-1 text-xs leading-5 text-muted">
-              Codex sessions you start with personal access use the credential on your account.
-            </p>
-          </div>
+        <AccessPanel
+          heading={showHeading}
+          scope="Codex sessions you start with personal access use the credential on your account."
+          variant={variant}
+        >
           <CodexConnectionPanel
             connectFlash={connectFlash}
             initialStatus={initialCodexStatus}
@@ -143,57 +160,49 @@ export function ProviderAccessPanel({
             sandboxConnectionUnavailable={sandboxConnectionUnavailable}
             workspaceId={workspaceId}
           />
-        </div>
+        </AccessPanel>
       );
     case "claude-code":
       return (
-        <div className={className}>
-          <div className="mb-3 min-w-0">
-            {heading}
-            <p className="mt-1 text-[13px] leading-5 text-muted">
-              Claude Code sessions you start with personal access use the Anthropic API key on your
-              account.
-            </p>
-          </div>
+        <AccessPanel
+          heading={showHeading}
+          scope="Claude Code sessions you start with personal access use the Anthropic API key on your account."
+          variant={variant}
+        >
           <ClaudeCodeConnectionPanel
             initialStatus={initialClaudeCodeStatus}
             onStatusChange={onClaudeCodeStatusChange}
           />
-        </div>
+        </AccessPanel>
       );
     case "cursor":
       return (
-        <div className={className}>
-          <div className="mb-3 min-w-0">
-            {heading}
-            <p className="mt-1 text-xs leading-5 text-muted">
-              With personal access, the Cursor sessions you start use your connected plan. That
-              access can expire.
-            </p>
-          </div>
+        <AccessPanel
+          heading={showHeading}
+          scope="With personal access, the Cursor sessions you start use your connected plan. That access can expire."
+          variant={variant}
+        >
           <CursorConnectionPanel
             initialStatus={initialCursorStatus}
             onStatusChange={onCursorStatusChange}
             workspaceId={workspaceId}
           />
-        </div>
+        </AccessPanel>
       );
     case "opencode":
       return (
-        <div className={className}>
-          <div className="mb-3 min-w-0">
-            {heading}
-            <p className="mt-1 text-xs leading-5 text-muted">
-              OpenCode sessions you start with personal access use keys from your account.
-            </p>
-          </div>
+        <AccessPanel
+          heading={showHeading}
+          scope="OpenCode sessions you start with personal access use keys from your account."
+          variant={variant}
+        >
           <OpenCodeConnectionPanel
             initialStatus={initialOpenCodeStatus}
             onDraftStateChange={onOpenCodeDraftStateChange}
             onStatusChange={onOpenCodeStatusChange}
             selectedModel={selectedModel}
           />
-        </div>
+        </AccessPanel>
       );
   }
 }

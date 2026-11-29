@@ -88,6 +88,7 @@ export function ConnectorSettingsPanel({
         <ConnectorResources
           canManage={factory.canManage === true}
           factoryId={factory.id}
+          factoryName={factory.name}
           key={factory.id}
           workspaceId={workspaceId}
           workspaceSlug={workspaceSlug}
