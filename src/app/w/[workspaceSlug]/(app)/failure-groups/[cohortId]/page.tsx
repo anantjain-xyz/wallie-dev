@@ -73,7 +73,7 @@ function FailureMember({
         )
       : null;
   return (
-    <li className="min-w-0 space-y-2 p-4 sm:p-5">
+    <li className="min-w-0 space-y-2 px-4 py-3 sm:px-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <Link
           className="font-semibold underline-offset-4 [overflow-wrap:anywhere] hover:underline"
@@ -95,7 +95,7 @@ function FailureMember({
       <div className="flex flex-wrap gap-2">
         {evaluation ? (
           <Link
-            className="ui-button"
+            className="ui-button font-semibold text-accent"
             href={evaluation}
             prefetch={false}
             aria-label={`Open evaluation for ${label}`}
@@ -105,7 +105,7 @@ function FailureMember({
         ) : null}
         {source.kind === "validation" && source.evidence_state === "available" ? (
           <Link
-            className="ui-button"
+            className="ui-button font-semibold text-accent"
             href={validationHref}
             prefetch={false}
             aria-label={`Open validation evidence for ${label}`}
@@ -309,13 +309,17 @@ export default async function FailureGroupPage({
           </Link>
         }
         actionsRightOnDesktop
+        className="mb-6 sm:mb-6"
         title={failureGroupTitle(cohort)}
         eyebrow={back}
         eyebrowAsPlain
         description={scope.factory.name}
       />
       <div className="space-y-7">
-        <section aria-label="Failure group summary" className="ui-sheet space-y-3 p-4 sm:p-5">
+        <section
+          aria-label="Failure group summary"
+          className="ui-sheet space-y-2.5 px-4 py-3 sm:px-5"
+        >
           <FailureGroupStatus cohort={cohort} />
           <p className="type-secondary break-words text-muted">
             Grouped by {failureGroupTask(cohort)} ·{" "}
@@ -327,7 +331,9 @@ export default async function FailureGroupPage({
             </p>
           ) : null}
           <FailureGroupLimits cohort={cohort} />
-          <FailureGroupCounts cohort={cohort} />
+          <div className="max-w-3xl border-t border-border pt-2.5">
+            <FailureGroupCounts cohort={cohort} />
+          </div>
           {!cohort.review.can_review ? (
             <p className="type-secondary text-muted">{readOnly}</p>
           ) : null}
@@ -372,14 +378,14 @@ export default async function FailureGroupPage({
             </nav>
           ) : null}
         </section>
-        <PageSection title="Run evidence">
+        <PageSection className="[&>header]:mb-3" title="Run evidence">
           <div className="ui-sheet">
             {cohort.failure_count > 1 || evidenceFiltered ? (
               <Form
                 action={workspaceFailureGroupPath(workspaceSlug, id.data)}
                 prefetch={false}
                 scroll={false}
-                className="flex flex-wrap items-end gap-3 border-b border-border p-4 sm:p-5"
+                className="flex flex-wrap items-end gap-3 border-b border-border bg-control-hover p-4 sm:p-5"
               >
                 {Object.entries({ ...factoryQuery, ...filters }).map(([name, value]) =>
                   value ? <input key={name} type="hidden" name={name} value={value} /> : null,

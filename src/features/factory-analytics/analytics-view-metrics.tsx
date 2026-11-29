@@ -1014,28 +1014,35 @@ export function AnalyticsHighlights({
   return (
     <div className="space-y-3 px-4 py-4 sm:px-5">
       {available.length > 0 && (
-        <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-          {available.map(({ id, key, values }) => (
-            <div className="min-w-0 space-y-1" key={id}>
-              <dt className="type-label font-medium">
-                <a
-                  className="rounded-sm underline decoration-border-strong underline-offset-4 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                  href={`#${id}`}
-                >
-                  {outcomeLabels[key]}
-                </a>
-              </dt>
-              {values.map(({ value, note }: { value: string; note?: string }, index) => (
-                <dd className="min-w-0" key={index}>
-                  <span className="type-secondary block break-words font-semibold tabular-nums">
-                    {value}
-                  </span>
-                  {note && <span className="type-label block break-words text-muted">{note}</span>}
-                </dd>
-              ))}
-            </div>
-          ))}
-        </dl>
+        <>
+          <p className="type-label font-semibold text-muted">Current period outcomes</p>
+          <dl className="divide-y divide-border">
+            {available.map(({ id, key, values }) => (
+              <div
+                className="grid min-w-0 grid-cols-2 items-baseline gap-x-4 gap-y-1 py-2 first:pt-0 sm:grid-cols-[minmax(8rem,1fr)_repeat(2,minmax(0,1.3fr))]"
+                key={id}
+              >
+                <dt className="type-secondary col-span-2 font-medium sm:col-span-1">
+                  <a
+                    className="rounded-sm underline decoration-border-strong underline-offset-4 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    href={`#${id}`}
+                  >
+                    {outcomeLabels[key]}
+                  </a>
+                </dt>
+                {values.map(({ value, note }: { value: string; note?: string }, index) => (
+                  <dd
+                    className="min-w-0 break-words only-of-type:col-span-2 only-of-type:flex only-of-type:flex-wrap only-of-type:items-baseline only-of-type:gap-x-2"
+                    key={index}
+                  >
+                    <span className="block text-sm font-semibold tabular-nums">{value}</span>
+                    {note && <span className="type-label block text-muted">{note}</span>}
+                  </dd>
+                ))}
+              </div>
+            ))}
+          </dl>
+        </>
       )}
       {missing.length === outcomes.length ? (
         <div className="space-y-1">

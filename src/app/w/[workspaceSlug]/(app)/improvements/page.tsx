@@ -95,12 +95,17 @@ async function ImprovementsPage({
 
   return (
     <PageContainer>
-      <PageHeader actions={factorySelector} actionsRightOnDesktop title="Improvements" />
+      <PageHeader
+        actions={factorySelector}
+        actionsRightOnDesktop
+        className="mb-6 sm:mb-6"
+        title="Improvements"
+      />
       <div className="space-y-4">
         {groupHref ? (
           <nav
             aria-label="Failure group filter"
-            className="type-secondary flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1"
+            className="type-secondary flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1 border-y border-border bg-control-hover px-4 py-2.5 sm:px-5"
           >
             <Link
               className="max-w-full rounded-sm font-medium underline underline-offset-4 [overflow-wrap:anywhere] hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
@@ -140,7 +145,7 @@ async function ImprovementsPage({
                 >
                   <div className="min-w-0 space-y-1.5">
                     <Link
-                      className="line-clamp-2 break-words font-semibold underline-offset-4 hover:underline"
+                      className="line-clamp-2 rounded-sm text-[15px] font-semibold underline decoration-border-strong underline-offset-4 [overflow-wrap:anywhere] hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                       href={workspaceImprovementPath(workspaceSlug, proposal.proposalId, {
                         ...query,
                         revision: proposal.revisionId,

@@ -78,20 +78,20 @@ export function FailureGroupLimits({ cohort }: { cohort: FailureCohortSummary })
 
 export function FailureGroupCounts({ cohort }: { cohort: FailureCohortSummary }) {
   return (
-    <dl className="grid grid-cols-3 gap-3 tabular-nums sm:gap-5">
+    <dl className="grid grid-cols-3 gap-2 tabular-nums [overflow-wrap:anywhere] sm:gap-4">
       <div>
         <dt className="type-label text-muted">Failed runs</dt>
-        <dd className="type-secondary mt-1 font-semibold">{cohort.failure_count}</dd>
+        <dd className="mt-1 text-sm font-semibold">{cohort.failure_count}</dd>
       </div>
       <div>
         <dt className="type-label text-muted">Sessions with evidence</dt>
-        <dd className="type-secondary mt-1 font-semibold">
+        <dd className="mt-1 text-sm font-semibold">
           {cohort.support_count} · {cohort.minimum_support} needed
         </dd>
       </div>
       <div>
         <dt className="type-label text-muted">Producing configurations</dt>
-        <dd className="type-secondary mt-1 font-semibold">{cohort.version_count}</dd>
+        <dd className="mt-1 text-sm font-semibold">{cohort.version_count}</dd>
       </div>
     </dl>
   );

@@ -127,6 +127,7 @@ export function BenchmarkTrialEvidenceView({
     <PageContainer className="pt-5 sm:pt-10">
       <PageHeader
         title={task.name}
+        className="mb-6 sm:mb-6"
         description={
           <span className="[overflow-wrap:anywhere]">
             {[
@@ -150,24 +151,11 @@ export function BenchmarkTrialEvidenceView({
         }
       />
       <div className="space-y-8">
-        <PageSection title="Frozen inputs">
+        <PageSection className="[&>header]:mb-3" title="Frozen inputs">
           <div className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">
             {reason ? <p className="type-secondary text-muted">{reason}</p> : null}
-            <MetadataList className="[overflow-wrap:anywhere]">
-              <MetadataItem label="Task revision" value={`Revision ${task.revisionNumber}`} />
-              <MetadataItem label="Configuration" value={role ? `${role} · ${harness}` : harness} />
-              <MetadataItem label="Model" value={candidate.model} monospace />
-              <MetadataItem label="Worker runtime" value={runtime} />
-              <MetadataItem
-                label="Original checkout"
-                value={frozenInputs.checkoutSha ?? "Unavailable"}
-                monospace={frozenInputs.checkoutSha !== null}
-              />
-              <MetadataItem label="Seed" value={trial.seed} />
-              <MetadataItem label="Timeout" value={`${trial.timeoutMs / 1_000} s`} />
-            </MetadataList>
-            <div>
-              <h3 className="type-label mb-1">Acceptance criteria</h3>
+            <div className="border-b border-border pb-3">
+              <h3 className="mb-1 text-base font-semibold">Acceptance criteria</h3>
               <p className="type-secondary whitespace-pre-wrap [overflow-wrap:anywhere]">
                 {task.acceptanceCriteria ??
                   (source.availability === "withheld"
@@ -182,6 +170,19 @@ export function BenchmarkTrialEvidenceView({
                 </p>
               ) : null}
             </div>
+            <MetadataList className="[overflow-wrap:anywhere]">
+              <MetadataItem label="Task revision" value={`Revision ${task.revisionNumber}`} />
+              <MetadataItem label="Configuration" value={role ? `${role} · ${harness}` : harness} />
+              <MetadataItem label="Model" value={candidate.model} monospace />
+              <MetadataItem label="Worker runtime" value={runtime} />
+              <MetadataItem
+                label="Original checkout"
+                value={frozenInputs.checkoutSha ?? "Unavailable"}
+                monospace={frozenInputs.checkoutSha !== null}
+              />
+              <MetadataItem label="Seed" value={trial.seed} />
+              <MetadataItem label="Timeout" value={`${trial.timeoutMs / 1_000} s`} />
+            </MetadataList>
             <ExactDetails label="Exact input pins">
               <MetadataItem label="Trial ID" value={trial.id} monospace />
               <MetadataItem label="Suite revision ID" monospace value={suite.revisionId} />
@@ -238,80 +239,81 @@ export function BenchmarkTrialEvidenceView({
           </div>
         </PageSection>
 
-        <PageSection title="Original run evidence">
-          <div className="ui-sheet min-w-0 space-y-3 p-4 sm:p-5">
-            {source.owner ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="type-label">Original run · Attempt {source.owner.attemptCount}</h3>
-                <Status compact value={agentRunStatusValue(source.owner.runStatus)} />
-              </div>
-            ) : null}
-            <ExactBrowserMedia evidence={source} side="original" endpoint={endpoint} />
-            {source.owner ? (
-              <ExactDetails label="Exact original run details">
-                <MetadataItem label="Run ID" monospace value={source.owner.runId} />
-                <MetadataItem
-                  label="Accepted source commit"
-                  monospace
-                  value={source.owner.commitSha ?? "Unavailable"}
-                />
-                <MetadataItem
-                  label="Source validation tree"
-                  monospace
-                  value={source.owner.treeSha ?? "Unavailable"}
-                />
-              </ExactDetails>
-            ) : null}
-          </div>
-        </PageSection>
-
-        <PageSection title="Trial output">
-          <div className="ui-sheet min-w-0 space-y-3 p-4 sm:p-5">
-            {output.owner ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="type-label">Trial replay · Attempt {output.owner.attemptCount}</h3>
-                <Status compact value={agentRunStatusValue(output.owner.runStatus)} />
-              </div>
-            ) : null}
-            {outputAccepted ? (
-              <>
-                {output.validation ? (
-                  <p className="type-secondary">
-                    Validation · {benchmarkReasonLabel(output.validation.status)}
-                  </p>
-                ) : null}
-                <ExactBrowserMedia evidence={output} side="output" endpoint={endpoint} />
-              </>
-            ) : (
-              <EvidenceState availability={output.availability} missing={outputMissing} />
-            )}
-            {output.owner ? (
-              <ExactDetails label="Exact trial replay details">
-                <MetadataItem label="Run ID" monospace value={output.owner.runId} />
-                {output.owner.commitSha ? (
+        <div className="grid min-w-0 items-start gap-5 lg:grid-cols-2">
+          <PageSection className="min-w-0 [&>header]:mb-3" title="Trial output">
+            <div className="ui-sheet min-w-0 space-y-3 p-4 sm:p-5">
+              {output.owner ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="type-label">Trial replay · Attempt {output.owner.attemptCount}</h3>
+                  <Status compact value={agentRunStatusValue(output.owner.runStatus)} />
+                </div>
+              ) : null}
+              {outputAccepted ? (
+                <>
+                  {output.validation ? (
+                    <p className="type-secondary">
+                      Validation · {benchmarkReasonLabel(output.validation.status)}
+                    </p>
+                  ) : null}
+                  <ExactBrowserMedia evidence={output} side="output" endpoint={endpoint} />
+                </>
+              ) : (
+                <EvidenceState availability={output.availability} missing={outputMissing} />
+              )}
+              {output.owner ? (
+                <ExactDetails label="Exact trial replay details">
+                  <MetadataItem label="Run ID" monospace value={output.owner.runId} />
+                  {output.owner.commitSha ? (
+                    <MetadataItem
+                      label="Accepted output commit"
+                      monospace
+                      value={output.owner.commitSha}
+                    />
+                  ) : null}
+                  {output.owner.treeSha ? (
+                    <MetadataItem
+                      label="Output validation tree"
+                      monospace
+                      value={output.owner.treeSha}
+                    />
+                  ) : null}
+                  {output.resultDigest ? (
+                    <MetadataItem label="Result digest" monospace value={output.resultDigest} />
+                  ) : null}
+                  {output.validation ? (
+                    <MetadataItem label="Validation key" monospace value={output.validation.key} />
+                  ) : null}
+                </ExactDetails>
+              ) : null}
+            </div>
+          </PageSection>
+          <PageSection className="min-w-0 [&>header]:mb-3" title="Original run evidence">
+            <div className="ui-sheet min-w-0 space-y-3 p-4 sm:p-5">
+              {source.owner ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="type-label">Original run · Attempt {source.owner.attemptCount}</h3>
+                  <Status compact value={agentRunStatusValue(source.owner.runStatus)} />
+                </div>
+              ) : null}
+              <ExactBrowserMedia evidence={source} side="original" endpoint={endpoint} />
+              {source.owner ? (
+                <ExactDetails label="Exact original run details">
+                  <MetadataItem label="Run ID" monospace value={source.owner.runId} />
                   <MetadataItem
-                    label="Accepted output commit"
+                    label="Accepted source commit"
                     monospace
-                    value={output.owner.commitSha}
+                    value={source.owner.commitSha ?? "Unavailable"}
                   />
-                ) : null}
-                {output.owner.treeSha ? (
                   <MetadataItem
-                    label="Output validation tree"
+                    label="Source validation tree"
                     monospace
-                    value={output.owner.treeSha}
+                    value={source.owner.treeSha ?? "Unavailable"}
                   />
-                ) : null}
-                {output.resultDigest ? (
-                  <MetadataItem label="Result digest" monospace value={output.resultDigest} />
-                ) : null}
-                {output.validation ? (
-                  <MetadataItem label="Validation key" monospace value={output.validation.key} />
-                ) : null}
-              </ExactDetails>
-            ) : null}
-          </div>
-        </PageSection>
+                </ExactDetails>
+              ) : null}
+            </div>
+          </PageSection>
+        </div>
 
         <PageSection title="Output diff">
           <div className="ui-sheet min-w-0 space-y-3 p-4 sm:p-5">

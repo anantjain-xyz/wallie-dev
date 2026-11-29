@@ -104,6 +104,7 @@ async function BenchmarksPage({
   return (
     <PageContainer className="pt-5 sm:pt-10">
       <PageHeader
+        className="mb-6 sm:mb-6"
         title="Benchmarks"
         actionsRightOnDesktop
         actions={
@@ -138,19 +139,29 @@ async function BenchmarksPage({
         {suites.length ? (
           <ul className="divide-y divide-border">
             {suites.map((suite) => (
-              <li className="min-w-0 px-4 py-4 sm:px-5" key={suite.suite_id}>
+              <li
+                className="grid min-w-0 items-baseline gap-x-5 gap-y-1 px-4 py-4 sm:px-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_auto]"
+                key={suite.suite_id}
+              >
                 <Link
-                  className="break-words font-semibold text-foreground underline-offset-4 hover:text-accent hover:underline"
+                  className="justify-self-start rounded-sm text-[15px] font-semibold underline decoration-border-strong underline-offset-4 [overflow-wrap:anywhere] hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   href={workspaceBenchmarkSuitePath(workspaceSlug, suite.suite_id, factoryQuery)}
                 >
                   {suite.name}
                 </Link>
-                <p className="type-secondary mt-1 text-muted">
-                  {benchmarkPurposeLabel(suite.purpose)} · Revision {suite.revision_number} ·{" "}
-                  {suite.task_count === 0
-                    ? "No tasks"
-                    : `${suite.task_count} ${suite.task_count === 1 ? "task" : "tasks"}`}
-                  {" · Saved "}
+                <p className="type-secondary flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-muted tabular-nums">
+                  <span className="font-semibold text-foreground">
+                    {benchmarkPurposeLabel(suite.purpose)}
+                  </span>
+                  <span>Revision {suite.revision_number}</span>
+                  <span>
+                    {suite.task_count === 0
+                      ? "No tasks"
+                      : `${suite.task_count} ${suite.task_count === 1 ? "task" : "tasks"}`}
+                  </span>
+                </p>
+                <p className="type-annotation text-muted">
+                  Saved{" "}
                   <time dateTime={suite.created_at}>
                     {dateFormat.format(new Date(suite.created_at))} UTC
                   </time>

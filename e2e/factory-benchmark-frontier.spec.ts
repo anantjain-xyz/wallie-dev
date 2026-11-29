@@ -133,6 +133,16 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
 
     const table = section.getByRole("table", { name: "Frontier configuration results" });
     const chart = section.getByRole("figure", { name: "Measured cost and pass rate" });
+    const edit = section.getByText("Edit constraints", { exact: true });
+    const openConstraints = async () => {
+      if (!(await section.getByRole("spinbutton", { name: "Quality floor (%)" }).isVisible())) {
+        await edit.click();
+      }
+    };
+    await expect(section.getByText(/^80% pass floor · 2 resolved trials minimum/)).toBeVisible();
+    await expect(section.getByRole("spinbutton", { name: "Quality floor (%)" })).toBeHidden();
+    await expect(chart).toBeHidden();
+    await section.getByText("Measured cost and pass rate", { exact: true }).click();
     await expect(table.getByRole("row")).toHaveCount(frontier.candidateCount + 1);
     const recommended = frontier.items.find((item) => item.isRecommended);
     const dominated = frontier.items.find((item) => item.status === "dominated");
@@ -182,6 +192,7 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
       section.getByRole("link", { name: "First frontier configurations" }),
     ).toBeVisible();
 
+    await openConstraints();
     await section.getByRole("spinbutton", { name: "Quality floor (%)" }).fill("83.34");
     const apply = section.getByRole("button", { name: "Apply constraints" });
     await apply.focus();
@@ -191,7 +202,11 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
       section.getByRole("heading", { name: "Recommended configuration", exact: true }),
     ).toBeVisible();
     await expect(section.getByText(/\$0\.15 per trial · 100% pass rate\./)).toBeVisible();
+    await expect(
+      section.getByText(/^83\.34% pass floor · 2 resolved trials minimum/),
+    ).toBeVisible();
 
+    await openConstraints();
     const scorer = section.getByRole("combobox", { name: "Frozen scorer" });
     await selectDropdownOption(scorer, seeded.validationScorerRevisionId);
     await apply.click();
@@ -203,6 +218,7 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
     ).toBeVisible();
     await expect(section.getByText(/\$0\.08 per trial · 100% pass rate\./)).toBeVisible();
 
+    await openConstraints();
     await section.getByRole("spinbutton", { name: "Minimum resolved trials" }).fill("6");
     await apply.click();
     await page.waitForURL((url) => url.searchParams.get("minResolvedTrials") === "6");
@@ -215,6 +231,10 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
     expect(filtered.searchParams.get("qualityFloorPercent")).toBe("83.34");
     expect(filtered.searchParams.get("scorerRevisionId")).toBe(seeded.validationScorerRevisionId);
     await page.reload();
+    await expect(
+      section.getByText(/^83\.34% pass floor · 6 resolved trials minimum/),
+    ).toBeVisible();
+    await openConstraints();
     await expect(section.getByRole("spinbutton", { name: "Quality floor (%)" })).toHaveValue(
       "83.34",
     );
@@ -226,6 +246,23 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await expect(winnerRow).toBeVisible();
     await capture(page, section, info, "benchmark-frontier-mobile-dark");
+    await page.setViewportSize({ width: 320, height: 720 });
+    await expect(table.getByRole("columnheader", { name: "Quality", exact: true })).toHaveCount(1);
+    const narrowRow = await winnerRow.ariaSnapshot();
+    expect(narrowRow).toContain("rowheader");
+    expect(narrowRow).toContain("cell");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    const narrowTrigger = winnerRow.getByRole("button", { name: /^Draft routing change for / });
+    await narrowTrigger.press("Enter");
+    const narrowDialog = page.getByRole("dialog", { name: "Draft routing change", exact: true });
+    await expect(
+      narrowDialog.getByText("Factory: Product delivery", { exact: true }),
+    ).toBeVisible();
+    await expect(narrowDialog.getByRole("textbox", { name: "Task class name" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(narrowTrigger).toBeFocused();
+    await expect(narrowTrigger).toHaveCSS("outline-style", "solid");
+    await page.setViewportSize({ width: 390, height: 844 });
 
     await test.step("Create a reviewed draft from exact measured evidence", async () => {
       const routingEndpoint = endpoint.replace(/frontier\?.*$/, "routing-drafts");

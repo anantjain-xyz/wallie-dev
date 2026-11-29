@@ -86,12 +86,35 @@ export function AnalyticsView({
       />
       <div className="space-y-5">
         <section aria-labelledby="overview-analytics" className="ui-sheet min-w-0">
-          <div className="space-y-1 px-4 pt-3 pb-1 sm:px-5">
+          <div className="space-y-3 px-4 pt-4 pb-3 sm:px-5">
             <h2 className="type-section-title scroll-mt-4" id="overview-analytics" tabIndex={-1}>
               Factory outcomes
             </h2>
-            <p className="type-secondary text-muted">{windowLabel(query)} (end excluded)</p>
+            <div className="type-secondary grid max-w-3xl gap-x-6 gap-y-2 text-muted sm:grid-cols-2">
+              <p>
+                <strong className="block font-semibold text-foreground">Current period</strong>
+                {windowLabel(query)} (end excluded)
+              </p>
+              {query.comparison && (
+                <p>
+                  <strong className="block font-semibold text-foreground">
+                    {"Previous period: "}
+                  </strong>
+                  {windowLabel(query.comparison)} (end excluded).
+                </p>
+              )}
+            </div>
           </div>
+          <details className="min-w-0 border-t border-border">
+            <summary className={disclosureClass}>Reporting filters</summary>
+            <AnalyticsReportingFilters
+              action={action}
+              factoryId={factory.id}
+              query={query}
+              scorerFields={scorerFields}
+              mode="period"
+            />
+          </details>
           <Suspense
             fallback={
               <p className="type-secondary px-4 py-3 text-muted sm:px-5">
@@ -101,17 +124,7 @@ export function AnalyticsView({
           >
             <AnalyticsOutcomeBody periods={periods} retryHref={retryHref} />
           </Suspense>
-          <div className="grid divide-y divide-border border-t border-border sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-            <details className="min-w-0">
-              <summary className={disclosureClass}>Reporting filters</summary>
-              <AnalyticsReportingFilters
-                action={action}
-                factoryId={factory.id}
-                query={query}
-                scorerFields={scorerFields}
-                mode="period"
-              />
-            </details>
+          <div className="border-t border-border">
             <AnalyticsExportControls
               factoryId={factory.id}
               filters={exportFilters}
