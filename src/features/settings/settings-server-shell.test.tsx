@@ -331,7 +331,7 @@ describe("Settings server shell", () => {
     const html = await renderSettingsCategory("integrations");
 
     expect(html).not.toContain("<main");
-    expect(html).toContain('class="min-h-full bg-canvas"');
+    expect(html).toContain('class="min-h-full bg-sheet dark:bg-canvas"');
     expect(html).toContain('<h1 class="type-page-title">Integrations</h1>');
   });
 });

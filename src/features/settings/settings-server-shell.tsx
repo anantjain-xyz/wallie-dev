@@ -362,7 +362,7 @@ function ActiveCategory(props: SettingsServerShellProps) {
 export function SettingsServerShell(props: SettingsServerShellProps) {
   const title = SETTINGS_CATEGORY_LINKS.find(({ id }) => id === props.category)?.label;
   return (
-    <div className="min-h-full bg-canvas">
+    <div className="min-h-full bg-sheet dark:bg-canvas">
       <div className="mx-auto max-w-[1080px] px-4 pt-4 pb-20 sm:px-8 sm:pt-7">
         <header className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border pb-2 sm:mb-6 sm:pb-3">
           <h1 className="type-page-title">{title}</h1>
