@@ -109,7 +109,7 @@ function invitationErrorResponse({ errorCode, token }: { errorCode?: string; tok
       :root {
         color-scheme: light dark;
         --sheet: light-dark(#fff, #1d2027);
-        --canvas: light-dark(#f4f5f7, #13161b);
+        --canvas: light-dark(var(--sheet), #13161b);
         --ink: light-dark(#1d2027, #f7f8fa);
         --muted: light-dark(#5b616b, #b9bec7);
         --line: light-dark(#e2e5ea, #343943);
