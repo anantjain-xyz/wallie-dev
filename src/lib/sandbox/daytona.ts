@@ -1,14 +1,22 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { Daytona, DaytonaNotFoundError } from "@daytona/sdk";
 
 import { SandboxLogBuffer, shellEnvPrefix, shellJoin, shellQuote } from "./command";
 import { sandboxAcquisitionLabels, sandboxAcquisitionName } from "./acquisition-identity";
-import { finalizeSandboxAcquisition } from "./lifecycle";
+import { finalizeSandboxAcquisition, observeUntilAbort } from "./lifecycle";
+import {
+  outboundWebSocketTrace,
+  type OutboundWebSocketFailure,
+  type OutboundWebSocketTrace,
+} from "./outbound-websocket";
 import type {
   CreateSessionSandboxInput,
   RunningSandboxSummary,
   SandboxAcquisitionIdentity,
+  SandboxCommandResult,
   SandboxConnection,
   SandboxExecHandle,
   SandboxExecOptions,
@@ -20,18 +28,92 @@ const REPO_PATH = "/home/daytona/wallie/repo";
 const DEFAULT_TIMEOUT_MS = 30 * 60_000;
 const MAX_CREATE_TIMEOUT_SECONDS = 30 * 60;
 const DAYTONA_CLOUD_API_URL = "https://app.daytona.io/api";
+const BUFFERED_REQUEST_TIMEOUT_MS = 30_000;
+const BUFFERED_CLEANUP_TIMEOUT_MS = 5_000;
+
+const COMMAND_ROUTE = "GET /process/session/{sessionId}/command/{commandId}";
+const COMMAND_LOG_ROUTE = `${COMMAND_ROUTE}/logs`;
+const OPERATION_ROUTES = {
+  "session create": "POST /process/session",
+  "session delete": "DELETE /process/session/{sessionId}",
+  "command submit": "POST /process/session/{sessionId}/exec",
+  "command status": COMMAND_ROUTE,
+  "command output": COMMAND_LOG_ROUTE,
+  "command log preview": "GET /sandbox/{sandboxId}/ports/{port}/preview-url",
+  "command log WebSocket": COMMAND_LOG_ROUTE,
+  "command log WebSocket upgrade": COMMAND_LOG_ROUTE,
+  "command log WebSocket midstream": COMMAND_LOG_ROUTE,
+} as const;
 
 type DaytonaConnection = Extract<SandboxConnection, { provider: "daytona" }>;
+type DaytonaOperation = keyof typeof OPERATION_ROUTES;
 
 const cloudflareRuntime =
   typeof (globalThis as { WebSocketPair?: unknown }).WebSocketPair === "function";
-if (cloudflareRuntime) {
-  const createAxios = Daytona.createAxiosInstance.bind(Daytona);
-  Daytona.createAxiosInstance = () => {
-    const client = createAxios();
-    client.defaults.adapter = "fetch";
-    return client;
-  };
+const bufferedRequest = new AsyncLocalStorage<{ signal: AbortSignal; noRedirect: boolean }>();
+const createAxios = Daytona.createAxiosInstance.bind(Daytona);
+Daytona.createAxiosInstance = () => {
+  const client = createAxios();
+  if (cloudflareRuntime) client.defaults.adapter = "fetch";
+  client.interceptors.request.use((config) => {
+    const scope = bufferedRequest.getStore();
+    if (!scope) return config;
+    config.signal = scope.signal;
+    if (scope.noRedirect) {
+      config.maxRedirects = 0;
+      config.fetchOptions = { ...config.fetchOptions, redirect: "manual" };
+    }
+    return config;
+  });
+  return client;
+};
+
+function daytonaOperationError(
+  operation: DaytonaOperation,
+  error?: unknown,
+  socket?: OutboundWebSocketFailure,
+): Error {
+  const status =
+    socket?.status ??
+    (error && typeof error === "object" && "statusCode" in error ? error.statusCode : undefined);
+  const code = socket?.closeCode;
+  const detail: string[] = [OPERATION_ROUTES[operation]];
+  if (typeof status === "number" && Number.isInteger(status) && status >= 100 && status <= 599) {
+    detail.push(`HTTP ${status}`);
+  }
+  if (code !== undefined && Number.isInteger(code) && code >= 1000 && code <= 4999) {
+    detail.push(`close ${code}`);
+  }
+  const name = error instanceof Error ? error.name : "DaytonaError";
+  const action = name === "TimeoutError" || name === "DaytonaTimeoutError" ? "timed out" : "failed";
+  const failure = new Error(`Daytona ${operation} ${action} (${detail.join("; ")}).`);
+  failure.name = name;
+  return failure;
+}
+
+async function daytonaCall<T>(
+  operation: DaytonaOperation,
+  run: () => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  try {
+    if (!signal) return await run();
+    const requestSignal = AbortSignal.any([
+      signal,
+      AbortSignal.timeout(BUFFERED_REQUEST_TIMEOUT_MS),
+    ]);
+    return await bufferedRequest.run(
+      { signal: requestSignal, noRedirect: operation === "command submit" },
+      () => observeUntilAbort(requestSignal, run),
+    );
+  } catch (error) {
+    signal?.throwIfAborted();
+    throw daytonaOperationError(operation, error);
+  }
+}
+
+function sessionCommand(cmd: string, args: string[], opts: SandboxExecOptions): string {
+  return `cd ${shellQuote(opts.cwd ?? REPO_PATH)} && ${shellEnvPrefix(opts.env)}${shellJoin(cmd, args)}`;
 }
 
 function createClient(connection: DaytonaConnection): Daytona {
@@ -50,10 +132,78 @@ class DaytonaSandboxHandle implements SandboxHandle {
   constructor(
     private readonly client: Daytona,
     private readonly sandbox: Awaited<ReturnType<Daytona["create"]>>,
+    private readonly timeoutMs: number,
   ) {}
 
   get id(): string {
     return this.sandbox.id;
+  }
+
+  private async submitSessionCommand(sessionId: string, command: string, signal?: AbortSignal) {
+    const response = await daytonaCall(
+      "command submit",
+      () =>
+        this.sandbox.process.executeSessionCommand(sessionId, {
+          command,
+          runAsync: true,
+          suppressInputEcho: true,
+        }),
+      signal,
+    );
+    if (typeof response.cmdId !== "string" || !response.cmdId) {
+      throw daytonaOperationError("command submit");
+    }
+    return response.cmdId;
+  }
+
+  async execBuffered(
+    cmd: string,
+    args: string[],
+    opts: SandboxExecOptions = {},
+  ): Promise<SandboxCommandResult> {
+    const deadline = AbortSignal.timeout(this.timeoutMs);
+    const signal = opts.signal ? AbortSignal.any([opts.signal, deadline]) : deadline;
+    signal.throwIfAborted();
+    const command = sessionCommand(cmd, args, opts);
+    const sessionId = `wallie-${randomUUID()}`;
+    const process = this.sandbox.process;
+    let result: SandboxCommandResult;
+    try {
+      await daytonaCall("session create", () => process.createSession(sessionId), signal);
+      const commandId = await this.submitSessionCommand(sessionId, command, signal);
+      for (let pollMs = 250; ; pollMs = Math.min(pollMs * 2, 2_000)) {
+        const status = await daytonaCall(
+          "command status",
+          () => process.getSessionCommand(sessionId, commandId),
+          signal,
+        );
+        if (!status) throw daytonaOperationError("command status");
+        const { exitCode } = status;
+        if (exitCode === undefined || exitCode === null) {
+          await delay(pollMs, undefined, { signal });
+          continue;
+        }
+        if (!Number.isInteger(exitCode)) throw daytonaOperationError("command status");
+        const { stdout, stderr } = await daytonaCall(
+          "command output",
+          () => process.getSessionCommandLogs(sessionId, commandId),
+          signal,
+        );
+        result = { exitCode, stdout: stdout ?? "", stderr: stderr ?? "" };
+        break;
+      }
+    } catch (error) {
+      signal.throwIfAborted();
+      throw error;
+    } finally {
+      await daytonaCall(
+        "session delete",
+        () => process.deleteSession(sessionId),
+        AbortSignal.timeout(BUFFERED_CLEANUP_TIMEOUT_MS),
+      ).catch(() => undefined);
+    }
+    signal.throwIfAborted();
+    return result;
   }
 
   async exec(
@@ -63,34 +213,50 @@ class DaytonaSandboxHandle implements SandboxHandle {
   ): Promise<SandboxExecHandle> {
     const sessionId = `wallie-${randomUUID()}`;
     const logs = new SandboxLogBuffer();
-    const cwd = opts.cwd ?? REPO_PATH;
-    const command = `cd ${shellQuote(cwd)} && ${shellEnvPrefix(opts.env)}${shellJoin(cmd, args)}`;
+    const command = sessionCommand(cmd, args, opts);
+    const process = this.sandbox.process;
 
-    await this.sandbox.process.createSession(sessionId);
-    let response: Awaited<ReturnType<typeof this.sandbox.process.executeSessionCommand>>;
+    await daytonaCall("session create", () => process.createSession(sessionId));
+    let commandId: string;
     try {
-      response = await this.sandbox.process.executeSessionCommand(sessionId, {
-        command,
-        runAsync: true,
-        suppressInputEcho: true,
-      });
+      commandId = await this.submitSessionCommand(sessionId, command);
     } catch (error) {
-      await this.sandbox.process.deleteSession(sessionId).catch(() => undefined);
+      await process.deleteSession(sessionId).catch(() => undefined);
       throw error;
     }
 
     let killed = false;
-    const result = this.sandbox.process
-      .getSessionCommandLogs(
-        sessionId,
-        response.cmdId,
-        (data) => logs.push({ data, stream: "stdout" }),
-        (data) => logs.push({ data, stream: "stderr" }),
+    const socket: OutboundWebSocketTrace = {};
+    const result = outboundWebSocketTrace
+      .run(socket, () =>
+        process.getSessionCommandLogs(
+          sessionId,
+          commandId,
+          (data) => logs.push({ data, stream: "stdout" }),
+          (data) => logs.push({ data, stream: "stderr" }),
+        ),
       )
+      .catch((error: unknown) => {
+        const operation = socket.failure
+          ? (`command log WebSocket ${socket.failure.phase}` as const)
+          : cloudflareRuntime && !socket.started
+            ? "command log preview"
+            : "command log WebSocket";
+        throw daytonaOperationError(operation, error, socket.failure);
+      })
       .then(async () => {
+        if (socket.failure && !killed) {
+          console.warn(
+            daytonaOperationError(
+              `command log WebSocket ${socket.failure.phase}`,
+              undefined,
+              socket.failure,
+            ).message,
+          );
+        }
         const [commandInfo, output] = await Promise.all([
-          this.sandbox.process.getSessionCommand(sessionId, response.cmdId),
-          this.sandbox.process.getSessionCommandLogs(sessionId, response.cmdId),
+          daytonaCall("command status", () => process.getSessionCommand(sessionId, commandId)),
+          daytonaCall("command output", () => process.getSessionCommandLogs(sessionId, commandId)),
         ]);
         return {
           exitCode: commandInfo.exitCode ?? (killed ? 137 : 1),
@@ -104,12 +270,12 @@ class DaytonaSandboxHandle implements SandboxHandle {
       })
       .finally(async () => {
         logs.close();
-        await this.sandbox.process.deleteSession(sessionId).catch(() => undefined);
+        await process.deleteSession(sessionId).catch(() => undefined);
       });
 
     const kill = async () => {
       killed = true;
-      await this.sandbox.process.deleteSession(sessionId).catch(() => undefined);
+      await process.deleteSession(sessionId).catch(() => undefined);
     };
     const abort = () => void kill().catch(() => undefined);
     if (opts.signal?.aborted) abort();
@@ -117,9 +283,11 @@ class DaytonaSandboxHandle implements SandboxHandle {
     void result
       .finally(() => opts.signal?.removeEventListener("abort", abort))
       .catch(() => undefined);
+    const exitCode = result.then((value) => value.exitCode);
+    void exitCode.catch(() => undefined);
 
     return {
-      exitCode: result.then((value) => value.exitCode),
+      exitCode,
       kill,
       logs: () => logs.stream(),
       output: async () => {
@@ -203,7 +371,7 @@ export async function createDaytonaSessionSandbox(
     throw error;
   }
 
-  const handle = new DaytonaSandboxHandle(client, sandbox);
+  const handle = new DaytonaSandboxHandle(client, sandbox, timeoutMs);
   return finalizeSandboxAcquisition({
     handle,
     provider: "daytona",
@@ -332,7 +500,7 @@ export const daytonaSandboxDriver: SandboxProviderDriver<DaytonaConnection> = {
         },
         { timeout: 60 },
       );
-      handle = new DaytonaSandboxHandle(client, sandbox);
+      handle = new DaytonaSandboxHandle(client, sandbox, input.timeoutMs);
       await input.onSandboxCreated({ provider: "daytona", sandboxId: handle.id });
       input.signal?.throwIfAborted();
       return handle;

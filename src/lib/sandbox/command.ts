@@ -1,4 +1,21 @@
-import type { SandboxLogEntry } from "./types";
+import type {
+  SandboxCommandResult,
+  SandboxExecOptions,
+  SandboxHandle,
+  SandboxLogEntry,
+} from "./types";
+
+export async function runBufferedSandboxCommand(
+  sandbox: Pick<SandboxHandle, "exec" | "execBuffered">,
+  cmd: string,
+  args: string[],
+  opts: SandboxExecOptions,
+): Promise<SandboxCommandResult> {
+  if (sandbox.execBuffered) return sandbox.execBuffered(cmd, args, opts);
+  const process = await sandbox.exec(cmd, args, opts);
+  const [output, exitCode] = await Promise.all([process.output(), process.exitCode]);
+  return { ...output, exitCode };
+}
 
 export function shellQuote(value: string): string {
   return `'${value.replaceAll("'", `'"'"'`)}'`;

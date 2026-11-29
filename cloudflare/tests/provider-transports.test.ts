@@ -192,6 +192,10 @@ describe("provider SDK data paths under workerd", () => {
       env: {},
     };
     const requests: string[] = [];
+    let finishStream!: () => void;
+    const finished = new Promise<void>((resolve) => {
+      finishStream = resolve;
+    });
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, options?: RequestInit) => {
@@ -202,9 +206,11 @@ describe("provider SDK data paths under workerd", () => {
           expect(url.searchParams.get("DAYTONA_SANDBOX_AUTH_KEY")).toBe("synthetic-preview-token");
           const pair = new WebSocketPair();
           pair[1].accept();
+          void finished.then(() => pair[1].close(1000, "completed"));
           setTimeout(() => {
             pair[1].send(new Uint8Array([1, 1, 1, ...new TextEncoder().encode("live output")]));
-            pair[1].close(1000, "completed");
+            pair[1].send(new Uint8Array([2, 2, 2, ...new TextEncoder().encode("live warning")]));
+            pair[1].send(new Uint8Array([1, 1, 1, ...new TextEncoder().encode(" again")]));
           }, 10);
           return new Response(null, { status: 101, webSocket: pair[0] });
         }
@@ -226,7 +232,7 @@ describe("provider SDK data paths under workerd", () => {
           });
         if (url.pathname.endsWith("/exec")) return Response.json({ cmdId: "synthetic-command" });
         if (url.pathname.endsWith("/logs"))
-          return Response.json({ stdout: "live output", stderr: "" });
+          return Response.json({ stdout: "live output again", stderr: "live warning" });
         if (url.pathname.includes("/command/")) return Response.json({ exitCode: 0 });
         if (url.pathname.includes("/process/session")) return Response.json({});
         if (url.pathname.includes("/api/sandbox"))
@@ -254,15 +260,27 @@ describe("provider SDK data paths under workerd", () => {
     try {
       await handle.writeFile("/tmp/source.bundle", Buffer.from("private source"));
       expect(await handle.readFile("/tmp/source.bundle")).toBe("private source");
-      const execution = await handle.exec("git", ["status"], { cwd: "/tmp" });
+      const execution = await handle.exec("codex", ["exec", "--json"], { cwd: "/tmp" });
       const logs = [];
-      for await (const entry of execution.logs()) logs.push(entry);
-      expect(logs.map((entry) => entry.data).join("")).toBe("live output");
+      for await (const entry of execution.logs()) {
+        logs.push(entry);
+        if (logs.length === 3) finishStream();
+      }
+      expect(logs).toEqual([
+        { data: "live output", stream: "stdout" },
+        { data: "live warning", stream: "stderr" },
+        { data: " again", stream: "stdout" },
+      ]);
       expect(await execution.exitCode).toBe(0);
-      expect(await execution.output()).toEqual({ stdout: "live output", stderr: "" });
+      expect(await execution.output()).toEqual({
+        stdout: "live output again",
+        stderr: "live warning",
+      });
     } finally {
+      finishStream();
       await handle.stop();
     }
+    expect(requests.filter((request) => request.endsWith("/exec"))).toHaveLength(1);
     expect(requests).toContain("DELETE /api/sandbox/synthetic-daytona");
   });
 });

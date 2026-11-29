@@ -1,5 +1,5 @@
 import { WALLIE_GITHUB_BOT_COMMIT_AUTHOR } from "./commit-author";
-import { shellQuote } from "./command";
+import { runBufferedSandboxCommand, shellQuote } from "./command";
 import {
   assertValidSandboxCheckpoint,
   checkoutSandboxCheckpoint,
@@ -121,12 +121,11 @@ export async function initializeCheckpointRepository(input: {
     `git -C ${shellQuote(handle.repoPath)} config user.email ${shellQuote(WALLIE_GITHUB_BOT_COMMIT_AUTHOR.email)}`,
     `git -C ${shellQuote(handle.repoPath)} config user.name ${shellQuote(WALLIE_GITHUB_BOT_COMMIT_AUTHOR.name)}`,
   ].join(" && ");
-  const process = await handle.exec("bash", ["-lc", script], {
+  const { exitCode: code } = await runBufferedSandboxCommand(handle, "bash", ["-lc", script], {
     cwd: "/tmp",
     env: { CI: "1", GH_TOKEN: request.installationToken, GIT_TERMINAL_PROMPT: "0" },
     signal: request.signal,
   });
-  const [, code] = await Promise.all([process.output(), process.exitCode]);
   request.signal?.throwIfAborted();
   if (code !== 0) throw new SandboxCheckpointRecoveryError("repository_setup_failed", code);
 }
@@ -136,12 +135,16 @@ async function runSetupScript(
   script: string,
   request: CreateSessionSandboxInput,
 ) {
-  const proc = await handle.exec("bash", ["-lc", script], {
-    cwd: "/tmp",
-    env: { CI: "1", GH_TOKEN: request.installationToken },
-    signal: request.signal,
-  });
-  const [output, code] = await Promise.all([proc.output(), proc.exitCode]);
+  const { exitCode: code, ...output } = await runBufferedSandboxCommand(
+    handle,
+    "bash",
+    ["-lc", script],
+    {
+      cwd: "/tmp",
+      env: { CI: "1", GH_TOKEN: request.installationToken },
+      signal: request.signal,
+    },
+  );
   request.signal?.throwIfAborted();
   if (code !== 0) {
     throw new Error(`Sandbox setup failed (exit ${code}): ${formatFailureOutput(output)}`);
