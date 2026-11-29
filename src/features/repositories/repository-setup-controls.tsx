@@ -285,9 +285,9 @@ export function RepositorySetupControls({
         </a>
       ) : null}
       {showInstallSkillsAction ? (
-        <>
+        <div className="flex w-full flex-wrap items-center gap-2.5">
           {canManage && !repository.isArchived ? (
-            <p className="w-full text-xs text-muted">
+            <p className="type-secondary max-w-[64ch] text-muted">
               Wallie checks the skill files and may open a setup pull request. It won’t merge it.
             </p>
           ) : null}
@@ -303,7 +303,7 @@ export function RepositorySetupControls({
                 ? "Update skills"
                 : "Prepare Wallie skills"}
           </button>
-        </>
+        </div>
       ) : null}
       {showManualSetupAction ? (
         <DestructiveConfirmationDialog

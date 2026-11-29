@@ -2,6 +2,7 @@ import "server-only";
 
 import Link from "next/link";
 
+import { ConnectionEvidence, connectionViewLink } from "@/features/settings/connection-evidence";
 import {
   ConnectionSupportDetails,
   DisconnectPersonalClient,
@@ -33,12 +34,14 @@ function scopeLabels(scopes: PersonalOAuthGrant["scopes"]) {
 function ConnectionMetadata({
   grant,
   permissionsId,
+  showConnectedAt = false,
 }: {
   grant: PersonalOAuthGrant;
   permissionsId?: string;
+  showConnectedAt?: boolean;
 }) {
   return (
-    <span className="block space-y-1 type-secondary text-muted [overflow-wrap:anywhere]">
+    <span className="type-secondary block space-y-1 text-muted [overflow-wrap:anywhere]">
       <span className="block space-y-1" id={permissionsId}>
         {grant.factories.length ? (
           grant.factories.map((factory) => (
@@ -53,9 +56,11 @@ function ConnectionMetadata({
           </span>
         )}
       </span>
-      <span className="block">
-        Connected <time dateTime={grant.connectedAt}>{timeLabel(grant.connectedAt)}</time>
-      </span>
+      {showConnectedAt ? (
+        <span className="block">
+          Connected <time dateTime={grant.connectedAt}>{timeLabel(grant.connectedAt)}</time>
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -97,57 +102,77 @@ export async function PersonalOAuthConnections({
       tagline={`Apps you’ve authorized to act for you in ${workspace.name}.`}
       title="App connections"
     >
-      <nav aria-label="App connection views" className="flex flex-wrap gap-2">
+      <nav
+        aria-label="App connection views"
+        className="mb-4 flex flex-wrap gap-x-3 border-b border-border"
+      >
         <Link
           aria-current={!history ? "page" : undefined}
-          className="ui-button aria-[current=page]:bg-control-hover"
+          className={connectionViewLink}
           href={pageHref(false)}
         >
           Active connections
         </Link>
         <Link
           aria-current={history ? "page" : undefined}
-          className="ui-button aria-[current=page]:bg-control-hover"
+          className={connectionViewLink}
           href={pageHref(true)}
         >
           Connection history
         </Link>
       </nav>
       {data.grants.length ? (
-        <ul className="ui-sheet mt-3 divide-y divide-border">
+        <ul className="ui-sheet divide-y divide-border">
           {data.grants.map((grant) => (
             <li className="space-y-3 p-4 sm:p-5" key={grant.id}>
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0 space-y-1">
-                  <h3 className="font-semibold text-foreground [overflow-wrap:anywhere]">
-                    {grant.clientName}
-                  </h3>
-                  <ConnectionMetadata
-                    grant={grant}
-                    permissionsId={`connection-permissions-${grant.id}`}
-                  />
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="min-w-0 text-base font-semibold text-foreground [overflow-wrap:anywhere]">
+                      {grant.clientName}
+                    </h3>
+                    <ConnectionEvidence
+                      label={grant.status}
+                      state={
+                        grant.status === "Active"
+                          ? "linked"
+                          : grant.status === "Expired"
+                            ? "attention"
+                            : "neutral"
+                      }
+                    />
+                  </div>
+                  <span className="block w-fit max-w-[64ch] border-l-2 border-border-strong bg-control-hover px-2.5 py-1.5">
+                    <ConnectionMetadata
+                      grant={grant}
+                      permissionsId={`connection-permissions-${grant.id}`}
+                    />
+                  </span>
                 </div>
                 {grant.status === "Active" ? (
                   <DisconnectPersonalClient
                     describedBy={`connection-permissions-${grant.id}`}
                     grantId={grant.id}
                     identity={`${grant.clientName}, connected ${timeLabel(grant.connectedAt)}`}
-                    metadata={<ConnectionMetadata grant={grant} />}
+                    metadata={<ConnectionMetadata grant={grant} showConnectedAt />}
                     name={grant.clientName}
                     workspaceId={workspace.id}
                   />
-                ) : (
-                  <span className="type-label text-muted">{grant.status}</span>
-                )}
+                ) : null}
               </div>
-              <p className="type-secondary text-muted">
-                {grant.status === "Expired"
-                  ? "Expired on"
-                  : grant.status === "Disconnected"
-                    ? "Original expiry"
-                    : "Expires"}{" "}
-                <time dateTime={grant.expiresAt}>{timeLabel(grant.expiresAt)}</time>
-              </p>
+              <div className="type-secondary flex flex-wrap gap-x-4 gap-y-1 text-muted tabular-nums">
+                <p>
+                  Connected <time dateTime={grant.connectedAt}>{timeLabel(grant.connectedAt)}</time>
+                </p>
+                <p>
+                  {grant.status === "Expired"
+                    ? "Expired on"
+                    : grant.status === "Disconnected"
+                      ? "Original expiry"
+                      : "Expires"}{" "}
+                  <time dateTime={grant.expiresAt}>{timeLabel(grant.expiresAt)}</time>
+                </p>
+              </div>
               <ConnectionSupportDetails grantId={grant.id} />
             </li>
           ))}

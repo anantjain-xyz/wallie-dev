@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { connectionViewLink } from "@/features/settings/connection-evidence";
 import type { PersonalProviderContext } from "@/features/settings/data";
 import { ProviderAccessPanel } from "@/features/settings/provider-access-panel";
 import { Section } from "@/features/settings/settings-ui";
@@ -36,11 +37,14 @@ export async function PersonalProviderAccess({
     `${workspaceSettingsPath(workspaceSlug, { category: "personal", provider: selected })}#provider-access`;
   return (
     <Section anchorId="provider-access" title="Provider access">
-      <nav aria-label="Agent providers" className="mb-3 flex flex-wrap gap-2">
+      <nav
+        aria-label="Agent providers"
+        className="mb-4 flex flex-wrap gap-x-3 border-b border-border"
+      >
         {(Object.keys(labels) as AgentProvider[]).map((name) => (
           <Link
             aria-current={provider === name ? "page" : undefined}
-            className="ui-button min-h-9 aria-[current=page]:bg-control-hover"
+            className={connectionViewLink}
             href={providerHref(name)}
             key={name}
           >

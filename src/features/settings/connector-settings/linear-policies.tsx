@@ -256,8 +256,8 @@ function DiscoveryForm({
   }
 
   return (
-    <form className="min-w-0 space-y-3 rounded-md border border-border p-3" onSubmit={submit}>
-      <h4 className="text-sm font-semibold text-foreground">Incoming issues</h4>
+    <form className="min-w-0 space-y-3 border-t border-border-strong pt-3" onSubmit={submit}>
+      <h4 className="text-base font-semibold text-foreground">Incoming issues</h4>
       <label className="flex items-center gap-2 text-sm text-foreground">
         <input
           checked={enabled}
@@ -311,7 +311,7 @@ function DiscoveryForm({
         <p className="text-xs text-muted">Turning this off keeps your previously saved filters.</p>
       ) : null}
       <button
-        className="ui-button-primary"
+        className="ui-button"
         disabled={save.isBusy || (!enabled && expectedRevision === 0)}
         type="submit"
       >
@@ -433,8 +433,8 @@ function OutboundForm({
   }
 
   return (
-    <form className="min-w-0 space-y-3 rounded-md border border-border p-3" onSubmit={submit}>
-      <h4 className="text-sm font-semibold text-foreground">Updates to Linear</h4>
+    <form className="min-w-0 space-y-3 border-t border-border-strong pt-3" onSubmit={submit}>
+      <h4 className="text-base font-semibold text-foreground">Updates to Linear</h4>
       <label className="flex items-center gap-2 text-sm text-foreground">
         <input
           checked={commentsEnabled}
@@ -510,7 +510,7 @@ function OutboundForm({
           {validTeam ? <CatalogStatus catalog={states} label="Linear statuses" /> : null}
         </div>
       ) : null}
-      <button className="ui-button-primary" disabled={save.isBusy} type="submit">
+      <button className="ui-button" disabled={save.isBusy} type="submit">
         {save.isBusy ? "Saving…" : "Save update rules"}
       </button>
       <InlineActionMessage message={message} />

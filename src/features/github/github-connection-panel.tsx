@@ -11,6 +11,7 @@ import type {
 import type { WorkspaceGitHubData, WorkspaceGitHubRepository } from "@/features/github/data";
 import { githubDeploymentSetup } from "@/features/github/connection-presentation";
 import { notifySessionRepositoriesChanged } from "@/features/sessions/session-repository-cache-events";
+import { ConnectionEvidence, quietConnectionAction } from "@/features/settings/connection-evidence";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { ConfigState, dateFormatter, interactiveLinkClass } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
@@ -278,9 +279,12 @@ export function GitHubConnectionPanel({
         )}
         {onboardingDiagnostics}
         {settingsDiagnostics}
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-start gap-3 rounded-[6px] border border-border bg-sheet p-3">
+          {source === "settings" ? (
+            <ConnectionEvidence label="Not connected" state="neutral" />
+          ) : null}
           {hasGitHubAppConfig || source === "onboarding" ? (
-            <p className="max-w-2xl text-[13px] leading-6 text-muted">
+            <p className="type-secondary max-w-[64ch] flex-1 basis-56 text-muted">
               {hasGitHubAppConfig
                 ? "The GitHub App asks to read and write repository contents and pull requests, and to read metadata. You choose which repositories it can access in GitHub."
                 : "Once these variables are set and the app restarts, the install button turns on. You cannot finish this step or continue until the App is installed and a repository is connected."}
@@ -313,17 +317,22 @@ export function GitHubConnectionPanel({
     <div className={source === "settings" ? "space-y-3" : "space-y-6"}>
       {onboardingDiagnostics}
 
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className={source === "settings" ? "min-w-0 space-y-1" : "space-y-1"}>
-          <p className="text-[14px] font-medium text-foreground">
-            {githubInstallation.suspended
-              ? "Suspended GitHub installation:"
-              : `Connected to ${githubInstallation.targetType.charAt(0).toUpperCase() + githubInstallation.targetType.slice(1).toLowerCase()}`}{" "}
-            <span
-              className={source === "settings" ? "font-mono [overflow-wrap:anywhere]" : "font-mono"}
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3 rounded-[6px] border border-border bg-sheet p-3">
+        <div className="min-w-0 space-y-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <p
+              className="min-w-0 text-base font-semibold text-foreground [overflow-wrap:anywhere]"
+              translate="no"
             >
               {githubInstallation.targetName}
-            </span>
+            </p>
+            <ConnectionEvidence
+              label={githubInstallation.suspended ? "Suspended" : "Connected"}
+              state={githubInstallation.suspended ? "attention" : "linked"}
+            />
+          </div>
+          <p className="type-secondary text-muted">
+            GitHub {githubInstallation.targetType.toLowerCase()}
           </p>
           {source === "onboarding" ? (
             <p className="text-xs leading-5 text-muted">
@@ -340,7 +349,9 @@ export function GitHubConnectionPanel({
 
         <div className="flex flex-wrap gap-2">
           <button
-            className="ui-button"
+            className={
+              canManage && !githubInstallation.suspended ? "ui-button-primary" : "ui-button"
+            }
             disabled={!canManage || refreshRepositories.isBusy}
             onClick={() => void refreshRepositories.run()}
             type="button"
@@ -348,7 +359,7 @@ export function GitHubConnectionPanel({
             {refreshRepositories.isBusy ? "Refreshing…" : "Refresh repositories"}
           </button>
           <Link
-            className={githubInstallation.suspended ? "ui-button-primary" : "ui-button"}
+            className={githubInstallation.suspended ? "ui-button-primary" : quietConnectionAction}
             href={githubInstallation.installationUrl}
             rel="noreferrer"
             target="_blank"

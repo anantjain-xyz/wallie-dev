@@ -5,6 +5,7 @@ import type { z } from "zod/v4";
 
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { SelectField } from "@/components/ui/select";
+import { ConnectionEvidence, quietConnectionAction } from "@/features/settings/connection-evidence";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
@@ -234,7 +235,7 @@ export function SlackConnectorAccess({
           {installation ? (
             <div className="space-y-2 rounded-md border border-border p-3">
               <p className="text-sm text-muted">
-                <strong className="font-medium text-foreground">
+                <strong className="text-base font-semibold text-foreground">
                   {slackWorkspaceName(installation)}
                 </strong>
                 {installation.teamDomain ? ` · ${installation.teamDomain}` : null}
@@ -242,9 +243,12 @@ export function SlackConnectorAccess({
               <ResourceIdDetails ids={[installation.teamId]} label="Slack workspace ID" />
               {link ? (
                 <>
-                  <p className="text-sm text-muted">
-                    {link.displayName ? `Linked as ${link.displayName}` : "Slack account linked"}
-                  </p>
+                  <ConnectionEvidence
+                    label={
+                      link.displayName ? `Linked as ${link.displayName}` : "Slack account linked"
+                    }
+                    state="linked"
+                  />
                   <ResourceIdDetails ids={[link.userId]} label="Slack account ID" />
                 </>
               ) : null}
@@ -269,13 +273,13 @@ export function SlackConnectorAccess({
                 </p>
               ) : null}
               {installation.missingScopes.length ? (
-                <p className="break-words text-sm text-muted">
+                <p className="type-secondary break-words border-l-2 border-warning pl-2 text-warning">
                   Missing Slack permissions {installation.missingScopes.join(", ")}
                 </p>
               ) : null}
               {link ? (
                 <button
-                  className="ui-button"
+                  className={quietConnectionAction}
                   disabled={action.isBusy}
                   onClick={(event) => {
                     setMessage(null);

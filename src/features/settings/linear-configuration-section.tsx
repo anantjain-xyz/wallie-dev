@@ -2,7 +2,6 @@
 
 import type { Dispatch, SetStateAction } from "react";
 
-import { Status } from "@/components/ui/status";
 import type { PipelineStage } from "@/features/sessions/types";
 import { LinearKeyControls } from "@/features/settings/linear-key-controls";
 import { LinearRoutingEditor } from "@/features/settings/linear-routing-editor";
@@ -38,17 +37,10 @@ export function LinearConfigurationSection({
   stages,
   workspaceId,
 }: LinearConfigurationSectionProps) {
-  const statusBadge = linearSecret ? (
-    <Status label="Key saved" value="not_started" />
-  ) : (
-    <Status label="No key saved" value="not_started" />
-  );
-
   return (
     <Section
       anchorId="linear"
       heading="h3"
-      statusBadge={canManage ? statusBadge : null}
       tagline={
         <>
           Workspace key and session routing. For factory-specific rules, use{" "}

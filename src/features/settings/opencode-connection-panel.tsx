@@ -4,7 +4,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { EditableCombobox } from "@/components/ui/editable-combobox";
-import { Status } from "@/components/ui/status";
+import { ConnectionEvidence, CredentialSummary } from "@/features/settings/connection-evidence";
 import {
   ProviderAccessStatusFeedback,
   providerActionError,
@@ -223,63 +223,72 @@ export function OpenCodeConnectionPanel({
 
       <div className="space-y-4">
         {status.connected ? (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="space-y-0.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-[13px] font-medium text-foreground">OpenCode Zen API key</p>
-                <Status compact label="Key saved" value="healthy" />
-              </div>
-              {status.updatedAt ? (
-                <p className="text-xs text-muted">Updated {formatDate(status.updatedAt)}</p>
-              ) : null}
-            </div>
-            <ProviderRemovalMenu
-              action="key"
-              disabled={isBusy}
-              label="OpenCode Zen credential actions"
-              onRequest={removal.request}
-              removal={(current) =>
-                current.connected
-                  ? {
-                      action: "key",
-                      description: (
-                        <>
-                          This removes the key from your Wallie account. New sessions using personal
-                          access for <code translate="no">opencode/</code> models will need another
-                          Zen key.
-                        </>
-                      ),
-                      endpoint,
-                      fallbackFocusRef: zenInputRef,
-                      tag: current.credentialTag,
-                      onRemoved: () => {
-                        updateStatus((latest) =>
-                          latest.credentialTag === current.credentialTag
-                            ? {
-                                ...latest,
-                                connected: false,
-                                credentialTag: undefined,
-                                updatedAt: null,
-                              }
-                            : latest,
-                        );
-                        void refresh(true);
-                        setCredential("");
-                        setError(null);
-                        setNotice(null);
-                      },
-                      successMessage: "OpenCode Zen API key removed.",
-                      title: "Remove your OpenCode Zen API key?",
-                    }
-                  : null
-              }
-            />
-          </div>
+          <CredentialSummary
+            label="Key saved"
+            meta={
+              status.updatedAt ? (
+                <time dateTime={status.updatedAt}>Updated {formatDate(status.updatedAt)}</time>
+              ) : null
+            }
+            state="saved"
+            title="OpenCode Zen API key"
+            actions={
+              <ProviderRemovalMenu
+                action="key"
+                disabled={isBusy}
+                label="OpenCode Zen credential actions"
+                onRequest={removal.request}
+                removal={(current) =>
+                  current.connected
+                    ? {
+                        action: "key",
+                        description: (
+                          <>
+                            This removes the key from your Wallie account. New sessions using
+                            personal access for <code translate="no">opencode/</code> models will
+                            need another Zen key.
+                          </>
+                        ),
+                        endpoint,
+                        fallbackFocusRef: zenInputRef,
+                        tag: current.credentialTag,
+                        onRemoved: () => {
+                          updateStatus((latest) =>
+                            latest.credentialTag === current.credentialTag
+                              ? {
+                                  ...latest,
+                                  connected: false,
+                                  credentialTag: undefined,
+                                  updatedAt: null,
+                                }
+                              : latest,
+                          );
+                          void refresh(true);
+                          setCredential("");
+                          setError(null);
+                          setNotice(null);
+                        },
+                        successMessage: "OpenCode Zen API key removed.",
+                        subject: current.updatedAt ? (
+                          <time dateTime={current.updatedAt}>
+                            Updated {formatDate(current.updatedAt)}
+                          </time>
+                        ) : undefined,
+                        title: "Remove your OpenCode Zen API key?",
+                      }
+                    : null
+                }
+              />
+            }
+          />
         ) : (
-          <Status compact label="No Zen key saved" value="not_started" />
+          <ConnectionEvidence label="No Zen key saved" state="neutral" />
         )}
 
-        <form className="space-y-3" onSubmit={handleSave}>
+        <form
+          className={status.connected ? "space-y-3 border-t border-border pt-3" : "space-y-3"}
+          onSubmit={handleSave}
+        >
           <label className="block space-y-1.5">
             <span className="text-xs font-medium text-foreground">OpenCode Zen API key</span>
             <input
@@ -296,7 +305,7 @@ export function OpenCodeConnectionPanel({
             />
           </label>
 
-          <div className="flex justify-end">
+          <div className="flex">
             <button className="ui-button-primary" disabled={saveDisabled} type="submit">
               <ActionButtonLabel
                 idle={status.connected ? "Replace API key" : "Save API key"}
@@ -322,71 +331,73 @@ export function OpenCodeConnectionPanel({
         {providers.length === 0 ? (
           <p className="text-[13px] text-muted">No provider API keys saved yet.</p>
         ) : (
-          <ul className="space-y-3">
+          <ul className="divide-y divide-border border-y border-border">
             {providers.map(({ providerId: id, updatedAt }) => {
               const name = Object.hasOwn(namedProviders, id) ? namedProviders[id] : null;
               const identity = name ? `${name} (${id})` : id;
               return (
-                <li className="flex flex-wrap items-center justify-between gap-3" key={id}>
-                  <div className="min-w-0 space-y-0.5 [overflow-wrap:anywhere]">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-[13px] font-medium text-foreground" translate="no">
-                        {name ?? id}
-                      </p>
-                      <Status compact label="Key saved" value="healthy" />
-                    </div>
-                    <p className="text-xs text-muted">
-                      {name ? (
-                        <>
-                          <code translate="no">{id}</code> ·{" "}
-                        </>
-                      ) : null}
-                      Updated {formatDate(updatedAt)}
-                    </p>
-                  </div>
-                  <ProviderRemovalMenu
-                    action="key"
-                    disabled={isBusy}
-                    label={`${identity} credential actions`}
-                    onRequest={removal.request}
-                    removal={(current) => {
-                      const selected = current.providers?.find(
-                        ({ providerId }) => providerId === id,
-                      );
-                      if (!selected) return null;
-                      return {
-                        action: "key",
-                        description: (
-                          <>
-                            This removes the key from your Wallie account. New sessions using
-                            personal access for <code translate="no">{id}/</code> models will need
-                            another provider key.
-                          </>
-                        ),
-                        endpoint: `/api/opencode/providers/${encodeURIComponent(id)}`,
-                        fallbackFocusRef: providerInputRef,
-                        tag: selected.credentialTag,
-                        onRemoved: () => {
-                          updateStatus((latest) => ({
-                            ...latest,
-                            providers: latest.providers?.filter(
-                              (key) =>
-                                key.providerId !== id ||
-                                key.credentialTag !== selected.credentialTag,
+                <li className="py-2.5" key={id}>
+                  <CredentialSummary
+                    label="Key saved"
+                    meta={
+                      <>
+                        {name ? <code translate="no">{id}</code> : null}{" "}
+                        <time dateTime={updatedAt}>Updated {formatDate(updatedAt)}</time>
+                      </>
+                    }
+                    state="saved"
+                    title={<span translate="no">{name ?? id}</span>}
+                    actions={
+                      <ProviderRemovalMenu
+                        action="key"
+                        disabled={isBusy}
+                        label={`${identity} credential actions`}
+                        onRequest={removal.request}
+                        removal={(current) => {
+                          const selected = current.providers?.find(
+                            ({ providerId }) => providerId === id,
+                          );
+                          if (!selected) return null;
+                          return {
+                            action: "key",
+                            description: (
+                              <>
+                                This removes the key from your Wallie account. New sessions using
+                                personal access for <code translate="no">{id}/</code> models will
+                                need another provider key.
+                              </>
                             ),
-                          }));
-                          void refresh(true);
-                          setError(null);
-                          setNotice(null);
-                        },
-                        successMessage: `API key removed for ${id}.`,
-                        title: (
-                          <>
-                            Remove your <span translate="no">{identity}</span> API key?
-                          </>
-                        ),
-                      };
-                    }}
+                            endpoint: `/api/opencode/providers/${encodeURIComponent(id)}`,
+                            fallbackFocusRef: providerInputRef,
+                            tag: selected.credentialTag,
+                            onRemoved: () => {
+                              updateStatus((latest) => ({
+                                ...latest,
+                                providers: latest.providers?.filter(
+                                  (key) =>
+                                    key.providerId !== id ||
+                                    key.credentialTag !== selected.credentialTag,
+                                ),
+                              }));
+                              void refresh(true);
+                              setError(null);
+                              setNotice(null);
+                            },
+                            successMessage: `API key removed for ${id}.`,
+                            subject: (
+                              <time dateTime={selected.updatedAt}>
+                                Updated {formatDate(selected.updatedAt)}
+                              </time>
+                            ),
+                            title: (
+                              <>
+                                Remove your <span translate="no">{identity}</span> API key?
+                              </>
+                            ),
+                          };
+                        }}
+                      />
+                    }
                   />
                 </li>
               );

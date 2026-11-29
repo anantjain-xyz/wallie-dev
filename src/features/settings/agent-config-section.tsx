@@ -446,7 +446,7 @@ export function AgentConfigSection({
     <Section
       actions={
         <PersonalSettingsLink
-          className="ui-button min-h-9"
+          className="ui-button min-h-10 border-transparent bg-transparent text-muted underline underline-offset-4 hover:text-foreground"
           href={`${workspaceSettingsPath(workspaceSlug, { category: "personal", provider: selectedAgentProvider })}#provider-access`}
         >
           Manage my provider access
@@ -471,13 +471,19 @@ export function AgentConfigSection({
       }
       title={title}
     >
-      <div className={canManage ? "space-y-6" : "space-y-4"}>
+      <div
+        className={
+          canManage && !blocked
+            ? "space-y-5 rounded-[6px] border border-border bg-sheet p-3 sm:p-4"
+            : "space-y-4"
+        }
+      >
         {canManage && !blocked ? (
           <>
             {stale && revision ? (
               <FactorySettingsFormConflict discard={discardDraft} section="agent" />
             ) : null}
-            <div className="space-y-6">
+            <div className="grid min-w-0 gap-x-5 gap-y-4 md:grid-cols-2">
               {fieldStatuses.map((status) => (
                 <AgentConfigField
                   key={status.field.configKey}
