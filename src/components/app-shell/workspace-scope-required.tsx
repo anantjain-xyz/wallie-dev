@@ -30,7 +30,7 @@ export function WorkspaceScopeRequired({
   const unavailable = snapshot.scope.kind === "unavailable";
   const automations = route === "automations";
   const canChoose = choices.length > 0;
-  const manageHref = unavailable ? snapshot.manageFactoriesHref : undefined;
+  const manageHref = unavailable || !canChoose ? snapshot.manageFactoriesHref : undefined;
   const needsManager =
     !canChoose &&
     !manageHref &&
@@ -38,15 +38,15 @@ export function WorkspaceScopeRequired({
     snapshot.factories.some(({ status }) => status === "active");
   const heading = needsManager
     ? "Factory manager access needed"
-    : canChoose || manageHref
-      ? unavailable
-        ? "Factory unavailable"
-        : "Choose a factory"
-      : "No factory access";
+    : unavailable && (canChoose || manageHref)
+      ? "Factory unavailable"
+      : canChoose
+        ? "Choose a factory"
+        : "No factories are available for this view";
   const detail = needsManager
     ? "Ask a workspace admin for access to manage a factory."
     : !canChoose && !manageHref
-      ? "Ask a workspace admin for access to a factory."
+      ? "Ask a workspace admin to check setup or access."
       : unavailable && canChoose && !automations
         ? "Choose another factory."
         : null;

@@ -347,9 +347,9 @@ test("workspace factory creation preserves the default and lands in the returned
         { timeout: 3000 },
       )
       .toBeGreaterThanOrEqual(4);
-    const configure = setup.getByRole("link", { name: "Configure factory" });
+    const openSetup = setup.getByRole("link", { name: "Open Pipeline setup", exact: true });
     const definitionPath = `${settingsPath}/factory-definition?factory=${factory.id}#factory-setup`;
-    await expect(configure).toHaveAttribute("href", definitionPath);
+    await expect(openSetup).toHaveAttribute("href", definitionPath);
     const viewSessions = setup.getByRole("link", { name: "View sessions" });
     await expect(setup.getByRole("link")).toHaveCount(2);
     await expect(viewSessions).toHaveAttribute("href", `${sessionsPath}?factory=${factory.id}`);
@@ -360,16 +360,16 @@ test("workspace factory creation preserves the default and lands in the returned
       "payments-ops",
     );
     await capture(page, info, "05-mobile-new-factory-setup");
-    await configure.press("Enter");
+    await openSetup.press("Enter");
     await expect(page).toHaveURL((url) => url.pathname + url.search + url.hash === definitionPath);
     await expect(page.getByRole("heading", { name: "Setup", exact: true })).toBeVisible();
     await capture(page, info, "08-canonical-setup-mobile");
     await page.goBack();
     await expect(setupHeading).toBeVisible();
     await page.setViewportSize({ width: 1440, height: 900 });
-    await expect(configure).toHaveAttribute("href", definitionPath);
+    await expect(openSetup).toHaveAttribute("href", definitionPath);
     await capture(page, info, "09-desktop-new-factory-setup");
-    await configure.click();
+    await openSetup.click();
     await expect(page).toHaveURL((url) => url.pathname + url.search + url.hash === definitionPath);
     await expect(page.getByRole("heading", { name: "Setup", exact: true })).toBeVisible();
     await page.goBack();
@@ -493,7 +493,7 @@ test("workspace factory creation preserves the default and lands in the returned
             .throwOnError();
           await page.reload();
           await expect(setupHeading).toBeVisible();
-          await expect(configure).toHaveCount(0);
+          await expect(openSetup).toHaveCount(0);
           await expect(viewSessions).toBeVisible();
         }
       }
@@ -501,6 +501,119 @@ test("workspace factory creation preserves the default and lands in the returned
   } finally {
     if (workspaceId) await admin.from("workspaces").delete().eq("id", workspaceId).throwOnError();
     for (const id of userIds) {
+      const { error } = await admin.auth.admin.deleteUser(id);
+      if (error) throw error;
+    }
+  }
+});
+
+test("only workspace operators can open the selected factory's Pipeline setup", async ({
+  page,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.WALLIE_FACTORY_QUALIFICATION !== "1",
+    "Requires disposable local Supabase.",
+  );
+  const base = localOrigin(baseURL);
+  const key = process.env.SUPABASE_SECRET_KEY;
+  if (!key) throw new Error("Set the local Supabase service key for disposable fixtures.");
+  const admin = createClient<Database>(localOrigin(process.env.NEXT_PUBLIC_SUPABASE_URL), key, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const slug = `northwind-${randomUUID().slice(0, 8)}`;
+  const workspacePath = `/w/${slug}`;
+  const settings = `${workspacePath}/settings`;
+  const setup = page.locator("#factory-setup");
+  const openSetup = setup.getByRole("link", { name: "Open Pipeline setup", exact: true });
+  const users: string[] = [];
+  let workspaceId: string | undefined;
+
+  async function createUser(role: string) {
+    const email = `${role}@${slug}.example.test`;
+    const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true });
+    if (error) throw error;
+    users.push(data.user.id);
+    return { email, id: data.user.id };
+  }
+
+  try {
+    const owner = await createUser("owner");
+    const workspace = await read(
+      admin.rpc("create_workspace", {
+        actor_email: owner.email,
+        actor_user_id: owner.id,
+        requested_slug: slug,
+        workspace_name: "Northwind Studio",
+      }),
+    );
+    workspaceId = workspace.id;
+    const factory = await read(
+      admin.rpc("create_factory", {
+        p_actor_user_id: owner.id,
+        p_name: "Mosslight Lab",
+        p_slug: "mosslight-lab",
+        p_workspace_id: workspace.id,
+      }),
+    );
+    const definition = `${settings}/factory-definition?factory=${factory.id}#factory-setup`;
+    const anchor = page.getByRole("heading", { name: "Setup", exact: true }).and(setup);
+    for (const role of ["owner", "admin", "factory-manager"] as const) {
+      const viewer = role === "owner" ? owner : await createUser(role);
+      if (role !== "owner") {
+        const member = await read(
+          admin
+            .from("workspace_members")
+            .insert({
+              email: viewer.email,
+              kind: "human",
+              role: role === "admin" ? "admin" : "member",
+              user_id: viewer.id,
+              workspace_id: workspace.id,
+            })
+            .select("id")
+            .single(),
+        );
+        if (role === "factory-manager") {
+          await admin
+            .rpc("grant_factory_membership", {
+              p_actor_user_id: owner.id,
+              p_factory_id: factory.id,
+              p_member_id: member.id,
+              p_role: "manager",
+              p_workspace_id: workspace.id,
+            })
+            .throwOnError();
+        }
+      }
+
+      await page.context().clearCookies();
+      await signInViaMagicLink(page, settings, { baseURL: base, email: viewer.email });
+      await page.goto(`${settings}?category=workspace&factory=${factory.id}#factory-setup`);
+      await expect(
+        setup.getByRole("heading", { name: "Set up Mosslight Lab", exact: true }),
+      ).toBeVisible();
+      await expect(setup.getByRole("link", { name: "View sessions", exact: true })).toHaveAttribute(
+        "href",
+        `${workspacePath}/sessions?factory=${factory.id}`,
+      );
+      if (role === "factory-manager") {
+        await expect(openSetup).toHaveCount(0);
+        await page.goto(definition);
+        await expect(
+          page.getByRole("heading", { name: "This page isn’t available", exact: true }),
+        ).toBeVisible();
+        await expect(anchor).toHaveCount(0);
+      } else {
+        await expect(openSetup).toHaveAttribute("href", definition);
+        await openSetup.press("Enter");
+        await expect(page).toHaveURL(definition);
+        await expect(anchor).toBeVisible();
+      }
+    }
+  } finally {
+    if (workspaceId) await admin.from("workspaces").delete().eq("id", workspaceId).throwOnError();
+    for (const id of users) {
       const { error } = await admin.auth.admin.deleteUser(id);
       if (error) throw error;
     }

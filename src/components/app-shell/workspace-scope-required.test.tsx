@@ -17,29 +17,35 @@ const basic = {
 } as const;
 const factory = { id: "fictional", isDefault: false, name: "Mosslight", status: "active" } as const;
 
-it("separates no access from a known missing factory-manager role", () => {
-  const noAccess = renderToStaticMarkup(
+it("does not infer a permission denial from an empty active catalog", () => {
+  const html = renderToStaticMarkup(
     <WorkspaceScopeRequired
-      route="automations"
+      route="workflows"
       snapshot={basic}
-      title="Automations"
+      title="Graph workflows"
       workspaceSlug="acme"
     />,
   );
-  expect(noAccess).toContain("No factory access");
-  expect(noAccess).not.toContain("Back to automations");
-  expect(noAccess).not.toContain("View all sessions");
+  expect(html).toContain("No factories are available for this view");
+  expect(html).toContain("Ask a workspace admin to check setup or access.");
+  expect(html).not.toContain("Factory manager access needed");
+  expect(html).not.toContain("Factory picker");
+  expect(html).not.toContain("Manage factories");
+  expect(html).not.toContain("View all sessions");
+});
+
+it("names the missing manager role when an active factory is visible but not manageable", () => {
   const readOnly = renderToStaticMarkup(
     <WorkspaceScopeRequired
-      route="automations"
+      route="workflows"
       snapshot={{ ...basic, factories: [factory] }}
-      title="Automations"
+      title="Graph workflows"
       workspaceSlug="acme"
     />,
   );
   expect(readOnly).toContain("Factory manager access needed");
   expect(readOnly).toContain("Ask a workspace admin for access to manage a factory.");
-  expect(readOnly).not.toContain("Back to automations");
+  expect(readOnly).not.toContain("Manage factories");
   expect(readOnly).not.toContain("Factory picker");
 });
 
@@ -86,6 +92,24 @@ it("shows the eligible selector for an ordinary unselected leaf", () => {
   expect(html).toContain("Factory picker");
   expect(html).not.toContain("Select a factory to open");
   expect(html).not.toContain("View all sessions");
+});
+
+it("offers authorized management when an unselected view has no choices", () => {
+  const manageFactoriesHref = "/w/acme/settings?category=workspace#factories";
+  const html = renderToStaticMarkup(
+    <WorkspaceScopeRequired
+      route="agents"
+      snapshot={{ ...basic, scope: { kind: "pick" }, manageFactoriesHref }}
+      title="Agents"
+      workspaceSlug="acme"
+    />,
+  );
+  expect(html).toContain("No factories are available for this view");
+  expect(html).toMatch(
+    /href="\/w\/acme\/settings\?category=workspace#factories"[^>]*>Manage factories/,
+  );
+  expect(html).not.toContain("Ask a workspace admin");
+  expect(html).not.toContain("Factory picker");
 });
 
 it.each(["analytics", "failures", "improvements", "benchmarks"] as const)(
@@ -136,8 +160,8 @@ it("preserves access and authorized management recovery when Insights has no pic
       expect(html).toContain(`href="${manageFactoriesHref}"`);
       expect(html).toContain("Manage factories");
     } else {
-      expect(html).toContain("No factory access");
-      expect(html).toContain("Ask a workspace admin for access to a factory.");
+      expect(html).toContain("No factories are available for this view");
+      expect(html).toContain("Ask a workspace admin to check setup or access.");
     }
   }
 });

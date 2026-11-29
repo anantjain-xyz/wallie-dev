@@ -145,28 +145,48 @@ test("unavailable selections still offer scoped recovery", async ({ page }) => {
   const backToAutomations = main.getByRole("link", { name: "Back to automations", exact: true });
   await expect(backToAutomations).toHaveAttribute("href", automations);
   await expect(backToAutomations.locator('svg[aria-hidden="true"]')).toBeVisible();
-  for (const path of [runs, definition]) {
-    await page.goto(`${path}?factory=unavailable`);
-    await expect(main.getByRole("link", { name: "View all sessions" })).toHaveAttribute(
-      "href",
-      `${sessions}?factory=all`,
-    );
-  }
 
-  const fromRuns = "status=success&limit=1&factory=all";
+  const filters = "status=success&limit=1";
+  const fromRuns = `${filters}&factory=all`;
+  const filteredRuns = `${runs}?${fromRuns}`;
+  await page.goto(`${runs}?${filters}&factory=unavailable`);
+  await expect(
+    main.getByRole("heading", { name: "Factory unavailable", exact: true }),
+  ).toBeVisible();
+  await expect(main.getByText("Choose another factory.", { exact: true })).toBeVisible();
+  await expect(main.getByRole("link", { name: "View all sessions", exact: true })).toHaveCount(0);
+  await page
+    .getByRole("banner")
+    .getByRole("button", { name: "Factory", exact: true })
+    .press("Enter");
+  const allFactories = page
+    .getByRole("menu", { name: "Factory", exact: true })
+    .getByRole("menuitemradio", { name: "All factories", exact: true });
+  await expect(allFactories).toBeVisible();
+  await allFactories.press("Enter");
+  await expect(page).toHaveURL(filteredRuns);
+  await expect(main.getByRole("list", { name: "Runs", exact: true })).toBeVisible();
+
+  await page.goto(`${definition}?factory=unavailable`);
+  await expect(main.getByRole("link", { name: "View all sessions", exact: true })).toHaveAttribute(
+    "href",
+    `${sessions}?factory=all`,
+  );
+
   await page.goto(
     `${runs}/00000000-0000-4000-8000-000000000001?${new URLSearchParams({ fromRuns })}`,
   );
-  await expect(main.getByRole("heading", { name: "This page isn’t available" })).toBeVisible();
+  await expect(main.getByRole("heading", { name: "Run unavailable", exact: true })).toBeVisible();
   await expect(
     page
       .getByRole("navigation", { name: "Workspace navigation" })
       .getByRole("link", { name: "Runs", exact: true }),
   ).toHaveAttribute("aria-current", "page");
-  await expect(main.getByRole("link", { name: "Back to filtered runs" })).toHaveAttribute(
-    "href",
-    `${runs}?${fromRuns}`,
-  );
+  const backToRuns = main.getByRole("link", { name: "Back to filtered runs", exact: true });
+  await expect(backToRuns).toHaveAttribute("href", filteredRuns);
+  await backToRuns.press("Enter");
+  await expect(page).toHaveURL(filteredRuns);
+  await expect(main.getByRole("list", { name: "Runs", exact: true })).toBeVisible();
 });
 
 test("the retired Activity and actor routes do not redirect or render a Feed", async ({ page }) => {

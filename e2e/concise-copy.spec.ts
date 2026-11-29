@@ -169,10 +169,19 @@ for (const width of [1440, 390]) {
   test(`recovery and settings states remain usable at ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/dev/copy-states");
-    await expect(page.getByText("Retry or return to your workspace.")).toBeVisible();
+    const main = page.getByRole("main");
+    await expect(
+      main.getByRole("heading", { name: "This page couldn’t load", exact: true, level: 1 }),
+    ).toBeFocused();
+    const back = main.getByRole("link", { name: "Back to Wallie", exact: true });
+    await expect(back).toHaveAttribute("href", "/");
     await capture(page, info, "route-error");
-    await page.getByRole("button", { name: "Try again", exact: true }).click();
-    await expect(page.getByText("Page loaded.", { exact: true })).toBeVisible();
+    await main.getByRole("button", { name: "Try again", exact: true }).press("Enter");
+    await expect(main.getByRole("status")).toHaveText("Page loaded.");
+    await expect(main.getByRole("status")).toBeFocused();
+    await page.goto("/dev/copy-states");
+    await back.press("Enter");
+    await expect(page).toHaveURL("/");
     for (const state of ["loading", "error", "missing-usage", "loaded"]) {
       await page.goto(`/dev/settings?state=${state}`);
       await expect(page.locator("main")).toBeVisible();
