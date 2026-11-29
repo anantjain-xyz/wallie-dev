@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { DocsPage } from "./docs-page";
 import styles from "./docs.module.css";
 
 const description =
@@ -36,51 +37,52 @@ const destinations = [
 
 export default function DocsOverviewPage() {
   return (
-    <article>
-      <header>
-        <p className={styles.eyebrow}>Factory API v1</p>
-        <h1>Wallie API docs</h1>
-        <p className={styles.lede}>
-          {description} With the right permissions, you can also start and update sessions.
-        </p>
-      </header>
+    <DocsPage path="/docs">
+      <article className={styles.overview}>
+        <header>
+          <h1>Wallie API docs</h1>
+          <p className={styles.version}>Factory API v1</p>
+          <p className={styles.lede}>
+            {description} With the right permissions, you can also start and update sessions.
+          </p>
+        </header>
 
-      <section aria-labelledby="start-here">
-        <h2 id="start-here">Start here</h2>
-        <ul className={styles.destinations} role="list">
-          {destinations.map(({ id, href, title, description }) => (
-            <li key={href}>
-              <a
-                href={href}
-                aria-labelledby={`start-${id}`}
-                aria-describedby={`start-${id}-detail`}
-              >
-                <span id={`start-${id}`} className={styles.destinationTitle}>
-                  {title}
-                </span>
-                <span id={`start-${id}-detail`} className={styles.destinationDetail}>
-                  {description}
-                </span>
-                <span className={styles.arrow} aria-hidden="true">
-                  →
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      </section>
+        <div className={styles.overviewBody}>
+          <section aria-labelledby="start-here">
+            <h2 id="start-here">Start here</h2>
+            <ul className={styles.destinations} role="list">
+              {destinations.map(({ id, href, title, description }) => (
+                <li key={href}>
+                  <a
+                    href={href}
+                    aria-labelledby={`start-${id}`}
+                    aria-describedby={`start-${id}-detail`}
+                  >
+                    <span id={`start-${id}`} className={styles.destinationTitle}>
+                      {title}
+                    </span>
+                    <span id={`start-${id}-detail`} className={styles.destinationDetail}>
+                      {description}
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
 
-      <section aria-labelledby="access">
-        <h2 id="access">How access works</h2>
-        <p>
-          API access is scoped to a workspace, factory, and approved repository. To get started, ask
-          a factory manager for a machine token with{" "}
-          <Link href="/docs/quickstart#authentication" prefetch={false}>
-            Read sessions
-          </Link>{" "}
-          access.
-        </p>
-      </section>
-    </article>
+          <section className={styles.access} aria-labelledby="access">
+            <h2 id="access">How access works</h2>
+            <p>
+              API access is scoped to a workspace, factory, and approved repository. To get started,
+              ask a factory manager for a machine token with{" "}
+              <Link href="/docs/quickstart#authentication" prefetch={false}>
+                Read sessions
+              </Link>{" "}
+              access.
+            </p>
+          </section>
+        </div>
+      </article>
+    </DocsPage>
   );
 }
