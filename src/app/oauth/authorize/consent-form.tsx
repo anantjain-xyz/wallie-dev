@@ -63,12 +63,17 @@ export function ConsentForm({
     >
       <input name="authorizationId" type="hidden" value={authorizationId} />
       {selectionError && (
-        <p className="type-secondary text-danger" ref={firstError} role="alert" tabIndex={-1}>
+        <p
+          className="type-secondary border-s-2 border-danger ps-2 text-danger focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          ref={firstError}
+          role="alert"
+          tabIndex={-1}
+        >
           {selectionMessage}
         </p>
       )}
       {children}
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="flex flex-wrap gap-2">
         <button
           aria-disabled={!!pending}
           className="ui-button min-h-11"

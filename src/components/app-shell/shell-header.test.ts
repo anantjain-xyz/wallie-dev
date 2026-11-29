@@ -296,8 +296,10 @@ describe("ShellHeader", () => {
 
       const resume = screen.getByRole("link", { name: /Resume setup/ });
       expect(resume).toHaveAttribute("href", "/w/acme-corp/onboarding");
-      expect(resume).toHaveClass("ui-button");
+      expect(resume).toHaveClass("ui-link-action");
       expect(resume).not.toHaveClass("ui-button-primary");
+      expect(resume).toHaveAccessibleDescription("Finish workspace setup to start a session.");
+      expect(screen.getByText("Finish workspace setup to start a session.")).toBeVisible();
       expect(screen.getByRole("button", { name: "New session" })).toBeDisabled();
     },
   );

@@ -265,6 +265,61 @@
     padding-top: env(safe-area-inset-top);
   }
 
+  .ui-shell-header-inset {
+    padding-inline: max(0.5rem, env(safe-area-inset-left)) max(0.5rem, env(safe-area-inset-right));
+  }
+
+  .ui-shell-actions {
+    @apply flex basis-full items-center gap-2 border-t border-border px-1 py-0.5 sm:ms-auto sm:basis-auto sm:shrink-0 sm:border-t-0 sm:px-0;
+  }
+
+  .ui-shell-scope-value {
+    @apply block text-sm leading-[1.125rem] font-semibold text-foreground wrap-anywhere;
+  }
+
+  .ui-shell-scope-caption::before,
+  [data-shell-factory] button[aria-label="Factory"]::before {
+    @apply block text-xs leading-4 font-normal text-muted;
+  }
+
+  .ui-shell-scope-caption::before {
+    content: attr(data-caption);
+  }
+
+  [data-shell-factory] button[aria-label="Factory"] {
+    @apply grid h-auto min-h-11 w-full max-w-none grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-1.5 gap-y-0 border-transparent bg-transparent px-1 py-1 text-start hover:bg-control-hover sm:px-2;
+  }
+
+  [data-shell-factory] button[aria-label="Factory"]::before {
+    content: "Factory";
+    grid-area: 1 / 1;
+  }
+
+  [data-shell-factory] button[aria-label="Factory"] > span {
+    @apply text-sm leading-[1.125rem] font-semibold text-foreground wrap-anywhere;
+    grid-area: 2 / 1;
+  }
+
+  [data-shell-factory] button[aria-label="Factory"] > svg {
+    grid-area: 1 / 2 / span 2;
+  }
+
+  .ui-link-action {
+    @apply inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-[6px] px-2 py-1 text-start text-sm font-medium text-muted underline decoration-border-strong underline-offset-4 hover:text-foreground hover:decoration-foreground;
+  }
+
+  .ui-workspace-tab {
+    @apply inline-flex min-h-11 items-center border-b-2 border-transparent px-1 text-[13px] font-medium text-muted hover:text-foreground sm:min-h-10;
+  }
+
+  .ui-workspace-tab[aria-current="page"] {
+    @apply border-accent font-semibold text-foreground;
+  }
+
+  .ui-workspace-subnav-link[aria-current="page"] {
+    @apply font-semibold text-foreground underline decoration-border-strong underline-offset-4;
+  }
+
   .ui-shell-nav-link {
     @apply inline-flex min-h-9 shrink-0 items-center rounded-[6px] px-2.5 text-[13px] font-medium text-muted transition-[color,background-color,transform] duration-150 lg:px-3;
   }
@@ -275,6 +330,11 @@
 
   .ui-shell-nav-link-active {
     @apply bg-control-muted text-foreground;
+  }
+
+  :is([data-shell-rail], .ui-nav-sheet-content) .ui-shell-nav-link[aria-current="page"] {
+    border-inline-start: 2px solid var(--accent);
+    margin-inline-start: -2px;
   }
 
   .ui-shell-nav {
@@ -1440,6 +1500,29 @@
 ):focus-visible {
   outline-offset: -4px;
   box-shadow: inset 0 0 0 2px var(--focus-ring-contrast);
+}
+
+[data-shell-header] :where(button, a):focus-visible,
+.ui-workspace-tab:focus-visible,
+.ui-workspace-subnav-link:focus-visible {
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
+[data-shell-factory] button[aria-label="Factory"] > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+}
+
+[data-app-shell] [data-page-failure] {
+  margin-inline: 0;
+}
+
+[data-app-shell] [data-page-failure-brand] {
+  display: none;
 }
 
 :where(button, [role="button"]):active:not(:disabled) {

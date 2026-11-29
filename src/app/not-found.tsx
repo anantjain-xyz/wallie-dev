@@ -28,12 +28,12 @@ export default async function NotFoundPage() {
               <form action="/auth/signout" method="post">
                 <input type="hidden" name="next" value={next} />
                 <input type="hidden" name="switchAccount" value="1" />
-                <button type="submit" className="ui-button min-h-11">
+                <button type="submit" className="ui-link-action">
                   {switchAccountLabel}
                 </button>
               </form>
             ) : (
-              <Link className="ui-button min-h-11" href={loginPath(next)} prefetch={false}>
+              <Link className="ui-link-action" href={loginPath(next)} prefetch={false}>
                 Sign in to Wallie
               </Link>
             )

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import {
   hasUsableRouteContent,
+  RouteProgressNoticeSlot,
   RouteProgressProvider,
   useRouteProgress,
 } from "@/components/ui/route-progress";
@@ -42,6 +43,43 @@ describe("shared action feedback", () => {
     expect(screen.getByRole("link", { name: "Open page again" })).toHaveAttribute("href", "/slow");
     fireEvent.click(screen.getByText("Dismiss"));
     expect(document.querySelector("[data-route-progress]")).toBeNull();
+  });
+
+  it("places the slow notice inside the shell without moving focus away from the current page", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "requestAnimationFrame",
+      vi.fn(() => 1),
+    );
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    window.history.replaceState({}, "", "/current");
+    function Trigger() {
+      const { startNavigation } = useRouteProgress();
+      return <button onClick={() => startNavigation("/slow?factory=all")}>Navigate</button>;
+    }
+    render(
+      <RouteProgressProvider>
+        <header>
+          <RouteProgressNoticeSlot />
+        </header>
+        <main id="main-content" tabIndex={-1}>
+          <Trigger />
+        </main>
+      </RouteProgressProvider>,
+    );
+    const trigger = screen.getByRole("button", { name: "Navigate" });
+    trigger.focus();
+    fireEvent.click(trigger);
+    act(() => vi.advanceTimersByTime(15_000));
+    const notice = screen.getByText("This page is taking longer than usual.");
+    expect(screen.getByRole("banner")).toContainElement(notice);
+    expect(trigger).toHaveFocus();
+    expect(screen.getByRole("link", { name: "Open page again" })).toHaveAttribute(
+      "href",
+      "/slow?factory=all",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(notice).not.toBeInTheDocument();
   });
 
   it("treats an active run as usable while route skeletons still block readiness", () => {

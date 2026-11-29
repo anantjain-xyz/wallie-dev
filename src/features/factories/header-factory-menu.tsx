@@ -19,7 +19,7 @@ import { scrollSelectOptionIntoView } from "@/components/ui/select-popup";
 import { cn } from "@/lib/utils";
 
 export const WORKSPACE_FACTORY_TRIGGER_CLASS =
-  "min-h-11 w-auto min-w-0 max-w-36 gap-1.5 border-transparent bg-transparent px-2 text-[13px] sm:min-h-9 sm:max-w-48";
+  "min-h-11 w-auto min-w-0 max-w-36 gap-1.5 border-transparent bg-transparent px-1 text-[13px] sm:min-h-9 sm:max-w-48 sm:px-2";
 
 export function HeaderFactoryMenu({
   choices,

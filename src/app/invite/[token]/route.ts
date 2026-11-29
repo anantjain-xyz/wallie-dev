@@ -109,17 +109,19 @@ function invitationErrorResponse({ errorCode, token }: { errorCode?: string; tok
       :root {
         color-scheme: light dark;
         --sheet: light-dark(#fff, #1d2027);
+        --canvas: light-dark(var(--sheet), #13161b);
         --ink: light-dark(#1d2027, #f7f8fa);
         --muted: light-dark(#5b616b, #b9bec7);
+        --line: light-dark(#e2e5ea, #343943);
         --accent: light-dark(#4f46e5, #a5b4fc);
         --accent-ink: light-dark(#fff, #13161b);
       }
-      body { margin: 0; background: var(--sheet); color: var(--ink); font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-      main { min-height: 100svh; display: grid; place-items: center; padding: 24px max(16px, env(safe-area-inset-right)) 24px max(16px, env(safe-area-inset-left)); }
-      section { width: min(100%, 400px); }
+      body { margin: 0; background: var(--canvas); color: var(--ink); font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      main { min-height: 100svh; display: flex; justify-content: center; align-items: flex-start; padding: clamp(32px, 10vh, 88px) max(20px, env(safe-area-inset-right)) 32px max(20px, env(safe-area-inset-left)); }
+      section { width: min(100%, 440px); }
       h1 { margin: 0 0 8px; font-size: 1.75rem; line-height: 1.25; letter-spacing: -0.025em; font-weight: 600; text-wrap: balance; }
-      p { margin: 0; color: var(--muted); font-size: 0.875rem; line-height: 1.6; }
-      .actions { display: grid; justify-items: start; gap: 4px; margin-top: 16px; }
+      p { margin: 0; color: var(--muted); font-size: 0.9375rem; line-height: 1.6; }
+      .actions { display: grid; justify-items: start; gap: 4px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
       a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--muted); font-size: 0.875rem; text-underline-offset: 3px; }
       a svg { width: 16px; height: 16px; flex-shrink: 0; }
       a:hover { color: var(--ink); }
@@ -128,6 +130,7 @@ function invitationErrorResponse({ errorCode, token }: { errorCode?: string; tok
       button:hover { background: color-mix(in srgb, var(--accent) 88%, var(--sheet)); }
       a, button { touch-action: manipulation; }
       a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      @media (max-width: 639px) { main { padding-top: max(32px, env(safe-area-inset-top)); } }
     </style>
   </head>
   <body>

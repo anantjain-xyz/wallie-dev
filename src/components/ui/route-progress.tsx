@@ -11,8 +11,10 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 
 type RouteProgressContextValue = {
+  setNoticeHost?: (element: HTMLDivElement | null) => void;
   startNavigation: (href?: string) => void;
 };
 
@@ -31,6 +33,11 @@ export function useRouteProgress() {
 /** Allows route-owning screens to render outside the root shell in unit tests. */
 export function useOptionalRouteProgress() {
   return useContext(RouteProgressContext) ?? optionalRouteProgressContext;
+}
+
+export function RouteProgressNoticeSlot() {
+  const { setNoticeHost } = useOptionalRouteProgress();
+  return <div ref={setNoticeHost} />;
 }
 
 function routeKey(pathname: string, search: string) {
@@ -91,6 +98,8 @@ export function RouteProgressProvider({ children }: { children: ReactNode }) {
   const [slow, setSlow] = useState(false);
   const [requestedHref, setRequestedHref] = useState<string | null>(null);
   const showTimerRef = useRef<number | null>(null);
+  const sourceFocus = useRef<HTMLElement | null>(null);
+  const [noticeHost, setNoticeHost] = useState<HTMLDivElement | null>(null);
 
   const stopNavigation = useCallback(() => {
     activeRef.current = false;
@@ -103,6 +112,7 @@ export function RouteProgressProvider({ children }: { children: ReactNode }) {
     timeoutRef.current = null;
     if (showTimerRef.current !== null) window.clearTimeout(showTimerRef.current);
     showTimerRef.current = null;
+    sourceFocus.current = null;
     setVisible(false);
     setSlow(false);
   }, []);
@@ -126,6 +136,9 @@ export function RouteProgressProvider({ children }: { children: ReactNode }) {
       setSlow(false);
       setRequestedHref(href ?? null);
       activeRef.current = true;
+      const focused = document.activeElement;
+      sourceFocus.current =
+        focused instanceof HTMLElement && focused !== document.body ? focused : null;
       initialErrorRef.current = document.querySelector("[data-route-error]");
       startedAtRouteRef.current = browserRouteKey();
       // App Router commits same-URL redirects with replaceState too. Observe the
@@ -188,29 +201,44 @@ export function RouteProgressProvider({ children }: { children: ReactNode }) {
     };
   }, [startNavigation, stopNavigation]);
 
-  const context = useMemo(() => ({ startNavigation }), [startNavigation]);
+  const context = useMemo(() => ({ setNoticeHost, startNavigation }), [startNavigation]);
+  const notice = slow ? (
+    <div
+      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border bg-sheet px-2 py-1"
+      data-route-notice=""
+    >
+      <p className="type-body font-semibold text-foreground" role="status">
+        This page is taking longer than usual.
+      </p>
+      <div className="flex flex-wrap items-center gap-1">
+        <a className="ui-button min-h-11 sm:min-h-9" href={requestedHref ?? browserRouteKey()}>
+          Open page again
+        </a>
+        <button
+          type="button"
+          className="ui-link-action sm:min-h-9"
+          onClick={(event) => {
+            if (event.currentTarget === document.activeElement) {
+              const source = sourceFocus.current;
+              const target =
+                source?.isConnected && source.getClientRects().length
+                  ? source
+                  : document.querySelector<HTMLElement>("#main-content");
+              target?.focus({ preventScroll: true });
+            }
+            stopNavigation();
+          }}
+        >
+          Dismiss
+        </button>
+      </div>
+    </div>
+  ) : null;
 
   return (
     <RouteProgressContext value={context}>
+      {noticeHost ? createPortal(notice, noticeHost) : notice}
       {children}
-      {slow ? (
-        <div
-          className="ui-sheet fixed left-4 right-4 top-16 z-50 mx-auto max-w-lg p-4"
-          role="status"
-        >
-          <p className="text-sm font-semibold text-foreground">
-            This page is taking longer than usual.
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <a className="ui-button" href={requestedHref ?? browserRouteKey()}>
-              Open page again
-            </a>
-            <button type="button" className="ui-button" onClick={stopNavigation}>
-              Dismiss
-            </button>
-          </div>
-        </div>
-      ) : null}
       {visible ? (
         <div aria-live="polite" className="ui-route-progress" data-route-progress role="status">
           <span className="sr-only">Loading page…</span>

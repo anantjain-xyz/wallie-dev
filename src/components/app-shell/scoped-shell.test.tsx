@@ -16,6 +16,7 @@ import {
   WorkspaceScopeHandoff,
   type WorkspaceScopeSnapshot,
 } from "@/components/app-shell/workspace-scope-context";
+import { WorkspaceScopeRequired } from "@/components/app-shell/workspace-scope-required";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import {
   AgentDirectoryDraftScope,
@@ -289,9 +290,44 @@ describe("scoped application shell", () => {
     router.query = new URLSearchParams();
     render(shell({ options: [mobile], snapshot: receipt([mobile]) }));
     expect(screen.queryByRole("combobox", { name: "Factory" })).toBeNull();
+    expect(header().getByText("Mobile app", { exact: true })).toBeVisible();
     expect(navigation().getByRole("link", { name: "Settings" })).toHaveAttribute(
       "href",
       "/w/tandem/settings",
+    );
+  });
+
+  it("puts the only eligible picker at an unavailable Insights view and preserves its query contract", async () => {
+    router.path = "/w/tandem/analytics";
+    router.query = new URLSearchParams("factory=unavailable&range=30d&revision=2");
+    const snapshot = { ...receipt(), manageFactoriesHref };
+    render(
+      shell({
+        children: (
+          <WorkspaceScopeRequired
+            route="analytics"
+            snapshot={snapshot}
+            title="Analytics"
+            workspaceSlug="tandem"
+          />
+        ),
+      }),
+    );
+    const main = within(screen.getByRole("main"));
+    const picker = main.getByRole("combobox", { name: "Factory" });
+    expect(picker).toHaveAccessibleDescription("Choose a factory");
+    expect(screen.queryByRole("button", { name: "Factory" })).toBeNull();
+    expect(screen.getAllByRole("combobox", { name: "Factory" })).toEqual([picker]);
+    expect(main.getByRole("link", { name: "Manage factories" })).toHaveAttribute(
+      "href",
+      manageFactoriesHref,
+    );
+    fireEvent.click(picker);
+    expect(screen.queryByRole("option", { name: "All factories" })).toBeNull();
+    fireEvent.click(screen.getByRole("option", { name: "Platform" }));
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(
+      "/w/tandem/analytics?factory=platform&range=30d",
+      { scroll: false },
     );
   });
 
@@ -360,7 +396,7 @@ describe("scoped application shell", () => {
     const oneEligible = [{ ...platform, canManage: false }, mobile];
     view.rerender(setup(oneEligible, { ...receipt(oneEligible), picker: "guarded" }));
     expect(screen.queryByRole("combobox", { name: "Factory" })).toBeNull();
-    expect(header().queryByText("Mobile app")).toBeNull();
+    expect(header().getByText("Mobile app", { exact: true })).toBeVisible();
   });
 
   it.each([

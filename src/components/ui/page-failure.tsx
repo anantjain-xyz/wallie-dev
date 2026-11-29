@@ -41,16 +41,26 @@ export function PageFailure({
   }, [canRetry]);
 
   return (
-    <section className="mx-auto w-full max-w-xl px-6 py-16 sm:py-24" data-route-error>
-      <p className="text-sm font-semibold text-accent">Wallie</p>
-      <h1 ref={heading} tabIndex={canRetry ? -1 : undefined} className="mt-4 type-page-title">
+    <section
+      className="mx-auto w-full max-w-xl px-4 py-8 sm:px-8 sm:py-16"
+      data-route-error
+      data-page-failure=""
+    >
+      <p className="type-secondary mb-2 font-medium text-muted" data-page-failure-brand="">
+        Wallie
+      </p>
+      <h1
+        ref={heading}
+        tabIndex={canRetry ? -1 : undefined}
+        className="type-page-title w-fit max-w-full wrap-anywhere focus-visible:rounded-xs focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+      >
         {title ?? (notFound ? "This page isn’t available" : "This page couldn’t load")}
       </h1>
-      {detail ? <p className="mt-3 text-base leading-7 text-muted">{detail}</p> : null}
-      <div className="mt-6 flex flex-wrap gap-3">
+      {detail ? <p className="mt-3 max-w-[58ch] text-base leading-7 text-muted">{detail}</p> : null}
+      <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-border pt-4">
         {reset ? (
           <button
-            className="ui-button-primary"
+            className="ui-button-primary min-h-11"
             disabled={pending}
             onClick={() =>
               startRetry(() => {
@@ -63,7 +73,10 @@ export function PageFailure({
             <ActionButtonLabel idle="Try again" pending={pending} pendingLabel="Trying again…" />
           </button>
         ) : null}
-        <ReturnLink className="ui-button" href={returnHref}>
+        <ReturnLink
+          className={canRetry ? "ui-link-action" : "ui-button-primary min-h-11"}
+          href={returnHref}
+        >
           {returnLabel}
         </ReturnLink>
         {actions}

@@ -13,6 +13,7 @@ import { BackLink } from "@/components/ui/back-link";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { FactorySelector } from "@/features/factories/factory-selector";
 import { workspaceAutomationPreviewPath, workspaceSessionsPath } from "@/lib/routes";
+import { cn } from "@/lib/utils";
 
 export function WorkspaceScopeRequired({
   route,
@@ -30,6 +31,7 @@ export function WorkspaceScopeRequired({
   const unavailable = snapshot.scope.kind === "unavailable";
   const automations = route === "automations";
   const canChoose = choices.length > 0;
+  const recoverInPlace = !automations && canChoose;
   const manageHref = unavailable || !canChoose ? snapshot.manageFactoriesHref : undefined;
   const needsManager =
     !canChoose &&
@@ -52,39 +54,49 @@ export function WorkspaceScopeRequired({
         : null;
   return (
     <PageContainer>
-      <WorkspaceScopeHandoff snapshot={snapshot} />
-      <PageHeader
-        title={title}
-        actionsRightOnDesktop
-        actions={
-          !automations && canChoose ? (
-            <FactorySelector
-              factories={choices}
-              resetParams={snapshot.resetParams}
-              selectedValue={unavailable ? "unavailable" : "pick"}
-            />
-          ) : undefined
-        }
+      <WorkspaceScopeHandoff
+        snapshot={recoverInPlace ? { ...snapshot, picker: "recovery" } : snapshot}
       />
-      <section className="ui-sheet space-y-2 px-6 py-10 text-center">
-        <h2 className="type-section-title">{heading}</h2>
+      <PageHeader className="mb-6" title={title} />
+      <section className="max-w-lg space-y-2 border-t border-border pt-4">
+        <h2 className={cn("type-section-title", recoverInPlace && !unavailable && "sr-only")}>
+          {heading}
+        </h2>
         {detail ? <p className="type-secondary text-muted">{detail}</p> : null}
-        {unavailable && canChoose && automations ? (
-          <BackLink className="ui-button mt-2" href={workspaceAutomationPreviewPath(workspaceSlug)}>
-            Back to automations
-          </BackLink>
-        ) : unavailable && canChoose && location.destination !== "insights" ? (
-          <Link
-            className="ui-button mt-2"
-            href={workspaceSessionsPath(workspaceSlug, { factory: "all" })}
-          >
-            View all sessions
-          </Link>
-        ) : null}
-        {manageHref ? (
-          <Link className="ui-button mt-2 ml-2" href={manageHref}>
-            Manage factories
-          </Link>
+        {recoverInPlace || (unavailable && canChoose) || manageHref ? (
+          <div className="flex flex-wrap items-center gap-2 pt-2">
+            {recoverInPlace ? (
+              <FactorySelector
+                factories={choices}
+                presentation="recovery"
+                resetParams={snapshot.resetParams}
+                selectedValue="pick"
+              />
+            ) : null}
+            {unavailable && canChoose && automations ? (
+              <BackLink
+                className="ui-button min-h-11"
+                href={workspaceAutomationPreviewPath(workspaceSlug)}
+              >
+                Back to automations
+              </BackLink>
+            ) : unavailable && canChoose && location.destination !== "insights" ? (
+              <Link
+                className="ui-link-action"
+                href={workspaceSessionsPath(workspaceSlug, { factory: "all" })}
+              >
+                View all sessions
+              </Link>
+            ) : null}
+            {manageHref ? (
+              <Link
+                className={recoverInPlace ? "ui-link-action" : "ui-button min-h-11"}
+                href={manageHref}
+              >
+                Manage factories
+              </Link>
+            ) : null}
+          </div>
         ) : null}
       </section>
     </PageContainer>

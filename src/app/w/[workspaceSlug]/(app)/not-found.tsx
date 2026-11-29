@@ -16,7 +16,7 @@ export default function WorkspaceNotFoundPage() {
       returnHref={href}
       returnLabel={label}
       actions={
-        <Link className="ui-button" href="/recovery">
+        <Link className="ui-link-action" href="/recovery">
           Get help with this link
         </Link>
       }

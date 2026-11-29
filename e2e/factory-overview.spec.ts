@@ -116,7 +116,12 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
       const heading = selection === "pick" ? "Choose a factory" : "Factory unavailable";
       await expect(page.getByRole("heading", { name: heading })).toBeVisible();
       await expect(page).toHaveURL(`${analyticsPath}?${request}`);
-      await expect(factory).toHaveAttribute("data-value", selection);
+      const recoveryFactory = page
+        .getByRole("main")
+        .getByRole("combobox", { name: "Factory", exact: true });
+      await expect(recoveryFactory).toHaveAccessibleDescription("Choose a factory");
+      await expect(recoveryFactory).toHaveAttribute("data-value", "pick");
+      await expect(factory).toHaveCount(1);
       await expect(outcomes).toHaveCount(0);
       await expect(health).toHaveCount(0);
       await expect(

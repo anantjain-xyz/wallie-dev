@@ -64,10 +64,13 @@ export function WorkspaceNavLinks({
   mobile = false,
 }: WorkspaceNavLinksProps & { mobile?: boolean }) {
   return (
-    <ul className="flex flex-1 flex-col gap-0.5">
+    <ul className="flex flex-1 flex-col gap-1">
       {items.map((item) => (
         <li
-          className={cn(item.id === "settings" && "mt-auto border-t border-border pt-2")}
+          className={cn(
+            item.id === "insights" && "mt-2",
+            item.id === "settings" && "mt-auto border-t border-border pt-2",
+          )}
           key={item.id}
         >
           <Link
@@ -75,7 +78,7 @@ export function WorkspaceNavLinks({
             aria-current={item.active ? "page" : undefined}
             className={cn(
               "ui-shell-nav-link w-full min-w-0 gap-2.5",
-              item.active && "ui-shell-nav-link-active",
+              item.active && "ui-shell-nav-link-active font-semibold",
               mobile && "min-h-11",
             )}
           >
@@ -104,7 +107,7 @@ export function WorkspaceSidebar({
   return (
     <aside
       className={cn(
-        "sticky top-[var(--shell-scroll-padding)] hidden h-[calc(100svh-var(--shell-scroll-padding))] w-44 shrink-0 self-start border-r border-border bg-canvas",
+        "sticky top-[var(--shell-scroll-padding)] hidden h-[calc(100svh-var(--shell-scroll-padding))] w-40 shrink-0 self-start border-r border-border bg-canvas",
         wideContent ? "xl:block" : "lg:block",
       )}
       data-shell-rail=""

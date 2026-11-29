@@ -248,7 +248,9 @@ test("reviews exact proposal revisions and preserves discussion after dismissal"
         await expect(
           main.getByRole("heading", { name: "Proposal revision unavailable", exact: true }),
         ).toBeVisible();
-        await expect(banner.getByText("Product delivery", { exact: true })).toBeVisible();
+        await expect(
+          banner.getByTitle("Product delivery", { exact: true }).filter({ visible: true }),
+        ).toHaveText("Factory: Product delivery");
         await expect(workspaceFactoryPicker(page)).toHaveCount(0);
         await expect(failureGroups).toHaveAttribute(
           "href",

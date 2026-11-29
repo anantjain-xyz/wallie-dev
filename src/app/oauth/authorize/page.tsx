@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
-import { PageContainer, PageHeader } from "@/components/ui/page-shell";
+import { EntryPage } from "@/components/auth/entry-page";
 import { resolveAppOrigin } from "@/lib/app-url";
 import { switchAccountLabel } from "@/lib/auth-copy";
 import {
@@ -123,103 +123,99 @@ export default async function FactoryOAuthAuthorizePage({
   }
 
   return (
-    <PageContainer className="max-w-xl">
-      <PageHeader className="mb-4 sm:mb-5" title="Review app access" />
-      <div className="ui-sheet min-w-0 space-y-5 p-4 sm:p-5">
-        <div className="space-y-2 [overflow-wrap:anywhere]">
-          <p className="type-body text-foreground">
-            <strong>{client_name}</strong> is asking for access in <strong>{workspace_name}</strong>
-            .
-          </p>
-          <form
-            action="/auth/signout"
-            method="post"
-            className="flex flex-wrap items-center gap-x-3 gap-y-1"
-          >
-            <input type="hidden" name="next" value={resumePath} />
-            <input type="hidden" name="switchAccount" value="1" />
-            <p className="type-secondary min-w-0 text-muted">
-              Signed in as{" "}
-              <strong className="font-medium text-foreground">
-                {actor.email || "the current Wallie account"}
-              </strong>
-            </p>
-            <button
-              className="ui-touch-target inline-flex min-h-11 items-center rounded-[6px] text-sm font-medium text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              type="submit"
-            >
-              {switchAccountLabel}
-            </button>
-          </form>
-        </div>
-        <ConsentForm
-          authorizationId={authorization_id}
-          technicalDetails={
-            target ? { issuer: resolveAppOrigin(), resource: target.resource } : undefined
-          }
+    <EntryPage title="Review app access">
+      <div className="space-y-1 border-b border-border pb-2 wrap-anywhere">
+        <p className="text-base leading-6 text-foreground">
+          <strong>{client_name}</strong> is asking for access in <strong>{workspace_name}</strong>.
+        </p>
+        <form
+          action="/auth/signout"
+          method="post"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1"
         >
-          <fieldset className="min-w-0 space-y-3 border-t border-border pt-3">
-            <legend className="type-label pr-2 text-foreground">
-              {target ? "Factory permissions" : "Choose factories"}
-            </legend>
-            <p className="type-secondary text-muted">
-              {target
-                ? "The app can take all listed actions on your behalf in this factory."
-                : "The app can take all listed actions on your behalf in each factory you select."}
-            </p>
-            {factories.map((factory) => {
-              const scopeId = `scopes-${factory.factory_id}`;
-              const slug = slugs.get(factory.factory_id);
-              return (
-                <div className="min-w-0 border-b border-border pb-3" key={factory.factory_id}>
-                  {target ? (
-                    <>
-                      <input name="factoryIds" type="hidden" value={factory.factory_id} />
-                      <p className="type-body font-semibold text-foreground [overflow-wrap:anywhere]">
-                        {factory.name}
-                      </p>
-                    </>
-                  ) : (
-                    <label className="flex min-h-11 items-center gap-2 text-sm font-medium text-foreground [overflow-wrap:anywhere]">
-                      <input
-                        aria-describedby={scopeId}
-                        className="size-4 shrink-0 accent-accent"
-                        defaultChecked={factories.length === 1}
-                        name="factoryIds"
-                        type="checkbox"
-                        value={factory.factory_id}
-                      />
-                      <span>
-                        {factory.name}
-                        {slug && <span className="ml-2 font-normal text-muted">({slug})</span>}
-                      </span>
-                    </label>
-                  )}
-                  <ul
-                    className={`type-secondary list-disc space-y-1 pl-5 ${target ? "mt-1" : "ml-6"}`}
-                    id={scopeId}
-                  >
-                    {factory.scopes.map((scope) => (
-                      <li
-                        className={
-                          scope === "sessions:read" ? "text-muted" : "font-medium text-foreground"
-                        }
-                        key={scope}
-                      >
-                        {factoryCommandLabels[scope]}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              );
-            })}
-          </fieldset>
-          <p className="type-secondary text-muted [overflow-wrap:anywhere]">
-            Either choice returns you to <strong>{client_name}</strong> (
-            {new URL(request.redirectUri).origin}). Denying won’t grant access from this request.
+          <input type="hidden" name="next" value={resumePath} />
+          <input type="hidden" name="switchAccount" value="1" />
+          <p className="type-secondary min-w-0 text-muted">
+            Signed in as{" "}
+            <strong className="font-medium text-foreground">
+              {actor.email || "the current Wallie account"}
+            </strong>
           </p>
-        </ConsentForm>
+          <button className="ui-link-action px-0 text-foreground" type="submit">
+            {switchAccountLabel}
+          </button>
+        </form>
       </div>
-    </PageContainer>
+      <ConsentForm
+        authorizationId={authorization_id}
+        technicalDetails={
+          target ? { issuer: resolveAppOrigin(), resource: target.resource } : undefined
+        }
+      >
+        <fieldset className="min-w-0">
+          <legend className="type-section-title mb-1.5 text-foreground">
+            {target ? "Factory permissions" : "Choose factories"}
+          </legend>
+          <p className="type-secondary mb-3 max-w-[60ch] text-muted">
+            {target
+              ? "The app can take all listed actions on your behalf in this factory."
+              : "The app can take all listed actions on your behalf in each factory you select."}
+          </p>
+          {factories.map((factory) => {
+            const scopeId = `scopes-${factory.factory_id}`;
+            const slug = slugs.get(factory.factory_id);
+            return (
+              <div
+                className="min-w-0 border-b border-border bg-sheet px-3 pt-1 pb-2.5 first-of-type:border-t"
+                key={factory.factory_id}
+              >
+                {target ? (
+                  <>
+                    <input name="factoryIds" type="hidden" value={factory.factory_id} />
+                    <p className="type-body py-2 font-semibold text-foreground wrap-anywhere">
+                      {factory.name}
+                    </p>
+                  </>
+                ) : (
+                  <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-foreground wrap-anywhere">
+                    <input
+                      aria-describedby={scopeId}
+                      className="size-4 shrink-0 accent-accent"
+                      defaultChecked={factories.length === 1}
+                      name="factoryIds"
+                      type="checkbox"
+                      value={factory.factory_id}
+                    />
+                    <span>
+                      {factory.name}
+                      {slug && <span className="ml-2 font-normal text-muted">({slug})</span>}
+                    </span>
+                  </label>
+                )}
+                <ul
+                  className={`type-secondary list-disc space-y-1 pl-5 ${target ? "" : "ml-6"}`}
+                  id={scopeId}
+                >
+                  {factory.scopes.map((scope) => (
+                    <li
+                      className={
+                        scope === "sessions:read" ? "text-muted" : "font-medium text-foreground"
+                      }
+                      key={scope}
+                    >
+                      {factoryCommandLabels[scope]}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </fieldset>
+        <p className="type-secondary max-w-[58ch] text-muted wrap-anywhere">
+          Either choice returns you to <strong>{client_name}</strong> (
+          {new URL(request.redirectUri).origin}). Denying won’t grant access from this request.
+        </p>
+      </ConsentForm>
+    </EntryPage>
   );
 }

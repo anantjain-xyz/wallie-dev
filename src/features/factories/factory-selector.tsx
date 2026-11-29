@@ -45,7 +45,7 @@ export function FactorySelector({
   manageFactoriesHref?: string;
   onManage?: (navigate: () => void) => void;
   onSwitch?: (navigate: () => void, factoryLabel: string) => void;
-  presentation?: "header";
+  presentation?: "header" | "recovery";
   resetParams?: readonly string[];
   selectedValue: string;
   triggerRef?: RefObject<HTMLButtonElement | null>;
@@ -59,7 +59,12 @@ export function FactorySelector({
   const chrome = useContext(WorkspaceScopeContext);
   const guarded = onSwitch ? chrome?.guardedPicker : null;
   const inHeader = presentation === "header" || Boolean(guarded);
-  if ((!inHeader && chrome?.ownsPicker && !onSwitch && !disabled) || (guarded && !guarded.target))
+  const recovery = presentation === "recovery";
+  const routePicker = inHeader || recovery;
+  if (
+    (!routePicker && chrome?.ownsPicker && !onSwitch && !disabled) ||
+    (guarded && !guarded.target)
+  )
     return null;
 
   const factories = activeFactoryOptions(options);
@@ -92,7 +97,7 @@ export function FactorySelector({
 
   function selectValue(value: string) {
     if (value === effectiveValue || value === "unavailable") return;
-    const href = inHeader
+    const href = routePicker
       ? workspaceFactorySwitchHref(
           pathname,
           search.toString(),
@@ -102,7 +107,7 @@ export function FactorySelector({
         )
       : factorySwitchHref(pathname, search.toString(), value, resetParams);
     const navigate = () => {
-      if (presentation === "header") startNavigation(href);
+      if (presentation) startNavigation(href);
       startTransition(() => router.push(href, { scroll: false }));
     };
     if (onSwitch) {
@@ -129,15 +134,17 @@ export function FactorySelector({
     />
   ) : (
     <Select disabled={disabled} onValueChange={selectValue} value={effectiveValue}>
-      {inHeader ? (
+      {routePicker ? (
         <SelectTrigger
           accessibleLabel="Factory"
           aria-busy={pending}
           aria-describedby={labelId}
-          className={WORKSPACE_FACTORY_TRIGGER_CLASS}
-          id="workspace-factory-trigger"
+          className={
+            inHeader ? WORKSPACE_FACTORY_TRIGGER_CLASS : "min-h-11 w-auto max-w-full gap-2"
+          }
+          id={inHeader ? "workspace-factory-trigger" : undefined}
           ref={triggerRef}
-          title={label}
+          title={inHeader ? label : undefined}
         >
           {triggerLabel}
         </SelectTrigger>
@@ -153,7 +160,7 @@ export function FactorySelector({
           {triggerLabel}
         </FilterSelectTrigger>
       )}
-      <SelectContent align={inHeader ? "start" : "end"} className={SELECT_FIT_CONTENT_CLASS}>
+      <SelectContent align={routePicker ? "start" : "end"} className={SELECT_FIT_CONTENT_CLASS}>
         {placeholder ? (
           <SelectItem disabled value={effectiveValue} wrap>
             {placeholder}

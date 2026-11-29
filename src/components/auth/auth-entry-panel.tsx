@@ -63,9 +63,9 @@ export function AuthEntryPanel({
       : null;
 
   return (
-    <div className="w-full max-w-[400px]">
-      <header className="mb-5 space-y-2">
-        <WallieMark className="mb-3 size-9 text-foreground" />
+    <div className="w-full max-w-[28.5rem] rounded-[6px] border border-border bg-sheet p-4 sm:p-7">
+      <header className="mb-5 space-y-2 border-b border-border pb-4">
+        <WallieMark className="mb-3 size-8 text-foreground" />
         <h1 id="sign-in-heading" className="type-page-title">
           {showEmailCodeForm ? "Check your email" : "Sign in to Wallie"}
         </h1>
@@ -121,13 +121,13 @@ export function AuthEntryPanel({
                 inputMode="email"
                 placeholder="you@company.com"
                 spellCheck={false}
-                className="ui-input"
+                className="ui-input min-h-11"
               />
             </label>
+            <p id="email-delivery" className="type-secondary text-muted">
+              We’ll send a link and a 6-digit code. No password needed.
+            </p>
           </AuthForm>
-          <p id="email-delivery" className="type-secondary mt-2 text-muted">
-            We’ll send a link and a 6-digit code. No password needed.
-          </p>
         </>
       )}
       <BackLink
