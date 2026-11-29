@@ -6375,6 +6375,53 @@ export type Database = {
           },
         ]
       }
+      session_attempt_phase_timings: {
+        Row: {
+          attempt_count: number
+          budget_ms: number
+          ended_at: string | null
+          job_id: string
+          ordinal: number
+          outcome: string | null
+          phase: string
+          run_id: string
+          started_at: string
+          workspace_id: string
+        }
+        Insert: {
+          attempt_count: number
+          budget_ms: number
+          ended_at?: string | null
+          job_id: string
+          ordinal: number
+          outcome?: string | null
+          phase: string
+          run_id: string
+          started_at?: string
+          workspace_id: string
+        }
+        Update: {
+          attempt_count?: number
+          budget_ms?: number
+          ended_at?: string | null
+          job_id?: string
+          ordinal?: number
+          outcome?: string | null
+          phase?: string
+          run_id?: string
+          started_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "session_attempt_phase_timings_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "agent_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       session_browser_asset_withholdings: {
         Row: {
           asset_id: string
@@ -8228,6 +8275,7 @@ export type Database = {
         Row: {
           bundle_sha256: string
           checkpoint_path: string
+          handoff_snapshot: boolean
           head_sha: string
           input_sha: string
           rejection_count: number
@@ -8238,6 +8286,7 @@ export type Database = {
         Insert: {
           bundle_sha256: string
           checkpoint_path: string
+          handoff_snapshot?: boolean
           head_sha: string
           input_sha: string
           rejection_count: number
@@ -8248,6 +8297,7 @@ export type Database = {
         Update: {
           bundle_sha256?: string
           checkpoint_path?: string
+          handoff_snapshot?: boolean
           head_sha?: string
           input_sha?: string
           rejection_count?: number
@@ -16541,6 +16591,18 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      record_session_attempt_timing: {
+        Args: {
+          p_attempt_count: number
+          p_budget_ms?: number
+          p_job_id: string
+          p_ordinal: number
+          p_outcome?: string
+          p_phase: string
+          p_run_id: string
+        }
+        Returns: boolean
+      }
       record_session_browser_media_verification: {
         Args: {
           p_attempt_count: number
@@ -18031,6 +18093,20 @@ export type Database = {
         }
       }
       save_session_retry_checkpoint: {
+        Args: {
+          p_attempt_count: number
+          p_bundle_sha256: string
+          p_checkpoint_path: string
+          p_deadline_at: string
+          p_head_sha: string
+          p_input_sha: string
+          p_job_id: string
+          p_run_id: string
+          p_upload_operation_id: string
+        }
+        Returns: boolean
+      }
+      save_session_retry_handoff_checkpoint: {
         Args: {
           p_attempt_count: number
           p_bundle_sha256: string

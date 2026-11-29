@@ -14,13 +14,24 @@ import {
   ScopedRunCredentialUnavailableError,
 } from "@/lib/agent-credentials/scoped-run-credential";
 import { wakeWorker } from "@/lib/worker/wake";
-import { validateCheckpoint } from "@/lib/validation-evidence/service";
+import { loadValidationProfile, validateCheckpoint } from "@/lib/validation-evidence/service";
 import { readValidationIdentity } from "@/lib/validation-evidence/capture";
 import type {
   BrowserScreenshotRuntime,
   BrowserVideoRuntime,
 } from "@/lib/validation-evidence/browser-contract";
 import { prepareValidationPlan, validationPlanInstructions } from "@/lib/validation-evidence/plan";
+import {
+  AttemptHandoffError,
+  createAttemptTimings,
+  handoffOutcome,
+  handoffSignal,
+  observeAgent,
+  reserveAttemptHandoff,
+  untilAbort,
+  type AttemptTimings,
+  type PhaseOutcome,
+} from "./attempt-handoff";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -136,7 +147,7 @@ import {
 import { prepareSourceDelivery, SourcePreservationError } from "./source-delivery";
 import { checkoutPinnedGitInput } from "./git-input";
 import { materializeFactoryRepositoryContext } from "./repository-context";
-import { restoreRetryInput, saveRetryCheckpoint } from "./retry-checkpoint";
+import { persistRetryCheckpoint, restoreRetryInput, saveRetryCheckpoint } from "./retry-checkpoint";
 import {
   deferSessionJobForGitContinuityRelease,
   isGitContinuityReleasePause,
@@ -290,11 +301,14 @@ async function runStage(input: {
   const workerRuntime = input.workerRuntime ?? "node";
   let specificationStage = session.specification_stage_id === stage.id;
   const supervisorSignal = input.signal;
-  let signal = input.signal;
-  let budgetController: AbortController | undefined;
+  const attemptTimeout = new AttemptHandoffError("attempt_timeout");
+  using attemptWindow = input.deadlineAt
+    ? handoffSignal(Date.parse(input.deadlineAt), supervisorSignal, attemptTimeout)
+    : undefined;
+  const attemptSignal = attemptWindow?.signal ?? supervisorSignal;
+  let signal = attemptSignal;
   let budgetTimer: ReturnType<typeof setTimeout> | undefined;
   let budgetExpired = false;
-  let forwardSupervisorAbort: (() => void) | undefined;
 
   let runId: string | null = null;
   let reviewRepair: Awaited<ReturnType<typeof loadWorkflowReviewRepairInput>> = null;
@@ -302,6 +316,25 @@ async function runStage(input: {
   let sandboxStop: Promise<void> | undefined;
   let retryCheckpointTimer: ReturnType<typeof setTimeout> | undefined;
   let retryCheckpointController: AbortController | undefined;
+  let saveRejectedSource: ((checkpoint: SourceCheckpoint) => Promise<boolean>) | undefined;
+  let handoffSource: SourceCheckpoint | undefined;
+  let agentSettled = false;
+  let timings: AttemptTimings | undefined;
+  let activePhase: "agent" | "validation" | "finalization" | undefined;
+  const startPhase = async (
+    phase: NonNullable<typeof activePhase>,
+    deadlineMs: number,
+    signal?: AbortSignal,
+  ) => {
+    if (!timings) return;
+    await timings(phase, 0, { budgetMs: Math.max(1, deadlineMs - Date.now()) }, signal);
+    activePhase = phase;
+  };
+  const endPhase = async (outcome: PhaseOutcome, signal?: AbortSignal) => {
+    if (!activePhase || !timings) return;
+    await timings(activePhase, 0, { outcome }, signal);
+    activePhase = undefined;
+  };
   let retainSource = false;
   let scopedCleanupFailed = false;
   const checkpointSensitiveValues = new Set<string>();
@@ -345,7 +378,7 @@ async function runStage(input: {
   const onAbort = () => {
     void stopSandbox();
   };
-  supervisorSignal?.addEventListener("abort", onAbort, { once: true });
+  attemptSignal?.addEventListener("abort", onAbort, { once: true });
   let github: {
     installationId: number;
     repo: { default_branch: string | null; full_name: string; id: string };
@@ -535,17 +568,18 @@ async function runStage(input: {
       captureOrderedEvents,
     );
     capture = runEvents;
-    const executionBudget = await loadSessionExecutionBudget(admin, session.id);
+    const executionBudget = await untilAbort(
+      () => loadSessionExecutionBudget(admin, session.id, signal),
+      signal,
+    );
     if (executionBudget?.exhaustionCode) {
       throw new ExecutionBudgetExhaustedError(executionBudget.exhaustionCode);
     }
     if (executionBudget && executionBudget.remainingExecutionMs !== null) {
-      budgetController = new AbortController();
-      const controller = budgetController;
-      forwardSupervisorAbort = () => controller.abort(supervisorSignal?.reason);
-      if (supervisorSignal?.aborted) forwardSupervisorAbort();
-      else supervisorSignal?.addEventListener("abort", forwardSupervisorAbort, { once: true });
-      signal = controller.signal;
+      const controller = new AbortController();
+      signal = attemptSignal
+        ? AbortSignal.any([attemptSignal, controller.signal])
+        : controller.signal;
       signal.addEventListener("abort", onAbort, { once: true });
       const remainingMs = Math.max(0, executionBudget.remainingExecutionMs);
       budgetTimer = setTimeout(() => {
@@ -563,6 +597,46 @@ async function runStage(input: {
             ),
           ).toISOString()
         : input.deadlineAt;
+    const executionDeadlineMs = executionDeadlineAt ? Date.parse(executionDeadlineAt) : undefined;
+    const profileChecks = specificationStage
+      ? null
+      : await untilAbort(
+          () =>
+            loadValidationProfile(
+              admin,
+              session.workspace_id,
+              stage.pipelineId,
+              pinned?.deliveryPolicyRevisionId,
+              signal,
+            ),
+          signal,
+        );
+    const validationProfile = reviewRepair?.requiredEvidence.length
+      ? {
+          requiredEvidence: [
+            ...new Set([
+              ...(profileChecks?.requiredEvidence ?? []),
+              ...reviewRepair.requiredEvidence,
+            ]),
+          ],
+        }
+      : profileChecks;
+    const policyEvidenceKeys =
+      profileChecks?.requiredEvidence.filter((key) =>
+        /^(?:[A-Za-z0-9][A-Za-z0-9._/-]{0,199}|browser:(?:screenshot|video):[A-Za-z0-9][A-Za-z0-9._-]{0,99})$/.test(
+          key,
+        ),
+      ) ?? [];
+    const handoff =
+      executionDeadlineMs === undefined
+        ? undefined
+        : reserveAttemptHandoff(executionDeadlineMs, !!validationProfile);
+    if (handoff)
+      timings = createAttemptTimings(admin, {
+        jobId: job.id,
+        runId,
+        attemptCount: job.attempt_count,
+      });
 
     // Every supported provider runs its CLI in a repository sandbox. Provision
     // it before resolving personal credentials so setup cannot retain a revoked key.
@@ -757,7 +831,10 @@ async function runStage(input: {
       job.trigger_type === "manual_retry" &&
       (await restoreRetryInput({ ...retryCheckpointContext, signal }));
     if (resumed) {
-      await persistStartupProgress(runEvents, "Restored committed source from the timed-out run.");
+      await persistStartupProgress(
+        runEvents,
+        "Restored committed source from a retained Retry checkpoint.",
+      );
     }
     if (!(await touchRunActivity(admin, runId, job.attempt_count)))
       throw new ExecutionOwnershipLostError();
@@ -835,23 +912,20 @@ async function runStage(input: {
     if (context?.memoryProposalsEnabled) {
       runEvents.protectPrivatePath(factoryMemoryProposalPath(runId));
     }
-    if (!specificationStage) await prepareValidationPlan(sandbox, runId);
+    if (validationProfile) await prepareValidationPlan(sandbox, runId);
     throwIfAborted(signal);
-    const workerDeadlineMs =
-      input.deadlineAt && input.deadlineAt === executionDeadlineAt
-        ? Date.parse(input.deadlineAt)
-        : undefined;
+    const retryDeadlineMs = handoff?.agentDeadlineMs;
     const checkpointAt =
-      specificationStage || workerDeadlineMs === undefined
+      specificationStage || retryDeadlineMs === undefined
         ? undefined
         : Math.max(
-            workerDeadlineMs - RETRY_CHECKPOINT_LEAD_MS,
-            Math.floor((Date.now() + workerDeadlineMs) / 2),
+            retryDeadlineMs - RETRY_CHECKPOINT_LEAD_MS,
+            Math.floor((Date.now() + retryDeadlineMs) / 2),
           );
     const checkpointInstructions = [
       ...(resumed
         ? [
-            "This checkout contains commits recovered from the timed-out run. Inspect them and continue the remaining work. Verify the current source before reporting results.",
+            "This checkout contains committed source restored from a retained Retry checkpoint. Inspect it and continue the remaining work. Verify the current source before reporting results.",
           ]
         : []),
       ...(checkpointAt !== undefined && checkpointAt > Date.now()
@@ -926,15 +1000,26 @@ async function runStage(input: {
                     }
                   : specification,
             }
-          : {
-              validationPlanInstructions: trustedPromptValue(
-                "run.validationPlanInstructions",
-                reviewRepair
-                  ? `${validationPlanInstructions(runId)}
-- Retain these required evidence keys for this repair: ${reviewRepair.requiredEvidence.join(", ")}.`
-                  : validationPlanInstructions(runId),
-              ),
-            }),
+          : validationProfile
+            ? {
+                validationPlanInstructions: trustedPromptValue(
+                  "run.validationPlanInstructions",
+                  [
+                    validationPlanInstructions(runId),
+                    ...(policyEvidenceKeys.length
+                      ? [
+                          `- If this run changes source or requests validation, include these exact keys from the delivery policy: ${policyEvidenceKeys.join(", ")}.`,
+                        ]
+                      : []),
+                    ...(reviewRepair
+                      ? [
+                          `- Retain these required evidence keys for this repair: ${reviewRepair.requiredEvidence.join(", ")}.`,
+                        ]
+                      : []),
+                  ].join("\n"),
+                ),
+              }
+            : {}),
         previousStages: Object.fromEntries(
           Object.entries(predecessorInputs.promptArtifacts).map(([slug, artifact]) => [
             slug,
@@ -998,9 +1083,16 @@ async function runStage(input: {
       throw new ExecutionOwnershipLostError();
     }
     throwIfAborted(signal);
+    using agentWindow = handoff
+      ? handoffSignal(handoff.agentDeadlineMs, signal, new AttemptHandoffError("agent_timeout"))
+      : undefined;
+    const agentSignal = agentWindow?.signal ?? signal;
+    agentWindow?.check();
+    await startPhase("agent", handoff?.agentDeadlineMs ?? 0, agentSignal);
+    agentWindow?.check();
     // Runners load credentials after their own nonsecret remote setup, directly
     // before delivering the secret. Construction never decrypts credentials.
-    const credentialRunId = runId;
+    const ownedRunId = runId;
     const runner = createSessionAgentRunner({
       admin,
       effort,
@@ -1016,8 +1108,8 @@ async function runStage(input: {
               bindingId: scopedBindingId,
               jobId: job.id,
               provider,
-              runId: credentialRunId,
-              signal,
+              runId: ownedRunId,
+              signal: agentSignal,
               workspaceId: session.workspace_id,
             })
         : undefined,
@@ -1030,26 +1122,51 @@ async function runStage(input: {
     let readCheckpointSensitiveValues:
       | ((signal: AbortSignal) => Promise<readonly string[]>)
       | undefined;
-    if (input.deadlineAt && checkpointAt !== undefined) {
-      const deadlineAt = input.deadlineAt;
+    if (executionDeadlineAt && checkpointAt !== undefined) {
+      const deadlineAt = executionDeadlineAt;
       const controller = new AbortController();
       retryCheckpointController = controller;
       const checkpointSignal = signal
         ? AbortSignal.any([signal, controller.signal])
         : controller.signal;
+      const saveSource = (checkpointSignal: AbortSignal) =>
+        untilAbort(
+          () =>
+            saveRetryCheckpoint({
+              ...retryCheckpointContext,
+              deadlineAt,
+              sensitiveValues: async () => [
+                ...((await readCheckpointSensitiveValues?.(checkpointSignal)) ?? []),
+                ...sensitiveValues(),
+              ],
+              ...(scopedBindingId ? { scopedCredential: true } : {}),
+              signal: checkpointSignal,
+              workspaceId: session.workspace_id,
+            }),
+          checkpointSignal,
+        );
+      saveRejectedSource = async (checkpoint) => {
+        using deadline = handoffSignal(
+          Math.min(Date.parse(deadlineAt), Date.now() + 15_000),
+          signal,
+          new AttemptHandoffError("validation_timeout"),
+        );
+        return await untilAbort(
+          () =>
+            persistRetryCheckpoint({
+              ...retryCheckpointContext,
+              checkpoint,
+              preferHandoff: true,
+              deadlineAt,
+              signal: deadline.signal,
+              workspaceId: session.workspace_id,
+            }),
+          deadline.signal,
+        );
+      };
       retryCheckpointTimer = setTimeout(
         () => {
-          void saveRetryCheckpoint({
-            ...retryCheckpointContext,
-            deadlineAt,
-            sensitiveValues: async () => [
-              ...((await readCheckpointSensitiveValues?.(checkpointSignal)) ?? []),
-              ...sensitiveValues(),
-            ],
-            ...(scopedBindingId ? { scopedCredential: true } : {}),
-            signal: checkpointSignal,
-            workspaceId: session.workspace_id,
-          })
+          void saveSource(checkpointSignal)
             .then((saved) => {
               if (!saved || checkpointSignal.aborted) return;
               // This timer can finish after the agent stream closes while
@@ -1076,7 +1193,7 @@ async function runStage(input: {
     runEvents.start(runner.provider);
     captureOpen = true;
     let sawTerminal = false;
-    for await (const event of runner.start({
+    const events = runner.start({
       // No current CLI exposes a verified max-output-token option. The value is
       // available to future adapters; unsupported providers remain bounded by
       // the session's attempt and wall-time limits and reactive usage checks.
@@ -1094,10 +1211,10 @@ async function runStage(input: {
                   admin,
                   workspaceId: session.workspace_id,
                   jobId: job.id,
-                  runId: credentialRunId,
+                  runId: ownedRunId,
                   attemptCount: job.attempt_count,
                   manifest: mcpManifest,
-                  signal,
+                  signal: agentSignal,
                 }),
               onCleanup: async (status) => {
                 const attempt = job.attempt_count;
@@ -1105,7 +1222,7 @@ async function runStage(input: {
                   status === "removed"
                     ? `MCP configuration and credential cleanup verified for attempt ${attempt}.`
                     : `MCP configuration cleanup could not be verified for attempt ${attempt}.`;
-                await persistRunMessage(admin, credentialRunId, session.workspace_id, {
+                await persistRunMessage(admin, ownedRunId, session.workspace_id, {
                   kind: status === "removed" ? "worker_progress" : "worker_error",
                   messageMd,
                   signal: AbortSignal.timeout(5_000),
@@ -1122,9 +1239,11 @@ async function runStage(input: {
         checkpointSensitiveValues.add(value);
         runEvents.addSensitiveValue(value);
       },
-      signal,
+      signal: agentSignal,
       sessionId: session.id,
-    })) {
+    });
+    for await (const event of agentWindow ? observeAgent(events, agentWindow.signal) : events) {
+      agentWindow?.check();
       if (scopedCleanupFailed) throw new ScopedCredentialCleanupError();
       const sourceRecoveryRequired =
         !specificationStage &&
@@ -1135,14 +1254,18 @@ async function runStage(input: {
         // Protect the only source copy synchronously, before usage persistence
         // or any other completion bookkeeping can fail or wait past the deadline.
         retainSource = true;
-        const { data: retained, error: retentionError } = await admin
-          .from("agent_runs")
-          .update({ source_recovery_required: true })
-          .eq("id", runId)
-          .eq("attempt_count", job.attempt_count)
-          .eq("status", "running")
-          .select("id")
-          .abortSignal(AbortSignal.timeout(5_000));
+        const { data: retained, error: retentionError } = await untilAbort(
+          () =>
+            admin
+              .from("agent_runs")
+              .update({ source_recovery_required: true })
+              .eq("id", ownedRunId)
+              .eq("attempt_count", job.attempt_count)
+              .eq("status", "running")
+              .select("id")
+              .abortSignal(AbortSignal.timeout(5_000)),
+          agentWindow?.signal,
+        );
         // The retry scanner can fail while this write is in flight. The error
         // path clears the exact marker again after the pending write settles.
         if (scopedCleanupFailed) throw new ScopedCredentialCleanupError();
@@ -1157,18 +1280,23 @@ async function runStage(input: {
         event.type === "completion" || event.type === "usage" ? event.usage : undefined;
       if (eventUsage) {
         try {
-          await recordSessionRunUsage(admin, {
-            attemptCount: job.attempt_count,
-            jobId: job.id,
-            runId,
-            usage: eventUsage,
-          });
+          await untilAbort(
+            () =>
+              recordSessionRunUsage(admin, {
+                attemptCount: job.attempt_count,
+                jobId: job.id,
+                runId: ownedRunId,
+                signal: agentSignal,
+                usage: eventUsage,
+              }),
+            agentSignal,
+          );
         } catch (error) {
           // The budget RPC records usage before reporting exhaustion. Capture it
           // while this exact attempt still owns the run.
           if (error instanceof ExecutionBudgetExhaustedError && !signal?.aborted) {
             try {
-              await runEvents.record(event);
+              await runEvents.record(event, agentSignal);
             } catch {
               // Retire for budget exhaustion even if history is unavailable.
             }
@@ -1176,8 +1304,8 @@ async function runStage(input: {
           throw error;
         }
       }
-      throwIfAborted(signal);
-      await runEvents.record(event);
+      throwIfAborted(agentSignal);
+      await untilAbort(() => runEvents.record(event, agentSignal), agentSignal);
       if (eventUsage) usage = eventUsage;
       if (event.type === "error") {
         runFailureEventRecorded = captureOrderedEvents;
@@ -1196,18 +1324,29 @@ async function runStage(input: {
       }
     }
 
+    agentWindow?.check();
+    agentSettled = true;
     if (scopedCleanupFailed) throw new ScopedCredentialCleanupError();
     throwIfAborted(signal);
-    await recordSessionRunUsage(admin, {
-      attemptCount: job.attempt_count,
-      finalize: true,
-      jobId: job.id,
-      runId,
-      usage,
-    });
-    if (!sawTerminal) await runEvents.markGap("missing_terminal");
+    await untilAbort(
+      () =>
+        recordSessionRunUsage(admin, {
+          attemptCount: job.attempt_count,
+          finalize: true,
+          jobId: job.id,
+          runId: ownedRunId,
+          signal: agentSignal,
+          usage,
+        }),
+      agentSignal,
+    );
+    if (!sawTerminal)
+      await untilAbort(() => runEvents.markGap("missing_terminal", agentSignal), agentSignal);
     if (!taskComplete) {
-      await runEvents.finish(sawTerminal ? "complete" : "interrupted");
+      await untilAbort(
+        () => runEvents.finish(sawTerminal ? "complete" : "interrupted", agentSignal),
+        agentSignal,
+      );
       captureOpen = false;
       throw new Error("Agent ended without a successful completion event.");
     }
@@ -1224,14 +1363,42 @@ async function runStage(input: {
                   ? " Progress and any partial output remain available in Run history."
                   : ""),
             );
-      await runEvents.record({ type: "error", message: outcomeError.message });
+      await untilAbort(
+        () => runEvents.record({ type: "error", message: outcomeError.message }, agentSignal),
+        agentSignal,
+      );
       runFailureEventRecorded = captureOrderedEvents;
-      await runEvents.finish("complete");
+      await untilAbort(() => runEvents.finish("complete", agentSignal), agentSignal);
       captureOpen = false;
       throw outcomeError;
     }
-    await runEvents.finish("complete");
+    await untilAbort(() => runEvents.finish("complete", agentSignal), agentSignal);
     captureOpen = false;
+    agentWindow?.check();
+    agentWindow?.[Symbol.dispose]();
+
+    await endPhase("completed", signal);
+    using validationWindow =
+      handoff && validationProfile
+        ? handoffSignal(
+            handoff.validationDeadlineMs,
+            signal,
+            new AttemptHandoffError("validation_timeout"),
+          )
+        : undefined;
+    const beginFinalization = async (outcome: "completed" | "failed" = "completed") => {
+      validationWindow?.check();
+      validationWindow?.[Symbol.dispose]();
+      await endPhase(outcome, signal);
+      attemptWindow?.check();
+      await startPhase("finalization", executionDeadlineMs ?? 0, signal);
+    };
+    if (validationWindow) {
+      await startPhase("validation", handoff!.validationDeadlineMs, signal);
+      validationWindow.check();
+    } else {
+      await beginFinalization();
+    }
 
     // Once the agent has produced reviewable work, deletion is safe only after
     // the source is durable. A dual-store outage leaves the provider TTL as the
@@ -1239,9 +1406,23 @@ async function runStage(input: {
     try {
       // Specification output is Markdown only. Bind publication to the
       // previously pinned input, never to the sandbox's post-run source.
-      const checkpoint: SourceCheckpoint = specificationStage
-        ? { kind: "unchanged", baseSha: sourceBase, headSha: sourceBase }
-        : await validateCheckpoint({
+      const captureSignal = validationWindow?.signal ?? signal;
+      const source = specificationStage
+        ? { kind: "unchanged" as const, baseSha: sourceBase, headSha: sourceBase }
+        : await untilAbort(
+            () =>
+              captureSourceCheckpoint({
+                sandbox: sandbox!,
+                baseSha: sourceBase,
+                signal: captureSignal,
+                sensitiveValues: sensitiveValues(),
+                ...(scopedBindingId ? { scopedCredential: true } : {}),
+              }),
+            captureSignal,
+          );
+      handoffSource = source;
+      const checkpoint: SourceCheckpoint = validationProfile
+        ? await validateCheckpoint({
             ...(pinned
               ? {
                   pinnedDeliveryPolicyRevisionId: pinned.deliveryPolicyRevisionId,
@@ -1255,54 +1436,85 @@ async function runStage(input: {
             pipelineId: stage.pipelineId,
             runId,
             sandbox,
-            checkpoint: await captureSourceCheckpoint({
-              sandbox,
-              baseSha: sourceBase,
-              signal,
-              sensitiveValues: sensitiveValues(),
-              ...(scopedBindingId ? { scopedCredential: true } : {}),
-            }),
+            checkpoint: source,
             secrets: sensitiveValues(),
             ...(scopedBindingId ? { scopedCredential: true } : {}),
             signal,
-          });
-      if (context?.memoryProposalsEnabled) {
-        await stageFactoryMemoryProposal({
-          ...runContextScope,
-          sandbox,
-          artifactMarkdown,
-          secrets: sensitiveValues(),
-        }).catch(() => {
+            ...(validationWindow && handoff && timings && executionDeadlineMs !== undefined
+              ? {
+                  handoff: {
+                    profile: validationProfile,
+                    requireEvidenceOnUnchanged: reviewRepair !== null,
+                    deadlineMs: handoff.validationDeadlineMs,
+                    finalizationDeadlineMs: executionDeadlineMs,
+                    signal: validationWindow.signal,
+                    timings,
+                    beginFinalization,
+                  },
+                }
+              : {}),
+          })
+        : source;
+      if (validationWindow && activePhase !== "finalization")
+        throw new AttemptHandoffError("validation_incomplete");
+      const optionalDeadlineMs = Math.min(
+        Date.now() + 5_000,
+        handoff?.validationDeadlineMs ?? Infinity,
+      );
+      if (context?.memoryProposalsEnabled && optionalDeadlineMs > Date.now()) {
+        using optional = handoffSignal(
+          optionalDeadlineMs,
+          signal,
+          new AttemptHandoffError("validation_timeout"),
+        );
+        const currentSandbox = sandbox;
+        await untilAbort(
+          () =>
+            stageFactoryMemoryProposal({
+              ...runContextScope,
+              sandbox: currentSandbox,
+              artifactMarkdown,
+              secrets: sensitiveValues(),
+              signal: optional.signal,
+            }),
+          optional.signal,
+        ).catch(() => {
           signal?.throwIfAborted();
           console.warn("Could not save the optional factory memory proposal.", { runId });
         });
       }
-      const prepared = await prepareSourceDelivery({
-        admin,
-        baseBranch: gitInput.base_branch,
-        body: artifactMarkdown,
-        checkpoint,
-        onDurable: () => {
-          retainSource = false;
-        },
-        publication: {
-          expectedArtifactVersion: session.current_artifact_version,
-          artifactMarkdown,
-          deadlineAt: executionDeadlineAt,
-          usage,
-        },
-        repositoryId: github.repo.id,
-        runId,
+      const prepared = await untilAbort(
+        () =>
+          prepareSourceDelivery({
+            admin,
+            baseBranch: gitInput.base_branch,
+            body: artifactMarkdown,
+            checkpoint,
+            onDurable: () => {
+              retainSource = false;
+              if (signal?.aborted) void stopSandbox();
+            },
+            publication: {
+              expectedArtifactVersion: session.current_artifact_version,
+              artifactMarkdown,
+              deadlineAt: executionDeadlineAt,
+              usage,
+            },
+            repositoryId: github!.repo.id,
+            runId: runId!,
+            signal,
+            title: `${stage.name}: ${session.title}`,
+            workspaceId: session.workspace_id,
+          }),
         signal,
-        title: `${stage.name}: ${session.title}`,
-        workspaceId: session.workspace_id,
-      });
+      );
       if (!prepared) return { jobId: job.id, processed: true, result: "idle", runId };
       // Preparation clears the recovery marker in the same database transaction
       // that records the durable source, before any publication or cleanup.
     } catch (error) {
       if (
         error instanceof ExecutionOwnershipLostError ||
+        error instanceof AttemptHandoffError ||
         isScopedCredentialCleanupError(error) ||
         signal?.aborted
       )
@@ -1321,24 +1533,55 @@ async function runStage(input: {
       );
     }
     if (scopedCleanupFailed) throw new ScopedCredentialCleanupError();
+    attemptWindow?.check();
     throwIfAborted(signal);
 
-    const published = await publishArtifact({
-      admin,
-      artifactMarkdown,
-      job,
-      runId,
-      session,
-      deadlineAt: executionDeadlineAt,
+    const published = await untilAbort(
+      () =>
+        publishArtifact({
+          admin,
+          artifactMarkdown,
+          job,
+          runId: runId!,
+          session,
+          deadlineAt: executionDeadlineAt,
+          signal,
+          stage,
+        }),
       signal,
-      stage,
-    });
+    );
     if (published === "idle") {
       return { jobId: job.id, processed: true, result: "idle", runId };
     }
-  } catch (error) {
+  } catch (failure) {
+    const localDeadlineExpired = signal?.reason === attemptTimeout && !supervisorSignal?.aborted;
+    const error = localDeadlineExpired
+      ? activePhase === "finalization"
+        ? new AttemptHandoffError("finalization_timeout")
+        : attemptTimeout
+      : failure;
     const unsafeCredentialCleanup = isScopedCredentialCleanupError(error);
     if (unsafeCredentialCleanup) await discardUnsafeScopedSandbox();
+    const recoveringPublication =
+      activePhase === "finalization" &&
+      (error instanceof CheckpointPublicationPendingError ||
+        error instanceof SourcePreservationError);
+    if (activePhase && !recoveringPublication && !(error instanceof ExecutionOwnershipLostError)) {
+      await endPhase(handoffOutcome(error, signal?.aborted)).catch(() => undefined);
+    }
+    if (error instanceof AttemptHandoffError && !signal?.aborted && !unsafeCredentialCleanup) {
+      if (agentSettled && handoffSource && saveRejectedSource) {
+        clearTimeout(retryCheckpointTimer);
+        retryCheckpointController?.abort();
+        try {
+          const savedHandoffSource = await saveRejectedSource(handoffSource);
+          if (savedHandoffSource || handoffSource.kind === "unchanged") retainSource = false;
+        } catch (retryError) {
+          if (isScopedCredentialCleanupError(retryError)) await discardUnsafeScopedSandbox();
+        }
+      }
+      if (!agentSettled && error.code === "agent_timeout") retainSource = false;
+    }
     if (
       capture &&
       captureOpen &&
@@ -1355,7 +1598,7 @@ async function runStage(input: {
     }
     // The supervising worker owns its own timeout recovery. A session-budget
     // deadline instead retires this exact attempt here, with no automatic repair.
-    if (signal?.aborted) {
+    if (signal?.aborted && !localDeadlineExpired) {
       if (budgetExpired && !supervisorSignal?.aborted) {
         await failPipelineJob(admin, job, "Session elapsed execution budget exhausted.", {
           maxRetries: pinned?.agent.maxRetries,
@@ -1383,13 +1626,16 @@ async function runStage(input: {
       runId,
       // Source+intent preparation may have committed despite a lost reply.
       // The database guard serializes with that transaction before failing.
-      preservePublication: error instanceof SourcePreservationError,
+      preservePublication:
+        error instanceof SourcePreservationError ||
+        (error instanceof AttemptHandoffError && error.code === "finalization_timeout"),
       retry:
         !reviewRepair &&
         !retainSource &&
         !(error instanceof MissingReviewableOutputError) &&
         !(error instanceof InvalidTriageOutcomeError) &&
         !(error instanceof SourcePreservationError) &&
+        !(error instanceof AttemptHandoffError) &&
         !(error instanceof ExecutionBudgetExhaustedError) &&
         !(error instanceof FactoryExecutionProfileUnavailableError) &&
         !(error instanceof FrozenRunContextUnavailableError) &&
@@ -1424,10 +1670,7 @@ async function runStage(input: {
     clearTimeout(budgetTimer);
     clearTimeout(retryCheckpointTimer);
     retryCheckpointController?.abort();
-    if (forwardSupervisorAbort) {
-      supervisorSignal?.removeEventListener("abort", forwardSupervisorAbort);
-    }
-    supervisorSignal?.removeEventListener("abort", onAbort);
+    attemptSignal?.removeEventListener("abort", onAbort);
     signal?.removeEventListener("abort", onAbort);
     await stopSandbox();
   }

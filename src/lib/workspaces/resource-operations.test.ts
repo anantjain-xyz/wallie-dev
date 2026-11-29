@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CreateSessionSandboxInput } from "@/lib/sandbox/types";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 const mocked = vi.hoisted(() => ({ createSessionSandbox: vi.fn() }));
 vi.mock("@/lib/sandbox", () => ({ createSessionSandbox: mocked.createSessionSandbox }));
@@ -188,6 +189,57 @@ describe("workspace resource admission", () => {
       }),
     );
     expect(state.operations).toEqual([{ id: "operation-1", resourceId: null, settled: false }]);
+  });
+
+  it("cancels the real Storage request without settling its recoverable reservation", async () => {
+    const started = Promise.withResolvers<AbortSignal>();
+    const requests: string[] = [];
+    vi.stubGlobal("fetch", async (resource: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(resource instanceof Request ? resource.url : resource).pathname;
+      requests.push(path);
+      if (path.includes("/rpc/begin_workspace_resource_operation"))
+        return Response.json("operation-1");
+      if (path.includes("/storage/v1/object/")) {
+        const signal = init?.signal;
+        if (!signal) throw new Error("Storage transport did not receive the upload signal.");
+        started.resolve(signal);
+        return new Promise<Response>((_, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+        });
+      }
+      return Response.json([]);
+    });
+    try {
+      const admin = createSupabaseAdminClient({
+        NEXT_PUBLIC_SUPABASE_URL: "https://upload.fixture.test",
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "fixture-only",
+        SUPABASE_SECRET_KEY: "fixture-only",
+      });
+      const cancel = new AbortController();
+      const reason = new Error("Upload deadline");
+      const outcome = expect(
+        uploadWorkspaceObject(admin, {
+          bucket: "session-source-checkpoints",
+          bytes: Buffer.from("fixture"),
+          contentType: "application/octet-stream",
+          path: "workspace-1/checkpoint.bundle",
+          workspaceId: "workspace-1",
+          signal: cancel.signal,
+        }),
+      ).rejects.toThrow("Upload deadline");
+      const transport = await started.promise;
+      cancel.abort(reason);
+      await outcome;
+      expect(transport.reason).toBe(reason);
+      expect((await admin.from("workspaces").select("id")).error).toBeNull();
+      expect(requests).toEqual([
+        "/rest/v1/rpc/begin_workspace_resource_operation",
+        "/storage/v1/object/session-source-checkpoints/workspace-1/checkpoint.bundle",
+        "/rest/v1/workspaces",
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("keeps a successful deferred upload reserved for its metadata transaction", async () => {

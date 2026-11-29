@@ -31,10 +31,14 @@ export class ExecutionBudgetExhaustedError extends Error {
 export async function loadSessionExecutionBudget(
   admin: AdminClient,
   sessionId: string,
+  signal?: AbortSignal,
 ): Promise<SessionExecutionBudget | null> {
-  const { data, error } = await admin.rpc("get_session_execution_budget", {
+  signal?.throwIfAborted();
+  const request = admin.rpc("get_session_execution_budget", {
     p_session_id: sessionId,
   });
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
+  signal?.throwIfAborted();
   if (error) throw error;
   const row = data?.[0];
   if (!row) return null;
@@ -61,11 +65,13 @@ export async function recordSessionRunUsage(
     finalize?: boolean;
     jobId: string;
     runId: string;
+    signal?: AbortSignal;
     usage?: AgentRunUsage;
   },
 ): Promise<void> {
-  const usage = input.usage;
-  const { data, error } = await admin.rpc("record_session_run_usage", {
+  const { usage, signal } = input;
+  signal?.throwIfAborted();
+  const request = admin.rpc("record_session_run_usage", {
     p_job_id: input.jobId,
     p_attempt_count: input.attemptCount,
     p_run_id: input.runId,
@@ -85,6 +91,8 @@ export async function recordSessionRunUsage(
       : {}),
     p_finalize: input.finalize ?? false,
   });
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
+  signal?.throwIfAborted();
   if (error) throw error;
   const receipt = data?.[0];
   if (!receipt?.accepted) {
