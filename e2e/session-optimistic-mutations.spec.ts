@@ -64,13 +64,13 @@ test("title and archive state render before their delayed responses", async ({ p
     });
   });
 
-  await page.getByRole("button", { name: "Archive" }).click();
+  await page.getByRole("button", { name: "Archive session" }).click();
   await expect(page.getByText("Archived", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /Archiving/ })).toBeDisabled();
   archiveGate.release();
   await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByRole("button", { name: "Archive" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Archive session" })).toBeEnabled();
 });
 
 test("approve and reject expose pending feedback without treating it as accepted", async ({
@@ -131,6 +131,10 @@ test("approve and reject expose pending feedback without treating it as accepted
         currentStageId: "synthetic-current-stage",
         id: "a2b2c3d4-0003-4000-8000-000000000003",
         phaseStatus: "rejected",
+        feedbackBatchId: "synthetic-batch",
+        revisionJobId: "synthetic-job",
+        revisionRunId: "synthetic-run",
+        revisionGeneration: "synthetic-job",
         rejectionCount: 1,
         updatedAt: "2026-07-17T20:03:00.000Z",
       },

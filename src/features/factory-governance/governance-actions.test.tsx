@@ -118,26 +118,26 @@ it("suggests an editable machine identifier and reports identifier collisions", 
   const user = userEvent.setup();
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => Response.json({}, { status: 409 })),
+    vi.fn(async () => Response.json({ code: "identifier_taken" }, { status: 409 })),
   );
   mount(<CreateServicePrincipal factoryName="Release factory" scope={scope} />);
   const trigger = screen.getByRole("button", { name: "New service principal" });
-  expect(screen.queryByRole("textbox", { name: "Principal name" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument();
   trigger.focus();
   await user.keyboard("{Enter}");
   const dialog = await screen.findByRole("dialog", { name: "New service principal" });
   expect(dialog).toHaveAccessibleDescription(
-    /Release factory.*does not grant access or issue credentials/,
+    /Release factory.*without granting access or issuing credentials/,
   );
-  const principalName = within(dialog).getByRole("textbox", { name: "Principal name" });
+  const principalName = within(dialog).getByRole("textbox", { name: "Name" });
   await waitFor(() => expect(principalName).toHaveFocus());
-  fireEvent.change(screen.getByRole("textbox", { name: "Principal name" }), {
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
     target: { value: "Rélease runner" },
   });
   const identifier = screen.getByRole("textbox", { name: "Identifier" });
   expect(identifier).toHaveValue("release-runner");
   fireEvent.change(identifier, { target: { value: "release-candidate" } });
-  fireEvent.change(screen.getByRole("textbox", { name: "Principal name" }), {
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
     target: { value: "Candidate runner" },
   });
   expect(identifier).toHaveValue("release-candidate");
@@ -155,6 +155,30 @@ it("suggests an editable machine identifier and reports identifier collisions", 
     "release-candidate",
   );
 });
+
+it.each([
+  [{ code: "factory_archived" }, /Restore it before creating a service principal/],
+  [{ error: "private diagnostic" }, /Reload and try again/],
+] as const)(
+  "does not mistake a non-duplicate 409 for a taken identifier",
+  async (payload, message) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json(payload, { status: 409 })),
+    );
+    mount(<CreateServicePrincipal factoryName="Release factory" scope={scope} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "New service principal" }));
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Release runner");
+    await user.click(screen.getByRole("button", { name: "Create service principal" }));
+    const dialog = within(screen.getByRole("dialog", { name: "New service principal" }));
+    const feedback = await dialog.findByRole("alert");
+    expect(feedback).toHaveTextContent(message);
+    expect(feedback).not.toHaveTextContent(/already in use|private diagnostic/);
+    expect(screen.getByRole("textbox", { name: "Identifier" })).toHaveValue("release-runner");
+    expect(push).not.toHaveBeenCalled();
+  },
+);
 
 it.each([true, false])(
   "names a grant, warns only for its exact published pin (%s), and never retries a conflict",
@@ -177,12 +201,19 @@ it.each([true, false])(
         version={3}
       />,
     );
-    await userEvent.click(screen.getByRole("button", { name: "Revoke grant" }));
-    const dialog = within(screen.getByRole("alertdialog"));
-    expect(dialog.getByText(/revokes v3 for Release runner · example\/releases/)).toBeVisible();
-    expect(dialog.getByText(/Machine token: Release job/)).toBeVisible();
-    expect(dialog.getByText(/only includes credential bindings loaded on this page/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: /^Revoke grant v3 for / }));
+    const confirmation = screen.getByRole("alertdialog", { name: "Revoke execution grant v3?" });
+    expect(confirmation).toHaveAccessibleDescription(
+      /removes the access granted to Release runner · example\/releases/,
+    );
+    const dialog = within(confirmation);
+    expect(dialog.getByRole("list", { name: "Known dependencies" })).toHaveTextContent(
+      "Machine token: Release job",
+    );
+    expect(dialog.getByText(/may miss some dependencies/)).toBeVisible();
     expect(Boolean(dialog.queryByText(/published definition uses this version/))).toBe(pinned);
+    expect(dialog.getByText(/won’t unblock queued attempts pinned to this version/)).toBeVisible();
+    expect(dialog.getByRole("button", { name: "Keep grant" })).toHaveFocus();
     await userEvent.type(
       dialog.getByRole("textbox", { name: "Reason (optional)" }),
       "Rotate authority",
@@ -216,10 +247,10 @@ it.each(["checked", "failed"] as const)(
         version={3}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Revoke grant" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Revoke grant v3 for / }));
     const dialog = within(screen.getByRole("alertdialog"));
-    expect(dialog.getByText(/This preview is partial/)).toBeVisible();
-    expect(Boolean(dialog.queryByText(/No dependencies found in this preview/))).toBe(
+    expect(dialog.getByText(/This list may miss some dependencies/)).toBeVisible();
+    expect(Boolean(dialog.queryByText(/No dependencies found in this partial check/))).toBe(
       dependencyLookup === "checked",
     );
     expect(Boolean(dialog.queryByText(/Couldn’t load some machine token or OAuth/))).toBe(
@@ -250,10 +281,10 @@ it("keeps the selected authorization visible and submits its exact ID after filt
       endpoint="/mock-subscriptions"
     />,
   );
-  const authorization = screen.getByRole("combobox", { name: "Authorization" });
+  const authorization = screen.getByRole("combobox", { name: "Delivery credential" });
   fireEvent.click(authorization);
   fireEvent.click(await screen.findByRole("option", { name: /^Credential 2 ·/ }));
-  fireEvent.change(screen.getByRole("searchbox", { name: "Filter authorization options" }), {
+  fireEvent.change(screen.getByRole("searchbox", { name: "Filter delivery credential options" }), {
     target: { value: "Credential 9" },
   });
   expect(authorization).toHaveTextContent("Credential 2 · Machine token");
@@ -268,7 +299,7 @@ it("keeps the selected authorization visible and submits its exact ID after filt
   fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
     target: { value: "Release receiver" },
   });
-  fireEvent.change(screen.getByRole("textbox", { name: "HTTPS endpoint" }), {
+  fireEvent.change(screen.getByRole("textbox", { name: "Public HTTPS endpoint" }), {
     target: { value: "https://receiver.example.test" },
   });
   fireEvent.click(screen.getByRole("checkbox", { name: "Review approved" }));
@@ -283,7 +314,7 @@ it("keeps the selected authorization visible and submits its exact ID after filt
     credentialId: id(21),
     eventTypes: ["review.approved"],
   });
-  expect(authorization).toHaveTextContent("Choose an authorization");
+  expect(authorization).toHaveTextContent("Choose a credential");
 });
 
 function subscriptions(authorized: boolean): SubscriptionSettings {
@@ -342,21 +373,21 @@ it.each([
     mount(
       <GovernanceEventSubscriptions data={subscriptions(true)} endpoint="/mock-subscriptions" />,
     );
-    await user.click(screen.getByRole("button", { name: /Inspect deliveries/ }));
-    expect(await screen.findByText(/receiver may already have applied/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /View deliveries/ }));
+    expect(await screen.findByText(/receiver may already have processed/)).toBeVisible();
     const review = screen.getByRole("button", { name: /Review replay/ });
     await user.click(review);
     const dialog = within(screen.getByRole("alertdialog"));
-    expect(dialog.getByText(/Check its logs using the event ID/)).toBeVisible();
-    expect(dialog.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    expect(dialog.getByText(/Check its logs by event ID/)).toBeVisible();
+    expect(dialog.getByRole("button", { name: "Don’t replay" })).toHaveFocus();
     await user.click(dialog.getByRole("button", { name: "Copy event ID" }));
     expect(copy).toHaveBeenCalledWith(id(13));
     expect(fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
-    await user.click(dialog.getByRole("button", { name: "Cancel" }));
+    await user.click(dialog.getByRole("button", { name: "Don’t replay" }));
     await waitFor(() => expect(review).toHaveFocus());
     expect(fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
     await user.click(review);
-    await user.click(screen.getByRole("button", { name: "Replay delivery" }));
+    await user.click(screen.getByRole("button", { name: "Queue replay" }));
     await screen.findByText("Delivery queued.");
     const posts = fetch.mock.calls.filter(([, init]) => init?.method === "POST");
     expect(posts).toHaveLength(1);
@@ -377,7 +408,7 @@ it("keeps a known failed retry direct and hides retries if the backing authority
   const { rerender } = mount(
     <GovernanceEventSubscriptions data={subscriptions(true)} endpoint="/mock-subscriptions" />,
   );
-  await userEvent.click(screen.getByRole("button", { name: /Inspect deliveries/ }));
+  await userEvent.click(screen.getByRole("button", { name: /View deliveries/ }));
   await userEvent.click(await screen.findByRole("button", { name: /Retry delivery/ }));
   await screen.findByText("Delivery queued.");
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
@@ -386,13 +417,36 @@ it("keeps a known failed retry direct and hides retries if the backing authority
       <GovernanceEventSubscriptions data={subscriptions(false)} endpoint="/mock-subscriptions" />
     </OverlayProvider>,
   );
-  expect(screen.getByText(/Backing authorization: Release job · Machine token/)).toBeVisible();
-  expect(
-    screen.getByText(/create a replacement subscription, and verify its endpoint/),
-  ).toBeVisible();
+  expect(screen.getByText(/Delivery credential: Release job · Machine token/)).toBeVisible();
+  expect(screen.getByText(/Create a replacement with an eligible/)).toBeVisible();
   expect(
     screen.queryByRole("button", { name: /Retry delivery|Review replay/ }),
   ).not.toBeInTheDocument();
+});
+
+it("retries the failed older delivery page rather than silently returning to the newest page", async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(
+      Response.json({ ...delivery("unknown", true), nextCursor: "older-fixture" }),
+    )
+    .mockResolvedValueOnce(Response.json({ error: "private diagnostic" }, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ deliveries: [], nextCursor: null }));
+  vi.stubGlobal("fetch", fetch);
+  mount(<GovernanceEventSubscriptions data={subscriptions(true)} endpoint="/mock-subscriptions" />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: /View deliveries/ }));
+  await user.click(await screen.findByRole("button", { name: "Older deliveries" }));
+  const history = within(screen.getByRole("region", { name: "Delivery history" }));
+  expect(await history.findByRole("alert")).toHaveTextContent("Couldn’t load deliveries");
+  expect(screen.queryByText(/private diagnostic/)).not.toBeInTheDocument();
+  expect(screen.queryByText("No older deliveries.")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Load deliveries" }));
+  expect(await screen.findByText("No older deliveries.")).toBeVisible();
+  expect(fetch.mock.calls.slice(1).map(([href]) => href)).toEqual([
+    `/mock-subscriptions?subscriptionId=${id(10)}&cursor=older-fixture`,
+    `/mock-subscriptions?subscriptionId=${id(10)}&cursor=older-fixture`,
+  ]);
 });
 
 it("describes OAuth registration revocation as workspace-wide and names affected factories", async () => {
@@ -404,9 +458,11 @@ it("describes OAuth registration revocation as workspace-wide and names affected
       workspaceId={scope.workspaceId}
     />,
   );
-  await userEvent.click(screen.getByRole("button", { name: "Revoke client" }));
+  await userEvent.click(
+    screen.getByRole("button", { name: "Revoke registration for Deployment viewer" }),
+  );
   const dialog = within(screen.getByRole("alertdialog"));
-  expect(dialog.getByText(/workspace registration and all its connections/)).toBeVisible();
+  expect(dialog.getByText(/workspace registration and disconnects this app/)).toBeVisible();
   expect(dialog.getByText("Affected factories: Release, Operations.")).toBeVisible();
 });
 
@@ -421,6 +477,7 @@ it("moves keyboard focus to a new one-time machine token and restores it after d
       asOf={Date.parse(at)}
       factoryActive
       factoryId={scope.factoryId}
+      paged={false}
       grant={{
         id: id(6),
         version: 3,
@@ -438,7 +495,7 @@ it("moves keyboard focus to a new one-time machine token and restores it after d
   await userEvent.click(screen.getByRole("checkbox", { name: "Read sessions" }));
   await userEvent.click(screen.getByRole("button", { name: "Create machine token" }));
   expect(await screen.findByRole("button", { name: "Copy token" })).toHaveFocus();
-  await userEvent.click(screen.getByRole("button", { name: "Done" }));
+  await userEvent.click(screen.getByRole("button", { name: "Close token" }));
   expect(screen.getByRole("textbox", { name: "Token name" })).toHaveFocus();
   expect(screen.queryByText(fixture)).not.toBeInTheDocument();
 });

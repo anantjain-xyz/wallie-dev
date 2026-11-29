@@ -59,7 +59,7 @@ async function AgentsPage({
           <PageHeader
             actions={selector}
             actionsRightOnDesktop
-            description="Creates an unpublished prompt revision."
+            description="Creates an agent and saves its first prompt. It won’t change which prompt runs."
             eyebrow={
               <BackLink
                 className="underline underline-offset-4"
@@ -135,7 +135,7 @@ async function AgentsPage({
               <input name="factory" type="hidden" value={factory.id} />
               <label className="min-w-0 flex-1 basis-52 space-y-1.5">
                 <span className="block type-label text-foreground">
-                  Search agents by name or slug
+                  Search agents by name or identifier
                 </span>
                 <input
                   autoComplete="off"
@@ -191,7 +191,7 @@ async function AgentsPage({
             <div className="space-y-3 px-4 py-5 sm:px-5">
               <p className="type-secondary text-muted">
                 {after
-                  ? "No more agents on this page."
+                  ? "No agents on this page."
                   : q
                     ? "No matching agents."
                     : "No agents in this factory yet."}

@@ -25,6 +25,7 @@ Write this run's validation commands to \`${validationPlanPath(runId)}\` before 
 - Commands must be noninteractive and leave the source unchanged. For a report, add {"key":"report","path":"tests.json","required":true,"kind":"report"} and write it to \`$WALLIE_EVIDENCE_DIR/tests.json\` during execution. Report paths are relative to that fresh output directory.
 - If a policy requests visual verification, use version 2 with the same commands and a browser array. Each check has a unique key, a local path, timeoutSeconds (1–30), up to 12 interactions with action (click or expectVisible) and testId, regionTestId, excludedTestIds, and evidence entries with kind (screenshot or video) and boolean required. Wallie resolves its own isolated app target. Name visual requirements browser:<kind>:<check key>. Visual requests remain unavailable without an approved isolated capture runtime.
 - Keep credentials and results out of the plan. Use environment variables for credentials. A plan is a request to execute checks, never proof that they passed.
+- Set realistic upper time limits and avoid duplicating an equivalent required check in the plan. Wallie runs that final check on the exact checkpoint; use targeted self-checks as needed while editing.
 - Leave commands empty for prose-only work. Do not create, edit, or commit \`.wallie/validation-evidence.json\`; it is obsolete and is never read. These run-specific instructions supersede earlier instructions to commit that file.`;
 }
 
@@ -78,9 +79,10 @@ export async function pinValidationPlan(input: {
   secrets: readonly string[];
   signal?: AbortSignal;
 }): Promise<
-  | { plan: Extract<ValidationPlan, { version: 1 }> }
+  | { plan: Extract<ValidationPlan, { version: 1 }>; treeSha: string }
   | {
       plan: Extract<ValidationPlan, { version: 2 }>;
+      treeSha: string;
       browserIdentity: import("./browser-contract").BrowserRunIdentity;
     }
 > {
@@ -105,9 +107,10 @@ export async function pinValidationPlan(input: {
   )
     throw new Error("Validation plan could not be saved.");
   const storedPlan = validationPlanSchema.parse(data.plan);
-  if (storedPlan.version === 1) return { plan: storedPlan };
+  if (storedPlan.version === 1) return { plan: storedPlan, treeSha: identity.treeSha };
   return {
     plan: storedPlan,
+    treeSha: identity.treeSha,
     browserIdentity: browserRunIdentitySchema.parse({
       runId: data.run_id,
       attemptCount: data.attempt_count,

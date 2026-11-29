@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -56,6 +57,7 @@ import {
 } from "@/components/app-shell/workspace-switcher";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { useOptionalRouteProgress } from "@/components/ui/route-progress";
+import { Tooltip } from "@/components/ui/tooltip";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 import {
   shouldShowOnboardingResumeCta,
@@ -130,6 +132,15 @@ export function ShellHeader({
   const { startNavigation } = useOptionalRouteProgress();
   const shouldResumeSetup = shouldShowOnboardingResumeCta(onboarding);
   const onboardingHref = workspaceOnboardingPath(workspace.slug);
+  const setupLabel = canManageFactoryDefinition
+    ? onboarding?.status === "not_started"
+      ? "Start setup"
+      : "Resume setup"
+    : "View setup";
+  const setupReason = canManageFactoryDefinition
+    ? "Finish workspace setup to start a session."
+    : "Ask a workspace owner or admin to finish setup.";
+  const setupReasonId = useId();
   const headerRef = useRef<HTMLElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
   const mainRef = useRef<HTMLElement>(null);
@@ -151,6 +162,10 @@ export function ShellHeader({
     location && snapshot ? workspaceScopeOptions(location, currentFactories) : [];
   const manageFactoriesHref = scopeChoices.length ? snapshot?.manageFactoriesHref : undefined;
   const scoped = snapshot?.scope ?? { kind: "global" };
+  const isArchivedScope =
+    snapshot?.picker === "locked" &&
+    scoped.kind === "factory" &&
+    scoped.factory.status === "archived";
   const globalScope = location?.mode === "global";
   const remembered = useRememberedWorkspaceScope({
     factories: currentFactories,
@@ -282,9 +297,9 @@ export function ShellHeader({
     setUserCreateOwner(null);
   }
   const createDisabledReason = shouldResumeSetup
-    ? "Complete workspace setup before starting a session."
+    ? setupReason
     : !creationScope
-      ? "Waiting for this page’s factory."
+      ? "This page’s factory isn’t available."
       : undefined;
   const createOpen =
     !createDisabledReason &&
@@ -572,16 +587,25 @@ export function ShellHeader({
             </div>
             <div className="ml-auto flex shrink-0 items-center gap-1 lg:gap-2">
               {shouldResumeSetup ? (
-                <Link
-                  className={cn(
-                    sessionsBrowse ? "ui-button-primary" : "ui-button",
-                    "min-h-9 px-2.5 text-[13px]",
-                  )}
-                  href={onboardingHref}
-                >
-                  <span className="lg:hidden">Setup</span>
-                  <span className="hidden lg:inline">Resume setup</span>
-                </Link>
+                <>
+                  <span id={setupReasonId} className="sr-only">
+                    {setupReason}
+                  </span>
+                  <Tooltip content={setupReason}>
+                    <Link
+                      aria-describedby={setupReasonId}
+                      aria-label={setupLabel}
+                      className={cn(
+                        sessionsBrowse ? "ui-button-primary" : "ui-button",
+                        "min-h-9 px-2.5 text-[13px]",
+                      )}
+                      href={onboardingHref}
+                    >
+                      <span className="lg:hidden">Setup</span>
+                      <span className="hidden lg:inline">{setupLabel}</span>
+                    </Link>
+                  </Tooltip>
+                </>
               ) : null}
               <NewSessionButton
                 disabledReason={createDisabledReason}
@@ -620,6 +644,11 @@ export function ShellHeader({
                 singleRow={activeItem.id === "factory"}
                 tabs={tabs}
               />
+            ) : null}
+            {isArchivedScope ? (
+              <p className="border-b border-border px-4 py-2 type-secondary text-muted sm:px-6">
+                This factory is archived.
+              </p>
             ) : null}
             {visibleCreationPreview?.content}
             <div

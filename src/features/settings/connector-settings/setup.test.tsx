@@ -62,9 +62,9 @@ it("scopes Linear lookups and resets the mapping choice when resource type chang
   );
 
   const kind = screen.getByRole("combobox", { name: "Resource type" });
-  const find = () => screen.getByRole("button", { name: "Find provider resources" });
+  const find = (kind: "teams" | "projects") => screen.getByRole("button", { name: `Find ${kind}` });
   expect(kind).toHaveTextContent("Team");
-  await user.click(find());
+  await user.click(find("teams"));
   expect(request).toHaveBeenNthCalledWith(1, `${endpoint}/catalog?provider=linear&kind=team`);
   const team = await screen.findByRole("combobox", { name: "Resource to map" });
   await user.click(team);
@@ -84,7 +84,7 @@ it("scopes Linear lookups and resets the mapping choice when resource type chang
   expect(screen.queryByLabelText("Resource to map")).not.toBeInTheDocument();
   expect(request).toHaveBeenCalledTimes(1);
 
-  await user.click(find());
+  await user.click(find("projects"));
   expect(request).toHaveBeenNthCalledWith(2, `${endpoint}/catalog?provider=linear&kind=project`);
   const project = await screen.findByRole("combobox", { name: "Resource to map" });
   const map = screen.getByRole("button", { name: "Map to factory" });
@@ -190,9 +190,9 @@ it("resets verified GitHub catalog choices and opens existing mappings by their 
     { wrapper: OverlayProvider },
   );
 
-  const find = screen.getByRole("button", { name: "Find provider resources" });
+  const find = screen.getByRole("button", { name: "Find repositories" });
   await user.click(find);
-  expect(await screen.findByRole("button", { name: "Connect provider" })).toBeEnabled();
+  expect(await screen.findByRole("button", { name: "Connect GitHub" })).toBeEnabled();
   expect(screen.queryByRole("combobox", { name: "Resource to map" })).not.toBeInTheDocument();
   await user.click(find);
   expect(await screen.findByText("No available options were returned.")).toBeVisible();

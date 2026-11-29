@@ -258,7 +258,7 @@ test("activates a reviewed routing draft, audits a one-task override and preserv
         await page.goto(
           workspaceFactoryDefinitionPath(fixture.slug, { factory: fixture.factoryId }),
         );
-        const trigger = page.getByRole("button", { name: "Activate reviewed routing" });
+        const trigger = page.getByRole("button", { name: "Review routing rollout" });
         await expect(trigger).toBeEnabled({ timeout: 75_000 });
         await trigger.focus();
         await page.keyboard.press("Enter");
@@ -333,7 +333,7 @@ test("activates a reviewed routing draft, audits a one-task override and preserv
         await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
         await page.getByRole("button", { name: "New session", exact: true }).click();
         const dialog = page.getByRole("dialog");
-        const choice = dialog.getByRole("combobox", { name: "Configuration for this session" });
+        const choice = dialog.getByRole("combobox", { name: "Routing for this session" });
         await expectDropdownValue(choice, "", { timeout: 75_000 });
         await dialog
           .getByLabel("Prompt", { exact: true })
@@ -433,11 +433,16 @@ test("activates a reviewed routing draft, audits a one-task override and preserv
       await expect(inspected.getByText(historical.taskClassName, { exact: true })).toBeVisible({
         timeout: 75_000,
       });
-      await expect(inspected.getByText(/Shadow evaluation recorded at admission/)).toBeVisible();
       await expect(inspected.getByText("Shadow only — not applied", { exact: true })).toBeVisible();
       await expect(
-        inspected.getByRole("link", { name: "Open recorded policy revision" }),
-      ).toHaveAttribute("href", new RegExp(`[?&]revision=${historical.policyRevisionId}(?:&|$)`));
+        inspected.getByRole("link", { name: "Open recorded policy revision", exact: true }),
+      ).toHaveAttribute(
+        "href",
+        workspaceFactoryDefinitionPath(fixture.slug, {
+          factory: fixture.factoryId,
+          revision: historical.policyRevisionId,
+        }),
+      );
       await expect(
         inspected.getByRole("link", { name: "Open exact comparison configuration" }),
       ).toHaveAttribute("href", new RegExp(`#frontier-configuration-${primary.candidateKey}$`));

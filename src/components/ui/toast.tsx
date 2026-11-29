@@ -14,7 +14,7 @@ export type ToastTone = "neutral" | "success" | "danger";
 export type ToastInput = {
   action?: {
     altText?: string;
-    label: ReactNode;
+    label: string;
     onClick: () => void;
   };
   description?: ReactNode;
@@ -98,7 +98,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                       ) : null}
                       {toast.action ? (
                         <ToastPrimitive.Action
-                          altText={toast.action.altText ?? "Undo action"}
+                          altText={toast.action.altText ?? toast.action.label}
                           asChild
                         >
                           <button

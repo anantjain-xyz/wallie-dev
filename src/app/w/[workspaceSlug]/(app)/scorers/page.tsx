@@ -12,7 +12,6 @@ import {
 } from "@/components/ui/page-shell";
 import { FactoryAuthoringFocus } from "@/features/factories/factory-authoring-focus";
 import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
-import { FactoryUnavailable } from "@/features/factories/factory-unavailable";
 import { ScorerDraftGuard, ScorerDraftLink } from "@/features/factory-scorers/scorer-draft-guard";
 import { scorerEvidenceLabels } from "@/features/factory-scorers/scorer-evidence-labels";
 import { scorerFactoryLabel } from "@/features/factory-scorers/scorer-factory-label";
@@ -60,16 +59,24 @@ async function ScorersPage({
   if (!scope) {
     const factories = await loadActiveWorkspaceFactoryOptions(workspaceSlug);
     return (
-      <FactoryUnavailable
-        actions={<ScorerFactorySelector factories={factories} selectedValue="unavailable" />}
-        description={
-          factories.length
-            ? "Choose a factory you can access from the Factory menu, or return to sessions."
-            : undefined
-        }
-        title="Scorers"
-        workspaceSlug={workspaceSlug}
-      />
+      <PageContainer className="pt-5 sm:pt-10">
+        <PageHeader
+          actions={
+            factories.length ? (
+              <ScorerFactorySelector factories={factories} selectedValue="unavailable" />
+            ) : undefined
+          }
+          title="Scorers"
+        />
+        <section className="ui-sheet space-y-2 p-5">
+          <h2 className="type-section-title">Factory unavailable</h2>
+          <p className="type-secondary text-muted">
+            {factories.length
+              ? "Choose another factory from the Factory menu."
+              : "No factories are available here. Ask a workspace owner or admin for access."}
+          </p>
+        </section>
+      </PageContainer>
     );
   }
 
@@ -241,7 +248,7 @@ async function ScorersPage({
             >
               <input name="factory" type="hidden" value={factory.id} />
               <label className="type-label block" htmlFor="search-scorers">
-                Search this factory’s scorers
+                Search scorers
               </label>
               <div className="flex flex-wrap items-center gap-2">
                 <input
@@ -298,7 +305,7 @@ async function ScorersPage({
                 {after.data
                   ? "No scorers on this page."
                   : search
-                    ? "No scorers match this search in the selected factory."
+                    ? "No scorers match this search."
                     : "No scorers in this factory yet."}
               </p>
               {empty ? newScorer : null}

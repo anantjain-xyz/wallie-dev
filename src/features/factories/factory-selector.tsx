@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useContext, useTransition, type RefObject } from "react";
+import { useContext, useId, useTransition, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
 import { workspaceFactorySwitchHref } from "@/components/app-shell/workspace-location";
@@ -55,6 +55,7 @@ export function FactorySelector({
   const search = useSearchParams();
   const { startNavigation } = useOptionalRouteProgress();
   const [pending, startTransition] = useTransition();
+  const labelId = useId();
   const chrome = useContext(WorkspaceScopeContext);
   const guarded = onSwitch ? chrome?.guardedPicker : null;
   const inHeader = presentation === "header" || Boolean(guarded);
@@ -64,14 +65,12 @@ export function FactorySelector({
   const factories = activeFactoryOptions(options);
   const selectedFactory = factories.find(({ id }) => id === selectedValue);
   const effectiveValue =
-    selectedFactory ||
-    (selectedValue === "all" && allowAll) ||
-    (inHeader && selectedValue === "pick")
+    selectedFactory || (selectedValue === "all" && allowAll) || selectedValue === "pick"
       ? selectedValue
       : "unavailable";
   const placeholder =
     effectiveValue === "pick"
-      ? "Choose factory"
+      ? "Choose a factory"
       : effectiveValue === "unavailable"
         ? "Factory unavailable"
         : null;
@@ -84,6 +83,12 @@ export function FactorySelector({
       : onManage
         ? guarded?.manageFactoriesHref
         : undefined;
+  if (!factories.length && !manageHref) return null;
+  const triggerLabel = (
+    <span className="min-w-0 truncate" id={labelId}>
+      {label}
+    </span>
+  );
 
   function selectValue(value: string) {
     if (value === effectiveValue || value === "unavailable") return;
@@ -128,19 +133,25 @@ export function FactorySelector({
         <SelectTrigger
           accessibleLabel="Factory"
           aria-busy={pending}
+          aria-describedby={labelId}
           className={WORKSPACE_FACTORY_TRIGGER_CLASS}
           id="workspace-factory-trigger"
           ref={triggerRef}
           title={label}
-        />
+        >
+          {triggerLabel}
+        </SelectTrigger>
       ) : (
         <FilterSelectTrigger
           accessibleLabel="Factory"
           aria-busy={pending}
+          aria-describedby={labelId}
           className="max-w-full sm:max-w-52"
           data-value={effectiveValue}
           ref={triggerRef}
-        />
+        >
+          {triggerLabel}
+        </FilterSelectTrigger>
       )}
       <SelectContent align={inHeader ? "start" : "end"} className={SELECT_FIT_CONTENT_CLASS}>
         {placeholder ? (

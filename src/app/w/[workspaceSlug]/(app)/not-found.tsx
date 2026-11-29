@@ -13,12 +13,11 @@ export default function WorkspaceNotFoundPage() {
   return (
     <PageFailure
       notFound
-      description="The link may be outdated or access may be restricted. Check your account, or ask the person who shared the link for an invitation or an updated link."
       returnHref={href}
       returnLabel={label}
       actions={
         <Link className="ui-button" href="/recovery">
-          Get help
+          Get help with this link
         </Link>
       }
     />

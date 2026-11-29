@@ -16,6 +16,7 @@ vi.mock("./plan", () => ({ pinValidationPlan: mocks.pinPlan }));
 vi.mock("@/lib/pipeline/source-checkpoint", () => ({ captureSourceCheckpoint: mocks.checkpoint }));
 import {
   persistValidationEvidence,
+  requireValidationRunway,
   shouldCaptureValidationEvidence,
   validateCheckpoint,
 } from "./service";
@@ -69,6 +70,59 @@ beforeEach(() => {
   mocks.pinPlan.mockResolvedValue({ plan: { version: 1, commands: [] } });
   mocks.readIdentity.mockResolvedValue({ clean: true, commitSha: sha, treeSha: tree });
   mocks.checkpoint.mockResolvedValue({ kind: "unchanged", baseSha: sha, headSha: sha });
+});
+describe("validation plan admission", () => {
+  it("admits an empty plan only when no required check is missing", () => {
+    const input = {
+      plan: { version: 1 as const, commands: [] },
+      availableMs: 0,
+      mediaAvailable: () => false,
+    };
+    expect(requireValidationRunway({ ...input, profile: { requiredEvidence: [] } })).toEqual(
+      new Set(),
+    );
+    expect(() =>
+      requireValidationRunway({ ...input, profile: { requiredEvidence: ["unit"] } }),
+    ).toThrow(expect.objectContaining({ code: "validation_incomplete" }));
+  });
+
+  it.each([true, false])(
+    "does not treat an unavailable required browser check as optional (%s)",
+    (planRequires) => {
+      const browser = [
+        {
+          key: "fixture",
+          path: "/fixture",
+          timeoutSeconds: 30,
+          interactions: [],
+          regionTestId: "view",
+          excludedTestIds: [],
+          evidence: [{ kind: "screenshot" as const, required: planRequires }],
+        },
+      ];
+      const input = {
+        plan: { version: 2 as const, commands: [], browser },
+        availableMs: 60_000,
+        mediaAvailable: () => false,
+      };
+      expect(() =>
+        requireValidationRunway({
+          ...input,
+          profile: { requiredEvidence: planRequires ? [] : ["browser:screenshot:fixture"] },
+        }),
+      ).toThrow(expect.objectContaining({ code: "validation_unavailable" }));
+      expect(
+        requireValidationRunway({
+          ...input,
+          profile: { requiredEvidence: [] },
+          plan: {
+            ...input.plan,
+            browser: [{ ...browser[0]!, evidence: [{ kind: "screenshot", required: false }] }],
+          },
+        }),
+      ).toEqual(new Set());
+    },
+  );
 });
 describe("durable validation evidence", () => {
   it("executes the plan saved for this run and exact checkpoint", async () => {
@@ -289,6 +343,62 @@ describe("durable validation evidence", () => {
       p_records: [expect.objectContaining({ status: "passed", missingRequiredReports: [] })],
     });
   });
+  it.each([false, true])(
+    "protects required evidence from a stalled optional log (parent aborted: %s)",
+    async (parentAborted) => {
+      vi.useFakeTimers();
+      try {
+        const admin = adminMock();
+        const parent = new AbortController();
+        const capture: Parameters<typeof persistValidationEvidence>[0]["evidence"] = evidence();
+        const logId = "44444444-4444-4444-8444-444444444444";
+        capture.assets.unshift({
+          ...capture.assets[0],
+          id: logId,
+          key: "unit/log",
+          kind: "log",
+          required: false,
+        });
+        const optionalStarted = Promise.withResolvers<AbortSignal>();
+        mocks.upload
+          .mockResolvedValueOnce({ error: null })
+          .mockImplementationOnce((_, input: { signal: AbortSignal }) => {
+            optionalStarted.resolve(input.signal);
+            return new Promise(() => undefined);
+          });
+        const operation = persistValidationEvidence({
+          admin: admin as never,
+          workspaceId: "ws",
+          runId: "run",
+          evidence: capture,
+          finalizationDeadlineMs: Date.now() + 60_000,
+          signal: parentAborted ? parent.signal : undefined,
+        });
+        const reason = new Error("Attempt was canceled");
+        const outcome = parentAborted ? expect(operation).rejects.toBe(reason) : operation;
+        const optional = await optionalStarted.promise;
+        expect(mocks.upload.mock.calls.map(([, asset]) => asset.path)).toEqual([
+          `ws/run/${capture.assets[1].id}`,
+          `ws/run/${logId}`,
+        ]);
+        if (parentAborted) parent.abort(reason);
+        else await vi.advanceTimersByTimeAsync(5_000);
+        await outcome;
+        expect(optional.aborted).toBe(true);
+        if (parentAborted) expect(admin.rpc).not.toHaveBeenCalled();
+        else
+          expect(admin.rpc).toHaveBeenCalledWith(
+            "record_session_validation_evidence",
+            expect.objectContaining({
+              p_assets: [expect.objectContaining({ key: "unit/report" })],
+              p_records: [expect.objectContaining({ status: "passed" })],
+            }),
+          );
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
   it("uses static diagnostics on a failed record write", async () => {
     const admin = adminMock();
     admin.rpc.mockReturnValue(Promise.resolve({ data: null, error: new Error("secret") }));

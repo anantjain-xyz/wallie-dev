@@ -197,7 +197,7 @@ test("compares exact admitted revisions and restores the baseline through Settin
     const activate = page.getByRole("button", { name: "Roll back to this revision" });
     await expect(activate).toBeEnabled({ timeout: 35_000 });
     await activate.press("Enter");
-    const dialog = page.getByRole("alertdialog", { name: "Activate this revision?" });
+    const dialog = page.getByRole("alertdialog", { name: "Roll back to this revision?" });
     await expect(dialog.getByText(baselinePin.digest, { exact: true })).toBeVisible();
     await capture(page, info, "02-shared-rollback-confirmation-dark-mobile", dialog);
     const [response] = await Promise.all([
@@ -205,7 +205,7 @@ test("compares exact admitted revisions and restores the baseline through Settin
         (entry) =>
           new URL(entry.url()).pathname === definitionRoute && entry.request().method() === "POST",
       ),
-      dialog.getByRole("button", { name: "Activate revision" }).press("Enter"),
+      dialog.getByRole("button", { name: "Roll back" }).press("Enter"),
     ]);
     expect(response.request().postDataJSON()).toEqual(command);
     const rollbackBody = await response.json();
@@ -252,7 +252,9 @@ test("compares exact admitted revisions and restores the baseline through Settin
         })
         .and(page.locator("button:enabled")),
     ).toHaveCount(0);
-    await expect(page.getByRole("alertdialog", { name: "Activate this revision?" })).toHaveCount(0);
+    await expect(
+      page.getByRole("alertdialog", { name: "Roll back to this revision?" }),
+    ).toHaveCount(0);
     await capture(
       page,
       info,

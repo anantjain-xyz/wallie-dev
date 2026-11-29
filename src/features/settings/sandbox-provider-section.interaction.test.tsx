@@ -154,14 +154,12 @@ describe("SandboxProviderSection provider selection", () => {
     const user = userEvent.setup();
     renderSection({ settings: sandboxSettings(), variant: "onboarding" });
 
-    expect(
-      screen.getByText("Select a provider to continue with its connection details."),
-    ).toBeVisible();
-    expect(screen.getByText("Active")).toBeVisible();
+    expect(screen.getByText("Choose a provider to configure")).toBeVisible();
+    expect(screen.getByText("Workspace default")).toBeVisible();
 
     await user.click(screen.getByRole("radio", { name: /Vercel Sandbox/ }));
     expect(screen.getByRole("heading", { name: "Connect Vercel Sandbox" })).toBeVisible();
-    expect(screen.getByLabelText("Token")).toBeVisible();
+    expect(screen.getByLabelText("Vercel token")).toBeVisible();
     expect(screen.getByRole("button", { name: "Find teams" })).toBeVisible();
     expect(screen.queryByLabelText("Team ID")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Project ID")).not.toBeInTheDocument();
@@ -237,7 +235,7 @@ describe("SandboxProviderSection saves", () => {
       body: { projectId: "prj_new", teamId: "team_new", token: "vca_new" },
       connection: vercelConnection,
       fields: [
-        ["Token", "vca_new"],
+        ["Vercel token", "vca_new"],
         ["Team ID", "team_new"],
         ["Project ID", "prj_new"],
       ],
@@ -336,7 +334,10 @@ describe("SandboxProviderSection saves", () => {
 
     resolveSave(Response.json({ error: "Validation failed." }, { status: 422 }));
     await waitFor(() => expect(save).toBeEnabled());
-    expect(setFlashMessage).toHaveBeenCalledWith({ kind: "error", text: "Validation failed." });
+    expect(setFlashMessage).toHaveBeenCalledWith({
+      kind: "error",
+      text: "Couldn’t save the Daytona connection. Check the connection details and try again.",
+    });
     expect(onSettingsChange).not.toHaveBeenCalled();
     expect(onDraftStateChange).toHaveBeenLastCalledWith({ dirty: true, pending: false });
     for (const [input, value] of fields) {
@@ -373,7 +374,7 @@ describe("Vercel target discovery", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "Replace connection" }));
-    await user.type(screen.getByLabelText("Token"), "synthetic-token");
+    await user.type(screen.getByLabelText("Vercel token"), "synthetic-token");
     await user.click(screen.getByRole("button", { name: "Find teams" }));
 
     const team = await screen.findByRole("combobox", { name: "Team" });
@@ -476,7 +477,7 @@ describe("Vercel target discovery", () => {
     const { onSettingsChange } = renderSection({ variant: "onboarding" });
 
     await user.click(screen.getByRole("radio", { name: /Vercel Sandbox/ }));
-    await user.type(screen.getByLabelText("Token"), "synthetic-token");
+    await user.type(screen.getByLabelText("Vercel token"), "synthetic-token");
     await user.click(screen.getByRole("button", { name: "Find teams" }));
     const team = await screen.findByRole("combobox", { name: "Team" });
     const save = screen.getByRole("button", { name: "Save connection" });
@@ -533,7 +534,7 @@ describe("Vercel target discovery", () => {
       );
     renderSection();
 
-    await user.type(screen.getByLabelText("Token"), "synthetic-token");
+    await user.type(screen.getByLabelText("Vercel token"), "synthetic-token");
     const find = screen.getByRole("button", { name: "Find teams" });
     await user.click(find);
     expect(await screen.findByText(/No teams found/)).toBeVisible();
@@ -569,10 +570,10 @@ describe("Vercel target discovery", () => {
       variant: "onboarding",
     });
     expect(screen.getByText("Connected project · name unavailable")).toBeVisible();
-    expect(screen.queryByRole("link", { name: "Test capabilities" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Go to sandbox check" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Replace connection" }));
-    await user.type(screen.getByLabelText("Token"), "synthetic-token");
+    await user.type(screen.getByLabelText("Vercel token"), "synthetic-token");
     await user.click(screen.getByRole("button", { name: "Find teams" }));
     expect(await screen.findByText(/Saved project unavailable/)).toBeVisible();
     const project = screen.getByRole("combobox", { name: "Project" });
@@ -618,7 +619,7 @@ describe("SandboxProviderSection disconnect confirmation", () => {
 
     const dialog = await screen.findByRole("alertdialog", { name: "Disconnect E2B?" });
     expect(dialog).toHaveAccessibleDescription(
-      "Disconnecting E2B removes its saved connection from this workspace. Wallie will continue using Vercel Sandbox.",
+      "This removes the saved E2B connection. The workspace default stays Vercel Sandbox. Factories using E2B will need a working connection to run.",
     );
     expect((await axe.run(document.body, axeOptions)).violations).toEqual([]);
 
@@ -697,13 +698,10 @@ describe("SandboxProviderSection disconnect confirmation", () => {
     await user.click(within(dialog).getByRole("button", { name: "Disconnect Daytona" }));
 
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "Connection changed. Retry.",
+      "Couldn’t disconnect the sandbox. Set another provider as the workspace default first if this is your default.",
     );
     expect(screen.getByRole("alertdialog", { name: "Disconnect Daytona?" })).toBeVisible();
-    expect(setFlashMessage).toHaveBeenCalledWith({
-      kind: "error",
-      text: "Connection changed. Retry.",
-    });
+    expect(setFlashMessage).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Disconnect Daytona" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
@@ -725,10 +723,10 @@ describe("SandboxProviderSection saved connections", () => {
 
     expect(screen.getByRole("heading", { level: 3, name: "Sandbox connections" })).toBeVisible();
     const heading = screen.getByRole("heading", { name: "Vercel Sandbox connected" });
-    const testCapabilities = screen.getByRole("link", { name: "Test capabilities" });
+    const testCapabilities = screen.getByRole("link", { name: "Go to sandbox check" });
     const replaceConnection = screen.getByRole("button", { name: "Replace connection" });
     const disconnectGuidance = screen.getByText(
-      "Switch to another connected provider before disconnecting this one.",
+      "Set another connected provider as the workspace default before disconnecting this one.",
     );
     const header = heading.parentElement?.parentElement;
 
@@ -745,13 +743,15 @@ describe("SandboxProviderSection saved connections", () => {
     expect(screen.getByText("team_123")).toBeVisible();
     expect(screen.getByText("Project ID")).toBeVisible();
     expect(screen.getByText("prj_123")).toBeVisible();
-    expect(screen.queryByLabelText("Token")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Vercel token")).not.toBeInTheDocument();
     expect(disconnectGuidance).toBeVisible();
     expect(testCapabilities).toHaveAttribute("href", "#verify");
     expect(
       screen.queryByRole("button", { name: "Disconnect Vercel Sandbox" }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Use this provider" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Set as workspace default" }),
+    ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("radio", { name: /E2B/ }));
     expect(screen.getByRole("heading", { name: "E2B connected" })).toBeVisible();
@@ -760,11 +760,13 @@ describe("SandboxProviderSection saved connections", () => {
     expect(screen.queryByText("Team ID")).not.toBeInTheDocument();
     expect(screen.queryByText("API URL")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("API key")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Use this provider" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Set as workspace default" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Disconnect E2B" })).toBeEnabled();
-    expect(screen.queryByRole("link", { name: "Test capabilities" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Go to sandbox check" })).not.toBeInTheDocument();
     expect(
-      screen.queryByText("Switch to another connected provider before disconnecting this one."),
+      screen.queryByText(
+        "Set another connected provider as the workspace default before disconnecting this one.",
+      ),
     ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("radio", { name: /Daytona/ }));
@@ -775,7 +777,7 @@ describe("SandboxProviderSection saved connections", () => {
     expect(screen.getByText("Target")).toBeVisible();
     expect(screen.getByText("us")).toBeVisible();
     expect(screen.queryByLabelText("API key")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Use this provider" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Set as workspace default" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Disconnect Daytona" })).toBeEnabled();
   });
 
@@ -802,7 +804,7 @@ describe("SandboxProviderSection saved connections", () => {
     expect(
       screen.queryByRole("heading", { name: "Vercel Sandbox connected" }),
     ).not.toBeInTheDocument();
-    const token = screen.getByLabelText("Token");
+    const token = screen.getByLabelText("Vercel token");
     expect(token).toHaveValue("");
     await user.click(screen.getByRole("button", { name: "Enter IDs manually" }));
     expect(screen.getByLabelText("Team ID")).toHaveValue("team_123");
@@ -821,11 +823,11 @@ describe("SandboxProviderSection saved connections", () => {
     expect(screen.getByText("team_123")).toBeVisible();
     expect(screen.queryByText("team_draft")).not.toBeInTheDocument();
     expect(screen.queryByText("secret-should-not-leak")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Token")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Vercel token")).not.toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Replace connection" }));
-    expect(screen.getByLabelText("Token")).toHaveValue("");
+    expect(screen.getByLabelText("Vercel token")).toHaveValue("");
     await user.click(screen.getByRole("button", { name: "Enter IDs manually" }));
     expect(screen.getByLabelText("Team ID")).toHaveValue("team_123");
   });
@@ -849,7 +851,7 @@ describe("SandboxProviderSection saved connections", () => {
 
     await user.click(screen.getByRole("button", { name: "Replace connection" }));
     await user.click(screen.getByRole("button", { name: "Enter IDs manually" }));
-    await user.type(screen.getByLabelText("Token"), "vca_new");
+    await user.type(screen.getByLabelText("Vercel token"), "vca_new");
     await user.clear(screen.getByLabelText("Team ID"));
     await user.type(screen.getByLabelText("Team ID"), "team_new");
     await user.clear(screen.getByLabelText("Project ID"));
@@ -862,7 +864,7 @@ describe("SandboxProviderSection saved connections", () => {
     expect(screen.getByText("team_new")).toBeVisible();
     expect(screen.getByText("prj_new")).toBeVisible();
     expect(screen.getByText("Updated Aug 15, 2026")).toBeVisible();
-    expect(screen.queryByLabelText("Token")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Vercel token")).not.toBeInTheDocument();
     expect(screen.queryByText("vca_new")).not.toBeInTheDocument();
   });
 
@@ -884,25 +886,29 @@ describe("SandboxProviderSection saved connections", () => {
     const { onSettingsChange, setFlashMessage } = renderSection({ settings, stateful: true });
 
     await user.click(screen.getByRole("radio", { name: /E2B/ }));
-    await user.click(screen.getByRole("button", { name: "Use this provider" }));
+    await user.click(screen.getByRole("button", { name: "Set as workspace default" }));
 
     await waitFor(() => expect(onSettingsChange).toHaveBeenCalledWith(activated));
     expect(setFlashMessage).toHaveBeenCalledWith({
       kind: "success",
-      text: "E2B is now active.",
+      text: "E2B is now the workspace default.",
     });
-    expect(screen.getByRole("link", { name: "Test capabilities" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Go to sandbox check" })).toHaveAttribute(
       "href",
       "#verify",
     );
     expect(
-      screen.getByText("Switch to another connected provider before disconnecting this one."),
+      screen.getByText(
+        "Set another connected provider as the workspace default before disconnecting this one.",
+      ),
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: "Disconnect E2B" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Use this provider" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Set as workspace default" }),
+    ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("radio", { name: /Vercel Sandbox/ }));
-    expect(screen.getByRole("button", { name: "Use this provider" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Set as workspace default" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Disconnect Vercel Sandbox" })).toBeEnabled();
   });
 
@@ -939,7 +945,9 @@ describe("SandboxProviderSection saved connections", () => {
     expect(screen.getByRole("heading", { name: "Vercel Sandbox connected" })).toBeVisible();
     expect(screen.getByText("vca_…1234")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Replace connection" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Use this provider" })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Token")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Set as workspace default" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Vercel token")).not.toBeInTheDocument();
   });
 });

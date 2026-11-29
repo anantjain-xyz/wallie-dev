@@ -86,14 +86,24 @@ const GOVERNANCE_FACTORY_RESET_PARAMS = [
   "afterOAuthGrant",
 ] as const;
 
-function Unavailable({ actions, href, text }: { actions?: ReactNode; href: string; text: string }) {
+function Unavailable({
+  actions,
+  href,
+  linkLabel = "Back to access",
+  text,
+}: {
+  actions?: ReactNode;
+  href: string;
+  linkLabel?: string;
+  text: string;
+}) {
   return (
     <PageContainer className="pt-5 sm:pt-10">
-      <PageHeader actions={actions} actionsRightOnDesktop title="Governance" />
+      <PageHeader actions={actions} actionsRightOnDesktop title="Access" />
       <div className="ui-sheet space-y-3 p-4 sm:p-5">
         <p className="type-secondary text-muted">{text}</p>
         <BackLink className="ui-button" href={href}>
-          Back to governance
+          {linkLabel}
         </BackLink>
       </div>
     </PageContainer>
@@ -119,6 +129,12 @@ function GovernanceResources({
   const selectedBinding = bindings.find(({ id }) => id === data.selectedBindingId);
   const selectedActor =
     source?.kind === "actor" ? memberOptions.find(({ id }) => id === source.id) : null;
+  const eventDependenciesUnavailable =
+    !subscriptions ||
+    subscriptions.subscriptions.some(
+      ({ authorized, status, grantId, grantVersion }) =>
+        authorized && status !== "revoked" && (!grantId || grantVersion === undefined),
+    );
   const grantDependencies = (grant: NonNullable<typeof grantList.selected>) =>
     subscriptions?.subscriptions
       .filter(
@@ -182,6 +198,7 @@ function GovernanceResources({
                   <GrantCard
                     data={data}
                     eventDependencies={grantDependencies(grantList.selected)}
+                    eventDependenciesUnavailable={eventDependenciesUnavailable}
                     focused
                     grant={grantList.selected}
                     scope={scope}
@@ -197,6 +214,7 @@ function GovernanceResources({
                   key={`${source.id}:${grantList.selected.version}:${query.afterToken ?? ""}`}
                   asOf={data.asOf}
                   factoryActive={canApprove}
+                  paged={Boolean(query.afterToken)}
                   factoryId={factory.id}
                   grant={{
                     id: grantList.selected.id,
@@ -229,7 +247,7 @@ function GovernanceResources({
         );
       case "binding":
         return (
-          <PageSection anchorId="credential-ownership" title="Credential ownership">
+          <PageSection anchorId="credential-ownership" title="Service credential bindings">
             {selectedBinding ? (
               <div className="ui-sheet">
                 <CredentialCard credential={selectedBinding} data={data} focused scope={scope} />
@@ -241,12 +259,12 @@ function GovernanceResources({
         );
       case "actor":
         return (
-          <PageSection title="Audit actor">
+          <PageSection title="Actor details">
             <div className="ui-sheet p-4 sm:p-5">
               <MetadataList>
                 <MetadataItem
                   label="Workspace member"
-                  value={selectedActor?.label ?? "Former workspace member or unavailable"}
+                  value={selectedActor?.label ?? "Workspace member unavailable"}
                 />
                 <MetadataItem
                   label="Member ID"
@@ -348,6 +366,7 @@ function GovernanceResources({
               <GrantCard
                 data={data}
                 eventDependencies={grantDependencies(grant)}
+                eventDependenciesUnavailable={eventDependenciesUnavailable}
                 grant={grant}
                 key={grant.id}
                 scope={scope}
@@ -355,7 +374,9 @@ function GovernanceResources({
             ))}
           </div>
         ) : (
-          <p className="type-secondary text-muted">No execution grants on this page.</p>
+          <p className="type-secondary text-muted">
+            {query.afterGrant ? "No more execution grants." : "No execution grants yet."}
+          </p>
         )}
         <GovernanceResourcePages
           href={`${filterHref("afterGrant")}#execution-grants`}
@@ -368,7 +389,7 @@ function GovernanceResources({
           </div>
         )}
       </PageSection>
-      <PageSection anchorId="credential-ownership" title="Credential ownership">
+      <PageSection anchorId="credential-ownership" title="Service credential bindings">
         {bindings.length ? (
           <div className="ui-sheet divide-y divide-border">
             {bindings.map((credential) => (
@@ -381,7 +402,11 @@ function GovernanceResources({
             ))}
           </div>
         ) : (
-          <p className="type-secondary text-muted">No service credential bindings on this page.</p>
+          <p className="type-secondary text-muted">
+            {query.afterBinding
+              ? "No more credential bindings."
+              : "No service credentials attached yet."}
+          </p>
         )}
         <GovernanceResourcePages
           href={`${filterHref("afterBinding")}#credential-ownership`}
@@ -407,19 +432,29 @@ async function GovernancePage({
   ]);
   const managedFactories = factories.filter(({ canManage }) => canManage);
   if (!scope && managedFactories.length === 0) {
+    const requested = typeof query.factory === "string" ? query.factory.toLowerCase() : null;
+    const knownRoleBlock = factories.some(
+      ({ id }) => query.factory === undefined || query.factory === "all" || requested === id,
+    );
     return (
       <PageContainer className="pt-5 sm:pt-10">
-        <PageHeader title="Governance" />
+        <PageHeader title="Access" />
         <div className="ui-sheet space-y-3 p-4 sm:p-5">
-          <h2 className="font-semibold text-foreground">Factory manager access required</h2>
-          <p className="type-secondary text-muted">
-            You can still review or disconnect your own clients in Personal settings.
-          </p>
+          <h2 className="font-semibold text-foreground">
+            {knownRoleBlock
+              ? "Factory manager access required"
+              : "No factories are available for this view"}
+          </h2>
+          {knownRoleBlock && (
+            <p className="type-secondary text-muted">
+              Ask a workspace owner, admin, or factory manager for access.
+            </p>
+          )}
           <Link
             className="ui-button"
             href={`${workspaceSettingsPath(workspaceSlug, { category: "personal" })}#connected-clients`}
           >
-            Manage your connected clients
+            Manage your app connections
           </Link>
         </div>
       </PageContainer>
@@ -435,7 +470,7 @@ async function GovernancePage({
             selectedValue="unavailable"
           />
         }
-        title="Governance"
+        title="Access"
         workspaceSlug={workspaceSlug}
       />
     );
@@ -459,7 +494,7 @@ async function GovernancePage({
       <Unavailable
         actions={factorySelector}
         href={overviewHref}
-        text="This governance record is unavailable."
+        text="This access record is unavailable."
       />
     );
   }
@@ -469,11 +504,17 @@ async function GovernancePage({
     ...governanceSourceQuery(source.data),
   });
   if (!parsed.success) {
+    const badAuditCursor = parsed.error.issues.every(({ path }) => path[0] === "beforeAudit");
     return (
       <Unavailable
         actions={factorySelector}
-        href={historyHref}
-        text="This governance page link is unavailable."
+        href={badAuditCursor ? `${historyHref}#governance-audit` : overviewHref}
+        linkLabel={badAuditCursor ? "View latest audit events" : undefined}
+        text={
+          badAuditCursor
+            ? "This audit page link is unavailable."
+            : "This access page link is unavailable."
+        }
       />
     );
   }
@@ -493,16 +534,17 @@ async function GovernancePage({
       return (
         <Unavailable
           actions={factorySelector}
-          href={historyHref}
-          text="This audit page link is unavailable. Open the latest audit events."
+          href={`${historyHref}#governance-audit`}
+          linkLabel="View latest audit events"
+          text="This audit page link is unavailable."
         />
       );
     }
     return (
       <Unavailable
         actions={factorySelector}
-        href={historyHref}
-        text="Governance records are temporarily unavailable."
+        href={overviewHref}
+        text="Couldn’t load access records. Reload this page to try again."
       />
     );
   }
@@ -520,17 +562,13 @@ async function GovernancePage({
         eyebrow={
           source.data ? (
             <BackLink className="hover:text-foreground" href={overviewHref}>
-              Governance
+              Back to access
             </BackLink>
           ) : undefined
         }
         eyebrowAsPlain
-        description={
-          source.data
-            ? `Factory: ${factory.name}`
-            : `The factory selector scopes principals, execution grants, credentials, subscriptions, and audit to ${factory.name}.`
-        }
-        title="Governance"
+        description={source.data ? `Factory: ${factory.name}` : undefined}
+        title="Access"
       />
       <div className="space-y-8">
         <GovernanceResources
@@ -565,8 +603,8 @@ async function GovernancePage({
               id="connected-clients"
             >
               {scope.isOperator
-                ? "Manage workspace OAuth connections"
-                : "Manage your connected clients"}
+                ? "Manage workspace app connections"
+                : "Manage your app connections"}
             </Link>
           </nav>
         )}
@@ -590,7 +628,11 @@ export default scopeFactoryIndex(GovernancePage, {
     if (kind === "event" ? data.audit.events.length !== 1 : !grant) return null;
     return (
       <PageContainer className="pt-5 sm:pt-10">
-        <PageHeader title="Governance" description={`${factory.name} · Archived, read-only`} />
+        <PageHeader
+          title="Access"
+          eyebrow={factory.name}
+          description="Retained record · read-only"
+        />
         {grant ? (
           <PageSection anchorId="execution-grants" title="Execution grant">
             <div className="ui-sheet">
@@ -605,5 +647,5 @@ export default scopeFactoryIndex(GovernancePage, {
   },
   resetParams: GOVERNANCE_FACTORY_RESET_PARAMS,
   route: "governance",
-  title: "Governance",
+  title: "Access",
 });

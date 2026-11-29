@@ -10,17 +10,23 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import type { z } from "zod";
+import { z } from "zod";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { PageSection } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select";
 import { Status } from "@/components/ui/status";
+import {
+  factoryEditorPost,
+  fetchFactoryEditor,
+  isFactoryWriteRejection,
+} from "@/features/factory-definition/editor-requests";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
 import {
   createFactoryScorerSchema,
+  scorerRevisionSchema,
   saveFactoryScorerRevisionSchema,
   scorerRevisionMutationResponseSchema,
 } from "@/lib/factory-scorers/authoring-contracts";
@@ -30,7 +36,7 @@ import {
   type FactoryScorerEvidenceKind,
 } from "@/lib/factory-scorers/contracts";
 import type { FactoryScorerPreset } from "@/lib/factory-scorers/presets";
-import { workspaceScorerDetailPath } from "@/lib/routes";
+import { workspaceScorerDetailPath, workspaceScorersPath } from "@/lib/routes";
 
 import { useScorerDraftGuard } from "./scorer-draft-guard";
 import { scorerEvidenceLabels } from "./scorer-evidence-labels";
@@ -139,25 +145,46 @@ export function ScorerForm({
   const focusField = useRef<keyof DraftValues | null>(null);
   const [message, setMessage] = useState<FlashMessage | null>(null);
   const [conflict, setConflict] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState<ScorerCommand | null>(null);
+  const [checked, setChecked] = useState(false);
+  const [verifiedHref, setVerifiedHref] = useState<string | null>(null);
   const requiresReload = historical || conflict;
   const scorers = `/api/workspaces/${workspaceId}/factories/${factoryId}/scorers`;
   const endpoint = create ? scorers : `${scorers}/${draft.scorerId}/revisions`;
-  const action = useApiAction<unknown, [ScorerCommand]>({
+  const action = useApiAction<
+    z.output<typeof scorerRevisionMutationResponseSchema>,
+    [ScorerCommand]
+  >({
     async call(command) {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(command),
-      });
-      if (response.status === 409) {
-        const failure = await response
-          .clone()
-          .json()
-          .catch(() => null);
-        if (!create && failure?.code === "stale_revision") setConflict(true);
-        else if (
+      try {
+        const result = await fetchFactoryEditor(
+          endpoint,
+          scorerRevisionMutationResponseSchema,
+          factoryEditorPost(command),
+        );
+        const { revision } = result;
+        if (
+          draft.kind === "revise"
+            ? revision.scorer_id !== draft.scorerId ||
+              revision.revision_number !== draft.expectedRevisionNumber + 1
+            : revision.revision_number !== 1
+        )
+          throw new Error("Unexpected rubric receipt.");
+        return Response.json(result);
+      } catch (failure) {
+        if (!isFactoryWriteRejection(failure)) {
+          setUnconfirmed(command);
+          setChecked(false);
+          throw new Error(
+            "Couldn’t confirm the published revision. Check the scorer before publishing again.",
+          );
+        }
+        if (!create && failure.code === "stale_revision") {
+          setConflict(true);
+          throw new Error("Another revision was published.");
+        } else if (
           create &&
-          failure?.code === "identifier_in_use" &&
+          failure.code === "identifier_in_use" &&
           "slug" in command &&
           command.slug
         ) {
@@ -166,15 +193,22 @@ export function ScorerForm({
             slug: "That identifier is already in use. Enter a different one or clear this field to generate one.",
           });
         }
+        if (failure.status === 403)
+          throw new Error(
+            "You need permission to manage this factory to publish scorer revisions.",
+          );
+        if (failure.code === "identifier_in_use")
+          throw new Error("A scorer with this identifier already exists in this factory.");
+        if (failure.status === 400 || failure.status === 422)
+          throw new Error("Check the rubric’s evidence and scoring rules before publishing.");
+        throw new Error(
+          "Couldn’t publish the rubric. Check the scorer and factory before trying again.",
+        );
       }
-      return response;
     },
     errorText: create ? "Could not publish the scorer." : "Could not publish the rubric revision.",
     setFlashMessage: setMessage,
-    onSuccess(payload) {
-      const saved = scorerRevisionMutationResponseSchema.safeParse(payload);
-      if (!saved.success) throw new Error("Could not read the published rubric revision.");
-      const { revision } = saved.data;
+    onSuccess({ revision }) {
       if (dirty) dirty.current = false;
       router.push(
         workspaceScorerDetailPath(workspaceSlug, revision.scorer_id, {
@@ -186,10 +220,74 @@ export function ScorerForm({
     },
   });
 
+  const check = useApiAction<
+    { revision: z.output<typeof scorerRevisionSchema> | null },
+    [ScorerCommand]
+  >({
+    async call(command) {
+      try {
+        let scorerId = draft.kind === "revise" ? draft.scorerId : null;
+        if ("name" in command && command.slug) {
+          const list = z.object({
+            scorers: z.array(
+              z.object({ id: z.string().uuid(), slug: z.string(), name: z.string() }),
+            ),
+          });
+          const query = new URLSearchParams({ slug: command.slug, limit: "1" });
+          const { scorers: candidates } = await fetchFactoryEditor(`${scorers}?${query}`, list);
+          scorerId =
+            candidates.find(({ slug, name }) => slug === command.slug && name === command.name)
+              ?.id ?? null;
+        }
+        if (!scorerId) return Response.json({ revision: null });
+        const version =
+          "expectedRevisionNumber" in command ? command.expectedRevisionNumber + 1 : 1;
+        const { revision } = await fetchFactoryEditor(
+          `${scorers}/${scorerId}/revisions?revisionNumber=${version}`,
+          z.object({ revision: scorerRevisionSchema.nullable() }),
+        );
+        if (
+          revision?.scorer_id === scorerId &&
+          revision.revision_number === version &&
+          JSON.stringify(revision.definition) === JSON.stringify(command.definition)
+        ) {
+          return Response.json({ revision });
+        }
+        if (revision && "expectedRevisionNumber" in command) setConflict(true);
+        return Response.json({ revision: null });
+      } catch {
+        throw new Error("Couldn’t check the rubric. Your edits are still here. Try again.");
+      }
+    },
+    errorText: "Couldn’t check the rubric.",
+    setFlashMessage: setMessage,
+    onSuccess({ revision }) {
+      setChecked(true);
+      if (!revision) {
+        setMessage({
+          kind: "info",
+          text: "No matching revision is visible yet. Your edits are still here.",
+        });
+        return;
+      }
+      setMessage({
+        kind: "success",
+        text: `Rubric revision ${revision.revision_number} matches what you submitted.`,
+      });
+      setVerifiedHref(
+        workspaceScorerDetailPath(workspaceSlug, revision.scorer_id, {
+          factory: factoryId,
+          revision: revision.id,
+        }),
+      );
+    },
+  });
+  const busy = action.isBusy || check.isBusy;
+
   useLayoutEffect(() => {
-    setBusy?.(action.isBusy);
+    setBusy?.(busy);
     return () => setBusy?.(false);
-  }, [action.isBusy, setBusy]);
+  }, [busy, setBusy]);
 
   useEffect(
     () => () => {
@@ -269,7 +367,7 @@ export function ScorerForm({
         field === "requiredEvidence" && !values.requiredEvidence.length
           ? "Choose at least one kind of evidence."
           : field === "failThreshold" && issue.message.includes("disjoint")
-            ? `Set the fail threshold ${values.direction === "higher_is_better" ? "below" : "above"} the pass threshold. The inclusive pass and fail intervals must not overlap.`
+            ? `Set the fail threshold ${values.direction === "higher_is_better" ? "below" : "above"} the pass threshold. A score can’t count as both pass and fail.`
             : issue.code === "invalid_type" && numericFields.some(({ name }) => name === field)
               ? "Enter a score."
               : issue.message;
@@ -285,18 +383,19 @@ export function ScorerForm({
     const first = order.find((field) => nextErrors[field] !== undefined);
     focusField.current = first ?? null;
     setErrors(nextErrors);
-    setMessage({
-      kind: "error",
-      text: first
-        ? `Review the highlighted fields. ${nextErrors[first]}`
-        : (result.error.issues[0]?.message ?? "Review the draft rubric."),
-    });
+    setMessage(
+      first
+        ? Object.keys(nextErrors).length > 1
+          ? { kind: "error", text: "Fix the highlighted fields." }
+          : null
+        : { kind: "error", text: "Review the draft rubric before publishing." },
+    );
     return null;
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (requiresReload) return;
+    if (requiresReload || unconfirmed) return;
     const command = parseDraft();
     if (!command) return;
     setMessage(null);
@@ -327,12 +426,14 @@ export function ScorerForm({
       noValidate
       onSubmit={submit}
     >
-      {requiresReload ? (
+      {requiresReload || unconfirmed ? (
         <div className="space-y-2 rounded-md border border-border p-3">
-          <p className="type-secondary">
-            Another revision was published. Copy your draft before reloading, then review it against
-            the latest rubric. Reloading won’t publish your edits.
-          </p>
+          {requiresReload ? (
+            <p className="type-secondary">
+              Another revision was published. Reloading discards these edits. Copy them first to
+              compare with the latest revision.
+            </p>
+          ) : null}
           <div className="flex flex-wrap gap-2">
             <button
               className="ui-button"
@@ -342,43 +443,45 @@ export function ScorerForm({
                   await navigator.clipboard.writeText(JSON.stringify(values, null, 2));
                   setMessage({
                     kind: "success",
-                    text: "Draft copied, including both score scales.",
+                    text: "Rubric edits copied, including both score scales.",
                   });
                 } catch {
                   setMessage({
                     kind: "error",
-                    text: "Could not copy your draft. Keep editing or copy the fields manually before reloading.",
+                    text: "Couldn’t copy your rubric edits. Copy the fields manually before leaving.",
                   });
                 }
               }}
             >
-              Copy draft
+              Copy edits
             </button>
-            <a
-              className="ui-button"
-              href={reloadHref}
-              onClick={(event) => {
-                if (
-                  event.metaKey ||
-                  event.ctrlKey ||
-                  event.shiftKey ||
-                  event.altKey ||
-                  !guard?.dirty.current
-                )
-                  return;
-                event.preventDefault();
-                guard.guard(() => {
-                  guard.dirty.current = false;
-                  window.location.assign(reloadHref);
-                }, event.currentTarget);
-              }}
-            >
-              Reload latest revision
-            </a>
+            {requiresReload ? (
+              <a
+                className="ui-button"
+                href={reloadHref}
+                onClick={(event) => {
+                  if (
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.altKey ||
+                    !guard?.dirty.current
+                  )
+                    return;
+                  event.preventDefault();
+                  guard.guard(() => {
+                    guard.dirty.current = false;
+                    window.location.assign(reloadHref);
+                  }, event.currentTarget);
+                }}
+              >
+                Reload latest revision
+              </a>
+            ) : null}
           </div>
         </div>
       ) : null}
-      <fieldset aria-busy={action.isBusy} className="min-w-0 space-y-4" disabled={action.isBusy}>
+      <fieldset aria-busy={busy} className="min-w-0 space-y-4" disabled={busy || !!unconfirmed}>
         <legend className="sr-only">Draft rubric</legend>
         {create ? (
           <Field id={`${id}-name`} label="Scorer name" error={errors.name}>
@@ -405,7 +508,8 @@ export function ScorerForm({
         <fieldset aria-describedby={`${id}-evidence-hint`} className="min-w-0 space-y-2">
           <legend className="type-label text-foreground">Required evidence</legend>
           <p className="type-annotation text-muted" id={`${id}-evidence-hint`}>
-            Choose at least one. Runs missing or withholding required evidence are excluded.
+            Choose at least one kind of evidence. The scorer skips runs when required evidence is
+            missing or withheld.
           </p>
           {errors.requiredEvidence ? (
             <p className="type-annotation text-danger" id={`${id}-requiredEvidence-error`}>
@@ -521,8 +625,9 @@ export function ScorerForm({
           </details>
         ) : null}
         <p className="type-secondary break-words text-muted">
-          Publishing to <strong className="font-medium text-foreground">{factoryLabel}</strong>.
-          Publishing doesn’t change active bindings.
+          Publishes this rubric in{" "}
+          <strong className="font-medium text-foreground">{factoryLabel}</strong>. The revision used
+          for new sessions won’t change.
         </p>
         <div className="flex flex-wrap items-center gap-2">
           {create && draft.preset ? (
@@ -535,7 +640,7 @@ export function ScorerForm({
                 else restore();
               }}
             >
-              Restore preset
+              Reset to preset
             </button>
           ) : null}
           <button
@@ -550,7 +655,7 @@ export function ScorerForm({
             }}
             type="button"
           >
-            Validate rubric
+            Check rubric
           </button>
           <button className="ui-button ui-button-primary" disabled={requiresReload} type="submit">
             <ActionButtonLabel
@@ -562,6 +667,58 @@ export function ScorerForm({
         </div>
       </fieldset>
       <InlineActionMessage message={message} />
+      {unconfirmed ? (
+        <div className="space-y-2">
+          {verifiedHref ? (
+            <a className="ui-button" href={verifiedHref} target="_blank" rel="noreferrer">
+              View matching revision <span className="sr-only">(opens in a new tab)</span>
+            </a>
+          ) : "name" in unconfirmed && !unconfirmed.slug ? (
+            <>
+              <p className="type-secondary text-muted">
+                Wallie chooses the identifier when you leave it blank. Check this factory’s scorers
+                before publishing again.
+              </p>
+              <a
+                className="ui-button"
+                href={workspaceScorersPath(workspaceSlug, {
+                  factory: factoryId,
+                  q: unconfirmed.name,
+                })}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Find scorer in this factory <span className="sr-only">(opens in a new tab)</span>
+              </a>
+            </>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <button
+                className="ui-button"
+                type="button"
+                disabled={busy}
+                onClick={() => void check.run(unconfirmed)}
+              >
+                <ActionButtonLabel
+                  idle="Check published rubric"
+                  pending={check.isBusy}
+                  pendingLabel="Checking rubric…"
+                />
+              </button>
+              {checked && !requiresReload ? (
+                <button
+                  className="ui-button"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setUnconfirmed(null)}
+                >
+                  Back to edits
+                </button>
+              ) : null}
+            </div>
+          )}
+        </div>
+      ) : null}
     </form>
   );
   return create ? (

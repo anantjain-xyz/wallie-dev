@@ -18,7 +18,7 @@ import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { useCandidateTests } from "@/features/factory-definition/use-candidate-tests";
 import { useBlockPersonalSettings } from "@/features/settings/personal-settings-navigation";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
-import { readResponseJson } from "@/features/settings/use-api-action";
+import { workspaceActionError } from "@/features/settings/workspace-action-error";
 import {
   factorySettingsResponseSchema,
   type FactorySettingsCommand,
@@ -54,7 +54,7 @@ type FactorySettings = {
   publishEligibility: string | null;
   dirtySections: DirtySections;
   setDirty: (section: FormSection, displayed: FactorySettingsSnapshot | null) => void;
-  reload: () => Promise<void>;
+  reload: () => Promise<boolean>;
   save: (
     baseline: FactorySettingsSnapshot,
     patch: FactorySettingsPatch,
@@ -68,9 +68,20 @@ export function useFactorySettings() {
   return useContext(FactorySettingsContext);
 }
 
-async function readFactorySettings(response: Response) {
-  const parsed = factorySettingsResponseSchema.safeParse(await readResponseJson(response));
-  if (!parsed.success) throw new Error("The server returned invalid factory settings.");
+async function readFactorySettings(response: Response, fallback: string) {
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const error = body && typeof body === "object" && "error" in body ? body.error : null;
+    throw new Error(
+      workspaceActionError(response.status, body) ??
+        (response.status === 422 &&
+        error === "A current passing smoke test is required for the exact factory candidate."
+          ? "Run a configuration test for this draft before publishing."
+          : fallback),
+    );
+  }
+  const parsed = factorySettingsResponseSchema.safeParse(body);
+  if (!parsed.success) throw new Error(fallback);
   return parsed.data.snapshot;
 }
 
@@ -100,7 +111,7 @@ export function FactorySettingsProvider({
     active: canManage,
   });
   const hasDirtySections = Object.keys(dirtySections).length > 0;
-  useBlockPersonalSettings(busy || hasDirtySections);
+  useBlockPersonalSettings(hasDirtySections, busy);
   const canPublish = candidateTests.eligible && !hasDirtySections && !conflict;
   let publishEligibility: string | null = null;
   if (draft && !conflict) {
@@ -108,7 +119,7 @@ export function FactorySettingsProvider({
     else if (canPublish) publishEligibility = "Ready to publish this draft.";
     else if (candidateTests.panel.error) {
       publishEligibility =
-        "Could not verify publication eligibility. Reload or review the configuration tests.";
+        "Couldn’t check if this draft can be published. Reload or open configuration tests.";
     } else if (candidateTests.panel.eligibility) {
       const { activationNumber, reason } = candidateTests.panel.eligibility;
       publishEligibility =
@@ -116,25 +127,29 @@ export function FactorySettingsProvider({
           ? (reason ?? "A current passing test is required to publish this draft.")
           : "The active factory revision changed. Reload configuration before publishing.";
     } else {
-      publishEligibility = "Checking publication eligibility…";
+      publishEligibility = "Checking whether the draft can be published…";
     }
   }
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
+      const fallback = "Couldn’t load factory configuration. Reload to try again.";
       try {
-        const next = await readFactorySettings(await fetch(url, { cache: "no-store", signal }));
-        if (signal?.aborted) return;
+        const response = await fetch(url, { cache: "no-store", signal }).catch(() => {
+          throw new Error(fallback);
+        });
+        const next = await readFactorySettings(response, fallback);
+        if (signal?.aborted) return false;
         setSnapshot(next);
         setPhase(next ? "ready" : "legacy");
         setConflict(null);
         setError(null);
+        return true;
       } catch (caught) {
-        if (signal?.aborted) return;
+        if (signal?.aborted) return false;
         setPhase((current) => (current === "ready" ? current : "error"));
-        setError(
-          caught instanceof Error ? caught.message : "Factory settings could not be loaded.",
-        );
+        setError(caught instanceof Error ? caught.message : fallback);
+        return false;
       }
     },
     [url],
@@ -160,12 +175,13 @@ export function FactorySettingsProvider({
   );
 
   async function reload() {
-    if (inFlight.current || phase === "loading") return;
+    if (inFlight.current || phase === "loading") return false;
     inFlight.current = true;
     setBusy(true);
     try {
-      await load();
+      const loaded = await load();
       candidateTests.refresh();
+      return loaded;
     } finally {
       setBusy(false);
       inFlight.current = false;
@@ -179,19 +195,25 @@ export function FactorySettingsProvider({
     inFlight.current = true;
     setBusy(true);
     setError(null);
+    const fallback =
+      body.action === "publish"
+        ? "Couldn’t confirm publication. Reload configuration to check which version is published."
+        : "Couldn’t confirm the draft was saved. Reload configuration before trying again.";
     try {
       const response = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
+      }).catch(() => {
+        throw new Error(fallback);
       });
       if (response.status === 409) {
         const message = "Factory settings changed. Reload to review the latest draft.";
         setConflict(message);
         throw new Error(message);
       }
-      const next = await readFactorySettings(response);
-      if (!next) throw new Error("The saved factory settings were missing from the response.");
+      const next = await readFactorySettings(response, fallback);
+      if (!next) throw new Error(fallback);
       setSnapshot(next);
       if (submittedDraft) {
         setDirtySections((current) => advanceUnchangedSections(current, submittedDraft, next));
@@ -321,7 +343,7 @@ export function FactorySettingsPanel({ editorHref }: { editorHref?: string }) {
                 className="ui-button"
                 href={needsTest ? `${editorHref}#candidate-tests` : editorHref}
               >
-                {needsTest ? "Review configuration tests" : "Open definition editor"}
+                {needsTest ? "Open configuration tests" : "Open Pipeline editor"}
               </Link>
             ) : null}
             {canManage && draft && snapshot ? (

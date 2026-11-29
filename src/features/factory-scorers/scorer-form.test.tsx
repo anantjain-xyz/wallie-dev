@@ -75,16 +75,17 @@ it("validates numeric thresholds locally and publishes the exact valid rubric", 
     fireEvent.change(screen.getByLabelText(name), { target: { value } });
   }
   fireEvent.click(screen.getByRole("checkbox", { name: "Code diff" }));
-  fireEvent.click(screen.getByRole("button", { name: "Validate rubric" }));
+  fireEvent.click(screen.getByRole("button", { name: "Check rubric" }));
   expect(screen.getByLabelText("Fail threshold")).toHaveFocus();
   expect(screen.getByLabelText("Fail threshold")).toHaveAccessibleDescription(
     /below the pass threshold/,
   );
-  expect(screen.getByRole("alert")).toHaveTextContent("inclusive pass and fail intervals");
+  expect(screen.getByText(/A score can’t count as both pass and fail/)).toBeVisible();
+  expect(screen.queryByText("Fix the highlighted fields.")).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
 
   fireEvent.change(screen.getByLabelText("Fail threshold"), { target: { value: "4" } });
-  fireEvent.click(screen.getByRole("button", { name: "Validate rubric" }));
+  fireEvent.click(screen.getByRole("button", { name: "Check rubric" }));
   expect(screen.getByRole("status")).toHaveTextContent(
     "Rubric settings are valid. No runs were evaluated.",
   );
@@ -137,7 +138,7 @@ it("keeps a stale rubric draft and requires a reload before another publish", as
   fireEvent.change(rubric, { target: { value: "Preserve my edits." } });
   const publish = screen.getByRole("button", { name: "Publish revision" });
   fireEvent.click(publish);
-  expect(await screen.findByRole("alert")).toHaveTextContent("Reload before publishing.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Another revision was published.");
   expect(rubric).toHaveValue("Preserve my edits.");
   expect(publish).toBeDisabled();
   expect(screen.getByRole("link", { name: "Reload latest revision" })).toHaveAttribute(
@@ -148,8 +149,8 @@ it("keeps a stale rubric draft and requires a reload before another publish", as
   expect(screen.getByRole("alertdialog")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
   expect(rubric).toHaveValue("Preserve my edits.");
-  fireEvent.click(screen.getByRole("button", { name: "Copy draft" }));
-  await screen.findByText("Draft copied, including both score scales.");
+  fireEvent.click(screen.getByRole("button", { name: "Copy edits" }));
+  await screen.findByText("Rubric edits copied, including both score scales.");
   expect(JSON.parse(writeText.mock.calls[0]?.[0])).toMatchObject({
     rubric: "Preserve my edits.",
     scale: "boolean",
@@ -161,6 +162,72 @@ it("keeps a stale rubric draft and requires a reload before another publish", as
     definition: { ...original, rubric: "Preserve my edits." },
   });
   expect(push).not.toHaveBeenCalled();
+});
+
+it("checks the exact publication after a malformed receipt and keeps the submitted rubric", async () => {
+  const text = "Verify the next illustration caption.";
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json({ revision: { unexpected: true } }, { status: 201 }))
+    .mockResolvedValueOnce(
+      Response.json({
+        revision: {
+          id: revisionId,
+          scorer_id: scorerId,
+          revision_number: 2,
+          definition: { ...original, rubric: text },
+          created_at: "2026-11-19T23:00:00Z",
+        },
+      }),
+    );
+  vi.stubGlobal("fetch", fetch);
+  render(
+    <ScorerForm
+      {...props}
+      draft={{ kind: "revise", scorerId, definition: original, expectedRevisionNumber: 1 }}
+    />,
+  );
+  const rubric = screen.getByRole("textbox", { name: "Rubric" });
+  fireEvent.change(rubric, { target: { value: text } });
+  const publish = screen.getByRole("button", { name: "Publish revision" });
+  fireEvent.click(publish);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Couldn’t confirm the published revision",
+  );
+  expect(publish).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Check published rubric" }));
+  expect(await screen.findByRole("link", { name: /View matching revision/ })).toHaveAttribute(
+    "href",
+    `${scorerHref}&revision=${revisionId}`,
+  );
+  expect(rubric).toHaveValue(text);
+  expect(push).not.toHaveBeenCalled();
+  const revisions = `${api}/${scorerId}/revisions`;
+  expect(fetch.mock.calls.map(([url, init]) => [url, init?.method ?? "GET"])).toEqual([
+    [revisions, "POST"],
+    [`${revisions}?revisionNumber=2`, "GET"],
+  ]);
+});
+
+it("does not retry an unconfirmed rubric with a server-generated identifier", async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockRejectedValue(new TypeError("connection reset"));
+  vi.stubGlobal("fetch", fetch);
+  render(<ScorerForm {...props} draft={{ kind: "create" }} />);
+  fireEvent.change(screen.getByRole("textbox", { name: "Scorer name" }), {
+    target: { value: "Sketch check" },
+  });
+  fireEvent.change(screen.getByRole("textbox", { name: "Rubric" }), {
+    target: { value: original.rubric },
+  });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Code diff" }));
+  const publish = screen.getByRole("button", { name: "Publish scorer" });
+  fireEvent.click(publish);
+  const recovery = await screen.findByRole("link", { name: /Find scorer in this factory/ });
+  expect(recovery).toHaveAttribute("href", `/w/acme/scorers?factory=${factoryId}&q=Sketch+check`);
+  expect(publish).toBeDisabled();
+  expect(fetch).toHaveBeenCalledOnce();
 });
 
 it("preserves both scales and confirms restore or a factory switch only for a dirty draft", () => {
@@ -192,7 +259,7 @@ it("preserves both scales and confirms restore or a factory switch only for a di
       </ScorerDraftGuard>
     </PortalRootProvider>,
   );
-  const restore = screen.getByRole("button", { name: "Restore preset" });
+  const restore = screen.getByRole("button", { name: "Reset to preset" });
   fireEvent.click(restore);
   expect(screen.queryByRole("alertdialog")).toBeNull();
   function choose(field: string, option: string) {

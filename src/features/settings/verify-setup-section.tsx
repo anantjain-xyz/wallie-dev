@@ -3,7 +3,10 @@
 import type { Dispatch, SetStateAction } from "react";
 
 import { Status, configurationStatusFromTone } from "@/components/ui/status";
-import { buildVerifyChecklist } from "@/features/onboarding/runtime-readiness";
+import {
+  buildVerifyChecklist,
+  capabilityCheckMatchesCurrentSetup,
+} from "@/features/onboarding/runtime-readiness";
 import { useFactorySettings } from "@/features/settings/factory-settings";
 import { PersonalSettingsLink } from "@/features/settings/personal-settings-navigation";
 import { SandboxCapabilitySection } from "@/features/settings/sandbox-capability-section";
@@ -71,7 +74,7 @@ function ReadinessChecks({
                 className="mt-1 inline-block text-xs font-medium text-accent underline"
                 href="#connector-resources"
               >
-                Open Factory connector resources
+                Factory connectors
               </a>
             ) : null}
           </div>
@@ -85,7 +88,7 @@ function ReadinessChecks({
             {!item.passed && item.step !== "verify" ? (
               item.id === "provider-credentials" ? (
                 <PersonalSettingsLink className="ui-button" href={providerAccessHref}>
-                  Open provider access
+                  Manage my provider access
                 </PersonalSettingsLink>
               ) : (
                 <a className="ui-button" href={`#${stepAnchor[item.step]}`}>
@@ -143,23 +146,19 @@ export function VerifySetupSection({
       : data.setupHealth.sandboxConnection.connected;
 
   return (
-    <Section
-      anchorId="verify"
-      tagline="Check connections before running sessions."
-      title="Verify setup"
-    >
+    <Section anchorId="verify" title="Verify setup">
       <div className="space-y-8">
         <div className="space-y-3">
           <div>
             <h3 className="text-[14px] font-semibold text-foreground">Workspace readiness</h3>
             <p className="mt-1 text-xs leading-5 text-muted">
-              These results apply to the workspace defaults, not to a factory definition.
+              These checks use workspace defaults. Provider access is checked for your account.
             </p>
           </div>
           {needsAttention.length ? (
             <ReadinessChecks items={needsAttention} providerAccessHref={providerAccessHref} />
           ) : (
-            <Status label="All workspace checks ready" value="healthy" />
+            <Status label="Workspace checks passed" value="healthy" />
           )}
           {passing.length ? (
             <details className="type-secondary text-muted">
@@ -178,16 +177,16 @@ export function VerifySetupSection({
             <h3 className="text-[14px] font-semibold text-foreground">
               {definitionTarget
                 ? definitionTarget.kind === "draft"
-                  ? "Factory draft capability"
-                  : "Published factory capability"
-                : "Check workspace sandbox capability"}
+                  ? "Factory draft sandbox check"
+                  : "Published factory sandbox check"
+                : "Workspace sandbox check"}
             </h3>
             <p className="mt-1 text-xs leading-5 text-muted">
               {definitionTarget && snapshot
                 ? `${defaultFactoryName ?? "Default factory"} · ${factoryRepository ?? "Factory repository unavailable"} · ${sandboxLabel[snapshot.sandboxProvider]}. This check does not update workspace readiness.`
                 : data.canManage
                   ? "Run the check against the selected repository to update workspace readiness."
-                  : "Workspace admins can run this check to update readiness."}
+                  : "A workspace owner or admin can run this check."}
             </p>
           </div>
           <SandboxCapabilitySection
@@ -197,6 +196,21 @@ export function VerifySetupSection({
             }
             definitionTarget={definitionTarget}
             initialCheck={definitionTarget ? null : data.setupHealth.latestSandboxCapabilityCheck}
+            matchesCurrentSetup={(check) =>
+              definitionTarget && snapshot
+                ? check.sandboxProvider === snapshot.sandboxProvider &&
+                  Boolean(check.sandboxConnectionRevision) &&
+                  check.sandboxConnectionRevision ===
+                    data.sandboxSettings.connections[snapshot.sandboxProvider]?.connectionRevision
+                : capabilityCheckMatchesCurrentSetup({
+                    ...data.setupHealth,
+                    latestSandboxCapabilityCheck: check,
+                    primaryRepositoryProfile: {
+                      ...data.setupHealth.primaryRepositoryProfile,
+                      repositoryId: check.githubRepositoryId,
+                    },
+                  })
+            }
             onCheckChange={
               definitionTarget
                 ? undefined

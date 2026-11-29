@@ -2,7 +2,10 @@ import type { ReactNode } from "react";
 
 import type { WorkspaceGitHubRepository } from "@/features/github/data";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
-import type { RuntimeReadiness } from "@/features/onboarding/runtime-readiness";
+import type {
+  RuntimeReadiness,
+  VerifyChecklistItem,
+} from "@/features/onboarding/runtime-readiness";
 import type { WorkspaceOnboardingStep } from "@/lib/onboarding/contracts";
 import type { RepositoryOnboardingState } from "@/lib/repo-onboarding/contracts";
 import type { FlashMessage } from "@/features/settings/settings-types";
@@ -25,23 +28,25 @@ export type OnboardingStepProps = {
   data: WorkspaceOnboardingData;
   initialNow?: string;
   isSaving: boolean;
-  onCompleteStep: (action: string) => Promise<void>;
+  onCompleteStep: (action: string, savedMessage?: string) => Promise<boolean>;
   onKeepPipeline?: () => void;
   onPipelineCompleted: (
     action: string,
     pipeline: NonNullable<WorkspaceOnboardingData["pipeline"]>,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   onDataChange: OnboardingDataChange;
-  onRefresh: (action: string) => Promise<void>;
+  onRefresh: (action: string) => Promise<boolean | void>;
   onRepositoryOnboardingChange: (
     repositoryId: string,
     onboarding: RepositoryOnboardingState,
   ) => void;
-  onRepositorySetupMessage: (message: FlashMessage) => void;
+  onRepositorySetupMessage: (message: FlashMessage | null) => void;
   onRuntimeStateChange: (state: RuntimeCompletionState) => void;
   onDraftStateChange?: (state: OnboardingStepDraftState) => void;
   onVerificationPendingChange?: (pending: boolean) => void;
   onSelectStep: (step: WorkspaceOnboardingStep) => void;
   onSelectGithubRepository: (repository: WorkspaceGitHubRepository) => Promise<boolean>;
   verificationActions?: ReactNode;
+  verificationChecklist?: VerifyChecklistItem[];
+  verificationNeedsRefresh?: boolean;
 };

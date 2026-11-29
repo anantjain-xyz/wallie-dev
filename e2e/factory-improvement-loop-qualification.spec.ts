@@ -714,7 +714,7 @@ liveTest.describe("Live reviewed qualification", () => {
       const retry = Boolean(progress.adoptionRequest);
       await adoptionPanel.getByRole("button", { name: "Adopt configuration" }).press("Enter");
       const confirm = page.getByRole("alertdialog", {
-        name: "Adopt the reviewed configuration?",
+        name: "Adopt this configuration?",
       });
       await expect(confirm).toBeVisible();
       try {
@@ -726,7 +726,7 @@ liveTest.describe("Live reviewed qualification", () => {
             progress = await store.save({ ...progress, adoptionRequest });
           },
           () =>
-            confirm.getByRole("button", { name: "Verify GitHub and adopt" }).press("Enter", {
+            confirm.getByRole("button", { name: "Verify and adopt" }).press("Enter", {
               timeout: qualificationSubmitTimeout,
             }),
         );
@@ -829,7 +829,7 @@ liveTest.describe("Live reviewed qualification", () => {
       const restore = page.getByRole("button", { name: "Roll back to this revision" });
       await expect(restore).toBeEnabled({ timeout: 35_000 });
       await restore.press("Enter");
-      const restoreDialog = page.getByRole("alertdialog", { name: "Activate this revision?" });
+      const restoreDialog = page.getByRole("alertdialog", { name: "Roll back to this revision?" });
       await expect(
         restoreDialog.getByText(manifest.baseline.digest, { exact: true }),
       ).toBeVisible();
@@ -849,7 +849,7 @@ liveTest.describe("Live reviewed qualification", () => {
             progress = await store.save({ ...progress, rollbackRequest });
           },
           () =>
-            restoreDialog.getByRole("button", { name: "Activate revision" }).press("Enter", {
+            restoreDialog.getByRole("button", { name: "Roll back" }).press("Enter", {
               timeout: qualificationSubmitTimeout,
             }),
         );

@@ -89,13 +89,13 @@ it("retains local time and custom cron while serializing the visible schedule pr
     });
   };
 
-  fireEvent.change(screen.getByLabelText("Local time"), { target: { value: "07:45" } });
+  fireEvent.change(screen.getByLabelText("Scheduled time"), { target: { value: "07:45" } });
   await chooseCadence("Every hour");
-  expect(screen.queryByLabelText("Local time")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Scheduled time")).not.toBeInTheDocument();
   expectCron("0 * * * *");
 
   await chooseCadence("Weekdays");
-  expect(screen.getByLabelText("Local time")).toHaveValue("07:45");
+  expect(screen.getByLabelText("Scheduled time")).toHaveValue("07:45");
   expectCron("45 7 * * 1-5");
 
   await chooseCadence("Custom cron");
@@ -103,7 +103,7 @@ it("retains local time and custom cron while serializing the visible schedule pr
     target: { value: "15 16 * * 2,4" },
   });
   await chooseCadence("Every day");
-  expect(screen.getByLabelText("Local time")).toHaveValue("07:45");
+  expect(screen.getByLabelText("Scheduled time")).toHaveValue("07:45");
 
   await chooseCadence("Custom cron");
   expect(screen.getByLabelText(/^Cron expression/)).toHaveValue("15 16 * * 2,4");

@@ -96,6 +96,24 @@ describe("execution budget accounting contract", () => {
     });
   });
 
+  it("passes the attempt or agent deadline through to both budget transports", async () => {
+    const signal = new AbortController().signal;
+    const abortSignal = vi
+      .fn()
+      .mockResolvedValueOnce({ data: [budgetRow], error: null })
+      .mockResolvedValueOnce({ data: [{ accepted: true }], error: null });
+    const admin = { rpc: vi.fn(() => ({ abortSignal })) } as never;
+    await loadSessionExecutionBudget(admin, "session-1", signal);
+    await recordSessionRunUsage(admin, {
+      attemptCount: 1,
+      jobId: "job-1",
+      runId: "run-1",
+      finalize: true,
+      signal,
+    });
+    expect(abortSignal.mock.calls).toEqual([[signal], [signal]]);
+  });
+
   it("raises a terminal budget error after the durable receipt", async () => {
     const admin = {
       rpc: vi.fn(async () => ({

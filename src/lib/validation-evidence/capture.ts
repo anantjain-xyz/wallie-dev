@@ -3,6 +3,15 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { TextDecoder } from "node:util";
 
+import {
+  AttemptHandoffError,
+  handoffOutcome,
+  handoffSignal,
+  untilAbort,
+  VALIDATION_IO_MS,
+  type AttemptTimings,
+  type PhaseOutcome,
+} from "@/lib/pipeline/attempt-handoff";
 import { RAW_SOURCE_ATTRIBUTES_ASSERTION } from "@/lib/pipeline/source-checkpoint";
 import { redactSecrets } from "@/lib/sandbox/command";
 import type { SandboxHandle } from "@/lib/sandbox/types";
@@ -70,12 +79,15 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { TextDecoder } = require('node:util');
 const command = JSON.parse(process.argv[1]);
+const cancelPath = process.argv[2];
+const remaining = cancelPath ? Number(process.argv[3])-Date.now() : Infinity;
+if(remaining<=0 || (cancelPath && fs.existsSync(cancelPath))) process.exit(1);
 const directory = fs.mkdtempSync('/tmp/wallie-validation-');
 fs.chmodSync(directory,0o700);
 let log = Buffer.alloc(0);
 let truncated = false;
 let timedOut = false;
-let timer;
+let timer, cancellationPoll;
 const child = spawn('bash',['--noprofile','--norc','-c',command.command],{
   env:{...process.env,WALLIE_EVIDENCE_DIR:directory}, detached:true, stdio:['ignore','pipe','pipe']
 });
@@ -86,13 +98,17 @@ const append = (chunk) => {
 };
 child.stdout.on('data',append); child.stderr.on('data',append);
 const kill = () => { try { process.kill(-child.pid,'SIGKILL'); } catch {} };
+const timeOut = () => {timedOut=true;finish(null,true);};
 for(const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>{
   kill(); fs.rmSync(directory,{recursive:true,force:true}); process.exit(1);
 });
 // 'close' waits for inherited pipes, including pipes held by a descendant
 // that started another process group. Settle the receipt at the deadline
 // independently of that event, then release our readers and process handle.
-timer=setTimeout(()=>{timedOut=true;finish(null,true);},command.timeoutSeconds*1000);
+timer=setTimeout(timeOut,Math.min(command.timeoutSeconds*1000,remaining));
+if(cancelPath) cancellationPoll=setInterval(()=>{
+  if(fs.existsSync(cancelPath)) timeOut();
+},50);
 function report(spec) {
   if(spec.kind === 'screenshot') return null;
   try {
@@ -119,14 +135,17 @@ function report(spec) {
 }
 let settled=false;
 function finish(code,error) {
-  if(settled)return;settled=true;clearTimeout(timer);kill();
+  if(settled)return;settled=true;clearTimeout(timer);clearInterval(cancellationPoll);kill();
   child.stdout.destroy(); child.stderr.destroy(); child.unref();
   try {
     const reports=command.reports.map(spec=>({key:spec.key,bytes:timedOut ? null : report(spec)}));
     // Cancellation may cut a credential in the middle. The collector discards
     // truncated logs, so treat timeout output as truncated as well.
-    process.stdout.write(JSON.stringify({exitCode:code,error:!!error||timedOut,truncated:truncated||timedOut,log:timedOut ? '' : log.toString('base64'),reports}));
-  } finally {fs.rmSync(directory,{recursive:true,force:true});}
+    process.stdout.write(JSON.stringify({exitCode:code,error:!!error||timedOut,timedOut,truncated:truncated||timedOut,log:timedOut ? '' : log.toString('base64'),reports}));
+  } finally {
+    fs.rmSync(directory,{recursive:true,force:true});
+    if(cancelPath) fs.rmSync(cancelPath,{force:true});
+  }
 }
 child.once('error',()=>finish(null,true));
 child.once('close',(code)=>finish(code,false));
@@ -139,25 +158,65 @@ async function boundedNode(
   sandbox: ValidationSandbox,
   script: string,
   args: string[],
-  signal?: AbortSignal,
+  parent?: AbortSignal,
+  timeoutMs?: number,
+  cancelGroup?: () => Promise<void>,
 ) {
+  using deadline = timeoutMs
+    ? handoffSignal(Date.now() + timeoutMs, parent, new AttemptHandoffError("validation_timeout"))
+    : undefined;
+  const signal = deadline?.signal ?? parent;
   signal?.throwIfAborted();
-  const process = await sandbox.exec("node", ["-e", script, ...args], {
+  const stop = (process: Awaited<ReturnType<ValidationSandbox["exec"]>>) => {
+    void Promise.resolve()
+      .then(() => process.kill("SIGKILL"))
+      .catch(() => undefined);
+  };
+  const launch = sandbox.exec("node", ["-e", script, ...args], {
     cwd: sandbox.repoPath,
     env: { GIT_NO_REPLACE_OBJECTS: "1" },
-    signal,
+    signal: cancelGroup ? undefined : signal,
   });
-  const [output, code] = await Promise.all([process.output(), process.exitCode]);
-  signal?.throwIfAborted();
-  if (code !== 0) throw new Error("Validation evidence collection failed.");
-  return output.stdout;
+  if (deadline) {
+    void launch.then(
+      (process) => {
+        if (signal?.aborted) {
+          if (!cancelGroup) stop(process);
+          void process.exitCode.catch(() => undefined);
+        }
+      },
+      () => undefined,
+    );
+  }
+  let process: Awaited<typeof launch> | undefined;
+  try {
+    process = await untilAbort(() => launch, signal);
+    const running = process;
+    const [output, code] = await untilAbort(
+      () => Promise.all([running.output(), running.exitCode]),
+      signal,
+    );
+    deadline?.check();
+    if (code !== 0) throw new Error("Validation evidence collection failed.");
+    return output.stdout;
+  } catch (error) {
+    if (deadline && signal?.aborted) {
+      if (cancelGroup)
+        void Promise.resolve()
+          .then(cancelGroup)
+          .catch(() => undefined);
+      else if (process) stop(process);
+    }
+    throw error;
+  }
 }
 
 export async function readValidationIdentity(
   sandbox: ValidationSandbox,
   signal?: AbortSignal,
+  timeoutMs?: number,
 ): Promise<Identity> {
-  const value = JSON.parse(await boundedNode(sandbox, PROBE, [], signal)) as Identity;
+  const value = JSON.parse(await boundedNode(sandbox, PROBE, [], signal, timeoutMs)) as Identity;
   if (!SHA.test(value.commitSha) || !SHA.test(value.treeSha) || typeof value.clean !== "boolean") {
     throw new Error("Validation source identity is unavailable.");
   }
@@ -215,18 +274,31 @@ function safeText(bytes: Buffer, secrets: readonly string[]): Buffer | null {
 }
 
 /** Independently execute configured validation after the agent has stopped. */
-export async function captureValidationEvidence(input: {
-  sandbox: ValidationSandbox;
-  commitSha: string;
-  plan: ValidationPlan;
-  secrets?: readonly string[];
-  signal?: AbortSignal;
-}): Promise<CapturedValidationEvidence> {
-  const { sandbox, signal } = input;
+export async function captureValidationEvidence(
+  input: {
+    commitSha: string;
+    plan: ValidationPlan;
+    secrets?: readonly string[];
+    signal?: AbortSignal;
+  } & (
+    | { sandbox: ValidationSandbox; handoff?: undefined }
+    | {
+        sandbox: ValidationSandbox & Pick<SandboxHandle, "writeFile">;
+        handoff: { timings: AttemptTimings; expectedTreeSha?: string; deadlineMs: number };
+      }
+  ),
+): Promise<CapturedValidationEvidence> {
+  const { sandbox, signal, handoff } = input;
+  const timings = handoff?.timings;
+  const ioMs = timings ? VALIDATION_IO_MS : undefined;
   const secrets = input.secrets ?? [];
   if (!SHA.test(input.commitSha)) throw new Error("Invalid validation checkpoint.");
-  const initial = await readValidationIdentity(sandbox, signal);
-  if (initial.commitSha !== input.commitSha || !initial.clean) {
+  const initial = await readValidationIdentity(sandbox, signal, ioMs);
+  if (
+    initial.commitSha !== input.commitSha ||
+    !initial.clean ||
+    (handoff?.expectedTreeSha && initial.treeSha !== handoff.expectedTreeSha)
+  ) {
     throw new Error("Validation checkpoint changed before execution.");
   }
   const result: CapturedValidationEvidence = {
@@ -255,8 +327,11 @@ export async function captureValidationEvidence(input: {
     result.assets.push({ ...asset, id: randomUUID() });
     return true;
   };
-  for (const command of input.plan.commands) {
+  for (const [index, command] of input.plan.commands.entries()) {
     signal?.throwIfAborted();
+    const childMs = command.timeoutSeconds * 1000;
+    await timings?.("command", index + 1, { budgetMs: childMs }, signal);
+    let outcome: PhaseOutcome = "failed";
     const startedAt = new Date().toISOString();
     const record: ValidationEvidenceRecord = {
       key: command.key,
@@ -277,7 +352,7 @@ export async function captureValidationEvidence(input: {
     };
     result.records.push(record);
     try {
-      const before = await readValidationIdentity(sandbox, signal);
+      const before = await readValidationIdentity(sandbox, signal, ioMs);
       record.commitSha = before.commitSha;
       record.treeSha = before.treeSha;
       if (
@@ -288,15 +363,34 @@ export async function captureValidationEvidence(input: {
         record.status = "stale";
         break;
       }
+      const cancellation = input.handoff && {
+        path: `/tmp/wallie-validation-cancel-${randomUUID()}`,
+        sandbox: input.sandbox,
+        deadlineMs: input.handoff.deadlineMs,
+      };
       const raw = JSON.parse(
-        await boundedNode(sandbox, RUN_COMMAND, [JSON.stringify(command)], signal),
+        await boundedNode(
+          sandbox,
+          RUN_COMMAND,
+          [
+            JSON.stringify(command),
+            ...(cancellation ? [cancellation.path, String(cancellation.deadlineMs)] : []),
+          ],
+          signal,
+          ioMs ? childMs + ioMs : undefined,
+          cancellation
+            ? () => cancellation.sandbox.writeFile(cancellation.path, "", { mode: 0o600 })
+            : undefined,
+        ),
       ) as {
         exitCode: number | null;
         error: boolean;
+        timedOut?: boolean;
         truncated: boolean;
         log: string;
         reports: Array<{ key: string; bytes: string | null }>;
       };
+      if (timings && raw.timedOut) throw new AttemptHandoffError("validation_timeout");
       record.exitCode = Number.isSafeInteger(raw.exitCode) ? raw.exitCode : null;
       // A truncation boundary could split a secret. Discard the entire log
       // rather than persist a credential prefix that cannot be recognized.
@@ -327,7 +421,7 @@ export async function captureValidationEvidence(input: {
         if (!accepted && report.required)
           record.missingRequiredReports.push(`${command.key}/${report.key}`);
       }
-      const after = await readValidationIdentity(sandbox, signal);
+      const after = await readValidationIdentity(sandbox, signal, ioMs);
       record.finalCommitSha = after.commitSha;
       record.finalTreeSha = after.treeSha;
       record.status =
@@ -338,20 +432,39 @@ export async function captureValidationEvidence(input: {
             : record.exitCode !== 0 || record.missingRequiredReports.length
               ? "failed"
               : "passed";
-    } catch {
+      if (record.status === "passed") outcome = "completed";
+    } catch (error) {
+      if (timings) {
+        outcome = handoffOutcome(signal?.aborted ? signal.reason : error, signal?.aborted);
+        signal?.throwIfAborted();
+        throw error instanceof AttemptHandoffError
+          ? error
+          : new AttemptHandoffError("validation_incomplete");
+      }
       signal?.throwIfAborted();
       record.status = "error";
     } finally {
       record.completedAt = new Date().toISOString();
+      if (timings) {
+        await timings(
+          "command",
+          index + 1,
+          { outcome },
+          signal?.aborted ? undefined : signal,
+        ).catch((error: unknown) => {
+          if (!signal?.aborted) throw error;
+        });
+      }
     }
   }
   // A later command may mutate files after an earlier command passed. Keep all
   // those receipts for diagnosis, but never leave the earlier receipt passing.
   let final: Identity | null = null;
   try {
-    final = await readValidationIdentity(sandbox, signal);
-  } catch {
+    final = await readValidationIdentity(sandbox, signal, ioMs);
+  } catch (error) {
     signal?.throwIfAborted();
+    if (timings && error instanceof AttemptHandoffError) throw error;
   }
   if (
     !final ||

@@ -67,13 +67,13 @@ for (const { width, height, colorScheme } of [
 
     await openSandbox();
     await dialog.getByRole("button", { name: "Discard changes" }).click();
-    const heading = page.getByRole("heading", { name: "Connect Sandbox" });
+    const heading = page.getByRole("heading", { name: "Connect a sandbox" });
     await expect(heading).toBeFocused();
     await expect(page.getByText("Execution access · Step 5 of 7")).toBeVisible();
     if (width === 390) await expect(nav).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Test capabilities" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Go to sandbox check" })).toHaveCount(0);
     await page.getByRole("button", { name: "Replace connection" }).click();
-    await page.getByLabel("Token", { exact: true }).fill("synthetic-vercel-token");
+    await page.getByLabel("Vercel token", { exact: true }).fill("synthetic-vercel-token");
     await page.getByRole("button", { name: "Find teams" }).press("Enter");
     await expect(page.getByRole("combobox", { name: "Team" })).toHaveAttribute(
       "data-value",
@@ -112,10 +112,12 @@ for (const width of [390, 320]) {
     await page.goto("/dev/onboarding?state=stale");
     const status = page.locator("#onboarding-verification").getByRole("status");
     await expect(status).toContainText("Setup has changed");
-    await expect(page.getByText(/Setup was completed previously/)).toBeVisible();
+    await expect(page.getByText(/Setup completed/)).toBeVisible();
     const verify = page.getByRole("button", { name: "Verify again" });
     await expect(verify).toBeInViewport();
-    await expect(page.getByRole("button", { name: "Create your first task" })).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Finish setup and open a new session", exact: true }),
+    ).toHaveCount(0);
     const details = page.locator("summary").filter({ hasText: "All checks" });
     const previous = page.getByRole("heading", { name: "Previous verification result" });
     await expect(previous).toHaveCount(0);
@@ -133,11 +135,11 @@ for (const width of [390, 320]) {
     await expect(page.getByRole("button", { name: "Verify again" })).toHaveCount(0);
 
     await page.goto("/dev/onboarding?state=member");
-    await expect(status).toContainText("Codex credential");
+    await expect(status).toContainText("Connect Codex for your account.");
     await expect(status).toContainText("Ask a workspace owner or admin");
     await expect(page.getByRole("link", { name: "Back to sessions" })).toBeInViewport();
-    await expect(page.getByRole("button", { name: /Fix agent access|Verify again/ })).toHaveCount(
-      0,
-    );
+    await expect(
+      page.getByRole("button", { name: /Review agent access|Verify again/ }),
+    ).toHaveCount(0);
   });
 }

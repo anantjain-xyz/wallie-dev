@@ -135,7 +135,7 @@ export function SessionSpecificationControl({
       {view.status === "error" ? (
         <div className="flex flex-wrap items-center gap-3">
           <p role="alert" className="text-sm text-danger">
-            Could not confirm clarification status.
+            Couldn’t check this clarification.
           </p>
           <button type="button" className="ui-button" onClick={() => void refresh()}>
             Refresh clarification
@@ -172,7 +172,11 @@ function SessionClarificationAnswer({
   const fieldId = useId();
   const [answer, setAnswer] = useState("");
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<{ message: string; needsRefresh?: boolean } | null>(null);
+  const [error, setError] = useState<{
+    message: string;
+    needsRefresh?: boolean;
+    unconfirmed?: boolean;
+  } | null>(null);
   const [receipt, setReceipt] = useState<SpecificationAnswerReceipt | null>(null);
   const requestIds = useRef(new Map<string, string>());
   const active = useRef<AbortController | null>(null);
@@ -183,7 +187,7 @@ function SessionClarificationAnswer({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (active.current || !canAnswer || answered || exhausted) return;
+    if (active.current || !canAnswer || answered || exhausted || error?.needsRefresh) return;
     const trimmed = answer.trim();
     const fingerprint = JSON.stringify([clarification.reviewRevision, trimmed]);
     const requestId = requestIds.current.get(fingerprint) ?? crypto.randomUUID();
@@ -220,9 +224,14 @@ function SessionClarificationAnswer({
         }
         if (response.status === 409) {
           setError({
-            message: "The clarification changed. Your answer was kept.",
+            message:
+              "This clarification changed. Refresh it before answering. Your draft is still here.",
             needsRefresh: true,
           });
+          return;
+        }
+        if (response.status === 429) {
+          setError({ message: "Too many requests. Wait a moment, then try again." });
           return;
         }
         throw new Error("Clarification answer was not confirmed.");
@@ -236,7 +245,10 @@ function SessionClarificationAnswer({
       onAccepted(result, clarification.artifactId);
     } catch {
       if (!controller.signal.aborted)
-        setError({ message: "Answer unconfirmed. Your draft was kept." });
+        setError({
+          message: "Answer not confirmed. Retry without changing it to resend the same answer.",
+          unconfirmed: true,
+        });
     } finally {
       active.current = null;
       if (!controller.signal.aborted) setPending(false);
@@ -246,7 +258,11 @@ function SessionClarificationAnswer({
   return (
     <div className="min-w-0 space-y-3">
       <h3 className="text-sm font-semibold text-foreground">
-        {answered && !exhausted ? "Clarification answered" : "Clarification needed"}
+        {exhausted
+          ? "Specification revision blocked"
+          : answered
+            ? "Clarification answered"
+            : "Clarification needed"}
       </h3>
       <p className="whitespace-pre-wrap text-sm text-foreground [overflow-wrap:anywhere]">
         {clarification.question}
@@ -257,7 +273,11 @@ function SessionClarificationAnswer({
         </p>
       ) : answered ? (
         <p role="status" className="text-sm text-muted">
-          Answer submitted. Wallie is preparing the next specification.
+          {receipt?.jobId && receipt.runId
+            ? receipt.replayed
+              ? "Answer received. A specification revision was queued."
+              : "Answer received. A specification revision is queued."
+            : "Answer received."}
         </p>
       ) : (
         <form className="space-y-3" onSubmit={(event) => void submit(event)}>
@@ -270,7 +290,10 @@ function SessionClarificationAnswer({
               className="ui-input min-h-24 resize-y"
               value={answer}
               disabled={pending || !canAnswer}
-              onChange={(event) => setAnswer(event.target.value)}
+              onChange={(event) => {
+                setAnswer(event.target.value);
+                if (error?.unconfirmed) setError(null);
+              }}
               aria-describedby={error ? `${fieldId}-error` : undefined}
             />
           </div>
@@ -283,13 +306,9 @@ function SessionClarificationAnswer({
             <button
               type="submit"
               className="ui-button-primary"
-              disabled={pending || !canAnswer || !answer.trim()}
+              disabled={pending || !canAnswer || !answer.trim() || error?.needsRefresh}
             >
-              <ActionButtonLabel
-                idle="Submit answer"
-                pending={pending}
-                pendingLabel="Submitting…"
-              />
+              <ActionButtonLabel idle="Send answer" pending={pending} pendingLabel="Sending…" />
             </button>
             {error?.needsRefresh ? (
               <button

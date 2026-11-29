@@ -108,7 +108,7 @@ describe("factory membership route", () => {
     const response = await POST(request("POST", { memberId }), context);
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({
-      error: "Restore the archived factory before granting membership.",
+      error: "Restore the factory before changing access.",
     });
   });
 
@@ -117,7 +117,7 @@ describe("factory membership route", () => {
     const response = await DELETE(request("DELETE", { memberId }), context);
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({
-      error: "A factory must retain at least one manager.",
+      error: "Assign another factory manager before removing or changing this role.",
     });
   });
 });

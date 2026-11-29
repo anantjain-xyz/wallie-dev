@@ -38,9 +38,13 @@ export function WorkspaceFactoryPicker({
     scope.kind === "factory"
       ? factoryOptionLabel(scope.factory)
       : scope.kind === "all"
-        ? "All factories"
+        ? visibleFactoryCount > 0
+          ? "All factories"
+          : "No factory access"
         : scope.kind === "pick"
-          ? "Choose factory"
+          ? choices.length
+            ? "Choose a factory"
+            : "Factory unavailable"
           : "Factory unavailable";
 
   if (locked || !choices.length) {
@@ -49,6 +53,7 @@ export function WorkspaceFactoryPicker({
         className="min-w-0 max-w-36 truncate border-l border-border pl-2 text-[13px] font-medium text-muted sm:max-w-48"
         title={label}
       >
+        {scope.kind === "factory" ? <span className="sr-only">Factory: </span> : null}
         {label}
       </span>
     );

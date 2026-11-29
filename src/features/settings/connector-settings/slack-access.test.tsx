@@ -87,7 +87,9 @@ it("lets a visible factory member start self-linking without loading management 
   ]);
   expect(screen.queryByRole("button", { name: "Connect Slack" })).toBeNull();
   expect(screen.queryByText(/Granted Slack permissions/)).toBeNull();
-  expect(await screen.findByRole("alert")).toHaveTextContent("Slack authorization expired.");
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Couldn’t start Slack authorization. Try again.",
+  );
 });
 
 it("shows granted and missing Slack permissions to a factory manager", async () => {
@@ -153,7 +155,7 @@ it("drops stale Slack access after disconnect and reconnects with the current ge
 
   expect(await screen.findByText("Slack workspace disconnected.")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Link my Slack account" })).not.toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Reconnect Slack" }));
+  await user.click(screen.getByRole("button", { name: "Reconnect in Slack" }));
   expect(postedCommands()).toEqual([
     {
       url: `${connectorEndpoint}/setup`,
@@ -173,7 +175,7 @@ it("reconnects the named workspace directly and parses a new Slack web app link"
     );
   const user = userEvent.setup();
   render(<SlackConnectorAccess endpoint={connectorEndpoint} result={null} />);
-  const reconnect = await screen.findByRole("button", { name: "Reconnect Slack" });
+  const reconnect = await screen.findByRole("button", { name: "Reconnect in Slack" });
   await user.click(reconnect);
   await screen.findByRole("alert");
 
@@ -283,7 +285,9 @@ it("clears the draft and notice only on a workspace change, then links the selec
   expect(postedCommands()).toEqual([]);
 
   await user.click(screen.getByRole("button", { name: "Link my Slack account" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Slack authorization expired.");
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Couldn’t start Slack authorization. Try again.",
+  );
   expect(postedCommands()).toEqual([
     {
       url: slackEndpoint,
@@ -315,10 +319,10 @@ it("confirms removal of the selected workspace's identity link and refreshes jus
   await user.click(await screen.findByRole("combobox", { name: "Slack workspace" }));
   await user.click(screen.getByRole("option", { name: "Other Slack · Connected" }));
   expect(postedCommands()).toEqual([]);
-  await user.click(screen.getByRole("button", { name: "Remove Slack identity link" }));
+  await user.click(screen.getByRole("button", { name: "Unlink my Slack account" }));
   const dialog = await screen.findByRole("alertdialog");
   expect(postedCommands()).toEqual([]);
-  await user.click(within(dialog).getByRole("button", { name: "Remove identity link" }));
+  await user.click(within(dialog).getByRole("button", { name: "Unlink account" }));
 
   expect(await screen.findByRole("button", { name: "Link my Slack account" })).toBeEnabled();
   expect(postedCommands()).toEqual([

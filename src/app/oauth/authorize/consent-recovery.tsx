@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
+import { switchAccountLabel } from "@/lib/auth-copy";
 import { loginPath } from "@/lib/routes";
 
 export function ConsentRecovery({
@@ -12,11 +13,11 @@ export function ConsentRecovery({
 }) {
   return (
     <PageContainer className="max-w-xl">
-      <PageHeader className="mb-4 sm:mb-5" title="Start authorization again" />
+      <PageHeader className="mb-4 sm:mb-5" title="Couldn’t open the access request" />
       <div className="ui-sheet space-y-4 p-4 sm:p-5">
         <p className="type-body text-foreground">
           {signedOut && !resumePath
-            ? "After signing in, return to the app that requested access and connect again."
+            ? "Sign in to Wallie, then return to the app to start a new connection."
             : "Return to the app that requested access and connect again."}
         </p>
         {resumePath ? (
@@ -24,10 +25,10 @@ export function ConsentRecovery({
             <input type="hidden" name="next" value={resumePath} />
             <input type="hidden" name="switchAccount" value="1" />
             <p className="type-secondary text-muted">
-              If you’re using the wrong Wallie account, switch accounts to retry this request.
+              If you’re signed in as the wrong person, switch accounts to retry this request.
             </p>
             <button className="ui-button min-h-11" type="submit">
-              Use a different account
+              {switchAccountLabel}
             </button>
           </form>
         ) : signedOut ? (

@@ -44,22 +44,24 @@ it("identifies the live revision and explains the scheduled consequence next to 
     />,
   );
   expect(screen.getByRole("status")).toHaveTextContent("Published revision 2 · Paused");
-  expect(screen.getByRole("button", { name: "Resume automation" })).toBeEnabled();
-  expect(screen.getByText("Resuming can retry pending occurrences.")).toBeVisible();
-  expect(screen.getByText(/One missed tick would be queued/)).toHaveTextContent("9:00 AM");
+  expect(screen.getByRole("button", { name: "Resume new sessions" })).toBeEnabled();
+  expect(
+    screen.getByText("Pending events may be checked again. No session is guaranteed to start."),
+  ).toBeVisible();
+  expect(screen.getByText(/resuming would queue one missed event/)).toHaveTextContent("9:00 AM");
 });
 
 it("displays recovered control and later changes from the server for the same rule", () => {
   const { rerender } = render(panel(null));
-  expect(screen.getByRole("alert")).toHaveTextContent("Could not load automation status");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t load rule status");
 
   rerender(panel(enabled));
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(screen.getByRole("button", { name: "Pause automation" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Pause new sessions" })).toBeEnabled();
 
   rerender(panel(paused));
   expect(screen.getByRole("status")).toHaveTextContent("Paused");
-  expect(screen.getByRole("button", { name: "Resume automation" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Resume new sessions" })).toBeEnabled();
 });
 
 it("retains the confirmed control and conflict feedback while the server refreshes", async () => {
@@ -72,14 +74,14 @@ it("retains the confirmed control and conflict feedback while the server refresh
   vi.stubGlobal("fetch", fetch);
   const { rerender } = render(panel(enabled));
 
-  await userEvent.click(screen.getByRole("button", { name: "Pause automation" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("The automation changed");
-  expect(screen.getByRole("button", { name: "Resume automation" })).toBeEnabled();
+  await userEvent.click(screen.getByRole("button", { name: "Pause new sessions" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("The rule changed");
+  expect(screen.getByRole("button", { name: "Resume new sessions" })).toBeEnabled();
 
   rerender(panel({ ...enabled }));
   expect(screen.getByRole("status")).toHaveTextContent("Paused");
   rerender(panel(paused));
-  expect(screen.getByRole("alert")).toHaveTextContent("The automation changed");
+  expect(screen.getByRole("alert")).toHaveTextContent("The rule changed");
 
   rerender(panel(latest));
   expect(screen.getByRole("status")).toHaveTextContent("Enabled");
@@ -88,8 +90,8 @@ it("retains the confirmed control and conflict feedback while the server refresh
   rerender(panel(enabled));
   expect(screen.getByRole("status")).toHaveTextContent("Enabled");
 
-  await userEvent.click(screen.getByRole("button", { name: "Pause automation" }));
-  await screen.findByRole("button", { name: "Resume automation" });
+  await userEvent.click(screen.getByRole("button", { name: "Pause new sessions" }));
+  await screen.findByRole("button", { name: "Resume new sessions" });
   expect(fetch).toHaveBeenLastCalledWith(
     "/admission-control",
     expect.objectContaining({
@@ -103,11 +105,11 @@ it("keeps newer server status when an older command response comes back later", 
   vi.stubGlobal("fetch", vi.fn<typeof globalThis.fetch>().mockReturnValueOnce(pending.promise));
   const { rerender } = render(panel(enabled));
 
-  await userEvent.click(screen.getByRole("button", { name: "Pause automation" }));
+  await userEvent.click(screen.getByRole("button", { name: "Pause new sessions" }));
   rerender(panel({ ...enabled, generation: 3 }));
   await act(async () => pending.resolve(Response.json({ control: paused })));
   rerender(panel(null));
 
   expect(screen.getByRole("status")).toHaveTextContent("Enabled");
-  expect(screen.getByRole("button", { name: "Pause automation" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Pause new sessions" })).toBeEnabled();
 });

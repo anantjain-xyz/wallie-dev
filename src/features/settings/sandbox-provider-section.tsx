@@ -8,6 +8,7 @@ import { Status } from "@/components/ui/status";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { Section } from "@/features/settings/settings-ui";
 import { VercelTargetPicker } from "@/features/settings/vercel-target-picker";
+import { workspaceActionError } from "@/features/settings/workspace-action-error";
 import type {
   DaytonaSandboxConnectionPreview,
   E2BSandboxConnectionPreview,
@@ -26,6 +27,20 @@ const connectionUpdatedAtFormatter = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
   year: "numeric",
 });
+
+const sandboxActionMessages: Readonly<Record<string, string>> = {
+  "Cannot change this sandbox connection while related Wallie work is active.":
+    "This connection is in use. Wait for related Wallie work to finish, then try again.",
+  "Sandbox connection update is already in progress. Try again shortly.":
+    "Sandbox connection update is already in progress. Try again shortly.",
+  "Sandbox provider setting changed. Refresh and try again.":
+    "The workspace default changed elsewhere. Refresh this page before trying again.",
+  "Sandbox provider is disabled.": "Ask your deployment admin to enable this sandbox provider.",
+  "Vercel rejected the token or team access.":
+    "Vercel rejected the token or team access. Check both, then try again.",
+  "Vercel project not found for that team.":
+    "Vercel couldn’t find the project for that team. Check the IDs.",
+};
 
 const PROVIDERS: Array<{ description: string; id: SandboxProvider; label: string }> = [
   {
@@ -102,14 +117,34 @@ export function SandboxProviderSection({
     onDraftStateChange?.({ dirty, pending: isPending });
   }, [dirty, isPending, onDraftStateChange]);
 
-  async function request<T>(url: string, init: RequestInit): Promise<T> {
+  async function request<T>(
+    url: string,
+    init: RequestInit,
+    failure: string,
+    confirmed: (body: T) => boolean,
+  ): Promise<T> {
+    const unconfirmed =
+      "Couldn’t confirm the sandbox change. Refresh to check the saved connection and default before trying again.";
     const response = await fetch(url, {
       ...init,
       headers: { "Content-Type": "application/json", ...init.headers },
+    }).catch(() => {
+      throw new Error(unconfirmed);
     });
     const body = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
-    if (!response.ok) throw new Error(body?.error ?? "Sandbox provider request failed.");
-    return body as T;
+    if (!response.ok) {
+      const known =
+        typeof body?.error === "string" && Object.hasOwn(sandboxActionMessages, body.error)
+          ? sandboxActionMessages[body.error]
+          : undefined;
+      throw new Error(
+        workspaceActionError(response.status, body) ??
+          known ??
+          (response.status >= 500 ? unconfirmed : failure),
+      );
+    }
+    if (body === null || !confirmed(body)) throw new Error(unconfirmed);
+    return body;
   }
 
   function clearSecretDraft(provider: SandboxProvider) {
@@ -140,6 +175,8 @@ export function SandboxProviderSection({
       const result = await request<{ connection: SandboxConnectionPreviews[SandboxProvider] }>(
         `/api/workspaces/${workspaceId}/sandbox-connections/${provider}`,
         { body: JSON.stringify(body), method: "PUT" },
+        `Couldn’t save the ${providerLabel(provider)} connection. Check the connection details and try again.`,
+        (payload) => Boolean(payload.connection),
       );
       onSettingsChange({
         ...settings,
@@ -166,6 +203,8 @@ export function SandboxProviderSection({
       await request<{ connection: null }>(
         `/api/workspaces/${workspaceId}/sandbox-connections/${provider}`,
         { method: "DELETE" },
+        "Couldn’t disconnect the sandbox. Set another provider as the workspace default first if this is your default.",
+        (payload) => payload.connection === null,
       );
       onSettingsChange({
         ...settings,
@@ -178,10 +217,6 @@ export function SandboxProviderSection({
     } catch (error) {
       const message = error instanceof Error ? error.message : "Sandbox disconnect failed.";
       setDisconnectError(message);
-      setFlashMessage({
-        kind: "error",
-        text: message,
-      });
     } finally {
       setPending(null);
     }
@@ -196,9 +231,14 @@ export function SandboxProviderSection({
           body: JSON.stringify({ activeProvider: provider, expectedRevision: settings.revision }),
           method: "PATCH",
         },
+        "Couldn’t change the workspace default. Check that the selected provider is connected, then try again.",
+        (payload) => payload.activeProvider === provider && Boolean(payload.connections),
       );
       onSettingsChange(result);
-      setFlashMessage({ kind: "success", text: `${providerLabel(provider)} is now active.` });
+      setFlashMessage({
+        kind: "success",
+        text: `${providerLabel(provider)} is now the workspace default.`,
+      });
     } catch (error) {
       setFlashMessage({
         kind: "error",
@@ -303,60 +343,73 @@ export function SandboxProviderSection({
       heading="h3"
       tagline={
         variant === "settings"
-          ? "Connect sandbox providers or change the workspace default. Switching keeps saved connections and doesn’t edit a factory draft."
-          : "Choose where agents run. Switching keeps connections; jobs use only the selected provider."
+          ? "Manage the workspace’s sandbox connections and default provider."
+          : undefined
       }
       title={variant === "settings" ? "Sandbox connections" : "Sandbox"}
     >
       <div className="space-y-5">
         <div className="space-y-6">
-          <fieldset>
-            <legend className="text-[13px] font-semibold text-foreground">Choose a provider</legend>
-            <p className="mt-1 text-xs leading-5 text-muted">
-              Select where Wallie should run agents. You’ll configure only that provider next.
-            </p>
-            <div className="mt-3 grid gap-3 md:grid-cols-3">
-              {enabledProviders.map((provider) => {
-                const status = connectionStatus(provider.id);
-                return (
-                  <label className="block cursor-pointer" key={provider.id}>
-                    <input
-                      checked={selectedProvider === provider.id}
-                      className="peer sr-only"
-                      disabled={isPending}
-                      name="sandbox-provider"
-                      onChange={() => selectProvider(provider.id)}
-                      type="radio"
-                      value={provider.id}
-                    />
-                    <span
-                      className={`block h-full rounded-[6px] border p-4 transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent ${
-                        selectedProvider === provider.id
-                          ? "border-accent bg-accent-soft"
-                          : "border-border bg-sheet hover:border-border-strong"
-                      }`}
-                    >
-                      <span className="flex items-center justify-between gap-2">
-                        <span className="text-[13px] font-semibold text-foreground">
-                          {provider.label}
+          {enabledProviders.length ? (
+            <fieldset>
+              <legend className="text-[13px] font-semibold text-foreground">
+                Choose a provider to configure
+              </legend>
+              <div className="mt-3 grid gap-3 md:grid-cols-3">
+                {enabledProviders.map((provider) => {
+                  const status = connectionStatus(provider.id);
+                  return (
+                    <label className="block cursor-pointer" key={provider.id}>
+                      <input
+                        checked={selectedProvider === provider.id}
+                        className="peer sr-only"
+                        disabled={isPending}
+                        name="sandbox-provider"
+                        onChange={() => selectProvider(provider.id)}
+                        type="radio"
+                        value={provider.id}
+                      />
+                      <span
+                        className={`block h-full rounded-[6px] border p-4 transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent ${
+                          selectedProvider === provider.id
+                            ? "border-accent bg-accent-soft"
+                            : "border-border bg-sheet hover:border-border-strong"
+                        }`}
+                      >
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-[13px] font-semibold text-foreground">
+                            {provider.label}
+                          </span>
+                          {status.active ? (
+                            <Status label="Workspace default" value="healthy" />
+                          ) : null}
                         </span>
-                        {status.active ? <Status label="Active" value="healthy" /> : null}
+                        <span className="mt-2 block text-xs leading-5 text-muted">
+                          {provider.description}
+                        </span>
                       </span>
-                      <span className="mt-2 block text-xs leading-5 text-muted">
-                        {provider.description}
-                      </span>
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          ) : (
+            <p className="type-secondary text-muted" role="status">
+              No sandbox providers are enabled. Ask your deployment admin to enable one.
+            </p>
+          )}
 
           {selectedProvider && selectedStatus ? (
             <div className="w-full space-y-3">
-              {selectedStatus.connection?.lastValidationError ? (
+              {selectedStatus.connection?.status === "error" ? (
                 <p className="text-xs text-danger">
-                  {selectedStatus.connection.lastValidationError}
+                  {selectedStatus.connection.lastValidationError ===
+                  "Vercel rejected the token or team access."
+                    ? "Vercel rejected the token or team access. "
+                    : "Wallie couldn’t validate the saved connection. "}
+                  {canManage
+                    ? "Use Replace connection to update it."
+                    : "Ask a workspace owner or admin to replace it."}
                 </p>
               ) : null}
               {selectedConfigured && !selectedReplacing ? (
@@ -386,9 +439,6 @@ export function SandboxProviderSection({
                       <ProviderHeading className="text-[13px] font-semibold text-foreground">
                         Configure {providerLabel(selectedProvider)}
                       </ProviderHeading>
-                      <p className="mt-1 text-xs text-muted">
-                        Enter the connection details for the provider you selected.
-                      </p>
                     </div>
                     <ProviderActions
                       canManage={canManage}
@@ -415,11 +465,7 @@ export function SandboxProviderSection({
                 </>
               )}
             </div>
-          ) : (
-            <div className="rounded-[6px] border border-dashed border-border bg-sheet px-4 py-5 text-[13px] text-muted">
-              Select a provider to continue with its connection details.
-            </div>
-          )}
+          ) : null}
         </div>
       </div>
     </SectionLayout>
@@ -587,19 +633,25 @@ function ProviderActions({
   return (
     <div className="flex flex-wrap gap-2 sm:justify-end">
       {canManage && status.connected && !status.active ? (
-        <button
-          className="ui-button-primary"
-          disabled={disabled}
-          onClick={onActivate}
-          type="button"
-        >
-          Use this provider
-        </button>
+        <>
+          <p className="w-full text-xs text-muted">
+            Saved connections and factory drafts won’t change.
+          </p>
+          <button
+            className="ui-button-primary"
+            disabled={disabled}
+            onClick={onActivate}
+            type="button"
+          >
+            Set as workspace default
+          </button>
+        </>
       ) : null}
       {canManage && status.connection && !status.active ? (
         <DestructiveConfirmationDialog
           actionLabel={`Disconnect ${providerLabel(provider)}`}
-          description={`Disconnecting ${providerLabel(provider)} removes its saved connection from this workspace. Wallie will continue using ${providerLabel(activeProvider)}.`}
+          cancelLabel="Keep connection"
+          description={`This removes the saved ${providerLabel(provider)} connection. The workspace default stays ${providerLabel(activeProvider)}. Factories using ${providerLabel(provider)} will need a working connection to run.`}
           errorMessage={disconnectError}
           onConfirm={onDisconnect}
           onOpenChange={onDisconnectOpenChange}
@@ -621,7 +673,7 @@ function ProviderActions({
       ) : null}
       {showCapabilityLink && status.active && status.connected ? (
         <a className="ui-button" href="#verify">
-          Test capabilities
+          Go to sandbox check
         </a>
       ) : null}
       {onReplace ? (
@@ -638,7 +690,7 @@ function ProviderDisconnectGuidance({ visible }: { visible: boolean }) {
 
   return (
     <p className="text-xs leading-5 text-muted">
-      Switch to another connected provider before disconnecting this one.
+      Set another connected provider as the workspace default before disconnecting this one.
     </p>
   );
 }

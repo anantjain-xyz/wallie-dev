@@ -7,7 +7,7 @@ test("the shared skip link bypasses the mast and the tour links reach hosted sig
   const skip = page.getByRole("link", { name: "Skip to main content" });
   const main = page.getByRole("main");
   const startTour = main.getByRole("link", { name: "Start the tour" });
-  const hosted = main.getByRole("link", { name: "Try hosted Wallie" });
+  const hosted = main.getByRole("link", { name: "Sign in to Wallie" });
 
   await page.keyboard.press("Tab");
   await expect(skip).toBeFocused();
@@ -24,8 +24,8 @@ test("the shared skip link bypasses the mast and the tour links reach hosted sig
     ["Configure", "configure"],
     ["Run", "run"],
     ["Improve", "improve"],
-    ["Back to the gate", "top"],
-    ["Try Wallie", "start"],
+    ["Back to top", "top"],
+    ["See setup options", "start"],
   ]) {
     await page.getByRole("link", { name, exact: true }).press("Enter");
     await expect(page).toHaveURL(new RegExp(`/#${target}$`));
@@ -38,12 +38,16 @@ test("the shared skip link bypasses the mast and the tour links reach hosted sig
   await page.keyboard.press("Tab");
   await expect(hosted).toBeFocused();
   await expect(hosted).toHaveAccessibleDescription(
-    "For a hosted workspace, connect your GitHub repository, a sandbox, and your coding agent credentials. Linear is optional. You can also run Wallie yourself.",
+    "To set up a hosted workspace, connect a GitHub repository, a sandbox, and your coding agent credentials. Linear is optional.",
+  );
+  await expect(main.getByRole("link", { name: "Read the self-hosting guide" })).toHaveAttribute(
+    "href",
+    /docs\/deployment\/self-hosting\.md$/,
   );
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole("heading", { name: "Sign in to Wallie" })).toBeVisible();
-  await expect(page.getByLabel("Work email")).toBeVisible();
+  await expect(page.getByLabel("Email address")).toBeVisible();
   await expect(page.getByRole("button", { name: "Send sign-in email" })).toBeVisible();
 });
 
@@ -76,9 +80,12 @@ test("the setup, exact-version run proof and adoption receipt are entirely local
 
   const line = page.getByRole("region", { name: "Add a dry-run mode to the deploy CLI." });
   await line.getByRole("button", { name: "Build", exact: true }).click();
-  await expect(line.getByRole("heading", { name: "Build takes an approved plan." })).toBeVisible();
+  await expect(line.getByRole("heading", { name: "Build needs an approved plan" })).toBeVisible();
+  await expect(
+    line.getByText("This is an interactive example. It doesn’t run agents or change a repository."),
+  ).toBeVisible();
   await line.getByRole("button", { name: "Go to Plan" }).press("Enter");
-  await line.getByRole("button", { name: "Approve plan & continue" }).click();
+  await line.getByRole("button", { name: "Approve plan and open Build" }).click();
   const evidence = line.getByText("Read the check evidence");
   await evidence.press("Space");
   await expect(line.getByText(/CLI output check: passed/)).toBeVisible();

@@ -64,6 +64,48 @@ const linearEndpoint = "/api/example/connectors";
 const linearMappingId = fixtureId("101");
 const savedStateId = fixtureId("102");
 
+it.each([false, true])(
+  "explains the exact publish outcome (replacement: %s)",
+  async (isReplacement) => {
+    const initial = {
+      ...snapshot(2, "Release checklist"),
+      publishedRevisionId: isReplacement ? snapshot(1, "Previous rule").draftRevisionId : null,
+    };
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(
+        Response.json({ automation: { ...initial, publishedRevisionId: initial.draftRevisionId } }),
+      );
+    vi.stubGlobal("fetch", fetch);
+    render(
+      <AutomationEditor
+        workspaceId={fixtureId("009")}
+        workspaceSlug="fixture"
+        factoryId={fixtureId("008")}
+        revisionSelected={false}
+        initial={initial}
+        setup={setup}
+        setupFailed={false}
+      />,
+    );
+    const publish = screen.getByRole("button", {
+      name: isReplacement ? "Publish revision" : "Publish and enable",
+    });
+    expect(publish).toHaveAccessibleDescription(
+      isReplacement
+        ? /Pending events for the previous revision won’t start sessions.*doesn’t resume a paused rule/
+        : /enables this rule for matching events/,
+    );
+    expect(fetch).not.toHaveBeenCalled();
+    await userEvent.click(publish);
+    expect(await screen.findByRole("status")).toHaveTextContent("Revision 2 published.");
+    expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toEqual({
+      action: "publish",
+      expectedRevisionId: initial.draftRevisionId,
+    });
+  },
+);
+
 async function rebaseToLinear(canDiscover: boolean) {
   const latest = snapshot(2, "Saved fixture");
   const installationId = fixtureId("103");
@@ -158,10 +200,8 @@ async function rebaseToLinear(canDiscover: boolean) {
   await user.clear(name);
   await user.type(name, "My retained edit");
   await user.click(screen.getByRole("button", { name: "Save draft" }));
-  await user.click(
-    await screen.findByRole("button", { name: "Use latest revision and keep edits" }),
-  );
-  expect(await screen.findByText(/Revision 2 is current/)).toBeVisible();
+  await user.click(await screen.findByRole("button", { name: "Merge with saved draft" }));
+  expect(await screen.findByText(/Merged with revision 2/)).toBeVisible();
   expect(screen.getByRole("textbox", { name: "Rule name" })).toHaveValue("My retained edit");
   expect(screen.getByRole("combobox", { name: "Trigger" })).toHaveTextContent("Linear issue state");
   return { user, fetch };
@@ -214,7 +254,7 @@ it.each([
     await user.click(screen.getByRole("button", { name: "Save draft" }));
   } else {
     await user.type(screen.getByRole("textbox", { name: "Rule name" }), name);
-    await user.click(screen.getByRole("combobox", { name: "Assigned target" }));
+    await user.click(screen.getByRole("combobox", { name: "Agent or workflow" }));
     await user.click(screen.getByRole("option", { name: "Agent: Fixture reviewer" }));
     await user.clear(input);
     await user.type(input, timeZone);
@@ -263,7 +303,7 @@ it("retains a stale edit and uses the current revision only after explicit rebas
   expect(screen.getByRole("button", { name: "Publish and enable" })).toBeDisabled();
   await user.click(save);
 
-  expect(await screen.findByRole("alert")).toHaveTextContent("Your field values are still here");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Your edits are still here");
   expect(name).toHaveValue("My retained edit");
   expect(save).toBeDisabled();
   expect(fetch).toHaveBeenCalledOnce();
@@ -273,16 +313,16 @@ it("retains a stale edit and uses the current revision only after explicit rebas
     definition: { name: "My retained edit" },
   });
 
-  await user.click(screen.getByRole("button", { name: "Use latest revision and keep edits" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the current revision");
+  await user.click(screen.getByRole("button", { name: "Merge with saved draft" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load the saved draft");
   expect(name).toHaveValue("My retained edit");
   expect(save).toBeDisabled();
 
-  await user.click(screen.getByRole("button", { name: "Use latest revision and keep edits" }));
+  await user.click(screen.getByRole("button", { name: "Merge with saved draft" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Both drafts changed");
   expect(save).toBeDisabled();
-  await user.click(screen.getByRole("button", { name: "Keep my conflicting edits" }));
-  expect(await screen.findByRole("status")).toHaveTextContent("Revision 2 is current");
+  await user.click(screen.getByRole("button", { name: "Keep my values for conflicts" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("Merged with revision 2");
   expect(screen.getByRole("textbox", { name: "Rule name" })).toHaveValue("My retained edit");
   expect(fetch.mock.calls[2][1]?.method).toBeUndefined();
 
@@ -343,15 +383,15 @@ it("saves retained edits to the rule created before its response was lost", asyn
   const name = screen.getByRole("textbox", { name: "Rule name" });
   const save = screen.getByRole("button", { name: "Save draft" });
   await user.type(name, "First draft");
-  await user.click(screen.getByRole("combobox", { name: "Assigned target" }));
+  await user.click(screen.getByRole("combobox", { name: "Agent or workflow" }));
   await user.click(screen.getByRole("option", { name: "Agent: Fixture reviewer" }));
   await user.click(save);
-  expect(await screen.findByRole("alert")).toHaveTextContent("Your field values are still here");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Your edits are still here");
   await user.clear(name);
   await user.type(name, "Edited draft");
   await user.click(save);
 
-  expect(await screen.findByRole("status")).toHaveTextContent("Revision 1 is current");
+  expect(await screen.findByRole("status")).toHaveTextContent("Merged with revision 1");
   expect(screen.getByRole("textbox", { name: "Rule name" })).toHaveValue("Edited draft");
   await user.click(save);
   expect(await screen.findByRole("status")).toHaveTextContent("Draft revision 2 saved");

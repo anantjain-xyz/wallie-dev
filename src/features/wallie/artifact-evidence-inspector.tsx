@@ -32,7 +32,7 @@ const KINDS = {
 } satisfies Record<RunArtifactKind, string>;
 
 const AVAILABILITY = {
-  available: { label: "Available", help: "Download the verified file.", tone: "text-success" },
+  available: { label: "Available", help: "Private file", tone: "text-success" },
   recorded: {
     label: "Recorded",
     help: "Check availability to verify the stored content.",
@@ -45,27 +45,27 @@ const AVAILABILITY = {
   },
   missing: {
     label: "Missing",
-    help: "The stored file is missing. Run validation again to capture a new copy.",
+    help: "The stored file is missing. Ask a workspace admin to check storage. New validation won’t restore this file.",
     tone: "text-warning",
   },
   expired: {
     label: "Expired",
-    help: "The file has expired. Run validation again to capture current evidence.",
+    help: "This file expired. New validation can only capture new evidence.",
     tone: "text-warning",
   },
   redacted: {
     label: "Redacted",
-    help: "The file was withheld. Ask a workspace maintainer about access.",
+    help: "This file was withheld. Ask a workspace admin about the evidence policy.",
     tone: "text-warning",
   },
   inaccessible: {
     label: "Inaccessible",
-    help: "Wallie could not access the file. Ask a workspace maintainer to check storage and permissions.",
+    help: "Wallie couldn’t access the file. Ask a workspace admin to check storage and permissions.",
     tone: "text-danger",
   },
   integrity_mismatch: {
     label: "Integrity mismatch",
-    help: "The file differs from its receipt. Run validation again or ask a maintainer to investigate.",
+    help: "The file differs from its receipt. Ask a workspace admin to check storage.",
     tone: "text-danger",
   },
   unavailable: {
@@ -343,7 +343,11 @@ function ScopedArtifactEvidence({ source }: { source: ArtifactEvidenceSource }) 
           aria-hidden="true"
           className={cn("size-4 shrink-0 text-muted", !expanded && "-rotate-90")}
         />
-        Inspect artifact provenance
+        {source.kind === "run"
+          ? "Run artifacts"
+          : expanded
+            ? "Hide artifact provenance"
+            : "Show artifact provenance"}
       </button>
       <div className="mt-3 min-w-0 space-y-4" hidden={!expanded} id={regionId}>
         {view.kind === "loading" ? (
@@ -353,8 +357,7 @@ function ScopedArtifactEvidence({ source }: { source: ArtifactEvidenceSource }) 
         ) : null}
         {view.kind === "legacy" ? (
           <p className="text-sm text-muted" role="status">
-            This artifact has no recorded producing run. Its Markdown is still available in this
-            review.
+            The producing run wasn’t recorded. You can still read the artifact.
           </p>
         ) : null}
         {view.kind === "error" ? (
@@ -405,7 +408,7 @@ function ScopedArtifactEvidence({ source }: { source: ArtifactEvidenceSource }) 
                   ref={retryLookupButton}
                   type="button"
                 >
-                  Retry artifact lookup
+                  Check artifact availability again
                 </button>
               </div>
             ) : null}
@@ -530,7 +533,7 @@ function ArtifactDetails({
             onClick={(event) => !pending && onDownload(event.currentTarget)}
             type="button"
           >
-            {pending === "download" ? "Downloading…" : "Download privately"}
+            {pending === "download" ? "Downloading…" : "Download file"}
           </button>
         ) : null}
         {["recorded", "missing", "inaccessible", "integrity_mismatch", "unavailable"].includes(
@@ -580,7 +583,7 @@ function CatalogItems({
   if (!page.items.length) {
     return (
       <p className="text-sm text-muted" role="status">
-        This run has no durable artifacts or evidence.
+        No retained run artifacts.
       </p>
     );
   }

@@ -68,7 +68,7 @@ export function FactoryDefinitionSwitch({
           title={leaving ? "Leave without saving?" : "Switch factories without saving?"}
         >
           <AlertDialogFooter className="flex-wrap">
-            <AlertDialogCancel className="ui-button">Stay</AlertDialogCancel>
+            <AlertDialogCancel className="ui-button">Keep editing</AlertDialogCancel>
             <AlertDialogAction
               className="ui-button-danger"
               onClick={() => {

@@ -298,7 +298,7 @@ describe("revision review workspace", () => {
         });
       return undefined;
     });
-    expect(await screen.findByText(/Choose a version by its date and attempt/)).toBeVisible();
+    expect(await screen.findByText(/Several artifacts share that version number/)).toBeVisible();
     const picker = screen.getByLabelText("Compare version 2 with");
     expect(picker).toHaveAttribute("data-value", "");
     await userEvent.click(picker);
@@ -319,7 +319,7 @@ describe("revision review workspace", () => {
     expect(within(batch).getByText("<script>saved comment</script>")).toBeVisible();
     expect(batch.querySelector("script")).toBeNull();
     expect(within(batch).getByText(/Initial revision run · failed/)).toBeVisible();
-    expect(within(batch).getByText(/Feedback kept/)).toBeVisible();
+    expect(within(batch).getByText(/Feedback was submitted/)).toBeVisible();
     expect(within(batch).getByText("Saved agent input")).toBeInTheDocument();
   });
   it("ignores stale batch selections arriving out of order", async () => {

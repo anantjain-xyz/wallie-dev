@@ -30,6 +30,7 @@ import {
 } from "@/features/settings/personal-settings-navigation";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { Section } from "@/features/settings/settings-ui";
+import { workspaceActionError } from "@/features/settings/workspace-action-error";
 import {
   type AgentConfigKey,
   type AgentProvider,
@@ -315,7 +316,7 @@ export function AgentConfigSection({
   const dirtyFields = fieldStatuses.filter((status) => status.isDirty);
   const saveableFields = dirtyFields.filter((status) => status.validation?.ok === true);
   const editorBusy = isSaving || Boolean(revision?.busy);
-  useBlockPersonalSettings(canManage && (editorBusy || dirtyFields.length > 0));
+  useBlockPersonalSettings(canManage && dirtyFields.length > 0, canManage && isSaving);
   const canSave = !editorBusy && saveableFields.length > 0 && !hasErrors;
 
   function handleFieldChange(key: AgentConfigKey, next: string) {
@@ -330,6 +331,12 @@ export function AgentConfigSection({
       delete nextErrors[key];
       return nextErrors;
     });
+  }
+
+  function discardDraft() {
+    setDrafts(toDrafts(agentConfig));
+    setServerFieldErrors({});
+    revision?.setDirty(false);
   }
 
   async function handleSaveAll() {
@@ -355,7 +362,7 @@ export function AgentConfigSection({
     try {
       if (revision) {
         const merged = { ...agentConfig, ...config };
-        const agent = factorySettingsAgentSchema.parse({
+        const agent = factorySettingsAgentSchema.safeParse({
           provider: merged.agent_provider,
           model: merged.agent_model,
           effort: agentProviderSupportsEffort(selectedAgentProvider) ? merged.agent_effort : null,
@@ -364,12 +371,19 @@ export function AgentConfigSection({
           maxRetries: merged.max_retries,
           maxTurns: merged.max_turns,
         });
-        const saved = await revision.save({ kind: "agent", agent });
+        if (!agent.success) {
+          setFlashMessage({ kind: "error", text: "Check the agent settings before saving." });
+          return;
+        }
+        const saved = await revision.save({ kind: "agent", agent: agent.data });
         const accepted = draftAgentConfig(saved.agent);
         setAgentConfig(accepted);
         setDrafts(toDrafts(accepted));
         revision.setDirty(false);
-        setFlashMessage({ kind: "success", text: "Coding agent draft saved." });
+        setFlashMessage({
+          kind: "success",
+          text: "Runtime saved to draft. Publish it to use these settings for new sessions.",
+        });
         return;
       }
 
@@ -382,13 +396,17 @@ export function AgentConfigSection({
         | BatchUpsertAgentConfigErrorResponse
         | BatchUpsertAgentConfigResponse
         | null;
-      if (!response.ok || !payload || !("entries" in payload)) {
-        if (payload && "fieldErrors" in payload) {
+      if (!response.ok || !payload || !("entries" in payload) || !Array.isArray(payload.entries)) {
+        if (response.status === 400 && payload && "fieldErrors" in payload) {
           setServerFieldErrors(payload.fieldErrors ?? {});
         }
-        throw new Error(
-          payload && "error" in payload ? payload.error : "Agent config save failed.",
-        );
+        setFlashMessage({
+          kind: "error",
+          text:
+            workspaceActionError(response.status, payload) ??
+            "Couldn’t save runtime settings. Check your settings, then try again.",
+        });
+        return;
       }
 
       setAgentConfig((current) => {
@@ -408,12 +426,15 @@ export function AgentConfigSection({
       onAgentConfigSaved?.(payload.entries);
       setFlashMessage({
         kind: "success",
-        text: "Saved.",
+        text: "Workspace runtime settings saved.",
       });
     } catch (error) {
       setFlashMessage({
         kind: "error",
-        text: error instanceof Error ? error.message : "Agent config save failed.",
+        text:
+          revision && error instanceof Error
+            ? error.message
+            : "Couldn’t confirm the runtime save. Reload and check before trying again.",
       });
     } finally {
       saveInFlightRef.current = false;
@@ -428,7 +449,7 @@ export function AgentConfigSection({
           className="ui-button min-h-9"
           href={`${workspaceSettingsPath(workspaceSlug, { category: "personal", provider: selectedAgentProvider })}#provider-access`}
         >
-          Provider access
+          Manage my provider access
         </PersonalSettingsLink>
       }
       anchorId={anchorId}
@@ -454,14 +475,7 @@ export function AgentConfigSection({
         {canManage && !blocked ? (
           <>
             {stale && revision ? (
-              <FactorySettingsFormConflict
-                discard={() => {
-                  setDrafts(toDrafts(agentConfig));
-                  setServerFieldErrors({});
-                  revision.setDirty(false);
-                }}
-                section="agent"
-              />
+              <FactorySettingsFormConflict discard={discardDraft} section="agent" />
             ) : null}
             <div className="space-y-6">
               {fieldStatuses.map((status) => (
@@ -481,28 +495,40 @@ export function AgentConfigSection({
               ))}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-              <p className="text-xs text-muted">
-                {dirtyFields.length === 0
-                  ? "No unsaved changes."
-                  : `${dirtyFields.length} unsaved change${dirtyFields.length === 1 ? "" : "s"}.`}
-              </p>
-              <button
-                className="ui-button-primary"
-                disabled={!canSave}
-                onClick={() => void handleSaveAll()}
-                type="button"
-              >
-                <ActionButtonLabel
-                  idle={revision ? "Save agent draft" : "Save changes"}
-                  pending={isSaving}
-                  pendingLabel="Saving…"
-                />
-              </button>
+              {dirtyFields.length ? (
+                <p className="text-xs text-muted">
+                  {`${dirtyFields.length} unsaved change${dirtyFields.length === 1 ? "" : "s"}.`}
+                </p>
+              ) : null}
+              <div className="ml-auto flex flex-wrap gap-2">
+                {dirtyFields.length && !stale ? (
+                  <button
+                    className="ui-button"
+                    disabled={editorBusy}
+                    onClick={discardDraft}
+                    type="button"
+                  >
+                    Discard changes
+                  </button>
+                ) : null}
+                <button
+                  className="ui-button-primary"
+                  disabled={!canSave}
+                  onClick={() => void handleSaveAll()}
+                  type="button"
+                >
+                  <ActionButtonLabel
+                    idle={revision ? "Save to draft" : "Save runtime settings"}
+                    pending={isSaving}
+                    pendingLabel="Saving…"
+                  />
+                </button>
+              </div>
             </div>
           </>
         ) : !canManage ? (
           <p className="type-secondary text-muted">
-            Only workspace admins can change the agent runtime.
+            Workspace owners and admins can change the agent runtime.
           </p>
         ) : null}
         {extraContent}

@@ -52,13 +52,16 @@ function fixtures(overrides?: {
   sourceMatches?: boolean;
   settlementFails?: boolean;
 }) {
-  const rpc = vi.fn(async (name: string) => ({
-    data: name.startsWith("authorize_session_browser_") ? (overrides?.current ?? true) : null,
-    error:
-      name === "record_session_browser_screenshot_verification" && overrides?.settlementFails
-        ? { code: "PT409" }
-        : null,
-  }));
+  const rpc = vi.fn((name: string) => {
+    const pending = Promise.resolve({
+      data: name.startsWith("authorize_session_browser_") ? (overrides?.current ?? true) : null,
+      error:
+        name === "record_session_browser_screenshot_verification" && overrides?.settlementFails
+          ? { code: "PT409" }
+          : null,
+    });
+    return Object.assign(pending, { abortSignal: () => pending });
+  });
   const input = {
     admin: { rpc } as never,
     workspaceId,
@@ -78,6 +81,34 @@ beforeEach(() => {
 });
 
 describe("exact screenshot retention", () => {
+  it("retains the exact non-passing browser reason before rejecting a required capture", async () => {
+    const { rpc, input } = fixtures();
+    captureScreenshot.mockResolvedValue({
+      status: "unavailable",
+      reason: "isolated_target_unavailable",
+    });
+    await expect(
+      recordBrowserVerification({
+        ...input,
+        timings: vi.fn().mockResolvedValue(undefined),
+        required: new Set(["browser:screenshot:inbox"]),
+      }),
+    ).rejects.toMatchObject({ code: "validation_unavailable" });
+    expect(upload).not.toHaveBeenCalled();
+    expect(rpc).toHaveBeenLastCalledWith(
+      "record_session_browser_verification",
+      expect.objectContaining({
+        p_records: [
+          expect.objectContaining({
+            kind: "screenshot",
+            status: "unavailable",
+            reason: "isolated_target_unavailable",
+          }),
+          expect.objectContaining({ kind: "video", status: "unavailable" }),
+        ],
+      }),
+    );
+  });
   it("preflights current scope, uploads canonical bytes, then settles the matching reservation", async () => {
     const { rpc, input } = fixtures();
     await recordBrowserVerification(input);
@@ -218,6 +249,40 @@ const videoResult = {
 };
 
 describe("exact video retention", () => {
+  it("persists exact mixed outcomes before rejecting a failed required video check", async () => {
+    const { rpc, input } = fixtures();
+    await expect(
+      recordBrowserVerification({
+        ...input,
+        approvedToolIds: [scope, videoScope],
+        videoRuntime: {
+          approvalScopeId: videoScope,
+          captureVideo: vi.fn().mockResolvedValue({
+            status: "failed",
+            reason: "capture_failed",
+          }),
+        },
+        timings: vi.fn().mockResolvedValue(undefined),
+        required: new Set(["browser:video:inbox"]),
+      }),
+    ).rejects.toMatchObject({ code: "validation_failed" });
+    expect(upload).toHaveBeenCalledOnce();
+    expect(rpc).toHaveBeenLastCalledWith(
+      "record_session_browser_screenshot_verification",
+      expect.objectContaining({
+        p_run_id: runId,
+        p_attempt_count: identity.attemptCount,
+        p_commit_sha: identity.commitSha,
+        p_validation_tree_sha: identity.treeSha,
+        p_transfers: [expect.objectContaining({ operationId })],
+        p_records: [
+          expect.objectContaining({ kind: "screenshot", status: "captured" }),
+          expect.objectContaining({ kind: "video", status: "failed", reason: "capture_failed" }),
+        ],
+      }),
+    );
+  });
+
   it("settles two independently approved media reservations in one receipt", async () => {
     const { rpc, input } = fixtures();
     const videoOperationId = "10000000-0000-4000-8000-000000000006";

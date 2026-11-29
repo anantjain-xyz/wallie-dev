@@ -37,7 +37,7 @@ export function TemplateSetup({
   disabled: boolean;
   roles: TemplateRoles;
   setRoles: (roles: TemplateRoles) => void;
-  settingsHref: string;
+  settingsHref?: string;
   loadMore: (catalog: "profiles" | "prompts") => void;
   apply: (graph: WorkflowGraphDraft) => void;
 }) {
@@ -47,7 +47,7 @@ export function TemplateSetup({
   const { templateSource, grant } = choices;
   const blocked =
     !templateSource || !grant
-      ? "Activate a definition with a named agent, repository, and execution grant."
+      ? "Publish a definition with a named agent, repository, and execution grant."
       : id === "product-delivery" && !templateSource.canDraftProductScope
         ? "Product delivery requires one specification stage and a delivery policy compatible with that stage."
         : needsReview && !templateSource.hasRequiredEvidence
@@ -105,11 +105,11 @@ export function TemplateSetup({
     }
   }
 
-  const settings = (
+  const settings = settingsHref ? (
     <a className="underline underline-offset-4" href={settingsHref}>
-      Factory definition settings
+      Open Pipeline
     </a>
-  );
+  ) : null;
   const roleOptions = [
     ...(needsForeman
       ? [
@@ -162,7 +162,8 @@ export function TemplateSetup({
       </div>
       {blocked ? (
         <p className="text-sm text-muted">
-          {blocked} Open {settings}.
+          {blocked}{" "}
+          {settings ?? "Ask a workspace owner or admin to update the definition in Pipeline."}
         </p>
       ) : null}
       {!blocked ? (
@@ -188,8 +189,14 @@ export function TemplateSetup({
           </div>
           {eligibleProfiles.length === 0 || (needsForeman && foremanProfiles.length === 0) ? (
             <p className="text-sm text-muted">
-              {choices.nextCursors.profiles ? "Load more profiles or activate" : "Activate"} a
-              compatible role in {settings}.
+              {choices.nextCursors.profiles ? (
+                "No compatible profiles are loaded. Load more execution profiles."
+              ) : (
+                <>
+                  No compatible profiles are available.{" "}
+                  {settings ?? "Ask a workspace owner or admin to configure one."}
+                </>
+              )}
             </p>
           ) : null}
           <div className="flex flex-wrap gap-2">
@@ -219,7 +226,7 @@ export function TemplateSetup({
               disabled={disabled || !canApply}
               onClick={build}
             >
-              Apply template
+              Use template in draft
             </button>
           </div>
         </>

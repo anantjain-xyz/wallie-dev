@@ -227,6 +227,7 @@ describe("startRepositoryOnboarding", () => {
       setupPrUrl: "https://github.com/acme/app/pull/12",
       status: "conflict",
     });
+    expect(result.pullRequestResult).toBe("existing");
     expect(
       requests.every(
         (route) =>
@@ -256,6 +257,7 @@ describe("startRepositoryOnboarding", () => {
         snapshot: () => ({ ...openSnapshot, ...outcome, updated_at: "2026-10-11T00:00:02Z" }),
       });
       const result = await start(f, octokit);
+      expect(result.pullRequestResult).toBe("created");
       expect(identityAbsentAtDelivery).toBe(true);
       expect(f.upserts).toHaveLength(1);
       expect(f.upserts[0]).toMatchObject({ setup_pr_number: 12, status: "pr_open" });

@@ -12,10 +12,10 @@ describe("LandingPage", () => {
     expect(html).toContain("Self-improving software factory</h1>");
     expect(html).toContain("Make your own software factory</h2>");
     expect(html).toContain('href="/login"');
-    expect(html).toContain("Try hosted Wallie");
+    expect(html).toContain("Sign in to Wallie");
     expect(html).not.toContain("Get started");
     expect(html).toContain("docs/deployment/self-hosting.md");
-    expect(html).toContain("For a hosted workspace");
+    expect(html).toContain("To set up a hosted workspace");
     expect(html).toContain("agent credentials");
     expect(html).toContain("Linear is optional");
     expect(html).not.toMatch(/All work orders and results are fictional|Destinations: Wallie/);
@@ -24,9 +24,12 @@ describe("LandingPage", () => {
   it("server-renders the fictional tour and its configured path without an embedded demo", () => {
     const html = renderToStaticMarkup(createElement(LandingPage));
 
-    expect(html).toContain("Set up your factory. Let agents run tasks through human review.");
+    expect(html).toContain("Set up a factory for your coding agents.");
     expect(html).toContain("Read the setup receipt");
-    expect(html).toContain("Send to Plan");
+    expect(html).toContain("Open Plan");
+    expect(html).toContain(
+      "This is an interactive example. It doesn’t run agents or change a repository.",
+    );
     expect(html).toContain(
       "The review note on 024 is a lead, not a failed check or scorer result.",
     );

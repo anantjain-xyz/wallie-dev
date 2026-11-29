@@ -98,6 +98,7 @@ type GitHubFileContent = {
 
 export type StartRepositoryOnboardingResult = {
   onboarding: RepositoryOnboardingState;
+  pullRequestResult?: "created" | "existing";
 };
 
 export type MarkRepositoryOnboardingReadyResult = {
@@ -593,7 +594,7 @@ export async function startRepositoryOnboarding(input: {
   const existingOnboarding = await loadOnboardingRow(input);
 
   if (plan.filesToCreate.length > 0 && hasInFlightSetupPullRequest(existingOnboarding)) {
-    return refreshSetupPullRequest({
+    const result = await refreshSetupPullRequest({
       ...input,
       octokit,
       owner,
@@ -602,6 +603,9 @@ export async function startRepositoryOnboarding(input: {
       githubRepoId: repository.repo_id,
       prNumber: existingOnboarding!.setup_pr_number!,
     });
+    return result.onboarding.setupPrNumber === existingOnboarding!.setup_pr_number
+      ? { ...result, pullRequestResult: "existing" }
+      : result;
   }
 
   if (plan.conflicts.length > 0 && plan.filesToCreate.length === 0) {
@@ -668,7 +672,7 @@ export async function startRepositoryOnboarding(input: {
     }
     throw error;
   }
-  return refreshSetupPullRequest({
+  const result = await refreshSetupPullRequest({
     ...input,
     octokit,
     owner,
@@ -677,4 +681,7 @@ export async function startRepositoryOnboarding(input: {
     githubRepoId: repository.repo_id,
     prNumber: pr.prNumber,
   });
+  return result.onboarding.setupPrNumber === pr.prNumber
+    ? { ...result, pullRequestResult: "created" }
+    : result;
 }

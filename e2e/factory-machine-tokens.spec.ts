@@ -184,7 +184,7 @@ test("Governance shows a scoped machine token once and keeps only revocable meta
     await expect(audit.getByRole("link", { name: "Grant approved", exact: true })).toHaveCount(1);
     await expect(audit.getByRole("link", { name: "Machine token issued" })).toHaveCount(0);
     await expect(audit.getByRole("link", { name: "Machine token revoked" })).toHaveCount(0);
-    await expect(tokens.getByText("No machine tokens on this page.")).toBeVisible();
+    await expect(tokens.getByText("No machine tokens yet.", { exact: true })).toBeVisible();
     await expect(tokens.getByRole("checkbox", { name: "Create sessions" })).toHaveCount(0);
     await tokens.getByLabel("Token name").fill("Release status reader");
     await tokens.getByRole("button", { name: "Create machine token" }).click();
@@ -221,7 +221,7 @@ test("Governance shows a scoped machine token once and keeps only revocable meta
       maskColor: "#687083",
       path: testInfo.outputPath("02-machine-token-one-time-display-redacted.png"),
     });
-    await tokens.getByRole("button", { name: "Done" }).click();
+    await tokens.getByRole("button", { name: "Close token" }).click();
     await expect(tokens.locator("code")).toHaveCount(0);
 
     await page.reload();

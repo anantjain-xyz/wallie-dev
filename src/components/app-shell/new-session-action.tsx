@@ -101,14 +101,14 @@ export function CreateSessionDialogLoading({
         if (!open) onClose?.();
       }}
     >
-      <DialogContent onCloseAutoFocus={onCloseAutoFocus} title="Start a new session">
+      <DialogContent onCloseAutoFocus={onCloseAutoFocus} title="New session">
         {onRetry ? (
           <div className="space-y-4">
             <p className="text-sm text-foreground" role="alert">
-              Couldn’t load the session form. Try again or close to return.
+              Couldn’t load the session form.
             </p>
             <button className="ui-button-primary" onClick={onRetry} ref={retryRef} type="button">
-              Retry
+              Try again
             </button>
           </div>
         ) : (

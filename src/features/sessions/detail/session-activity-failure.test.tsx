@@ -33,15 +33,13 @@ describe("SessionActivityFailure", () => {
         }),
     );
     render(<Harness />);
-    fireEvent.click(screen.getByRole("button", { name: "Retry loading history" }));
-    const pending = screen.getByRole("button", { name: "Loading history…" });
+    fireEvent.click(screen.getByRole("button", { name: "Reload run history" }));
+    const pending = screen.getByRole("button", { name: "Loading run history…" });
     expect(pending).toBeDisabled();
     fireEvent.click(pending);
     expect(mocked.refresh).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Run activity is temporarily unavailable.",
-    );
+    expect(screen.getByRole("status")).toHaveTextContent("Couldn’t load run history.");
     await act(async () => finish());
-    expect(screen.getByRole("button", { name: "Retry loading history" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Reload run history" })).toBeEnabled();
   });
 });

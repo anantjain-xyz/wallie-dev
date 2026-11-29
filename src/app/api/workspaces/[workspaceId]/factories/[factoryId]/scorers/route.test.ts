@@ -135,7 +135,7 @@ describe("factory scorer routes", () => {
     ]) {
       expect(response.status).toBe(403);
       expect(await response.json()).toEqual({
-        error: "Only a factory manager can publish scorer revisions.",
+        error: "You need permission to manage this factory to publish scorer revisions.",
       });
     }
   });

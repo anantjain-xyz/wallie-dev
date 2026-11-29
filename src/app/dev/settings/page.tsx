@@ -179,7 +179,7 @@ export default async function SettingsPreviewPage({
             />
           ) : undefined
         }
-        defaultFactoryName={Promise.resolve(defaultFactory.name)}
+        defaultFactory={Promise.resolve(defaultFactory)}
         initialData={data}
         personalConnections={
           selectedCategory === "personal" ? (

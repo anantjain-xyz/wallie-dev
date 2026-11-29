@@ -32,30 +32,30 @@ export const ONBOARDING_STEPS: OnboardingStepDefinition[] = [
     title: "Prepare repository",
   },
   {
-    description: "Choose the stages and approvers Wallie will use for each task.",
+    description: "Review the default stages and who can approve them.",
     id: "pipeline",
     shortTitle: "Pipeline",
     title: "Review pipeline",
   },
   {
     description:
-      "Attach Linear issues and sync their status, or start from a prompt without connecting Linear.",
+      "Connect Linear to link issues and sync their status. You can also start sessions from a prompt.",
     id: "linear",
     shortTitle: "Linear",
     title: "Connect Linear (optional)",
   },
   {
-    description: "Choose and connect a sandbox provider for running agents.",
+    description: "",
     id: "sandbox",
     shortTitle: "Sandbox",
-    title: "Connect Sandbox",
+    title: "Connect a sandbox",
   },
   {
     description:
-      "You can keep Wallie’s agent defaults. Provider access is still required to verify setup.",
+      "You can skip changing agent settings. Verification still requires access to the agent Wallie will use.",
     id: "runtime",
     shortTitle: "Agent",
-    title: "Connect Agent",
+    title: "Set up your agent",
   },
   {
     description: "",
@@ -67,7 +67,7 @@ export const ONBOARDING_STEPS: OnboardingStepDefinition[] = [
 
 export const ONBOARDING_GROUPS: { title: string; steps: WorkspaceOnboardingStep[] }[] = [
   { title: "Repository", steps: ["github", "repository"] },
-  { title: "Task setup", steps: ["pipeline", "linear"] },
+  { title: "Session setup", steps: ["pipeline", "linear"] },
   { title: "Execution access", steps: ["sandbox", "runtime"] },
   { title: "Verification", steps: ["verify"] },
 ];

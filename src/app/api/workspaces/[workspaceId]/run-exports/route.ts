@@ -52,7 +52,11 @@ export async function POST(request: Request, { params }: RouteContext) {
     });
     if (error?.code === "42501") return exportError("Workspace admin access is required.", 403);
     if (error?.code === "P0002") return exportError("Workspace not found.", 404);
-    if (error?.code === "55000") return exportError("An export is already in progress.", 409);
+    if (error?.code === "55000")
+      return exportError(
+        "An export is already in progress. Check its status before requesting another.",
+        409,
+      );
     if (error || !data) return exportError("Could not request an export.", 500);
 
     const job = summarizeRunExport(data);

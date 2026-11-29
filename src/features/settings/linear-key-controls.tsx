@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { dateFormatter, InlineActionMessage } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
+import type { OnboardingStepDraftState } from "@/features/onboarding/steps/types";
 import type {
   DeleteWorkspaceSecretResponse,
   UpsertWorkspaceSecretResponse,
@@ -19,13 +20,13 @@ type LinearKeyControlsProps = {
   canManage: boolean;
   isLoadingSecrets?: boolean;
   linearSecret: WorkspaceSecretPreview | null;
+  onDraftStateChange?: (state: OnboardingStepDraftState) => void;
   onSecretDeleted?: (deletedKey: string) => Promise<void> | void;
   onSecretSaved?: (secret: WorkspaceSecretPreview) => Promise<void> | void;
   onTestSucceeded?: () => Promise<void> | void;
+  showRoleHint?: boolean;
   workspaceId: string;
 };
-
-type LinearKeyFeedbackSlot = "configured" | "initial" | "replace";
 
 export function LinearKeyControls({
   allowDelete = true,
@@ -33,28 +34,46 @@ export function LinearKeyControls({
   canManage,
   isLoadingSecrets = false,
   linearSecret,
+  onDraftStateChange,
   onSecretDeleted,
   onSecretSaved,
   onTestSucceeded,
+  showRoleHint = true,
   workspaceId,
 }: LinearKeyControlsProps) {
   const [linearApiKeyDraft, setLinearApiKeyDraft] = useState("");
   const [feedbackMessage, setFeedbackMessage] = useState<FlashMessage | null>(null);
-  const [feedbackSlot, setFeedbackSlot] = useState<LinearKeyFeedbackSlot>("initial");
+  const [savedPreview, setSavedPreview] = useState<WorkspaceSecretPreview | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const testLinearConnection = useApiAction<{ ok: true }>({
+  const savedSecret = linearSecret ?? savedPreview;
+  const testLinearConnection = useApiAction<{ ok: true }, [afterSave: boolean]>({
     call: () =>
       fetch(`/api/linear/test-connection?workspaceId=${encodeURIComponent(workspaceId)}`, {
         method: "POST",
       }),
-    errorText: "Linear API verification failed.",
-    onSuccess: async () => {
+    errorText: (_error, [afterSave]) =>
+      afterSave
+        ? "Key saved, but Wallie couldn’t verify it with Linear. Check the key or test again."
+        : "Wallie couldn’t verify the key with Linear. Check the key or test again.",
+    safeError: {
+      messages: {
+        "Set LINEAR_API_KEY in workspace secrets first.":
+          "Save a Linear API key before testing the connection.",
+      },
+    },
+    onError: (message, _error, [afterSave]) => {
+      if (afterSave && !message.startsWith("Key saved")) {
+        setFeedbackMessage({ kind: "error", text: `Key saved. ${message}` });
+      }
+    },
+    onSuccess: async (payload) => {
+      if (payload.ok !== true) throw new Error("Missing Linear verification result");
       await onTestSucceeded?.();
     },
     setFlashMessage: setFeedbackMessage,
-    successText: "Linear API key verified. Wallie can read issues from this workspace.",
+    successText: "Linear accepted the API key.",
   });
 
   const saveLinearKey = useApiAction<UpsertWorkspaceSecretResponse, [string]>({
@@ -68,12 +87,17 @@ export function LinearKeyControls({
         headers: { "Content-Type": "application/json" },
         method: "POST",
       }),
-    errorText: "Linear API key save failed.",
+    errorText: "Couldn’t save the Linear API key. Try again.",
+    safeError: {
+      unconfirmed:
+        "Couldn’t confirm the key was saved. Refresh and check the saved key before trying again.",
+    },
     onSuccess: async (payload) => {
+      if (payload.secret?.key !== "LINEAR_API_KEY") throw new Error("Missing Linear key receipt");
       setLinearApiKeyDraft("");
-      setFeedbackSlot(linearSecret ? "replace" : "configured");
+      setSavedPreview(payload.secret);
       await onSecretSaved?.(payload.secret);
-      await testLinearConnection.run();
+      await testLinearConnection.run(true);
     },
     setFlashMessage: setFeedbackMessage,
     successText: null,
@@ -85,13 +109,18 @@ export function LinearKeyControls({
         `/api/secrets/${encodeURIComponent("LINEAR_API_KEY")}?workspaceId=${encodeURIComponent(workspaceId)}`,
         { method: "DELETE" },
       ),
-    errorText: "Linear API key deletion failed.",
+    errorText: "Couldn’t remove the Linear API key. Try again.",
+    safeError: {
+      unconfirmed: "Couldn’t confirm the key was removed. Refresh and check before trying again.",
+    },
     onError: (message) => {
       setDeleteError(message);
       return false;
     },
     onSuccess: async (payload) => {
-      setFeedbackSlot("initial");
+      if (payload.deletedKey !== "LINEAR_API_KEY")
+        throw new Error("Missing Linear key removal receipt");
+      setSavedPreview(null);
       await onSecretDeleted?.(payload.deletedKey);
       return true;
     },
@@ -102,29 +131,29 @@ export function LinearKeyControls({
   });
 
   const isSavingLinearKey = saveLinearKey.isBusy || testLinearConnection.isBusy;
+  const busy = isSavingLinearKey || deleteLinearKey.isBusy;
+  const dirty = Boolean(linearApiKeyDraft);
+  useEffect(() => {
+    onDraftStateChange?.({ dirty, pending: busy });
+  }, [busy, dirty, onDraftStateChange]);
   const saveLinearKeyLabel = testLinearConnection.isBusy
     ? "Testing…"
     : saveLinearKey.isBusy
       ? "Saving…"
-      : "Save key";
+      : "Saving…";
 
   function handleSaveLinearKey() {
     const value = linearApiKeyDraft.trim();
-    const nextSlot = linearSecret ? "replace" : "initial";
-
     if (!value) {
-      setFeedbackSlot(nextSlot);
       setFeedbackMessage({ kind: "error", text: "Paste a Linear API key first." });
       return;
     }
 
-    setFeedbackSlot(nextSlot);
     setFeedbackMessage(null);
     void saveLinearKey.run(value);
   }
 
   async function handleDeleteLinearKey() {
-    setFeedbackSlot("configured");
     setFeedbackMessage(null);
     setDeleteError(null);
     if (await deleteLinearKey.run()) setDeleteOpen(false);
@@ -136,57 +165,72 @@ export function LinearKeyControls({
   }
 
   if (!canManage) {
-    return (
+    return showRoleHint ? (
       <p className="text-[13px] leading-6 text-muted">
-        Workspace admins can manage the Linear API key from this page.
+        Ask a workspace owner or admin to manage this key.
       </p>
-    );
+    ) : null;
   }
 
   if (isLoadingSecrets) {
     return <p className="text-[13px] text-muted">Loading Linear API key…</p>;
   }
 
-  if (linearSecret) {
+  if (savedSecret) {
     return (
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
-            <p className="text-[13px] font-medium text-foreground">Linear API key configured</p>
             <p className="font-mono text-xs text-muted">
-              {linearSecret.valuePreview ?? "preview unavailable"} · updated{" "}
-              {dateFormatter.format(new Date(linearSecret.updatedAt))}
+              {savedSecret.valuePreview ?? "Preview unavailable"} · updated{" "}
+              {dateFormatter.format(new Date(savedSecret.updatedAt))}
             </p>
           </div>
-          {allowDelete ? (
-            <DestructiveConfirmationDialog
-              actionLabel="Remove Linear API key"
-              description="Linear issue access stops until a new key is saved."
-              errorMessage={deleteError}
-              onConfirm={() => void handleDeleteLinearKey()}
-              onOpenChange={(open) => {
-                setDeleteOpen(open);
-                setDeleteError(null);
+          <div className="flex flex-wrap gap-2">
+            <button
+              className="ui-button"
+              disabled={busy}
+              onClick={() => {
+                setFeedbackMessage(null);
+                void testLinearConnection.run(false);
               }}
-              open={deleteOpen}
-              pending={deleteLinearKey.isBusy}
-              pendingLabel="Removing…"
-              title="Remove Linear API key?"
-              trigger={
-                <button
-                  aria-label="Remove Linear API key"
-                  className="ui-button-danger"
-                  type="button"
-                >
-                  Remove
-                </button>
-              }
-            />
-          ) : null}
+              type="button"
+            >
+              <ActionButtonLabel
+                idle="Test key"
+                pending={testLinearConnection.isBusy}
+                pendingLabel="Testing…"
+              />
+            </button>
+            {allowDelete ? (
+              <DestructiveConfirmationDialog
+                actionLabel="Remove Linear API key"
+                description="Wallie can’t read or sync Linear issues that use this key until you save a working replacement."
+                errorMessage={deleteError}
+                onConfirm={() => void handleDeleteLinearKey()}
+                onOpenChange={(open) => {
+                  setDeleteOpen(open);
+                  setDeleteError(null);
+                }}
+                open={deleteOpen}
+                pending={deleteLinearKey.isBusy}
+                pendingLabel="Removing…"
+                title="Remove Linear API key?"
+                trigger={
+                  <button
+                    aria-label="Remove Linear API key"
+                    className="ui-button-danger"
+                    disabled={busy}
+                    type="button"
+                  >
+                    Remove
+                  </button>
+                }
+              />
+            ) : null}
+          </div>
         </div>
-        {feedbackSlot === "configured" ? (
-          <InlineActionMessage className="sm:ml-auto sm:max-w-md" message={feedbackMessage} />
-        ) : null}
+        <InlineActionMessage className="sm:ml-auto sm:max-w-md" message={feedbackMessage} />
 
         {allowReplace ? (
           <div className="space-y-3 border-t border-border pt-3">
@@ -197,6 +241,7 @@ export function LinearKeyControls({
               <input
                 autoComplete="off"
                 className="ui-input font-mono"
+                disabled={busy}
                 name="linearApiKey"
                 onChange={(event) => handleDraftChange(event.target.value)}
                 placeholder="lin_api_…"
@@ -209,20 +254,17 @@ export function LinearKeyControls({
               <div className="flex justify-end">
                 <button
                   className="ui-button-primary"
-                  disabled={isSavingLinearKey || !linearApiKeyDraft.trim()}
+                  disabled={busy || !linearApiKeyDraft.trim()}
                   onClick={handleSaveLinearKey}
                   type="button"
                 >
                   <ActionButtonLabel
-                    idle="Save key"
+                    idle="Replace and test key"
                     pending={isSavingLinearKey}
                     pendingLabel={saveLinearKeyLabel}
                   />
                 </button>
               </div>
-              {feedbackSlot === "replace" ? (
-                <InlineActionMessage className="sm:ml-auto sm:max-w-md" message={feedbackMessage} />
-              ) : null}
             </div>
           </div>
         ) : null}
@@ -233,10 +275,11 @@ export function LinearKeyControls({
   return (
     <div className="space-y-3">
       <label className="block space-y-1.5">
-        <span className="text-[13px] font-medium text-foreground">Linear API Key</span>
+        <span className="text-[13px] font-medium text-foreground">Linear API key</span>
         <input
           autoComplete="off"
           className="ui-input font-mono"
+          disabled={busy}
           name="linearApiKey"
           onChange={(event) => handleDraftChange(event.target.value)}
           placeholder="lin_api_…"
@@ -249,20 +292,18 @@ export function LinearKeyControls({
         <div className="flex justify-end">
           <button
             className="ui-button-primary"
-            disabled={isSavingLinearKey || !linearApiKeyDraft.trim()}
+            disabled={busy || !linearApiKeyDraft.trim()}
             onClick={handleSaveLinearKey}
             type="button"
           >
             <ActionButtonLabel
-              idle="Save key"
+              idle="Save and test key"
               pending={isSavingLinearKey}
               pendingLabel={saveLinearKeyLabel}
             />
           </button>
         </div>
-        {feedbackSlot === "initial" || feedbackSlot === "configured" ? (
-          <InlineActionMessage className="sm:ml-auto sm:max-w-md" message={feedbackMessage} />
-        ) : null}
+        <InlineActionMessage className="sm:ml-auto sm:max-w-md" message={feedbackMessage} />
       </div>
     </div>
   );

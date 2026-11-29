@@ -251,7 +251,9 @@ describe("POST /api/workspaces/[workspaceId]/invitations", () => {
     );
 
     expect(response.status).toBe(502);
-    await expect(response.json()).resolves.toEqual({ error: "SMTP unavailable" });
+    await expect(response.json()).resolves.toEqual({
+      error: "Couldn’t confirm the invitation email. Check Invitations before trying again.",
+    });
     expect(cleanupQuery.delete).toHaveBeenCalled();
     expect(cleanupQuery.eq).toHaveBeenCalledWith("id", savedInvitation.id);
   });

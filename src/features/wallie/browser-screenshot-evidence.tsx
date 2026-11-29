@@ -93,7 +93,7 @@ export function BrowserScreenshotInspector(scope: BrowserEvidenceInspectorProps)
               Screenshot evidence is unavailable.
             </p>
             <button type="button" className="ui-button min-h-11" onClick={retry}>
-              Retry evidence lookup
+              Retry screenshots
             </button>
           </div>
         ) : null}

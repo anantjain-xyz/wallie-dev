@@ -1,8 +1,15 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-import type { WorkflowAuthoringCommand } from "@/lib/factory-workflows/authoring-contracts";
+import {
+  workflowAuthoringCommandSchema,
+  type WorkflowAuthoringCommand,
+} from "@/lib/factory-workflows/authoring-contracts";
 
-import { submitWorkflowAuthoringCommand } from "./authoring-client";
+import {
+  checkWorkflowAuthoringCommand,
+  reconcileWorkflowAuthoringCommand,
+  submitWorkflowAuthoringCommand,
+} from "./authoring-client";
 
 function id(value: number) {
   return `65540000-0000-4000-8000-${String(value).padStart(12, "0")}`;
@@ -80,8 +87,11 @@ it.each([
       .mockResolvedValueOnce(Response.json(snapshot));
     vi.stubGlobal("fetch", fetch);
 
-    await expect(submitWorkflowAuthoringCommand(endpoint, workflowId, command)).resolves.toEqual({
-      result,
+    const observedReceipt = await submitWorkflowAuthoringCommand(endpoint, command);
+    expect(observedReceipt).toEqual(result);
+    await expect(
+      reconcileWorkflowAuthoringCommand(endpoint, workflowId, command, observedReceipt),
+    ).resolves.toEqual({
       snapshot,
       moved,
     });
@@ -90,3 +100,23 @@ it.each([
     expect(init?.method ?? "GET").toBe("GET");
   },
 );
+
+it("uses a read-only receipt envelope that the mutation decoder rejects", async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({ result: null }));
+  vi.stubGlobal("fetch", fetch);
+  const command = {
+    action: "save",
+    requestId: id(8),
+    expected: { draftId, activationId: null, baseDefinition },
+    graph,
+    rebase: false,
+  } as const;
+  await expect(checkWorkflowAuthoringCommand(endpoint, command)).resolves.toBeNull();
+  expect(fetch).toHaveBeenCalledOnce();
+  const [url, init] = fetch.mock.calls[0]!;
+  expect(url).toBe(`${endpoint}?check=receipt`);
+  expect(init?.method).toBe("POST");
+  const body = JSON.parse(String(init?.body));
+  expect(body).toEqual({ action: "check-receipt", command });
+  expect(workflowAuthoringCommandSchema.safeParse(body).success).toBe(false);
+});

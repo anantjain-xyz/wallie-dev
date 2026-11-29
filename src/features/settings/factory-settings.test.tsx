@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { AgentConfigSection } from "@/features/settings/agent-config-section";
@@ -75,6 +75,14 @@ function renderSettings() {
       />
     </FactorySettingsProvider>,
   );
+}
+
+function runtimeDraftSaveButton() {
+  const buttons = screen
+    .getAllByRole("button", { name: /^Save to draft$/u })
+    .filter((button) => !button.closest("form"));
+  expect(buttons).toHaveLength(1);
+  return buttons[0]!;
 }
 
 const allDrafts = [firstDraft, secondDraft, acceptedDraft];
@@ -163,13 +171,17 @@ it("saves two sections edited in the same tab and publishes their combined draft
   fireEvent.change(model, { target: { value: "gpt-local" } });
   fireEvent.change(repairs(), { target: { value: "8" } });
 
-  fireEvent.click(screen.getByRole("button", { name: "Save agent draft" }));
+  fireEvent.click(runtimeDraftSaveButton());
   const revisedDraft = await screen.findByText(secondDraft.digest);
   expect(revisedDraft.closest("details")).not.toHaveAttribute("open");
   expect(repairs()).toHaveValue(8);
   expect(screen.getByRole("button", { name: "Publish draft" })).toBeDisabled();
 
-  fireEvent.click(screen.getByRole("button", { name: "Save execution policy draft" }));
+  fireEvent.click(
+    within(screen.getByRole("form", { name: "Execution policy" })).getByRole("button", {
+      name: "Save to draft",
+    }),
+  );
   await waitFor(() => expect(commands).toHaveLength(2));
   expect(commands[0]).toMatchObject({
     action: "save",
@@ -218,7 +230,11 @@ it("keeps a conflict when another dirty section changed before the first draft w
   const repairs = screen.getByRole("spinbutton", { name: /^Maximum repair attempts/ });
   fireEvent.change(model, { target: { value: "gpt-local" } });
   fireEvent.change(repairs, { target: { value: "8" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save execution policy draft" }));
+  fireEvent.click(
+    within(screen.getByRole("form", { name: "Execution policy" })).getByRole("button", {
+      name: "Save to draft",
+    }),
+  );
 
   expect(await screen.findByRole("button", { name: "Discard coding agent edits" })).toBeEnabled();
   expect(screen.getByRole("textbox", { name: "Model" })).toHaveValue("gpt-local");
@@ -266,7 +282,11 @@ it("preserves two dirty sections on reload and saves only against the version ea
   expect(repairs).toHaveValue(8);
   expect(screen.getAllByRole("button", { name: /Discard .* edits/ })).toHaveLength(2);
 
-  fireEvent.click(screen.getByRole("button", { name: "Save execution policy draft" }));
+  fireEvent.click(
+    within(screen.getByRole("form", { name: "Execution policy" })).getByRole("button", {
+      name: "Save to draft",
+    }),
+  );
   await waitFor(() => expect(commands).toHaveLength(1));
   expect(commands[0]).toMatchObject({
     action: "save",
@@ -274,15 +294,13 @@ it("preserves two dirty sections on reload and saves only against the version ea
     expectedDraftId: firstDraft.id,
     patch: { kind: "execution-policy", requirements: { maxRepairAttempts: 8 } },
   });
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Save agent draft" })).toBeEnabled(),
-  );
+  await waitFor(() => expect(runtimeDraftSaveButton()).toBeEnabled());
 
   fireEvent.click(screen.getByRole("button", { name: "Discard coding agent edits" }));
   expect(model).toHaveValue("gpt-5.6");
   expect(repairs).toHaveValue(8);
   fireEvent.change(model, { target: { value: "gpt-reapplied" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save agent draft" }));
+  fireEvent.click(runtimeDraftSaveButton());
   expect(await screen.findByText(acceptedDraft.digest)).toBeInTheDocument();
   expect(commands[1]).toMatchObject({
     action: "save",
@@ -331,14 +349,14 @@ it("requires a passing test for the current saved draft before publishing from S
   fireEvent.change(model, { target: { value: "gpt-local" } });
   expect(publish).toBeDisabled();
   expect(screen.queryByText("Ready to publish this draft.")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Save agent draft" }));
+  fireEvent.click(runtimeDraftSaveButton());
   expect(
     await screen.findByText(
       "A current passing smoke test is required for the exact factory candidate.",
     ),
   ).toBeVisible();
   expect(publish).toBeDisabled();
-  expect(screen.getByRole("link", { name: "Review configuration tests" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Open configuration tests" })).toHaveAttribute(
     "href",
     "/w/demo/settings/factory-definition#candidate-tests",
   );

@@ -9,6 +9,7 @@ import type {
   GitHubRepositorySyncResponse,
 } from "@/features/github/contracts";
 import type { WorkspaceGitHubData, WorkspaceGitHubRepository } from "@/features/github/data";
+import { githubDeploymentSetup } from "@/features/github/connection-presentation";
 import { notifySessionRepositoriesChanged } from "@/features/sessions/session-repository-cache-events";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { ConfigState, dateFormatter, interactiveLinkClass } from "@/features/settings/settings-ui";
@@ -146,8 +147,10 @@ export function GitHubConnectionPanel({
         method: "GET",
       });
     },
-    errorText: "GitHub install preparation failed.",
+    errorText: "Couldn’t start GitHub setup. Try again.",
+    safeError: { messages: { missing_config: githubDeploymentSetup } },
     onSuccess: (payload) => {
+      if (!payload.installUrl) throw new Error("Missing install URL");
       window.location.assign(payload.installUrl);
     },
     setFlashMessage,
@@ -163,7 +166,14 @@ export function GitHubConnectionPanel({
         },
         method: "POST",
       }),
-    errorText: "GitHub repository sync failed.",
+    errorText: "Couldn’t refresh repositories. Check the GitHub installation and try again.",
+    safeError: {
+      messages: {
+        missing_config: githubDeploymentSetup,
+        "Install the GitHub App for this workspace before refreshing repositories.":
+          "Install the GitHub App before refreshing repositories.",
+      },
+    },
     onSuccess: (payload) => {
       const nextRepositories = mergeRefreshedRepositories(
         payload.repositories,
@@ -185,7 +195,7 @@ export function GitHubConnectionPanel({
       notifySessionRepositoriesChanged(workspaceId);
     },
     setFlashMessage,
-    successText: "GitHub repositories refreshed.",
+    successText: (payload) => (payload.installation.suspended ? null : "Repositories refreshed."),
   });
 
   const settingsDiagnostics = source === "settings" &&
@@ -196,9 +206,8 @@ export function GitHubConnectionPanel({
         {!hasGitHubAppConfig ? (
           <p className="text-warning">
             {githubInstallation && syncBlocked
-              ? "Repository sync and new installations are"
-              : "GitHub App installation is"}{" "}
-            blocked by missing server configuration.{" "}
+              ? "Repository sync and new installations are blocked. Ask the person who runs Wallie to check the GitHub App configuration."
+              : githubDeploymentSetup}{" "}
             <a
               className="font-medium underline"
               href={GITHUB_APP_SETUP_DOCS_URL}
@@ -211,7 +220,7 @@ export function GitHubConnectionPanel({
         ) : null}
         {github.missingWebhookKeys.length ? (
           <p className="text-warning">
-            GitHub delivery updates are off until webhooks are configured.
+            Automatic GitHub updates are off. Ask your deployment admin to configure webhooks.
           </p>
         ) : null}
         <details>
@@ -273,7 +282,7 @@ export function GitHubConnectionPanel({
           {hasGitHubAppConfig || source === "onboarding" ? (
             <p className="max-w-2xl text-[13px] leading-6 text-muted">
               {hasGitHubAppConfig
-                ? "The app requests read and write access to repository contents and pull requests, plus read access to metadata. This lets Wallie prepare your repository and publish changes on the repos you select during install."
+                ? "The GitHub App asks to read and write repository contents and pull requests, and to read metadata. You choose which repositories it can access in GitHub."
                 : "Once these variables are set and the app restarts, the install button turns on. You cannot finish this step or continue until the App is installed and a repository is connected."}
             </p>
           ) : null}
@@ -288,11 +297,11 @@ export function GitHubConnectionPanel({
             }
             type="button"
           >
-            {launchInstall.isBusy ? "Preparing install…" : "Install GitHub App"}
+            {launchInstall.isBusy ? "Opening GitHub…" : "Install GitHub App"}
           </button>
           {source === "settings" && !canManage ? (
             <p className="type-secondary text-muted">
-              A workspace admin can install the GitHub App.
+              Ask a workspace owner or admin to install the GitHub App.
             </p>
           ) : null}
         </div>
@@ -307,11 +316,9 @@ export function GitHubConnectionPanel({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className={source === "settings" ? "min-w-0 space-y-1" : "space-y-1"}>
           <p className="text-[14px] font-medium text-foreground">
-            {source === "settings" && githubInstallation.suspended
-              ? "Installation for"
-              : "Connected to"}{" "}
-            {githubInstallation.targetType.charAt(0).toUpperCase() +
-              githubInstallation.targetType.slice(1).toLowerCase()}{" "}
+            {githubInstallation.suspended
+              ? "Suspended GitHub installation:"
+              : `Connected to ${githubInstallation.targetType.charAt(0).toUpperCase() + githubInstallation.targetType.slice(1).toLowerCase()}`}{" "}
             <span
               className={source === "settings" ? "font-mono [overflow-wrap:anywhere]" : "font-mono"}
             >
@@ -326,7 +333,7 @@ export function GitHubConnectionPanel({
           ) : null}
           {source === "settings" && githubInstallation.suspended ? (
             <p className="type-secondary text-warning">
-              Restore the suspended installation on GitHub before trying to refresh repositories.
+              Resume the installation on GitHub, then refresh repositories here.
             </p>
           ) : null}
         </div>
@@ -341,7 +348,7 @@ export function GitHubConnectionPanel({
             {refreshRepositories.isBusy ? "Refreshing…" : "Refresh repositories"}
           </button>
           <Link
-            className="ui-button"
+            className={githubInstallation.suspended ? "ui-button-primary" : "ui-button"}
             href={githubInstallation.installationUrl}
             rel="noreferrer"
             target="_blank"

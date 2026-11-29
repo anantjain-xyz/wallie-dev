@@ -18,7 +18,7 @@ function captureError(code: string) {
     case "PT410":
       return exportError("This export has expired. Create a new snapshot.", 410);
     case "PT422":
-      return exportError("This cohort exceeds the export limit. Choose a shorter date range.", 422);
+      return exportError("Too much data to export. Choose a shorter date range.", 422);
     case "PT429":
       return exportError("You have reached the active export limit. Try again later.", 429);
     case "22023":

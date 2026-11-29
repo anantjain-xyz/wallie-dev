@@ -46,7 +46,7 @@ type SettingsServerShellProps = {
   automationPreview?: ReactNode;
   category: SettingsCategory;
   connectorSettings?: ReactNode;
-  defaultFactoryName?: Promise<string | undefined>;
+  defaultFactory?: Promise<{ id: string; name: string } | undefined>;
   initialData: SettingsInitialData;
   personalConnections?: ReactNode;
   personalProviderAccess?: ReactNode;
@@ -123,8 +123,8 @@ export function SettingsSectionError({
       className={`${minHeight} rounded-[6px] border border-danger/20 bg-danger-soft p-5 text-danger`}
       role="alert"
     >
-      <h2 className="text-[15px] font-semibold">{label} unavailable</h2>
-      <p className="mt-2 text-sm">Refresh the page to try loading this section again.</p>
+      <h2 className="text-[15px] font-semibold">Couldn’t load {label.toLowerCase()}.</h2>
+      <p className="mt-2 text-sm">Refresh the page to try again.</p>
     </section>
   );
 }
@@ -146,7 +146,7 @@ async function WorkspaceConnectionDetails({ initialData, setupData }: SettingsSe
 }
 
 async function IntegrationDetails({
-  defaultFactoryName,
+  defaultFactory,
   initialData,
   setupData,
 }: SettingsServerShellProps) {
@@ -155,17 +155,20 @@ async function IntegrationDetails({
     return <SettingsSectionError label="Factory configuration and setup checks" />;
   }
   const data = completeSettingsData(initialData, setup.value);
-  const factoryName = await defaultFactoryName;
+  const factory = await defaultFactory;
+  const factoryName = factory?.name;
   return (
     <>
       <Section
         anchorId="factory-configuration"
-        tagline={`${factoryName ? `${factoryName} is the workspace default.` : "These settings are for the workspace default."}${data.canManage ? " Changes saved to a draft apply to new sessions only after you publish." : ""}`}
-        title="Default factory configuration"
+        tagline={`${factoryName ? `${factoryName} is the workspace default.` : "These settings apply to the default factory."}${data.canManage ? " Publish the draft to use it for new sessions." : ""}`}
+        title="Default factory"
       >
         <FactorySettingsPanel
           editorHref={
-            data.canManage ? workspaceFactoryDefinitionPath(data.workspace.slug) : undefined
+            data.canManage && factory
+              ? workspaceFactoryDefinitionPath(data.workspace.slug, { factory: factory.id })
+              : undefined
           }
         />
       </Section>
@@ -181,10 +184,7 @@ function IntegrationsCategory(props: SettingsServerShellProps) {
   return (
     <FactorySettingsProvider canManage={canManage} key={workspace.id} workspaceId={workspace.id}>
       <div className="space-y-10 sm:space-y-12">
-        <Section
-          title="Workspace connections"
-          tagline={`These settings apply to ${workspace.name}.`}
-        >
+        <Section title="Workspace connections">
           <div className="space-y-6 sm:space-y-8">
             <GithubIntegrationIsland
               canManage={canManage}
@@ -225,7 +225,7 @@ async function UsageSection({ usage }: { usage: Promise<WorkspaceUsageData> }) {
   return (
     <Section
       anchorId="usage"
-      tagline="All time · Runs that started in this workspace, including failed runs. Run costs reflect reported or estimated usage, not a provider bill."
+      tagline="All-time usage for this workspace, including failed runs. Cost is based on reported or estimated usage, not your provider bill."
       title="Usage"
     >
       <UsageSummary usage={result.value} />
@@ -242,7 +242,7 @@ async function AdvancedDetails({ initialData, setupData }: SettingsServerShellPr
   return (
     <Section
       anchorId="rate-limits"
-      tagline="Configured request caps are read-only. They don’t show how many requests you have left."
+      tagline="These are configured request limits, not your remaining allowance."
       title="Rate limits"
     >
       <AdvancedRateLimits limits={data.rateLimits} />
@@ -260,16 +260,12 @@ function AdvancedCategory(props: SettingsServerShellProps) {
         <>
           <Section
             anchorId="run-history"
-            tagline="Set how long this workspace keeps run content, or request a private export. Shorter limits can permanently remove older content and expire affected exports."
+            tagline="Manage how long this workspace keeps run content and request private exports."
             title="Retention and exports"
           >
             <RunHistoryIsland workspaceId={props.initialData.workspace.id} />
           </Section>
-          <Section
-            anchorId="maintenance"
-            tagline="Recover stalled work and refresh linked Linear and GitHub state."
-            title="Maintenance"
-          >
+          <Section anchorId="maintenance" title="Maintenance">
             <MaintenanceIsland
               canManage
               workspaceId={props.initialData.workspace.id}

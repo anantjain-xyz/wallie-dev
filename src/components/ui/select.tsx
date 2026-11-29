@@ -511,7 +511,7 @@ export function SelectTrigger({
   const context = useSelectContext();
   const selectedLabel =
     context.items.find((item) => item.value === context.value)?.label ??
-    (context.value || fallbackLabel || "");
+    (context.value ? "Saved option unavailable" : (fallbackLabel ?? ""));
 
   function onKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
     props.onKeyDown?.(event);
@@ -707,7 +707,8 @@ function SelectFieldTriggerLabel({
 }) {
   const { value } = useSelectContext();
   const selectedOption = options.find((option) => option.value === value);
-  const selectedLabel = selectedOption?.label ?? (value || fallbackLabel);
+  const selectedLabel =
+    selectedOption?.label ?? (value ? "Saved option unavailable" : fallbackLabel);
   return (
     <span className="flex min-w-0 items-center gap-2">
       {selectedOption?.icon ? (
@@ -753,7 +754,10 @@ export function SelectField({
     return [...(emptyOption ? [emptyOption] : []), ...options, ...grouped];
   }, [emptyOption, groups, options]);
   const hasOptionIcons = flatOptions.some((option) => option.icon);
-  const resolvedFallbackLabel = fallbackLabel || emptyOption?.label || "None";
+  const resolvedFallbackLabel =
+    fallbackLabel ||
+    emptyOption?.label ||
+    (required || ariaRequired === true || ariaRequired === "true" ? "Choose an option" : "None");
 
   function renderItem(option: SelectOption, keyPrefix = "") {
     return (

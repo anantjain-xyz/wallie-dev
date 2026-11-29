@@ -652,8 +652,36 @@ describe("accessible overlay primitives", () => {
     renderWithOverlays(<ArchiveNotice />);
     await user.click(screen.getByRole("button", { name: "Archive" }));
     expect(screen.getAllByText("Session archived.")).toHaveLength(1);
-    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    const undoArchive = await screen.findByRole("button", { name: "Undo" });
+    expect(undoArchive).toHaveAttribute("data-radix-toast-announce-alt", "Undo session archive");
+    await user.click(undoArchive);
     expect(undo).toHaveBeenCalledTimes(1);
+  });
+
+  it("announces the actual toast action when no alternate text is supplied", async () => {
+    function SessionNotice() {
+      const { pushToast } = useToast();
+      return (
+        <button
+          onClick={() =>
+            pushToast({
+              action: { label: "Open session", onClick: vi.fn() },
+              title: "Session started.",
+            })
+          }
+          type="button"
+        >
+          Show notice
+        </button>
+      );
+    }
+
+    renderWithOverlays(<SessionNotice />);
+    await userEvent.click(screen.getByRole("button", { name: "Show notice" }));
+    expect(await screen.findByRole("button", { name: "Open session" })).toHaveAttribute(
+      "data-radix-toast-announce-alt",
+      "Open session",
+    );
   });
 
   it("exercises light, dark, and reduced-motion display states", async () => {
@@ -927,6 +955,29 @@ describe("accessible overlay primitives", () => {
 
     await user.click(screen.getByRole("button", { name: "Apply" }));
     expect(submitted).toEqual(["model", "source"]);
+  });
+
+  it("distinguishes an unset field from a saved value with no matching option", () => {
+    const { rerender } = render(<SelectField label="Repository" value="" />);
+    const select = screen.getByRole("combobox", { name: "Repository" });
+    expect(select).toHaveTextContent("None");
+
+    rerender(<SelectField label="Repository" required value="" />);
+    expect(select).toHaveTextContent("Choose an option");
+
+    rerender(<SelectField label="Repository" required value="stale-id" />);
+    expect(select).toHaveTextContent("Saved option unavailable");
+    expect(select).not.toHaveTextContent("stale-id");
+
+    rerender(
+      <SelectField
+        label="Repository"
+        required
+        value="stale-id"
+        options={[{ label: "Mosslight", value: "stale-id" }]}
+      />,
+    );
+    expect(select).toHaveTextContent("Mosslight");
   });
 
   it("enforces required form validation on SelectField without axe violations", async () => {

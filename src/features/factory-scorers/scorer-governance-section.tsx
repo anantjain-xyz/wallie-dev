@@ -160,7 +160,7 @@ function ScorerHealth({
       statusBadge={
         pause ? (
           <Status
-            label={pause.paused ? "Paused" : "Admitting evaluations"}
+            label={pause.paused ? "Paused" : "Accepting sampled evaluations"}
             value={pause.paused ? "blocked" : "healthy"}
           />
         ) : undefined
@@ -198,14 +198,13 @@ function ScorerHealth({
         {pause ? (
           <>
             <div className="space-y-1">
-              <p className="type-label">
-                Evaluation admission · All rubric revisions in this factory
-              </p>
-              <p className="type-secondary text-muted">
-                Pausing skips new sampled evaluations for this scorer and holds queued work and
-                retries. Active attempts can finish. Production runs continue. Resuming admits
-                future samples and releases held work.
-              </p>
+              <p className="type-label">Sampled evaluations for all revisions</p>
+              {pause.paused ? (
+                <p className="type-secondary text-muted">
+                  New samples are skipped. Production runs continue. Resuming admits future samples
+                  and releases held work.
+                </p>
+              ) : null}
             </div>
             {canEdit ? <ScorerPauseControl endpoint={endpoint} pause={pause} /> : null}
             <PauseHistory state={pause} beforeRevision={beforePauseRevision} path={historyPath} />

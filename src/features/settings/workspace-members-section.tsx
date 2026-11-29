@@ -88,7 +88,7 @@ export function WorkspaceMembersSection({
       );
       setFlashMessage({
         kind: "success",
-        text: `${memberDisplayName(payload.member)} is now ${roleLabel(payload.member.role)}.`,
+        text: `Workspace role for ${memberDisplayName(payload.member)} changed to ${roleLabel(payload.member.role)}.`,
       });
       setMemberRoleTarget(null);
     } catch (error) {
@@ -168,7 +168,7 @@ export function WorkspaceMembersSection({
                 {canManageRow ? (
                   <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                     <button
-                      aria-label={`Change role (${roleLabel(member.role)}) for ${memberActionIdentity(member)}`}
+                      aria-label={`Change workspace role (${roleLabel(member.role)}) for ${memberActionIdentity(member)}`}
                       className="ui-button min-h-9"
                       disabled={busyAction !== null}
                       onClick={(event) => {
@@ -187,6 +187,7 @@ export function WorkspaceMembersSection({
                     </button>
                     <DestructiveConfirmationDialog
                       actionLabel="Remove member"
+                      cancelLabel="Keep member"
                       description={
                         <>
                           {member.email && member.email !== memberDisplayName(member) ? (
@@ -195,7 +196,7 @@ export function WorkspaceMembersSection({
                             </span>
                           ) : null}
                           {
-                            " Removing this member revokes their workspace access immediately. You can re-invite them later."
+                            " They’ll lose workspace access immediately. You can invite them again later."
                           }
                         </>
                       }
@@ -208,10 +209,10 @@ export function WorkspaceMembersSection({
                       open={memberPendingRemoval?.id === member.id}
                       pending={removeBusy}
                       pendingLabel="Removing…"
-                      title={`Remove ${memberDisplayName(member)}?`}
+                      title={`Remove ${memberDisplayName(member)} from the workspace?`}
                       trigger={
                         <button
-                          aria-label={`Remove ${memberActionIdentity(member)}`}
+                          aria-label={`Remove ${memberActionIdentity(member)} from the workspace`}
                           className="ui-button min-h-9 gap-2"
                           disabled={busyAction !== null}
                           type="button"
@@ -248,7 +249,9 @@ export function WorkspaceMembersSection({
                     {memberRoleTarget.email}
                   </span>
                 ) : null}
-                {` Choose ${memberDisplayName(memberRoleTarget)}'s access. Changing an admin to member removes workspace management access.`}
+                {
+                  " Admins can manage this workspace. Changing an admin to Member removes that access."
+                }
               </>
             ) : (
               "Choose this member's workspace access."
@@ -267,7 +270,7 @@ export function WorkspaceMembersSection({
         >
           <SelectField
             disabled={busyAction?.startsWith("role:")}
-            label="Role"
+            label="Workspace role"
             onValueChange={(value) => setMemberRoleDraft(value as WorkspaceInvitationRole)}
             options={ROLE_OPTIONS}
             value={memberRoleDraft}

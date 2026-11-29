@@ -3,12 +3,13 @@
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useId, useState, useTransition, type FormEvent } from "react";
-import type { z } from "zod";
+import { z } from "zod";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
+import { requestAccess } from "./access-request";
 import {
   GovernanceSelect,
   matchesGovernanceSearch,
@@ -29,14 +30,12 @@ type Scope = { factoryId: string; workspaceId: string; workspaceSlug: string };
 type Choice = GovernanceChoice;
 type Command = z.output<typeof factoryExecutionGrantCommandSchema>;
 const commandChoices = Object.entries(factoryCommandLabels).map(([id, label]) => ({ id, label }));
-
-function post(endpoint: string, body: Command | z.output<typeof createServicePrincipalSchema>) {
-  return fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-}
+const idReceipt = z.object({ id: z.string().uuid() });
+const principalUnavailable =
+  "Couldn’t confirm the service principal was created. Reload Access before trying again.";
+const approvalUnavailable = "Couldn’t confirm grant approval. Reload Access before trying again.";
+const revocationUnavailable =
+  "Couldn’t confirm grant revocation. Reload and review the grant before trying again.";
 
 function route(scope: Scope, resource: "service-principals" | "execution-grants") {
   return `/api/workspaces/${scope.workspaceId}/factories/${scope.factoryId}/${resource}`;
@@ -167,18 +166,34 @@ export function CreateServicePrincipal({
     .replace(/^-+|-+$/g, "")
     .slice(0, 60)
     .replace(/-+$/g, "");
-  const action = useApiAction<
-    { principal: { id: string } },
-    [z.output<typeof createServicePrincipalSchema>]
-  >({
+  const action = useApiAction<unknown, [z.output<typeof createServicePrincipalSchema>]>({
     call: async (input) => {
-      const response = await post(route(scope, "service-principals"), input);
-      if (response.status === 409)
-        throw new Error("This identifier is already in use. Choose a different one.");
+      const response = await requestAccess(
+        route(scope, "service-principals"),
+        principalUnavailable,
+        input,
+      );
+      if (response.status === 409) {
+        const body = z
+          .object({ code: z.string() })
+          .safeParse(await response.json().catch(() => null));
+        switch (body.data?.code) {
+          case "identifier_taken":
+            throw new Error("This identifier is already in use. Choose a different one.");
+          case "factory_archived":
+            throw new Error(
+              "This factory is archived. Restore it before creating a service principal.",
+            );
+          default:
+            throw new Error("Couldn’t create the service principal. Reload and try again.");
+        }
+      }
       return response;
     },
-    errorText: "Could not create the service principal.",
-    onSuccess: ({ principal }) => {
+    errorText: principalUnavailable,
+    onSuccess: (payload) => {
+      const receipt = z.object({ principal: idReceipt }).safeParse(payload);
+      if (!receipt.success) throw new Error(principalUnavailable);
       setOpen(false);
       setName("");
       setIdentifier(undefined);
@@ -186,7 +201,7 @@ export function CreateServicePrincipal({
         router.push(
           workspaceGovernancePath(scope.workspaceSlug, {
             factory: scope.factoryId,
-            principal: principal.id,
+            principal: receipt.data.principal.id,
           }),
         ),
       );
@@ -219,8 +234,8 @@ export function CreateServicePrincipal({
       <DialogContent
         description={
           <>
-            Create an identity in <strong className="wrap-anywhere">{factoryName}</strong>. This
-            does not grant access or issue credentials.
+            Creates an identity in <strong className="wrap-anywhere">{factoryName}</strong> without
+            granting access or issuing credentials.
           </>
         }
         dismissible={!action.isBusy}
@@ -236,7 +251,7 @@ export function CreateServicePrincipal({
             <legend className="sr-only">Service principal details</legend>
             <div className="grid gap-4">
               <label className="block min-w-0 space-y-1.5">
-                <span className="type-label text-foreground">Principal name</span>
+                <span className="type-label text-foreground">Name</span>
                 <input
                   autoComplete="off"
                   className="ui-input"
@@ -265,8 +280,8 @@ export function CreateServicePrincipal({
                   value={identifier ?? suggestedIdentifier}
                 />
                 <span className="block type-secondary text-muted" id={hint}>
-                  A stable identifier for integrations, such as release-runner. Use lowercase
-                  letters, numbers, and hyphens.
+                  Use lowercase letters, numbers, and hyphens, like{" "}
+                  <code translate="no">release-runner</code>. Integrations use this identifier.
                 </span>
               </div>
             </div>
@@ -323,19 +338,21 @@ export function ApproveGrant({
   const [expiryPreview, setExpiryPreview] = useState("");
   const [feedback, setFeedback] = useState<FlashMessage | null>(null);
   const expiryHint = useId();
-  const action = useApiAction<{ grant: { id: string } }, [Command]>({
-    call: (input) => post(route(scope, "execution-grants"), input),
-    errorText: "Could not approve the execution grant.",
-    onSuccess: ({ grant }) => {
+  const action = useApiAction<unknown, [Command]>({
+    call: (input) => requestAccess(route(scope, "execution-grants"), approvalUnavailable, input),
+    errorText: approvalUnavailable,
+    onSuccess: (payload) => {
+      const receipt = z.object({ grant: idReceipt }).safeParse(payload);
+      if (!receipt.success) throw new Error(approvalUnavailable);
       pushToast({
         title: "Grant approved",
-        description: "This did not publish or change the factory definition.",
+        description: "The published definition is unchanged.",
         tone: "success",
       });
       router.push(
         workspaceGovernancePath(scope.workspaceSlug, {
           factory: scope.factoryId,
-          grant: grant.id,
+          grant: receipt.data.grant.id,
         }),
       );
     },
@@ -356,7 +373,7 @@ export function ApproveGrant({
     if (!selectedPolicy?.requirements) {
       setFeedback({
         kind: "error",
-        text: "Choose an execution policy with visible budget limits.",
+        text: "Choose a policy whose limits are available.",
       });
       return;
     }
@@ -550,6 +567,7 @@ export function ApproveGrant({
             expires={expiryPreview || "Not selected"}
             payer={choiceName(members, payer)}
             policy={selectedPolicy}
+            policyPlaceholder="Choose an execution policy"
             principal={choiceName(principals, principal)}
             readOnly={readOnly.map((id) => choiceName(repositories, id))}
             tools={operations.map((id) => choiceName(tools, id))}
@@ -557,12 +575,11 @@ export function ApproveGrant({
           />
           {!commands.length && (
             <p className="type-secondary text-muted">
-              Without machine command scopes, this grant cannot back machine tokens or OAuth
-              clients.
+              Machine tokens and OAuth clients need at least one machine command scope.
             </p>
           )}
           <p className="type-secondary text-muted">
-            Approving a grant does not publish or change the factory definition.
+            This grants the selected permissions. It doesn’t change the published definition.
           </p>
         </div>
         <button className="ui-button ui-button-primary" type="submit">
@@ -585,6 +602,7 @@ export function RevokeGrant({
   pinned,
   dependencies,
   dependencyLookup,
+  eventDependenciesUnavailable,
 }: {
   scope: Scope;
   grantId: string;
@@ -593,6 +611,7 @@ export function RevokeGrant({
   pinned: boolean;
   dependencies: string[];
   dependencyLookup: "checked" | "failed" | "not-checked";
+  eventDependenciesUnavailable?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -601,12 +620,29 @@ export function RevokeGrant({
   const [stale, setStale] = useState(false);
   const action = useApiAction<unknown, [Command]>({
     call: async (input) => {
-      const response = await post(route(scope, "execution-grants"), input);
+      const response = await requestAccess(
+        route(scope, "execution-grants"),
+        revocationUnavailable,
+        input,
+      );
       if (response.status === 409) setStale(true);
       return response;
     },
-    errorText: "Could not revoke the execution grant.",
-    onSuccess: () => {
+    errorText: revocationUnavailable,
+    onSuccess: (payload) => {
+      const receipt = z
+        .object({
+          grant: idReceipt.extend({ version: z.number(), revoked_at: z.string() }),
+        })
+        .safeParse(payload);
+      if (
+        !receipt.success ||
+        receipt.data.grant.id !== grantId ||
+        receipt.data.grant.version !== version + 1
+      ) {
+        setStale(true);
+        throw new Error(revocationUnavailable);
+      }
       setOpen(false);
       setReason("");
       router.refresh();
@@ -634,7 +670,15 @@ export function RevokeGrant({
     <DestructiveConfirmationDialog
       actionDisabled={stale}
       actionLabel="Revoke grant"
-      description={`This revokes v${version} for ${target}. Credentials using this version can no longer authorize requests.`}
+      cancelLabel="Keep grant"
+      description={
+        <>
+          This removes the access granted to{" "}
+          <strong className="[overflow-wrap:anywhere]">{target}</strong> under this version.
+          Dependent machine tokens, OAuth access, and event subscriptions can stop working. This
+          can’t be undone.
+        </>
+      }
       errorMessage={feedback?.text}
       onConfirm={confirm}
       onOpenChange={(value) => {
@@ -644,9 +688,13 @@ export function RevokeGrant({
       open={open}
       pending={action.isBusy}
       pendingLabel="Revoking…"
-      title="Revoke this execution grant?"
+      title={`Revoke execution grant v${version}?`}
       trigger={
-        <button className="ui-button-danger" type="button">
+        <button
+          aria-label={`Revoke grant v${version} for ${target}`}
+          className="ui-button-danger"
+          type="button"
+        >
           Revoke grant
         </button>
       }
@@ -654,30 +702,35 @@ export function RevokeGrant({
       <div className="mt-3 space-y-2 type-secondary text-muted [overflow-wrap:anywhere]">
         {pinned && (
           <p className="font-medium text-foreground">
-            The published definition uses this version. New sessions and queued attempts using it
-            will be blocked until an eligible definition is published.
+            The published definition uses this version. Publish a definition with an active grant to
+            start new sessions.
           </p>
         )}
-        <p>
-          Dependent machine tokens, OAuth factory access, and event subscriptions can stop working.
-          Revocation can’t be undone.
-        </p>
+        <p>Publishing a replacement won’t unblock queued attempts pinned to this version.</p>
         {dependencyLookup === "not-checked" ? (
           <p>Dependency details weren’t checked for this grant.</p>
         ) : (
           <>
-            <p>
-              This preview is partial. It only includes credential bindings loaded on this page.
-            </p>
+            <p>This list may miss some dependencies, including bindings on other pages.</p>
             {dependencyLookup === "failed" && (
               <p>Couldn’t load some machine token or OAuth dependency information.</p>
             )}
           </>
         )}
+        {eventDependenciesUnavailable && (
+          <p>Couldn’t check some event subscription dependencies.</p>
+        )}
         {dependencies.length > 0 ? (
-          <p>Visible dependencies: {dependencies.join("; ")}.</p>
-        ) : dependencyLookup === "checked" ? (
-          <p>No dependencies found in this preview.</p>
+          <div>
+            <p className="font-medium text-foreground">Known dependencies</p>
+            <ul aria-label="Known dependencies" className="list-disc pl-5">
+              {dependencies.map((dependency) => (
+                <li key={dependency}>{dependency}</li>
+              ))}
+            </ul>
+          </div>
+        ) : dependencyLookup === "checked" && !eventDependenciesUnavailable ? (
+          <p>No dependencies found in this partial check.</p>
         ) : null}
       </div>
       <label className="mt-4 block min-w-0 space-y-1.5">

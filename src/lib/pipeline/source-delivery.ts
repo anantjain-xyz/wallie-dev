@@ -71,12 +71,13 @@ export async function prepareSourceDelivery(input: {
         bytes: checkpoint.bytes,
         contentType: "application/octet-stream",
         path,
+        signal: input.signal,
         workspaceId: input.workspaceId,
       });
       if (error) throw new Error("Upload failed.");
       checkpointPath = path;
-      input.onDurable();
     } catch {
+      input.signal?.throwIfAborted();
       // The bounded fallback is private DB data, never a log or diagnostic.
       fallback = checkpoint.bytes.toString("base64");
     }
@@ -96,7 +97,7 @@ export async function prepareSourceDelivery(input: {
   };
   // Production saves the full artifact intent with its source in one transaction.
   // A later ambiguous prepare response can therefore recover from that receipt.
-  const { data, error } = await (input.publication
+  const request = input.publication
     ? input.admin.rpc("prepare_session_source_and_checkpoint_publication", {
         ...sourceArgs,
         p_expected_artifact_version: input.publication.expectedArtifactVersion,
@@ -109,10 +110,10 @@ export async function prepareSourceDelivery(input: {
             }
           : {}),
       })
-    : input.admin.rpc("prepare_session_source_delivery", sourceArgs));
-  if (error)
-    throw new SourcePreservationError(checkpoint.kind === "unchanged" || checkpointPath !== "");
-  if (data === true) input.onDurable();
+    : input.admin.rpc("prepare_session_source_delivery", sourceArgs);
+  const { data, error } = await (input.signal ? request.abortSignal(input.signal) : request);
+  if (error) throw new SourcePreservationError(checkpoint.kind === "unchanged");
+  if (data === true && checkpoint.kind === "bundle") input.onDurable();
   input.signal?.throwIfAborted();
   return data === true;
 }

@@ -351,7 +351,7 @@ test("one exact factory session survives browser, API and MCP handoffs", async (
         await clarification.getByLabel("Your answer").fill(answer);
         const endpoint = `/api/sessions/${sessionId}/specification`;
         const response = postResponse(page, endpoint);
-        await clarification.getByRole("button", { name: "Submit answer" }).click();
+        await clarification.getByRole("button", { name: "Send answer" }).click();
         const submitted = await response;
         expect(submitted.status()).toBe(200);
         const input = answerSpecificationSchema.parse(submitted.request().postDataJSON());
@@ -464,11 +464,9 @@ test("one exact factory session survives browser, API and MCP handoffs", async (
         const historical = await context.newPage();
         try {
           await historical.goto(originalReview.href);
-          await expect(
-            historical.getByText("This review link is no longer current."),
-          ).toBeVisible();
+          await expect(historical.getByText("This link points to an older review.")).toBeVisible();
           await expect(historical.getByText(draft)).toBeVisible();
-          await expect(historical.getByRole("button", { name: "Submit answer" })).toHaveCount(0);
+          await expect(historical.getByRole("button", { name: "Send answer" })).toHaveCount(0);
           await expect(historical.getByRole("button", { name: /^Approve / })).toHaveCount(0);
         } finally {
           await historical.close();

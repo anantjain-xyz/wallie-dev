@@ -132,13 +132,37 @@ describe("exact run transcript", () => {
       fetchTranscript.mock.calls.map(([url]) => new URL(url, "https://test.invalid").search),
     ).toEqual(["?cursor=4&direction=newer", "?cursor=5&direction=newer", ""]);
     expect(rows()).toEqual([2, 3, 4, 5, 6].map((number) => `Recorded item ${number}`));
-    expect(screen.getByText("Canceled")).toBeTruthy();
+    const incomplete = "Capture is incomplete. Some activity may be missing or shortened.";
+    expect(screen.getByText(incomplete)).toBeTruthy();
     expect(mocks.router.refresh).toHaveBeenCalledTimes(1);
     await refresh();
-    expect(screen.getByText("Canceled")).toBeTruthy();
+    expect(screen.getByText(incomplete)).toBeTruthy();
     expect(screen.queryByText("Running")).toBeNull();
     expect(rows()).toEqual([2, 3, 4, 5, 6].map((number) => `Recorded item ${number}`));
     expect(mocks.router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears a trial page and restores focus if paging returns a different attempt", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(Response.json(page([1], { attemptCount: 2 }))),
+    );
+    render(
+      <RunTranscriptLive
+        initialPage={page([3], { runStatus: "success", hasOlder: true })}
+        runId={runId}
+        workspaceId="selected-workspace"
+        trialEndpoint="/api/trials/exact/transcript"
+      />,
+    );
+    const earlier = screen.getByRole("button", { name: "Load earlier activity" });
+    earlier.focus();
+    await act(async () => fireEvent.click(earlier));
+    const message = screen.getByRole("alert");
+    expect(message.textContent).toMatch(/Refresh trial evidence/);
+    expect(document.activeElement).toBe(message);
+    expect(screen.queryByRole("list", { name: "Run activity" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Load earlier activity" })).toBeNull();
   });
 
   it("restores the earlier-page boundary when late records fall outside the refreshed tail", async () => {
@@ -223,7 +247,7 @@ describe("exact run transcript", () => {
     mount(page([1]));
     expect(screen.getByText("Recorded item 1")).toBeTruthy();
     await refresh();
-    expect(screen.getByRole("alert").textContent).toMatch(/transcript is unavailable/);
+    expect(screen.getByRole("alert").textContent).toMatch(/transcript is no longer available here/);
     expect(screen.queryByText("Recorded item 1")).toBeNull();
   });
 });

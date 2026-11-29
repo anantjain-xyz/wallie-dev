@@ -161,7 +161,8 @@ export function CreateFactoryDialogContent({
             value={slug}
           />
           <p className="type-annotation text-muted" id={`${id}-slug-hint`}>
-            Suggested from the name. Use lowercase letters, numbers, and single hyphens.
+            Suggested from the name. Use lowercase letters and numbers, with single hyphens between
+            them.
           </p>
           {error?.field === "slug" ? (
             <p className="type-secondary text-danger" id={`${id}-slug-error`} role="alert">
@@ -190,7 +191,7 @@ export function CreateFactoryDialogContent({
             type={needsCheck ? "button" : "submit"}
           >
             <ActionButtonLabel
-              idle={needsCheck ? "Check factories" : "Create factory"}
+              idle={needsCheck ? "Check factory list" : "Create factory"}
               pending={submitting}
               pendingLabel="Creating…"
             />

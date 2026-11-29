@@ -17,6 +17,7 @@ describe("createSupabaseAdminClient", () => {
     });
 
     expect(mockCreateClient).toHaveBeenCalledWith("https://example.supabase.co", "secret-key", {
+      global: { fetch: expect.any(Function) },
       auth: {
         autoRefreshToken: false,
         persistSession: false,

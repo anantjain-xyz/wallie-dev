@@ -8,8 +8,10 @@ import type { Database } from "@/lib/supabase/database.types";
 
 const requireWorkspaceAccessById = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/workspaces/access", () => ({ requireWorkspaceAccessById }));
+const createSupabaseAdminClient = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient }));
 
-import { GET } from "./route";
+import { GET, POST } from "./route";
 
 function id(value: number) {
   return `65510000-0000-4000-8000-${String(value).padStart(12, "0")}`;
@@ -143,7 +145,10 @@ function mockSignedInPostgrest(manageable = true, readback = snapshot) {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: { fetch },
   });
-  requireWorkspaceAccessById.mockResolvedValue({ ok: true, context: { supabase } });
+  requireWorkspaceAccessById.mockResolvedValue({
+    ok: true,
+    context: { supabase, user: { id: id(11) } },
+  });
   return {
     fetch,
     remove(id: string) {
@@ -160,7 +165,71 @@ function get(query: string) {
   });
 }
 
+function postReceipt(query: string, body: unknown) {
+  return POST(
+    new Request(`http://localhost/workflow${query}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+    { params: Promise.resolve(scope) },
+  );
+}
+
+const publishCommand = {
+  action: "publish",
+  requestId: id(15),
+  expected: {
+    draftId: id(14),
+    activationId: null,
+    baseDefinition: snapshot.baseDefinition,
+  },
+};
+const receiptCheck = { action: "check-receipt", command: publishCommand };
+
 afterEach(() => vi.clearAllMocks());
+
+it.each([true, false])(
+  "checks an exact receipt behind the existing manager read (%s)",
+  async (manage) => {
+    mockSignedInPostgrest(manage);
+    const receipt = {
+      draftId: id(14),
+      digest,
+      created: false,
+      activationId: id(17),
+      graphRevisionId: id(18),
+    };
+    const rpc = vi.fn(async () => ({ data: receipt, error: null }));
+    createSupabaseAdminClient.mockReturnValue({ rpc });
+    const response = await postReceipt("?check=receipt", receiptCheck);
+    expect(response.status).toBe(manage ? 200 : 404);
+    if (!manage) {
+      expect(createSupabaseAdminClient).not.toHaveBeenCalled();
+      return;
+    }
+    expect(await response.json()).toEqual({ result: { ok: true, action: "publish", receipt } });
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("find_factory_workflow_authoring_receipt", {
+      p_workspace_id: scope.workspaceId,
+      p_factory_id: scope.factoryId,
+      p_workflow_id: scope.workflowId,
+      p_actor_user_id: id(11),
+      p_request_id: publishCommand.requestId,
+      p_action: "publish",
+      p_request_fingerprint: expect.stringMatching(/^[a-f0-9]{64}$/),
+    });
+  },
+);
+
+it.each([
+  ["a mutation body marked as a receipt check", "?check=receipt", publishCommand],
+  ["a receipt envelope without its query", "", receiptCheck],
+  ["a receipt envelope with extra fields", "?check=receipt", { ...receiptCheck, unexpected: true }],
+] as const)("rejects %s without calling admin", async (_kind, query, body) => {
+  mockSignedInPostgrest();
+  expect((await postReceipt(query, body)).status).toBe(400);
+  expect(createSupabaseAdminClient).not.toHaveBeenCalled();
+});
 
 it("loads the current exact base grant and caps each catalog with a keyset cursor", async () => {
   const { fetch } = mockSignedInPostgrest();

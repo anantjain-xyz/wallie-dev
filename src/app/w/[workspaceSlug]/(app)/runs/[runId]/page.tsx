@@ -46,6 +46,9 @@ export default async function RunInspectorPage({
     <>
       <WorkspaceScopeHandoff snapshot={snapshot} />
       <RunInspector
+        archivedFactory={
+          snapshot.scope.kind === "factory" && snapshot.scope.factory.status === "archived"
+        }
         artifact={data.artifact}
         benchmarkCapture={
           data.canCaptureBenchmark ? (
@@ -99,11 +102,8 @@ export default async function RunInspectorPage({
               <h2 id="transcript-unavailable" className="type-heading text-foreground">
                 Transcript
               </h2>
-              <p className="type-body text-muted">
-                The transcript couldn’t load. The run outcome and other evidence are still
-                available.
-              </p>
-              <RunsListRefresh label="Try again" />
+              <p className="type-body text-muted">Couldn’t load the transcript.</p>
+              <RunsListRefresh label="Reload transcript" />
             </section>
           )
         }

@@ -155,8 +155,8 @@ export function InlineArtifactReview({
       ? "The passage is unavailable in this artifact version."
       : passageStatus === "raw"
         ? displayMode === "raw"
-          ? "Showing the exact passage in Raw."
-          : "Open Raw to see the exact passage."
+          ? "Showing the exact passage in Markdown."
+          : "Open Markdown to see the exact passage."
         : null;
   const selectionStyle: (CSSProperties & Record<`--${string}`, string>) | undefined = selection
     ? { "--selection-top": `${selection.top}px`, "--selection-left": `${selection.left}px` }
@@ -183,7 +183,7 @@ export function InlineArtifactReview({
       const range = nativeSelection?.rangeCount === 1 ? nativeSelection.getRangeAt(0) : null;
       if (range && !range.collapsed && range.intersectsNode(element)) {
         setSelectionIssue(
-          "This selection cannot be commented on. Select up to 10,000 characters with both ends inside the artifact. Try Raw for Markdown syntax or transformed text.",
+          "This selection cannot be commented on. Select up to 10,000 characters with both ends inside the artifact. Try the Markdown tab for syntax or transformed text.",
         );
         setPanelState((current) => (current === "unopened" ? "hidden" : current));
       }
@@ -366,7 +366,7 @@ export function InlineArtifactReview({
             {selectionIssue}{" "}
             {displayMode === "rendered" && onShowRaw ? (
               <button type="button" className="min-h-11 text-accent underline" onClick={onShowRaw}>
-                Open Raw
+                Open Markdown
               </button>
             ) : null}
           </p>
@@ -475,7 +475,7 @@ export function InlineArtifactReview({
           {(readOnlyReason === null || readOnlyReason === "loading") && selection && !anchor ? (
             <button
               ref={selectionAction}
-              aria-label="Comment on selection"
+              aria-label="Add comment on selected text"
               disabled={readOnly}
               aria-describedby={readOnly ? permissionNoticeId : undefined}
               className={cn(

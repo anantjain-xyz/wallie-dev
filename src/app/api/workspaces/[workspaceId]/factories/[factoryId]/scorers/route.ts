@@ -12,6 +12,7 @@ import { readScorerCommand, scorerWriteFailure } from "./route-responses";
 
 type RouteContext = { params: Promise<{ workspaceId: string; factoryId: string }> };
 const querySchema = z.strictObject({
+  slug: createFactoryScorerSchema.shape.slug,
   afterId: z.string().uuid().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });

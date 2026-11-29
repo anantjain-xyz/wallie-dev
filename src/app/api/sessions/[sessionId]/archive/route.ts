@@ -119,7 +119,10 @@ export async function DELETE(request: Request, { params }: Params) {
   } catch (error) {
     if (error && typeof error === "object" && "code" in error && error.code === "PT409") {
       return NextResponse.json(
-        { error: "An archive with erased content cannot be restored." },
+        {
+          code: "retained_content_erased",
+          error: "This session can’t be unarchived because its retained content was erased.",
+        },
         { status: 409 },
       );
     }

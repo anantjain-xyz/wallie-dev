@@ -382,7 +382,7 @@ describe("structured factory definition editor", () => {
 
   it("keeps writable and read-context assignments distinct while editing", () => {
     const { current } = renderEditor();
-    fireEvent.click(screen.getByText("Additional repository bindings", { exact: true }));
+    fireEvent.click(screen.getByText("Repositories in this definition", { exact: true }));
     const writable = screen.getByRole("combobox", { name: "Other writable repositories" });
     const readContext = screen.getByRole("combobox", { name: "Read-only context repositories" });
     fireEvent.click(readContext);
@@ -467,11 +467,13 @@ describe("structured factory definition editor", () => {
       approverMemberIds: [memberId],
     });
 
-    fireEvent.click(within(stage).getByRole("button", { name: "Remove Review" }));
+    fireEvent.click(within(stage).getByRole("button", { name: "Remove stage Review from draft" }));
     expect(current().stages.map(({ id }) => id)).toEqual([buildId, planId]);
     expect(within(list).getByRole("heading", { name: "2. Plan" })).toHaveFocus();
-    fireEvent.click(within(list).getByRole("button", { name: "Remove Plan" }));
-    expect(within(list).getByRole("button", { name: "Remove Build" })).toBeDisabled();
+    fireEvent.click(within(list).getByRole("button", { name: "Remove stage Plan from draft" }));
+    expect(
+      within(list).getByRole("button", { name: "Remove stage Build from draft" }),
+    ).toBeDisabled();
   });
 });
 

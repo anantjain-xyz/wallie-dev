@@ -284,8 +284,7 @@ export function ImprovementReviewForm({
             />
           </label>
           <p className="type-secondary text-muted">
-            Marking for investigation or requesting a revision changes the review state. Neither
-            action assigns anyone or starts work.
+            These review actions don’t assign anyone or start work.
           </p>
           <div className="flex flex-wrap gap-2">
             <button
@@ -326,10 +325,10 @@ export function ImprovementReviewForm({
               open={dismissOpen}
               pending={false}
               pendingLabel="Dismissing revision…"
-              title="Dismiss this revision?"
+              title={`Dismiss revision ${revisionNumber}?`}
               trigger={
                 <button className="ui-button" disabled={busy} type="button">
-                  Dismiss proposal
+                  Dismiss revision
                 </button>
               }
             />
@@ -350,7 +349,7 @@ export function ImprovementReviewForm({
         <div className="space-y-2">
           {!message ? (
             <p className="type-secondary" role="status">
-              {busy ? "Confirming the review…" : "A review is awaiting confirmation."}
+              {busy ? "Confirming the review…" : "Can’t confirm this review was saved."}
             </p>
           ) : null}
           <p className="type-secondary text-muted">
@@ -362,7 +361,7 @@ export function ImprovementReviewForm({
             disabled={busy}
             onClick={() => void send(pending, true)}
           >
-            Retry review
+            Retry same review
           </button>
         </div>
       ) : null}
@@ -426,6 +425,7 @@ export function ImprovementReviewForm({
                   Copy note
                 </button>
                 <button
+                  aria-label={`Discard note for revision ${draft.revisionNumber}`}
                   className="ui-button"
                   type="button"
                   onClick={() => {
@@ -435,7 +435,7 @@ export function ImprovementReviewForm({
                     setCopyMessage("");
                   }}
                 >
-                  Clear draft
+                  Discard note
                 </button>
               </div>
             </div>

@@ -51,11 +51,7 @@ export function WorkspaceMemberSettings({
 }) {
   const { canManage, currentMember, workspace } = initialData;
   return (
-    <Section
-      anchorId="members"
-      tagline={`See who has access to ${workspace.name}.`}
-      title="Team access"
-    >
+    <Section anchorId="members" title="Members">
       <div className="space-y-6">
         <div className="space-y-3">
           <h3 className="text-[14px] font-semibold text-foreground">Active members</h3>
@@ -78,7 +74,7 @@ export function WorkspaceMemberSettings({
           <Suspense
             fallback={
               <InvitationPlaceholder>
-                <WorkspaceSettingsLoading label="pending invitations" />
+                <WorkspaceSettingsLoading label="invitations" />
               </InvitationPlaceholder>
             }
           >
@@ -86,7 +82,7 @@ export function WorkspaceMemberSettings({
               data={invitations}
               error={
                 <InvitationPlaceholder>
-                  <WorkspaceSettingsLoadError label="pending invitations" />
+                  <WorkspaceSettingsLoadError label="invitations" />
                 </InvitationPlaceholder>
               }
               render={(snapshot) => (
@@ -121,7 +117,7 @@ export function WorkspacePersonalProfile({
 function InvitationPlaceholder({ children }: { children: ReactNode }) {
   return (
     <div className="space-y-3">
-      <h3 className="text-[14px] font-semibold text-foreground">Pending invitations</h3>
+      <h3 className="text-[14px] font-semibold text-foreground">Invitations</h3>
       {children}
     </div>
   );

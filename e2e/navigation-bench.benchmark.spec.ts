@@ -237,16 +237,16 @@ async function waitForSettings(page: Page) {
   await expect(page.getByRole("status", { name: "Loading integration details" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Pipeline", exact: true })).toBeVisible();
   await expect(
-    page.getByRole("alert").filter({ hasText: "Integration details unavailable" }),
+    page.getByRole("alert").filter({ hasText: "Couldn’t load integration details." }),
   ).toHaveCount(0);
   await waitForShellHydration(page);
 }
 
 async function waitForNewSession(page: Page) {
-  await expect(page.getByRole("dialog", { name: "Start a new session" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "New session" })).toBeVisible();
   await expect(page.locator("#session-title")).toBeVisible();
   await expect(page.getByText("Loading session form…")).toHaveCount(0);
-  await expect(page.getByText("Loading repositories…")).toHaveCount(0);
+  await expect(page.getByText("Loading session options…")).toHaveCount(0);
   await expect(page.locator("#session-stages")).toBeVisible();
 }
 

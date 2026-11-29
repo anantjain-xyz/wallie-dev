@@ -164,6 +164,7 @@ export async function loadFactoryEditorDocument(
   target: FactoryDefinitionTarget,
   factoryId?: string,
   activationNumber?: number,
+  includeActivationEvidence = false,
 ): Promise<FactoryEditorDocument | null> {
   const { data: factory, error } = await selectFactory(client, workspaceId, factoryId);
   if (error) throw error;
@@ -185,13 +186,36 @@ export async function loadFactoryEditorDocument(
     : activations.order("activation_number", { ascending: false }).limit(1).maybeSingle());
   if (activationError) throw activationError;
   if (!data) return activationNumber ? null : document;
-  return withRoutingQualification(
+  const qualified = await withRoutingQualification(
     client,
     workspaceId,
     factory.id,
     { ...document, activationNumber: data.activation_number },
     data.activation_number,
   );
+  if (!includeActivationEvidence) return qualified;
+  const scope = { workspaceId, factoryId: factory.id, activationNumber: data.activation_number };
+  const [rollback, reviewed, canary] = await Promise.all([
+    client
+      .from("factory_routing_rollbacks")
+      .select("target_activation_number")
+      .eq("workspace_id", workspaceId)
+      .eq("factory_id", factory.id)
+      .eq("activation_number", scope.activationNumber)
+      .maybeSingle(),
+    selectReviewedFactoryRoutingActivation(client, scope),
+    loadFactoryRoutingCanary(client, scope),
+  ]);
+  if (rollback.error) throw rollback.error;
+  if (reviewed.error) throw reviewed.error;
+  return {
+    ...qualified,
+    activationEvidence: {
+      rollbackTargetActivationNumber: rollback.data?.target_activation_number ?? null,
+      routingMode: reviewed.data ? ("active" as const) : ("shadow" as const),
+      canary,
+    },
+  };
 }
 
 async function loadEditorBaseline(

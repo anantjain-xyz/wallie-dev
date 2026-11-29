@@ -87,7 +87,7 @@ export async function POST(request: Request, { params }: Params) {
     }
     if (code === "P0003" || code === "P0005" || code === "40001" || code === "PT409") {
       return NextResponse.json(
-        { error: "This run changed. Refresh before stopping it." },
+        { error: "This run changed. Refresh the session before trying again." },
         { status: 409 },
       );
     }
@@ -99,12 +99,9 @@ export async function POST(request: Request, { params }: Params) {
     factoryId: sessionRow.factory_id,
   });
   if (!state.ok) {
-    if (state.code === "not_found") {
-      return NextResponse.json({ error: "Session not found." }, { status: 404 });
-    }
     return NextResponse.json(
-      { error: "Could not reconcile the stopped session." },
-      { status: 500 },
+      { code: "reconciliation_required", error: "Couldn’t confirm the run stop." },
+      { status: state.code === "not_found" ? 404 : 500 },
     );
   }
 

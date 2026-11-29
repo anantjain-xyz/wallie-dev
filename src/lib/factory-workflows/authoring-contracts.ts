@@ -73,6 +73,10 @@ export const workflowAuthoringCommandSchema = z.discriminatedUnion("action", [
     expected: expectation.extend({ draftId: id }),
   }),
 ]);
+export const workflowAuthoringReceiptCheckSchema = z.strictObject({
+  action: z.literal("check-receipt"),
+  command: workflowAuthoringCommandSchema,
+});
 export const workflowSaveReceiptSchema = z.strictObject({
   draftId: id,
   digest,

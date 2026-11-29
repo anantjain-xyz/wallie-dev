@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEventHandler, type ReactNode } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { PageSection } from "@/components/ui/page-shell";
@@ -21,10 +21,12 @@ const dateTime = new Intl.DateTimeFormat("en-US", {
 const count = new Intl.NumberFormat("en-US");
 
 function ExportParts({
+  guardExpiry,
   href,
   pages,
   kind,
 }: {
+  guardExpiry: MouseEventHandler<HTMLAnchorElement>;
   href: string;
   pages: number;
   kind: "trials" | "configurations";
@@ -48,7 +50,12 @@ function ExportParts({
             const ordinal = index + 1;
             return (
               <li key={ordinal}>
-                <a className="ui-button" download href={`${href}/${segment}/${ordinal}`}>
+                <a
+                  className="ui-button"
+                  download
+                  href={`${href}/${segment}/${ordinal}`}
+                  onClick={guardExpiry}
+                >
                   Download {partLabel} part {ordinal}
                 </a>
               </li>
@@ -62,13 +69,32 @@ function ExportParts({
 
 function ExportEntry({
   endpoint,
+  initialNow,
   receipt,
 }: {
   endpoint: string;
+  initialNow: string;
   receipt: BenchmarkComparisonExportReceipt;
 }) {
+  const [timedOut, setTimedOut] = useState(false);
+  const clientDeadline = useRef(Infinity);
+  const remaining = Date.parse(receipt.expiresAt) - Date.parse(initialNow);
+  const expired = timedOut || remaining <= 0;
   const href = `${endpoint}/${encodeURIComponent(receipt.exportId)}`;
   const capturedAt = dateTime.format(new Date(receipt.capturedAt));
+  useEffect(() => {
+    if (expired) return;
+    clientDeadline.current = performance.now() + remaining;
+    const timer = window.setTimeout(() => setTimedOut(true), remaining);
+    return () => window.clearTimeout(timer);
+  }, [expired, remaining]);
+
+  const guardExpiry: MouseEventHandler<HTMLAnchorElement> = (event) => {
+    if (!expired && performance.now() < clientDeadline.current) return;
+    event.preventDefault();
+    setTimedOut(true);
+  };
+
   return (
     <li className="space-y-3 px-4 py-4 sm:px-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -76,65 +102,98 @@ function ExportEntry({
           <p className="type-label">
             <time dateTime={receipt.capturedAt}>{capturedAt} UTC</time>
           </p>
-          <p className="type-secondary text-muted">
-            {count.format(receipt.trialCount)} {receipt.trialCount === 1 ? "trial" : "trials"} ·
-            Expires{" "}
+          <p className="type-secondary text-muted" aria-live="polite">
+            {count.format(receipt.trialCount)} {receipt.trialCount === 1 ? "trial" : "trials"} ·{" "}
+            {expired ? "Expired" : "Expires"}{" "}
             <time dateTime={receipt.expiresAt}>
               {dateTime.format(new Date(receipt.expiresAt))} UTC
             </time>
           </p>
         </div>
-        <a
-          className="ui-button"
-          download
-          href={href}
-          aria-label={`Download result manifest captured ${capturedAt} UTC`}
-        >
-          Download result manifest
-        </a>
+        {!expired ? (
+          <a
+            className="ui-button"
+            download
+            href={href}
+            aria-label={`Download result manifest captured ${capturedAt} UTC`}
+            onClick={guardExpiry}
+          >
+            Download result manifest
+          </a>
+        ) : null}
       </div>
-      <ExportParts href={href} pages={receipt.pageCount} kind="trials" />
-      <ExportParts href={href} pages={receipt.candidatePageCount} kind="configurations" />
+      {expired ? (
+        <p className="type-secondary text-muted">
+          Create a new snapshot to download these results.
+        </p>
+      ) : (
+        <>
+          <ExportParts
+            guardExpiry={guardExpiry}
+            href={href}
+            pages={receipt.pageCount}
+            kind="trials"
+          />
+          <ExportParts
+            guardExpiry={guardExpiry}
+            href={href}
+            pages={receipt.candidatePageCount}
+            kind="configurations"
+          />
+        </>
+      )}
     </li>
   );
 }
 
 export function BenchmarkComparisonExports({
   endpoint,
+  initialNow,
   initialReceipts,
   pagination,
 }: {
   endpoint: string;
+  initialNow: string;
   initialReceipts: BenchmarkComparisonExportReceipt[];
   pagination?: ReactNode;
 }) {
   const router = useRouter();
   const [created, setCreated] = useState<BenchmarkComparisonExportReceipt | null>(null);
   const [message, setMessage] = useState<FlashMessage | null>(null);
+  const [needsReplay, setNeedsReplay] = useState(false);
   const requestId = useRef<string | null>(null);
   const action = useApiAction({
     call: async () => {
       const id = requestId.current ?? crypto.randomUUID();
       requestId.current = id;
+      setNeedsReplay(true);
       const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ requestId: id }),
       }).catch(() => {
-        throw new Error("Connection interrupted. Retry to recover the export.");
+        throw new Error("Couldn’t confirm the snapshot was saved. Retry the same request.");
       });
-      if (response.status === 410) requestId.current = null;
+      if (response.status >= 500) {
+        throw new Error("Couldn’t confirm the snapshot was saved. Retry the same request.");
+      }
+      if (response.status === 410) {
+        requestId.current = null;
+        setNeedsReplay(false);
+      }
       return response;
     },
     onSuccess: (payload) => {
       const parsed = benchmarkComparisonExportReceiptSchema.safeParse(payload);
-      if (!parsed.success) throw new Error("Could not read the export receipt. Retry the export.");
+      if (!parsed.success)
+        throw new Error("Couldn’t confirm the snapshot was saved. Retry the same request.");
       requestId.current = null;
+      setNeedsReplay(false);
       setCreated(parsed.data);
       router.refresh();
     },
     errorText: "Could not create the comparison export.",
-    successText: "Result export ready to download.",
+    successText: "Snapshot saved.",
     setFlashMessage: setMessage,
   });
   const receipts = created
@@ -144,7 +203,7 @@ export function BenchmarkComparisonExports({
     <PageSection
       anchorId="result-exports"
       title="Result exports"
-      tagline="Capture every frozen trial, its provenance, and the totals at export time."
+      tagline="Each snapshot saves the trials, their source records, and totals at export time."
       actions={
         <button
           className="ui-button"
@@ -156,9 +215,9 @@ export function BenchmarkComparisonExports({
           type="button"
         >
           <ActionButtonLabel
-            idle="Create result export"
+            idle={needsReplay ? "Retry snapshot request" : "Create snapshot"}
             pending={action.isBusy}
-            pendingLabel="Creating export…"
+            pendingLabel="Saving snapshot…"
           />
         </button>
       }
@@ -172,7 +231,12 @@ export function BenchmarkComparisonExports({
         {receipts.length ? (
           <ul className="divide-y divide-border" aria-label="Result export history">
             {receipts.map((receipt) => (
-              <ExportEntry key={receipt.exportId} endpoint={endpoint} receipt={receipt} />
+              <ExportEntry
+                key={receipt.exportId}
+                endpoint={endpoint}
+                initialNow={initialNow}
+                receipt={receipt}
+              />
             ))}
           </ul>
         ) : (

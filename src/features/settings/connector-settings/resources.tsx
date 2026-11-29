@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -10,11 +11,36 @@ import {
 } from "@/lib/connectors/diagnostics-contracts";
 
 import { CatalogStatus, ResourceIdDetails, useConnectorCatalog } from "./catalog";
-import { ConnectorDeliveryHistory } from "./history";
-import { LinearConnectorPolicies } from "./linear-policies";
 import { readConnectorResponse } from "./request";
-import { ConnectorSetup, GitHubRequestRule } from "./setup";
 import { SlackConnectorAccess, slackWorkspaceOption, useSlackConnectorSetup } from "./slack-access";
+
+function ConnectorControlsLoading() {
+  return (
+    <p className="text-sm text-muted" role="status">
+      Loading connector settings…
+    </p>
+  );
+}
+
+const ConnectorSetup = dynamic(() => import("./setup").then((module) => module.ConnectorSetup), {
+  loading: ConnectorControlsLoading,
+  ssr: false,
+});
+const GitHubRequestRule = dynamic(
+  () => import("./setup").then((module) => module.GitHubRequestRule),
+  {
+    loading: ConnectorControlsLoading,
+    ssr: false,
+  },
+);
+const LinearConnectorPolicies = dynamic(
+  () => import("./linear-policies").then((module) => module.LinearConnectorPolicies),
+  { loading: ConnectorControlsLoading, ssr: false },
+);
+const ConnectorDeliveryHistory = dynamic(
+  () => import("./history").then((module) => module.ConnectorDeliveryHistory),
+  { loading: ConnectorControlsLoading, ssr: false },
+);
 
 export type ConnectorInstallation = ConnectorInventory["installations"][number];
 export type ConnectorResource = ConnectorInventory["resources"][number];
@@ -118,7 +144,7 @@ export function ConnectorResources({
       {error ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-danger" role="alert">
-            Connector resources are unavailable.
+            Couldn’t load connector resources.
           </p>
           <button className="ui-button" onClick={refresh} type="button">
             Reload resources
@@ -247,7 +273,13 @@ function ProviderResources({
         {resource ? (
           <SelectField
             className="max-w-xl"
-            label="Provider resource"
+            label={
+              provider === "github"
+                ? "Mapped repository"
+                : provider === "slack"
+                  ? "Mapped channel"
+                  : "Mapped Linear resource"
+            }
             onValueChange={(resourceId) => {
               if (resourceId === resource.id) return;
               rememberResourceName();

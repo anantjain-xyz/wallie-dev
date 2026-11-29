@@ -11,12 +11,14 @@ export type SessionMutationErrorCode =
   | "pr_readiness"
   | "rate_limited"
   | "blocking_review"
+  | "reconciliation_required"
   | "stale_version"
   | "unauthorized";
 
 export type SessionMutationErrorResponse = {
   code: SessionMutationErrorCode;
   error: string;
+  reason?: "scope_revision" | "unanswered_clarification" | "workflow_starting" | "workflow_started";
 };
 
 export type SessionTitleMutationResult = {

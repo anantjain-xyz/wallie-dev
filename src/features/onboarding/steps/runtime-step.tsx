@@ -34,6 +34,7 @@ import type { CursorConnectionStatus } from "@/features/settings/cursor-connecti
 import type { OpenCodeConnectionStatus } from "@/features/settings/opencode-connection-panel";
 import { ProviderAccessPanel } from "@/features/settings/provider-access-panel";
 import { upsertSecretPreview } from "@/features/settings/secret-previews";
+import { workspaceActionError } from "@/features/settings/workspace-action-error";
 import {
   type AgentConfigKey,
   AGENT_CONFIG_LIMITS,
@@ -615,6 +616,7 @@ export default function RuntimeStep({
     setRuntimeMessage(null);
     setServerFieldErrors({});
 
+    const fallback = "Couldn’t save agent settings. Your edits are still here.";
     try {
       const config: BatchUpsertAgentConfigRequest["config"] = {};
       for (const status of fieldStatuses) {
@@ -641,14 +643,14 @@ export default function RuntimeStep({
         | BatchUpsertAgentConfigErrorResponse
         | BatchUpsertAgentConfigResponse
         | null;
-      if (!response.ok || !body || !("entries" in body)) {
-        if (body && "fieldErrors" in body) {
+      if (!response.ok || !body || !("entries" in body) || !Array.isArray(body.entries)) {
+        if (response.status === 400 && body && "fieldErrors" in body) {
           setServerFieldErrors(body.fieldErrors ?? {});
         }
-        throw new Error(body && "error" in body ? body.error : "Agent config save failed.");
+        setRuntimeError(workspaceActionError(response.status, body) ?? fallback);
+        return;
       }
 
-      const nextData = updateAgentConfigInData(data, body.entries);
       setDrafts((current) => {
         const next = { ...current };
         for (const entry of body.entries) {
@@ -658,10 +660,10 @@ export default function RuntimeStep({
         }
         return next;
       });
-      onDataChange(nextData);
-      setRuntimeMessage("Saved.");
-    } catch (error) {
-      setRuntimeError(error instanceof Error ? error.message : "Agent config save failed.");
+      onDataChange((current) => updateAgentConfigInData(current, body.entries));
+      setRuntimeMessage("Agent settings saved.");
+    } catch {
+      setRuntimeError(fallback);
     } finally {
       setBusyAction(null);
     }
@@ -673,6 +675,7 @@ export default function RuntimeStep({
     setRuntimeError(null);
     setRuntimeMessage(null);
 
+    const fallback = "Couldn’t save recommended defaults. Try again.";
     try {
       const response = await fetch("/api/agent-config", {
         body: JSON.stringify({
@@ -687,17 +690,18 @@ export default function RuntimeStep({
       const body = (await response.json().catch(() => null)) as
         | (ApplyAgentConfigDefaultsResponse & { error?: string })
         | null;
-      if (!response.ok || !body) {
-        throw new Error(body?.error ?? "Applying defaults failed.");
+      if (!response.ok || !Array.isArray(body?.applied)) {
+        setRuntimeError(workspaceActionError(response.status, body) ?? fallback);
+        return;
       }
-      onDataChange(updateAgentConfigInData(data, body.applied));
+      onDataChange((current) => updateAgentConfigInData(current, body.applied));
       setRuntimeMessage(
         body.applied.length
           ? `Applied ${body.applied.length} recommended default${body.applied.length === 1 ? "" : "s"}.`
-          : "Recommended defaults were already saved.",
+          : "No defaults were saved.",
       );
-    } catch (error) {
-      setRuntimeError(error instanceof Error ? error.message : "Applying defaults failed.");
+    } catch {
+      setRuntimeError(fallback);
     } finally {
       setBusyAction(null);
     }
@@ -727,74 +731,61 @@ export default function RuntimeStep({
     setNewSecretRows((current) => current.filter((row) => row.id !== id));
   }
 
-  async function upsertWorkspaceSecret(key: string, value: string) {
-    const normalizedKey = normalizeSecretKey(key);
-    const response = await fetch("/api/secrets", {
-      body: JSON.stringify({
-        key: normalizedKey,
-        value,
-        workspaceId: data.workspace.id,
-      }),
-      headers: { "content-type": "application/json" },
-      method: "POST",
-    });
-    const body = (await response.json().catch(() => null)) as
-      | (UpsertWorkspaceSecretResponse & { error?: string })
-      | null;
-    if (!response.ok || !body) {
-      throw new Error(body?.error ?? "Workspace secret save failed.");
-    }
-
-    return body.secret;
-  }
-
   async function handleSaveRepositoryConfig() {
     if (!canSaveRepositoryConfig) return;
 
-    const entriesByKey = new Map<string, { key: string; value: string }>();
-    for (const draft of repositorySecretDrafts) {
-      entriesByKey.set(normalizeSecretKey(draft.key), draft);
+    const entries = [...repositorySecretDrafts, ...completeNewSecretDrafts];
+    setRuntimeMessage(null);
+    if (new Set(entries.map(({ key }) => normalizeSecretKey(key))).size !== entries.length) {
+      setRuntimeError("Use each variable name once. Review the duplicate names before saving.");
+      return;
     }
-    for (const draft of completeNewSecretDrafts) {
-      entriesByKey.set(normalizeSecretKey(draft.key), {
-        key: draft.key,
-        value: draft.value,
-      });
-    }
-    const entries = [...entriesByKey.values()];
+
     setBusyAction("repository-config");
     setRuntimeError(null);
-    setRuntimeMessage(null);
-
+    let savedCount = 0;
+    let failure: string | null = null;
+    const unconfirmed =
+      "Couldn’t confirm the last save. Check Workspace secrets before retrying the remaining rows.";
     try {
-      let nextData = data;
-      const savedKeys = new Set<string>();
-
       for (const entry of entries) {
-        const secret = await upsertWorkspaceSecret(entry.key, entry.value);
-        savedKeys.add(entry.key);
-        savedKeys.add(normalizeSecretKey(entry.key));
-        nextData = updateSecretInData(nextData, secret);
-      }
-
-      onDataChange(nextData);
-      setSecretValueDrafts((current) => {
-        const next = { ...current };
-        for (const savedKey of savedKeys) {
-          delete next[savedKey];
+        const key = normalizeSecretKey(entry.key);
+        const response = await fetch("/api/secrets", {
+          body: JSON.stringify({ key, value: entry.value, workspaceId: data.workspace.id }),
+          headers: { "content-type": "application/json" },
+          method: "POST",
+        });
+        const body = (await response
+          .json()
+          .catch(() => null)) as UpsertWorkspaceSecretResponse | null;
+        if (!response.ok || body?.secret?.key !== key) {
+          failure =
+            response.ok || response.status >= 500
+              ? unconfirmed
+              : (workspaceActionError(response.status, body) ??
+                "Review the remaining rows and try again.");
+          break;
         }
-        return next;
-      });
-      setNewSecretRows((current) =>
-        current.filter((row) => !savedKeys.has(normalizeSecretKey(row.key)) || !row.value.trim()),
-      );
-      setRuntimeMessage(
-        `Saved ${entries.length} environment variable${entries.length === 1 ? "" : "s"}.`,
-      );
-    } catch (error) {
-      setRuntimeError(error instanceof Error ? error.message : "Workspace secret save failed.");
+        savedCount++;
+        onDataChange((current) => updateSecretInData(current, body.secret));
+        setSecretValueDrafts((current) => {
+          const next = { ...current };
+          delete next[key];
+          return next;
+        });
+        setNewSecretRows((current) =>
+          current.filter((row) => normalizeSecretKey(row.key) !== key || !row.value.trim()),
+        );
+      }
+    } catch {
+      failure = unconfirmed;
     } finally {
       setBusyAction(null);
+    }
+    if (failure) {
+      setRuntimeError(`Saved ${savedCount} of ${entries.length} variables. ${failure}`);
+    } else {
+      setRuntimeMessage(`Saved ${savedCount} environment variable${savedCount === 1 ? "" : "s"}.`);
     }
   }
 
@@ -818,6 +809,7 @@ export default function RuntimeStep({
       ) : null}
 
       <div data-sandbox-connection-href={sandboxConnectionHref}>
+        <h3 className="text-[14px] font-semibold text-foreground">Agent access</h3>
         <ProviderAccessPanel
           initialClaudeCodeStatus={{
             checkedAt: data.setupHealth.claudeCodeConnection.checkedAt,
@@ -867,6 +859,7 @@ export default function RuntimeStep({
           selectedModel={drafts.agent_model}
           sandboxConnectionLabel={data.setupHealth.sandboxConnection.providerLabel}
           sandboxConnectionReady={data.setupHealth.sandboxConnection.connected}
+          showHeading={false}
           variant="embedded"
           workspaceId={data.workspace.id}
         />
@@ -875,9 +868,9 @@ export default function RuntimeStep({
       <div className="min-w-0">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
-            <h3 className="text-[14px] font-semibold text-foreground">Agent config</h3>
+            <h3 className="text-[14px] font-semibold text-foreground">Agent settings</h3>
             <p className="mt-1 text-xs leading-5 text-muted">
-              Unset fields use Wallie&apos;s recommended defaults until saved.
+              Blank settings use Wallie’s recommended defaults.
             </p>
           </div>
           <button
@@ -886,7 +879,7 @@ export default function RuntimeStep({
             onClick={() => void handleApplyDefaults()}
             type="button"
           >
-            {busyAction === "defaults" ? "Applying…" : "Apply recommended defaults"}
+            {busyAction === "defaults" ? "Saving…" : "Save recommended defaults"}
           </button>
         </div>
 
@@ -977,9 +970,7 @@ export default function RuntimeStep({
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
           <div className="min-w-0 text-xs leading-5 text-muted">
-            {hasUnsavedDrafts
-              ? "Save agent config before completing Runtime."
-              : "No unsaved changes."}
+            {hasUnsavedDrafts ? "Save your agent settings before continuing." : null}
           </div>
           <div className="flex flex-wrap gap-2">
             <button
@@ -989,7 +980,7 @@ export default function RuntimeStep({
               type="button"
             >
               <ActionButtonLabel
-                idle="Save config"
+                idle="Save agent settings"
                 pending={busyAction === "config"}
                 pendingLabel="Saving…"
               />
@@ -1005,13 +996,13 @@ export default function RuntimeStep({
               Repository environment variables
             </h3>
             <p className="mt-1 text-xs leading-5 text-muted">
-              Detected keys and saved workspace secrets are editable from this list.
+              Values are saved as workspace secrets.
             </p>
           </div>
 
           {repositoryVariables.length === 0 ? (
             <p className="px-4 py-3 text-[13px] text-muted">
-              No repository env keys were detected.
+              No variables detected. Add one if your repository needs it.
             </p>
           ) : (
             <div className="divide-y divide-border">
@@ -1095,7 +1086,9 @@ export default function RuntimeStep({
             </button>
             <div className="flex items-center gap-3">
               {hasPartialNewSecretDraft ? (
-                <span className="text-xs text-muted">Finish each added row before saving.</span>
+                <span className="text-xs text-muted">
+                  Enter a name and value for each new variable.
+                </span>
               ) : null}
               <button
                 className="ui-button-primary"
@@ -1104,7 +1097,7 @@ export default function RuntimeStep({
                 type="button"
               >
                 <ActionButtonLabel
-                  idle="Save config"
+                  idle="Save variables"
                   pending={busyAction === "repository-config"}
                   pendingLabel="Saving…"
                 />
@@ -1117,10 +1110,7 @@ export default function RuntimeStep({
       <div className="rounded-[6px] border border-border bg-sheet p-4">
         <div>
           <div className="min-w-0">
-            <h3 className="text-[14px] font-semibold text-foreground">Runtime readiness</h3>
-            <p className="mt-1 text-xs leading-5 text-muted">
-              Provider-specific requirements must pass before this step can complete.
-            </p>
+            <h3 className="text-[14px] font-semibold text-foreground">Agent checks</h3>
           </div>
         </div>
         <div className="mt-4">

@@ -15,7 +15,7 @@ for (const width of [1440, 390]) {
     await expect(status).toBeEmpty();
     const search = page.getByRole("searchbox");
     await search.fill("retry");
-    await expect(status).toHaveText("Press Enter to search.");
+    await expect(status).toHaveText("Select Search or press Enter.");
     await capture(page, info, "typed-search");
     await page.getByRole("button", { name: "Clear search", exact: true }).click();
     await expect(search).toBeFocused();
@@ -90,18 +90,20 @@ for (const width of [1440, 390]) {
       window.getSelection()?.addRange(range);
     });
     await passage.dispatchEvent("pointerup");
-    await page.getByRole("button", { name: "Comment on selection" }).click();
+    await page.getByRole("button", { name: "Add comment on selected text" }).click();
     const composer = page.getByRole("textbox", { name: "Comment", exact: true });
     await expect(composer).toBeFocused();
     await composer.fill(comment.body);
-    await expect(page.getByRole("button", { name: "Discard", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Discard draft", exact: true })).toBeVisible();
     await capture(page, info, "comment-draft");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.locator("main [role=alert]")).toHaveText("Couldn’t save. Draft kept.");
+    await page.getByRole("button", { name: "Post comment", exact: true }).click();
+    await expect(page.locator("main [role=alert]")).toHaveText(
+      "Comment not confirmed. Your draft is still here. Select Post comment again without changing it.",
+    );
     await expect(composer).toHaveValue(comment.body);
     await capture(page, info, "comment-save-error");
     fail = false;
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Post comment", exact: true }).click();
     await expect(page.getByRole("textbox", { name: "Reply to thread" })).toBeFocused();
     expect(requests[1]).toEqual(requests[0]);
     const reply = page.getByRole("textbox", { name: "Reply to thread" });
@@ -111,11 +113,11 @@ for (const width of [1440, 390]) {
     await page.getByRole("button", { name: "Edit comment", exact: true }).click();
     const edit = page.getByRole("textbox", { name: "Edit your comment", exact: true });
     await edit.fill("Updated comment.");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Save changes", exact: true }).click();
     await expect(page.getByText("Updated comment.", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Edit comment", exact: true }).click();
     await edit.fill("Discard this edit.");
-    await page.getByRole("button", { name: "Discard", exact: true }).click();
+    await page.getByRole("button", { name: "Discard edit", exact: true }).click();
     await expect(reply).toHaveValue("");
     await expect(page.getByText("Updated comment.", { exact: true })).toBeVisible();
     await capture(page, info, "comment-saved");
@@ -130,9 +132,9 @@ for (const width of [1440, 390]) {
       window.getSelection()?.addRange(range);
     });
     await passage.dispatchEvent("pointerup");
-    await page.getByRole("button", { name: "Comment on selection" }).click();
+    await page.getByRole("button", { name: "Add comment on selected text" }).click();
     await composer.fill("Discard this draft.");
-    await page.getByRole("button", { name: "Discard", exact: true }).click();
+    await page.getByRole("button", { name: "Discard draft", exact: true }).click();
     await expect(composer).toHaveCount(0);
   });
 
@@ -153,7 +155,7 @@ for (const width of [1440, 390]) {
     await name.fill("Concise pipeline");
     await page.getByRole("button", { name: "Save pipeline", exact: true }).click();
     await expect(page.locator("main [role=alert]")).toContainText(
-      "Couldn’t save pipeline. Edits kept.",
+      "Couldn’t confirm the pipeline was saved. Your edits are still here.",
     );
     await expect(name).toHaveValue("Concise pipeline");
     await capture(page, info, "pipeline-save-error");
@@ -259,7 +261,7 @@ for (const width of [1440, 390]) {
     await page.route("**/api/sessions/preview/pr-verification/refresh", (route) => {
       if (refreshFails) return route.fulfill({ status: 503, json: {} });
       queued = true;
-      return route.fulfill({ json: {} });
+      return route.fulfill({ status: 202, json: { queued: true } });
     });
     await page.goto("/dev/copy-states?state=delivery");
     await expect(
@@ -268,14 +270,16 @@ for (const width of [1440, 390]) {
     await capture(page, info, "delivery-loading");
     release();
     await expect(page.locator("main [role=alert]")).toContainText(
-      "Evidence unavailable. Retry to confirm readiness.",
+      "Couldn’t load delivery evidence.",
     );
     await capture(page, info, "delivery-load-error");
     fail = false;
-    await page.getByRole("button", { name: "Retry", exact: true }).click();
+    await page.getByRole("button", { name: "Reload evidence", exact: true }).click();
     const refresh = page.getByRole("button", { name: "Refresh verification", exact: true });
     await refresh.click();
-    await expect(page.locator("main [role=alert]")).toHaveText("Couldn’t queue verification.");
+    await expect(page.locator("main [role=alert]")).toHaveText(
+      "Verification request not confirmed. Check the evidence before trying again.",
+    );
     await capture(page, info, "delivery-refresh-error");
     refreshFails = false;
     await refresh.click();
@@ -336,9 +340,20 @@ for (const width of [1440, 390]) {
     });
     // Stop at a failed step acknowledgement: this also checks that the saved
     // pipeline survives a later onboarding failure, without an external write.
-    await page.route("**/api/workspaces/workspace-1/onboarding", (route) =>
-      route.fulfill({ status: 503, json: { error: "Step save unavailable." } }),
-    );
+    let progressWrites = 0;
+    await page.route("**/api/workspaces/workspace-1/onboarding", (route) => {
+      progressWrites++;
+      if (progressWrites === 1)
+        return route.fulfill({ status: 503, json: { error: "Step save unavailable." } });
+      const { changes } = route.request().postDataJSON();
+      return route.fulfill({
+        json: {
+          kind: "onboarding-mutation",
+          onboarding: changes,
+          updatedAt: "2026-11-08T12:00:00Z",
+        },
+      });
+    });
     await page.goto("/dev/copy-states?state=onboarding");
     const name = page.getByRole("textbox", { name: "Pipeline name" });
     await name.fill("");
@@ -349,19 +364,32 @@ for (const width of [1440, 390]) {
     await page.getByRole("radio", { name: "Anyone in the workspace", exact: true }).check();
     await page.getByRole("button", { name: "Save pipeline", exact: true }).click();
     await expect(
-      page.locator("main [role=alert]").filter({ hasText: "Couldn’t save pipeline. Edits kept." }),
+      page
+        .locator("main [role=alert]")
+        .filter({ hasText: "Couldn’t confirm the pipeline was saved. Your edits are still here." }),
     ).toBeVisible();
     await expect(name).toHaveValue("Review pipeline");
     await capture(page, info, "onboarding-save-error");
     fail = false;
     await page.getByRole("button", { name: "Save pipeline", exact: true }).click();
     await expect.poll(() => saves).toBe(2);
-    await expect(page.getByText("Step save unavailable.", { exact: true }).first()).toBeVisible();
+    await expect(
+      page.getByText("Pipeline saved. Setup progress wasn’t confirmed. Retry updating progress.", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(page.getByText("Step save unavailable.", { exact: true })).toHaveCount(0);
     await expect(name).toHaveValue("Review pipeline");
     await capture(page, info, "onboarding-pipeline-saved-step-error");
+    await page.getByRole("button", { name: "Retry updating progress", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Retry updating progress", exact: true }),
+    ).toHaveCount(0);
+    expect(progressWrites).toBe(2);
+    expect(saves).toBe(2);
     await page.goto("/dev/copy-states?state=onboarding-verify");
     await expect(
-      page.getByText("Verify repository, agent, and sandbox.", { exact: true }),
+      page.getByText("Verify the current repository, agent, and sandbox.", { exact: true }),
     ).toBeVisible();
     await capture(page, info, "onboarding-verification");
   });

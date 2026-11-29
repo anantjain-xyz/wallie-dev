@@ -48,8 +48,7 @@ export function FactorySandboxProviderSettings({
   return (
     <div className="space-y-3 rounded-[6px] border border-border bg-sheet p-4">
       <p className="text-xs leading-5 text-muted">
-        This sets the sandbox for new sessions after you publish the default factory draft. It
-        doesn’t change the workspace connection.
+        This applies to new sessions after you publish. It won’t change any workspace connections.
       </p>
       <div className="flex flex-wrap items-end gap-3">
         <SelectField
@@ -82,7 +81,11 @@ export function FactorySandboxProviderSettings({
       </div>
       {settings.connections[provider]?.status !== "connected" ? (
         <p className="text-xs leading-5 text-warning">
-          Connect {providerLabels[provider]} to verify this configuration.
+          Connect {providerLabels[provider]} in{" "}
+          <a className="underline" href="#sandbox">
+            Sandbox connections
+          </a>{" "}
+          before running the factory check.
         </p>
       ) : null}
       <InlineActionMessage message={error ? { kind: "error", text: error } : null} />

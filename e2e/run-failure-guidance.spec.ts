@@ -11,7 +11,7 @@ const explanations = [
   ["timeout", "The run exceeded its time limit or stopped reporting activity."],
   ["budget", "The session's execution budget was exhausted"],
   ["publication", "Wallie could not preserve or publish the run's output for review."],
-  ["legacy", "Failure cause unavailable"],
+  ["legacy", "Failure cause wasn’t recorded"],
 ];
 
 for (const width of [1440, 390]) {
@@ -33,7 +33,7 @@ for (const width of [1440, 390]) {
     }
     const success = page.locator('[data-failure-scenario="success"]');
     await expect(success).toContainText("Completed");
-    await expect(success).not.toContainText("Failure cause unavailable");
+    await expect(success).not.toContainText("Failure cause wasn’t recorded");
     await expect(page.getByRole("list", { name: "Run activity" })).toHaveCount(0);
     await expect(page.locator("body")).not.toContainText('"version":1');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
@@ -89,7 +89,7 @@ for (const width of [1440, 390]) {
         { exact: true },
       ),
     ).toBeVisible();
-    await expect(success).not.toContainText("Failure cause unavailable");
+    await expect(success).not.toContainText("Failure cause wasn’t recorded");
     await expect(page.locator("body")).not.toContainText("fixture-secret-that-must-stay-private");
     await expect(page.locator("body")).not.toContainText("fixture-api-key-that-must-stay-private");
     await expect(

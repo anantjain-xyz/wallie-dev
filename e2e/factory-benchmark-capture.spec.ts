@@ -38,10 +38,10 @@ test("a factory operator captures a historical run with explicit missing replay 
     await signInViaMagicLink(page, runPath, { baseURL: fixture.app, email: fixture.ownerEmail });
     await expect(page).toHaveURL(new RegExp(`/runs/${fixture.producingRunId}$`));
 
-    const openCapture = page.getByRole("button", { name: "Add to benchmark", exact: true });
-    const dialog = page.getByRole("dialog", { name: "Add to benchmark", exact: true });
+    const openCapture = page.getByRole("button", { name: "Add to suite", exact: true });
+    const dialog = page.getByRole("dialog", { name: "Add to suite", exact: true });
     const acceptance = dialog.getByRole("textbox", { name: "Acceptance criteria", exact: true });
-    const submit = dialog.getByRole("button", { name: "Save to benchmark", exact: true });
+    const submit = dialog.getByRole("button", { name: "Create suite and add task", exact: true });
     const suite = dialog.getByRole("combobox", { name: "Suite", exact: true });
     await openCapture.focus();
     await page.keyboard.press("Enter");
@@ -78,14 +78,12 @@ test("a factory operator captures a historical run with explicit missing replay 
         (element) => element instanceof HTMLTextAreaElement && element.validity.valueMissing,
       ),
     ).toBe(true);
-    await expect(page.getByText("Run added to the benchmark suite.")).toHaveCount(0);
+    await expect(page.getByText("Task added to the suite.")).toHaveCount(0);
 
     await acceptance.fill(criteria);
     await capture(page, info, "01-benchmark-snapshot-preview-desktop-light");
     await submit.click();
-    await expect(
-      page.getByText("Run added to the benchmark suite.", { exact: true }),
-    ).toBeVisible();
+    await expect(page.getByText("Task added to the suite.", { exact: true })).toBeVisible();
 
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await page.reload();
@@ -95,9 +93,9 @@ test("a factory operator captures a historical run with explicit missing replay 
     await openCapture.click();
     await selectDropdownOption(suite, { label: suiteName });
     await expect(acceptance).toHaveValue(criteria);
-    await submit.click();
+    await dialog.getByRole("button", { name: "Add task", exact: true }).click();
     await expect(
-      page.getByText("This run is already in the benchmark suite.", { exact: true }),
+      page.getByText("This run’s task is already in the suite.", { exact: true }),
     ).toBeVisible();
     await capture(page, info, "02-benchmark-already-captured-mobile-dark");
 
@@ -163,9 +161,9 @@ test("a factory operator captures a historical run with explicit missing replay 
       await expect(
         viewer.getByRole("heading", { name: "Ship invoice reconciliation" }),
       ).toBeVisible();
-      await expect(
-        viewer.getByRole("button", { name: "Add to benchmark", exact: true }),
-      ).toHaveCount(0);
+      await expect(viewer.getByRole("button", { name: "Add to suite", exact: true })).toHaveCount(
+        0,
+      );
       const denied = await viewer.request.get(
         `${fixture.app}/api/workspaces/${fixture.workspaceId}/runs/${fixture.producingRunId}/benchmark`,
       );

@@ -39,11 +39,15 @@ from public.create_session_with_first_job(
   'Resume timed-out Build','Keep the reviewed source baseline','codex','gpt-5.5',null,null,
   '12b2c3d4-0001-4000-8000-000000000001'
 ) f;
+select ok(public.record_session_attempt_timing(job_id,started,1,'finalization',0,120000),
+  'no-check output records only the finalization phase') from plan;
 select ok(public.prepare_session_source_and_checkpoint_publication(started,
   '12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),repeat('a',40),
   'Plan','Approved base','','','',0,'Plan body'),'prepare ordinary Plan publication') from plan;
 select ok(public.adopt_session_checkpoint_publication(started,
   public.claim_session_checkpoint_publication(started),null,null),'adopt ordinary Plan publication') from plan;
+select is((select outcome from public.session_attempt_phase_timings where run_id=plan.started and phase='finalization'),
+  'completed','actual adoption closes the finalization phase') from plan;
 create temp table build as select decision.job_id,decision.run_id,s.id as session_id
 from plan join public.sessions s on s.id=plan.session_id
 cross join lateral public.approve_session_stage(s.id,s.workspace_id,s.current_stage_id,s.current_artifact_id,
@@ -186,12 +190,103 @@ cross join lateral pg_temp.retry_checkpoint_job(b.session_id,r.run_id) receipt;
 select is((select source_run_id from public.session_retry_checkpoint_jobs where job_id=inherited.job_id),
   (select run_id from build),'manual Retry falls back to the previous checkpoint after a second timeout') from inherited;
 update inherited set run_id=pg_temp.start_retry_checkpoint_job(job_id);
+select is(public.record_session_attempt_timing(job_id,run_id,2,'validation',0,600000), false,
+  'a stale attempt cannot start phase timing') from inherited;
+select is(public.record_session_attempt_timing(job_id,run_id,1,'validation',0,600000), true,
+  'the exact active attempt can start phase timing') from inherited;
+select is(public.record_session_attempt_timing(job_id,run_id,1,'validation',0,700000), false,
+  'a second start cannot reset the phase budget') from inherited;
+select is(public.record_session_attempt_timing(job_id,run_id,1,'command',1,30000), true,
+  'the command start is retained independently of passing evidence') from inherited;
+select is(public.record_session_attempt_timing(job_id,run_id,1,'command',1,p_outcome=>'completed'), true,
+  'a completed check retains its observed end') from inherited;
+select is(public.record_session_attempt_timing(job_id,run_id,1,'command',2,30000), true,
+  'a later command start survives interruption') from inherited;
+select is(public.record_session_attempt_timing(job_id,run_id,1,'validation',0,p_outcome=>'timeout'), true,
+  'the active owner records the phase timeout') from inherited;
+select is(public.fail_session_job_attempt(job_id,1,'Wallie validation exceeded its deadline.',false,0,run_id),
+  'error','validation expiry retires the same attempt') from inherited;
+select is((select outcome from public.session_attempt_phase_timings t where t.run_id=inherited.run_id and t.phase='command' and t.ordinal=1),
+  'completed','recovery does not overwrite a completed check timing') from inherited;
+select ok((select outcome='interrupted' and ended_at>=started_at from public.session_attempt_phase_timings t
+  where t.run_id=inherited.run_id and t.phase='command' and t.ordinal=2),
+  'terminal recovery closes the last open check without inventing a pass') from inherited;
+select is(public.record_session_attempt_timing(job_id,run_id,1,'command',2,p_outcome=>'completed'), false,
+  'a late provider response cannot rewrite a closed phase') from inherited;
+create temp table phase_retry as select receipt.* from build b cross join inherited i
+cross join lateral pg_temp.retry_checkpoint_job(b.session_id,i.run_id) receipt;
+select is((select source_run_id from public.session_retry_checkpoint_jobs where job_id=phase_retry.job_id),
+  (select run_id from build),'manual Retry binds retained private source after a recorded phase failure') from phase_retry;
+select is((select requested_run_id from internal.session_context_manual_retry_origins where job_id=phase_retry.job_id),
+  (select run_id from inherited),'Retry with private source still freezes the operator-selected run provenance') from phase_retry;
+update phase_retry set run_id=pg_temp.start_retry_checkpoint_job(job_id);
 select is(public.fail_session_job_attempt(job_id,1,'codex CLI exited with code 1',false,0,run_id),
-  'error','a different terminal failure remains a normal error') from inherited;
-create temp table fallback as select receipt.* from build b cross join inherited i
+  'error','a different terminal failure remains a normal error') from phase_retry;
+create temp table fallback as select receipt.* from build b cross join phase_retry i
 cross join lateral pg_temp.retry_checkpoint_job(b.session_id,i.run_id) receipt;
 select ok(created and not exists(select 1 from public.session_retry_checkpoint_jobs where job_id=fallback.job_id),
   'retrying a different failure does not reuse the timeout checkpoint') from fallback;
+
+update fallback set run_id=pg_temp.start_retry_checkpoint_job(job_id);
+create temp table preferred_candidates as
+select f.job_id,f.run_id,s.workspace_id,c.kind,repeat(c.head,40) as head_sha,repeat(c.digest,64) as digest,
+  s.workspace_id::text||'/'||f.run_id::text||'-retry-1-'||gen_random_uuid()::text||'.bundle' as path,
+  null::uuid as upload_operation_id
+from fallback f cross join build b join public.sessions s on s.id=b.session_id
+cross join (values ('periodic','b','c'),('handoff','d','e'),('late','e','f')) c(kind,head,digest);
+update preferred_candidates set upload_operation_id=public.begin_workspace_resource_operation(
+  workspace_id,'upload','',path,'session-source-checkpoints',clock_timestamp()+interval '5 minutes');
+insert into storage.objects(bucket_id,name) select 'session-source-checkpoints',path from preferred_candidates;
+select ok(public.save_session_retry_checkpoint(job_id,1,run_id,repeat('a',40),head_sha,digest,
+  clock_timestamp()+interval '5 minutes',upload_operation_id,path),
+  'a running attempt keeps its earlier backup') from preferred_candidates where kind='periodic';
+select is(public.save_session_retry_handoff_checkpoint(job_id,1,run_id,repeat('a',40),head_sha,digest,
+  clock_timestamp()+interval '5 minutes',upload_operation_id,path),false,
+  'handoff cannot replace a backup without an owned failure') from preferred_candidates where kind='handoff';
+select is((public.pin_session_validation_plan(run_id,head_sha,repeat('f',40),'{"version":1,"commands":[]}')).commit_sha,
+  head_sha,'lock the exact source from the later handoff') from preferred_candidates where kind='handoff';
+select ok(public.record_session_attempt_timing(job_id,run_id,1,'validation',0,600000),
+  'the attempt starts its validation window') from fallback;
+select ok(public.record_session_attempt_timing(job_id,run_id,1,'validation',0,p_outcome=>'insufficient_runway'),
+  'the owned handoff records an insufficient runway') from fallback;
+select is(public.save_session_retry_handoff_checkpoint(job_id,2,run_id,repeat('a',40),head_sha,digest,
+  clock_timestamp()+interval '5 minutes',upload_operation_id,path),false,
+  'a stale attempt cannot prefer source') from preferred_candidates where kind='handoff';
+select is(public.save_session_retry_handoff_checkpoint(job_id,1,run_id,repeat('a',40),head_sha,digest,
+  clock_timestamp()+interval '5 minutes',upload_operation_id,path),false,
+  'handoff cannot prefer a different commit than the frozen plan') from preferred_candidates where kind='late';
+grant select on preferred_candidates to service_role;
+set local role service_role;
+select ok(public.save_session_retry_handoff_checkpoint(job_id,1,run_id,repeat('a',40),head_sha,digest,
+  clock_timestamp()+interval '5 minutes',upload_operation_id,path),
+  'the exact later handoff supersedes the earlier backup before binding') from preferred_candidates where kind='handoff';
+select ok(public.save_session_retry_handoff_checkpoint(job_id,1,run_id,repeat('a',40),head_sha,digest,
+  clock_timestamp()+interval '5 minutes',upload_operation_id,path),
+  'an identical preferred receipt is idempotent') from preferred_candidates where kind='handoff';
+reset role;
+select ok((select o.resource_id=older.path and o.settled_at is not null
+  from public.workspace_resource_operations o where o.id=preferred.upload_operation_id),
+  'the superseded backup transfers to cleanup, not the preferred object')
+from preferred_candidates older cross join preferred_candidates preferred
+where older.kind='periodic' and preferred.kind='handoff';
+select throws_ok($$update storage.objects set version=gen_random_uuid()::text where bucket_id='session-source-checkpoints'
+  and name=(select path from preferred_candidates where kind='periodic')$$,
+  '23514','Retry checkpoint upload reservation is not active.','once superseded, an old upload cannot recreate the backup');
+select is(public.save_session_retry_checkpoint(job_id,1,run_id,repeat('a',40),head_sha,digest,
+  clock_timestamp()+interval '5 minutes',upload_operation_id,path),false,
+  'a late backup cannot replace the preferred source') from preferred_candidates where kind='late';
+select is(public.fail_session_job_attempt(job_id,1,'The frozen validation plan cannot fit before the finalization reserve.',false,0,run_id),
+  'error','the source is still private when the handoff fails') from fallback;
+create temp table preferred_retry as select receipt.* from build b cross join fallback f
+cross join lateral pg_temp.retry_checkpoint_job(b.session_id,f.run_id) receipt;
+update preferred_retry set run_id=pg_temp.start_retry_checkpoint_job(job_id);
+select is((select head_sha from public.get_session_retry_checkpoint(job_id,1,run_id)),repeat('d',40),
+  'manual Retry restores the exact later handoff instead of the earlier backup') from preferred_retry;
+select is(public.save_session_retry_handoff_checkpoint(job_id,1,run_id,repeat('a',40),head_sha,digest,
+  clock_timestamp()+interval '5 minutes',upload_operation_id,path),false,
+  'the terminal owner cannot mutate the source already bound to Retry') from preferred_candidates where kind='handoff';
+select is((select count(*) from public.session_checkpoint_publications where run_id=fallback.run_id),0::bigint,
+  'the preferred checkpoint never authorizes publication') from fallback;
 
 select ok(not has_table_privilege('authenticated','public.session_retry_checkpoints','select')
   and not has_table_privilege('authenticated','public.session_retry_checkpoint_jobs','select')
@@ -199,17 +294,26 @@ select ok(not has_table_privilege('authenticated','public.session_retry_checkpoi
   and not has_function_privilege('authenticated',
     'public.save_session_retry_checkpoint(uuid,integer,uuid,text,text,text,timestamptz,uuid,text)','execute')
   and not has_function_privilege('authenticated',
+    'public.save_session_retry_handoff_checkpoint(uuid,integer,uuid,text,text,text,timestamptz,uuid,text)','execute')
+  and not has_function_privilege('authenticated',
     'public.enqueue_session_retry_with_checkpoint(uuid,uuid,uuid,uuid,uuid,text,text,text)','execute'),
   'browser roles cannot list, save, restore, or bind private retry checkpoints');
 select ok(not has_table_privilege('service_role','public.session_retry_checkpoints','insert')
   and not has_table_privilege('service_role','public.session_retry_checkpoint_jobs','insert'),
   'service writers must use the fenced RPCs');
+select ok(not has_table_privilege('authenticated','public.session_attempt_phase_timings','select')
+  and not has_table_privilege('service_role','public.session_attempt_phase_timings','insert')
+  and not has_function_privilege('authenticated',
+    'public.record_session_attempt_timing(uuid,uuid,integer,text,integer,integer,text)','execute'),
+  'attempt timing is private and writable only through the fenced RPC');
 delete from public.sessions where id=(select session_id from plan);
 select is((select count(*) from public.session_retry_checkpoints where source_run_id=(select run_id from build)),0::bigint,
   'deleting the session cascades to its private checkpoint');
 select is((select count(*) from public.session_retry_checkpoint_jobs where job_id in (
-  select job_id from retry union all select job_id from inherited
+  select job_id from retry union all select job_id from inherited union all select job_id from phase_retry
 )),0::bigint,'deleting the session cascades to all retry bindings');
+select is((select count(*) from public.session_attempt_phase_timings t join inherited i on i.run_id=t.run_id),
+  0::bigint,'deleting the producing run cascades to its private timing');
 
 select * from finish();
 rollback;

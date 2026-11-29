@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { BackLink } from "@/components/ui/back-link";
 import {
-  FactoryEditorRequestError,
+  isFactoryWriteRejection,
   type EditorDiagnostic,
 } from "@/features/factory-definition/editor-requests";
 import type {
@@ -33,10 +33,13 @@ import {
 } from "@/lib/routes";
 
 import {
+  checkWorkflowAuthoringCommand,
   loadCurrentWorkflowEditor,
   loadMoreWorkflowReferences,
+  reconcileWorkflowAuthoringCommand,
   sameWorkflowEditorBase,
   submitWorkflowAuthoringCommand,
+  type WorkflowCommandReceipt,
   workflowDraftNeedsRebase,
 } from "./authoring-client";
 import {
@@ -253,7 +256,9 @@ function diagnosticLabel(
 }
 
 type Notice = { kind: "status" | "alert"; message: string };
-type DraftAction = "save" | "publish" | "reload";
+const staleDraft =
+  "The saved workflow or its factory definition changed. Your edits are still here. Load the latest draft to continue.";
+type DraftAction = "save" | "publish" | "reload" | "check";
 type RecoverySource = "working" | "kept";
 type DraftConfirmation =
   | { kind: "reload" }
@@ -308,6 +313,7 @@ export function WorkflowEditor({
   endpoint,
   workspaceSlug,
   factoryId,
+  canOpenPipeline,
   recoveryOwner,
   choices: initialChoices,
 }: {
@@ -315,6 +321,7 @@ export function WorkflowEditor({
   endpoint: string;
   workspaceSlug: string;
   factoryId: string;
+  canOpenPipeline: boolean;
   recoveryOwner: string;
   choices: WorkflowEditorCatalog;
 }) {
@@ -340,7 +347,10 @@ export function WorkflowEditor({
   const restoredKeptCopy = useRef(false);
   const hadDirtyEdits = useRef(false);
   const [focusRequest, setFocusRequest] = useState<{ fieldId: string } | null>(null);
-  const commandRef = useRef<WorkflowAuthoringCommand | null>(null);
+  const [unconfirmed, setUnconfirmed] = useState<{
+    command: WorkflowAuthoringCommand;
+    receipt?: WorkflowCommandReceipt;
+  } | null>(null);
   const submitting = useRef(false);
   const graphJson = JSON.stringify(graph);
   const graphDirty =
@@ -377,19 +387,23 @@ export function WorkflowEditor({
   )?.revision;
   const live = snapshot.publishedDraftId !== null;
   const viewingLive = historical && snapshot.selectedDraftId === snapshot.publishedDraftId;
-  const publishReason = hasConflict
-    ? "Load the latest draft before publishing."
-    : rebase
-      ? "The factory definition changed. Rebase and save before publishing."
-      : !currentDraftId
-        ? "Save a draft before publishing."
-        : dirty
-          ? "Save your changes before publishing."
-          : currentDraftId === snapshot.publishedDraftId
-            ? "This draft is already live for new sessions."
-            : null;
+  const publishReason = unconfirmed
+    ? "Check the last change before publishing."
+    : hasConflict
+      ? "Load the latest draft before publishing."
+      : rebase
+        ? "The factory definition changed. Save this draft against the current definition before publishing."
+        : !currentDraftId
+          ? "Save a draft before publishing."
+          : dirty
+            ? "Save your changes before publishing."
+            : currentDraftId === snapshot.publishedDraftId
+              ? "This draft is already published."
+              : null;
   const names = nodeOptions(graph.nodes, choices.prompts);
-  const settingsHref = workspaceFactoryDefinitionPath(workspaceSlug, { factory: factoryId });
+  const settingsHref = canOpenPipeline
+    ? workspaceFactoryDefinitionPath(workspaceSlug, { factory: factoryId })
+    : undefined;
   const grantsHref = `${workspaceGovernancePath(workspaceSlug, { factory: factoryId })}#execution-grants`;
   const selectedNode = graph.nodes[nodeIndex];
   const stepCatalogs: WorkflowReferenceKind[] = [];
@@ -533,11 +547,13 @@ export function WorkflowEditor({
       }));
       setNotice({ kind: "status", message: `More ${catalogLabels[catalog]} loaded.` });
     } catch (failure) {
-      if (failure instanceof FactoryEditorRequestError && failure.status === 409)
-        setHasConflict(true);
+      if (isFactoryWriteRejection(failure) && failure.status === 409) setHasConflict(true);
       setNotice({
         kind: "alert",
-        message: failure instanceof Error ? failure.message : "Could not load more references.",
+        message:
+          isFactoryWriteRejection(failure) && failure.status === 409
+            ? staleDraft
+            : "Couldn’t load more references. Try again.",
       });
     } finally {
       submitting.current = false;
@@ -552,6 +568,7 @@ export function WorkflowEditor({
     setNotice(null);
     setDiagnostics([]);
     setFocusRequest(null);
+    let pending = nextAction === "check" ? unconfirmed : null;
     try {
       if (nextAction === "reload") {
         const latest = await loadCurrentWorkflowEditor(endpoint);
@@ -570,44 +587,69 @@ export function WorkflowEditor({
         setNodeIndex(0);
         setEdgeIndex(0);
         setHasConflict(false);
-        commandRef.current = null;
-        setNotice({ kind: "status", message: "Current draft loaded." });
+        setUnconfirmed(null);
+        setNotice({ kind: "status", message: "Latest draft loaded." });
         return;
       }
-      const baseDefinition = snapshot.baseDefinition;
-      if (!baseDefinition) return;
-      const expected = {
-        draftId: snapshot.draftId,
-        activationId: snapshot.activationId,
-        baseDefinition,
-      };
-      const command =
-        nextAction === "save"
-          ? { action: "save" as const, expected, graph, rebase }
-          : currentDraftId && !publishReason
-            ? { action: "publish" as const, expected: { ...expected, draftId: currentDraftId } }
-            : null;
-      if (!command) return;
-      const prior = commandRef.current;
-      const reusable =
-        prior && JSON.stringify({ ...prior, requestId: undefined }) === JSON.stringify(command);
-      const captured: WorkflowAuthoringCommand = reusable
-        ? prior
-        : { ...command, requestId: crypto.randomUUID() };
-      commandRef.current = captured;
-      const result = await submitWorkflowAuthoringCommand(endpoint, initial.workflowId, captured);
-      commandRef.current = null;
+      if (nextAction !== "check") {
+        if (!snapshot.baseDefinition || unconfirmed) return;
+        const expected = {
+          draftId: snapshot.draftId,
+          activationId: snapshot.activationId,
+          baseDefinition: snapshot.baseDefinition,
+        };
+        const requestId = crypto.randomUUID();
+        const command =
+          nextAction === "save"
+            ? { action: "save" as const, requestId, expected, graph, rebase }
+            : currentDraftId && !publishReason
+              ? {
+                  action: "publish" as const,
+                  requestId,
+                  expected: { ...expected, draftId: currentDraftId },
+                }
+              : null;
+        if (!command) return;
+        pending = { command };
+      }
+      if (!pending) return;
+      const { command } = pending;
+      const receipt =
+        pending.receipt ??
+        (nextAction === "check"
+          ? await checkWorkflowAuthoringCommand(endpoint, command)
+          : await submitWorkflowAuthoringCommand(endpoint, command));
+      if (!receipt) {
+        setNotice({
+          kind: "alert",
+          message:
+            "No receipt yet. Your edits are still here. Check again or load the latest draft before trying again.",
+        });
+        return;
+      }
+      if (receipt.action !== command.action) throw new Error("Unexpected workflow receipt.");
+      pending = { command, receipt };
+      const result = await reconcileWorkflowAuthoringCommand(
+        endpoint,
+        initial.workflowId,
+        command,
+        receipt,
+      );
+      const success = command.action === "publish" ? "Workflow published." : "Draft saved.";
+      setUnconfirmed(null);
       if (result.moved) {
         setHasConflict(true);
         setNotice({
           kind: "alert",
-          message:
-            "The draft, live revision, or factory definition changed. Your edits are still here. Load the latest draft to continue.",
+          message: `${success} ${staleDraft}`,
         });
         return;
       }
       const savedGraph = result.snapshot.graph ?? initialGraph;
-      if (nextAction === "save") {
+      const keepEdits =
+        nextAction === "check" &&
+        (command.action === "save" ? graphJson !== JSON.stringify(command.graph) : dirty);
+      if (command.action === "save" && !keepEdits) {
         writeWorkflowDraftRecovery(recoveryKey, null);
         if (restoredKeptCopy.current) writeWorkflowDraftRecovery(keptRecoveryKey, null);
         restoredKeptCopy.current = false;
@@ -616,40 +658,61 @@ export function WorkflowEditor({
         ...current,
         snapshot: { ...result.snapshot, selectedDraftGraph: null, selectedDraftId: null },
       }));
-      setGraph(savedGraph);
-      setNodeIndex(
-        Math.max(
-          0,
-          savedGraph.nodes.findIndex(({ id }) => id === graph.nodes[nodeIndex]?.id),
-        ),
-      );
-      setEdgeIndex(
-        Math.max(
-          0,
-          savedGraph.edges.findIndex(({ id }) => id === graph.edges[edgeIndex]?.id),
-        ),
-      );
+      if (!keepEdits) {
+        setGraph(savedGraph);
+        setNodeIndex(
+          Math.max(
+            0,
+            savedGraph.nodes.findIndex(({ id }) => id === graph.nodes[nodeIndex]?.id),
+          ),
+        );
+        setEdgeIndex(
+          Math.max(
+            0,
+            savedGraph.edges.findIndex(({ id }) => id === graph.edges[edgeIndex]?.id),
+          ),
+        );
+      }
       setHasConflict(false);
       setNotice({
         kind: "status",
-        message: nextAction === "publish" ? "Workflow published." : "Draft saved.",
+        message: keepEdits ? `${success} Your newer edits are still here.` : success,
       });
     } catch (failure) {
-      if (failure instanceof FactoryEditorRequestError) {
-        if (failure.status < 500) commandRef.current = null;
+      if (nextAction === "reload") {
+        setNotice({
+          kind: "alert",
+          message: "Couldn’t load the latest draft. Your edits are still here. Try again.",
+        });
+      } else if (
+        pending &&
+        (pending.receipt || nextAction === "check" || !isFactoryWriteRejection(failure))
+      ) {
+        setUnconfirmed(pending);
+        setNotice({
+          kind: "alert",
+          message: pending.receipt
+            ? pending.command.action === "publish"
+              ? "Workflow published. Check the exact draft to see what’s current."
+              : "Draft saved. Check the exact draft to see what’s current."
+            : "Couldn’t confirm this change. Check its status before trying again.",
+        });
+      } else if (isFactoryWriteRejection(failure)) {
         if (failure.status === 409) setHasConflict(true);
         setDiagnostics(failure.diagnostics);
         if (failure.diagnostics.length) focusDiagnostic(failure.diagnostics[0]!.path);
+        setNotice({
+          kind: "alert",
+          message:
+            failure.status === 409
+              ? staleDraft
+              : failure.diagnostics.length
+                ? "Fix the highlighted workflow fields, then try again."
+                : failure.status === 403
+                  ? "You need permission to manage this factory to change the workflow."
+                  : "Couldn’t change this workflow. Load the latest draft before trying again.",
+        });
       }
-      setNotice({
-        kind: "alert",
-        message:
-          failure instanceof FactoryEditorRequestError && failure.status === 409
-            ? "The draft, live revision, or factory definition changed. Your edits are still here. Load the latest draft to continue."
-            : failure instanceof Error
-              ? failure.message
-              : "The workflow could not be updated.",
-      });
     } finally {
       submitting.current = false;
       setAction(null);
@@ -764,7 +827,9 @@ export function WorkflowEditor({
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
               <span className="font-medium">
                 {historical
-                  ? `Saved draft${selectedRevision ? ` ${selectedRevision}` : ""} · Read only`
+                  ? selectedRevision
+                    ? `Draft ${selectedRevision} · Read only`
+                    : "Saved draft · Read only"
                   : currentDraftId
                     ? `${readOnly ? "Current" : "Editing"} draft${currentRevision ? ` ${currentRevision}` : ""}`
                     : readOnly
@@ -776,11 +841,21 @@ export function WorkflowEditor({
                   live ? "rounded bg-accent-soft px-2 py-0.5 text-foreground" : "text-muted"
                 }
               >
-                {live ? `Live revision${liveRevision ? ` ${liveRevision}` : ""}` : "Not published"}
-                {viewingLive ? " · Viewing live" : ""}
+                {liveRevision
+                  ? `Published from draft ${liveRevision}`
+                  : live
+                    ? "Published"
+                    : "Not published"}
+                {viewingLive ? " · Viewing published draft" : ""}
               </span>
-              {live && !viewingLive && historical ? (
-                <span className="text-muted">Viewing an inactive revision</span>
+              {!viewingLive && historical ? (
+                <span className="text-muted">
+                  {selectedRevision && currentRevision && selectedRevision < currentRevision
+                    ? "Viewing an earlier draft"
+                    : selectedRevision && !live
+                      ? "Viewing an unpublished draft"
+                      : "Viewing a different draft"}
+                </span>
               ) : null}
             </div>
             {!historical ? (
@@ -790,7 +865,7 @@ export function WorkflowEditor({
             ) : null}
           </div>
           <div className="flex flex-wrap gap-2" aria-label="Draft actions">
-            {!historical && (snapshot.draftId || hasConflict) ? (
+            {!historical && (snapshot.draftId || hasConflict || unconfirmed) ? (
               <button
                 type="button"
                 className="ui-button"
@@ -800,7 +875,17 @@ export function WorkflowEditor({
                   else void run("reload");
                 }}
               >
-                {action === "reload" ? "Loading latest draft…" : "Load current draft"}
+                {action === "reload" ? "Loading latest draft…" : "Load latest draft"}
+              </button>
+            ) : null}
+            {unconfirmed ? (
+              <button
+                type="button"
+                className="ui-button"
+                disabled={!!action}
+                onClick={() => void run("check")}
+              >
+                {action === "check" ? "Checking status…" : "Check change status"}
               </button>
             ) : null}
             {historical ? (
@@ -815,13 +900,14 @@ export function WorkflowEditor({
                   className="ui-button"
                   disabled={
                     !!action ||
+                    !!unconfirmed ||
                     hasConflict ||
                     configuringTemplate ||
                     (!!snapshot.draftId && !graphDirty && !rebase)
                   }
                   onClick={() => void run("save")}
                 >
-                  {action === "save" ? "Saving…" : rebase ? "Rebase and save draft" : "Save draft"}
+                  {action === "save" ? "Saving…" : rebase ? "Update and save draft" : "Save draft"}
                 </button>
                 <button
                   type="button"
@@ -841,18 +927,25 @@ export function WorkflowEditor({
         {!readOnly ? (
           <p id="workflow-publish-help" className="text-sm text-muted">
             {publishReason ??
-              "Publishing makes this revision available for new sessions. Existing sessions keep their revision."}
+              (live
+                ? "Publishing replaces the published version. Existing sessions keep their workflow revision."
+                : "Publishing creates a version for new sessions. Existing sessions keep their workflow revision.")}
           </p>
         ) : null}
       </header>
 
       {!snapshot.baseDefinition && !historical ? (
         <p className="text-sm text-muted">
-          Activate a{" "}
-          <Link className="underline underline-offset-4" href={settingsHref}>
-            factory definition
-          </Link>{" "}
-          to edit this workflow.
+          {settingsHref ? (
+            <>
+              Publish a factory definition in Pipeline to edit this workflow.{" "}
+              <Link className="underline underline-offset-4" href={settingsHref}>
+                Open Pipeline
+              </Link>
+            </>
+          ) : (
+            "Ask a workspace owner or admin to publish a factory definition in Pipeline."
+          )}
         </p>
       ) : null}
 
@@ -979,7 +1072,7 @@ export function WorkflowEditor({
                 className="text-sm text-muted underline underline-offset-4"
                 href={pageFor(snapshot.publishedDraftId)}
               >
-                Inspect live revision{liveRevision ? ` ${liveRevision}` : ""}
+                View published version
               </Link>
             ) : null}
           </div>
@@ -1145,7 +1238,7 @@ export function WorkflowEditor({
                   aria-current={id === initial.selectedDraftId ? "page" : undefined}
                 >
                   Draft {revision}
-                  {id === snapshot.publishedDraftId ? " · Live" : ""}
+                  {id === snapshot.publishedDraftId ? " · Published" : ""}
                   {id === currentDraftId && id !== snapshot.publishedDraftId
                     ? " · Latest saved"
                     : ""}
@@ -1175,12 +1268,12 @@ export function WorkflowEditor({
                 ? "This copy predates the latest draft, publication, or factory definition. Restoring it replaces what’s in the editor, not what’s saved. Review the latest draft first so you don’t overwrite someone else’s changes."
                 : "The copy will replace what’s in the editor. You can review and save it as a new draft."
               : confirmation?.kind === "reload"
-                ? hasConflict
+                ? hasConflict || unconfirmed
                   ? keptRecovery
                     ? "Loading the latest draft replaces what’s in the editor. Keeping this copy replaces the earlier recovery copy in this tab."
                     : "Loading the latest draft replaces what’s in the editor. Keep a recovery copy in this tab if you want to revisit your changes."
                   : "Loading the latest draft replaces your unsaved changes."
-                : "Leaving now discards your unsaved changes. Keep editing to save them first."
+                : "Leaving will discard your unsaved changes."
           }
           onCloseAutoFocus={(event) => {
             event.preventDefault();
@@ -1204,12 +1297,12 @@ export function WorkflowEditor({
                   ? "Discard changes and load latest"
                   : "Discard changes and leave"}
             </AlertDialogAction>
-            {confirmation?.kind === "reload" && hasConflict ? (
+            {confirmation?.kind === "reload" && (hasConflict || unconfirmed) ? (
               <AlertDialogAction
                 className="ui-button-primary"
                 onClick={() => confirmDraftAction(true)}
               >
-                Keep a recovery copy and load latest
+                Keep copy and load latest
               </AlertDialogAction>
             ) : null}
           </AlertDialogFooter>

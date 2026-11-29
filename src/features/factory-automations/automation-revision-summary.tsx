@@ -22,10 +22,7 @@ export function AutomationRevisionSummary({
 }) {
   const linear = useAutomationLinearCatalog();
   return (
-    <PageSection
-      title={`Revision ${revision} configuration`}
-      tagline="Read-only settings for this exact revision."
-    >
+    <PageSection title={`Revision ${revision} settings`} tagline="Read-only">
       <div className="ui-sheet min-w-0 space-y-4 p-4 sm:p-6">
         <MetadataList className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
           <MetadataItem label="Trigger" value={automationTriggerLabels[trigger.kind]} />

@@ -341,10 +341,10 @@ it("links a reader to the rubric and exact attempts retained in the calibration 
     />,
   );
   const rubric = screen.getByRole("link", { name: "Pinned rubric · Revision 2" });
-  expect(screen.getByText("Admitting evaluations")).toBeVisible();
+  expect(screen.getByText("Accepting sampled evaluations")).toBeVisible();
   expect(screen.getByText("Pause revision 2")).toBeVisible();
   expect(screen.getByText("Scorer Manager")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Pause scorer" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Pause sampled evaluations" })).toBeNull();
   const nextPause = new URL(
     screen.getByRole("link", { name: "Older pause changes" }).getAttribute("href") ?? "",
     "https://wallie.test",

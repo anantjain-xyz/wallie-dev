@@ -5,7 +5,6 @@ import { z } from "zod";
 
 import { PageContainer, PageHeader, PageSection } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
-import { FactoryUnavailable } from "@/features/factories/factory-unavailable";
 import { ScorerDefinitionView } from "@/features/factory-scorers/scorer-definition-view";
 import { ScorerDraftGuard, ScorerDraftLink } from "@/features/factory-scorers/scorer-draft-guard";
 import { scorerFactoryLabel } from "@/features/factory-scorers/scorer-factory-label";
@@ -50,7 +49,7 @@ export default async function ScorerDetailPage({
   const before = revisionNumber.optional().safeParse(query.before);
   if (!scorerKey.success || !revision.success || !before.success) notFound();
   const scope = await loadScorerPageScope(workspaceSlug, query.factory, true);
-  if (!scope) return <FactoryUnavailable title="Scorers" workspaceSlug={workspaceSlug} />;
+  if (!scope) notFound();
   const data = await loadScorerDetail(scope, {
     scorerId: scorerKey.data,
     revisionId: revision.data,
@@ -99,14 +98,14 @@ export default async function ScorerDetailPage({
               </EditLink>
             ) : undefined
           }
-          description={`${factoryLabel} · ${scorer.slug}${factory.status === "archived" ? " · Read only — archived factory" : !canEdit ? " · Only factory managers can publish" : ""}`}
+          description={`${factoryLabel} · ${scorer.slug}${factory.status === "archived" ? " · Read only — archived factory" : !canEdit ? " · Read only" : ""}`}
           eyebrow={
             <ScorerDraftLink
               back
               className="hover:text-foreground"
               href={workspaceScorersPath(workspaceSlug, factoryQuery)}
             >
-              Scorers
+              Back to scorers
             </ScorerDraftLink>
           }
           eyebrowAsPlain
@@ -142,17 +141,17 @@ export default async function ScorerDetailPage({
                     scorerRevision: selected.id,
                   })}
                 >
-                  Bind revision {selected.revision_number} in Factory Definition
+                  Select revision {selected.revision_number} in Pipeline
                 </ScorerDraftLink>
               </div>
             ) : null}
             <p className="type-secondary mt-3 text-muted">
-              {active
-                ? "This exact rubric is in the active factory definition."
-                : "This rubric is published but isn’t in the active factory definition."}
-              {canBind && !active
-                ? " To use it for new sessions, bind this revision and activate the factory definition."
-                : ""}
+              {active ? "Selected in the published definition." : "Published but not selected."}
+              {!active && factory.status === "active"
+                ? canBind
+                  ? " To use this revision for new sessions, select it in Pipeline and publish the factory definition."
+                  : " Ask a workspace owner or admin to select this revision in Pipeline and publish the factory definition."
+                : null}
             </p>
           </PageSection>
           <ScorerTrends

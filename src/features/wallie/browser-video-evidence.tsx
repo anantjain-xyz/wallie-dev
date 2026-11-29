@@ -131,7 +131,7 @@ export function BrowserVideoInspector(scope: BrowserEvidenceInspectorProps) {
               Recording evidence is unavailable.
             </p>
             <button type="button" className="ui-button min-h-11" onClick={retry}>
-              Retry evidence lookup
+              Retry recordings
             </button>
           </div>
         ) : null}

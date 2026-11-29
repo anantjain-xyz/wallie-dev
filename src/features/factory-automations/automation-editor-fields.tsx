@@ -97,12 +97,12 @@ function ScheduleFields({
             onChange={(event) => setCustomCron(event.currentTarget.value)}
           />
           <span className="block text-xs text-muted">
-            Five fields: minute, hour, day, month, weekday.
+            Five fields: minute, hour, day of month, month, day of week.
           </span>
         </label>
       ) : cadence !== "hourly" ? (
         <label className="block min-w-0 space-y-1.5">
-          <span className="type-label">Local time</span>
+          <span className="type-label">Scheduled time</span>
           <input
             className="ui-input"
             name="localTime"
@@ -303,9 +303,7 @@ export function AutomationEditorFields({
     initial.credentialBindingId === selectedAssignment.credentialBindingId;
   const matchesCurrent = assignmentMatches && (initial.target.kind === "agent" || activeTarget);
   const assignments = [
-    ...(initial && !matchesCurrent
-      ? [{ value: "saved", label: "Previously assigned target" }]
-      : []),
+    ...(initial && !matchesCurrent ? [{ value: "saved", label: "Saved assignment" }] : []),
     ...(selectedAssignment
       ? [{ value: "agent", label: `Agent: ${selectedAssignment.agentName}` }]
       : []),
@@ -396,14 +394,14 @@ export function AutomationEditorFields({
         : null}
       <SelectField
         name="assignment"
-        label="Assigned target"
+        label="Agent or workflow"
         required
         disabled={disabled}
         options={assignments}
         defaultValue={
           matchesCurrent ? (activeTarget?.id ?? "agent") : initial ? "saved" : undefined
         }
-        fallbackLabel="No approved target available"
+        fallbackLabel="No approved agent or workflow available"
         onValueChange={changed}
         wrap
       />

@@ -13,6 +13,16 @@ export const runRetentionSchema = z
 
 export const runRetentionResponseSchema = z.object({ retention: runRetentionSchema });
 
+export const runRetentionSaveSchema = z
+  .object({
+    expected: runRetentionSchema,
+    retention: runRetentionSchema,
+    confirmShortening: z.boolean(),
+  })
+  .strict();
+
+export const retentionChangedCode = "retention_changed";
+
 export type RunRetention = z.infer<typeof runRetentionSchema>;
 
 export const runExportRequestSchema = z.object({ requestId: z.string().uuid() }).strict();

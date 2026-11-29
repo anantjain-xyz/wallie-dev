@@ -159,29 +159,42 @@ describe("SettingsCategoryNav hash routing", () => {
   });
 
   it("keeps Personal blocked until every independent draft blocker clears", () => {
-    function Editor({ dirty }: { dirty: boolean }) {
-      useBlockPersonalSettings(dirty);
+    function Editor({ dirty, pending }: { dirty: boolean; pending?: boolean }) {
+      useBlockPersonalSettings(dirty, pending);
       return null;
     }
 
-    function Example({ agent, policy }: { agent: boolean; policy: boolean }) {
+    function Example({
+      agent,
+      saving = false,
+      policy,
+    }: {
+      agent: boolean;
+      saving?: boolean;
+      policy: boolean;
+    }) {
       return (
         <PersonalSettingsNavigation>
-          <Editor dirty={agent} />
+          <Editor dirty={agent} pending={saving} />
           <Editor dirty={policy} />
           <SettingsCategoryNav activeCategory="integrations" canManage workspaceSlug="acme" />
         </PersonalSettingsNavigation>
       );
     }
 
-    const { getByRole, queryByRole, rerender } = render(<Example agent policy />);
+    const { getByRole, queryByRole, rerender } = render(<Example agent policy saving />);
     const personal = getByRole("link", { name: "Personal" });
     fireEvent.click(personal);
-    expect(getByRole("status")).toHaveTextContent("Save or discard your changes");
+    expect(getByRole("status")).toHaveTextContent("Wait for your changes to finish saving");
+    expect(navigate).not.toHaveBeenCalled();
+
+    rerender(<Example agent policy />);
+    expect(getByRole("status")).toHaveTextContent("Save or discard your unsaved changes");
     expect(navigate).not.toHaveBeenCalled();
 
     rerender(<Example agent={false} policy />);
     fireEvent.click(personal);
+    expect(getByRole("status")).toHaveTextContent("Finish your changes before opening Personal.");
     expect(navigate).not.toHaveBeenCalled();
 
     rerender(<Example agent={false} policy={false} />);
@@ -209,7 +222,7 @@ describe("SettingsCategoryNav hash routing", () => {
     fireEvent.click(getByRole("link", { name: /^Workspace$/ }));
     fireEvent.click(getByRole("link", { name: "Personal" }));
     expect(navigate).not.toHaveBeenCalled();
-    expect(confirm).toHaveBeenLastCalledWith("Discard unsaved changes to this factory?");
+    expect(confirm).toHaveBeenLastCalledWith("Discard unsaved edits to this factory and leave?");
     expect(confirm).toHaveBeenCalledTimes(3);
 
     rerender(example(true));
@@ -315,7 +328,7 @@ describe("SettingsCategoryNav hash routing", () => {
         ["Factories", "factories"],
         ["Members", "members"],
         ["OAuth clients", "oauth-clients"],
-        ["OAuth connections", "workspace-oauth-connections"],
+        ["App connections", "workspace-oauth-connections"],
         ["Danger zone", "danger-zone"],
       ],
     },
@@ -405,7 +418,6 @@ describe("SettingsCategoryNav hash routing", () => {
     );
     expect(getByRole("link", { name: "Factories" })).toHaveAttribute("href", "#factories");
     expect(queryByRole("link", { name: "OAuth clients" })).toBeNull();
-    expect(queryByRole("link", { name: "OAuth connections" })).toBeNull();
     expect(queryByRole("link", { name: "App connections" })).toBeNull();
     expect(resolveSettingsHashRoute("#connected-clients")).toEqual({
       anchor: "connected-clients",

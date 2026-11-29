@@ -44,7 +44,11 @@ export function FactoryExecutionProfilePanel({
   return (
     <PageSection
       anchorId="execution-profile"
-      title="Effective execution profile"
+      title={
+        kind === "draft"
+          ? "Execution profile for this draft"
+          : "Execution profile for this revision"
+      }
       tagline={`${kind === "draft" ? "Saved draft" : "Saved revision"} · ${digest.slice(0, 12)}`}
     >
       <div className="ui-sheet min-w-0 p-4 sm:p-5">
@@ -56,7 +60,7 @@ export function FactoryExecutionProfilePanel({
         ) : (
           <p className="type-secondary text-muted" role="status">
             {current?.kind === "failed"
-              ? "Execution profile unavailable. Reload the definition to retry."
+              ? "Couldn’t load the execution profile. Reload the definition to try again."
               : "Checking execution profile…"}
           </p>
         )}

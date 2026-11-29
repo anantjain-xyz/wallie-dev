@@ -29,8 +29,17 @@ const setupMessage: Record<ConnectorSetupCommand["action"], string> = {
   map: "Resource mapped to this factory.",
   disable: "Resource mapping disabled.",
   disconnect: "Connector disconnected.",
-  github_request: "GitHub intake label saved.",
-  disable_github_request: "GitHub intake disabled for this request source.",
+  github_request: "GitHub request label saved.",
+  disable_github_request: "New sessions are off for this request type.",
+};
+
+const setupAction: Record<ConnectorSetupCommand["action"], string> = {
+  connect: "connect the provider",
+  map: "map the resource",
+  disable: "disable the mapping",
+  disconnect: "disconnect the connector",
+  github_request: "save the request label",
+  disable_github_request: "turn off new sessions from these requests",
 };
 
 function useConnectorSetup(
@@ -40,7 +49,11 @@ function useConnectorSetup(
 ) {
   return useApiAction<ConnectorSetupResponse, [ConnectorSetupCommand], true>({
     call: (command) => fetch(`${endpoint}/setup`, connectorCommand(command)),
-    errorText: "Could not update connector setup.",
+    errorText: (_error, [command]) =>
+      `Couldn’t ${setupAction[command.action]}. Reload resources and try again.`,
+    safeError: {
+      unconfirmed: "Couldn’t confirm the change. Reload connector resources before trying again.",
+    },
     onSuccess: (payload, [command]) => {
       const result = connectorSetupResponseSchema.parse(payload);
       onChanged(command.action === "map" && "resourceId" in result ? result.resourceId : undefined);
@@ -60,7 +73,8 @@ function useCatalog(endpoint: string, query: string, setMessage: (message: Flash
       if (cursor) search.set("cursor", cursor);
       return fetch(`${endpoint}/catalog?${search}`);
     },
-    errorText: "Could not verify provider access.",
+    errorText: "Couldn’t check resource access. Check the connection and try again.",
+    safeError: {},
     onSuccess: (payload, [cursor]) => {
       const data = connectorCatalogResponseSchema.parse(payload);
       setCatalog((prior) => {
@@ -286,8 +300,8 @@ export function ConnectorSetup({
         actionLabel={disconnecting ? "Disconnect connector" : "Disable mapping"}
         description={
           disconnecting
-            ? "This disconnects the provider installation for every factory that uses it in this workspace. Delivery history stays available."
-            : "Wallie will stop accepting new work or sending replies through this resource mapping. Delivery history stays available."
+            ? "Every factory in this workspace that uses this installation loses the connection. Delivery history stays available."
+            : "New work and replies through this mapping will stop. Delivery history stays available."
         }
         errorMessage={message?.kind === "error" ? message.text : null}
         onConfirm={() => void confirmChange()}
@@ -296,9 +310,17 @@ export function ConnectorSetup({
         }}
         open={confirm !== null}
         pending={action.isBusy}
-        pendingLabel="Saving…"
+        pendingLabel={disconnecting ? "Disconnecting…" : "Disabling mapping…"}
         restoreFocusRef={restoreFocusRef}
-        title={disconnecting ? "Disconnect this connector?" : "Disable this resource mapping?"}
+        title={
+          disconnecting ? (
+            `Disconnect ${provider === "github" ? "GitHub" : provider === "linear" ? "Linear" : "Slack"} from this workspace?`
+          ) : (
+            <span className="[overflow-wrap:anywhere]">
+              Disable mapping for {resource?.label ?? "this resource"}?
+            </span>
+          )
+        }
       />
       {confirm === null ? <InlineActionMessage message={message} /> : null}
     </div>
@@ -396,12 +418,17 @@ function MapResource({
           ? "Checking access…"
           : provider === "slack"
             ? "Find Slack channels"
-            : "Find provider resources"}
+            : provider === "github"
+              ? "Find repositories"
+              : kind === "project"
+                ? "Find projects"
+                : "Find teams"}
       </button>
       {catalog ? (
         <div className="space-y-3 rounded-md border border-border p-3">
           <p className="text-sm text-muted">
-            Verified <strong className="font-medium text-foreground">{catalog.tenant.label}</strong>
+            Access confirmed for{" "}
+            <strong className="font-medium text-foreground">{catalog.tenant.label}</strong>
           </p>
           {authority?.status !== "connected" && provider === "slack" ? (
             <p className="text-sm text-muted">
@@ -414,7 +441,7 @@ function MapResource({
               onClick={connect}
               type="button"
             >
-              {authority ? "Reconnect connector" : "Connect provider"}
+              {authority ? "Reconnect" : "Connect"} {provider === "github" ? "GitHub" : "Linear"}
             </button>
           ) : (
             <>
@@ -514,7 +541,7 @@ export function GitHubRequestRule({
   return (
     <div className="space-y-3 border-t border-border pt-4">
       <h3 className="text-sm font-semibold text-foreground" ref={ruleHeadingRef} tabIndex={-1}>
-        GitHub work intake
+        GitHub requests
       </h3>
       <SelectField
         className="max-w-xs"
@@ -537,7 +564,7 @@ export function GitHubRequestRule({
         {current?.enabled ? (
           savedLabel ? (
             <>
-              Intake uses{" "}
+              New sessions use{" "}
               <strong className="font-medium text-foreground">{savedLabel.label}</strong> for{" "}
               {sourceLabel} requests{resource.label ? ` in ${resource.label}` : ""}.
             </>
@@ -545,7 +572,7 @@ export function GitHubRequestRule({
             savedLabelStatus
           )
         ) : (
-          "Intake is disabled for this request source."
+          "New sessions are off for this request type."
         )}
       </p>
       {current?.enabled && !savedLabel ? (
@@ -562,7 +589,7 @@ export function GitHubRequestRule({
             }}
             type="button"
           >
-            {current?.enabled ? "Edit intake label" : "Find repository labels"}
+            {current?.enabled ? "Edit request label" : "Find repository labels"}
           </button>
         ) : null}
         {current?.enabled ? (
@@ -581,7 +608,7 @@ export function GitHubRequestRule({
             }}
             type="button"
           >
-            Disable {sourceLabel} intake
+            Stop {sourceLabel} requests
           </button>
         ) : null}
       </div>
@@ -594,7 +621,7 @@ export function GitHubRequestRule({
             className="max-w-xs"
             disabled={inactive}
             emptyOption={{ label: "Choose a label", value: "" }}
-            label="Intake label"
+            label="Request label"
             onValueChange={(value) => {
               if (value !== selectedId) setSelected(value);
             }}
@@ -624,13 +651,13 @@ export function GitHubRequestRule({
             }}
             type="button"
           >
-            Save intake label
+            Save request label
           </button>
         </div>
       ) : null}
       <DestructiveConfirmationDialog
-        actionLabel={`Disable ${sourceLabel} intake`}
-        description="Wallie will stop starting new sessions for this request source. Existing sessions and their delivery history stay available."
+        actionLabel="Stop new sessions"
+        description="No new sessions will start from these requests. Existing sessions and delivery history stay available."
         errorMessage={message?.kind === "error" ? message.text : null}
         onConfirm={() => void disableIntake()}
         onOpenChange={(open) => {
@@ -638,9 +665,9 @@ export function GitHubRequestRule({
         }}
         open={confirm !== null}
         pending={action.isBusy}
-        pendingLabel="Saving…"
+        pendingLabel="Turning off…"
         restoreFocusRef={restoreFocusRef}
-        title={`Disable ${sourceLabel} intake?`}
+        title={`Stop new sessions from ${sourceLabel} requests?`}
       />
       {confirm === null ? <InlineActionMessage message={message} /> : null}
     </div>

@@ -182,7 +182,7 @@ it("warns on unload while dirty and opens the rule without a dialog after save",
   const clean = new Event("beforeunload", { cancelable: true });
   window.dispatchEvent(clean);
   expect(clean.defaultPrevented).toBe(false);
-  await user.click(screen.getByRole("button", { name: "Open automation" }));
+  await user.click(screen.getByRole("button", { name: "Open rule" }));
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   expect(push).toHaveBeenCalledExactlyOnceWith(
     "/w/example/settings/automations?factory=current&automation=rule",

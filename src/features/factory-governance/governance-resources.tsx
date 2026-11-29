@@ -25,8 +25,7 @@ type ScopeProps = { scope: GovernanceScope; data: GovernanceData };
 
 function actorLabel(data: GovernanceData, memberId: string | null) {
   return (
-    data.memberOptions.find(({ id }) => id === memberId)?.label ??
-    "Former workspace member or unavailable"
+    data.memberOptions.find(({ id }) => id === memberId)?.label ?? "Workspace member unavailable"
   );
 }
 
@@ -95,10 +94,12 @@ export function GrantCard({
   grant,
   focused,
   eventDependencies = [],
+  eventDependenciesUnavailable,
 }: ScopeProps & {
   grant: GovernanceData["grantList"]["entries"][number];
   focused?: boolean;
   eventDependencies?: string[];
+  eventDependenciesUnavailable?: boolean;
 }) {
   const revoked = Boolean(grant.revoked_at);
   const expired = Date.parse(grant.expires_at) <= data.asOf;
@@ -123,7 +124,7 @@ export function GrantCard({
   return (
     <article className="min-w-0 space-y-3 p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-semibold text-foreground [overflow-wrap:anywhere]">
+        <h3 className="min-w-0 font-semibold text-foreground [overflow-wrap:anywhere]">
           {focused ? (
             title
           ) : (
@@ -143,6 +144,7 @@ export function GrantCard({
           {!revoked && data.canApprove && (
             <RevokeGrant
               key={grant.version}
+              eventDependenciesUnavailable={eventDependenciesUnavailable}
               dependencies={[
                 ...new Set([...(dependencyPreview?.entries ?? []), ...eventDependencies]),
               ]}
@@ -225,35 +227,33 @@ export function GrantCard({
           </details>
         </>
       )}
-      {revoked && (data.canApprove || blocked) && (
+      {data.canApprove && (blocked || revoked) && (
         <div className="space-y-2">
           <p className="type-secondary text-muted">
             {blocked
               ? scope.isOperator
-                ? "Approve a replacement, then publish an updated definition pinned to it before resuming admission."
-                : "Approve a replacement, then ask a workspace owner or admin to publish an updated definition pinned to it."
+                ? "Approve a replacement grant, then publish a definition that uses it."
+                : "Approve a replacement grant, then ask a workspace owner or admin to publish a definition that uses it."
               : "If this grant is still needed, approve a replacement before reconnecting its integrations."}
           </p>
-          {data.canApprove && (
-            <Link
-              className="ui-button"
-              href={`${workspaceGovernancePath(scope.workspaceSlug, {
-                factory: scope.factory.id,
-                principal: principalName(data, grant.service_principal_id)
-                  ? grant.service_principal_id
-                  : undefined,
-              })}#approve-grant`}
-            >
-              Approve a replacement grant
-            </Link>
-          )}
+          <Link
+            className="ui-button"
+            href={`${workspaceGovernancePath(scope.workspaceSlug, {
+              factory: scope.factory.id,
+              principal: principalName(data, grant.service_principal_id)
+                ? grant.service_principal_id
+                : undefined,
+            })}#approve-grant`}
+          >
+            Set up a replacement grant
+          </Link>
         </div>
       )}
       {authority && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="type-secondary text-muted">
             {blocked
-              ? `New admission is blocked for the published definition using grant v${authority.grantVersion}.`
+              ? `New sessions can’t start with the published definition’s grant v${authority.grantVersion}.`
               : `The published definition uses grant v${authority.grantVersion}.`}
           </p>
           {scope.isOperator && (
@@ -323,7 +323,7 @@ export function CredentialCard({
       </div>
       <MetadataList>
         <MetadataItem
-          label="Owned by"
+          label="Service principal"
           value={<PrincipalLink scope={scope} data={data} id={credential.principalId} />}
         />
         <MetadataItem
@@ -367,11 +367,11 @@ export function CredentialCard({
           />
         )}
         {credential.materialRevision != null && (
-          <MetadataItem label="Material revision" value={credential.materialRevision} />
+          <MetadataItem label="Secret revision" value={credential.materialRevision} />
         )}
         {credential.rotatedAt && (
           <MetadataItem
-            label="Material updated"
+            label="Secret last updated"
             value={<GovernanceTime value={credential.rotatedAt} />}
           />
         )}
@@ -397,7 +397,7 @@ export function CredentialCard({
             revision: published.definitionRevisionId,
           })}#service-credentials`}
         >
-          Open published credential settings
+          Open service credentials in Pipeline
         </Link>
       )}
     </article>

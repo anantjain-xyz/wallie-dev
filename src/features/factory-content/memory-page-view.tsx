@@ -44,42 +44,47 @@ const decisionLabels = {
 
 const eligibilityLabels: Record<MemoryEligibility, string> = {
   eligible: "Eligible for future runs",
-  archived: "Not eligible · factory archived",
-  "workspace-deleting": "Not eligible · workspace scheduled for deletion",
-  forgotten: "Not eligible · note removed",
-  "awaiting-review": "Not eligible · awaiting review",
-  "no-approval": "Not eligible · no approved revision",
-  expired: "Not eligible · expired",
-  "note-unavailable": "Not eligible · note unavailable",
+  archived: "Factory archived",
+  "workspace-deleting": "Workspace scheduled for deletion",
+  forgotten: "Note removed",
+  "awaiting-review": "Awaiting review",
+  "no-approval": "No approved revision",
+  expired: "Expired",
+  "note-unavailable": "Note unavailable",
 };
 
 function MemoryStatus({
   memory,
+  showEligibilityLabel,
 }: {
   memory: MemoryIdentity & { eligibility: MemoryEligibility; forgotten_at: string | null };
+  showEligibilityLabel?: boolean;
 }) {
+  const { eligibility } = memory;
+  const sameStatus = eligibility === "awaiting-review" || eligibility === "no-approval";
+  const status = memory.forgotten_at ? (
+    <Status value="archived" label="Forgotten" description="The stored memory note was removed." />
+  ) : memory.current_revision_id ? (
+    <Status value="approved" description="A manager approved the current memory revision." />
+  ) : memory.pending_revision_id ? (
+    <Status value="awaiting_review" description="A new memory revision needs manager review." />
+  ) : (
+    <Status value="not_started" label="No approved revision" />
+  );
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      {memory.forgotten_at ? (
-        <Status
-          value="archived"
-          label="Forgotten"
-          description="The stored memory note was removed."
-        />
-      ) : memory.current_revision_id ? (
-        <Status value="approved" description="A manager approved the current memory revision." />
-      ) : memory.pending_revision_id ? (
-        <Status value="awaiting_review" description="A new memory revision needs manager review." />
-      ) : (
-        <Status value="not_started" label="No approved revision" />
+      {showEligibilityLabel ? (
+        <span className="type-secondary text-muted">
+          Future run eligibility: {sameStatus ? status : eligibilityLabels[eligibility]}
+        </span>
+      ) : null}
+      {(!showEligibilityLabel || !sameStatus) && status}
+      {!showEligibilityLabel && !sameStatus && (
+        <span className="type-secondary text-muted">{eligibilityLabels[eligibility]}</span>
       )}
-      <span className="type-secondary text-muted">{eligibilityLabels[memory.eligibility]}</span>
     </div>
   );
 }
-
-const eligibilityHelp =
-  "Wallie may include eligible memory as reference text for this factory. Not every run uses it.";
 
 export function MemoryPageView({
   scope,
@@ -106,6 +111,11 @@ export function MemoryPageView({
   const now = data?.asOf ?? new Date().toISOString();
   const detail = data?.detail;
   const liveRevisionId = detail?.memory.pending_revision_id ?? detail?.memory.current_revision_id;
+  const manageLabel = detail?.memory.pending_revision_id
+    ? "Open pending revision"
+    : liveRevisionId
+      ? "Open current revision"
+      : "Manage this memory";
   const managePath = detail
     ? workspaceMemoryPath(workspaceSlug, {
         ...factoryQuery,
@@ -128,9 +138,9 @@ export function MemoryPageView({
   const approvalBlockedReason = !canReview
     ? undefined
     : selectedExpired
-      ? "This revision expired. Save a correction with a future expiry or no expiry before approving."
+      ? "This revision expired. Save a new revision with a future expiry or leave it blank."
       : !detail?.body
-        ? "This revision’s note is unavailable. Save a correction with a note before approving."
+        ? "The note is unavailable. Add it and save the revision for review."
         : undefined;
   const list = canChange ? data?.list : null;
   const browseRuns = (
@@ -160,11 +170,10 @@ export function MemoryPageView({
         {!canChange && (
           <section aria-labelledby="memory-archived" className="ui-sheet space-y-2 p-4 sm:p-5">
             <h2 className="type-label" id="memory-archived">
-              Archived · read-only
+              Archived factory · read-only
             </h2>
             <p className="type-secondary text-muted">
-              You can still inspect memory revisions and decisions. This factory’s memory can’t be
-              imported, changed, or used in new runs.
+              You’re viewing a retained record. Changes are unavailable here.
             </p>
           </section>
         )}
@@ -178,11 +187,12 @@ export function MemoryPageView({
         ) : detail ? (
           <>
             <PageSection
+              className="[overflow-wrap:anywhere]"
               title={detail.memory.title ?? "Forgotten memory"}
               actions={
                 canChange ? (
                   <BackLink className="ui-button" href={listPath}>
-                    All memory
+                    Back to memory
                   </BackLink>
                 ) : undefined
               }
@@ -190,8 +200,15 @@ export function MemoryPageView({
               <div className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">
                 <div className="space-y-1">
                   <h3 className="type-label">Current memory status</h3>
-                  <MemoryStatus memory={{ ...detail.memory, eligibility: detail.eligibility }} />
-                  <p className="type-secondary text-muted">{eligibilityHelp}</p>
+                  <MemoryStatus
+                    memory={{ ...detail.memory, eligibility: detail.eligibility }}
+                    showEligibilityLabel
+                  />
+                  {canChange && (
+                    <p className="type-secondary text-muted">
+                      Eligible notes may be used in future runs.
+                    </p>
+                  )}
                 </div>
                 <MetadataList>
                   <MetadataItem
@@ -257,9 +274,7 @@ export function MemoryPageView({
                     </p>
                     {canChange && !detail.memory.forgotten_at && (
                       <Link className="ui-button" href={managePath}>
-                        {liveRevisionId
-                          ? "Open current or pending revision"
-                          : "Open memory management"}
+                        {manageLabel}
                       </Link>
                     )}
                   </div>
@@ -280,13 +295,11 @@ export function MemoryPageView({
                       <div className="space-y-2">
                         <p className="type-secondary text-muted">
                           {query.decision
-                            ? "This decision receipt is read-only."
+                            ? "This review decision is read-only."
                             : "This historical revision is read-only."}
                         </p>
                         <Link className="ui-button" href={managePath}>
-                          {liveRevisionId
-                            ? "Open current or pending revision"
-                            : "Open memory management"}
+                          {manageLabel}
                         </Link>
                       </div>
                     )}
@@ -457,6 +470,7 @@ export function MemoryPageView({
                   key={`${detail.memory.current_revision_id}/${detail.memory.pending_revision_id}/${detail.revision?.id}`}
                   scope={actionScope}
                   memory={detail.memory}
+                  title={detail.memory.title}
                   body={liveRevisionId ? detail.body : null}
                   expiresAt={liveRevisionId ? (detail.revision?.expires_at ?? null) : null}
                   canReview={canReview}
@@ -470,7 +484,7 @@ export function MemoryPageView({
           list && (
             <>
               {query.proposal && (
-                <PageSection title="Import a run proposal">
+                <PageSection title="Import memory proposal">
                   {list.proposalAvailability === "available" && query.version ? (
                     <MemoryProposalForm
                       scope={actionScope}
@@ -484,18 +498,21 @@ export function MemoryPageView({
                         <p>Proposals can’t be imported into an archived factory.</p>
                       ) : list.proposalAvailability === "error" ? (
                         <>
-                          <p>Wallie couldn’t check whether this proposal is available.</p>
+                          <p>Couldn’t check this proposal.</p>
                           <RetryMemoryProposal />
                         </>
                       ) : list.proposalAvailability === "access-required" ? (
                         <p>
-                          Factory manager access is required to open this proposal.{" "}
+                          Ask a workspace owner or admin for factory manager access.{" "}
                           <BackLink className="underline underline-offset-4" href={listPath}>
                             Back to memory
                           </BackLink>
                         </p>
                       ) : (
-                        <p>This proposal is unavailable or was already imported. {browseRuns}</p>
+                        <p>
+                          This proposal can’t be imported here. Check Memory for an existing note.{" "}
+                          {browseRuns}
+                        </p>
                       )}
                     </div>
                   )}
@@ -532,7 +549,6 @@ export function MemoryPageView({
                       </Link>
                     )}
                   </Form>
-                  <p className="type-secondary text-muted">{eligibilityHelp}</p>
                 </div>
                 {list.items.length ? (
                   <ul className="divide-y divide-border">
@@ -559,7 +575,7 @@ export function MemoryPageView({
                   <div className="space-y-2 p-4 sm:p-5">
                     <h2 className="type-label">
                       {query.after
-                        ? "No more memories on this page"
+                        ? "No more memories"
                         : query.q
                           ? "No matching memories"
                           : "No memories in this factory yet"}
@@ -571,14 +587,9 @@ export function MemoryPageView({
                       >
                         Back to first page
                       </Link>
-                    ) : query.q ? (
+                    ) : !query.q && !query.proposal ? (
                       <p className="type-secondary text-muted">
-                        Try a different title or clear the search.
-                      </p>
-                    ) : canChange ? (
-                      <p className="type-secondary text-muted">
-                        Open a run with a private proposal and choose{" "}
-                        <strong>Import memory proposal</strong>. {browseRuns}
+                        Open a run with a memory proposal to import it for review. {browseRuns}
                       </p>
                     ) : null}
                   </div>
@@ -598,12 +609,6 @@ export function MemoryPageView({
                   </div>
                 )}
               </section>
-              {canChange && !query.proposal && list.items.length > 0 && (
-                <p className="type-secondary text-muted">
-                  Open a run with a private proposal and choose{" "}
-                  <strong>Import memory proposal</strong>. {browseRuns}
-                </p>
-              )}
             </>
           )
         )}

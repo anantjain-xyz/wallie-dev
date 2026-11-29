@@ -78,7 +78,7 @@ const SETTINGS_CATEGORY_SUBMENUS: Record<
     { id: "factories", label: "Factories" },
     { id: "members", label: "Members" },
     { id: "oauth-clients", label: "OAuth clients" },
-    { id: "workspace-oauth-connections", label: "OAuth connections" },
+    { id: "workspace-oauth-connections", label: "App connections" },
     { id: "danger-zone", label: "Danger zone" },
   ],
   advanced: [

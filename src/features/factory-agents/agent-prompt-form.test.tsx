@@ -31,7 +31,9 @@ afterEach(() => {
 it("keeps a conflicted draft, shows the latest text, and retries only from the reviewed base", async () => {
   const fetch = vi
     .fn<(url: string, init: RequestInit) => Promise<Response>>()
-    .mockResolvedValueOnce(Response.json({}, { status: 409 }))
+    .mockResolvedValueOnce(
+      Response.json({ error: "Stale revision.", code: "stale_revision" }, { status: 409 }),
+    )
     .mockResolvedValueOnce(Response.json({ error: "Temporarily unavailable" }, { status: 503 }))
     .mockResolvedValueOnce(
       Response.json({
@@ -62,17 +64,17 @@ it("keeps a conflicted draft, shows the latest text, and retries only from the r
     />,
   );
 
-  expect(screen.getByText("Create a revision from Revision 2.")).toBeVisible();
+  expect(screen.getByText("Based on revision 2.")).toBeVisible();
   const textarea = screen.getByRole("textbox", { name: "Implementation prompt" });
   const save = screen.getByRole("button", { name: "Save prompt revision" });
   fireEvent.change(textarea, { target: { value: "My draft\n  with formatting" } });
   fireEvent.click(save);
-  expect(await screen.findByRole("alert")).toHaveTextContent("Your draft is unchanged");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Your edits are still here");
   expect(save).toBeDisabled();
 
   fireEvent.click(screen.getByRole("button", { name: "Load latest revision" }));
   await waitFor(() =>
-    expect(screen.getByRole("alert")).toHaveTextContent("Temporarily unavailable"),
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t load the latest revision"),
   );
   expect(textarea).toHaveValue("My draft\n  with formatting");
   fireEvent.click(screen.getByRole("button", { name: "Load latest revision" }));
@@ -80,7 +82,9 @@ it("keeps a conflicted draft, shows the latest text, and retries only from the r
   expect(textarea).toHaveValue("My draft\n  with formatting");
   expect(save).toBeDisabled();
 
-  fireEvent.click(screen.getByRole("button", { name: "Keep draft and use Revision 3" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Keep my edits and use revision 3 as the base" }),
+  );
   expect(textarea).toHaveValue("My draft\n  with formatting");
   expect(save).toBeEnabled();
   fireEvent.click(save);
@@ -106,7 +110,7 @@ it("keeps a conflicted draft, shows the latest text, and retries only from the r
     });
   }
   expect(pushToast).toHaveBeenCalledWith({
-    title: "Revision 4 saved. Not published.",
+    title: "Prompt revision 4 saved. The published prompt hasn’t changed.",
     tone: "success",
   });
 });
@@ -134,10 +138,51 @@ it("warns about leaving with an unsaved draft without losing the text", () => {
   expect(unload()).toBe(true);
 });
 
+it("checks an unconfirmed create at its exact identifier without replay or renaming", async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json({ error: "Request outcome unknown." }, { status: 504 }))
+    .mockResolvedValueOnce(
+      Response.json({ agents: [{ id: agentId, name: "Sketch helper", slug: "sketch-helper" }] }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        revisions: [
+          {
+            id: revisionId,
+            agent_id: agentId,
+            revision_number: 1,
+            prompt_md: "Check the caption.",
+          },
+        ],
+      }),
+    );
+  vi.stubGlobal("fetch", fetch);
+  render(<AgentPromptForm {...scope} form={{ kind: "create" }} />);
+  fireEvent.change(screen.getByRole("textbox", { name: "Agent name" }), {
+    target: { value: "Sketch helper" },
+  });
+  const prompt = screen.getByRole("textbox", { name: "Implementation prompt" });
+  fireEvent.change(prompt, { target: { value: "Check the caption." } });
+  fireEvent.click(screen.getByRole("button", { name: "Create agent" }));
+  await screen.findByText(/Couldn’t confirm the saved prompt revision/);
+  expect(prompt).toHaveValue("Check the caption.");
+  expect(screen.getByRole("button", { name: "Create agent" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Check saved prompt" }));
+  await waitFor(() => expect(push).toHaveBeenCalledOnce());
+  expect(fetch.mock.calls.map(([url, request]) => [url, request?.method ?? "GET"])).toEqual([
+    [api, "POST"],
+    [`${api}?slug=sketch-helper&limit=1`, "GET"],
+    [`${api}/${agentId}/prompt-revisions?beforeRevisionNumber=2&limit=1`, "GET"],
+  ]);
+});
+
 it("suggests an editable identifier and retries a generated collision without changing the user's prompt", async () => {
   const fetch = vi
     .fn<(url: string, init: RequestInit) => Promise<Response>>()
-    .mockResolvedValueOnce(Response.json({}, { status: 409 }))
+    .mockResolvedValueOnce(
+      Response.json({ error: "Identifier in use.", code: "identifier_in_use" }, { status: 409 }),
+    )
     .mockResolvedValueOnce(
       Response.json(
         {

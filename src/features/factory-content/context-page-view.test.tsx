@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { workspaceContextPath } from "@/lib/routes";
+import { OverlayProvider } from "@/components/ui/overlay-provider";
 
 import { ContextRegistration } from "./content-actions";
 import { ContextPageView } from "./context-page-view";
@@ -83,7 +85,7 @@ describe("Context source workflow", () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
     render(<ContextPageView scope={scope} data={detail} query={query} />);
-    expect(screen.getByText(/open a run’s Frozen inputs/i)).toBeInTheDocument();
+    expect(screen.getByText(/open Frozen inputs on that run/i)).toBeInTheDocument();
     expect(screen.getByText(/published definition pins a different revision/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Docs reader · Grant v3/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "View pinned revision" })).toHaveAttribute(
@@ -94,9 +96,7 @@ describe("Context source workflow", () => {
         revision: currentRevisionId,
       }),
     );
-    expect(
-      screen.getByRole("link", { name: "Propose revision in Factory Definition" }),
-    ).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Open pin proposal" })).toHaveAttribute(
       "href",
       `/w/atlas/settings/factory-definition?factory=${factoryId}&contextSource=${sourceId}&contextRevision=${historicalId}#definition-context-documents`,
     );
@@ -105,7 +105,7 @@ describe("Context source workflow", () => {
 
   it("gives a factory-only manager an exact share link without exposing the editor", () => {
     render(<ContextPageView scope={{ ...scope, isOperator: false }} data={detail} query={query} />);
-    expect(screen.queryByRole("link", { name: /Factory Definition/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Open pin proposal/i })).not.toBeInTheDocument();
     expect(
       screen.getByText(/Ask a workspace owner or admin to pin this revision/),
     ).toBeInTheDocument();
@@ -123,7 +123,7 @@ describe("Context source workflow", () => {
     ["missing exact revision", { ...detail, revision: null }],
   ])("offers no proposal for %s inputs", (_label, data) => {
     render(<ContextPageView scope={scope} data={data} query={query} />);
-    expect(screen.queryByRole("link", { name: /Factory Definition/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Open pin proposal/i })).not.toBeInTheDocument();
   });
 
   it("shows archived sources without offering a proposal, sync, or removal", () => {
@@ -134,8 +134,8 @@ describe("Context source workflow", () => {
         query={query}
       />,
     );
-    expect(screen.getByText(/This factory is archived/)).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /Factory Definition/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/Archived factory · read-only/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Open pin proposal/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Sync source" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remove source" })).not.toBeInTheDocument();
   });
@@ -167,7 +167,7 @@ describe("Context source workflow", () => {
         workspaceContextPath("atlas", { factory: factoryId, source: id(9) }),
       );
       expect(screen.getAllByText("Pin status unavailable")).toHaveLength(2);
-      expect(screen.getByRole("link", { name: "View Governance" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "View factory access" })).toBeInTheDocument();
       if (isOperator)
         expect(screen.getByRole("link", { name: "GitHub settings" })).toBeInTheDocument();
       else expect(screen.queryByRole("link", { name: "GitHub settings" })).not.toBeInTheDocument();
@@ -178,7 +178,7 @@ describe("Context source workflow", () => {
     const fetch = vi.fn(async () =>
       Response.json(
         {
-          error: "That path already has a source under a different connection or grant.",
+          error: "This path is already registered under a different connection or grant.",
           code: "registration_conflict",
           existingSourceId: sourceId,
         },
@@ -209,10 +209,10 @@ describe("Context source workflow", () => {
     fireEvent.click(
       screen.getByRole("option", { name: /Docs reader.*Used by published definition/ }),
     );
-    const input = screen.getByRole("textbox", { name: "Document path" });
+    const input = screen.getByRole("textbox", { name: "File path in repository" });
     fireEvent.change(input, { target: { value: source.file_path } });
-    fireEvent.click(screen.getByRole("button", { name: "Register source" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("already has a source");
+    fireEvent.click(screen.getByRole("button", { name: "Add source" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("already registered");
     expect(input).toHaveValue(source.file_path);
     expect(fetch).toHaveBeenCalledWith(
       `/api/workspaces/${workspaceId}/factories/${factoryId}/context-sources`,
@@ -227,7 +227,7 @@ describe("Context source workflow", () => {
         }),
       }),
     );
-    expect(screen.getByRole("link", { name: "Open existing source and grant" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Open existing source" })).toHaveAttribute(
       "href",
       workspaceContextPath("atlas", { factory: factoryId, source: sourceId }),
     );
@@ -240,7 +240,7 @@ describe("Context source workflow", () => {
       const fetch = vi.fn().mockResolvedValueOnce(
         Response.json(
           {
-            error: "That path already has a source.",
+            error: "This path is already registered under a different connection or grant.",
             code: "registration_conflict",
             existingSourceId: sourceId,
           },
@@ -263,13 +263,13 @@ describe("Context source workflow", () => {
         />,
       );
       const repository = screen.getByRole("combobox", { name: "Repository and grant" });
-      const input = screen.getByRole("textbox", { name: "Document path" });
+      const input = screen.getByRole("textbox", { name: "File path in repository" });
       fireEvent.click(repository);
       fireEvent.click(screen.getByRole("option", { name: /^atlas\/design/ }));
       fireEvent.change(input, { target: { value: source.file_path } });
-      fireEvent.click(screen.getByRole("button", { name: "Register source" }));
-      expect(await screen.findByRole("alert")).toHaveTextContent("already has a source");
-      const recoveryLink = "Open existing source and grant";
+      fireEvent.click(screen.getByRole("button", { name: "Add source" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("already registered");
+      const recoveryLink = "Open existing source";
       expect(screen.getByRole("link", { name: recoveryLink })).toHaveAttribute(
         "href",
         workspaceContextPath("atlas", { factory: factoryId, source: sourceId }),
@@ -303,17 +303,55 @@ describe("Context source workflow", () => {
           { status: 409 },
         ),
       )
-      .mockResolvedValueOnce(Response.json({ source: { status: "synced" } }));
+      .mockResolvedValueOnce(Response.json({ source: { id: sourceId, status: "synced" } }));
     vi.stubGlobal("fetch", fetch);
     render(<ContextPageView scope={scope} data={detail} query={query} />);
     fireEvent.click(screen.getByRole("button", { name: "Sync source" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("A sync is already running");
+    expect(screen.getByRole("button", { name: "Sync source" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Refresh source" }));
     expect(router.refresh).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole("button", { name: "Sync source" }));
     expect(
-      await screen.findByText("Source synced. Published pins have not changed."),
+      await screen.findByText("Source synced. Published pins are unchanged."),
     ).toBeInTheDocument();
     expect(router.refresh).toHaveBeenCalledTimes(2);
   });
+
+  it.each([detail.publishedDocuments, [], undefined].map((documents) => [documents] as const))(
+    "names the source and discloses only a known published pin (%j)",
+    async (publishedDocuments) => {
+      const fetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValue(Response.json({ source: { id: sourceId, status: "deleted" } }));
+      vi.stubGlobal("fetch", fetch);
+      const user = userEvent.setup();
+      render(
+        <OverlayProvider>
+          <ContextPageView scope={scope} data={{ ...detail, publishedDocuments }} query={query} />
+        </OverlayProvider>,
+      );
+      const trigger = screen.getByRole("button", { name: "Remove source" });
+      await user.click(trigger);
+      const dialog = screen.getByRole("alertdialog", { name: `Remove ${source.file_path}?` });
+      expect(dialog).toHaveAccessibleDescription(/atlas\/design.*not the repository file/);
+      expect(dialog).toHaveAccessibleDescription(/past run records stay/i);
+      expect(dialog.textContent?.includes("The published pin")).toBe(
+        Boolean(publishedDocuments?.length),
+      );
+      expect(within(dialog).getByRole("button", { name: "Keep source" })).toHaveFocus();
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(fetch).not.toHaveBeenCalled();
+      await user.click(trigger);
+      await user.click(
+        within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove source" }),
+      );
+      await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
+      expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toEqual({
+        action: "remove",
+        sourceId,
+      });
+    },
+  );
 });

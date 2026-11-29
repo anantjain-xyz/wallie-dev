@@ -111,7 +111,7 @@ export function ReviewedRoutingActivation({
       title="Activate reviewed routing?"
       trigger={
         <button className="ui-button-primary" disabled={!eligible} type="button">
-          Activate reviewed routing
+          Review routing rollout
         </button>
       }
     >
@@ -215,7 +215,7 @@ export function ReviewedRoutingActivation({
                   wrap
                 />
                 <label className="block min-w-0 space-y-1.5">
-                  <span className="block font-medium">Candidate share (%)</span>
+                  <span className="block font-medium">New routing share (%)</span>
                   <input
                     className="ui-input"
                     min="0.01"
@@ -227,7 +227,8 @@ export function ReviewedRoutingActivation({
                   />
                 </label>
                 <p className="type-secondary text-muted">
-                  Enter 0.01% to 99.99%. The other matching sessions use the baseline.
+                  Percentage of new sessions in this task class that will use the new routing. Enter
+                  0.01% to 99.99%. The other matching sessions use the baseline.
                 </p>
               </div>
             ) : null}

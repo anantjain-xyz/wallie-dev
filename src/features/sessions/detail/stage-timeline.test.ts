@@ -97,7 +97,7 @@ describe("buildStageTimeline", () => {
 
   it.each([
     ["error", "Failed"],
-    ["canceled", "Not running"],
+    ["canceled", "Run stopped"],
   ] as const)("preserves the confirmed %s indicator", (status, label) => {
     const timeline = buildStageTimeline(makeSession({ phaseStatus: "rejected" }), {
       currentRun: { ...execution, status },
@@ -171,7 +171,7 @@ describe("buildStageTimeline", () => {
     );
     expect(
       screen
-        .getByRole("button", { name: "Build: Waiting for run" })
+        .getByRole("button", { name: "Build: Waiting for a run" })
         .querySelector('[aria-hidden="true"]')?.textContent,
     ).toBe("2");
   });
@@ -278,7 +278,7 @@ describe("StageTimeline", () => {
           currentRun: { ...execution, status: "canceled" },
         })[1]!,
       ),
-    ).toBe("Not running");
+    ).toBe("Run stopped");
     expect(
       stageTimelineLabel(buildStageTimeline(makeSession({ phaseStatus: "in_progress" }))[1]!),
     ).toBe("In progress");

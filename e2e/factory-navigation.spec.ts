@@ -266,7 +266,7 @@ test("a factory switch wins before its route commits and an unconfirmed draft re
     });
     await signInViaMagicLink(page, source, { baseURL: app, email });
     await page.getByRole("button", { name: "New session", exact: true }).click();
-    const composer = page.getByRole("dialog", { name: "Start a new session", exact: true });
+    const composer = page.getByRole("dialog", { name: "New session", exact: true });
     await composer.getByLabel("Prompt", { exact: true }).fill(prompt);
     await composer.getByRole("button", { name: "Start session", exact: true }).click();
     const preview = page.locator("[data-session-creation]");
@@ -305,7 +305,7 @@ test("a factory switch wins before its route commits and an unconfirmed draft re
     await expect(composer.getByLabel("Prompt", { exact: true })).toHaveValue(prompt);
     await expect(composer.getByText(original.name, { exact: true })).toBeVisible();
     await capture(page, info, "recovered-original-factory-draft");
-    await composer.getByRole("button", { name: "Retry creation", exact: true }).click();
+    await composer.getByRole("button", { name: "Retry original request", exact: true }).click();
     await expect(page).toHaveURL(canonicalUrl);
     expect(requests).toHaveLength(2);
     expect(requests[0]).toMatchObject({
@@ -467,7 +467,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     const launcher = page
       .locator("[data-shell-header]")
       .getByRole("button", { name: "New session", exact: true });
-    const composer = page.getByRole("dialog", { name: "Start a new session", exact: true });
+    const composer = page.getByRole("dialog", { name: "New session", exact: true });
     const destination = composer.getByRole("combobox", { name: "Factory", exact: true });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
@@ -656,7 +656,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     await expect(
       page.getByRole("heading", { name: "Factory manager access required" }),
     ).toBeVisible();
-    await expect(page.getByRole("link", { name: "Manage your connected clients" })).toHaveAttribute(
+    await expect(page.getByRole("link", { name: "Manage your app connections" })).toHaveAttribute(
       "href",
       /\/settings\?category=personal#connected-clients$/,
     );
@@ -721,11 +721,11 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto(governancePath);
-    await expect(page.getByRole("heading", { name: "Governance", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Access", level: 1 })).toBeVisible();
     await expect(
       page.getByRole("heading", { name: "Choose a factory", exact: true }),
     ).toBeVisible();
-    await expectFactoryOptions(page, ["Choose factory", visibleFactory.name]);
+    await expectFactoryOptions(page, ["Choose a factory", visibleFactory.name]);
     await selectFactory(page, visibleFactory.name);
     await expect(factory).toHaveText(visibleFactory.name);
     await expect(factory).toHaveAttribute("data-value", visibleFactory.id);
@@ -736,7 +736,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     ).toHaveAttribute("aria-current", "page");
 
     await page.getByRole("button", { name: "New service principal", exact: true }).click();
-    await page.getByRole("textbox", { name: "Principal name", exact: true }).fill("Release runner");
+    await page.getByRole("textbox", { name: "Name", exact: true }).fill("Release runner");
     await expect(page.getByRole("textbox", { name: "Identifier", exact: true })).toHaveValue(
       "release-runner",
     );
@@ -834,13 +834,25 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
 
     const grantHref = `${governancePath}?factory=${visibleFactory.id}&grant=${grant.id}`;
     await page.goto(grantHref);
-    await expect(page.getByRole("button", { name: "Revoke grant", exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("button", {
+        name: `Revoke grant v${grant.version} for Release runner · ${repository.full_name}`,
+        exact: true,
+      }),
+    ).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await capture(page, info, "08-governance-desktop-light");
-    await page.getByRole("button", { name: "Revoke grant", exact: true }).click();
-    const confirm = page.getByRole("alertdialog", { name: "Revoke this execution grant?" });
+    await page
+      .getByRole("button", {
+        name: `Revoke grant v${grant.version} for Release runner · ${repository.full_name}`,
+        exact: true,
+      })
+      .click();
+    const confirm = page.getByRole("alertdialog", {
+      name: `Revoke execution grant v${grant.version}?`,
+    });
     await expect(confirm).toContainText(
-      `v${grant.version} for Release runner · ${repository.full_name}`,
+      `This removes the access granted to Release runner · ${repository.full_name}`,
     );
     await confirm
       .getByRole("textbox", { name: "Reason (optional)" })
@@ -869,9 +881,15 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     await expect(
       main.getByText("Rotate the release policy", { exact: false }).first(),
     ).toBeVisible();
-    await expect(
-      main.getByRole("link", { name: "Jamie Sample", exact: true }).first(),
-    ).toBeVisible();
+    const actorLink = main
+      .getByText("Actor", { exact: true })
+      .locator("..")
+      .getByRole("link", { name: "Jamie Sample (current name)", exact: true });
+    await expect(actorLink).toBeVisible();
+    await expect(actorLink).toHaveAttribute(
+      "href",
+      `${governancePath}?factory=${visibleFactory.id}&actor=${event.actor_member_id}`,
+    );
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await capture(page, info, "09-governance-mobile-dark-audit");
 
@@ -916,16 +934,25 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
       page.getByRole("list", { name: "Selected audit event" }).getByRole("listitem"),
     ).toHaveCount(1);
     await expect(main.getByText("Rotate the release policy", { exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Governance audit" })).toHaveCount(0);
+    await expect(main.getByText("This factory is archived.", { exact: true })).toBeVisible();
+    const archivedScope = page.getByTitle(`${visibleFactory.name} (archived)`, { exact: true });
+    await expect(archivedScope).toBeVisible();
+    await expect(archivedScope).toHaveText(`Factory: ${visibleFactory.name} (archived)`);
+    await expect(page.getByRole("heading", { name: "Access audit" })).toHaveCount(0);
     await expect(workspaceFactoryPicker(page)).toHaveCount(0);
 
     const liveGrantHref = `${governancePath}?factory=${visibleFactory.id}&grant=${liveGrant.id}`;
     await page.goto(liveGrantHref);
     await expect(main.getByRole("heading", { name: "Execution grant", exact: true })).toBeVisible();
-    await expect(main.getByRole("button", { name: "Revoke grant", exact: true })).toHaveCount(0);
+    await expect(main.getByRole("button", { name: /Revoke grant/ })).toHaveCount(0);
     await expect(main.getByRole("heading", { name: "Machine tokens", exact: true })).toHaveCount(0);
     await page.goto(`${governancePath}?factory=${visibleFactory.id}`);
     await expect(main.getByRole("heading", { name: "Factory unavailable" })).toBeVisible();
+    await expect(main.getByRole("link", { name: "Manage factories" })).toHaveAttribute(
+      "href",
+      `${workspacePath}/settings?category=workspace#factories`,
+    );
+    await expect(main.getByRole("link", { name: "View all sessions" })).toHaveCount(0);
     await expect(main.getByText(visibleFactory.name, { exact: true })).toHaveCount(0);
 
     await write(

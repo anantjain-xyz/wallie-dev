@@ -72,13 +72,13 @@ export function RunsListFilters({
           value={status}
         />
         <FilterSelect
-          label="Agent"
+          label="Harness"
           name="provider"
           onValueChange={(value) =>
             apply({ provider: (value || undefined) as RunCatalogQuery["provider"] })
           }
           options={[
-            { label: "All agents", value: "" },
+            { label: "All harnesses", value: "" },
             ...Object.entries(RUN_PROVIDER_LABELS).map(([value, label]) => ({ label, value })),
           ]}
           value={provider}
@@ -122,7 +122,7 @@ export function RunsListFilters({
       ) : null}
       {agentId ? (
         <p className="mt-2 text-xs text-muted [overflow-wrap:anywhere]">
-          Prompt revision: {promptFilterLabel ?? "Unavailable"}
+          Agent prompt revision: {promptFilterLabel ?? "Unavailable"}
         </p>
       ) : null}
       <span className="sr-only" role="status">

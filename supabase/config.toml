@@ -246,7 +246,7 @@ subject = "Confirm your Wallie email"
 content_path = "./supabase/templates/auth/confirmation.html"
 
 [auth.email.template.invite]
-subject = "You have been invited to Wallie"
+subject = "You’re invited to a Wallie workspace"
 content_path = "./supabase/templates/auth/invite.html"
 
 [auth.email.template.magic_link]

@@ -61,7 +61,7 @@ it("keeps Provider disabled until connector inventory loads successfully", async
   expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
 
   inventory.resolve(Response.json({}, { status: 500 }));
-  expect(await screen.findByText("Connector resources are unavailable.")).toHaveAttribute(
+  expect(await screen.findByText("Couldn’t load connector resources.")).toHaveAttribute(
     "role",
     "alert",
   );
@@ -84,7 +84,7 @@ it("starts on Slack after OAuth and switches provider panels without mutating co
 
   expect(await screen.findByText("Your Slack identity is linked.")).toBeVisible();
   expect(provider).toHaveTextContent("Slack");
-  const slackSetup = screen.getByRole("heading", { name: "Connector setup" });
+  const slackSetup = await screen.findByRole("heading", { name: "Connector setup" });
 
   await user.tab();
   expect(provider).toHaveFocus();
@@ -163,14 +163,14 @@ it("keeps disabled mappings inspectable, caches verified names and resets resour
   await user.click(provider);
   await user.click(within(screen.getByRole("listbox")).getByRole("option", { name: "Linear" }));
 
-  const picker = screen.getByRole("combobox", { name: "Provider resource" });
+  const picker = screen.getByRole("combobox", { name: "Mapped Linear resource" });
   expect(await screen.findByText("Platform team")).toBeVisible();
   expect(picker).toHaveAttribute("data-value", team.id);
-  const direction = screen.getByRole("combobox", { name: "Direction" });
+  const direction = await screen.findByRole("combobox", { name: "Direction" });
   await user.click(direction);
   await user.click(
     within(screen.getByRole("listbox", { name: "Direction" })).getByRole("option", {
-      name: "Ingress",
+      name: "Incoming",
     }),
   );
   expect(request).toHaveBeenCalledWith(
@@ -179,12 +179,12 @@ it("keeps disabled mappings inspectable, caches verified names and resets resour
   );
   picker.focus();
   await user.keyboard("{Enter}");
-  const options = within(screen.getByRole("listbox", { name: "Provider resource" }));
+  const options = within(screen.getByRole("listbox", { name: "Mapped Linear resource" }));
   expect(options.getByRole("option", { name: "Platform team", selected: true })).toHaveFocus();
   await user.keyboard("{ArrowDown}{Escape}");
   expect(picker).toHaveFocus();
   expect(picker).toHaveAttribute("data-value", team.id);
-  expect(direction).toHaveTextContent(/^Ingress$/);
+  expect(direction).toHaveTextContent(/^Incoming$/);
 
   await user.keyboard("{Enter}{ArrowDown}{Enter}");
   expect(picker).toHaveFocus();
@@ -198,7 +198,7 @@ it("keeps disabled mappings inspectable, caches verified names and resets resour
   );
 
   await user.click(picker);
-  const updatedOptions = within(screen.getByRole("listbox", { name: "Provider resource" }));
+  const updatedOptions = within(screen.getByRole("listbox", { name: "Mapped Linear resource" }));
   expect(
     updatedOptions.getByRole("option", { name: "Archived team (disabled)", selected: true }),
   ).toBeVisible();
@@ -272,7 +272,7 @@ it("only lists Slack mappings in the selected installation", async () => {
   const user = userEvent.setup();
   renderResources();
 
-  const picker = await screen.findByRole("combobox", { name: "Provider resource" });
+  const picker = await screen.findByRole("combobox", { name: "Mapped channel" });
   const workspace = screen.getByRole("combobox", { name: "Slack workspace" });
   expect(workspace).toHaveAttribute("data-value", north.id);
   expect(workspace).toHaveTextContent("Loading Slack workspace… · Connected");
@@ -295,7 +295,7 @@ it("only lists Slack mappings in the selected installation", async () => {
   );
   expect(await screen.findByText("Fixture North · fixture-north · Connected")).toBeVisible();
   await user.click(picker);
-  const options = within(screen.getByRole("listbox", { name: "Provider resource" }));
+  const options = within(screen.getByRole("listbox", { name: "Mapped channel" }));
   expect(options.getAllByRole("option").map((option) => option.textContent)).toEqual([
     "North alerts",
     "Unnamed Slack channel mapping",
@@ -307,8 +307,8 @@ it("only lists Slack mappings in the selected installation", async () => {
   await user.click(findChannels());
   expect(await screen.findByRole("combobox", { name: "Slack channel to map" })).toBeVisible();
   const direction = () => screen.getByRole("combobox", { name: "Direction" });
-  await user.click(direction());
-  await user.click(screen.getByRole("option", { name: "Ingress" }));
+  await user.click(await screen.findByRole("combobox", { name: "Direction" }));
+  await user.click(screen.getByRole("option", { name: "Incoming" }));
   expect(direction()).toHaveAttribute("data-value", "ingress");
 
   workspace.focus();
@@ -339,7 +339,7 @@ it("only lists Slack mappings in the selected installation", async () => {
   );
   expect(screen.queryByRole("combobox", { name: "Slack channel to map" })).not.toBeInTheDocument();
   await user.click(picker);
-  const southOptions = within(screen.getByRole("listbox", { name: "Provider resource" }));
+  const southOptions = within(screen.getByRole("listbox", { name: "Mapped channel" }));
   expect(southOptions.getAllByRole("option")).toHaveLength(1);
   await user.click(southOptions.getByRole("option", { name: "South alerts", selected: true }));
 
@@ -355,13 +355,20 @@ it("only lists Slack mappings in the selected installation", async () => {
     );
   expect(commands()).toEqual([]);
   await user.click(screen.getByRole("button", { name: "Link my Slack account" }));
-  expect(await screen.findByText("Fixture link failed.")).toHaveAttribute("role", "alert");
+  const linkError = "Couldn’t start Slack authorization. Try again.";
+  expect(await screen.findByText(linkError)).toHaveAttribute("role", "alert");
+  expect(screen.queryByText("Fixture link failed.")).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Disconnect connector" }));
   await user.click(
     within(screen.getByRole("alertdialog")).getByRole("button", { name: "Disconnect connector" }),
   );
   const dialog = screen.getByRole("alertdialog");
-  expect(await within(dialog).findByText("Fixture disconnect failed.")).toBeVisible();
+  expect(
+    await within(dialog).findByText(
+      "Couldn’t disconnect the connector. Reload resources and try again.",
+    ),
+  ).toBeVisible();
+  expect(within(dialog).queryByText("Fixture disconnect failed.")).not.toBeInTheDocument();
   await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
   expect(commands()).toEqual([
     {
@@ -389,5 +396,5 @@ it("only lists Slack mappings in the selected installation", async () => {
     await screen.findByText("Could not load mapped resource name for this resource."),
   ).toBeVisible();
   expect(picker).toHaveTextContent("North triage");
-  expect(screen.queryByText("Fixture link failed.")).not.toBeInTheDocument();
+  expect(screen.queryByText(linkError)).not.toBeInTheDocument();
 });

@@ -25,7 +25,7 @@ export function StepLoading() {
   return (
     <div
       aria-busy="true"
-      aria-label="Loading setup step"
+      aria-label="Loading setup step…"
       className="min-h-[420px] rounded-[6px] border border-border bg-sheet p-5 motion-safe:animate-pulse"
       role="status"
     >
@@ -75,10 +75,7 @@ export class StepErrorBoundary extends Component<
         className="min-h-[420px] rounded-[6px] border border-danger/20 bg-danger-soft p-5"
         role="alert"
       >
-        <h3 className="text-[14px] font-semibold text-danger">This setup step could not load.</h3>
-        <p className="mt-2 text-[13px] leading-5 text-danger">
-          {this.state.error.message || "Reload the step and try again."}
-        </p>
+        <h3 className="text-[14px] font-semibold text-danger">This setup step couldn’t load</h3>
         <button
           className="ui-button mt-4"
           onClick={() => {
@@ -87,7 +84,7 @@ export class StepErrorBoundary extends Component<
           }}
           type="button"
         >
-          Retry
+          Reload step
         </button>
       </div>
     );

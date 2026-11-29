@@ -76,7 +76,7 @@ export function runStatusLabel(input: { run: WallieRun; stalled: boolean }): str
 
   switch (run.status) {
     case "queued":
-      return "Waiting in queue";
+      return "Queued";
     case "canceled":
       return "Canceled";
     case "error":
@@ -204,7 +204,7 @@ export function messagesEmptyCopy() {
 }
 
 export function messagesFailedCopy() {
-  return "Could not load run messages. Collapse and expand this run to retry.";
+  return "Couldn’t load this run’s messages. Close and reopen it to retry.";
 }
 
 export function lastActivityTimestamp(run: WallieRun) {

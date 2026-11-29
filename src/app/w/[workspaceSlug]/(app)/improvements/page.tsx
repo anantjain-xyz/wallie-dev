@@ -69,7 +69,7 @@ async function ImprovementsPage({
       <PageContainer>
         <PageHeader actions={factorySelector} actionsRightOnDesktop title="Improvements" />
         <section className="ui-sheet space-y-3 p-5">
-          <p className="type-secondary">Check the proposal filters and try again.</p>
+          <h2 className="type-section-title">Invalid proposal filters</h2>
           <Link className="ui-button" href={workspaceImprovementsPath(workspaceSlug, factoryQuery)}>
             Clear filters
           </Link>
@@ -158,7 +158,7 @@ async function ImprovementsPage({
                     <p className="type-annotation flex flex-wrap items-baseline gap-2 text-muted">
                       <span>Revision {proposal.revisionNumber}</span>
                       <span>
-                        Updated <ImprovementTime instant={proposal.createdAt} />
+                        Saved <ImprovementTime instant={proposal.createdAt} />
                       </span>
                     </p>
                   </div>
@@ -179,7 +179,7 @@ async function ImprovementsPage({
               {empty ? (
                 <>
                   <p className="type-secondary text-muted">
-                    Improvement proposals come from completed failure diagnoses.
+                    Proposals appear after a failure diagnosis finishes.
                   </p>
                   {!groupHref ? (
                     <Link

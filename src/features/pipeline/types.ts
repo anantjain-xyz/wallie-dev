@@ -69,7 +69,6 @@ export type PipelineBoardState = {
 };
 
 export type PipelineDashboardData = {
-  creationFactoryName?: string;
   aggregateFactories?: boolean;
   overviewFactories?: BrowseFactory[];
   factoryId?: string;

@@ -317,7 +317,7 @@ describe("artifact threaded review", () => {
       Response.json({ error: "Coverage refresh interrupted." }, { status: 503 }),
     );
     await act(async () => publishArtifactFeedbackSubmission(scope));
-    await screen.findByText(/Coverage refresh interrupted/);
+    await screen.findByText(/Couldn’t load comments/);
     expect(within(thread).queryByText("Not submitted")).toBeNull();
     expect(within(thread).getByText("Submission status unavailable")).toBeVisible();
   });
@@ -341,10 +341,10 @@ describe("artifact threaded review", () => {
     const composer = await screen.findByLabelText("Comment", { exact: true });
     await waitFor(() => expect(composer).toHaveFocus());
     await user.type(composer, "Keep this feedback if the network fails.");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Draft kept.");
+    await user.click(screen.getByRole("button", { name: "Post comment" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your draft is still here.");
     expect(composer).toHaveValue("Keep this feedback if the network fails.");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Post comment" }));
     await waitFor(() => expect(clearAnchor).toHaveBeenCalledOnce());
     expect(saves).toHaveLength(2);
     expect(saves[1]!.body).toEqual(saves[0]!.body);
@@ -358,9 +358,9 @@ describe("artifact threaded review", () => {
     networkFailures = 1;
     render(panel({ anchor }));
     await user.type(await screen.findByLabelText("Comment", { exact: true }), "Network retry");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Post comment" }));
     await screen.findByRole("alert");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Post comment" }));
     await waitFor(() => expect(clearAnchor).toHaveBeenCalledOnce());
     expect(saves[1]!.body).toEqual(saves[0]!.body);
   });
@@ -375,11 +375,11 @@ describe("artifact threaded review", () => {
     const editor = screen.getByLabelText("Edit your comment");
     await user.clear(editor);
     await user.type(editor, "Keep my edited prose");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
     await screen.findByRole("alert");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled());
     expect(editor).toHaveValue("Keep my edited prose");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(saves).toHaveLength(2));
     expect(saves[0]!.body.expectedRevision).toBe(1);
     expect(saves[1]!.body.expectedRevision).toBe(2);
@@ -393,10 +393,10 @@ describe("artifact threaded review", () => {
     render(panel({ anchor }));
     const composer = await screen.findByLabelText("Comment", { exact: true });
     await user.type(composer, "Original feedback");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Post comment" }));
     await screen.findByRole("alert");
     await user.type(composer, " with clarification");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Post comment" }));
     await waitFor(() => expect(clearAnchor).toHaveBeenCalledOnce());
     expect(saves[1]!.body.requestId).not.toBe(saves[0]!.body.requestId);
   });
@@ -421,7 +421,7 @@ describe("artifact threaded review", () => {
     expect(editor).toHaveFocus();
     await user.clear(editor);
     await user.type(editor, "Updated comment");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(saves).toHaveLength(1));
     expect(saves[0]).toMatchObject({
       method: "PATCH",
@@ -467,7 +467,7 @@ describe("artifact threaded review", () => {
     await act(async () => realtime.event?.());
     await waitFor(() => expect(screen.queryByText("Comment on the later page")).toBeNull());
     expect(editor).toHaveValue("An edit that must remain an edit");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(saves).toHaveLength(1));
     expect(saves[0]).toMatchObject({
       method: "PATCH",
@@ -521,12 +521,12 @@ describe("artifact threaded review", () => {
     const editor = screen.getByLabelText("Edit your comment");
     await user.clear(editor);
     await user.type(editor, "My preserved page-two edit");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
     await screen.findByRole("alert");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled());
     expect(editor).toHaveValue("My preserved page-two edit");
     expect(await screen.findByText("Concurrent edit on page two")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(saves).toHaveLength(2));
     expect(saves[0]).toMatchObject({
       method: "PATCH",
@@ -549,7 +549,7 @@ describe("artifact threaded review", () => {
       await screen.findByLabelText("Comment", { exact: true }),
       "Start another thread",
     );
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Post comment" }));
     await waitFor(() =>
       expect(screen.getByRole("link", { name: "Thread link" })).toHaveAttribute(
         "href",
@@ -603,7 +603,9 @@ describe("artifact threaded review", () => {
     const user = userEvent.setup();
     snapshot.viewer.readOnlyReason = "archived";
     render(panel({ anchor, historical: true }));
-    expect(await screen.findByText("Archived · Comments are read-only.")).toBeVisible();
+    expect(
+      await screen.findByText("Comments are read-only in this archived session."),
+    ).toBeVisible();
     expect(screen.getByText("Version 1 · Historical artifact")).toBeVisible();
     await user.click(await screen.findByRole("button", { name: /Discussion · open/ }));
     expect(await screen.findByText("Please explain the retry policy.")).toBeVisible();
@@ -616,14 +618,16 @@ describe("artifact threaded review", () => {
     expect(await screen.findByLabelText("Comment", { exact: true })).toBeVisible();
     view.rerender(panel({ anchor, readOnlyReason: "archived" }));
     expect(screen.queryByRole("textbox")).toBeNull();
-    expect(screen.getByText("Archived · Comments are read-only.")).toBeVisible();
+    expect(screen.getByText("Comments are read-only in this archived session.")).toBeVisible();
   });
 
   it("describes approved, unarchived artifacts without claiming archival", async () => {
     const user = userEvent.setup();
     snapshot.viewer.readOnlyReason = "approved";
     render(panel({ anchor }));
-    expect(await screen.findByText("Approved · Comments are read-only.")).toBeVisible();
+    expect(
+      await screen.findByText("Comments are read-only in this completed session."),
+    ).toBeVisible();
     expect(screen.queryByText(/This session is archived/)).toBeNull();
     await user.click(await screen.findByRole("button", { name: /Discussion · open/ }));
     expect(await screen.findByText("Please explain the retry policy.")).toBeVisible();
@@ -638,7 +642,7 @@ describe("artifact threaded review", () => {
     expect(await screen.findByText("You don’t have permission to comment.")).toBeVisible();
     expect(screen.queryByText(/This session is archived/)).toBeNull();
     expect(screen.queryByRole("textbox")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Post comment" })).toBeNull();
     expect(saves).toHaveLength(0);
   });
 
@@ -656,11 +660,9 @@ describe("artifact threaded review", () => {
     await act(async () =>
       resolve?.(Response.json({ error: "Review unavailable." }, { status: 503 })),
     );
-    expect(
-      await screen.findByText("Couldn’t verify comment permissions. Retry loading."),
-    ).toBeVisible();
+    expect(await screen.findByText("Couldn’t check whether you can comment.")).toBeVisible();
     expect(screen.queryByRole("textbox")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Retry loading" }));
+    await user.click(screen.getByRole("button", { name: "Reload comments" }));
     expect(await screen.findByLabelText("Comment", { exact: true })).toBeVisible();
   });
 
@@ -683,19 +685,19 @@ describe("artifact threaded review", () => {
         Response.json({ error: "Thread refresh interrupted." }, { status: 503 }),
       ),
     );
-    expect(screen.getByRole("alert")).toHaveTextContent("Thread refresh interrupted.");
-    expect(screen.getByRole("button", { name: "Retry loading" })).toBeEnabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t load comments.");
+    expect(screen.getByRole("button", { name: "Reload comments" })).toBeEnabled();
 
     await act(async () => commentRefresh.resolve(Response.json({ comments, nextCursor: null })));
-    expect(screen.getByText("Couldn’t verify comment permissions. Retry loading.")).toBeVisible();
-    expect(screen.getByRole("alert")).toHaveTextContent("Thread refresh interrupted.");
-    expect(screen.getByRole("button", { name: "Retry loading" })).toBeEnabled();
+    expect(screen.getByText("Couldn’t check whether you can comment.")).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t load comments.");
+    expect(screen.getByRole("button", { name: "Reload comments" })).toBeEnabled();
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByRole("button", { name: "Reply" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Edit comment" })).toBeNull();
     expect(saves).toHaveLength(0);
 
-    await user.click(screen.getByRole("button", { name: "Retry loading" }));
+    await user.click(screen.getByRole("button", { name: "Reload comments" }));
     expect(await screen.findByLabelText("Reply to thread")).toHaveValue(
       "Keep my exact reply draft.",
     );
@@ -739,17 +741,17 @@ describe("artifact threaded review", () => {
         Response.json({ error: "Comment refresh interrupted." }, { status: 503 }),
       ),
     );
-    expect(screen.getByRole("alert")).toHaveTextContent("Comment refresh interrupted.");
-    expect(screen.getByRole("button", { name: "Retry loading" })).toBeEnabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t load comments.");
+    expect(screen.getByRole("button", { name: "Reload comments" })).toBeEnabled();
 
     await act(async () => threadRefresh.resolve(Response.json(snapshot)));
-    expect(screen.getByRole("alert")).toHaveTextContent("Comment refresh interrupted.");
-    expect(screen.getByRole("button", { name: "Retry loading" })).toBeEnabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t load comments.");
+    expect(screen.getByRole("button", { name: "Reload comments" })).toBeEnabled();
     expect(screen.getByLabelText("Reply to thread")).toHaveValue(
       "Keep my reply while comments retry.",
     );
 
-    await user.click(screen.getByRole("button", { name: "Retry loading" }));
+    await user.click(screen.getByRole("button", { name: "Reload comments" }));
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(screen.getByLabelText("Reply to thread")).toHaveValue(
       "Keep my reply while comments retry.",
@@ -792,14 +794,14 @@ describe("artifact threaded review", () => {
       );
     if (failBeforeDeselect) {
       await act(async () => failRefresh());
-      expect(screen.getByRole("alert")).toHaveTextContent("Old thread comments unavailable.");
+      expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t load comments.");
     }
     await user.click(screen.getByRole("button", { name: "All threads" }));
     if (!failBeforeDeselect) await act(async () => failRefresh());
 
     expect(screen.queryByRole("region", { name: "Selected review thread" })).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Retry loading" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reload comments" })).toBeNull();
     await selectThread(user);
     expect(screen.getByLabelText("Reply to thread")).toHaveValue("Keep this thread's draft.");
     expect(saves).toHaveLength(0);
@@ -814,12 +816,12 @@ describe("artifact threaded review", () => {
     );
     view.rerender(panel({ anchor, readOnlyReason: "approved" }));
     expect(screen.queryByRole("textbox")).toBeNull();
-    expect(screen.getByText("Approved · Comments are read-only.")).toBeVisible();
+    expect(screen.getByText("Comments are read-only in this completed session.")).toBeVisible();
     view.rerender(panel({ anchor }));
     expect(await screen.findByLabelText("Comment", { exact: true })).toHaveValue(
       "Keep this exact draft",
     );
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Post comment" }));
     await waitFor(() => expect(saves).toHaveLength(1));
     expect(saves[0]?.body).toMatchObject({
       artifactId: "artifact-1",
@@ -1020,10 +1022,7 @@ describe("artifact threaded review", () => {
     await user.click(await screen.findByRole("button", { name: /Blocking request · open/ }));
     const resolve = screen.getByRole("button", { name: "Resolve thread" });
     expect(resolve).toBeDisabled();
-    await user.type(
-      screen.getByLabelText("Reason for changing thread status"),
-      "Verified the revision",
-    );
+    await user.type(screen.getByLabelText("Reason (required)"), "Verified the revision");
     await user.click(resolve);
     await waitFor(() => expect(saves).toHaveLength(1));
     expect(saves[0]).toMatchObject({

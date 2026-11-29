@@ -82,7 +82,7 @@ describe("AgentConfigSection batch save", () => {
 
     await user.click(screen.getByRole("combobox", { name: "Effort" }));
     await user.click(screen.getByRole("option", { name: "Max" }));
-    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await user.click(screen.getByRole("button", { name: "Save runtime settings" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     const [, request] = fetchMock.mock.calls[0] ?? [];
@@ -117,7 +117,7 @@ describe("AgentConfigSection batch save", () => {
     await user.type(modelInput, "gpt-5.6");
     await user.clear(retriesInput);
     await user.type(retriesInput, "4");
-    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await user.click(screen.getByRole("button", { name: "Save runtime settings" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     const [, request] = fetchMock.mock.calls[0] ?? [];
@@ -139,6 +139,7 @@ describe("AgentConfigSection batch save", () => {
             fieldErrors: { agent_model: "The selected model is unavailable." },
           }),
         ok: false,
+        status: 400,
       });
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -147,7 +148,7 @@ describe("AgentConfigSection batch save", () => {
     const modelInput = screen.getByDisplayValue("gpt-5.5");
     await user.clear(modelInput);
     await user.type(modelInput, "gpt-5.6");
-    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await user.click(screen.getByRole("button", { name: "Save runtime settings" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The selected model is unavailable.",
@@ -155,7 +156,7 @@ describe("AgentConfigSection batch save", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(setFlashMessage).toHaveBeenCalledWith({
       kind: "error",
-      text: "Agent configuration contains invalid fields.",
+      text: "Couldn’t save runtime settings. Check your settings, then try again.",
     });
   });
 
@@ -171,7 +172,7 @@ describe("AgentConfigSection batch save", () => {
     await user.type(retriesInput, "4");
 
     expect(screen.getByRole("alert")).toHaveTextContent("Model is required.");
-    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save runtime settings" })).toBeDisabled();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
@@ -265,9 +266,9 @@ describe("AgentConfigSection provider options and copy", () => {
     expect(
       screen.getByText("Model identifier passed to the selected provider."),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save runtime settings" })).toBeEnabled();
 
-    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await user.click(screen.getByRole("button", { name: "Save runtime settings" }));
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([, request]) => request?.method === "POST")).toBe(true),
     );
@@ -286,8 +287,8 @@ describe("AgentConfigSection missing provider fallback", () => {
     renderSection(vi.fn(), false, { ...initialAgentConfig, agent_provider: undefined });
 
     expect(screen.getByRole("combobox", { name: "Provider" })).toHaveTextContent("Codex");
-    expect(screen.getByText("No unsaved changes.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Discard changes" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save runtime settings" })).toBeDisabled();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -297,8 +298,8 @@ describe("AgentConfigSection missing provider fallback", () => {
     renderSection(vi.fn(), false, { ...initialAgentConfig, agent_provider: "" });
 
     expect(screen.getByRole("combobox", { name: "Provider" })).toHaveTextContent("Codex");
-    expect(screen.getByText("No unsaved changes.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Discard changes" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save runtime settings" })).toBeDisabled();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -324,7 +325,7 @@ describe("AgentConfigSection missing provider fallback", () => {
     const retriesInput = screen.getByDisplayValue("3");
     await user.clear(retriesInput);
     await user.type(retriesInput, "4");
-    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await user.click(screen.getByRole("button", { name: "Save runtime settings" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     const [, request] = fetchMock.mock.calls[0] ?? [];
@@ -351,7 +352,7 @@ it("saves the Claude turn budget from Settings", async () => {
   const input = screen.getByLabelText("Max turns");
   await user.clear(input);
   await user.type(input, "17");
-  await user.click(screen.getByRole("button", { name: "Save changes" }));
+  await user.click(screen.getByRole("button", { name: "Save runtime settings" }));
   await waitFor(() => expect(fetchMock).toHaveBeenCalled());
   const request = fetchMock.mock.calls.find(([url]) => url === "/api/agent-config");
   expect(JSON.parse(request?.[1].body)).toEqual({

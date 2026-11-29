@@ -62,7 +62,7 @@ export function AutomationAdmissionPanel({
         const parsed = responseSchema.parse(await latest.json()).control;
         if (parsed.automationId !== control.automationId) throw new Error("Unexpected automation");
         setControl((current) => newerControl(current, parsed));
-        setFeedback("The automation changed. Review its current status and try again.");
+        setFeedback("The rule changed. Check its current status before trying again.");
         router.refresh();
         return;
       }
@@ -72,7 +72,7 @@ export function AutomationAdmissionPanel({
       setControl((current) => newerControl(current, parsed));
       router.refresh();
     } catch {
-      setFeedback("Could not change automation status. Refresh this page and try again.");
+      setFeedback("Couldn’t confirm the rule status. Refresh this page before trying again.");
     } finally {
       busy.current = false;
       setPending(false);
@@ -92,46 +92,47 @@ export function AutomationAdmissionPanel({
   if (!control)
     return (
       <p className="text-sm text-danger" role="alert">
-        {revisionLabel}: Could not load automation status. Refresh this page to try again.
+        {revisionLabel}: Couldn’t load rule status. Refresh this page to try again.
       </p>
     );
   return (
     <div className="space-y-2 border-t border-border pt-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-medium" role="status">
-          {revisionLabel} · {control.paused ? "Paused" : "Enabled"}
-        </span>
-        <button
-          type="button"
-          className="ui-button"
-          onClick={() => void update()}
-          disabled={pending}
-        >
-          <ActionButtonLabel
-            idle={control.paused ? "Resume automation" : "Pause automation"}
-            pending={pending}
-            pendingLabel={control.paused ? "Resuming…" : "Pausing…"}
-          />
-        </button>
-      </div>
-      <p className="text-xs text-muted">
-        Live concurrency limit: {control.maxConcurrentSessions}{" "}
-        {control.maxConcurrentSessions === 1 ? "session" : "sessions"}.
+      <p className="text-sm font-medium" role="status">
+        {revisionLabel} · {control.paused ? "Paused" : "Enabled"}
       </p>
-      {control.paused ? (
-        <div className="text-sm text-muted">
-          <p>Resuming can retry pending occurrences.</p>
-          {scheduleTimeZone ? (
-            <p>
-              {catchUp
-                ? catchUp.occurrenceAt
-                  ? `One missed tick would be queued for ${format(catchUp.occurrenceAt)} (${scheduleTimeZone}), based on the preview through ${format(catchUp.through)}.`
-                  : `No missed tick would be queued based on the preview through ${format(catchUp.through)} (${scheduleTimeZone}).`
-                : "A scheduled rule can queue one missed tick on resume."}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
+      <p className="text-xs text-muted">
+        Up to {control.maxConcurrentSessions} active{" "}
+        {control.maxConcurrentSessions === 1 ? "session" : "sessions"} for this rule.
+      </p>
+      <div className="space-y-1 text-sm text-muted" id="automation-admission-effect">
+        <p>
+          {control.paused
+            ? "Pending events may be checked again. No session is guaranteed to start."
+            : "Existing sessions keep running."}
+        </p>
+        {control.paused && scheduleTimeZone ? (
+          <p>
+            {catchUp
+              ? catchUp.occurrenceAt
+                ? `As of ${format(catchUp.through)} (${scheduleTimeZone}), resuming would queue one missed event for ${format(catchUp.occurrenceAt)}.`
+                : `As of ${format(catchUp.through)} (${scheduleTimeZone}), resuming wouldn’t queue a missed event.`
+              : "Resuming can queue one missed event from the schedule."}
+          </p>
+        ) : null}
+      </div>
+      <button
+        type="button"
+        className="ui-button"
+        aria-describedby="automation-admission-effect"
+        onClick={() => void update()}
+        disabled={pending}
+      >
+        <ActionButtonLabel
+          idle={control.paused ? "Resume new sessions" : "Pause new sessions"}
+          pending={pending}
+          pendingLabel={control.paused ? "Resuming…" : "Pausing…"}
+        />
+      </button>
       {feedback ? (
         <p className="text-sm text-danger" role="alert">
           {feedback}

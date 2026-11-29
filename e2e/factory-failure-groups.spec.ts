@@ -85,7 +85,7 @@ test("reviews recurring failures and preserves source evidence across filters, s
     await signInViaMagicLink(page, groupsPath, { baseURL: fixture.app, email: fixture.ownerEmail });
     await expect(page.getByRole("heading", { name: "Failure groups", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: /^reconciliation-tests · .+ · / })).toBeVisible();
-    await expect(main.getByText("Qualified evidence", { exact: true })).toBeVisible();
+    await expect(main.getByText("Ready to investigate", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: /^Reconciliation quality · .+ · / })).toBeVisible();
     const insightsSections = page.getByRole("navigation", { name: "Insights sections" });
     const improvements = insightsSections.getByRole("link", { name: "Improvements", exact: true });
@@ -192,7 +192,11 @@ test("reviews recurring failures and preserves source evidence across filters, s
       ]) {
         await page.goto(`${detail}&${parameter}=${value}`, { waitUntil: "domcontentloaded" });
         await expect(
-          main.getByRole("heading", { name: "Failure group unavailable", exact: true }),
+          main.getByRole("heading", {
+            name:
+              parameter === "observedOn" ? "Invalid group filters" : "Failure group unavailable",
+            exact: true,
+          }),
         ).toBeVisible();
         await expect(banner.getByText("Product delivery", { exact: true })).toBeVisible();
         await expect(banner.getByRole("combobox", { name: "Factory", exact: true })).toHaveCount(0);

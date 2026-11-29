@@ -28,6 +28,13 @@ const documentSchema = contentSchema.extend({
   createdAt,
   sourceDraftId: uuid.nullable(),
   activationNumber: activationNumber.positive().optional(),
+  activationEvidence: z
+    .object({
+      rollbackTargetActivationNumber: activationNumber.positive().nullable(),
+      routingMode: z.enum(["active", "shadow"]),
+      canary: routingCanarySummarySchema.nullable(),
+    })
+    .optional(),
   routingDraftEvidence: routingDraftEvidenceSchema.optional(),
   routingQualification: routingQualificationStatusSchema.optional(),
 });

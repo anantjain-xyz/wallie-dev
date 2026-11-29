@@ -65,6 +65,7 @@ type HeaderProps = Omit<Parameters<typeof ShellHeader>[0], "children">;
 
 function createShellProps(props: Partial<HeaderProps>): HeaderProps {
   return {
+    canManageFactoryDefinition: true,
     factories: defaultOptions,
     onboarding: { currentStep: "verify", status: "completed" },
     viewerAvatarUrl: null,
@@ -236,6 +237,37 @@ describe("ShellHeader", () => {
     expect(html).not.toContain("data-dialog-state");
   });
 
+  it("names the setup action from progress and gives read-only viewers the admin handoff", () => {
+    const onboarding = { currentStep: "github", status: "not_started" } as const;
+    const { rerender } = mountShell({ onboarding });
+    expect(screen.getByRole("link", { name: "Start setup" })).toHaveAccessibleDescription(
+      "Finish workspace setup to start a session.",
+    );
+    rerender(shellElement({ canManageFactoryDefinition: false, onboarding }));
+    expect(screen.getByRole("link", { name: "View setup" })).toHaveAccessibleDescription(
+      "Ask a workspace owner or admin to finish setup.",
+    );
+    expect(screen.getByRole("button", { name: "New session" })).toBeDisabled();
+  });
+
+  it("names only the authorized, locked archived scope without offering a picker", () => {
+    mocked.pathname = "/w/acme-corp/sessions/42";
+    const archived = {
+      ...creationFactory,
+      name: "Amber Atelier",
+      isDefault: false,
+      status: "archived",
+    } as const;
+    render(
+      shellElement({ factories: [archived] }, "Historical fixture", {
+        resourceFactoryId: archived.id,
+      }),
+    );
+    expect(screen.getByText("Amber Atelier (archived)")).toBeVisible();
+    expect(screen.getByText("This factory is archived.")).toBeVisible();
+    expect(screen.queryByRole("combobox", { name: "Factory" })).toBeNull();
+  });
+
   it("keeps New session available after onboarding is complete", () => {
     mountShell();
     expect(screen.getByRole("button", { name: "New session" })).toBeVisible();
@@ -252,7 +284,7 @@ describe("ShellHeader", () => {
       "/w/acme-corp/onboarding",
     );
     expect(screen.getByRole("button", { name: "New session" })).toBeDisabled();
-    expect(screen.queryByRole("dialog", { name: "Start a new session" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "New session" })).toBeNull();
     expect(mocked.replace).toHaveBeenCalledWith("/w/acme-corp/onboarding");
   });
 
@@ -338,7 +370,7 @@ describe("ShellHeader", () => {
     const view = render(shellElement(header, "Detail", oldReceipt));
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
     await screen.findByLabelText("Prompt");
-    const dialog = await screen.findByRole("dialog", { name: "Start a new session" });
+    const dialog = await screen.findByRole("dialog", { name: "New session" });
     const picker = await within(dialog).findByRole("combobox", { name: "Factory" });
     expect(picker).toHaveTextContent(otherFactory.name);
     fireEvent.click(picker);
@@ -354,7 +386,7 @@ describe("ShellHeader", () => {
     expect(screen.getByRole("button", { name: "New session" })).toBeDisabled();
     view.rerender(shellElement(header, "Run detail", { resourceFactoryId: otherFactory.id }));
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
-    const nextDialog = await screen.findByRole("dialog", { name: "Start a new session" });
+    const nextDialog = await screen.findByRole("dialog", { name: "New session" });
     expect(await within(nextDialog).findByRole("combobox", { name: "Factory" })).toHaveTextContent(
       otherFactory.name,
     );
@@ -372,7 +404,7 @@ describe("ShellHeader", () => {
     );
     mountShell({ viewerId });
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
-    const dialog = await screen.findByRole("dialog", { name: "Start a new session" });
+    const dialog = await screen.findByRole("dialog", { name: "New session" });
     expect(await within(dialog).findByRole("combobox", { name: "Factory" })).toHaveTextContent(
       "Choose a factory",
     );
@@ -442,7 +474,7 @@ describe("ShellHeader", () => {
     });
     const { rerender } = mountShell();
 
-    const dialog = await screen.findByRole("dialog", { name: "Start a new session" });
+    const dialog = await screen.findByRole("dialog", { name: "New session" });
     fireEvent.keyDown(dialog, { key: "Escape" });
     await waitFor(() => expect(mocked.replace).toHaveBeenCalledWith(origin, { scroll: true }));
 
@@ -460,7 +492,7 @@ describe("ShellHeader", () => {
     });
     mountShell();
 
-    const dialog = await screen.findByRole("dialog", { name: "Start a new session" });
+    const dialog = await screen.findByRole("dialog", { name: "New session" });
     fireEvent.keyDown(dialog, { key: "Escape" });
     await waitFor(() =>
       expect(mocked.replace).toHaveBeenCalledWith("/w/acme-corp/sessions?factory=factory-1", {
@@ -538,7 +570,7 @@ describe("ShellHeader", () => {
     const view = render(shellElement(header, createElement("h1", null, "Sessions")));
     if (!launch) fireEvent.click(screen.getByRole("button", { name: "New session" }));
     const prompt = await screen.findByLabelText("Prompt");
-    const dialog = screen.getByRole("dialog", { name: "Start a new session" });
+    const dialog = screen.getByRole("dialog", { name: "New session" });
     if (fromAll) {
       fireEvent.click(await within(dialog).findByRole("combobox", { name: "Factory" }));
       fireEvent.click(screen.getByRole("option", { name: target.name }));
@@ -602,7 +634,7 @@ describe("ShellHeader", () => {
     expect(screen.queryByRole("region", { name: "Creating session" })).toBeNull();
     if (outcome !== "success") await settle();
     expect(screen.getByRole("button", { name: "New session" })).toBeEnabled();
-    expect(screen.queryByRole("dialog", { name: "Start a new session" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "New session" })).toBeNull();
     expect(mocked.push).toHaveBeenCalledTimes(outcome === "ineligible" ? 0 : 1);
 
     if (outcome === "success" || outcome === "ineligible") {
@@ -620,7 +652,7 @@ describe("ShellHeader", () => {
         : {}),
     });
     expect(mocked.push.mock.lastCall?.[0]).toBe(`${mocked.pathname}?${recoveryQuery}`);
-    expect(screen.queryByRole("dialog", { name: "Start a new session" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "New session" })).toBeNull();
     mocked.searchParams = recoveryQuery;
     if (outcome === "rejected") {
       view.rerender(
@@ -629,11 +661,11 @@ describe("ShellHeader", () => {
           factories: header.factories.filter(({ id }) => id !== target.id),
         }),
       );
-      expect(screen.queryByRole("dialog", { name: "Start a new session" })).toBeNull();
+      expect(screen.queryByRole("dialog", { name: "New session" })).toBeNull();
       expect(screen.getByRole("button", { name: "New session" })).toBeEnabled();
     }
     view.rerender(shellElement(header));
-    const recovered = await screen.findByRole("dialog", { name: "Start a new session" });
+    const recovered = await screen.findByRole("dialog", { name: "New session" });
     expect(within(recovered).getByLabelText("Prompt")).toHaveValue(draftPrompt);
     if (launch) {
       expect(await within(recovered).findByText(releaseWorkflow.label)).toBeVisible();
@@ -643,7 +675,7 @@ describe("ShellHeader", () => {
     }
     const unconfirmed = outcome === "unconfirmed";
     const retry = within(recovered).getByRole("button", {
-      name: unconfirmed ? "Retry creation" : "Start session",
+      name: unconfirmed ? "Retry original request" : "Start session",
     });
     clientMocks.createSessionFromClient.mockResolvedValueOnce({ canonicalUrl, number: 42 });
     await waitFor(() => expect(retry).toBeEnabled());
@@ -712,7 +744,7 @@ describe("ShellHeader", () => {
         workflowActivation: releaseWorkflow.activationId,
       });
       view.rerender(shellElement(header));
-      const dialog = await screen.findByRole("dialog", { name: "Start a new session" });
+      const dialog = await screen.findByRole("dialog", { name: "New session" });
       fireEvent.keyDown(dialog, { key: "Escape" });
       expect(mocked.replace).toHaveBeenLastCalledWith(workflowOrigin, { scroll: true });
     },
@@ -776,7 +808,7 @@ describe("ShellHeader", () => {
       await act(async () => fireEvent.click(retry));
       const [resubmitted] = clientMocks.createSessionFromClient.mock.calls[1];
       expect(resubmitted.workflowSelection).toEqual(original.workflowSelection);
-      fireEvent.keyDown(screen.getByRole("dialog", { name: "Start a new session" }), {
+      fireEvent.keyDown(screen.getByRole("dialog", { name: "New session" }), {
         key: "Escape",
       });
       expect(mocked.replace).toHaveBeenLastCalledWith(workflowOrigin, { scroll: true });
@@ -816,7 +848,7 @@ describe("ShellHeader", () => {
       mocked.replace.mockClear();
       view.rerender(shellElement(next));
       fireEvent.click(screen.getByRole("button", { name: "New session" }));
-      const dialog = await screen.findByRole("dialog", { name: "Start a new session" });
+      const dialog = await screen.findByRole("dialog", { name: "New session" });
       expect(within(dialog).getByLabelText("Prompt")).toHaveValue("");
       expect(await within(dialog).findByRole("combobox", { name: "Workflow" })).toHaveTextContent(
         "Default pipeline",
@@ -826,9 +858,9 @@ describe("ShellHeader", () => {
       expect(mocked.replace).not.toHaveBeenCalled();
 
       fireEvent.click(screen.getByRole("button", { name: "New session" }));
-      expect(screen.getByRole("dialog", { name: "Start a new session" })).toBeVisible();
+      expect(screen.getByRole("dialog", { name: "New session" })).toBeVisible();
       view.rerender(shellElement(owner));
-      expect(screen.queryByRole("dialog", { name: "Start a new session" })).toBeNull();
+      expect(screen.queryByRole("dialog", { name: "New session" })).toBeNull();
       await act(async () => pending.resolve({ canonicalUrl, number: 42 }));
       expect(mocked.push).not.toHaveBeenCalled();
       expect(screen.queryByText("Session #42 created.")).toBeNull();
@@ -870,8 +902,8 @@ describe("ShellHeader", () => {
     mocked.searchParams = new URLSearchParams(originalQuery);
     mocked.searchParams.set("returnTo", nextOrigin);
     view.rerender(shellElement(header));
-    const next = screen.getByRole("dialog", { name: "Start a new session" });
-    const blockedRetry = within(next).getByRole("button", { name: "Retry creation" });
+    const next = screen.getByRole("dialog", { name: "New session" });
+    const blockedRetry = within(next).getByRole("button", { name: "Retry original request" });
     expect(blockedRetry).toBeDisabled();
     fireEvent.submit(blockedRetry.closest("form")!);
     expect(clientMocks.createSessionFromClient).toHaveBeenCalledOnce();
@@ -881,7 +913,7 @@ describe("ShellHeader", () => {
     expect(mocked.push).toHaveBeenCalledExactlyOnceWith(`${sessions}?${originalQuery}`);
     mocked.searchParams = originalQuery;
     view.rerender(shellElement(header));
-    const retry = screen.getByRole("button", { name: "Retry creation" });
+    const retry = screen.getByRole("button", { name: "Retry original request" });
     await waitFor(() => expect(retry).toBeEnabled());
     clientMocks.createSessionFromClient.mockResolvedValueOnce({ canonicalUrl, number: 42 });
     await act(async () => fireEvent.click(retry));
@@ -938,7 +970,7 @@ describe("ShellHeader", () => {
         workflowActivation: nextWorkflow.activationId,
       });
       view.rerender(shellElement(header));
-      const nextDialog = screen.getByRole("dialog", { name: "Start a new session" });
+      const nextDialog = screen.getByRole("dialog", { name: "New session" });
       expect(screen.queryByRole("region", { name: "Creating session" })).toBeNull();
       expect(within(nextDialog).getByRole("button", { name: "Close" })).toBeEnabled();
       expect(mocked.replace).toHaveBeenCalledTimes(1);
@@ -955,17 +987,19 @@ describe("ShellHeader", () => {
       if (outcome !== "unconfirmed") {
         expect(await within(nextDialog).findByText(nextWorkflow.label)).toBeVisible();
       } else {
-        expect(within(nextDialog).getByRole("button", { name: "Retry creation" })).toBeDisabled();
+        expect(
+          within(nextDialog).getByRole("button", { name: "Retry original request" }),
+        ).toBeDisabled();
       }
       expect(mocked.push).not.toHaveBeenCalled();
       expect(mocked.replace).toHaveBeenCalledTimes(1);
       const resultTitle =
-        outcome === "success" ? "Session #42 created." : "Session creation needs attention.";
+        outcome === "success" ? "Session #42 created." : "Check your session request";
       expect(screen.queryByText(resultTitle)).toBeNull();
       if (close === "Escape") fireEvent.keyDown(nextDialog, { key: "Escape" });
       else fireEvent.click(within(nextDialog).getByRole("button", { name: close }));
       expect(mocked.replace).toHaveBeenLastCalledWith(nextOrigin, { scroll: true });
-      expect(screen.queryByRole("dialog", { name: "Start a new session" })).toBeNull();
+      expect(screen.queryByRole("dialog", { name: "New session" })).toBeNull();
       if (close === "Discard draft" && outcome === "rejected") {
         expect(screen.queryByText(resultTitle)).toBeNull();
         return;
@@ -979,11 +1013,11 @@ describe("ShellHeader", () => {
         expect(mocked.push).toHaveBeenCalledExactlyOnceWith(`${sessions}?${originalQuery}`);
         mocked.searchParams = originalQuery;
         view.rerender(shellElement(header));
-        const recovered = screen.getByRole("dialog", { name: "Start a new session" });
+        const recovered = screen.getByRole("dialog", { name: "New session" });
         expect(await within(recovered).findByText(releaseWorkflow.label)).toBeVisible();
         expect(within(recovered).getByLabelText("Prompt")).toHaveValue(original.promptMd);
         if (outcome === "unconfirmed") {
-          const retry = within(recovered).getByRole("button", { name: "Retry creation" });
+          const retry = within(recovered).getByRole("button", { name: "Retry original request" });
           await waitFor(() => expect(retry).toBeEnabled());
           clientMocks.createSessionFromClient.mockResolvedValueOnce({ canonicalUrl, number: 42 });
           await act(async () => fireEvent.click(retry));
@@ -1252,10 +1286,11 @@ describe("ShellHeader", () => {
     await waitFor(() => expect(trigger).toHaveFocus());
   });
 
-  it("shows a focused Retry after a failed load and retries without closing", async () => {
+  it("focuses Try again after a failed load and retries without closing", async () => {
+    const firstLoad = Promise.withResolvers();
     const load = vi
       .fn()
-      .mockRejectedValueOnce(new Error("chunk unavailable"))
+      .mockReturnValueOnce(firstLoad.promise)
       .mockImplementationOnce(() => new Promise(() => undefined));
     const onClose = vi.fn();
     render(
@@ -1265,15 +1300,19 @@ describe("ShellHeader", () => {
         createElement(CreateSessionDialogRequest, { load, onClose }),
       ),
     );
-    const retry = await screen.findByRole("button", { name: "Retry" });
-    const dialog = screen.getByRole("dialog");
+    const dialog = screen.getByRole("dialog", { name: /^New session$/ });
+    expect(within(dialog).getByRole("status")).toHaveTextContent("Loading session form");
+    await act(async () => firstLoad.reject(new Error("chunk unavailable")));
+    const retry = within(dialog).getByRole("button", { name: "Try again" });
+    expect(dialog).toHaveAccessibleName("New session");
     expect(within(dialog).getByRole("alert")).toHaveTextContent("Couldn’t load the session form");
     expect(retry).toHaveFocus();
     fireEvent.click(retry);
     await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
     expect(within(dialog).getByRole("status")).toHaveTextContent("Loading session form");
+    expect(dialog).toHaveAccessibleName("New session");
     expect(onClose).not.toHaveBeenCalled();
-    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    fireEvent.keyDown(dialog, { key: "Escape" });
     expect(onClose).toHaveBeenCalledOnce();
   });
 });

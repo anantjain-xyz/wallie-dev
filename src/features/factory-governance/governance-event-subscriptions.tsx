@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { PageSection } from "@/components/ui/page-shell";
+import { requestAccess } from "./access-request";
 import { CopyGovernanceId, GovernanceSelect } from "./governance-fields";
 import { GovernanceTime } from "@/features/factory-governance/governance-resource-link";
 import { type FlashMessage } from "@/features/settings/settings-types";
@@ -52,16 +53,8 @@ function credentialKindLabel(kind: Subscription["credential_kind"]) {
   return kind === "machine_token" ? "Machine token" : "OAuth connection";
 }
 
-const unconfirmedWarning =
-  "The receiver may already have applied this event. Check its logs using the event ID before retrying, and make sure it deduplicates repeated deliveries by that ID.";
-
-function post(endpoint: string, command: FactoryEventSubscriptionCommand) {
-  return fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(command),
-  });
-}
+const unconfirmedWarning = "The receiver may already have processed this event.";
+const deliveryLoadError = "Couldn’t load deliveries. Try loading them again.";
 
 export function GovernanceEventSubscriptions({
   data,
@@ -76,7 +69,7 @@ export function GovernanceEventSubscriptions({
     <PageSection anchorId="event-subscriptions" title="Event subscriptions">
       {!data ? (
         <p className="type-secondary text-muted">
-          Event subscriptions are temporarily unavailable.
+          Couldn’t load event subscriptions. Reload this page to try again.
         </p>
       ) : (
         <div className="space-y-4">
@@ -100,7 +93,7 @@ export function GovernanceEventSubscriptions({
               ))}
             </ul>
           ) : (
-            <p className="type-secondary text-muted">No event subscriptions for this factory.</p>
+            <p className="type-secondary text-muted">No event subscriptions yet.</p>
           )}
         </div>
       )}
@@ -122,12 +115,14 @@ function EventSubscriptionForm({
   const [authority, setAuthority] = useState("");
   const [feedback, setFeedback] = useState<FlashMessage | null>(null);
   const [signingSecret, setSigningSecret] = useState<string | null>(null);
-  const action = useApiAction<{ signingSecret: string }, [FactoryEventSubscriptionCommand]>({
-    call: (command) => post(endpoint, command),
-    errorText: "Could not create the subscription.",
-    successText:
-      "Subscription created. Configure your receiver and verify ownership to start delivery.",
+  const unavailable =
+    "Couldn’t confirm subscription creation. Reload Access and check the subscriptions before trying again.";
+  const action = useApiAction<{ signingSecret?: unknown }, [FactoryEventSubscriptionCommand]>({
+    call: (command) => requestAccess(endpoint, unavailable, command),
+    errorText: unavailable,
+    successText: "Subscription created. Verify the endpoint to start delivery.",
     onSuccess: ({ signingSecret }) => {
+      if (typeof signingSecret !== "string" || !signingSecret) throw new Error(unavailable);
       setSigningSecret(signingSecret);
       setAuthority("");
       form.current?.reset();
@@ -167,7 +162,7 @@ function EventSubscriptionForm({
     if (!command.success) {
       setFeedback({
         kind: "error",
-        text: "Enter a name and endpoint, and choose an authorization and event.",
+        text: "Enter a name and public HTTPS endpoint. Choose a delivery credential and at least one event.",
       });
       return;
     }
@@ -220,7 +215,7 @@ function EventSubscriptionForm({
                 <input className="ui-input" maxLength={120} name="name" ref={name} required />
               </label>
               <label className="block min-w-0 space-y-1.5">
-                <span className="type-label text-foreground">HTTPS endpoint</span>
+                <span className="type-label text-foreground">Public HTTPS endpoint</span>
                 <input
                   className="ui-input"
                   maxLength={2048}
@@ -235,8 +230,8 @@ function EventSubscriptionForm({
                 id: `${authorization.credential_kind}:${authorization.credential_id}`,
                 label: `${authorization.credential_name} · ${credentialKindLabel(authorization.credential_kind)} · ${authorization.scopeLabel}`,
               }))}
-              emptyOption={{ disabled: true, label: "Choose an authorization", value: "" }}
-              label="Authorization"
+              emptyOption={{ disabled: true, label: "Choose a credential", value: "" }}
+              label="Delivery credential"
               labelClassName="type-label text-foreground"
               name="authority"
               onValueChange={setAuthority}
@@ -265,7 +260,8 @@ function EventSubscriptionForm({
         </form>
       ) : (
         <p className="type-secondary text-muted">
-          A machine token or OAuth authorization with session read access is required.
+          To create a subscription, use a machine token or OAuth connection with the Read sessions
+          permission.
         </p>
       )}
     </div>
@@ -286,12 +282,26 @@ function SubscriptionRow({
   const router = useRouter();
   const [feedback, setFeedback] = useState<FlashMessage | null>(null);
   const [confirm, setConfirm] = useState(false);
-  const action = useApiAction<unknown, [FactoryEventSubscriptionCommand]>({
-    call: (command) => post(endpoint, command),
-    errorText: "Could not update the subscription.",
+  const unavailable =
+    "Couldn’t confirm the subscription update. Refresh this page before trying again.";
+  const action = useApiAction<
+    { verified?: unknown; revoked?: unknown },
+    [FactoryEventSubscriptionCommand]
+  >({
+    call: (command) =>
+      requestAccess(
+        endpoint,
+        command.action === "verify"
+          ? "Couldn’t confirm subscription activation. Refresh before trying again."
+          : unavailable,
+        command,
+      ),
+    errorText: unavailable,
     successText: (_payload, [command]) =>
       command.action === "verify" ? "Endpoint verified." : "Subscription revoked.",
-    onSuccess: () => {
+    onSuccess: (receipt, [command]) => {
+      if ((command.action === "verify" ? receipt.verified : receipt.revoked) !== true)
+        throw new Error(unavailable);
       setConfirm(false);
       router.refresh();
     },
@@ -320,19 +330,18 @@ function SubscriptionRow({
       {status === "pending" && authorized ? (
         <p className="type-secondary text-muted">
           Configure the endpoint to echo the verification challenge in its{" "}
-          <code>Wallie-Verification</code> response header.
+          <code translate="no">Wallie-Verification</code> response header.
         </p>
       ) : null}
       {!authorized && status !== "revoked" && (
         <div className="space-y-1 type-secondary text-muted">
           <p className="[overflow-wrap:anywhere]">
-            Backing authorization: {subscription.credentialLabel ?? "Name unavailable"} ·{" "}
+            Delivery credential: {subscription.credentialLabel ?? "Name unavailable"} ·{" "}
             {credentialKindLabel(subscription.credential_kind)}
           </p>
           <p>
-            Choose an eligible authorization above, create a replacement subscription, and verify
-            its endpoint before expecting new deliveries. This subscription cannot be reauthorized
-            in place.
+            This subscription can’t be reauthorized. Create a replacement with an eligible
+            credential, then verify its endpoint.
           </p>
           {!subscription.credentialLabel && (
             <details>
@@ -344,7 +353,7 @@ function SubscriptionRow({
       )}
       <div className="flex flex-wrap gap-2">
         <button className="ui-button" aria-expanded={expanded} onClick={onToggle} type="button">
-          {expanded ? "Hide deliveries" : "Inspect deliveries"}
+          {expanded ? "Hide deliveries" : "View deliveries"}
           <span className="sr-only"> for {name}</span>
         </button>
         {status === "pending" && authorized ? (
@@ -364,7 +373,8 @@ function SubscriptionRow({
         {status !== "revoked" ? (
           <DestructiveConfirmationDialog
             actionLabel="Revoke subscription"
-            description="Wallie will stop sending events to this subscription."
+            cancelLabel="Keep subscription"
+            description="Wallie will stop sending events to this subscription. This doesn’t revoke the delivery credential."
             errorMessage={confirm && feedback?.kind === "error" ? feedback.text : null}
             onConfirm={() => void action.run({ action: "revoke", subscriptionId: id })}
             onOpenChange={(open) => {
@@ -374,7 +384,7 @@ function SubscriptionRow({
             open={confirm}
             pending={confirm && action.isBusy}
             pendingLabel="Revoking…"
-            title={`Revoke ${name}?`}
+            title={<span className="[overflow-wrap:anywhere]">Revoke {name}?</span>}
             trigger={
               <button className="ui-button-danger" disabled={action.isBusy} type="button">
                 Revoke subscription
@@ -412,19 +422,27 @@ function DeliveryHistory({
     (cursor?: string) => {
       const query = new URLSearchParams({ subscriptionId });
       if (cursor) query.set("cursor", cursor);
-      return fetch(`${endpoint}?${query}`, { cache: "no-store" });
+      return requestAccess(`${endpoint}?${query}`, deliveryLoadError);
     },
     [endpoint, subscriptionId],
   );
   const showPage = useCallback((result: DeliveryPage, [cursor]: [string?]) => {
+    if (
+      !Array.isArray(result.deliveries) ||
+      (result.nextCursor !== null && typeof result.nextCursor !== "string")
+    )
+      throw new Error(deliveryLoadError);
     setPage(result);
     setCursor(cursor);
   }, []);
-  const clearPage = useCallback(() => setPage(null), []);
+  const clearPage = useCallback((_message: string, _error: unknown, [cursor]: [string?]) => {
+    setPage(null);
+    setCursor(cursor);
+  }, []);
 
   const read = useApiAction<DeliveryPage, [string?]>({
     call: getDeliveries,
-    errorText: "Could not read delivery history.",
+    errorText: deliveryLoadError,
     onSuccess: showPage,
     onError: clearPage,
     setFlashMessage: setFeedback,
@@ -433,10 +451,14 @@ function DeliveryHistory({
   useEffect(() => {
     void loadDeliveryPage();
   }, [loadDeliveryPage]);
-  const retry = useApiAction<unknown, [string]>({
-    call: (deliveryId) => post(endpoint, { action: "retry", deliveryId }),
-    errorText: "Could not retry delivery.",
-    onSuccess: async () => {
+  const retryUnavailable =
+    "Couldn’t confirm the delivery was queued. Refresh deliveries before trying again.";
+  const retry = useApiAction<{ queued?: unknown }, [string]>({
+    call: (deliveryId) =>
+      requestAccess(endpoint, retryUnavailable, { action: "retry", deliveryId }),
+    errorText: retryUnavailable,
+    onSuccess: async ({ queued }) => {
+      if (queued !== true) throw new Error(retryUnavailable);
       setReplayId(null);
       await read.run(cursor);
     },
@@ -485,7 +507,9 @@ function DeliveryHistory({
         ) : null}
       </div>
       {page && page.deliveries.length === 0 ? (
-        <p className="type-secondary text-muted">No deliveries on this page.</p>
+        <p className="type-secondary text-muted">
+          {cursor ? "No older deliveries." : "No deliveries yet."}
+        </p>
       ) : null}
       {page?.deliveries.length ? (
         <ul className="divide-y divide-border">
@@ -513,6 +537,7 @@ function DeliveryHistory({
                   {delivery.has_unknown_outcome && delivery.status !== "unknown" ? (
                     <p className="type-secondary text-muted">Earlier attempt unconfirmed.</p>
                   ) : null}
+                  {unconfirmed && <p className="type-secondary text-muted">{unconfirmedWarning}</p>}
                   {delivery.next_attempt_at ? (
                     <p className="type-secondary text-muted">
                       Next attempt <GovernanceTime value={delivery.next_attempt_at} />
@@ -521,11 +546,11 @@ function DeliveryHistory({
                 </div>
                 {canRetry && delivery.retryable ? (
                   unconfirmed ? (
-                    <div className="basis-full space-y-2">
-                      <p className="type-secondary text-muted">{unconfirmedWarning}</p>
+                    <div className="basis-full">
                       <DestructiveConfirmationDialog
-                        actionLabel="Replay delivery"
-                        description={unconfirmedWarning}
+                        actionLabel="Queue replay"
+                        cancelLabel="Don’t replay"
+                        description={`${unconfirmedWarning} Check its logs by event ID before replaying. If you replay it, the receiver should ignore duplicates with the same ID.`}
                         errorMessage={feedback?.kind === "error" ? feedback.text : null}
                         onConfirm={() => void retry.run(delivery.id)}
                         onOpenChange={(open) => {
