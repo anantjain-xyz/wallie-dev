@@ -1282,11 +1282,12 @@ describe("ShellHeader", () => {
       "href",
       "/w/another-acme",
     );
-    expect(within(menu).getByRole("menuitem", { name: "Tailspin Toys" })).toHaveAttribute(
-      "href",
-      "/w/tailspin",
-    );
-    fireEvent.keyDown(current, { key: "Escape" });
+    const tailspin = within(menu).getByRole("menuitem", { name: "Tailspin Toys" });
+    expect(tailspin).toHaveAttribute("href", "/w/tailspin");
+    fireEvent.keyDown(menu, { key: "t" });
+    fireEvent.keyDown(menu, { key: "a" });
+    await waitFor(() => expect(tailspin).toHaveFocus());
+    fireEvent.keyDown(tailspin, { key: "Escape" });
     await waitFor(() => expect(trigger).toHaveFocus());
   });
 

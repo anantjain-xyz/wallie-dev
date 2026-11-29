@@ -144,6 +144,7 @@ export function HeaderFactoryMenu({
                     data-value="all"
                     onSelect={() => onValueChange("all")}
                     role="menuitemradio"
+                    textValue={allChoice.label}
                   >
                     <LayersIcon
                       className={cn(
@@ -190,6 +191,7 @@ export function HeaderFactoryMenu({
                         key={choice.value}
                         onSelect={() => onValueChange(choice.value)}
                         role="menuitemradio"
+                        textValue={choice.label}
                       >
                         <FactoryIcon
                           className={cn(
@@ -218,7 +220,7 @@ export function HeaderFactoryMenu({
           </>
         ) : null}
         {manageDisabled ? (
-          <DropdownMenuItem className="text-muted" disabled>
+          <DropdownMenuItem className="text-muted" disabled textValue="Manage factories">
             <SlidersIcon className="size-4 shrink-0 text-muted" />
             <span className="min-w-0 flex-1 font-medium">Manage factories</span>
             <ArrowRightIcon className="size-3.5 shrink-0 text-muted" />
@@ -227,6 +229,7 @@ export function HeaderFactoryMenu({
           <DropdownMenuItem
             asChild
             className="text-muted hover:text-foreground focus:text-foreground"
+            textValue="Manage factories"
           >
             <Link
               data-guarded-factory-link={onManage ? "" : undefined}

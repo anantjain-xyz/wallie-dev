@@ -104,7 +104,7 @@ export function WorkspaceSwitcher({
             .filter(Boolean)
             .join(" · ");
           return (
-            <DropdownMenuItem asChild key={slug}>
+            <DropdownMenuItem asChild key={slug} textValue={name}>
               <Link
                 {...(isCurrent ? currentPipelineLink : { href: workspaceBasePath(slug) })}
                 aria-current={isCurrent ? "true" : undefined}

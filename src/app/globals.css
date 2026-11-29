@@ -774,6 +774,12 @@
     @apply border-transparent bg-control-muted;
   }
 
+  .ui-shell-scope-trigger:focus-visible {
+    border-color: transparent;
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+
   .ui-scope-menu :is(.ui-menu-item, .ui-select-item) {
     @apply min-h-8 gap-2.5 px-2.5 py-1.5 text-[13px];
   }
