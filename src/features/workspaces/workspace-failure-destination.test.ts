@@ -13,6 +13,24 @@ it("offers Sessions from Settings and Settings from a nested page", () => {
   });
 });
 
+it("offers Settings from a failed Factory Pipeline page", () => {
+  expect(workspaceFailureDestination("acme", "/w/acme/settings/factory-definition", null)).toEqual({
+    href: "/w/acme/settings",
+    label: "Back to settings",
+  });
+});
+
+it("falls back between Sessions and the sessions board", () => {
+  expect(workspaceFailureDestination("acme", "/w/acme/sessions", "/w/acme/inbox")).toEqual({
+    href: "/w/acme",
+    label: "Back to sessions board",
+  });
+  expect(workspaceFailureDestination("acme", "/w/acme", null)).toEqual({
+    href: "/w/acme/sessions",
+    label: "Back to sessions",
+  });
+});
+
 it.each([
   ["/w/acme/sessions?scope=all&q=build&create=1", "/w/acme/sessions?scope=all&q=build", "sessions"],
   ["/w/acme/inbox?kind=review", "/w/acme/inbox?kind=review", "inbox"],
