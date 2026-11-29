@@ -76,8 +76,8 @@ export async function prepareSourceDelivery(input: {
       });
       if (error) throw new Error("Upload failed.");
       checkpointPath = path;
-      input.onDurable();
     } catch {
+      input.signal?.throwIfAborted();
       // The bounded fallback is private DB data, never a log or diagnostic.
       fallback = checkpoint.bytes.toString("base64");
     }
@@ -112,9 +112,8 @@ export async function prepareSourceDelivery(input: {
       })
     : input.admin.rpc("prepare_session_source_delivery", sourceArgs);
   const { data, error } = await (input.signal ? request.abortSignal(input.signal) : request);
-  if (error)
-    throw new SourcePreservationError(checkpoint.kind === "unchanged" || checkpointPath !== "");
-  if (data === true) input.onDurable();
+  if (error) throw new SourcePreservationError(checkpoint.kind === "unchanged");
+  if (data === true && checkpoint.kind === "bundle") input.onDurable();
   input.signal?.throwIfAborted();
   return data === true;
 }

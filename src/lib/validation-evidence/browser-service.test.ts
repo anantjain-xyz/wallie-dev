@@ -249,6 +249,40 @@ const videoResult = {
 };
 
 describe("exact video retention", () => {
+  it("persists exact mixed outcomes before rejecting a failed required video check", async () => {
+    const { rpc, input } = fixtures();
+    await expect(
+      recordBrowserVerification({
+        ...input,
+        approvedToolIds: [scope, videoScope],
+        videoRuntime: {
+          approvalScopeId: videoScope,
+          captureVideo: vi.fn().mockResolvedValue({
+            status: "failed",
+            reason: "capture_failed",
+          }),
+        },
+        timings: vi.fn().mockResolvedValue(undefined),
+        required: new Set(["browser:video:inbox"]),
+      }),
+    ).rejects.toMatchObject({ code: "validation_failed" });
+    expect(upload).toHaveBeenCalledOnce();
+    expect(rpc).toHaveBeenLastCalledWith(
+      "record_session_browser_screenshot_verification",
+      expect.objectContaining({
+        p_run_id: runId,
+        p_attempt_count: identity.attemptCount,
+        p_commit_sha: identity.commitSha,
+        p_validation_tree_sha: identity.treeSha,
+        p_transfers: [expect.objectContaining({ operationId })],
+        p_records: [
+          expect.objectContaining({ kind: "screenshot", status: "captured" }),
+          expect.objectContaining({ kind: "video", status: "failed", reason: "capture_failed" }),
+        ],
+      }),
+    );
+  });
+
   it("settles two independently approved media reservations in one receipt", async () => {
     const { rpc, input } = fixtures();
     const videoOperationId = "10000000-0000-4000-8000-000000000006";

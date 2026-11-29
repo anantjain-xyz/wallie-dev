@@ -132,7 +132,9 @@ The sandbox wrapper bounds and cancels its command process group. A retained
 bundle is not an accepted checkpoint.
 The existing immutable publication intent, once created from a valid result,
 may recover within its original deadline. PR synchronization remains downstream
-of adoption. Required visual checks still need the existing approved capture
+of adoption. Storage acknowledging a file does not release the sandbox until
+the source record is confirmed in Postgres. Retry never infers permission or
+identity from an unbound Storage object. Required visual checks still need the existing approved capture
 runtime; the Workerd fallback does not add one or treat unavailable media as
 passing.
 

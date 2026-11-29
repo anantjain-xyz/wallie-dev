@@ -283,17 +283,19 @@ export async function recordBrowserVerification(input: {
     (record) =>
       record.status !== "captured" && input.required?.has(`browser:${record.kind}:${record.key}`),
   );
+  const failure =
+    blocked &&
+    new AttemptHandoffError(
+      blocked.status === "unavailable" ? "validation_unavailable" : "validation_failed",
+    );
   if (!transfers.length) {
     const { error } = await bounded(VALIDATION_IO_MS, (signal) =>
       recordWithoutMedia(admin, identity, records, signal),
     );
-    if (timings && error && !blocked) throw new AttemptHandoffError("validation_incomplete");
+    if (failure) throw failure;
+    if (timings && error) throw new AttemptHandoffError("validation_incomplete");
+    return;
   }
-  if (blocked)
-    throw new AttemptHandoffError(
-      blocked.status === "unavailable" ? "validation_unavailable" : "validation_failed",
-    );
-  if (!transfers.length) return;
 
   const capturedVideo = records.some(
     (record) => record.status === "captured" && record.kind === "video",
@@ -326,7 +328,7 @@ export async function recordBrowserVerification(input: {
   });
   signal?.throwIfAborted();
   if (error) {
-    if (timings) throw new AttemptHandoffError("validation_incomplete");
+    if (timings) throw failure ?? new AttemptHandoffError("validation_incomplete");
     // The server may have committed before the response failed. Leave the
     // reservations to the normal recovery fence without removing any bytes here.
     await recordWithoutMedia(
@@ -347,4 +349,5 @@ export async function recordBrowserVerification(input: {
       signal,
     );
   }
+  if (failure) throw failure;
 }

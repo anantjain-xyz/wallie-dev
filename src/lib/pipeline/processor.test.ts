@@ -444,6 +444,7 @@ interface MockOptions {
     remaining_execution_ms?: number | null;
     total_tokens?: number;
   };
+  executionBudgetDelay?: () => Promise<void>;
   usageExhaustionCode?: string | null;
   usageError?: { message: string };
   phaseOwnershipLost?: (phase: unknown) => boolean;
@@ -908,6 +909,7 @@ function buildAdminMock(opts: MockOptions) {
       return { data: true, error: null };
     }
     if (fn === "get_session_execution_budget") {
+      await opts.executionBudgetDelay?.();
       return {
         data: [
           {
@@ -1509,6 +1511,39 @@ describe("processPipelineJob (generic stage runner)", () => {
           p_retry: false,
         }),
       );
+      expect(mocked.createSessionSandbox).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("bounds a budget lookup that ignores abort even without a supervisor", async () => {
+    vi.useFakeTimers();
+    try {
+      const started = Promise.withResolvers<void>();
+      const ignored = Promise.withResolvers<void>();
+      const { admin, rpc } = buildAdminMock({
+        session: baseSession(),
+        executionBudgetDelay: async () => {
+          started.resolve();
+          await ignored.promise;
+        },
+      });
+      const deadlineAt = new Date(Date.now() + 60_000).toISOString();
+      const operation = processPipelineJob({ admin, job: baseJob(), deadlineAt });
+      await started.promise;
+      await vi.advanceTimersByTimeAsync(60_000);
+      await expect(operation).resolves.toMatchObject({ result: "error" });
+      expect(rpc).toHaveBeenCalledWith(
+        "fail_session_job_attempt",
+        expect.objectContaining({
+          p_error: "Wallie attempt exceeded its deadline.",
+          p_retry: false,
+        }),
+      );
+      ignored.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(mocked.loadValidationProfile).not.toHaveBeenCalled();
       expect(mocked.createSessionSandbox).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();

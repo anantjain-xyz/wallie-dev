@@ -568,7 +568,10 @@ async function runStage(input: {
       captureOrderedEvents,
     );
     capture = runEvents;
-    const executionBudget = await loadSessionExecutionBudget(admin, session.id);
+    const executionBudget = await untilAbort(
+      () => loadSessionExecutionBudget(admin, session.id, signal),
+      signal,
+    );
     if (executionBudget?.exhaustionCode) {
       throw new ExecutionBudgetExhaustedError(executionBudget.exhaustionCode);
     }
@@ -1280,6 +1283,7 @@ async function runStage(input: {
                 attemptCount: job.attempt_count,
                 jobId: job.id,
                 runId: ownedRunId,
+                signal: agentSignal,
                 usage: eventUsage,
               }),
             agentSignal,
@@ -1328,6 +1332,7 @@ async function runStage(input: {
           finalize: true,
           jobId: job.id,
           runId: ownedRunId,
+          signal: agentSignal,
           usage,
         }),
       agentSignal,

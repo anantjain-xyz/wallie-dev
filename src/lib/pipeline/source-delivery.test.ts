@@ -140,7 +140,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("records Storage durability before the outbox and uses a deterministic tenant key", async () => {
+it("uses the deterministic tenant key but confirms the source row before releasing custody", async () => {
   const { admin, rpc } = makeAdmin();
   const durable = vi.fn();
   expect(
@@ -164,7 +164,9 @@ it("records Storage durability before the outbox and uses a deterministic tenant
       bytes,
     }),
   );
-  expect(durable.mock.invocationCallOrder[0]).toBeLessThan(rpc.mock.invocationCallOrder[0]);
+  expect(mocked.upload.mock.invocationCallOrder[0]).toBeLessThan(rpc.mock.invocationCallOrder[0]);
+  expect(durable).toHaveBeenCalledOnce();
+  expect(durable.mock.invocationCallOrder[0]).toBeGreaterThan(rpc.mock.invocationCallOrder[0]);
   expect(rpc).toHaveBeenCalledWith(
     "prepare_session_source_delivery",
     expect.objectContaining({ p_checkpoint_path: "workspace/run.bundle", p_bundle_base64: "" }),
@@ -190,7 +192,8 @@ it("atomically prepares source and the full original artifact intent with its ve
       workspaceId: "workspace",
     }),
   ).toBe(true);
-  expect(durable.mock.invocationCallOrder[0]).toBeLessThan(rpc.mock.invocationCallOrder[0]);
+  expect(durable).toHaveBeenCalledOnce();
+  expect(durable.mock.invocationCallOrder[0]).toBeGreaterThan(rpc.mock.invocationCallOrder[0]);
   expect(rpc).toHaveBeenCalledExactlyOnceWith(
     "prepare_session_source_and_checkpoint_publication",
     expect.objectContaining({
@@ -245,6 +248,7 @@ it.each([
 
 it("waits for the source, artifact and usage transaction receipt before resolving preparation", async () => {
   const { admin, rpc } = makeAdmin();
+  const durable = vi.fn();
   let acknowledge!: (value: { data: boolean; error: null }) => void;
   const receipt = new Promise<{ data: boolean; error: null }>((resolve) => {
     acknowledge = resolve;
@@ -256,7 +260,7 @@ it("waits for the source, artifact and usage transaction receipt before resolvin
     baseBranch: "trunk",
     body: "Done",
     checkpoint,
-    onDurable: vi.fn(),
+    onDurable: durable,
     publication: {
       artifactMarkdown: "Done",
       expectedArtifactVersion: 1,
@@ -276,9 +280,11 @@ it("waits for the source, artifact and usage transaction receipt before resolvin
     expect.objectContaining({ p_input_tokens: 10, p_output_tokens: 20 }),
   );
   expect(resolved).toBe(false);
+  expect(durable).not.toHaveBeenCalled();
   expect(mocked.push).not.toHaveBeenCalled();
   acknowledge({ data: true, error: null });
   await expect(preparing).resolves.toBe(true);
+  expect(durable).toHaveBeenCalledOnce();
 });
 
 it("stores the private bundle fallback and publication intent in the same transaction", async () => {
@@ -366,7 +372,7 @@ it.each([false, true])(
     await expect(preparing).rejects.toThrow("No artifact was published");
     await expect(preparing).rejects.not.toThrow("private synthetic source");
     await expect(preparing).rejects.not.toThrow("Private original artifact");
-    expect(durable).toHaveBeenCalledTimes(storageUnavailable ? 0 : 1);
+    expect(durable).not.toHaveBeenCalled();
     expect(mocked.push).not.toHaveBeenCalled();
     expect(mocked.pr).not.toHaveBeenCalled();
   },
@@ -477,7 +483,7 @@ it("does not report durability when both storage and database writes fail or exp
   expect(durable).not.toHaveBeenCalled();
 });
 
-it("preserves an uploaded checkpoint when a crash or DB failure prevents outbox creation", async () => {
+it("keeps the sandbox recoverable when the upload succeeds but the source receipt fails", async () => {
   const { admin } = makeAdmin({ prepareError: true });
   const durable = vi.fn();
   await expect(
@@ -492,8 +498,8 @@ it("preserves an uploaded checkpoint when a crash or DB failure prevents outbox 
       title: "Build",
       workspaceId: "workspace",
     }),
-  ).rejects.toThrow("checkpoint could not be recorded");
-  expect(durable).toHaveBeenCalledOnce();
+  ).rejects.toThrow("The sandbox is retained until its provider expiry for recovery.");
+  expect(durable).not.toHaveBeenCalled();
   expect(mocked.upload).toHaveBeenCalledWith(
     admin,
     expect.objectContaining({ path: "workspace/run.bundle" }),
