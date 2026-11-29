@@ -4,7 +4,7 @@ A smoke test exercises a saved factory draft or a previously active revision. It
 
 ## Run a test
 
-Workspace owners and admins can run tests in **Settings → Factory definition**. Save the draft first, then run its configuration test. Select a previously active revision to test it before rollback. The history shows each attempt, and **View evidence** loads the exact receipt. Its permalink opens that saved candidate and receipt together.
+Workspace owners and admins can run tests in **Factory → Pipeline**. Save the draft first, then run its configuration test. Select a previously active revision to test it before rollback. The history shows each attempt, and **View evidence** loads the exact receipt. Its permalink opens that saved candidate and receipt together.
 
 API calls use `/api/workspaces/[workspaceId]/factory-definition/candidate-tests`.
 

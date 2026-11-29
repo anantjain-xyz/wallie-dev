@@ -87,6 +87,27 @@ describe("browser factory setup endpoint", () => {
     });
   });
 
+  it("repairs only the displayed default pipeline through the guarded command", async () => {
+    const pipelineId = assignedId;
+    rpc.mockResolvedValue({ data: pipelineId, error: null });
+    const response = await post({
+      action: "repair-default-pipeline",
+      expectedActivationNumber: 3,
+      expectedDraftId: draftId,
+      pipelineId,
+    });
+    expect(response.status).toBe(201);
+    expect(await response.json()).toEqual({ id: pipelineId });
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("repair_empty_default_pipeline", {
+      p_workspace_id: workspaceId,
+      p_factory_id: factoryId,
+      p_actor_user_id: userId,
+      p_expected_activation_number: 3,
+      p_expected_draft_id: draftId,
+      p_pipeline_id: pipelineId,
+    });
+  });
+
   it.each([
     ["P0002", 404, "This repository is no longer available to assign."],
     ["PT409", 409, "The factory draft changed. Reload before continuing setup."],

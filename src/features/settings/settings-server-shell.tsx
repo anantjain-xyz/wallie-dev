@@ -26,7 +26,10 @@ import {
   VercelIntegrationIsland,
   WorkspaceSecretsIntegrationIsland,
 } from "@/features/settings/islands/integration-islands";
-import { PipelineIsland } from "@/features/settings/islands/pipeline-island";
+import {
+  DefaultDeliveryPolicy,
+  DefaultPipelineHandoff,
+} from "@/features/settings/default-pipeline-handoff";
 import { PersonalSettingsNavigation } from "@/features/settings/personal-settings-navigation";
 import {
   DangerActionsIsland,
@@ -156,6 +159,10 @@ async function IntegrationDetails({
   const data = completeSettingsData(initialData, setup.value);
   const factory = await defaultFactory;
   const factoryName = factory?.name;
+  const editorHref =
+    data.canManage && factory
+      ? workspaceFactoryDefinitionPath(data.workspace.slug, { factory: factory.id })
+      : undefined;
   return (
     <>
       <Section
@@ -163,17 +170,26 @@ async function IntegrationDetails({
         tagline={`${factoryName ? `${factoryName} is the workspace default.` : "These settings apply to the default factory."}${data.canManage ? " Publish the draft to use it for new sessions." : ""}`}
         title="Default factory"
       >
-        <FactorySettingsPanel
-          editorHref={
-            data.canManage && factory
-              ? workspaceFactoryDefinitionPath(data.workspace.slug, { factory: factory.id })
-              : undefined
-          }
-        />
+        <FactorySettingsPanel editorHref={editorHref} />
       </Section>
-      <PipelineIsland data={data} factoryName={factoryName} />
+      <DefaultPipelineHandoff
+        canManage={data.canManage}
+        editorHref={editorHref}
+        factoryName={factoryName}
+        pipeline={data.canManage ? null : data.pipeline}
+        workspaceMembers={data.canManage ? [] : data.workspaceMembers}
+      />
+      <DefaultDeliveryPolicy
+        canManage={data.canManage}
+        livePipelineId={data.pipeline?.id}
+        workspaceId={data.workspace.id}
+      />
       <RuntimeIntegrationIsland defaultFactoryName={factoryName} initialData={data} />
-      <VerifySetupIsland defaultFactoryName={factoryName} initialData={data} />
+      <VerifySetupIsland
+        defaultFactoryName={factoryName}
+        initialData={data}
+        pipelineRecoveryHref={editorHref ? `${editorHref}#factory-setup` : undefined}
+      />
     </>
   );
 }

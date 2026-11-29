@@ -16,8 +16,9 @@ vi.mock("@/features/settings/islands/integration-islands", () => ({
   VercelIntegrationIsland: () => <p>Sandbox integration island</p>,
   WorkspaceSecretsIntegrationIsland: () => <p>Workspace secrets island</p>,
 }));
-vi.mock("@/features/settings/islands/pipeline-island", () => ({
-  PipelineIsland: () => <p>Pipeline island</p>,
+vi.mock("@/features/settings/default-pipeline-handoff", () => ({
+  DefaultPipelineHandoff: () => <p>Default pipeline handoff</p>,
+  DefaultDeliveryPolicy: () => <p>Delivery policy island</p>,
 }));
 vi.mock("@/features/settings/islands/advanced-islands", () => ({
   MaintenanceIsland: () => <p>Maintenance island</p>,
@@ -119,7 +120,8 @@ describe("Settings server shell", () => {
 
     expect(html).toContain("GitHub integration island");
     expect(html).toContain("Repository integration island");
-    expect(html).toContain("Pipeline island");
+    expect(html).toContain("Default pipeline handoff");
+    expect(html).toContain("Delivery policy island");
     expect(html).toContain("Linear integration island");
     expect(html).toContain("Sandbox integration island");
     expect(html).toContain("Runtime integration island");

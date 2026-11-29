@@ -17,7 +17,7 @@ Use `expectedActivationNumber: 0` when no definition is active. A stale activati
 
 ## Shared draft in workspace settings
 
-Settings use `/api/workspaces/[workspaceId]/factory-definition/settings` to show the published activation and the latest draft for that activation. The existing pipeline, coding agent, sandbox provider, execution policy, and delivery policy controls save sections of the same draft.
+Factory → Pipeline is the stage authoring surface. Its draft saves also carry pipeline names and archived-stage history without changing the live pipeline. The Integrations bookmark links owners and admins to that factory and shows published or live stages to members. Integrations still uses `/api/workspaces/[workspaceId]/factory-definition/settings` for the Default factory status and its coding agent, sandbox provider, execution policy, and delivery policy controls, which save sections of the same draft.
 
 - Each section saves against the activation number and draft ID that supplied its values. A stale save returns `409`. **Reload configuration** refreshes those identities and retains unsaved fields.
 - **Publish draft** activates the exact saved draft displayed in Settings. Staged policy revisions join the published configuration in the activation transaction.

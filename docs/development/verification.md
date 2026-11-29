@@ -405,11 +405,14 @@ issue links at 390px. The rest of the page remains covered.
 The checked-in development visual-proof surfaces are the retained `/dev/*`
 routes: `/dev/content-visibility` for the rendering benchmark,
 `/dev/sessions-ledger` for hydration coverage, `/dev/ui-primitives` for the
-accessibility-primitives walkthrough, `/dev/pipeline-editor` for pipeline
-editor accessibility and UX captures, and `/dev/statuses` for the responsive
+accessibility-primitives walkthrough, and `/dev/statuses` for the responsive
 status showcase. For other user-facing changes, capture the affected
 production route at the relevant states and viewports; there is no separate
 unreferenced fixture-lab route to keep in sync.
+
+Pipeline authoring and recovery are exercised on the real Factory route by
+`e2e/factory-qualification.spec.ts -g "Default Pipeline cutover"` with disposable local Supabase
+(`WALLIE_FACTORY_QUALIFICATION=1`).
 
 To run the complete checked-in Playwright inventory after building:
 

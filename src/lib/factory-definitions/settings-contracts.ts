@@ -11,7 +11,7 @@ import {
 import { sandboxProviderSchema } from "@/lib/sandbox-connections/contracts";
 
 const uuid = z.string().uuid();
-const pipelineName = z.string().trim().min(1).max(80);
+export const pipelineNameSchema = z.string().trim().min(1, "Enter a pipeline name.").max(80);
 const activationNumber = z
   .number()
   .int()
@@ -40,7 +40,7 @@ export const factorySettingsAgentSchema = z.object({
 const patch = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("pipeline"),
-    name: pipelineName,
+    name: pipelineNameSchema,
     operatingRulesMd: pipelineOperatingRulesSchema,
     stages: stage.extend({ id: uuid.nullish() }).array().min(1),
   }),
@@ -73,7 +73,7 @@ export const factorySettingsSnapshotSchema = z.object({
   pipeline: z.object({
     id: uuid,
     isDefault: z.boolean(),
-    name: pipelineName,
+    name: pipelineNameSchema,
     operatingRulesMd: pipelineOperatingRulesSchema,
     stages: displayedStage.array(),
     archivedStages: archivedFactoryStageSchema.array(),

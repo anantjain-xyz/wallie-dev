@@ -161,6 +161,80 @@ describe("factory definition commands", () => {
     },
   );
 
+  it("writes a first draft rename and archives a removed live stage outside the compiled definition", async () => {
+    const removedId = "54200000-0001-4000-8000-000000000010";
+    const { admin } = fixture(({ url, body }) => {
+      if (url.pathname.endsWith("/factory_definition_drafts")) return Response.json([]);
+      if (url.pathname.endsWith("/pipeline_stages")) {
+        return Response.json([
+          { id: stageId, archived_at: null },
+          {
+            id: removedId,
+            pipeline_id: pipelineId,
+            archived_at: null,
+            position: 2,
+            slug: "review",
+            name: "Review",
+            prompt_template_md: "Review the result.",
+            description: "",
+            anyone_can_approve: true,
+            approver_member_ids: [],
+          },
+        ]);
+      }
+      expect(body).toMatchObject({
+        p_definition_json: stored.definition_json,
+        p_canonical_digest: stored.canonical_digest,
+        p_settings_metadata: {
+          pipelineName: "Release pipeline",
+          newStageIds: [],
+          archivedStages: [
+            {
+              id: removedId,
+              name: "Review",
+              slug: "review",
+              promptTemplateMd: "Review the result.",
+            },
+          ],
+        },
+      });
+      return Response.json({ id: draftId });
+    });
+    await expect(
+      mutateFactoryDefinition({
+        admin,
+        workspaceId,
+        actorUserId,
+        command: {
+          action: "draft",
+          expectedActivationNumber: 0,
+          expectedDraftId: null,
+          source,
+          pipelineRename: { pipelineId, name: "Release pipeline" },
+        },
+      }),
+    ).resolves.toMatchObject({ ok: true });
+  });
+
+  it("rejects a name belonging to a different pipeline before writing a draft", async () => {
+    const { admin, fetch } = fixture(() => Response.json([]));
+    await expect(
+      mutateFactoryDefinition({
+        admin,
+        workspaceId,
+        actorUserId,
+        command: {
+          action: "draft",
+          expectedActivationNumber: 0,
+          expectedDraftId: null,
+          source,
+          pipelineRename: { pipelineId: repositoryId, name: "Wrong pipeline" },
+        },
+      }),
+    ).resolves.toMatchObject({ ok: false, status: 422, diagnostics: [{ path: ["pipelineName"] }] });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it("carries the exact published stage archive into the next declarative draft", async () => {
     const removedId = "54200000-0001-4000-8000-000000000010";
     const retainedArchiveId = "54200000-0001-4000-8000-000000000011";

@@ -7,7 +7,7 @@ final-approval delivery gate. Merge remains a manual action in GitHub.
 
 ## Configure a pipeline
 
-Workspace owners and admins can edit **Settings → Integrations → Pipeline → Delivery
+Workspace owners and admins can edit **Settings → Integrations → Delivery
 policy**. A policy belongs to a pipeline, not a stage name. Code delivery always
 requires a canonical session PR. Analysis work can explicitly use `analysis`,
 which supports `not_applicable` without a repository or PR.

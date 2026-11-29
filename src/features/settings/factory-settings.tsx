@@ -16,6 +16,7 @@ import {
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { useCandidateTests } from "@/features/factory-definition/use-candidate-tests";
+import { notifySessionRepositoriesChanged } from "@/features/sessions/session-repository-cache-events";
 import { useBlockPersonalSettings } from "@/features/settings/personal-settings-navigation";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import { workspaceActionError } from "@/features/settings/workspace-action-error";
@@ -27,13 +28,7 @@ import {
 } from "@/lib/factory-definitions/settings-contracts";
 
 type Phase = "loading" | "legacy" | "ready" | "error";
-const formSections = [
-  "pipeline",
-  "agent",
-  "sandboxProvider",
-  "executionPolicy",
-  "deliveryPolicy",
-] as const;
+const formSections = ["agent", "sandboxProvider", "executionPolicy", "deliveryPolicy"] as const;
 type FormSection = (typeof formSections)[number];
 
 type DirtySection = {
@@ -246,6 +241,7 @@ export function FactorySettingsProvider({
         expectedActivationNumber: baseline.activationNumber,
         draftId: baseline.draft.id,
       });
+      notifySessionRepositoriesChanged(workspaceId);
     } catch (caught) {
       candidateTests.refresh();
       setError(caught instanceof Error ? caught.message : "The draft could not be published.");
@@ -454,7 +450,6 @@ export function useFactorySettingsForm(section: FormSection) {
 }
 
 const sectionLabels: Record<FormSection, string> = {
-  pipeline: "pipeline",
   agent: "coding agent",
   sandboxProvider: "sandbox provider",
   executionPolicy: "execution policy",

@@ -6,7 +6,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { deliveryRequirementsSchema } from "@/lib/delivery-policy/contracts";
 import { executionRequirementsSchema } from "@/lib/execution-policy/contracts";
-import { mapStageRow } from "@/lib/pipeline/stages";
 import type { Database } from "@/lib/supabase/database.types";
 
 import { factoryActivationRequirements, loadFactoryDefinitionCatalog } from "./authority";
@@ -32,6 +31,7 @@ import {
   catalogWithSettingsCandidates,
   latestFactoryDraft,
   loadStageAnchors,
+  projectFactoryStageArchive,
   readFactorySettingsMetadata,
   saveSettingsFactoryDraft,
 } from "./settings-persistence";
@@ -50,7 +50,6 @@ import {
 type Client = SupabaseClient<Database>;
 type Identity = NonNullable<FactorySettingsSnapshot["published"]>;
 type DefinitionRecord = Identity & { definitionJson: string; bundle: CompiledFactoryDefinition };
-type ArchivedStage = FactorySettingsSnapshot["pipeline"]["archivedStages"][number];
 
 function readRecord(row: {
   id: string;
@@ -138,14 +137,6 @@ async function loadSettingsContext(
       ? draftRow.data.settings_metadata
       : publishedMetadata?.data?.settings_metadata;
   const metadata = readFactorySettingsMetadata(privateMetadata);
-  const archived = new Map<string, ArchivedStage>();
-  for (const row of stageRows) {
-    if (row.archived_at && row.slug !== "factory-stage-" + row.id) {
-      archived.set(row.id, { ...mapStageRow(row), archivedAt: row.archived_at });
-    }
-  }
-  for (const stage of metadata.archivedStages ?? []) archived.set(stage.id, stage);
-  const activeStageIds = new Set(bundle.stages.map(({ id }) => id));
 
   return {
     factoryId: selectedFactoryId,
@@ -158,9 +149,11 @@ async function loadSettingsContext(
       id: pipeline.id,
       isDefault: pipeline.is_default,
       name: (draft && metadata.pipelineName) || pipeline.name,
-      archivedStages: [...archived.values()]
-        .filter(({ id }) => !activeStageIds.has(id))
-        .sort((left, right) => right.archivedAt.localeCompare(left.archivedAt)),
+      archivedStages: projectFactoryStageArchive(
+        stageRows,
+        metadata.archivedStages ?? [],
+        bundle.stages,
+      ),
     },
   };
 }

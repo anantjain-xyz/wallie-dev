@@ -74,6 +74,7 @@ import {
 import { cn } from "@/lib/utils";
 
 type OnboardingPageClientProps = {
+  defaultPipelineHref?: string;
   githubStatus?: string | string[];
   initialData: WorkspaceOnboardingData;
   initialNow?: string;
@@ -314,6 +315,7 @@ export function scrollOnboardingSetupToTop(target?: {
 }
 
 export function OnboardingPageClient({
+  defaultPipelineHref,
   githubStatus,
   initialData,
   initialNow,
@@ -385,12 +387,14 @@ export function OnboardingPageClient({
   const activeStepAlreadyResolved =
     onboarding.completedSteps.includes(activeStep.id) ||
     onboarding.skippedSteps.includes(activeStep.id);
-  const pipelineEditorUnavailable = activeStep.id === "pipeline" && !data.pipeline;
+  const pipelineEditorUnavailable =
+    activeStep.id === "pipeline" &&
+    (!data.pipeline || (hasCompletedBefore && data.pipeline.stages.length === 0));
   const linearRoutingUnavailable =
     activeStep.id === "linear" && (!data.pipeline || data.pipeline.stages.length === 0);
   const inlineCompletionUnavailable = pipelineEditorUnavailable || linearRoutingUnavailable;
   const requiresInlineCompletion =
-    (activeStep.id === "pipeline" || activeStep.id === "linear") &&
+    ((activeStep.id === "pipeline" && !hasCompletedBefore) || activeStep.id === "linear") &&
     !inlineCompletionUnavailable &&
     !activeStepAlreadyResolved;
   const githubContinueBlocked = activeStep.id === "github" && !canCompleteGitHubSetupStep(data);
@@ -1032,6 +1036,7 @@ export function OnboardingPageClient({
               <ActiveOnboardingStep
                 items={railItems}
                 data={data}
+                defaultPipelineHref={defaultPipelineHref}
                 initialNow={renderNow}
                 isSaving={isSaving}
                 onCompleteStep={completeCurrentStep}

@@ -250,7 +250,7 @@ function DeliveryPolicyControls({
       <div className="max-w-2xl space-y-2">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h4 className="text-[15px] font-semibold text-foreground" id={`${descriptionId}-title`}>
-            Delivery policy
+            Delivery requirements
           </h4>
           <span className="text-xs text-muted">
             {!factory &&

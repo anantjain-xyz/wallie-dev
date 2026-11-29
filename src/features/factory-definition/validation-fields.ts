@@ -2,6 +2,7 @@ import type { SerialFactoryDefinition } from "@/lib/factory-definitions/schema";
 
 const topFields = {
   pipeline: "Pipeline",
+  pipelineName: "Pipeline name",
   implementationAgent: "Implementation agent prompt revision",
   executionPolicy: "Execution policy revision",
   deliveryPolicy: "Delivery policy revision",

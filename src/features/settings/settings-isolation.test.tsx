@@ -7,9 +7,11 @@ import { describe, expect, it, vi } from "vitest";
 import { onboardingData } from "@/features/onboarding/fixtures";
 import { deriveActiveSandboxConnectionHealth } from "@/features/onboarding/sandbox-connection-health";
 import type { SettingsPageData } from "@/features/settings/data";
+import type { LinearRoutingConfig } from "@/lib/linear-routing/contracts";
 import type { SandboxSettingsResponse } from "@/lib/sandbox-connections/contracts";
 
 const renders = vi.hoisted(() => ({ github: 0, runtime: 0, vercel: 0 }));
+const useFactorySettings = vi.hoisted(() => vi.fn());
 
 vi.mock("@/features/settings/agent-config-section", () => ({
   AgentConfigSection: ({ extraContent }: { extraContent: ReactNode }) => {
@@ -21,6 +23,7 @@ vi.mock("@/features/settings/factory-settings", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/settings/factory-settings")>()),
   FactorySettingsForm: ({ children }: { children: (revision: object) => ReactNode }) =>
     children({}),
+  useFactorySettings,
 }));
 vi.mock("@/features/settings/factory-sandbox-provider-settings", () => ({
   FactorySandboxProviderSettings: ({ settings }: { settings: SandboxSettingsResponse }) => (
@@ -55,8 +58,18 @@ vi.mock("@/features/settings/github-install-section", () => ({
 }));
 
 vi.mock("@/features/settings/linear-configuration-section", () => ({
-  LinearConfigurationSection: ({ stages }: { stages: Array<{ slug: string }> }) => (
-    <output>Linear stages {stages.map((stage) => stage.slug).join(", ")}</output>
+  LinearConfigurationSection: ({
+    routing,
+    stages,
+  }: {
+    routing: LinearRoutingConfig;
+    stages: Array<{ slug: string }>;
+  }) => (
+    <>
+      <output>Linear stages {stages.map((stage) => stage.slug).join(", ")}</output>
+      <output>Land route {routing.landStageSlug}</output>
+      <output>Rework route {routing.reworkStageSlug}</output>
+    </>
   ),
 }));
 
@@ -130,10 +143,7 @@ import {
   RuntimeIntegrationIsland,
   VercelIntegrationIsland,
 } from "@/features/settings/islands/integration-islands";
-import {
-  dispatchSettingsDataChanged,
-  SETTINGS_PIPELINE_CHANGED,
-} from "@/features/settings/settings-island-events";
+import { dispatchSettingsDataChanged } from "@/features/settings/settings-island-events";
 
 function data(workspaceId = "workspace-1"): SettingsPageData {
   const onboarding = onboardingData({ workspace: { id: workspaceId } });
@@ -184,7 +194,7 @@ describe("Settings client-island isolation", () => {
     expect(screen.getByText("Repository GitHub updated")).not.toBeNull();
   });
 
-  it("refreshes Linear stage options when the pipeline island saves", () => {
+  it("uses the saved live stage list for Linear routing before the first publication", () => {
     const initialData = {
       ...data(),
       linearRouting: {},
@@ -197,20 +207,63 @@ describe("Settings client-island isolation", () => {
       },
     } as unknown as SettingsPageData;
 
-    render(<LinearIntegrationIsland initialData={initialData} />);
+    const { rerender } = render(<LinearIntegrationIsland initialData={initialData} />);
     expect(screen.getByText("Linear stages plan")).not.toBeNull();
 
-    fireEvent(
-      window,
-      new CustomEvent(SETTINGS_PIPELINE_CHANGED, {
-        detail: {
-          ...initialData.pipeline,
-          stages: [{ slug: "design" }, { slug: "build" }],
-        },
-      }),
+    rerender(
+      <LinearIntegrationIsland
+        initialData={
+          {
+            ...initialData,
+            pipeline: {
+              ...initialData.pipeline,
+              stages: [{ slug: "design" }, { slug: "build" }],
+            },
+          } as SettingsPageData
+        }
+      />,
     );
 
     expect(screen.getByText("Linear stages design, build")).not.toBeNull();
+  });
+
+  it("resolves published Linear routing by durable stage IDs and live slug fallback", () => {
+    const initial = data();
+    const pipeline = initial.pipeline!;
+    const [plan] = pipeline.stages;
+    const build = { ...plan, id: "build-stage", slug: "build", position: 2 };
+    try {
+      useFactorySettings.mockReturnValue({
+        phase: "ready",
+        snapshot: {
+          published: { id: "published-revision" },
+          publishedStages: [
+            { id: plan.id, slug: "design" },
+            { id: build.id, slug: "implement" },
+          ],
+        },
+      });
+      render(
+        <LinearIntegrationIsland
+          initialData={{
+            ...initial,
+            pipeline: { ...pipeline, stages: [plan, build] },
+            linearRouting: {
+              ...initial.linearRouting,
+              landStageId: plan.id,
+              landStageSlug: plan.slug,
+              reworkStageId: undefined,
+              reworkStageSlug: build.slug,
+            },
+          }}
+        />,
+      );
+      expect(screen.getByText("Linear stages design, implement")).not.toBeNull();
+      expect(screen.getByText("Land route design")).not.toBeNull();
+      expect(screen.getByText("Rework route implement")).not.toBeNull();
+    } finally {
+      useFactorySettings.mockReset();
+    }
   });
 
   it("applies a sandbox update published between runtime render and subscription", () => {

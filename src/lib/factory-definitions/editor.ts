@@ -28,6 +28,8 @@ import {
   catalogForStoredFactoryDefinition,
   latestFactoryDraft,
   loadStageAnchors,
+  projectFactoryStageArchive,
+  readFactorySettingsMetadata,
 } from "./settings-persistence";
 import { loadSettingsBaseline, type FactoryBaselineSetup } from "./settings-baseline";
 import {
@@ -77,6 +79,7 @@ async function editorDocument(
     created_at: string;
     source_draft_id?: string | null;
     routing_evidence_source_draft_id?: string | null;
+    settings_metadata?: unknown;
   },
   kind: FactoryDefinitionTarget["kind"],
 ): Promise<FactoryEditorDocument> {
@@ -91,6 +94,10 @@ async function editorDocument(
     source: factoryDefinitionFromBundle(bundle),
     bundle,
   };
+  if (kind === "draft") {
+    const { pipelineName } = readFactorySettingsMetadata(row.settings_metadata);
+    if (pipelineName) document.pipelineName = pipelineName;
+  }
   if (kind === "draft" && bundle.modelRouting) {
     const evidenceDraftIds = [row.id];
     if (row.routing_evidence_source_draft_id)
@@ -244,10 +251,11 @@ async function loadEditorBaseline(
     if (fallback.error) throw fallback.error;
     pipeline = fallback.data;
   }
-  if (!pipeline) return { baseline: null, pipelineAvailable: false };
-  if (setup && !setup.repositories.length) return { baseline: null, pipelineAvailable: true };
+  if (!pipeline) return { baseline: null, pipeline: null };
 
   const stages = await loadStageAnchors(client, workspaceId, pipeline.id);
+  const pipelineState = { row: pipeline, stages };
+  if (setup && !setup.repositories.length) return { baseline: null, pipeline: pipelineState };
   const bundle = await loadSettingsBaseline(
     client,
     workspaceId,
@@ -257,14 +265,31 @@ async function loadEditorBaseline(
     factory,
     setup,
   );
-  if (!bundle) return { baseline: null, pipelineAvailable: true };
+  if (!bundle) return { baseline: null, pipeline: pipelineState };
 
   // The live baseline seeds authoring. The compiler checks current authority when it is previewed.
   const schema = bundle.stages.length
     ? serialFactoryDefinitionSchema
     : emptyFactorySetupSourceSchema;
   const source = schema.safeParse(factoryDefinitionFromBundle(bundle));
-  return { baseline: source.success ? { source: source.data } : null, pipelineAvailable: true };
+  return { baseline: source.success ? { source: source.data } : null, pipeline: pipelineState };
+}
+
+async function loadEditorPipeline(
+  client: Client,
+  workspaceId: string,
+  factoryId: string,
+  pipelineId: string,
+) {
+  const { data: row, error } = await client
+    .from("pipelines")
+    .select("id, name, is_default, operating_rules_md")
+    .eq("workspace_id", workspaceId)
+    .eq("factory_id", factoryId)
+    .eq("id", pipelineId)
+    .maybeSingle();
+  if (error) throw error;
+  return row ? { row, stages: await loadStageAnchors(client, workspaceId, row.id) } : null;
 }
 
 export async function loadFactoryEditorSnapshot(
@@ -294,30 +319,47 @@ export async function loadFactoryEditorSnapshot(
   const initialSandboxProvider = readySandboxProviders.includes(sandbox.activeProvider)
     ? sandbox.activeProvider
     : (readySandboxProviders[0] ?? sandbox.activeProvider);
-  const workingPipelineId = published?.bundle.pipelineId ?? workingDraft?.bundle.pipelineId;
-  const [baselineSetup, workingPipeline] = await Promise.all([
-    !activation && !draft
-      ? loadEditorBaseline(
-          client,
-          workspaceId,
-          factory,
-          repositories ? { repositories, sandboxProvider: initialSandboxProvider } : undefined,
-        )
-      : null,
-    repositories && workingPipelineId
-      ? client
-          .from("pipelines")
-          .select("id")
-          .eq("workspace_id", workspaceId)
-          .eq("factory_id", factory.id)
-          .eq("id", workingPipelineId)
-          .maybeSingle()
-      : null,
-  ]);
-  if (workingPipeline?.error) throw workingPipeline.error;
-  const pipelineAvailable = baselineSetup?.pipelineAvailable ?? Boolean(workingPipeline?.data);
+  const working = workingDraft ?? published;
+  const setupPipelineId = published?.bundle.pipelineId ?? workingDraft?.bundle.pipelineId;
+  const [baselineSetup, workingPipeline, publishedMetadata, otherSetupPipeline] = await Promise.all(
+    [
+      !activation && !draft
+        ? loadEditorBaseline(
+            client,
+            workspaceId,
+            factory,
+            repositories ? { repositories, sandboxProvider: initialSandboxProvider } : undefined,
+          )
+        : null,
+      working
+        ? loadEditorPipeline(client, workspaceId, factory.id, working.bundle.pipelineId)
+        : null,
+      !draft && published?.sourceDraftId
+        ? client
+            .from("factory_definition_drafts")
+            .select("settings_metadata")
+            .eq("workspace_id", workspaceId)
+            .eq("factory_id", factory.id)
+            .eq("id", published.sourceDraftId)
+            .maybeSingle()
+        : null,
+      repositories && setupPipelineId && setupPipelineId !== working?.bundle.pipelineId
+        ? client
+            .from("pipelines")
+            .select("id")
+            .eq("workspace_id", workspaceId)
+            .eq("factory_id", factory.id)
+            .eq("id", setupPipelineId)
+            .maybeSingle()
+        : null,
+    ],
+  );
+  if (otherSetupPipeline?.error) throw otherSetupPipeline.error;
+  if (publishedMetadata?.error) throw publishedMetadata.error;
+  const pipeline = baselineSetup?.pipeline ?? workingPipeline;
+  const pipelineAvailable = Boolean(otherSetupPipeline ? otherSetupPipeline.data : pipeline);
   const remainingPipeline =
-    repositories && workingPipelineId && !pipelineAvailable
+    repositories && setupPipelineId && !pipelineAvailable
       ? await client
           .from("pipelines")
           .select("id")
@@ -327,6 +369,28 @@ export async function loadFactoryEditorSnapshot(
           .maybeSingle()
       : null;
   if (remainingPipeline?.error) throw remainingPipeline.error;
+  const metadata = readFactorySettingsMetadata(
+    draft?.settings_metadata ?? publishedMetadata?.data?.settings_metadata,
+  );
+  let defaultPipelineState: FactoryEditorSnapshot["defaultPipeline"];
+  if (factory.is_default) {
+    let defaultPipeline = pipeline?.row.is_default ? pipeline : null;
+    if (!defaultPipeline && working) {
+      const { data, error } = await selectFactoryBaselinePipeline(client, workspaceId, factory);
+      if (error) throw error;
+      if (data)
+        defaultPipeline = {
+          row: data,
+          stages: await loadStageAnchors(client, workspaceId, data.id),
+        };
+    }
+    defaultPipelineState = defaultPipeline
+      ? {
+          id: defaultPipeline.row.id,
+          hasActiveStages: defaultPipeline.stages.some(({ archived_at }) => !archived_at),
+        }
+      : null;
+  }
   let routingMode: FactoryEditorSnapshot["routingMode"];
   let routingCanary: FactoryEditorSnapshot["routingCanary"];
   let routingCanaryAlertId: FactoryEditorSnapshot["routingCanaryAlertId"];
@@ -363,6 +427,21 @@ export async function loadFactoryEditorSnapshot(
     draft: draftDefinition,
     baseline: baselineSetup?.baseline ?? null,
     readySandboxProviders,
+    ...(factory.is_default ? { defaultPipeline: defaultPipelineState } : {}),
+    ...(pipeline
+      ? {
+          pipeline: {
+            id: pipeline.row.id,
+            name: workingDraft?.pipelineName ?? pipeline.row.name,
+            liveName: pipeline.row.name,
+            archivedStages: projectFactoryStageArchive(
+              pipeline.stages,
+              metadata.archivedStages ?? [],
+              working?.source.stages ?? baselineSetup?.baseline?.source.stages ?? [],
+            ),
+          },
+        }
+      : {}),
     ...(repositories
       ? {
           setup: {

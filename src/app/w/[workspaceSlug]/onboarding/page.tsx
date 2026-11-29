@@ -1,9 +1,10 @@
 import { notFound, redirect } from "next/navigation";
 
+import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { loadWorkspaceOnboardingDataForContext } from "@/features/onboarding/data";
 import { OnboardingPageClient } from "@/features/onboarding/onboarding-page-client";
 import { loadAuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
-import { loginPath } from "@/lib/routes";
+import { loginPath, workspaceFactoryDefinitionPath } from "@/lib/routes";
 
 type WorkspaceOnboardingPageProps = {
   params: Promise<{
@@ -28,8 +29,16 @@ export default async function WorkspaceOnboardingPage({
     notFound();
   }
 
+  const defaultFactory = result.data.canManage
+    ? (await loadActiveWorkspaceFactoryOptions(workspaceSlug)).find(({ isDefault }) => isDefault)
+    : undefined;
   return (
     <OnboardingPageClient
+      defaultPipelineHref={
+        defaultFactory
+          ? workspaceFactoryDefinitionPath(workspaceSlug, { factory: defaultFactory.id })
+          : undefined
+      }
       githubStatus={(await searchParams)?.github}
       initialData={result.data}
       initialNow={new Date().toISOString()}

@@ -5,11 +5,12 @@ import { z } from "zod";
 
 import { deliveryRequirementsSchema } from "@/lib/delivery-policy/contracts";
 import { executionRequirementsSchema } from "@/lib/execution-policy/contracts";
-import type { Database } from "@/lib/supabase/database.types";
+import { mapStageRow } from "@/lib/pipeline/stages";
+import type { Database, Tables } from "@/lib/supabase/database.types";
 
 import type { CompiledFactoryDefinition } from "./compiler";
 import type { FactoryDefinitionCatalog } from "./references";
-import { archivedFactoryStageSchema } from "./settings-contracts";
+import { archivedFactoryStageSchema, pipelineNameSchema } from "./settings-contracts";
 import { factoryStageDefinition, readCompiledFactoryDefinition } from "./stored-definition";
 
 type Client = SupabaseClient<Database>;
@@ -27,7 +28,7 @@ const uuid = z.string().uuid();
 
 const metadataSchema = z.object({
   newStageIds: uuid.array().optional(),
-  pipelineName: z.string().trim().min(1).max(80).optional(),
+  pipelineName: pipelineNameSchema.optional(),
   archivedStages: archivedFactoryStageSchema.array().optional(),
   executionPolicy: z.object({ id: uuid, requirements: executionRequirementsSchema }).optional(),
   deliveryPolicy: z.object({ id: uuid, requirements: deliveryRequirementsSchema }).optional(),
@@ -39,7 +40,7 @@ export function readFactorySettingsMetadata(value: unknown): FactorySettingsMeta
 }
 
 export function archiveRemovedFactoryStages(
-  previous: CompiledFactoryDefinition,
+  previous: Pick<CompiledFactoryDefinition, "pipelineId" | "stages">,
   nextStages: readonly { id: string }[],
   archivedStages: NonNullable<FactorySettingsMetadata["archivedStages"]>,
 ) {
@@ -60,6 +61,24 @@ export function archiveRemovedFactoryStages(
   return [...archive.values()].sort((left, right) =>
     right.archivedAt.localeCompare(left.archivedAt),
   );
+}
+
+export function projectFactoryStageArchive(
+  rows: readonly Tables<"pipeline_stages">[],
+  archivedStages: NonNullable<FactorySettingsMetadata["archivedStages"]>,
+  activeStages: readonly { id: string }[],
+) {
+  const archive = new Map<string, (typeof archivedStages)[number]>();
+  for (const row of rows) {
+    if (row.archived_at && row.slug !== "factory-stage-" + row.id) {
+      archive.set(row.id, { ...mapStageRow(row), archivedAt: row.archived_at });
+    }
+  }
+  for (const stage of archivedStages) archive.set(stage.id, stage);
+  const activeIds = new Set(activeStages.map(({ id }) => id));
+  return [...archive.values()]
+    .filter(({ id }) => !activeIds.has(id))
+    .sort((left, right) => right.archivedAt.localeCompare(left.archivedAt));
 }
 
 export function catalogWithSettingsCandidates(
@@ -161,6 +180,7 @@ export async function saveSettingsFactoryDraft({
   client,
   scope,
   expectedDraftId,
+  archiveLiveStages,
   compiled,
   metadata,
   routingDraft,
@@ -173,6 +193,7 @@ export async function saveSettingsFactoryDraft({
     p_expected_activation_number: number;
   };
   expectedDraftId: string | null;
+  archiveLiveStages?: boolean;
   compiled: { bundle: CompiledFactoryDefinition; definitionJson: string; canonicalDigest: string };
   metadata: FactorySettingsMetadata;
   routingDraft?: RoutingDraftWrite;
@@ -181,6 +202,18 @@ export async function saveSettingsFactoryDraft({
     compiled.bundle;
   const anchors = await loadStageAnchors(client, scope.p_workspace_id, pipelineId);
   const anchorIds = new Set(anchors.map(({ id }) => id));
+  const archivedStages = archiveLiveStages
+    ? archiveRemovedFactoryStages(
+        {
+          pipelineId,
+          stages: anchors
+            .filter(({ archived_at }) => !archived_at)
+            .map((row) => ({ ...factoryStageDefinition(mapStageRow(row)), previousStageIds: [] })),
+        },
+        stages,
+        [],
+      )
+    : metadata.archivedStages;
   const args = {
     ...scope,
     ...(expectedDraftId ? { p_expected_draft_id: expectedDraftId } : {}),
@@ -188,6 +221,7 @@ export async function saveSettingsFactoryDraft({
     p_canonical_digest: compiled.canonicalDigest,
     p_settings_metadata: {
       ...metadata,
+      ...(archivedStages?.length ? { archivedStages } : {}),
       newStageIds: stages.filter(({ id }) => !anchorIds.has(id)).map(({ id }) => id),
       executionPolicy:
         metadata.executionPolicy?.id === executionPolicyRevisionId

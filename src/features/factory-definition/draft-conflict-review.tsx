@@ -6,8 +6,8 @@ import {
   planDraftReview,
   resolveDraftReview,
   type DraftInput,
+  type DraftReviewValue,
 } from "@/features/factory-definition/draft-review";
-import type { SerialFactoryDefinition } from "@/lib/factory-definitions/schema";
 
 type Choices = Record<string, "mine" | "latest">;
 
@@ -30,26 +30,32 @@ export function DraftConflictReview({
   onApply,
   onDiscard,
   original,
+  pipelineName,
 }: {
   busy: boolean;
   input: DraftInput;
-  latest: SerialFactoryDefinition | undefined;
-  onApply: (source: SerialFactoryDefinition) => void;
+  latest: DraftReviewValue | undefined;
+  onApply: (value: DraftReviewValue) => void;
   onDiscard: () => void;
-  original: SerialFactoryDefinition;
+  original: DraftReviewValue;
+  pipelineName?: string;
 }) {
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const [review, setReview] = useState<{
     input: DraftInput;
-    latest: SerialFactoryDefinition;
+    latest: DraftReviewValue;
+    pipelineName: string | undefined;
     choices: Choices;
   }>();
   const plan = useMemo(
-    () => latest && planDraftReview(original, input, latest),
-    [original, input, latest],
+    () => latest && planDraftReview(original, input, latest, pipelineName),
+    [original, input, latest, pipelineName],
   );
-  const choices = review?.input === input && review.latest === latest ? review.choices : {};
+  const choices =
+    review?.input === input && review.latest === latest && review.pipelineName === pipelineName
+      ? review.choices
+      : {};
   const ready =
     plan?.ok && plan.changes.every(({ kind, label }) => kind !== "conflict" || choices[label]);
 
@@ -135,6 +141,7 @@ export function DraftConflictReview({
                                 setReview({
                                   input,
                                   latest,
+                                  pipelineName,
                                   choices: { ...choices, [label]: choice },
                                 })
                               }

@@ -456,7 +456,11 @@ export function PipelineValidationSummary({
   );
 }
 
-function PipelineVariableHelp({ priorStages }: { priorStages: readonly { slug: string }[] }) {
+export function PipelineVariableHelp({
+  priorStages,
+}: {
+  priorStages: readonly { slug: string }[];
+}) {
   const variables = pipelineVariableHelpItems(priorStages);
   return (
     <details className="text-xs text-muted">
@@ -791,7 +795,7 @@ export function StageRowEditor({
   );
 }
 
-function PipelineTextField({
+export function PipelineTextField({
   className,
   description,
   disabled,

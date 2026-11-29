@@ -30,9 +30,11 @@ export const RunHistoryIsland = dynamic(
 export function VerifySetupIsland({
   defaultFactoryName,
   initialData,
+  pipelineRecoveryHref,
 }: {
   defaultFactoryName?: string;
   initialData: SettingsPageData;
+  pipelineRecoveryHref?: string;
 }) {
   const [data, setData] = useState(() => replaySettingsDataChanges(initialData, "verify-setup"));
   const { feedback, setMessage } = useIslandFeedback();
@@ -54,6 +56,7 @@ export function VerifySetupIsland({
       <VerifySetupSection
         data={data}
         defaultFactoryName={defaultFactoryName}
+        pipelineRecoveryHref={pipelineRecoveryHref}
         setData={setData}
         setFlashMessage={setMessage}
       />

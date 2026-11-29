@@ -28,6 +28,7 @@ const HASH_ROUTES: Record<string, SettingsHashRoute> = {
   "cloud-execution": { anchor: "verify", category: "integrations" },
   "connected-clients": { anchor: "connected-clients", category: "personal" },
   "connector-resources": { anchor: "connector-resources", category: "integrations" },
+  "delivery-policy": { anchor: "delivery-policy", category: "integrations" },
   "coding-agent": { anchor: "runtime", category: "integrations" },
   "danger-zone": { anchor: "danger-zone", category: "workspace" },
   factories: { anchor: "factories", category: "workspace" },
@@ -69,6 +70,7 @@ const SETTINGS_CATEGORY_SUBMENUS: Record<
     { id: "connector-resources", label: "Factory connectors" },
     { id: "factory-configuration", label: "Default factory" },
     { id: "pipeline", label: "Pipeline" },
+    { id: "delivery-policy", label: "Delivery policy" },
     { id: "runtime", label: "Agent runtime" },
     { id: "verify", label: "Verify setup" },
   ],
@@ -111,9 +113,6 @@ export function preloadSettingsCategory(category: SettingsCategory) {
   switch (category) {
     case "integrations":
       void import("@/features/settings/islands/integration-islands");
-      void import("@/features/settings/islands/pipeline-island").then((module) =>
-        module.preloadPipelineEditor(),
-      );
       break;
     case "advanced":
       void import("@/features/settings/islands/advanced-islands");

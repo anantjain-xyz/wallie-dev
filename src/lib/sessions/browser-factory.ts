@@ -62,9 +62,8 @@ export function browserSessionSetupHref(
     case "factory_execution_unready":
     case "factory_profile_unavailable":
     case "factory_repository_unavailable":
-      return `${workspaceFactoryDefinitionPath(workspaceSlug, { factory: factoryId })}#factory-setup`;
     case "factory_pipeline_unavailable":
-      return `${workspaceSettingsPath(workspaceSlug, { category: "integrations", factory: factoryId })}#factory-configuration`;
+      return `${workspaceFactoryDefinitionPath(workspaceSlug, { factory: factoryId })}#factory-setup`;
     case "sandbox_capability_check_stale":
     case "sandbox_connection_missing":
     case "sandbox_connection_invalid":

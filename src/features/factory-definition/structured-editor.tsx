@@ -13,6 +13,7 @@ import { SelectField } from "@/components/ui/select";
 import { ContextDocumentsEditor } from "@/features/factory-definition/context-documents-editor";
 import { FactoryRepositoryBindingsEditor } from "@/features/factory-definition/repository-bindings-editor";
 import { ModelRoutingEditor } from "@/features/factory-definition/model-routing-editor";
+import { PipelineTextField, PipelineVariableHelp } from "@/features/pipeline/editor-primitives";
 import {
   AGENT_CONFIG_LIMITS,
   AGENT_PROVIDERS,
@@ -25,6 +26,7 @@ import {
 } from "@/lib/agent-config/contracts";
 import { grantReferenceKey } from "@/lib/factory-definitions/named-reference-contracts";
 import type { ContextDocumentReference } from "@/lib/factory-context/contracts";
+import type { FactoryEditorSnapshot } from "@/lib/factory-definitions/editor-contracts";
 import type { RoutingQualificationStatus } from "@/lib/model-routing/qualification-status";
 import {
   FACTORY_DEFINITION_SCORERS_SCHEMA_VERSION,
@@ -162,6 +164,9 @@ export function StructuredFactoryDefinitionEditor({
   expandAdvanced,
   namedReferences,
   onChange,
+  onPipelineNameChange,
+  pipeline,
+  pipelineNameError,
   publishedAgentRevision,
   repositories,
   routingQualification,
@@ -177,6 +182,9 @@ export function StructuredFactoryDefinitionEditor({
   expandAdvanced?: boolean;
   namedReferences?: ReferencePickerCatalog;
   onChange: (value: SerialFactoryDefinition) => void;
+  onPipelineNameChange?: (name: string) => void;
+  pipeline?: FactoryEditorSnapshot["pipeline"];
+  pipelineNameError?: string;
   publishedAgentRevision?: string;
   repositories: Parameters<typeof FactoryRepositoryBindingsEditor>[0]["repositories"];
   routingQualification?: RoutingQualificationStatus;
@@ -196,6 +204,11 @@ export function StructuredFactoryDefinitionEditor({
   const toolOptions = namedReferences?.options.tools ?? [];
   const pipelineOptions = namedReferences?.options.pipeline ?? [];
   const pipelineId = findReference(pipelineOptions, value.pipeline)?.id ?? value.pipeline;
+  const pipelinePresentation = pipeline?.id === pipelineId ? pipeline : undefined;
+  const activeStageIds = new Set(stages.map(({ id }) => id));
+  const archivedStages = pipelinePresentation?.archivedStages.filter(
+    ({ id }) => !activeStageIds.has(id),
+  );
   const grantOptions = namedReferences?.options.grants ?? [];
   const grantKey = executionGrant
     ? grantReferenceKey(executionGrant.id, executionGrant.version)
@@ -260,7 +273,7 @@ export function StructuredFactoryDefinitionEditor({
   function addStage() {
     const id = crypto.randomUUID();
     const stageNumber = stages.length + 1;
-    const usedSlugs = new Set(stages.map(({ slug }) => slug));
+    const usedSlugs = new Set([...stages, ...(archivedStages ?? [])].map(({ slug }) => slug));
     let nextSlugNumber = stageNumber;
     while (usedSlugs.has(`stage-${nextSlugNumber}`)) nextSlugNumber += 1;
     focusNext.current = `definition-field-stages-${stages.length}-name`;
@@ -300,6 +313,23 @@ export function StructuredFactoryDefinitionEditor({
     focusNext.current = `${editorId}-stage-${adjacent}-title`;
     setStageAnnouncement(`Removed ${stage.name || "stage"}.`);
     update("stages", next);
+  }
+
+  function restoreStage({
+    id,
+    slug,
+    name,
+    description,
+    promptTemplateMd,
+    anyoneCanApprove,
+    approverMemberIds,
+  }: Stage) {
+    focusNext.current = `${editorId}-stage-${stages.length}-title`;
+    setStageAnnouncement(`Restored ${name} to the draft.`);
+    update("stages", [
+      ...stages,
+      { id, slug, name, description, promptTemplateMd, anyoneCanApprove, approverMemberIds },
+    ]);
   }
 
   const advancedFields = (
@@ -775,6 +805,23 @@ export function StructuredFactoryDefinitionEditor({
             Add stage
           </button>
         </div>
+        {pipelinePresentation && onPipelineNameChange ? (
+          <PipelineTextField
+            description="The name changes when this draft is published."
+            disabled={Boolean(disabled)}
+            error={pipelineNameError}
+            id="definition-field-pipelineName"
+            label="Pipeline name"
+            maxLength={80}
+            onChange={onPipelineNameChange}
+            placeholder="Pipeline name"
+            value={pipelinePresentation.name}
+          />
+        ) : pipeline ? (
+          <p className="type-annotation text-muted">
+            Save the draft with the selected pipeline to rename it or browse its archived stages.
+          </p>
+        ) : null}
         {!stages.length ? (
           <p className="type-secondary text-muted">
             Stages run in order. Each stage waits for approval before the next starts.
@@ -884,6 +931,7 @@ export function StructuredFactoryDefinitionEditor({
                     value={stage.promptTemplateMd}
                   />
                 </Field>
+                <PipelineVariableHelp priorStages={stages.slice(0, index)} />
                 <fieldset className="space-y-2">
                   <legend className="text-[13px] font-medium">Who can approve?</legend>
                   {[true, false].map((anyone) => (
@@ -954,6 +1002,46 @@ export function StructuredFactoryDefinitionEditor({
             );
           })}
         </ol>
+        {archivedStages?.length ? (
+          <details>
+            <summary className="w-fit cursor-pointer py-1 text-sm font-medium">
+              Archived stages ({archivedStages.length})
+            </summary>
+            <ul className="divide-y divide-border">
+              {archivedStages.map((stage) => {
+                const { archivedAt } = stage;
+                const slugInUse = stages.some(({ slug }) => slug === stage.slug);
+                return (
+                  <li
+                    className="flex flex-wrap items-center justify-between gap-2 py-2"
+                    key={stage.id}
+                  >
+                    <div className="min-w-0 break-words text-sm">
+                      <p className="font-medium">{stage.name}</p>
+                      <p className="text-muted">
+                        {stage.slug} · <time dateTime={archivedAt}>{archivedAt.slice(0, 10)}</time>
+                      </p>
+                      {slugInUse ? (
+                        <p className="text-muted">
+                          Change the active stage’s slug before restoring.
+                        </p>
+                      ) : null}
+                    </div>
+                    <button
+                      aria-label={`Restore ${stage.name} to draft`}
+                      className="ui-button"
+                      disabled={slugInUse}
+                      onClick={() => restoreStage(stage)}
+                      type="button"
+                    >
+                      Restore
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </details>
+        ) : null}
       </section>
       <details
         className="min-w-0 border-t border-border pt-3"
