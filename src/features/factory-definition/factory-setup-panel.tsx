@@ -67,12 +67,12 @@ export function FactorySetupPanel({
   const sandboxUnready = runtimeProvider && !readySandboxProviders.includes(runtimeProvider);
 
   return (
-    <section aria-labelledby="factory-setup" className="ui-sheet mb-6 min-w-0 space-y-4 p-4 sm:p-5">
-      <h2 className="type-section-title scroll-mt-8" id="factory-setup" tabIndex={-1}>
+    <section aria-labelledby="factory-setup" className="ui-sheet mb-5 min-w-0 space-y-3 p-4">
+      <h2 className="type-section-title scroll-mt-20" id="factory-setup" tabIndex={-1}>
         Setup
       </h2>
-      <dl className="grid max-w-lg grid-cols-2 gap-3 text-sm">
-        <div className="min-w-0">
+      <dl className="grid max-w-2xl divide-y divide-border border-y border-border text-sm sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+        <div className="min-w-0 py-2 sm:pe-3">
           <dt className="type-annotation text-muted">Repository</dt>
           <dd className="break-words font-medium">
             {displayedRepository?.fullName ??
@@ -83,7 +83,7 @@ export function FactorySetupPanel({
                   : "Choose in the editor")}
           </dd>
         </div>
-        <div className="min-w-0">
+        <div className="min-w-0 py-2 sm:ps-3">
           <dt className="type-annotation text-muted">Serial pipeline</dt>
           <dd className="font-medium">
             {!pipelineAvailable
@@ -251,12 +251,14 @@ function RepositoryAssignment({
   }
   if (!result.repositories.length) {
     return (
-      <p className="type-secondary text-muted">
-        No connected repositories are available to assign.{" "}
+      <div className="space-y-2">
+        <p className="type-secondary text-muted">
+          No connected repositories are available to assign.
+        </p>
         <Link className="text-accent underline underline-offset-2" href={`${settings}#github`}>
           Connect a repository
         </Link>
-      </p>
+      </div>
     );
   }
 

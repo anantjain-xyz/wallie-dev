@@ -72,7 +72,7 @@ import { TemplateSetup } from "./template-setup";
 
 const panel = "min-w-0 rounded-lg border border-border bg-sheet p-4";
 const nodeButton =
-  "min-w-0 rounded-md border border-border bg-sheet text-left hover:border-border-strong focus-visible:outline-2 focus-visible:outline-accent aria-pressed:border-accent aria-pressed:bg-accent-soft";
+  "min-w-0 scroll-m-2 rounded-md border border-border-strong bg-sheet text-left hover:border-border-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:shadow-[inset_2px_0_0_var(--accent)]";
 
 function GraphCanvas({
   graph,
@@ -87,9 +87,9 @@ function GraphCanvas({
 }) {
   const layers = workflowLayers(graph);
   const boxWidth = 176;
-  const boxHeight = 56;
-  const horizontalGap = 68;
-  const verticalGap = 24;
+  const boxHeight = 64;
+  const horizontalGap = 42;
+  const verticalGap = 28;
   const gutter = 16;
   const positions = new Map(
     layers.flatMap((layer, col) =>
@@ -113,8 +113,9 @@ function GraphCanvas({
     verticalGap;
   return (
     <div
-      className="max-w-full overflow-auto rounded-lg border border-border bg-canvas"
       aria-label="Workflow graph"
+      className="min-w-0 max-w-full overflow-auto overscroll-x-contain px-1"
+      role="group"
     >
       <div className="relative" style={{ width, height }}>
         {graph.edges.map((edge, index) => {
@@ -400,6 +401,11 @@ export function WorkflowEditor({
             : currentDraftId === snapshot.publishedDraftId
               ? "This draft is already published."
               : null;
+  const saveBlocked =
+    !!unconfirmed ||
+    hasConflict ||
+    configuringTemplate ||
+    (!!currentDraftId && !graphDirty && !rebase);
   const names = nodeOptions(graph.nodes, choices.prompts);
   const settingsHref = canOpenPipeline
     ? workspaceFactoryDefinitionPath(workspaceSlug, { factory: factoryId })
@@ -807,25 +813,30 @@ export function WorkflowEditor({
 
   return (
     <div className="mx-auto grid w-full min-w-0 max-w-6xl gap-5 px-4 py-6 sm:px-6">
-      <header className="grid gap-3 border-b border-border pb-4">
+      <header className="grid gap-3">
         <BackLink
           className="w-fit text-sm text-muted underline underline-offset-4"
           href={workspaceWorkflowsPath(workspaceSlug, { factory: factoryId })}
         >
           All workflows
         </BackLink>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h1 ref={editorTitle} tabIndex={-1} className="type-page-title wrap-anywhere">
-              {initial.displayName}
-            </h1>
-            {template ? (
-              <p className="mt-1 text-sm text-muted">
-                {template.label} · v{template.version}
-              </p>
-            ) : null}
-            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-              <span className="font-medium">
+        <div className="min-w-0">
+          <h1 ref={editorTitle} tabIndex={-1} className="type-page-title wrap-anywhere">
+            {initial.displayName}
+          </h1>
+          {template ? (
+            <p className="mt-1 text-sm text-muted">
+              {template.label} · v{template.version}
+            </p>
+          ) : null}
+        </div>
+        <div className="ui-sheet min-w-0">
+          <dl className="grid divide-y divide-border text-sm sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+            <div className="min-w-0 px-3 py-2 sm:px-4 sm:py-3">
+              <dt className="type-annotation text-muted">
+                {historical ? "Selected draft" : "Working draft"}
+              </dt>
+              <dd className="mt-0.5 font-medium wrap-anywhere">
                 {historical
                   ? selectedRevision
                     ? `Draft ${selectedRevision} · Read only`
@@ -835,118 +846,135 @@ export function WorkflowEditor({
                     : readOnly
                       ? "No saved draft"
                       : "Editing new draft"}
-              </span>
-              <span
-                className={
-                  live ? "rounded bg-accent-soft px-2 py-0.5 text-foreground" : "text-muted"
-                }
-              >
-                {liveRevision
-                  ? `Published from draft ${liveRevision}`
-                  : live
-                    ? "Published"
-                    : "Not published"}
-                {viewingLive ? " · Viewing published draft" : ""}
-              </span>
+              </dd>
+              {!historical ? (
+                <dd className="text-xs font-medium text-warning">
+                  <span role="status">{dirty ? "Unsaved changes" : ""}</span>
+                </dd>
+              ) : null}
+            </div>
+            <div className="min-w-0 px-3 py-2 sm:px-4 sm:py-3">
+              <dt className="type-annotation text-muted">Published version</dt>
+              <dd className="mt-0.5 flex flex-wrap items-baseline gap-x-2 font-medium wrap-anywhere">
+                <span>
+                  {liveRevision
+                    ? `Published from draft ${liveRevision}`
+                    : live
+                      ? "Published"
+                      : "Not published"}
+                  {viewingLive ? " · Viewing published draft" : ""}
+                </span>
+                {snapshot.publishedDraftId && !viewingLive ? (
+                  <Link
+                    className="inline-flex min-h-8 items-center text-sm font-normal text-accent underline underline-offset-4"
+                    href={pageFor(snapshot.publishedDraftId)}
+                  >
+                    View published version
+                  </Link>
+                ) : null}
+              </dd>
               {!viewingLive && historical ? (
-                <span className="text-muted">
+                <dd className="text-muted">
                   {selectedRevision && currentRevision && selectedRevision < currentRevision
                     ? "Viewing an earlier draft"
                     : selectedRevision && !live
                       ? "Viewing an unpublished draft"
                       : "Viewing a different draft"}
-                </span>
+                </dd>
               ) : null}
             </div>
-            {!historical ? (
-              <p className="mt-2 text-sm font-medium" role="status">
-                {dirty ? "Unsaved changes" : ""}
-              </p>
-            ) : null}
-          </div>
-          <div className="flex flex-wrap gap-2" aria-label="Draft actions">
-            {!historical && (snapshot.draftId || hasConflict || unconfirmed) ? (
-              <button
-                type="button"
-                className="ui-button"
-                disabled={!!action}
-                onClick={(event) => {
-                  if (dirty) requestConfirmation({ kind: "reload" }, event.currentTarget);
-                  else void run("reload");
-                }}
-              >
-                {action === "reload" ? "Loading latest draft…" : "Load latest draft"}
-              </button>
-            ) : null}
-            {unconfirmed ? (
-              <button
-                type="button"
-                className="ui-button"
-                disabled={!!action}
-                onClick={() => void run("check")}
-              >
-                {action === "check" ? "Checking status…" : "Check change status"}
-              </button>
-            ) : null}
-            {historical ? (
-              <Link className="ui-button" href={pageFor()}>
-                Open current draft
-              </Link>
-            ) : null}
-            {!readOnly ? (
-              <>
-                <button
-                  type="button"
-                  className="ui-button"
-                  disabled={
-                    !!action ||
-                    !!unconfirmed ||
-                    hasConflict ||
-                    configuringTemplate ||
-                    (!!snapshot.draftId && !graphDirty && !rebase)
-                  }
-                  onClick={() => void run("save")}
-                >
-                  {action === "save" ? "Saving…" : rebase ? "Update and save draft" : "Save draft"}
-                </button>
-                <button
-                  type="button"
-                  className="ui-button-primary"
-                  disabled={!!action || !!publishReason}
-                  aria-describedby="workflow-publish-help"
-                  onClick={() => void run("publish")}
-                >
-                  {action === "publish"
-                    ? "Publishing…"
-                    : `Publish draft${currentRevision ? ` ${currentRevision}` : ""}`}
-                </button>
-              </>
-            ) : null}
-          </div>
+          </dl>
+          {!readOnly || historical || unconfirmed || snapshot.draftId || hasConflict ? (
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border px-3 py-2 sm:px-4 sm:py-3">
+              {!readOnly ? (
+                <p id="workflow-publish-help" className="max-w-[52ch] text-sm text-muted">
+                  {publishReason ??
+                    (live
+                      ? "Publishing replaces the published version. Existing sessions keep their workflow revision."
+                      : "Publishing creates a version for new sessions. Existing sessions keep their workflow revision.")}
+                </p>
+              ) : null}
+              <div className="flex min-w-0 flex-wrap gap-2" role="group" aria-label="Draft actions">
+                {!historical && (snapshot.draftId || hasConflict || unconfirmed) ? (
+                  <button
+                    type="button"
+                    className={hasConflict && !unconfirmed ? "ui-button-primary" : "ui-button"}
+                    disabled={!!action}
+                    onClick={(event) => {
+                      if (dirty) requestConfirmation({ kind: "reload" }, event.currentTarget);
+                      else void run("reload");
+                    }}
+                  >
+                    {action === "reload" ? "Loading latest draft…" : "Load latest draft"}
+                  </button>
+                ) : null}
+                {unconfirmed ? (
+                  <button
+                    type="button"
+                    className="ui-button-primary"
+                    disabled={!!action}
+                    onClick={() => void run("check")}
+                  >
+                    {action === "check" ? "Checking status…" : "Check change status"}
+                  </button>
+                ) : null}
+                {historical ? (
+                  <Link className="ui-button ui-button-primary" href={pageFor()}>
+                    Open current draft
+                  </Link>
+                ) : null}
+                {!readOnly ? (
+                  <>
+                    <button
+                      type="button"
+                      className={publishReason && !saveBlocked ? "ui-button-primary" : "ui-button"}
+                      disabled={!!action || saveBlocked}
+                      onClick={() => void run("save")}
+                    >
+                      {action === "save"
+                        ? "Saving…"
+                        : rebase
+                          ? "Update and save draft"
+                          : "Save draft"}
+                    </button>
+                    <button
+                      type="button"
+                      className={publishReason ? "ui-button" : "ui-button-primary"}
+                      disabled={!!action || !!publishReason}
+                      aria-describedby="workflow-publish-help"
+                      onClick={() => void run("publish")}
+                    >
+                      {action === "publish"
+                        ? "Publishing…"
+                        : `Publish draft${currentRevision ? ` ${currentRevision}` : ""}`}
+                    </button>
+                  </>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
         </div>
-        {!readOnly ? (
-          <p id="workflow-publish-help" className="text-sm text-muted">
-            {publishReason ??
-              (live
-                ? "Publishing replaces the published version. Existing sessions keep their workflow revision."
-                : "Publishing creates a version for new sessions. Existing sessions keep their workflow revision.")}
-          </p>
-        ) : null}
       </header>
 
       {!snapshot.baseDefinition && !historical ? (
-        <p className="text-sm text-muted">
+        <section
+          aria-labelledby="workflow-definition-required"
+          className="ui-sheet max-w-2xl space-y-2 border-s-[3px] border-s-warning p-4"
+        >
+          <h2 className="type-section-title" id="workflow-definition-required">
+            Factory definition required
+          </h2>
+          <p className="type-secondary text-muted">
+            {settingsHref
+              ? "Publish a factory definition in Pipeline to edit this workflow."
+              : "Ask a workspace owner or admin to publish a factory definition in Pipeline."}
+          </p>
           {settingsHref ? (
-            <>
-              Publish a factory definition in Pipeline to edit this workflow.{" "}
-              <Link className="underline underline-offset-4" href={settingsHref}>
-                Open Pipeline
-              </Link>
-            </>
-          ) : (
-            "Ask a workspace owner or admin to publish a factory definition in Pipeline."
-          )}
-        </p>
+            <Link className="ui-button ui-button-primary mt-1" href={settingsHref}>
+              Open Pipeline
+            </Link>
+          ) : null}
+        </section>
       ) : null}
 
       {!readOnly && !dirty
@@ -1043,48 +1071,29 @@ export function WorkflowEditor({
         />
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div
-              className="flex w-fit flex-wrap gap-1 rounded-lg border border-border bg-sheet p-1"
-              role="group"
-              aria-label="Workflow editor view"
-            >
-              {(["Graph", "Ordered list"] as const).map((candidate) => (
-                <button
-                  key={candidate}
-                  type="button"
-                  aria-pressed={view === candidate}
-                  className="ui-button min-h-8 border-transparent px-3 aria-pressed:bg-accent-soft aria-pressed:text-foreground"
-                  onClick={() => setView(candidate)}
+          <section className="ui-sheet min-w-0" aria-labelledby="workflow-steps-heading">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+              <h2 className="type-section-title" id="workflow-steps-heading">
+                Steps
+              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  className="flex w-fit flex-wrap gap-1"
+                  role="group"
+                  aria-label="Workflow editor view"
                 >
-                  {candidate}
-                </button>
-              ))}
-            </div>
-            <a
-              href="#workflow-step-properties"
-              className="text-sm text-muted underline underline-offset-4 lg:hidden"
-            >
-              Jump to step properties
-            </a>
-            {snapshot.publishedDraftId && snapshot.publishedDraftId !== initial.selectedDraftId ? (
-              <Link
-                className="text-sm text-muted underline underline-offset-4"
-                href={pageFor(snapshot.publishedDraftId)}
-              >
-                View published version
-              </Link>
-            ) : null}
-          </div>
-
-          {view === "Graph" ? (
-            <GraphCanvas graph={graph} names={names} selected={nodeIndex} pick={setNodeIndex} />
-          ) : null}
-
-          <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(15rem,0.65fr)_minmax(0,1.35fr)]">
-            <section className={panel} aria-label="Workflow steps">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-medium">Steps</h2>
+                  {(["Graph", "Ordered list"] as const).map((candidate) => (
+                    <button
+                      key={candidate}
+                      type="button"
+                      aria-pressed={view === candidate}
+                      className="ui-button min-h-11 border-transparent px-3 aria-pressed:border-border-strong aria-pressed:bg-control-muted aria-pressed:text-foreground sm:min-h-9"
+                      onClick={() => setView(candidate)}
+                    >
+                      {candidate}
+                    </button>
+                  ))}
+                </div>
                 {!readOnly ? (
                   <button
                     id="workflow-add-step"
@@ -1097,7 +1106,110 @@ export function WorkflowEditor({
                   </button>
                 ) : null}
               </div>
-              <fieldset className="mb-3" disabled={readOnly || !!action}>
+            </div>
+            <div className="grid min-w-0 border-t border-border lg:grid-cols-[minmax(0,1fr)_minmax(16rem,0.46fr)]">
+              <section
+                aria-label="Workflow steps"
+                className="grid min-w-0 content-center gap-1 bg-canvas px-3 py-4 lg:min-h-60"
+              >
+                <a
+                  href="#workflow-step-properties"
+                  className="w-fit px-1 py-2 text-sm text-muted underline underline-offset-4 lg:hidden"
+                >
+                  Jump to step properties
+                </a>
+                {view === "Graph" ? (
+                  <GraphCanvas
+                    graph={graph}
+                    names={names}
+                    selected={nodeIndex}
+                    pick={setNodeIndex}
+                  />
+                ) : (
+                  <OrderedSteps
+                    graph={graph}
+                    names={names}
+                    selected={nodeIndex}
+                    pick={setNodeIndex}
+                  />
+                )}
+              </section>
+
+              <section
+                className="min-w-0 border-t border-border px-4 py-4 lg:border-s lg:border-t-0"
+                aria-labelledby="workflow-step-properties"
+              >
+                <div className="mb-3 min-w-0">
+                  <h3
+                    id="workflow-step-properties"
+                    tabIndex={-1}
+                    className="scroll-mt-20 font-medium"
+                  >
+                    Step properties
+                  </h3>
+                  {selectedNode ? (
+                    <p className="mt-0.5 text-sm text-muted wrap-anywhere">
+                      {names[nodeIndex]?.label}
+                    </p>
+                  ) : null}
+                </div>
+                <fieldset disabled={readOnly || !!action}>
+                  <NodeFields
+                    {...editorProps}
+                    index={nodeIndex}
+                    choices={choices}
+                    grantsHref={grantsHref}
+                    pickStep={(index) => {
+                      if (index < 0) return;
+                      setNodeIndex(index);
+                      setFocusRequest({ fieldId: workflowFieldId(["nodes", index, "kind"]) });
+                    }}
+                  />
+                </fieldset>
+                {!readOnly ? (
+                  <div className="mt-3 flex flex-wrap gap-2 empty:hidden">
+                    {stepCatalogs
+                      .filter((catalog) => choices.nextCursors[catalog] !== null)
+                      .map((catalog) => (
+                        <button
+                          key={catalog}
+                          type="button"
+                          className="ui-button"
+                          disabled={!!action}
+                          onClick={() => void loadMoreReferences(catalog)}
+                        >
+                          {action === catalog
+                            ? `Loading ${catalogLabels[catalog]}…`
+                            : `Load more ${catalogLabels[catalog]}`}
+                        </button>
+                      ))}
+                  </div>
+                ) : null}
+                {!readOnly && selectedNode ? (
+                  <details className="mt-3">
+                    <summary className="min-h-9 w-fit cursor-pointer py-2 text-sm font-medium">
+                      Step actions
+                    </summary>
+                    <button
+                      type="button"
+                      className="ui-button"
+                      disabled={!!action}
+                      onClick={removeStep}
+                    >
+                      Remove step
+                    </button>
+                  </details>
+                ) : null}
+              </section>
+            </div>
+          </section>
+
+          <details className={panel}>
+            <summary className="min-h-8 cursor-pointer py-1 text-sm font-medium">
+              Entry step and transitions
+            </summary>
+            <section className="mt-3 space-y-3" aria-label="Workflow transitions">
+              <fieldset className="max-w-md" disabled={readOnly || !!action}>
                 <WorkflowOptions
                   label="Entry step"
                   path={["entryNodeId"]}
@@ -1107,116 +1219,62 @@ export function WorkflowEditor({
                   change={(entryNodeId) => setGraph({ ...graph, entryNodeId })}
                 />
               </fieldset>
-              <OrderedSteps graph={graph} names={names} selected={nodeIndex} pick={setNodeIndex} />
-            </section>
-
-            <section className={panel} aria-label="Step properties">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                <h2 id="workflow-step-properties" tabIndex={-1} className="font-medium">
-                  Step properties
-                </h2>
-                {!readOnly && graph.nodes[nodeIndex] ? (
+                <h2 className="font-medium">Transitions</h2>
+                {!readOnly ? (
                   <button
+                    id="workflow-add-transition"
                     type="button"
                     className="ui-button"
-                    disabled={!!action}
-                    onClick={removeStep}
+                    onClick={addTransition}
+                    disabled={!!action || graph.nodes.length < 2 || graph.edges.length >= 512}
                   >
-                    Remove step
+                    Add transition
                   </button>
                 ) : null}
               </div>
-              <fieldset disabled={readOnly || !!action}>
-                <NodeFields
-                  {...editorProps}
-                  index={nodeIndex}
-                  choices={choices}
-                  grantsHref={grantsHref}
-                  pickStep={(index) => {
-                    if (index < 0) return;
-                    setNodeIndex(index);
-                    setFocusRequest({ fieldId: workflowFieldId(["nodes", index, "kind"]) });
-                  }}
-                />
-              </fieldset>
-              {!readOnly ? (
-                <div className="mt-3 flex flex-wrap gap-2 empty:hidden">
-                  {stepCatalogs
-                    .filter((catalog) => choices.nextCursors[catalog] !== null)
-                    .map((catalog) => (
-                      <button
-                        key={catalog}
-                        type="button"
-                        className="ui-button"
-                        disabled={!!action}
-                        onClick={() => void loadMoreReferences(catalog)}
-                      >
-                        {action === catalog
-                          ? `Loading ${catalogLabels[catalog]}…`
-                          : `Load more ${catalogLabels[catalog]}`}
-                      </button>
+              {graph.edges.length ? (
+                <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(15rem,0.65fr)_minmax(0,1.35fr)]">
+                  <ol className="grid content-start gap-2">
+                    {graph.edges.map((edge, index) => (
+                      <li key={index}>
+                        <button
+                          type="button"
+                          className={`${nodeButton} grid w-full gap-1 px-3 py-2`}
+                          aria-pressed={edgeIndex === index}
+                          onClick={() => setEdgeIndex(index)}
+                        >
+                          <span className="wrap-anywhere text-sm font-medium">
+                            {transitionName(edge, names)}
+                          </span>
+                        </button>
+                      </li>
                     ))}
-                </div>
-              ) : null}
-            </section>
-          </div>
-
-          <section className={panel} aria-label="Workflow transitions">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-medium">Transitions</h2>
-              {!readOnly ? (
-                <button
-                  id="workflow-add-transition"
-                  type="button"
-                  className="ui-button"
-                  onClick={addTransition}
-                  disabled={!!action || graph.nodes.length < 2 || graph.edges.length >= 512}
-                >
-                  Add transition
-                </button>
-              ) : null}
-            </div>
-            {graph.edges.length ? (
-              <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(15rem,0.65fr)_minmax(0,1.35fr)]">
-                <ol className="grid content-start gap-2">
-                  {graph.edges.map((edge, index) => (
-                    <li key={index}>
+                  </ol>
+                  <div>
+                    <fieldset disabled={readOnly || !!action}>
+                      <EdgeFields {...editorProps} index={edgeIndex} choices={choices} />
+                    </fieldset>
+                    {!readOnly && graph.edges[edgeIndex] ? (
                       <button
                         type="button"
-                        className={`${nodeButton} grid w-full gap-1 px-3 py-2`}
-                        aria-pressed={edgeIndex === index}
-                        onClick={() => setEdgeIndex(index)}
+                        className="ui-button mt-3"
+                        disabled={!!action}
+                        onClick={() => {
+                          setGraph(updateEditorEdge(graph, edgeIndex));
+                          setEdgeIndex(Math.max(0, Math.min(edgeIndex, graph.edges.length - 2)));
+                        }}
                       >
-                        <span className="wrap-anywhere text-sm font-medium">
-                          {transitionName(edge, names)}
-                        </span>
+                        Remove transition
                       </button>
-                    </li>
-                  ))}
-                </ol>
-                <div>
-                  <fieldset disabled={readOnly || !!action}>
-                    <EdgeFields {...editorProps} index={edgeIndex} choices={choices} />
-                  </fieldset>
-                  {!readOnly && graph.edges[edgeIndex] ? (
-                    <button
-                      type="button"
-                      className="ui-button mt-3"
-                      disabled={!!action}
-                      onClick={() => {
-                        setGraph(updateEditorEdge(graph, edgeIndex));
-                        setEdgeIndex(Math.max(0, Math.min(edgeIndex, graph.edges.length - 2)));
-                      }}
-                    >
-                      Remove transition
-                    </button>
-                  ) : null}
+                    ) : null}
+                  </div>
                 </div>
-              </div>
-            ) : (
-              <p className="text-sm text-muted">No transitions.</p>
-            )}
-          </section>
+              ) : (
+                <p className="text-sm text-muted">No transitions.</p>
+              )}
+            </section>
+          </details>
 
           <details className={panel}>
             <summary className="cursor-pointer font-medium">Workflow policies</summary>

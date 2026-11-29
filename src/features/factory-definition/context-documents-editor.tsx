@@ -56,33 +56,27 @@ export function ContextDocumentsEditor({
       aria-labelledby="definition-context-documents"
       className="min-w-0 space-y-3 border-t border-border pt-6"
     >
-      <h3
-        id="definition-context-documents"
-        tabIndex={-1}
-        className="type-section-title scroll-mt-8 text-foreground"
-      >
-        External context documents
-      </h3>
-      <p className="type-secondary text-muted">
-        Pin one exact revision per source. New sessions use the published pins; syncing a source
-        does not update them.
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3
+          id="definition-context-documents"
+          tabIndex={-1}
+          className="type-section-title scroll-mt-20 text-foreground"
+        >
+          External context documents
+        </h3>
         {contextHref ? (
-          <>
-            {" "}
-            <Link
-              className="text-accent underline underline-offset-2"
-              href={contextHref}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Open Context (new tab)
-            </Link>
-            .
-          </>
+          <Link
+            className="text-sm text-accent underline underline-offset-2"
+            href={contextHref}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Open Context (new tab)
+          </Link>
         ) : null}
-      </p>
+      </div>
       {!grant ? (
-        <p className="type-secondary text-muted">
+        <p className="type-secondary max-w-[65ch] border-s-2 border-warning ps-3 text-muted">
           Choose the execution grant used to register the source before adding a document.
         </p>
       ) : null}
@@ -166,6 +160,10 @@ export function ContextDocumentsEditor({
       ) : (
         <p className="type-secondary text-muted">No external context documents pinned.</p>
       )}
+      <p className="type-secondary max-w-[65ch] text-muted">
+        Pin one exact revision per source. New sessions use the published pins; syncing a source
+        does not update them.
+      </p>
       <ReferencePicker
         id="definition-field-contextDocuments"
         kind="context"

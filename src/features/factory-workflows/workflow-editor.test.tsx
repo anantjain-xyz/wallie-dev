@@ -582,11 +582,35 @@ it("keeps stale edits until reload is confirmed, then restores a kept copy witho
   expect(screen.getByRole("button", { name: "Publish draft 25" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Save draft" })).toBeEnabled();
   expect(fetch).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByRole("button", { name: "Ordered list" }));
   expect(
     within(screen.getByRole("list", { name: "Ordered workflow steps" })).getByRole("button", {
       name: /Checkpoint/,
     }),
   ).toBeInTheDocument();
+});
+
+it("keeps the selected step and its edits when changing between equivalent step views", () => {
+  openEditor();
+  const view = within(screen.getByRole("group", { name: "Workflow editor view" }));
+  const graph = screen.getByRole("group", { name: "Workflow graph" });
+  expect(screen.queryByRole("list", { name: "Ordered workflow steps" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Add step" }));
+  const inspector = within(screen.getByRole("region", { name: "Step properties" }));
+  fireEvent.click(inspector.getByText("Advanced step settings"));
+  const id = inspector.getByRole("textbox", { name: "Step ID" });
+  fireEvent.change(id, { target: { value: "custom-checkpoint" } });
+
+  fireEvent.click(view.getByRole("button", { name: "Ordered list" }));
+  expect(graph).not.toBeInTheDocument();
+  const ordered = within(screen.getByRole("list", { name: "Ordered workflow steps" }));
+  expect(ordered.getByRole("button", { name: /Checkpoint/, pressed: true })).toBeVisible();
+  expect(id).toHaveValue("custom-checkpoint");
+  expect(screen.getByText("Unsaved changes")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Publish draft" })).toBeDisabled();
+  fireEvent.click(view.getByRole("button", { name: "Graph" }));
+  expect(screen.getByRole("group", { name: "Workflow graph" })).toBeVisible();
+  expect(id).toHaveValue("custom-checkpoint");
 });
 
 it.each([true, false])(

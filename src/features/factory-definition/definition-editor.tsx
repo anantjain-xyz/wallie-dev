@@ -80,6 +80,7 @@ import {
   factorySetupMutationResponseSchema,
   type FactorySetupAction,
 } from "@/lib/factory-definitions/setup-contracts";
+import { serialFactorySetupBlockers } from "@/lib/factory-definitions/setup-readiness";
 import type { FactorySecretBindingScope } from "@/lib/factory-secret-bindings/contracts";
 import type { RoutingCanarySelection } from "@/lib/model-routing/canary-contracts";
 import {
@@ -1600,6 +1601,35 @@ export function FactoryDefinitionEditor({
         </PageSection>
       </div>
     ) : null;
+  const setup = snapshot?.setup;
+  const setupPanel = setup && snapshot && (
+    <FactorySetupPanel
+      api={api}
+      busy={locked}
+      dirty={dirty}
+      onProvision={provision}
+      pending={pending === "setup"}
+      refresh={profileRefresh}
+      setup={setup}
+      snapshot={snapshot}
+      workspaceSlug={workspaceSlug}
+    />
+  );
+  const setupRepoIds = setup?.repositories.map(({ id }) => id) ?? [];
+  const setupBelowEditor = Boolean(
+    setup &&
+    snapshot?.published &&
+    edit &&
+    !serialFactorySetupBlockers({
+      definition: snapshot.published.bundle,
+      repositoryIds: setupRepoIds,
+      pipelineAvailable: setup.pipelineAvailable,
+      connectedSandboxProviders: snapshot.readySandboxProviders,
+    }).length &&
+    (!snapshot.draft ||
+      (setupRepoIds.includes(snapshot.draft.bundle.repositoryId) &&
+        snapshot.readySandboxProviders.includes(snapshot.draft.bundle.sandboxProvider))),
+  );
 
   return (
     <PageContainer className="max-w-[1240px]">
@@ -1618,6 +1648,11 @@ export function FactoryDefinitionEditor({
                 }}
                 selection={factorySelection}
               />
+            ) : null}
+            {showEditor && setupBelowEditor ? (
+              <a className="ui-button" href="#factory-setup">
+                Setup
+              </a>
             ) : null}
             <button
               className="ui-button"
@@ -1674,18 +1709,10 @@ export function FactoryDefinitionEditor({
             </Link>
           </section>
         ) : null
-      ) : snapshot?.setup ? (
-        <FactorySetupPanel
-          api={api}
-          busy={locked}
-          dirty={dirty}
-          onProvision={provision}
-          pending={pending === "setup"}
-          refresh={profileRefresh}
-          setup={snapshot.setup}
-          snapshot={snapshot}
-          workspaceSlug={workspaceSlug}
-        />
+      ) : setup ? (
+        setupBelowEditor && showEditor ? null : (
+          setupPanel
+        )
       ) : snapshot ? (
         <div className="scroll-mt-8" id="factory-setup" tabIndex={-1}>
           {!edit ||
@@ -1769,12 +1796,55 @@ export function FactoryDefinitionEditor({
       {showEditor && snapshot && (edit || !snapshot.setup || conflict || selected) ? (
         <div
           className={
-            showHistory ? "grid min-w-0 gap-10 xl:grid-cols-[minmax(0,1fr)_340px]" : "min-w-0"
+            showHistory ? "grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_300px]" : "min-w-0"
           }
         >
           <div className="min-w-0 space-y-8">
+            {selected && !selectedMatchesDraft ? (
+              <PageSection
+                anchorId="selected-revision-diff"
+                title={
+                  selected.kind === "revision"
+                    ? "Selected revision comparison"
+                    : "Historical draft comparison"
+                }
+                tagline={
+                  <span className="flex flex-wrap gap-x-4 gap-y-1">
+                    <span>
+                      {selectedActivationNumber ? `Activation #${selectedActivationNumber} · ` : ""}
+                      <code>{selected.digest.slice(0, 12)}</code>
+                    </span>
+                    <span>
+                      {snapshot.published
+                        ? `Current activation #${snapshot.activationNumber}`
+                        : "Not published"}
+                    </span>
+                  </span>
+                }
+                actions={
+                  <button
+                    className="ui-button"
+                    disabled={busy}
+                    onClick={() => void loadSelection(null)}
+                    type="button"
+                  >
+                    Clear revision selection
+                  </button>
+                }
+              >
+                <FactorySemanticDiff
+                  before={snapshot.published?.bundle ?? null}
+                  after={selected.bundle}
+                  afterLabel={
+                    selected.kind === "revision" ? "Selected revision" : "Historical draft"
+                  }
+                  stagedPolicies={selected.stagedPolicies}
+                  {...diffOptions}
+                />
+              </PageSection>
+            ) : null}
             <PageSection anchorId="definition" title="Factory definition">
-              <div className="ui-sheet space-y-5 p-4 sm:p-5">
+              <div className="ui-sheet min-w-0 space-y-5 p-3 sm:p-5">
                 {conflict ? (
                   <div className="space-y-2 rounded-[6px] border border-warning/20 bg-warning-soft p-4">
                     <p className="type-secondary text-foreground">
@@ -1803,13 +1873,13 @@ export function FactoryDefinitionEditor({
                     pipelineName={edit.pipelineRename?.name ?? edit.originalPipelineName}
                   />
                 ) : null}
-                <dl className="grid gap-3 break-all text-xs sm:grid-cols-2">
-                  <div>
+                <dl className="grid divide-y divide-border rounded-md border border-border bg-canvas text-sm sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+                  <div className="min-w-0 px-3 py-2.5">
                     <dt className="text-muted">Published definition</dt>
                     <dd className="mt-1 font-medium">
                       {snapshot.published ? (
                         <Link
-                          className="text-accent underline underline-offset-2"
+                          className="font-mono text-accent underline underline-offset-2"
                           href={workspaceFactoryDefinitionPath(workspaceSlug, {
                             factory: factoryId,
                             revision: snapshot.published.id,
@@ -1856,12 +1926,12 @@ export function FactoryDefinitionEditor({
                       <dd className="mt-1 text-success">Routing active for new sessions</dd>
                     ) : null}
                   </div>
-                  <div>
+                  <div className="min-w-0 px-3 py-2.5">
                     <dt className="text-muted">Saved draft</dt>
                     <dd className="mt-1 font-medium">
                       {snapshot.draft ? (
                         <Link
-                          className="text-accent underline underline-offset-2"
+                          className="font-mono text-accent underline underline-offset-2"
                           href={workspaceFactoryDefinitionPath(workspaceSlug, {
                             factory: factoryId,
                             draft: snapshot.draft.id,
@@ -1877,6 +1947,14 @@ export function FactoryDefinitionEditor({
                       )}
                     </dd>
                   </div>
+                  {edit ? (
+                    <div className="min-w-0 px-3 py-2.5">
+                      <dt className="text-muted">Working copy</dt>
+                      <dd className={dirty ? "mt-1 font-medium text-warning" : "mt-1 text-muted"}>
+                        <span role="status">{dirty ? "Unsaved edits" : "No unsaved edits"}</span>
+                      </dd>
+                    </div>
+                  ) : null}
                 </dl>
                 <RoutingQualificationNotice
                   status={snapshot.published?.routingQualification}
@@ -1885,7 +1963,7 @@ export function FactoryDefinitionEditor({
                 {edit ? (
                   <>
                     <div
-                      className="flex flex-wrap items-center justify-between gap-2 border-y border-border py-3"
+                      className="flex scroll-mt-20 flex-wrap items-center justify-between gap-3 border-y border-border py-3"
                       id="definition-edit-controls"
                       ref={editControlsRef}
                       tabIndex={-1}
@@ -1914,11 +1992,36 @@ export function FactoryDefinitionEditor({
                           JSON source
                         </button>
                       </div>
-                      {dirty ? (
-                        <span className="text-xs text-warning" role="status">
-                          Unsaved edits
-                        </span>
-                      ) : null}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          className="ui-button"
+                          disabled={locked || emptyPipeline}
+                          onClick={() => void validate()}
+                          type="button"
+                        >
+                          <ActionButtonLabel
+                            idle="Validate and preview"
+                            pending={pending === "preview"}
+                            pendingLabel="Validating…"
+                          />
+                        </button>
+                        <button
+                          className={
+                            !locked && !emptyPipeline && (dirty || !snapshot.draft)
+                              ? "ui-button-primary"
+                              : "ui-button"
+                          }
+                          disabled={locked || emptyPipeline || (!dirty && Boolean(snapshot.draft))}
+                          onClick={() => void save()}
+                          type="button"
+                        >
+                          <ActionButtonLabel
+                            idle="Save draft"
+                            pending={pending === "save"}
+                            pendingLabel="Saving…"
+                          />
+                        </button>
+                      </div>
                     </div>
                     {namedReferences.loading ? (
                       <p role="status" className="type-secondary text-muted">
@@ -2020,32 +2123,8 @@ export function FactoryDefinitionEditor({
                         </label>
                       </>
                     )}
-                    <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-                      <button
-                        className="ui-button"
-                        disabled={locked || emptyPipeline}
-                        onClick={() => void validate()}
-                        type="button"
-                      >
-                        <ActionButtonLabel
-                          idle="Validate and preview"
-                          pending={pending === "preview"}
-                          pendingLabel="Validating…"
-                        />
-                      </button>
-                      <button
-                        className="ui-button-primary"
-                        disabled={locked || emptyPipeline || (!dirty && Boolean(snapshot.draft))}
-                        onClick={() => void save()}
-                        type="button"
-                      >
-                        <ActionButtonLabel
-                          idle="Save draft"
-                          pending={pending === "save"}
-                          pendingLabel="Saving…"
-                        />
-                      </button>
-                      {draft?.source.modelRouting ? (
+                    {draft?.source.modelRouting ? (
+                      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
                         <ReviewedRoutingActivation
                           activationNumber={activationNumber}
                           baselineAvailable={Boolean(snapshot.published && !snapshot.routingCanary)}
@@ -2068,8 +2147,8 @@ export function FactoryDefinitionEditor({
                           }
                           workspaceSlug={workspaceSlug}
                         />
-                      ) : null}
-                    </div>
+                      </div>
+                    ) : null}
                     {writeRecovery?.atDraft ? writeStatus : null}
                     {feedbackAtDraft && feedback ? (
                       <div className="space-y-2" ref={draftFeedbackRef} tabIndex={-1}>
@@ -2187,6 +2266,7 @@ export function FactoryDefinitionEditor({
                 ) : null}
               </div>
             </PageSection>
+            {setupBelowEditor ? setupPanel : null}
             <FactoryRoutingPreview
               key={draft ? `${draft.id}:${draft.digest}:${activationNumber}` : "no-routing-draft"}
               activationNumber={activationNumber}
@@ -2269,35 +2349,6 @@ export function FactoryDefinitionEditor({
                 )}
               </PageSection>
             ) : null}
-            {selected && !selectedMatchesDraft ? (
-              <PageSection
-                anchorId="selected-revision-diff"
-                title={
-                  selected.kind === "revision"
-                    ? "Selected revision comparison"
-                    : "Historical draft comparison"
-                }
-                tagline={`${selectedActivationNumber ? `Activation #${selectedActivationNumber} · ` : ""}${selected.digest.slice(0, 12)}`}
-              >
-                <button
-                  className="ui-button mb-3"
-                  disabled={busy}
-                  onClick={() => void loadSelection(null)}
-                  type="button"
-                >
-                  Clear revision selection
-                </button>
-                <FactorySemanticDiff
-                  before={snapshot.published?.bundle ?? null}
-                  after={selected.bundle}
-                  afterLabel={
-                    selected.kind === "revision" ? "Selected revision" : "Historical draft"
-                  }
-                  stagedPolicies={selected.stagedPolicies}
-                  {...diffOptions}
-                />
-              </PageSection>
-            ) : null}
             <FactoryMcpManifestInspector
               manifest={manifestTarget?.bundle.mcpManifest}
               tagline={
@@ -2314,7 +2365,23 @@ export function FactoryDefinitionEditor({
               />
             ) : null}
             {capabilityTarget?.bundle.executionGrant && history ? (
-              <PageSection anchorId="service-credentials" title="Service credentials">
+              <PageSection
+                anchorId="service-credentials"
+                title="Service credentials"
+                tagline={
+                  <>
+                    {capabilityTarget.kind === "draft"
+                      ? selected && selected.id !== snapshot.draft?.id
+                        ? "Selected draft"
+                        : "Saved draft"
+                      : selected
+                        ? `Selected revision${selectedActivationNumber ? ` · Activation #${selectedActivationNumber}` : ""}`
+                        : "Published definition"}{" "}
+                    · <code>{capabilityTarget.digest.slice(0, 12)}</code> · Grant v
+                    {capabilityTarget.bundle.executionGrant.version}
+                  </>
+                }
+              >
                 {credentialScope ? (
                   <ServiceCredentialsPanel
                     key={capabilityTarget.id}
