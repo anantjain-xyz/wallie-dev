@@ -12,7 +12,11 @@ import { Sandbox } from "@vercel/sandbox";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { parseCodexChatGptAuthJson } from "@/lib/codex/auth-json";
-import type { CodexAuthJsonMetadata } from "@/lib/codex/contracts";
+import {
+  CHATGPT_CODEX_PAYMENT_REQUIRED_MESSAGE,
+  SANDBOX_PAYMENT_REQUIRED_MESSAGE,
+  type CodexAuthJsonMetadata,
+} from "@/lib/codex/contracts";
 import { loadWorkspaceSandboxConnection } from "@/lib/sandbox-connections/server";
 import { shellQuote } from "@/lib/sandbox/command";
 import type { SandboxConnection, SandboxProvider } from "@/lib/sandbox/types";
@@ -46,10 +50,6 @@ const DAYTONA_CODEX_HOME = "/home/daytona/.codex";
 const DAYTONA_SANDBOX_CWD = "/home/daytona";
 const DAYTONA_CLOUD_API_URL = "https://app.daytona.io/api";
 const LOCAL_SANDBOX_PREFIX = "local:";
-const CHATGPT_CODEX_PAYMENT_REQUIRED_MESSAGE =
-  "OpenAI rejected the ChatGPT Codex sign-in with 402 Payment Required. Use a ChatGPT account with Codex access, or connect a Codex access token or OpenAI API key instead.";
-const SANDBOX_PAYMENT_REQUIRED_MESSAGE =
-  "Wallie could not use the Codex sign-in sandbox because the active sandbox provider returned 402 Payment Required. Check its billing and credentials, or connect Codex with a Codex access token or OpenAI API key for now.";
 const USER_CODE_PATTERN = "[A-Z0-9]{4,}(?:[- ][A-Z0-9]{4,})*";
 const USER_CODE_STOP_WORDS = new Set([
   "ABOVE",
@@ -384,6 +384,7 @@ export async function cancelCodexDeviceAuthFlow(input: {
   const admin = createSupabaseAdminClient();
   const row = await getFlowRow(admin, input);
   if (!row) return false;
+  if (row.status === "canceled") return true;
   const connection = await resolveFlowConnection(admin, row, connectionFromInput(input));
 
   if (CANCELABLE_FLOW_STATUSES.includes(row.status as CodexDeviceAuthStatus)) {
@@ -392,11 +393,12 @@ export async function cancelCodexDeviceAuthFlow(input: {
       waitMs: POLL_WAIT_MS,
     });
     if (refreshed.status !== "starting" && refreshed.status !== "prompted") {
-      return true;
+      return refreshed.status === "canceled";
     }
   }
 
   const cancellableRow = await getFlowRow(admin, input);
+  if (cancellableRow?.status === "canceled") return true;
   if (
     !cancellableRow ||
     !CANCELABLE_FLOW_STATUSES.includes(cancellableRow.status as CodexDeviceAuthStatus)
@@ -404,12 +406,13 @@ export async function cancelCodexDeviceAuthFlow(input: {
     return false;
   }
 
-  await markFlowTerminal(admin, cancellableRow, {
+  const result = await markFlowTerminal(admin, cancellableRow, {
     canceled_at: new Date().toISOString(),
     encrypted_auth_json: null,
     error: null,
     status: "canceled",
   });
+  if (result?.status !== "canceled") return false;
   await stopSandboxQuietly(cancellableRow.sandbox_id, connection);
   return true;
 }

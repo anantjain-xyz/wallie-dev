@@ -1,18 +1,24 @@
 "use client";
 
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 
-import { Spinner } from "@/components/shared/spinner";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
-import { ActionMenu } from "@/components/ui/action-menu";
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Status } from "@/components/ui/status";
 import { useOptionalToast } from "@/components/ui/toast";
-import { isProviderStatusStale } from "@/features/settings/provider-status-cache";
+import {
+  ProviderAccessStatusFeedback,
+  providerActionError,
+  readProviderJson,
+  useProviderAccessStatus,
+} from "@/features/settings/provider-access-status";
+import { ProviderRemovalMenu, useProviderRemoval } from "@/features/settings/provider-removal";
+
+const endpoint = "/api/claude-code/connection";
 
 export interface ClaudeCodeConnectionStatus {
   checkedAt: string;
   connected: boolean;
+  credentialTag?: string;
   updatedAt?: string | null;
 }
 
@@ -27,143 +33,114 @@ export function ClaudeCodeConnectionPanel({
   initialStatus,
   onStatusChange,
 }: ClaudeCodeConnectionPanelProps = {}) {
-  const initialStatusRef = useRef(initialStatus);
-  const [status, setStatus] = useState<ClaudeCodeConnectionStatus | null>(
-    () => initialStatus ?? null,
+  const { applyStatus, check, refresh, status, updateStatus } = useProviderAccessStatus(
+    endpoint,
+    initialStatus,
+    onStatusChange,
   );
   const [credential, setCredential] = useState("");
-  const [pendingAction, setPendingAction] = useState<"disconnect" | "save" | null>(null);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const actionInFlightRef = useRef(false);
+  const keyInputRef = useRef<HTMLInputElement>(null);
   const { pushToast } = useOptionalToast();
-  const isBusy = pendingAction !== null;
-
-  // Held in a ref so the panel is robust to callers that pass a fresh callback
-  // on every render — otherwise the refresh effect would refire in a loop.
-  const onStatusChangeRef = useRef(onStatusChange);
-  useEffect(() => {
-    onStatusChangeRef.current = onStatusChange;
-  }, [onStatusChange]);
-
-  const refresh = useCallback(async () => {
-    try {
-      const response = await fetch("/api/claude-code/connection", { cache: "no-store" });
-      if (!response.ok) {
-        throw new Error(`Status check failed (${response.status}).`);
-      }
-      const data = (await response.json()) as ClaudeCodeConnectionStatus;
-      setStatus(data);
-      onStatusChangeRef.current?.(data);
-      setError(null);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to load Claude Code connection status.",
-      );
-    }
-  }, []);
-
-  useEffect(() => {
-    if (isProviderStatusStale(initialStatusRef.current?.checkedAt)) {
-      void refresh();
-    }
-  }, [refresh]);
+  const removal = useProviderRemoval("Claude Code", status, refresh, actionInFlightRef);
+  const isBusy = saving || removal.pending;
 
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (actionInFlightRef.current) return;
+    if (actionInFlightRef.current || isBusy || !status || !credential.trim()) return;
     actionInFlightRef.current = true;
-    setPendingAction("save");
+    setSaving(true);
     setError(null);
     try {
-      const response = await fetch("/api/claude-code/connection", {
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ credential }),
       });
-      const data = (await response.json().catch(() => null)) as
-        | (ClaudeCodeConnectionStatus & { error?: string })
-        | null;
-      if (!response.ok) {
-        throw new Error(data?.error ?? `Save failed (${response.status}).`);
-      }
-      setStatus(data);
-      if (data) onStatusChangeRef.current?.(data);
+      const data = await readProviderJson<ClaudeCodeConnectionStatus>(response);
+      if (data.connected !== true || typeof data.checkedAt !== "string") throw new Error();
+      applyStatus(data);
       setCredential("");
       pushToast({ priority: "polite", title: "Anthropic API key saved.", tone: "success" });
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to save Anthropic API key.";
-      setError(message);
-      pushToast({ priority: "assertive", title: message, tone: "danger" });
+      setError(
+        providerActionError(
+          err,
+          "Claude Code",
+          "Wallie couldn’t confirm the key was saved. Try again.",
+          "Enter an Anthropic API key that starts with sk-ant- and has 20–4096 characters.",
+        ),
+      );
     } finally {
       actionInFlightRef.current = false;
-      setPendingAction(null);
+      setSaving(false);
     }
   };
 
-  const handleDisconnect = async () => {
-    if (actionInFlightRef.current) return;
-    actionInFlightRef.current = true;
-    setPendingAction("disconnect");
-    setError(null);
-    try {
-      const response = await fetch("/api/claude-code/connection", { method: "DELETE" });
-      if (!response.ok && response.status !== 204) {
-        throw new Error(`Disconnect failed (${response.status}).`);
-      }
-      setCredential("");
-      await refresh();
-      pushToast({ priority: "polite", title: "Anthropic API key removed.", tone: "success" });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to disconnect Claude Code.";
-      setError(message);
-      pushToast({ priority: "assertive", title: message, tone: "danger" });
-    } finally {
-      actionInFlightRef.current = false;
-      setPendingAction(null);
-    }
-  };
-
-  const saveDisabled = isBusy || credential.trim().length === 0;
+  if (!status) {
+    return (
+      <ProviderAccessStatusFeedback
+        check={check}
+        provider="Claude Code"
+        retry={() => void refresh()}
+        retryFocusRef={removal.retryFocusRef}
+      />
+    );
+  }
 
   return (
     <div className="space-y-4">
-      {error ? <p className="text-[13px] leading-5 text-danger">{error}</p> : null}
+      {error ? (
+        <p className="text-[13px] leading-5 text-danger" role="alert">
+          {error}
+        </p>
+      ) : null}
 
-      {status === null ? (
-        <Status label="Checking connection" value="running" />
-      ) : status.connected ? (
+      {status.connected ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-0.5">
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-[13px] font-medium text-foreground">Anthropic API key</p>
-              <Status compact label="Connected" value="healthy" />
+              <Status compact label="Key saved" value="healthy" />
             </div>
-            <p className="text-xs text-muted">
-              {status.updatedAt ? `Updated ${formatDate(status.updatedAt)}` : "Saved"}
-            </p>
+            {status.updatedAt ? (
+              <p className="text-xs text-muted">Updated {formatDate(status.updatedAt)}</p>
+            ) : null}
           </div>
-          {pendingAction === "disconnect" ? (
-            <span
-              aria-live="polite"
-              className="inline-flex items-center gap-1.5 text-xs text-muted"
-              role="status"
-            >
-              <Spinner />
-              Disconnecting…
-            </span>
-          ) : (
-            <ActionMenu disabled={isBusy} label="Claude Code credential actions">
-              <DropdownMenuItem className="text-danger" onSelect={() => void handleDisconnect()}>
-                Disconnect
-              </DropdownMenuItem>
-            </ActionMenu>
-          )}
+          <ProviderRemovalMenu
+            action="key"
+            disabled={isBusy}
+            label="Claude Code credential actions"
+            onRequest={removal.request}
+            removal={(current) =>
+              current.connected
+                ? {
+                    action: "key",
+                    description:
+                      "This removes the key from your Wallie account. Claude Code sessions you start with personal access will need another key.",
+                    endpoint,
+                    fallbackFocusRef: keyInputRef,
+                    tag: current.credentialTag,
+                    onRemoved: () => {
+                      updateStatus((latest) =>
+                        latest.credentialTag === current.credentialTag
+                          ? { checkedAt: new Date().toISOString(), connected: false }
+                          : latest,
+                      );
+                      setCredential("");
+                      setError(null);
+                    },
+                    successMessage: "Anthropic API key removed.",
+                    title: "Remove your Anthropic API key?",
+                  }
+                : null
+            }
+          />
         </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <Status compact label="Not connected" value="not_started" />
-          <p className="text-[13px] text-muted">No Anthropic API key saved yet.</p>
-        </div>
+        <Status compact label="No key saved" value="not_started" />
       )}
 
       <form className="space-y-3" onSubmit={handleSave}>
@@ -173,8 +150,10 @@ export function ClaudeCodeConnectionPanel({
             autoComplete="off"
             className="ui-input font-mono text-[13px]"
             disabled={isBusy}
+            name="credential"
             onChange={(event) => setCredential(event.target.value)}
             placeholder="sk-ant-…"
+            ref={keyInputRef}
             spellCheck={false}
             type="password"
             value={credential}
@@ -182,15 +161,21 @@ export function ClaudeCodeConnectionPanel({
         </label>
 
         <div className="flex justify-end">
-          <button className="ui-button-primary" disabled={saveDisabled} type="submit">
+          <button
+            className="ui-button-primary"
+            disabled={isBusy || removal.checking || !credential.trim()}
+            type="submit"
+          >
             <ActionButtonLabel
-              idle={status?.connected ? "Update API key" : "Save API key"}
-              pending={pendingAction === "save"}
+              idle={status.connected ? "Replace API key" : "Save API key"}
+              pending={saving}
               pendingLabel="Saving…"
             />
           </button>
         </div>
       </form>
+      {removal.feedback}
+      {removal.dialog}
     </div>
   );
 }

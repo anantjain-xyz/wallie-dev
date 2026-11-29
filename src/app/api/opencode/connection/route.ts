@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { removePersonalCredential } from "@/lib/agent-credentials/remove-personal";
 import { listOpenCodeProviderCredentialMeta } from "@/lib/opencode/tokens";
 import { encryptSecretValue } from "@/lib/secrets/crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -78,21 +79,19 @@ export async function POST(request: Request) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(request: Request) {
   const supabase = await createSupabaseServerClient();
   const user = await getSupabaseUserOrNull(supabase);
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const admin = createSupabaseAdminClient();
-  const { error } = await admin.from("user_opencode_credentials").delete().eq("user_id", user.id);
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  return new NextResponse(null, { status: 204 });
+  return removePersonalCredential(
+    createSupabaseAdminClient(),
+    user.id,
+    { table: "user_opencode_credentials" },
+    request,
+  );
 }
 
 async function loadOpenCodeConnectionStatus(
@@ -102,7 +101,7 @@ async function loadOpenCodeConnectionStatus(
   const [{ data, error }, providers] = await Promise.all([
     admin
       .from("user_opencode_credentials")
-      .select("updated_at")
+      .select("credential_generation, updated_at")
       .eq("user_id", userId)
       .maybeSingle(),
     listOpenCodeProviderCredentialMeta(admin, userId),
@@ -118,6 +117,7 @@ async function loadOpenCodeConnectionStatus(
   return {
     checkedAt,
     connected: true,
+    credentialTag: data.credential_generation,
     providers,
     updatedAt: data.updated_at,
   };

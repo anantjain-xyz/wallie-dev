@@ -125,3 +125,7 @@ export function codexCredentialTypeLabel(type: CodexCredentialType): string {
       return "OpenAI API key";
   }
 }
+export const CHATGPT_CODEX_PAYMENT_REQUIRED_MESSAGE =
+  "OpenAI rejected the ChatGPT Codex sign-in with 402 Payment Required. Use a ChatGPT account with Codex access, or connect a Codex access token or OpenAI API key instead.";
+export const SANDBOX_PAYMENT_REQUIRED_MESSAGE =
+  "Wallie could not use the Codex sign-in sandbox because the active sandbox provider returned 402 Payment Required. Check its billing and credentials, or connect Codex with a Codex access token or OpenAI API key for now.";

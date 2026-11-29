@@ -9151,18 +9151,21 @@ export type Database = {
       user_claude_code_credentials: {
         Row: {
           created_at: string
+          credential_generation: string
           encrypted_api_key: string
           updated_at: string
           user_id: string
         }
         Insert: {
           created_at?: string
+          credential_generation?: string
           encrypted_api_key: string
           updated_at?: string
           user_id: string
         }
         Update: {
           created_at?: string
+          credential_generation?: string
           encrypted_api_key?: string
           updated_at?: string
           user_id?: string
@@ -9259,18 +9262,21 @@ export type Database = {
       user_opencode_credentials: {
         Row: {
           created_at: string
+          credential_generation: string
           encrypted_api_key: string
           updated_at: string
           user_id: string
         }
         Insert: {
           created_at?: string
+          credential_generation?: string
           encrypted_api_key: string
           updated_at?: string
           user_id: string
         }
         Update: {
           created_at?: string
+          credential_generation?: string
           encrypted_api_key?: string
           updated_at?: string
           user_id?: string
@@ -9280,6 +9286,7 @@ export type Database = {
       user_opencode_provider_credentials: {
         Row: {
           created_at: string
+          credential_generation: string
           encrypted_api_key: string
           provider_id: string
           updated_at: string
@@ -9287,6 +9294,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          credential_generation?: string
           encrypted_api_key: string
           provider_id: string
           updated_at?: string
@@ -9294,6 +9302,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          credential_generation?: string
           encrypted_api_key?: string
           provider_id?: string
           updated_at?: string
@@ -14997,6 +15006,7 @@ export type Database = {
         Args: { p_creator_member_id: string; p_workspace_id: string }
         Returns: {
           created_at: string
+          credential_generation: string
           encrypted_api_key: string
           updated_at: string
           user_id: string

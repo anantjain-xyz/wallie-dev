@@ -195,14 +195,22 @@ describe("OpenCode per-provider auth", () => {
     const providers = await listOpenCodeProviderCredentialMeta(
       adminWithRows({
         user_opencode_provider_credentials: [
-          { provider_id: "opencode-go", updated_at: "2026-09-01T00:00:00.000Z" },
+          {
+            credential_generation: "11111111-1111-4111-8111-111111111111",
+            provider_id: "opencode-go",
+            updated_at: "2026-09-01T00:00:00.000Z",
+          },
         ],
       }),
       "user-1",
     );
 
     expect(providers).toEqual([
-      { providerId: "opencode-go", updatedAt: "2026-09-01T00:00:00.000Z" },
+      {
+        credentialTag: "11111111-1111-4111-8111-111111111111",
+        providerId: "opencode-go",
+        updatedAt: "2026-09-01T00:00:00.000Z",
+      },
     ]);
     expect(JSON.stringify(providers)).not.toContain("encrypted");
   });

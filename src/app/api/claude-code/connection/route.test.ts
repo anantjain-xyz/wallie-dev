@@ -105,14 +105,27 @@ describe("/api/claude-code/connection", () => {
     expect(mocked.createSupabaseAdminClient).not.toHaveBeenCalled();
   });
 
-  it("deletes the current user's saved credential", async () => {
-    const eq = vi.fn().mockResolvedValue({ error: null });
-    const deleteFn = vi.fn(() => ({ eq }));
+  it("deletes only the confirmed generation for the current user", async () => {
+    const generation = "11111111-1111-4111-8111-111111111111";
+    const query = {
+      eq: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: { user_id: USER_ID }, error: null }),
+    };
+    const deleteFn = vi.fn(() => query);
     mocked.createSupabaseAdminClient.mockReturnValue({ from: () => ({ delete: deleteFn }) });
 
-    const response = await DELETE();
+    const response = await DELETE(
+      new Request("http://localhost", {
+        method: "DELETE",
+        headers: { "If-Match": `"${generation}"` },
+      }),
+    );
 
     expect(response.status).toBe(204);
-    expect(eq).toHaveBeenCalledWith("user_id", USER_ID);
+    expect(query.eq.mock.calls).toEqual([
+      ["user_id", USER_ID],
+      ["credential_generation", generation],
+    ]);
   });
 });

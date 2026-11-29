@@ -90,7 +90,7 @@ const SETTINGS_CATEGORY_SUBMENUS: Record<
   personal: [
     { id: "profile", label: "Profile" },
     { id: "provider-access", label: "Provider access" },
-    { id: "connected-clients", label: "Connected clients" },
+    { id: "connected-clients", label: "App connections" },
   ],
 };
 

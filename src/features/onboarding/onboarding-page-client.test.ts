@@ -1120,8 +1120,8 @@ describe("OnboardingPageClient", () => {
     expect(html).not.toContain("Agent effort");
     expect(html).not.toContain("agent CLI");
     expect(html).not.toContain("Not configured");
-    expect(html).toContain("Sessions run with the Codex credential saved by the session creator");
-    expect(html).toContain("Checking connection");
+    expect(html).toContain("Codex sessions you start with personal access");
+    expect(html).toContain("Loading Codex access…");
     const access = html.indexOf(">Agent access</h3>");
     expect(access).toBeGreaterThan(-1);
     expect(html.indexOf("Concurrency")).toBeGreaterThan(access);
@@ -1307,7 +1307,7 @@ describe("OnboardingPageClient", () => {
     expect(html).toContain("Agent access");
     expect(html).toContain("Claude Code");
     expect(html).not.toContain(">claude-code<");
-    expect(html).toContain("Sessions run with the Anthropic API key saved by the session creator");
+    expect(html).toContain("Claude Code sessions you start with personal access");
     expect(html).not.toContain("Runtime credentials");
     expect(html).not.toContain("No encrypted workspace secret is required");
     expect(html).not.toContain("Public/deployment");

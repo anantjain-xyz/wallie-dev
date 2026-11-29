@@ -15,11 +15,11 @@ afterEach(() => {
 
 describe("CursorConnectionPanel", () => {
   it("synchronizes externally refreshed connection status", () => {
-    const { rerender } = render(
+    const { container, rerender } = render(
       <CursorConnectionPanel
         initialStatus={{
           accountEmail: "person@example.com",
-          checkedAt: "2026-08-29T22:00:00.000Z",
+          checkedAt: new Date().toISOString(),
           connected: true,
         }}
       />,
@@ -30,17 +30,87 @@ describe("CursorConnectionPanel", () => {
     rerender(
       <CursorConnectionPanel
         initialStatus={{
-          checkedAt: "2026-08-29T22:01:00.000Z",
+          checkedAt: new Date().toISOString(),
           connected: false,
-          reconnectReason: "Cursor rejected the saved credential.",
+          reconnectReason: "fixture Cursor CLI stderr",
           reconnectRequired: true,
         }}
       />,
     );
 
     expect(screen.getByText("Reconnect required")).toBeInTheDocument();
-    expect(screen.getByText("Cursor rejected the saved credential.")).toBeInTheDocument();
+    expect(screen.getByText("Reconnect Cursor to use your plan.")).toBeInTheDocument();
+    expect(container).not.toHaveTextContent("fixture Cursor CLI stderr");
     expect(screen.getByRole("button", { name: "Reconnect Cursor" })).toBeInTheDocument();
+  });
+
+  it("adopts a fresh prop after a status failure without notifying the parent", async () => {
+    const change = vi.fn();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({}, { status: 503 })));
+    const { rerender } = render(<CursorConnectionPanel onStatusChange={change} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t check Cursor access.");
+    rerender(
+      <CursorConnectionPanel
+        initialStatus={{
+          checkedAt: new Date().toISOString(),
+          connected: true,
+          accountEmail: "current@example.test",
+        }}
+        onStatusChange={change}
+      />,
+    );
+    expect(screen.getByText("current@example.test")).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it("adopts a replacement account even when its status timestamps match", () => {
+    const checkedAt = new Date().toISOString();
+    const current = {
+      accountEmail: "previous@example.test",
+      checkedAt,
+      connected: true,
+      credentialTag: "11111111-1111-4111-8111-111111111111",
+    };
+    const { rerender } = render(<CursorConnectionPanel initialStatus={current} />);
+    const replacement = {
+      ...current,
+      accountEmail: "replacement@example.test",
+      credentialTag: "22222222-2222-4222-8222-222222222222",
+    };
+    rerender(<CursorConnectionPanel initialStatus={replacement} />);
+    expect(screen.getByText("replacement@example.test")).toBeVisible();
+    expect(screen.queryByText("previous@example.test")).not.toBeInTheDocument();
+  });
+
+  it("does not let an older in-flight status request overwrite a refreshed prop", async () => {
+    const change = vi.fn();
+    const held = Promise.withResolvers<Response>();
+    vi.stubGlobal("fetch", vi.fn().mockReturnValue(held.promise));
+    const { rerender } = render(<CursorConnectionPanel onStatusChange={change} />);
+    const checkedAt = new Date().toISOString();
+    rerender(
+      <CursorConnectionPanel
+        initialStatus={{
+          checkedAt,
+          connected: true,
+          accountEmail: "new@example.test",
+        }}
+        onStatusChange={change}
+      />,
+    );
+    await act(async () =>
+      held.resolve(
+        Response.json({
+          checkedAt: "2026-05-01T00:00:00Z",
+          connected: true,
+          accountEmail: "old@example.test",
+        }),
+      ),
+    );
+    expect(screen.getByText("new@example.test")).toBeVisible();
+    expect(screen.queryByText("old@example.test")).not.toBeInTheDocument();
+    expect(change).not.toHaveBeenCalled();
   });
 
   it("navigates a sign-in popup once per login URL", async () => {
@@ -78,7 +148,7 @@ describe("CursorConnectionPanel", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(
       <CursorConnectionPanel
-        initialStatus={{ checkedAt: "2026-08-29T22:00:00.000Z", connected: false }}
+        initialStatus={{ checkedAt: new Date().toISOString(), connected: false }}
       />,
     );
 

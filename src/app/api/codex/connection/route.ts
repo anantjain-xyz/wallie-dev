@@ -3,6 +3,10 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import {
+  codexCredentialTag,
+  removePersonalCredential,
+} from "@/lib/agent-credentials/remove-personal";
 import { CODEX_CREDENTIAL_TYPES, mapCodexCredentialConnectionStatus } from "@/lib/codex/contracts";
 import { encryptSecretValue } from "@/lib/secrets/crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -51,6 +55,9 @@ const requestSchema = z
     }
   });
 
+const statusColumns =
+  "account_email, access_token_expires_at, auth_cache_last_refresh, auth_reconnect_reason, auth_reconnect_required, credential_generation, credential_type, credential_version, updated_at";
+
 export async function GET() {
   const supabase = await createSupabaseServerClient();
   const user = await getSupabaseUserOrNull(supabase);
@@ -61,9 +68,7 @@ export async function GET() {
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin
     .from("user_codex_credentials")
-    .select(
-      "account_email, access_token_expires_at, auth_cache_last_refresh, auth_reconnect_reason, auth_reconnect_required, credential_type, updated_at",
-    )
+    .select(statusColumns)
     .eq("user_id", user.id)
     .maybeSingle();
 
@@ -76,7 +81,11 @@ export async function GET() {
     return NextResponse.json({ checkedAt, connected: false });
   }
 
-  return NextResponse.json({ ...mapCodexCredentialConnectionStatus(data), checkedAt });
+  return NextResponse.json({
+    ...mapCodexCredentialConnectionStatus(data),
+    checkedAt,
+    credentialTag: codexCredentialTag(data),
+  });
 }
 
 export async function POST(request: Request) {
@@ -127,9 +136,7 @@ export async function POST(request: Request) {
       },
       { onConflict: "user_id" },
     )
-    .select(
-      "account_email, access_token_expires_at, auth_cache_last_refresh, auth_reconnect_reason, auth_reconnect_required, credential_type, updated_at",
-    )
+    .select(statusColumns)
     .single();
 
   if (error) {
@@ -139,22 +146,21 @@ export async function POST(request: Request) {
   return NextResponse.json({
     ...mapCodexCredentialConnectionStatus(data),
     checkedAt: new Date().toISOString(),
+    credentialTag: codexCredentialTag(data),
   });
 }
 
-export async function DELETE() {
+export async function DELETE(request: Request) {
   const supabase = await createSupabaseServerClient();
   const user = await getSupabaseUserOrNull(supabase);
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const admin = createSupabaseAdminClient();
-  const { error } = await admin.from("user_codex_credentials").delete().eq("user_id", user.id);
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  return new NextResponse(null, { status: 204 });
+  return removePersonalCredential(
+    createSupabaseAdminClient(),
+    user.id,
+    { table: "user_codex_credentials" },
+    request,
+  );
 }

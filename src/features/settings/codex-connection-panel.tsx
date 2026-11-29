@@ -1,21 +1,36 @@
 "use client";
 
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { type FormEvent, useCallback, useEffect, useRef, useState, useTransition } from "react";
 
-import { Spinner } from "@/components/shared/spinner";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
-import { ActionMenu } from "@/components/ui/action-menu";
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Status, type StatusValue } from "@/components/ui/status";
 import { useOptionalToast } from "@/components/ui/toast";
-import { isProviderStatusStale } from "@/features/settings/provider-status-cache";
-import { codexCredentialTypeLabel, type CodexCredentialType } from "@/lib/codex/contracts";
+import { withAccessDeadline } from "@/features/settings/access-request-deadline";
+import {
+  ProviderAccessStatusFeedback,
+  providerActionError,
+  ProviderRequestError,
+  readProviderJson,
+  useProviderAccessStatus,
+} from "@/features/settings/provider-access-status";
+import { ProviderRemovalMenu, useProviderRemoval } from "@/features/settings/provider-removal";
+import {
+  CHATGPT_CODEX_PAYMENT_REQUIRED_MESSAGE,
+  codexCredentialTypeLabel,
+  SANDBOX_PAYMENT_REQUIRED_MESSAGE,
+  type CodexCredentialType,
+} from "@/lib/codex/contracts";
+
+const endpoint = "/api/codex/connection";
+const cancellationUnconfirmed = "Wallie couldn’t confirm that ChatGPT sign-in was canceled.";
 
 export interface CodexConnectionStatus {
   accountEmail?: string | null;
   authCacheLastRefresh?: string | null;
   connected: boolean;
   credentialType?: CodexCredentialType | null;
+  credentialTag?: string;
   checkedAt: string;
   expired?: boolean;
   expiresAt?: string | null;
@@ -47,6 +62,7 @@ interface CodexConnectionPanelProps {
   sandboxConnectionHref?: string;
   sandboxConnectionLabel?: string;
   sandboxConnectionReady?: boolean;
+  sandboxConnectionUnavailable?: boolean;
   workspaceId?: string;
 }
 
@@ -72,11 +88,11 @@ function deviceFlowMessage(deviceFlow: CodexDeviceFlow) {
     case "prompted":
       return deviceFlow.userCode ? "Enter this code in ChatGPT" : "Waiting for sign-in code…";
     case "authenticated":
-      return "ChatGPT sign-in succeeded.";
+      return "ChatGPT sign-in isn’t confirmed yet. Check your connection.";
     case "canceled":
       return "ChatGPT sign-in was canceled.";
     case "error":
-      return deviceFlow.error ?? "ChatGPT sign-in failed. Try again.";
+      return codexSignInDetail(deviceFlow.error) ?? "ChatGPT sign-in didn’t finish. Start again.";
     case "expired":
       return "ChatGPT sign-in expired. Start again.";
   }
@@ -92,6 +108,7 @@ export function ChatGptSubscriptionControls({
   pendingAction = null,
   sandboxConnectionHref,
   sandboxConnectionLabel = "a sandbox provider",
+  sandboxConnectionUnavailable,
 }: {
   blocked: boolean;
   deviceFlow: CodexDeviceFlow | null;
@@ -99,37 +116,43 @@ export function ChatGptSubscriptionControls({
   onCancel: () => void;
   onSandboxConnectionSelect?: () => void;
   onStart: () => void;
-  pendingAction?: "cancel" | "disconnect" | "save" | "start" | null;
+  pendingAction?: "cancel" | "save" | "start" | null;
   sandboxConnectionHref?: string;
   sandboxConnectionLabel?: string;
+  sandboxConnectionUnavailable?: boolean;
 }) {
+  const active = deviceFlow?.status === "starting" || deviceFlow?.status === "prompted";
   return (
     <div className="space-y-3">
-      {blocked ? (
-        <p className="text-xs leading-5 text-warning">
-          Connect{" "}
-          <a
-            className="underline underline-offset-2"
-            href={sandboxConnectionHref}
-            onClick={(event) => {
-              if (!onSandboxConnectionSelect) return;
-              event.preventDefault();
-              onSandboxConnectionSelect();
-            }}
-          >
-            {sandboxConnectionLabel}
-          </a>{" "}
-          before using a ChatGPT subscription.
-        </p>
+      {sandboxConnectionUnavailable ? (
+        <SandboxStatusUnavailable />
+      ) : blocked ? (
+        sandboxConnectionHref ? (
+          <p className="text-xs leading-5 text-warning">
+            Connect{" "}
+            <a
+              className="underline underline-offset-2"
+              href={sandboxConnectionHref}
+              onClick={(event) => {
+                if (!onSandboxConnectionSelect) return;
+                event.preventDefault();
+                onSandboxConnectionSelect();
+              }}
+            >
+              {sandboxConnectionLabel}
+            </a>{" "}
+            for this workspace before signing in with ChatGPT.
+          </p>
+        ) : (
+          <p className="text-xs leading-5 text-warning">
+            Ask a workspace owner or admin to connect {sandboxConnectionLabel}, or use a Codex
+            access token or OpenAI API key.
+          </p>
+        )
       ) : null}
       <button
         className="ui-button-primary"
-        disabled={
-          blocked ||
-          isBusy ||
-          deviceFlow?.status === "starting" ||
-          deviceFlow?.status === "prompted"
-        }
+        disabled={blocked || isBusy || active}
         onClick={onStart}
         type="button"
       >
@@ -143,13 +166,15 @@ export function ChatGptSubscriptionControls({
       {deviceFlow ? (
         <div className="space-y-2 rounded-[6px] border border-border bg-sheet p-3">
           <Status compact value={codexDeviceFlowStatusValues[deviceFlow.status]} />
-          <p className="text-xs font-medium text-foreground">{deviceFlowMessage(deviceFlow)}</p>
-          {deviceFlow.userCode ? (
+          <p className="text-xs font-medium text-foreground" role="status">
+            {deviceFlowMessage(deviceFlow)}
+          </p>
+          {active && deviceFlow.userCode ? (
             <p className="font-mono text-[22px] font-semibold tracking-normal text-foreground">
               {deviceFlow.userCode}
             </p>
           ) : null}
-          {deviceFlow.verificationUri ? (
+          {active && deviceFlow.verificationUri ? (
             <a
               className="text-xs text-link underline underline-offset-2"
               href={deviceFlow.verificationUri}
@@ -159,22 +184,44 @@ export function ChatGptSubscriptionControls({
               Open ChatGPT sign-in
             </a>
           ) : null}
-          <div>
-            <button
-              className="text-xs font-medium text-danger underline-offset-2 transition-colors hover:underline disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={isBusy}
-              onClick={onCancel}
-              type="button"
-            >
-              <ActionButtonLabel
-                idle="Cancel"
-                pending={pendingAction === "cancel"}
-                pendingLabel="Canceling…"
-              />
-            </button>
-          </div>
+          {active ? (
+            <div>
+              <button
+                className="text-xs font-medium text-danger underline-offset-2 transition-colors hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={isBusy}
+                onClick={onCancel}
+                type="button"
+              >
+                <ActionButtonLabel
+                  idle="Cancel sign-in"
+                  pending={pendingAction === "cancel"}
+                  pendingLabel="Canceling…"
+                />
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+function SandboxStatusUnavailable() {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <p className="text-xs leading-5 text-danger" role="alert">
+        Couldn’t check the workspace sandbox connection.
+      </p>
+      <button
+        className="ui-button min-h-9"
+        disabled={pending}
+        onClick={() => startTransition(() => router.refresh())}
+        type="button"
+      >
+        <ActionButtonLabel idle="Retry sandbox check" pending={pending} pendingLabel="Checking…" />
+      </button>
     </div>
   );
 }
@@ -188,54 +235,33 @@ export function CodexConnectionPanel({
   sandboxConnectionHref,
   sandboxConnectionLabel,
   sandboxConnectionReady,
+  sandboxConnectionUnavailable,
   workspaceId,
 }: CodexConnectionPanelProps) {
-  const initialStatusRef = useRef(initialStatus);
-  const [status, setStatus] = useState<CodexConnectionStatus | null>(() => initialStatus ?? null);
-  const [credentialType, setCredentialType] = useState<CodexCredentialType>(
-    () => initialStatus?.credentialType ?? "chatgpt_auth_json",
+  const { applyStatus, check, refresh, status, updateStatus } = useProviderAccessStatus(
+    endpoint,
+    initialStatus,
+    onStatusChange,
   );
+  const [methodOverride, setMethodOverride] = useState<CodexCredentialType | null>(null);
+  const credentialType = methodOverride ?? status?.credentialType ?? "chatgpt_auth_json";
   const [credential, setCredential] = useState("");
   const [expiresOn, setExpiresOn] = useState("");
   const [deviceFlow, setDeviceFlow] = useState<CodexDeviceFlow | null>(null);
-  const [pendingAction, setPendingAction] = useState<
-    "cancel" | "disconnect" | "save" | "start" | null
-  >(null);
+  const activeFlowRef = useRef<string | null>(null);
+  const cancelingFlow = useRef(false);
+  const currentPoll = useRef<Promise<void> | null>(null);
+  const activeFlowId =
+    deviceFlow?.status === "starting" || deviceFlow?.status === "prompted"
+      ? deviceFlow.flowId
+      : null;
+  const [pendingAction, setPendingAction] = useState<"cancel" | "save" | "start" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const actionInFlightRef = useRef(false);
+  const methodRef = useRef<HTMLButtonElement>(null);
   const { pushToast } = useOptionalToast();
-  const isBusy = pendingAction !== null;
-
-  // Held in a ref so the panel is robust to callers that pass a fresh callback
-  // on every render — otherwise the refresh effect would refire in a loop.
-  const onStatusChangeRef = useRef(onStatusChange);
-  useEffect(() => {
-    onStatusChangeRef.current = onStatusChange;
-  }, [onStatusChange]);
-
-  const refresh = useCallback(async () => {
-    try {
-      const response = await fetch("/api/codex/connection", { cache: "no-store" });
-      if (!response.ok) {
-        throw new Error(`Status check failed (${response.status}).`);
-      }
-      const data = (await response.json()) as CodexConnectionStatus;
-      setStatus(data);
-      onStatusChangeRef.current?.(data);
-      if (data.credentialType) {
-        setCredentialType(data.credentialType);
-      }
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load Codex connection status.");
-    }
-  }, []);
-
-  useEffect(() => {
-    if (isProviderStatusStale(initialStatusRef.current?.checkedAt)) {
-      void refresh();
-    }
-  }, [refresh]);
+  const removal = useProviderRemoval("Codex", status, refresh, actionInFlightRef);
+  const isBusy = pendingAction !== null || removal.pending;
 
   const deviceFlowCallbackUrl = useCallback(
     (flowId: string) => {
@@ -249,47 +275,66 @@ export function CodexConnectionPanel({
   );
 
   const pollDeviceFlow = useCallback(
-    async (flowId: string) => {
+    async (flowId: string, signal?: AbortSignal) => {
       try {
-        const response = await fetch(deviceFlowCallbackUrl(flowId), {
-          cache: "no-store",
-          headers: { Accept: "application/json" },
-        });
-        const data = (await response.json().catch(() => null)) as
-          | (CodexDeviceFlow & { connected?: boolean; error?: string })
-          | null;
-        if (!response.ok) {
-          throw new Error(data?.error ?? `Sign-in check failed (${response.status}).`);
-        }
-        if (data?.connected) {
+        const data = await withAccessDeadline(async (deadlineSignal) =>
+          readProviderJson<
+            (Omit<CodexConnectionStatus, "checkedAt"> & { connected: true }) | CodexDeviceFlow
+          >(
+            await fetch(deviceFlowCallbackUrl(flowId), {
+              cache: "no-store",
+              headers: { Accept: "application/json" },
+              signal: signal ? AbortSignal.any([signal, deadlineSignal]) : deadlineSignal,
+            }),
+          ),
+        );
+        if (signal?.aborted || activeFlowRef.current !== flowId) return;
+        if ("connected" in data && data.connected && data.credentialType === "chatgpt_auth_json") {
+          activeFlowRef.current = null;
           setDeviceFlow(null);
-          await refresh();
+          setError(null);
+          applyStatus({ ...data, checkedAt: new Date().toISOString() });
+          pushToast({ priority: "polite", title: "ChatGPT connected for Codex.", tone: "success" });
           return;
         }
-        if (data) setDeviceFlow(data);
-        if (data?.status === "error" || data?.status === "expired") {
-          setError(data.error ?? "Codex sign-in did not complete.");
+        if (!("status" in data) || data.flowId !== flowId || data.status === "authenticated") {
+          throw new Error();
         }
+        if (data.status !== "starting" && data.status !== "prompted") {
+          activeFlowRef.current = null;
+        }
+        setError(null);
+        setDeviceFlow(data);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to check Codex sign-in.");
+        if (signal?.aborted || cancelingFlow.current || activeFlowRef.current !== flowId) return;
+        activeFlowRef.current = null;
+        setDeviceFlow(null);
+        setError(providerActionError(err, "Codex", "Couldn’t check ChatGPT sign-in. Start again."));
       }
     },
-    [deviceFlowCallbackUrl, refresh],
+    [applyStatus, deviceFlowCallbackUrl, pushToast],
   );
 
   useEffect(() => {
-    if (!deviceFlow) return;
-    if (!["starting", "prompted"].includes(deviceFlow.status)) return;
-
+    if (!activeFlowId) return;
+    const controller = new AbortController();
     const timer = window.setInterval(() => {
-      void pollDeviceFlow(deviceFlow.flowId);
+      if (currentPoll.current || cancelingFlow.current) return;
+      const poll = pollDeviceFlow(activeFlowId, controller.signal);
+      currentPoll.current = poll;
+      void poll.finally(() => {
+        if (currentPoll.current === poll) currentPoll.current = null;
+      });
     }, 2000);
 
-    return () => window.clearInterval(timer);
-  }, [deviceFlow, pollDeviceFlow]);
+    return () => {
+      window.clearInterval(timer);
+      controller.abort();
+    };
+  }, [activeFlowId, pollDeviceFlow]);
 
   const handleStartChatGptSignIn = async () => {
-    if (actionInFlightRef.current) return;
+    if (actionInFlightRef.current || isBusy || activeFlowRef.current) return;
     actionInFlightRef.current = true;
     setPendingAction("start");
     setError(null);
@@ -308,24 +353,30 @@ export function CodexConnectionPanel({
         cache: "no-store",
         headers: { Accept: "application/json" },
       });
-      const data = (await response.json().catch(() => null)) as
-        | (CodexDeviceFlow & { error?: string })
-        | null;
-      if (!response.ok || !data) {
-        throw new Error(data?.error ?? `Sign-in start failed (${response.status}).`);
-      }
-      if (data.status === "error") {
-        throw new Error(data.error ?? "Codex sign-in could not start.");
+      const data = (await response.json().catch(() => null)) as CodexDeviceFlow | null;
+      if (!response.ok || !data?.flowId || data.status === "error") {
+        setError(
+          codexSignInDetail(data?.error) ??
+            providerActionError(
+              new ProviderRequestError(response.status),
+              "Codex",
+              "Couldn’t start ChatGPT sign-in. Try again.",
+              "Check the workspace sandbox connection, then start ChatGPT sign-in again.",
+            ),
+        );
+        return;
       }
       if (data.status === "authenticated") {
+        activeFlowRef.current = data.flowId;
         await pollDeviceFlow(data.flowId);
         return;
       }
+      if (data.status === "starting" || data.status === "prompted") {
+        activeFlowRef.current = data.flowId;
+      }
       setDeviceFlow(data);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to start Codex sign-in.";
-      setError(message);
-      pushToast({ priority: "assertive", title: message, tone: "danger" });
+    } catch {
+      setError("Couldn’t start ChatGPT sign-in. Try again.");
     } finally {
       actionInFlightRef.current = false;
       setPendingAction(null);
@@ -333,22 +384,32 @@ export function CodexConnectionPanel({
   };
 
   const handleCancelChatGptSignIn = async () => {
-    if (!deviceFlow) return;
-    if (actionInFlightRef.current) return;
+    const flowId = activeFlowRef.current;
+    if (!flowId || actionInFlightRef.current || isBusy) return;
     actionInFlightRef.current = true;
+    cancelingFlow.current = true;
     setPendingAction("cancel");
     setError(null);
     try {
-      await fetch(deviceFlowCallbackUrl(deviceFlow.flowId), {
-        method: "DELETE",
-      });
+      const data = await withAccessDeadline(async (signal) =>
+        readProviderJson<{ canceled: boolean }>(
+          await fetch(deviceFlowCallbackUrl(flowId), { method: "DELETE", signal }),
+        ),
+      );
+      if (activeFlowRef.current !== flowId) return;
+      if (data.canceled !== true) throw new Error();
+      activeFlowRef.current = null;
       setDeviceFlow(null);
-      pushToast({ priority: "polite", title: "Codex sign-in canceled.", tone: "neutral" });
+      pushToast({ priority: "polite", title: "ChatGPT sign-in canceled.", tone: "neutral" });
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to cancel Codex sign-in.";
-      setError(message);
-      pushToast({ priority: "assertive", title: message, tone: "danger" });
+      await currentPoll.current;
+      if (activeFlowRef.current !== flowId) return;
+      activeFlowRef.current = null;
+      setDeviceFlow(null);
+      setError(providerActionError(err, "Codex", cancellationUnconfirmed));
+      await refresh();
     } finally {
+      cancelingFlow.current = false;
       actionInFlightRef.current = false;
       setPendingAction(null);
     }
@@ -369,24 +430,32 @@ export function CodexConnectionPanel({
 
   const handleCredentialTypeChange = (type: CodexCredentialType) => {
     if (type !== "chatgpt_auth_json" && deviceFlow) {
-      const flowId = deviceFlow.flowId;
+      const flowId = activeFlowRef.current;
+      activeFlowRef.current = null;
       setDeviceFlow(null);
-      void cancelDeviceFlowQuietly(flowId);
+      if (flowId) void cancelDeviceFlowQuietly(flowId);
     }
-    setCredentialType(type);
+    setMethodOverride(type);
     setError(null);
   };
 
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (credentialType === "chatgpt_auth_json") return;
-    if (actionInFlightRef.current) return;
+    if (
+      credentialType === "chatgpt_auth_json" ||
+      actionInFlightRef.current ||
+      isBusy ||
+      !status ||
+      !credential.trim()
+    ) {
+      return;
+    }
 
     actionInFlightRef.current = true;
     setPendingAction("save");
     setError(null);
     try {
-      const response = await fetch("/api/codex/connection", {
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -398,57 +467,46 @@ export function CodexConnectionPanel({
               : null,
         }),
       });
-      const data = (await response.json().catch(() => null)) as
-        | (CodexConnectionStatus & { error?: string })
-        | null;
-      if (!response.ok) {
-        throw new Error(data?.error ?? `Save failed (${response.status}).`);
+      const data = await readProviderJson<CodexConnectionStatus>(response);
+      if (data.credentialType !== credentialType || typeof data.checkedAt !== "string") {
+        throw new Error();
       }
-      setStatus(data);
-      if (data) onStatusChangeRef.current?.(data);
+      applyStatus(data);
       setCredential("");
-      pushToast({ priority: "polite", title: "Codex credential saved.", tone: "success" });
+      pushToast({
+        priority: "polite",
+        title:
+          credentialType === "platform_api_key"
+            ? "OpenAI API key saved."
+            : "Codex access token saved.",
+        tone: "success",
+      });
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to save Codex credential.";
-      setError(message);
-      pushToast({ priority: "assertive", title: message, tone: "danger" });
+      const isKey = credentialType === "platform_api_key";
+      setError(
+        providerActionError(
+          err,
+          "Codex",
+          `Wallie couldn’t confirm the ${isKey ? "key" : "token"} was saved. Try again.`,
+          isKey
+            ? "Enter an OpenAI API key that starts with sk- and has 20–4096 characters."
+            : "Enter a Codex access token with 20–4096 characters. Use a future expiration date or leave it blank.",
+        ),
+      );
     } finally {
       actionInFlightRef.current = false;
       setPendingAction(null);
     }
   };
 
-  const handleDisconnect = async () => {
-    if (actionInFlightRef.current) return;
-    actionInFlightRef.current = true;
-    setPendingAction("disconnect");
-    setError(null);
-    try {
-      const response = await fetch("/api/codex/connection", { method: "DELETE" });
-      if (!response.ok && response.status !== 204) {
-        throw new Error(`Disconnect failed (${response.status}).`);
-      }
-      setCredential("");
-      setExpiresOn("");
-      setDeviceFlow(null);
-      await refresh();
-      pushToast({ priority: "polite", title: "Codex credential removed.", tone: "success" });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to disconnect Codex.";
-      setError(message);
-      pushToast({ priority: "assertive", title: message, tone: "danger" });
-    } finally {
-      actionInFlightRef.current = false;
-      setPendingAction(null);
-    }
-  };
-
-  const flashText = codexFlashMessage(connectFlash);
-  const activeCredentialLabel = status?.credentialType
-    ? codexCredentialTypeLabel(status.credentialType)
-    : null;
-  const saveDisabled = isBusy || credential.trim().length === 0;
-  const chatGptBlocked = !workspaceId || !sandboxConnectionReady;
+  const activeType = status?.credentialType;
+  const flashText = codexFlashMessage(
+    connectFlash,
+    activeType === "chatgpt_auth_json" && status?.connected === true,
+  );
+  const saveDisabled = isBusy || removal.checking || credential.trim().length === 0;
+  const chatGptBlocked =
+    !workspaceId || !sandboxConnectionReady || sandboxConnectionUnavailable === true;
 
   const connectionValue: StatusValue | null = status
     ? status.reconnectRequired
@@ -459,69 +517,132 @@ export function CodexConnectionPanel({
           ? "healthy"
           : null
     : null;
-  const showForm = !status?.connected;
 
   return (
     <div className="space-y-4">
-      {flashText ? <p className="text-[13px] leading-5 text-muted">{flashText}</p> : null}
-      {error ? <p className="text-[13px] leading-5 text-danger">{error}</p> : null}
+      {flashText ? (
+        <p className="text-[13px] leading-5 text-muted" role="status">
+          {flashText}
+        </p>
+      ) : null}
+      {error ? (
+        <p className="text-[13px] leading-5 text-danger" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {error === cancellationUnconfirmed && status ? (
+        <button className="ui-button min-h-9" onClick={() => void refresh()} type="button">
+          Check Codex access
+        </button>
+      ) : null}
 
-      {status === null ? <Status label="Checking connection" value="running" /> : null}
+      {!status ? (
+        <ProviderAccessStatusFeedback
+          check={check}
+          provider="Codex"
+          retry={() => void refresh()}
+          retryFocusRef={removal.retryFocusRef}
+        />
+      ) : null}
 
-      {status && !connectionValue ? <Status label="Not connected" value="not_started" /> : null}
+      {status && !connectionValue ? (
+        <Status label="No credential saved" value="not_started" />
+      ) : null}
 
       {status && connectionValue ? (
         <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-2 text-[13px]">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 text-[13px] [overflow-wrap:anywhere]">
             <Status
               compact
               label={
                 status.reconnectRequired
-                  ? "Needs attention"
+                  ? "Reconnect required"
                   : status.expired
                     ? "Expired"
-                    : "Connected"
+                    : activeType === "chatgpt_auth_json"
+                      ? "Connected"
+                      : activeType === "codex_access_token"
+                        ? "Token saved"
+                        : activeType === "platform_api_key"
+                          ? "Key saved"
+                          : "Credential saved"
               }
               value={connectionValue}
             />
-            <span className="truncate font-medium text-foreground">
-              {activeCredentialLabel ?? "Codex credential"}
+            <span className="font-medium text-foreground">
+              {activeType ? codexCredentialTypeLabel(activeType) : "Codex credential"}
             </span>
-            <span className="text-muted">·</span>
-            <span className="truncate text-muted">{statusSecondary(status)}</span>
+            {statusSecondary(status)}
           </div>
-          {pendingAction === "disconnect" ? (
-            <span
-              aria-live="polite"
-              className="inline-flex items-center gap-1.5 text-xs text-muted"
-              role="status"
-            >
-              <Spinner />
-              Disconnecting…
-            </span>
-          ) : (
-            <ActionMenu disabled={isBusy} label="Codex credential actions">
-              <DropdownMenuItem className="text-danger" onSelect={() => void handleDisconnect()}>
-                Disconnect
-              </DropdownMenuItem>
-            </ActionMenu>
-          )}
+          {activeType ? (
+            <ProviderRemovalMenu
+              action={codexRemovalAction(activeType)}
+              disabled={isBusy || !!activeFlowId}
+              label="Codex credential actions"
+              onRequest={removal.request}
+              removal={(current) => {
+                if (!current.credentialType) return null;
+                const type = current.credentialType;
+                const activeAction = codexRemovalAction(type);
+                return {
+                  action: activeAction,
+                  description:
+                    activeAction === "chatgpt"
+                      ? `This removes ${current.accountEmail ? `the ChatGPT sign-in for ${current.accountEmail}` : "your ChatGPT sign-in"} from your Wallie account. Sign in again or save another Codex credential to use personal access in new sessions.`
+                      : `This removes the ${activeAction === "key" ? "key" : "token"} from your Wallie account. Codex sessions you start with personal access will need another credential.`,
+                  endpoint,
+                  fallbackFocusRef: methodRef,
+                  tag: current.credentialTag,
+                  onRemoved: () => {
+                    setMethodOverride(type);
+                    updateStatus((latest) =>
+                      latest.credentialTag === current.credentialTag
+                        ? { checkedAt: new Date().toISOString(), connected: false }
+                        : latest,
+                    );
+                    setCredential("");
+                    setExpiresOn("");
+                    setDeviceFlow(null);
+                    setError(null);
+                  },
+                  successMessage:
+                    activeAction === "chatgpt"
+                      ? "Saved ChatGPT sign-in removed."
+                      : activeAction === "key"
+                        ? "OpenAI API key removed."
+                        : "Codex access token removed.",
+                  title:
+                    activeAction === "chatgpt"
+                      ? "Disconnect ChatGPT?"
+                      : activeAction === "key"
+                        ? "Remove your OpenAI API key?"
+                        : "Remove your Codex access token?",
+                };
+              }}
+            />
+          ) : null}
         </div>
       ) : null}
 
-      {status && showForm ? (
+      {status && !status.connected ? (
         <>
-          <div className="inline-flex flex-wrap rounded-[6px] border border-border bg-sheet p-1">
+          <div
+            aria-label="Codex credential method"
+            className="inline-flex flex-wrap rounded-[6px] border border-border bg-sheet p-1"
+            role="group"
+          >
             {CREDENTIAL_TYPES.map((type) => (
               <button
-                className={`rounded-[5px] px-3 py-1.5 text-xs font-medium transition-colors ${
+                aria-pressed={credentialType === type}
+                className={`min-h-9 rounded-[5px] px-3 py-1.5 text-xs font-medium transition-colors ${
                   credentialType === type
                     ? "bg-control-hover text-foreground"
                     : "text-muted hover:text-foreground"
                 }`}
-                disabled={isBusy}
+                disabled={isBusy || removal.checking}
                 key={type}
                 onClick={() => handleCredentialTypeChange(type)}
+                ref={credentialType === type ? methodRef : undefined}
                 type="button"
               >
                 {codexCredentialTypeLabel(type)}
@@ -533,13 +654,14 @@ export function CodexConnectionPanel({
             <ChatGptSubscriptionControls
               blocked={chatGptBlocked}
               deviceFlow={deviceFlow}
-              isBusy={isBusy}
+              isBusy={isBusy || removal.checking}
               onCancel={handleCancelChatGptSignIn}
               onSandboxConnectionSelect={onSandboxConnectionSelect}
               onStart={handleStartChatGptSignIn}
               pendingAction={pendingAction}
               sandboxConnectionHref={sandboxConnectionHref}
               sandboxConnectionLabel={sandboxConnectionLabel}
+              sandboxConnectionUnavailable={sandboxConnectionUnavailable}
             />
           ) : (
             <form className="space-y-3" onSubmit={handleSave}>
@@ -551,9 +673,10 @@ export function CodexConnectionPanel({
                   autoComplete="off"
                   className="ui-input font-mono text-[13px]"
                   disabled={isBusy}
+                  name="credential"
                   onChange={(event) => setCredential(event.target.value)}
                   placeholder={
-                    credentialType === "platform_api_key" ? "sk-…" : "Paste access token"
+                    credentialType === "platform_api_key" ? "sk-…" : "Paste access token…"
                   }
                   spellCheck={false}
                   type="password"
@@ -563,10 +686,13 @@ export function CodexConnectionPanel({
 
               {credentialType === "codex_access_token" ? (
                 <label className="block max-w-[220px] space-y-1.5">
-                  <span className="text-xs font-medium text-foreground">Expiration date</span>
+                  <span className="text-xs font-medium text-foreground">
+                    Expiration date (optional)
+                  </span>
                   <input
                     className="ui-input"
                     disabled={isBusy}
+                    name="expiresOn"
                     onChange={(event) => setExpiresOn(event.target.value)}
                     type="date"
                     value={expiresOn}
@@ -598,11 +724,7 @@ export function CodexConnectionPanel({
                 </p>
                 <button className="ui-button-primary" disabled={saveDisabled} type="submit">
                   <ActionButtonLabel
-                    idle={
-                      status?.expired || status?.reconnectRequired
-                        ? "Update credential"
-                        : "Save credential"
-                    }
+                    idle={`${activeType ? "Replace" : "Save"} ${credentialType === "platform_api_key" ? "API key" : "access token"}`}
                     pending={pendingAction === "save"}
                     pendingLabel="Saving…"
                   />
@@ -612,29 +734,27 @@ export function CodexConnectionPanel({
           )}
         </>
       ) : null}
+      {removal.feedback}
+      {removal.dialog}
     </div>
   );
 }
 
-function statusSecondary(status: CodexConnectionStatus): string {
-  if (status.reconnectRequired) {
-    return status.reconnectReason ?? "Reconnect required";
-  }
-  if (status.expired) {
-    return status.expiresAt ? `Expired ${formatDate(status.expiresAt)}` : "Expired";
-  }
-  switch (status.credentialType) {
-    case "codex_access_token":
-      if (status.expiresAt) return `Expires ${formatDate(status.expiresAt)}`;
-      break;
-    case "chatgpt_auth_json":
-      if (status.accountEmail) return `Signed in as ${status.accountEmail}`;
-      break;
-    case "platform_api_key":
-    default:
-      break;
-  }
-  return status.updatedAt ? `Connected ${formatDate(status.updatedAt)}` : "Connected";
+function codexRemovalAction(type: CodexCredentialType) {
+  return type === "chatgpt_auth_json" ? "chatgpt" : type === "codex_access_token" ? "token" : "key";
+}
+
+function statusSecondary(status: CodexConnectionStatus) {
+  const detail = status.reconnectRequired
+    ? "Reconnect ChatGPT or choose another Codex credential."
+    : status.expiresAt
+      ? `${status.expired ? "Expired" : "Expires"} ${formatDate(status.expiresAt)}`
+      : status.credentialType === "chatgpt_auth_json" && status.accountEmail
+        ? `Signed in as ${status.accountEmail}`
+        : status.updatedAt
+          ? `${status.credentialType === "chatgpt_auth_json" ? "Connected" : "Saved"} ${formatDate(status.updatedAt)}`
+          : null;
+  return detail ? <span className="text-muted">{detail}</span> : null;
 }
 
 function formatDate(value: string): string {
@@ -647,26 +767,34 @@ function formatDate(value: string): string {
   });
 }
 
-function codexFlashMessage(flash: string | null | undefined): string | null {
+function codexSignInDetail(message: string | null | undefined) {
+  switch (message) {
+    case CHATGPT_CODEX_PAYMENT_REQUIRED_MESSAGE:
+      return "ChatGPT needs a plan with Codex access. Use an eligible account, a Codex access token or an OpenAI API key.";
+    case SANDBOX_PAYMENT_REQUIRED_MESSAGE:
+      return "The workspace sandbox provider reported a billing issue. Ask a workspace owner or admin to check it, or use a Codex access token or OpenAI API key.";
+    default:
+      return null;
+  }
+}
+
+function codexFlashMessage(
+  flash: string | null | undefined,
+  chatGptConnected: boolean,
+): string | null {
   if (!flash) return null;
   switch (flash) {
     case "success":
-      return "Codex credential saved.";
+      return chatGptConnected ? "ChatGPT connected for Codex." : null;
     case "unauthenticated":
-      return "Sign in first, then try connecting Codex again.";
+      return "Sign in to Wallie, then try connecting Codex again.";
     case "chatgpt_device_required":
       return "Start ChatGPT subscription sign-in from this panel.";
     case "pending":
-      return "Codex sign-in is still pending.";
+      return "ChatGPT sign-in isn’t confirmed yet. Check your connection below.";
     case "oauth_unsupported":
       return "Use ChatGPT subscription sign-in, a Codex access token, or an OpenAI API key.";
-    case "state_missing":
-    case "state_invalid":
-    case "state_mismatch":
-    case "token_exchange_failed":
-    case "persist_failed":
-      return "Codex sign-in could not be completed. Try connecting again.";
     default:
-      return `Codex credential error: ${flash}`;
+      return "Couldn’t complete Codex sign-in. Try again from Provider access.";
   }
 }

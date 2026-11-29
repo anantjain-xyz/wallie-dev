@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { removePersonalCredential } from "@/lib/agent-credentials/remove-personal";
 import { parseOpenCodeProviderId } from "@/lib/agent-config/contracts";
 import { listOpenCodeProviderCredentialMeta } from "@/lib/opencode/tokens";
 import { encryptSecretValue } from "@/lib/secrets/crypto";
@@ -78,7 +79,7 @@ export async function PUT(request: Request, context: RouteContext) {
   }
 }
 
-export async function DELETE(_request: Request, context: RouteContext) {
+export async function DELETE(request: Request, context: RouteContext) {
   const supabase = await createSupabaseServerClient();
   const user = await getSupabaseUserOrNull(supabase);
   if (!user) {
@@ -91,16 +92,10 @@ export async function DELETE(_request: Request, context: RouteContext) {
     return NextResponse.json({ error: providerId.error }, { status: 400 });
   }
 
-  const admin = createSupabaseAdminClient();
-  const { error } = await admin
-    .from("user_opencode_provider_credentials")
-    .delete()
-    .eq("user_id", user.id)
-    .eq("provider_id", providerId.value);
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  return new NextResponse(null, { status: 204 });
+  return removePersonalCredential(
+    createSupabaseAdminClient(),
+    user.id,
+    { table: "user_opencode_provider_credentials", providerId: providerId.value },
+    request,
+  );
 }

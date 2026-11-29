@@ -1,0 +1,175 @@
+"use client";
+
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+
+import { Status } from "@/components/ui/status";
+import { withAccessDeadline } from "@/features/settings/access-request-deadline";
+import { isProviderStatusStale } from "@/features/settings/provider-status-cache";
+
+type ConnectionStatus = {
+  checkedAt: string;
+  connected: boolean;
+  credentialTag?: string;
+  updatedAt?: string | null;
+};
+type CheckState = "checking" | "ready" | "unavailable" | "signed-out";
+
+export class ProviderRequestError extends Error {
+  constructor(readonly status: number) {
+    super();
+  }
+}
+
+export async function readProviderJson<T>(response: Response): Promise<T> {
+  if (!response.ok) throw new ProviderRequestError(response.status);
+  const data: unknown = await response.json();
+  if (!data || typeof data !== "object") throw new Error();
+  return data as T;
+}
+
+export function providerActionError(
+  error: unknown,
+  provider: string,
+  fallback: string,
+  invalidInput = fallback,
+) {
+  if (error instanceof ProviderRequestError) {
+    if (error.status === 401) return `Sign in to Wallie to manage ${provider} access.`;
+    if (error.status === 400) return invalidInput;
+  }
+  return fallback;
+}
+
+export function useProviderAccessStatus<T extends ConnectionStatus>(
+  endpoint: string,
+  initialStatus: T | undefined,
+  onStatusChange?: (status: T) => void,
+) {
+  const [revalidate] = useState(() => isProviderStatusStale(initialStatus?.checkedAt));
+  const [lastStatus, setLastStatus] = useState(initialStatus ?? null);
+  const latest = useRef(initialStatus ?? null);
+  const [check, setCheck] = useState<CheckState>(revalidate ? "checking" : "ready");
+  const checkId = useRef(0);
+  const onStatusChangeRef = useRef(onStatusChange);
+
+  useEffect(() => {
+    onStatusChangeRef.current = onStatusChange;
+  }, [onStatusChange]);
+
+  const adoptStatus = useCallback((next: T) => {
+    checkId.current += 1;
+    latest.current = next;
+    setLastStatus(next);
+    setCheck("ready");
+  }, []);
+
+  const applyStatus = useCallback(
+    (next: T) => {
+      adoptStatus(next);
+      onStatusChangeRef.current?.(next);
+    },
+    [adoptStatus],
+  );
+
+  const updateStatus = useCallback(
+    (update: (current: T) => T) => {
+      const current = latest.current;
+      if (!current) return;
+      const next = update(current);
+      if (next !== current) applyStatus(next);
+    },
+    [applyStatus],
+  );
+
+  const receiveExternalStatus = useCallback(
+    (next: T) => {
+      const current = latest.current;
+      if (
+        current &&
+        (Date.parse(next.checkedAt) < Date.parse(current.checkedAt) ||
+          (next.checkedAt === current.checkedAt &&
+            next.connected === current.connected &&
+            next.credentialTag === current.credentialTag &&
+            next.updatedAt === current.updatedAt))
+      ) {
+        return;
+      }
+      adoptStatus(next);
+    },
+    [adoptStatus],
+  );
+
+  const refresh = useCallback(
+    async (keepVisible = false) => {
+      const id = ++checkId.current;
+      if (!keepVisible) setCheck("checking");
+      try {
+        const data = await withAccessDeadline(async (signal) =>
+          readProviderJson<T>(await fetch(endpoint, { cache: "no-store", signal })),
+        );
+        if (typeof data.connected !== "boolean" || typeof data.checkedAt !== "string") {
+          throw new Error();
+        }
+        if (id !== checkId.current) return null;
+        applyStatus(data);
+        return data;
+      } catch (error) {
+        if (id === checkId.current) {
+          setCheck(
+            error instanceof ProviderRequestError && error.status === 401
+              ? "signed-out"
+              : "unavailable",
+          );
+        }
+        return null;
+      }
+    },
+    [applyStatus, endpoint],
+  );
+
+  useEffect(() => {
+    if (revalidate) void refresh();
+    return () => {
+      checkId.current += 1;
+    };
+  }, [refresh, revalidate]);
+
+  return {
+    applyStatus,
+    check,
+    receiveExternalStatus,
+    refresh,
+    status: check === "ready" ? lastStatus : null,
+    updateStatus,
+  };
+}
+
+export function ProviderAccessStatusFeedback({
+  check,
+  provider,
+  retry,
+  retryFocusRef,
+}: {
+  check: CheckState;
+  provider: string;
+  retry: () => void;
+  retryFocusRef: RefObject<HTMLButtonElement | null>;
+}) {
+  if (check === "checking") {
+    return <Status label={`Checking ${provider} access…`} role="status" value="running" />;
+  }
+  const message =
+    check === "signed-out"
+      ? `Sign in to Wallie to manage ${provider} access.`
+      : `Couldn’t check ${provider} access.`;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <p className="text-[13px] leading-5 text-danger" role="alert">
+        {message}
+      </p>
+      <button className="ui-button min-h-9" onClick={retry} ref={retryFocusRef} type="button">
+        Retry status check
+      </button>
+    </div>
+  );
+}

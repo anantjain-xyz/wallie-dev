@@ -1,15 +1,24 @@
 "use client";
 
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
-import { ActionMenu } from "@/components/ui/action-menu";
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { EditableCombobox } from "@/components/ui/editable-combobox";
 import { Status } from "@/components/ui/status";
-import { useOptionalToast } from "@/components/ui/toast";
-import { isProviderStatusStale } from "@/features/settings/provider-status-cache";
-import { OPENCODE_ZEN_PROVIDER_ID, parseOpenCodeModelId } from "@/lib/agent-config/contracts";
+import {
+  ProviderAccessStatusFeedback,
+  providerActionError,
+  readProviderJson,
+  useProviderAccessStatus,
+} from "@/features/settings/provider-access-status";
+import { ProviderRemovalMenu, useProviderRemoval } from "@/features/settings/provider-removal";
+import {
+  OPENCODE_ZEN_PROVIDER_ID,
+  parseOpenCodeModelId,
+  parseOpenCodeProviderId,
+} from "@/lib/agent-config/contracts";
+
+const endpoint = "/api/opencode/connection";
 
 const namedProviders: Record<string, string> = {
   anthropic: "Anthropic",
@@ -24,6 +33,7 @@ const providerOptions = Object.entries(namedProviders).map(([value, label]) => (
 }));
 
 export interface OpenCodeProviderCredentialStatus {
+  credentialTag?: string;
   providerId: string;
   updatedAt: string;
 }
@@ -31,6 +41,7 @@ export interface OpenCodeProviderCredentialStatus {
 export interface OpenCodeConnectionStatus {
   checkedAt: string;
   connected: boolean;
+  credentialTag?: string;
   providers?: OpenCodeProviderCredentialStatus[];
   updatedAt?: string | null;
 }
@@ -49,9 +60,10 @@ export function OpenCodeConnectionPanel({
   onStatusChange,
   selectedModel,
 }: OpenCodeConnectionPanelProps = {}) {
-  const initialStatusRef = useRef(initialStatus);
-  const [status, setStatus] = useState<OpenCodeConnectionStatus | null>(
-    initialStatus ? { ...initialStatus, providers: initialStatus.providers ?? [] } : null,
+  const { applyStatus, check, refresh, status, updateStatus } = useProviderAccessStatus(
+    endpoint,
+    initialStatus,
+    onStatusChange,
   );
   const [credential, setCredential] = useState("");
   const [providerOverride, setProviderOverride] = useState<string | null>(null);
@@ -65,160 +77,135 @@ export function OpenCodeConnectionPanel({
   const sameProvider = providerDraft.providerId === trimmedProviderId;
   if (!sameProvider) setProviderDraft({ providerId: trimmedProviderId, value: "" });
   const providerCredential = sameProvider ? providerDraft.value : "";
-  const [isBusy, setIsBusy] = useState(false);
+  const [saving, setSaving] = useState<"provider" | "zen" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const saveInFlight = useRef(false);
+  const zenInputRef = useRef<HTMLInputElement>(null);
+  const providerInputRef = useRef<HTMLInputElement>(null);
+  const removal = useProviderRemoval("OpenCode", status, refresh, saveInFlight);
+  const isBusy = saving !== null || removal.pending;
   const saveProviderDisabled =
-    isBusy || trimmedProviderId.length === 0 || providerCredential.trim().length === 0;
-  const { pushToast } = useOptionalToast();
-  const onStatusChangeRef = useRef(onStatusChange);
+    isBusy ||
+    removal.checking ||
+    trimmedProviderId.length === 0 ||
+    providerCredential.trim().length === 0;
   const dirty = Boolean(credential || providerCredential || providerOverride !== null);
 
   useEffect(() => {
     onDraftStateChange?.({ dirty, pending: isBusy });
   }, [dirty, isBusy, onDraftStateChange]);
 
-  useEffect(() => {
-    onStatusChangeRef.current = onStatusChange;
-  }, [onStatusChange]);
-
-  const applyStatus = useCallback((next: OpenCodeConnectionStatus) => {
-    const normalized = { ...next, providers: next.providers ?? [] };
-    setStatus(normalized);
-    onStatusChangeRef.current?.(normalized);
-  }, []);
-
-  const refresh = useCallback(async () => {
-    try {
-      const response = await fetch("/api/opencode/connection", { cache: "no-store" });
-      if (!response.ok) {
-        throw new Error(`Status check failed (${response.status}).`);
-      }
-      const data = (await response.json()) as OpenCodeConnectionStatus;
-      applyStatus(data);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load OpenCode connection status.");
-    }
-  }, [applyStatus]);
-
-  useEffect(() => {
-    if (isProviderStatusStale(initialStatusRef.current?.checkedAt)) void refresh();
-  }, [refresh]);
-
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setIsBusy(true);
+    if (saveInFlight.current || isBusy || !status || !credential.trim()) return;
+    saveInFlight.current = true;
+    setSaving("zen");
     setError(null);
     setNotice(null);
     try {
-      const response = await fetch("/api/opencode/connection", {
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ credential }),
       });
-      const data = (await response.json().catch(() => null)) as
-        | (OpenCodeConnectionStatus & { error?: string })
-        | null;
-      if (!response.ok) {
-        throw new Error(data?.error ?? `Save failed (${response.status}).`);
-      }
-      if (data) applyStatus(data);
+      const data = await readProviderJson<OpenCodeConnectionStatus>(response);
+      if (data.connected !== true || typeof data.checkedAt !== "string") throw new Error();
+      applyStatus({ ...data, providers: data.providers ?? status.providers });
       setCredential("");
       setNotice("OpenCode Zen API key saved.");
-      pushToast({ priority: "polite", title: "OpenCode Zen API key saved.", tone: "success" });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save OpenCode Zen API key.");
+      setError(
+        providerActionError(
+          err,
+          "OpenCode",
+          "Wallie couldn’t confirm the Zen key was saved. Try again.",
+          "Enter an OpenCode Zen API key with 20–4096 characters.",
+        ),
+      );
     } finally {
-      setIsBusy(false);
-    }
-  };
-
-  const handleDisconnect = async () => {
-    setIsBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const response = await fetch("/api/opencode/connection", { method: "DELETE" });
-      if (!response.ok && response.status !== 204) {
-        throw new Error(`Disconnect failed (${response.status}).`);
-      }
-      setCredential("");
-      await refresh();
-      setNotice("OpenCode Zen API key removed.");
-      pushToast({ priority: "polite", title: "OpenCode Zen API key removed.", tone: "success" });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to disconnect OpenCode.");
-    } finally {
-      setIsBusy(false);
+      saveInFlight.current = false;
+      setSaving(null);
     }
   };
 
   const handleSaveProvider = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (saveProviderDisabled) return;
-    setIsBusy(true);
+    if (saveInFlight.current || saveProviderDisabled || !status) return;
+    const id = parseOpenCodeProviderId(trimmedProviderId);
     setError(null);
     setNotice(null);
-    try {
-      const response = await fetch(
-        `/api/opencode/providers/${encodeURIComponent(trimmedProviderId)}`,
-        {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ credential: providerCredential }),
-        },
+    if (!id.ok) {
+      setError(
+        trimmedProviderId === OPENCODE_ZEN_PROVIDER_ID
+          ? "Use the OpenCode Zen API key field for the opencode provider."
+          : "Enter the provider ID using lowercase letters, numbers, dots, dashes or underscores.",
       );
-      const data = (await response.json().catch(() => null)) as {
-        error?: string;
-        providers?: OpenCodeProviderCredentialStatus[];
-      } | null;
-      if (!response.ok) {
-        throw new Error(data?.error ?? `Save failed (${response.status}).`);
+      return;
+    }
+    saveInFlight.current = true;
+    setSaving("provider");
+    try {
+      const response = await fetch(`/api/opencode/providers/${encodeURIComponent(id.value)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ credential: providerCredential }),
+      });
+      const data = await readProviderJson<{
+        checkedAt: string;
+        providerId: string;
+        providers: OpenCodeProviderCredentialStatus[];
+      }>(response);
+      if (
+        data.providerId !== id.value ||
+        typeof data.checkedAt !== "string" ||
+        !data.providers?.some(({ providerId }) => providerId === id.value)
+      ) {
+        throw new Error();
       }
-      await refresh();
+      updateStatus((current) => ({ ...current, providers: data.providers }));
       setProviderOverride(null);
       setProviderDraft({ providerId: trimmedProviderId, value: "" });
-      setNotice(`API key saved for ${trimmedProviderId}.`);
-      pushToast({
-        priority: "polite",
-        title: `API key saved for ${trimmedProviderId}.`,
-        tone: "success",
-      });
+      setNotice(`API key saved for ${id.value}.`);
+      void refresh(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save OpenCode provider API key.");
+      setError(
+        providerActionError(
+          err,
+          "OpenCode",
+          `Wallie couldn’t confirm the key for ${id.value} was saved. Try again.`,
+          "Enter a provider API key with 20–4096 characters.",
+        ),
+      );
     } finally {
-      setIsBusy(false);
+      saveInFlight.current = false;
+      setSaving(null);
     }
   };
 
-  const handleDisconnectProvider = async (id: string) => {
-    setIsBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const response = await fetch(`/api/opencode/providers/${encodeURIComponent(id)}`, {
-        method: "DELETE",
-      });
-      if (!response.ok && response.status !== 204) {
-        throw new Error(`Disconnect failed (${response.status}).`);
-      }
-      await refresh();
-      setNotice(`API key removed for ${id}.`);
-      pushToast({
-        priority: "polite",
-        title: `API key removed for ${id}.`,
-        tone: "success",
-      });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to remove OpenCode provider API key.");
-    } finally {
-      setIsBusy(false);
-    }
-  };
+  const saveNotice = notice ? (
+    <p className="text-[13px] leading-5 text-success [overflow-wrap:anywhere]" role="status">
+      {notice}
+    </p>
+  ) : null;
 
-  const saveDisabled = isBusy || credential.trim().length === 0;
-  const providers = status?.providers ?? [];
+  if (!status) {
+    return (
+      <div className="space-y-3">
+        {saveNotice}
+        <ProviderAccessStatusFeedback
+          check={check}
+          provider="OpenCode"
+          retry={() => void refresh()}
+          retryFocusRef={removal.retryFocusRef}
+        />
+      </div>
+    );
+  }
+
+  const saveDisabled = isBusy || removal.checking || credential.trim().length === 0;
+  const providers = status.providers ?? [];
+  const replacesProvider = providers.some(({ providerId }) => providerId === trimmedProviderId);
   const providerQuery = trimmedProviderId.toLowerCase();
   const providerSuggestions =
     providerOverride === null || Object.hasOwn(namedProviders, trimmedProviderId)
@@ -227,34 +214,69 @@ export function OpenCodeConnectionPanel({
 
   return (
     <div className="space-y-6">
-      {notice ? <p className="text-[13px] leading-5 text-success">{notice}</p> : null}
-      {error ? <p className="text-[13px] leading-5 text-danger">{error}</p> : null}
+      {saveNotice}
+      {error ? (
+        <p className="text-[13px] leading-5 text-danger [overflow-wrap:anywhere]" role="alert">
+          {error}
+        </p>
+      ) : null}
 
       <div className="space-y-4">
-        {status === null ? (
-          <Status label="Checking connection" value="running" />
-        ) : status.connected ? (
+        {status.connected ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-0.5">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-[13px] font-medium text-foreground">OpenCode Zen API key</p>
-                <Status compact label="Connected" value="healthy" />
+                <Status compact label="Key saved" value="healthy" />
               </div>
-              <p className="text-xs text-muted">
-                {status.updatedAt ? `Updated ${formatDate(status.updatedAt)}` : "Saved"}
-              </p>
+              {status.updatedAt ? (
+                <p className="text-xs text-muted">Updated {formatDate(status.updatedAt)}</p>
+              ) : null}
             </div>
-            <ActionMenu disabled={isBusy} label="OpenCode credential actions">
-              <DropdownMenuItem className="text-danger" onSelect={() => void handleDisconnect()}>
-                Disconnect
-              </DropdownMenuItem>
-            </ActionMenu>
+            <ProviderRemovalMenu
+              action="key"
+              disabled={isBusy}
+              label="OpenCode Zen credential actions"
+              onRequest={removal.request}
+              removal={(current) =>
+                current.connected
+                  ? {
+                      action: "key",
+                      description: (
+                        <>
+                          This removes the key from your Wallie account. New sessions using personal
+                          access for <code translate="no">opencode/</code> models will need another
+                          Zen key.
+                        </>
+                      ),
+                      endpoint,
+                      fallbackFocusRef: zenInputRef,
+                      tag: current.credentialTag,
+                      onRemoved: () => {
+                        updateStatus((latest) =>
+                          latest.credentialTag === current.credentialTag
+                            ? {
+                                ...latest,
+                                connected: false,
+                                credentialTag: undefined,
+                                updatedAt: null,
+                              }
+                            : latest,
+                        );
+                        void refresh(true);
+                        setCredential("");
+                        setError(null);
+                        setNotice(null);
+                      },
+                      successMessage: "OpenCode Zen API key removed.",
+                      title: "Remove your OpenCode Zen API key?",
+                    }
+                  : null
+              }
+            />
           </div>
         ) : (
-          <div className="flex flex-wrap items-center gap-2">
-            <Status compact label="Not connected" value="not_started" />
-            <p className="text-[13px] text-muted">No OpenCode Zen API key saved yet.</p>
-          </div>
+          <Status compact label="No Zen key saved" value="not_started" />
         )}
 
         <form className="space-y-3" onSubmit={handleSave}>
@@ -264,8 +286,10 @@ export function OpenCodeConnectionPanel({
               autoComplete="off"
               className="ui-input font-mono text-[13px]"
               disabled={isBusy}
+              name="zenCredential"
               onChange={(event) => setCredential(event.target.value)}
               placeholder="sk-…"
+              ref={zenInputRef}
               spellCheck={false}
               type="password"
               value={credential}
@@ -275,8 +299,8 @@ export function OpenCodeConnectionPanel({
           <div className="flex justify-end">
             <button className="ui-button-primary" disabled={saveDisabled} type="submit">
               <ActionButtonLabel
-                idle={status?.connected ? "Update API key" : "Save API key"}
-                pending={isBusy}
+                idle={status.connected ? "Replace API key" : "Save API key"}
+                pending={saving === "zen"}
                 pendingLabel="Saving…"
               />
             </button>
@@ -288,9 +312,10 @@ export function OpenCodeConnectionPanel({
         <div className="space-y-1">
           <p className="text-[13px] font-medium text-foreground">Provider API keys</p>
           <p className="text-xs leading-5 text-muted">
-            Models like <span className="font-mono">opencode-go/glm-5.3</span> look up the key under
-            that provider id. The reserved <span className="font-mono">opencode</span> prefix uses
-            the Zen key above.
+            Use the part before the slash as the provider ID. For{" "}
+            <code translate="no">opencode-go/glm-5.3</code>, enter{" "}
+            <code translate="no">opencode-go</code>. Models starting with{" "}
+            <code translate="no">opencode/</code> use the Zen key above.
           </p>
         </div>
 
@@ -298,49 +323,86 @@ export function OpenCodeConnectionPanel({
           <p className="text-[13px] text-muted">No provider API keys saved yet.</p>
         ) : (
           <ul className="space-y-3">
-            {providers.map((provider) => (
-              <li
-                className="flex flex-wrap items-center justify-between gap-3"
-                key={provider.providerId}
-              >
-                <div className="space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-[13px] font-medium text-foreground">
-                      {Object.hasOwn(namedProviders, provider.providerId)
-                        ? namedProviders[provider.providerId]
-                        : provider.providerId}
+            {providers.map(({ providerId: id, updatedAt }) => {
+              const name = Object.hasOwn(namedProviders, id) ? namedProviders[id] : null;
+              const identity = name ? `${name} (${id})` : id;
+              return (
+                <li className="flex flex-wrap items-center justify-between gap-3" key={id}>
+                  <div className="min-w-0 space-y-0.5 [overflow-wrap:anywhere]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-[13px] font-medium text-foreground" translate="no">
+                        {name ?? id}
+                      </p>
+                      <Status compact label="Key saved" value="healthy" />
+                    </div>
+                    <p className="text-xs text-muted">
+                      {name ? (
+                        <>
+                          <code translate="no">{id}</code> ·{" "}
+                        </>
+                      ) : null}
+                      Updated {formatDate(updatedAt)}
                     </p>
-                    <Status compact label="Connected" value="healthy" />
                   </div>
-                  <p className="text-xs text-muted">
-                    {Object.hasOwn(namedProviders, provider.providerId) ? (
-                      <>
-                        <code>{provider.providerId}</code> ·{" "}
-                      </>
-                    ) : null}
-                    Updated {formatDate(provider.updatedAt)}
-                  </p>
-                </div>
-                <ActionMenu disabled={isBusy} label={`${provider.providerId} credential actions`}>
-                  <DropdownMenuItem
-                    className="text-danger"
-                    onSelect={() => void handleDisconnectProvider(provider.providerId)}
-                  >
-                    Disconnect
-                  </DropdownMenuItem>
-                </ActionMenu>
-              </li>
-            ))}
+                  <ProviderRemovalMenu
+                    action="key"
+                    disabled={isBusy}
+                    label={`${identity} credential actions`}
+                    onRequest={removal.request}
+                    removal={(current) => {
+                      const selected = current.providers?.find(
+                        ({ providerId }) => providerId === id,
+                      );
+                      if (!selected) return null;
+                      return {
+                        action: "key",
+                        description: (
+                          <>
+                            This removes the key from your Wallie account. New sessions using
+                            personal access for <code translate="no">{id}/</code> models will need
+                            another provider key.
+                          </>
+                        ),
+                        endpoint: `/api/opencode/providers/${encodeURIComponent(id)}`,
+                        fallbackFocusRef: providerInputRef,
+                        tag: selected.credentialTag,
+                        onRemoved: () => {
+                          updateStatus((latest) => ({
+                            ...latest,
+                            providers: latest.providers?.filter(
+                              (key) =>
+                                key.providerId !== id ||
+                                key.credentialTag !== selected.credentialTag,
+                            ),
+                          }));
+                          void refresh(true);
+                          setError(null);
+                          setNotice(null);
+                        },
+                        successMessage: `API key removed for ${id}.`,
+                        title: (
+                          <>
+                            Remove your <span translate="no">{identity}</span> API key?
+                          </>
+                        ),
+                      };
+                    }}
+                  />
+                </li>
+              );
+            })}
           </ul>
         )}
 
         <form className="space-y-3" onSubmit={handleSaveProvider}>
           <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-foreground">Provider id</span>
+            <span className="text-xs font-medium text-foreground">Provider ID</span>
             <EditableCombobox
+              autoComplete="off"
               className="font-mono text-[13px]"
               disabled={isBusy}
               listboxLabel="Provider suggestions"
+              name="providerId"
               onValueChange={(value) => {
                 if (value !== providerId) setProviderOverride(value);
               }}
@@ -357,10 +419,12 @@ export function OpenCodeConnectionPanel({
               autoComplete="off"
               className="ui-input font-mono text-[13px]"
               disabled={isBusy}
+              name="providerCredential"
               onChange={(event) =>
                 setProviderDraft({ providerId: trimmedProviderId, value: event.target.value })
               }
               placeholder="sk-…"
+              ref={providerInputRef}
               spellCheck={false}
               type="password"
               value={providerCredential}
@@ -368,11 +432,17 @@ export function OpenCodeConnectionPanel({
           </label>
           <div className="flex justify-end">
             <button className="ui-button-primary" disabled={saveProviderDisabled} type="submit">
-              <ActionButtonLabel idle="Save provider key" pending={isBusy} pendingLabel="Saving…" />
+              <ActionButtonLabel
+                idle={replacesProvider ? "Replace provider key" : "Save provider key"}
+                pending={saving === "provider"}
+                pendingLabel="Saving…"
+              />
             </button>
           </div>
         </form>
       </div>
+      {removal.feedback}
+      {removal.dialog}
     </div>
   );
 }

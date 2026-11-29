@@ -14,16 +14,19 @@ afterEach(() => {
 
 describe("OpenCodeConnectionPanel", () => {
   it("prefills the selected model's custom provider prefix without locking manual entry", () => {
+    const initialStatus = { checkedAt: new Date().toISOString(), connected: false };
     const { rerender } = render(
       <OpenCodeConnectionPanel
-        initialStatus={{ checkedAt: "2099-08-30T00:00:00.000Z", connected: false }}
+        initialStatus={initialStatus}
         selectedModel="openrouter/anthropic/claude-sonnet-4"
       />,
     );
-    const provider = screen.getByLabelText("Provider id");
+    const provider = screen.getByLabelText("Provider ID");
     expect(provider).toHaveValue("openrouter");
     fireEvent.change(provider, { target: { value: "my-custom-provider" } });
-    rerender(<OpenCodeConnectionPanel selectedModel="opencode-go/glm-5.3" />);
+    rerender(
+      <OpenCodeConnectionPanel initialStatus={initialStatus} selectedModel="opencode-go/glm-5.3" />,
+    );
     expect(provider).toHaveValue("my-custom-provider");
   });
 
@@ -34,7 +37,7 @@ describe("OpenCodeConnectionPanel", () => {
     const { rerender } = render(
       <OpenCodeConnectionPanel initialStatus={status} selectedModel="openrouter/model-a" />,
     );
-    const provider = screen.getByLabelText("Provider id");
+    const provider = screen.getByLabelText("Provider ID");
     const key = screen.getByLabelText("Provider API key");
     const save = screen.getByRole("button", { name: "Save provider key" });
     fireEvent.change(key, { target: { value: "example-openrouter-key" } });
@@ -70,7 +73,7 @@ describe("OpenCodeConnectionPanel", () => {
         selectedModel="openrouter/model"
       />,
     );
-    const provider = screen.getByRole("combobox", { name: "Provider id" });
+    const provider = screen.getByRole("combobox", { name: "Provider ID" });
     const key = screen.getByLabelText("Provider API key");
 
     await user.click(provider);
@@ -101,10 +104,19 @@ describe("OpenCodeConnectionPanel", () => {
   it("filters suggestions by name and saves unlisted text using only its trimmed id in the URL", async () => {
     const user = userEvent.setup();
     const status = { checkedAt: "2099-08-30T00:00:00.000Z", connected: false };
-    const fetchMock = vi.fn().mockResolvedValue({ json: async () => status, ok: true });
+    const providers = [{ providerId: "fixture.proxy_v2", updatedAt: status.checkedAt }];
+    const fetchMock = vi.fn((_path: string, init?: RequestInit) =>
+      Promise.resolve(
+        Response.json(
+          init?.method === "PUT"
+            ? { checkedAt: status.checkedAt, providerId: "fixture.proxy_v2", providers }
+            : { ...status, providers },
+        ),
+      ),
+    );
     vi.stubGlobal("fetch", fetchMock);
     render(<OpenCodeConnectionPanel initialStatus={status} selectedModel="opencode/model" />);
-    const provider = screen.getByRole("combobox", { name: "Provider id" });
+    const provider = screen.getByRole("combobox", { name: "Provider ID" });
     const key = screen.getByLabelText("Provider API key");
     const credential = "synthetic-provider-test-key";
 
@@ -145,8 +157,8 @@ describe("OpenCodeConnectionPanel", () => {
       />,
     );
 
-    expect(screen.getByLabelText("Connected")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Update API key" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Key saved")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Replace API key" })).toBeInTheDocument();
     expect(screen.getByLabelText("OpenCode Zen API key")).toHaveValue("");
     expect(screen.getByText("No provider API keys saved yet.")).toBeInTheDocument();
   });
@@ -180,7 +192,7 @@ describe("OpenCodeConnectionPanel", () => {
       headers: { "Content-Type": "application/json" },
       method: "POST",
     });
-    expect(screen.getByLabelText("Connected")).toBeInTheDocument();
+    expect(screen.getByLabelText("Key saved")).toBeInTheDocument();
   });
 
   it("saves a custom provider key without echoing the secret", async () => {
@@ -221,7 +233,7 @@ describe("OpenCodeConnectionPanel", () => {
     );
 
     expect(onDraftStateChange).toHaveBeenLastCalledWith({ dirty: false, pending: false });
-    await user.click(screen.getByRole("combobox", { name: "Provider id" }));
+    await user.click(screen.getByRole("combobox", { name: "Provider ID" }));
     await user.click(screen.getByRole("option", { name: "OpenCode Go · opencode-go" }));
     await user.type(screen.getByLabelText("Provider API key"), "go-key-12345678901234567890");
     expect(onDraftStateChange).toHaveBeenLastCalledWith({ dirty: true, pending: false });
@@ -231,7 +243,9 @@ describe("OpenCodeConnectionPanel", () => {
       expect(onDraftStateChange).toHaveBeenLastCalledWith({ dirty: false, pending: false }),
     );
     expect(onDraftStateChange).toHaveBeenCalledWith({ dirty: true, pending: true });
-    expect(screen.getByText("opencode-go")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "OpenCode Go (opencode-go) credential actions" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("OpenCode Go")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith("/api/opencode/providers/opencode-go", {
       body: JSON.stringify({ credential: "go-key-12345678901234567890" }),
@@ -244,5 +258,41 @@ describe("OpenCodeConnectionPanel", () => {
         providers: [{ providerId: "opencode-go", updatedAt: "2026-09-01T00:01:00.000Z" }],
       }),
     );
+  });
+
+  it("keeps a custom-key receipt when the subsequent full status check fails", async () => {
+    const user = userEvent.setup();
+    const seed = { checkedAt: new Date().toISOString(), connected: false };
+    const change = vi.fn();
+    const receiptAt = "2099-01-01T00:00:00Z";
+    const fetchMock = vi.fn((_path: string, init?: RequestInit) =>
+      Promise.resolve(
+        init?.method === "PUT"
+          ? Response.json({
+              checkedAt: receiptAt,
+              providerId: "openrouter",
+              providers: [{ providerId: "openrouter", updatedAt: receiptAt }],
+            })
+          : Response.json({ error: "fixture full lookup failed" }, { status: 503 }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <OpenCodeConnectionPanel
+        initialStatus={seed}
+        onStatusChange={change}
+        selectedModel="openrouter/model"
+      />,
+    );
+    await user.type(screen.getByLabelText("Provider API key"), "synthetic-provider-key");
+    await user.click(screen.getByRole("button", { name: "Save provider key" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t check OpenCode access.");
+    expect(screen.getByText("API key saved for openrouter.")).toBeVisible();
+    expect(screen.queryByText("No Zen key saved")).not.toBeInTheDocument();
+    expect(change).toHaveBeenCalledExactlyOnceWith({
+      ...seed,
+      providers: [{ providerId: "openrouter", updatedAt: receiptAt }],
+    });
+    expect(fetchMock.mock.calls.map(([, init]) => init?.method ?? "GET")).toEqual(["PUT", "GET"]);
   });
 });

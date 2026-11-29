@@ -3,6 +3,7 @@ export interface OpenCodeCredential {
 }
 
 export interface OpenCodeProviderCredentialMeta {
+  credentialTag: string;
   providerId: string;
   updatedAt: string;
 }

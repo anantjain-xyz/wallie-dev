@@ -127,12 +127,13 @@ export async function listOpenCodeProviderCredentialMeta(
 ): Promise<OpenCodeProviderCredentialMeta[]> {
   const { data, error } = await admin
     .from("user_opencode_provider_credentials")
-    .select("provider_id, updated_at")
+    .select("credential_generation, provider_id, updated_at")
     .eq("user_id", userId)
     .order("provider_id", { ascending: true });
 
   if (error) throw error;
   return (data ?? []).map((row) => ({
+    credentialTag: row.credential_generation,
     providerId: row.provider_id,
     updatedAt: row.updated_at,
   }));

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode, RefObject } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 
 import {
   AlertDialog,
@@ -12,7 +12,7 @@ import {
 
 type DestructiveConfirmationDialogProps = {
   actionDisabled?: boolean;
-  actionLabel: string;
+  actionLabel: string | null;
   cancelLabel?: string;
   children?: ReactNode;
   description: ReactNode;
@@ -45,6 +45,11 @@ export function DestructiveConfirmationDialog({
   title,
   trigger,
 }: DestructiveConfirmationDialogProps) {
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (open && actionLabel === null) cancelRef.current?.focus();
+  }, [actionLabel, open]);
+
   return (
     <AlertDialog
       open={open}
@@ -90,18 +95,20 @@ export function DestructiveConfirmationDialog({
         ) : null}
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
-            <button className="ui-button min-h-9" disabled={pending} type="button">
+            <button className="ui-button min-h-9" disabled={pending} ref={cancelRef} type="button">
               {cancelLabel}
             </button>
           </AlertDialogCancel>
-          <button
-            className="ui-button-danger min-h-9"
-            disabled={pending || actionDisabled}
-            onClick={onConfirm}
-            type="button"
-          >
-            {pending ? pendingLabel : actionLabel}
-          </button>
+          {actionLabel ? (
+            <button
+              className="ui-button-danger min-h-9"
+              disabled={pending || actionDisabled}
+              onClick={onConfirm}
+              type="button"
+            >
+              {pending ? pendingLabel : actionLabel}
+            </button>
+          ) : null}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

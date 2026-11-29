@@ -1,19 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { Spinner } from "@/components/shared/spinner";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
-import { ActionMenu } from "@/components/ui/action-menu";
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Status } from "@/components/ui/status";
 import { useOptionalToast } from "@/components/ui/toast";
+import { withAccessDeadline } from "@/features/settings/access-request-deadline";
+import {
+  ProviderAccessStatusFeedback,
+  providerActionError,
+  readProviderJson,
+  useProviderAccessStatus,
+} from "@/features/settings/provider-access-status";
+import { ProviderRemovalMenu, useProviderRemoval } from "@/features/settings/provider-removal";
 import type { CursorAuthFlowStatus, CursorConnectionStatus } from "@/lib/cursor/contracts";
 
 export type { CursorConnectionStatus } from "@/lib/cursor/contracts";
 
+const endpoint = "/api/cursor/connection";
+const activeStatuses: CursorAuthFlowStatus[] = ["starting", "processing", "prompted"];
+
 type FlowResponse = {
-  error?: string | null;
   expiresAt: string;
   flowId: string;
   loginUrl?: string | null;
@@ -29,49 +36,55 @@ export function CursorConnectionPanel({
   onStatusChange?: (status: CursorConnectionStatus) => void;
   workspaceId?: string;
 }) {
-  const [status, setStatus] = useState<CursorConnectionStatus | null>(initialStatus ?? null);
+  const { check, receiveExternalStatus, refresh, status, updateStatus } = useProviderAccessStatus(
+    endpoint,
+    initialStatus,
+    onStatusChange,
+  );
   const [flow, setFlow] = useState<FlowResponse | null>(null);
-  const [pending, setPending] = useState<"connect" | "disconnect" | null>(null);
+  const activeFlowId = flow && activeStatuses.includes(flow.status) ? flow.flowId : null;
+  const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const connectInFlight = useRef(false);
   const popupRef = useRef<Window | null>(null);
   const navigatedTargetRef = useRef<string | null>(null);
-  const callbackRef = useRef(onStatusChange);
+  const signInRef = useRef<HTMLButtonElement>(null);
+  const receivedStatus = useRef(initialStatus);
   const { pushToast } = useOptionalToast();
+  const removal = useProviderRemoval("Cursor", status, refresh, connectInFlight);
+  const isBusy = connecting || removal.pending;
 
   useEffect(() => {
-    callbackRef.current = onStatusChange;
-  }, [onStatusChange]);
+    if (initialStatus && initialStatus !== receivedStatus.current) {
+      receiveExternalStatus(initialStatus);
+    }
+    receivedStatus.current = initialStatus;
+  }, [initialStatus, receiveExternalStatus]);
+
+  useEffect(() => () => popupRef.current?.close(), []);
 
   useEffect(() => {
-    if (initialStatus) setStatus(initialStatus);
-  }, [initialStatus]);
-
-  const refresh = useCallback(async () => {
-    const response = await fetch("/api/cursor/connection", { cache: "no-store" });
-    const data = (await response.json().catch(() => null)) as
-      | (CursorConnectionStatus & { error?: string })
-      | null;
-    if (!response.ok || !data) throw new Error(data?.error ?? "Cursor status check failed.");
-    setStatus(data);
-    callbackRef.current?.(data);
-    return data;
-  }, []);
-
-  useEffect(() => {
-    if (!initialStatus) void refresh().catch((reason) => setError(errorMessage(reason)));
-  }, [initialStatus, refresh]);
-
-  useEffect(() => {
-    if (!flow || !["starting", "processing", "prompted"].includes(flow.status)) return;
+    if (!activeFlowId) return;
+    const controller = new AbortController();
+    let checking = false;
     const timer = window.setInterval(async () => {
+      if (checking) return;
+      checking = true;
       try {
-        const response = await fetch(`/api/cursor/connection?flowId=${flow.flowId}`, {
-          cache: "no-store",
-        });
-        const next = (await response.json()) as FlowResponse;
-        if (!response.ok) throw new Error(next.error ?? "Cursor sign-in status failed.");
+        const next = await withAccessDeadline(async (signal) =>
+          readProviderJson<FlowResponse>(
+            await fetch(`${endpoint}?flowId=${encodeURIComponent(activeFlowId)}`, {
+              cache: "no-store",
+              signal: AbortSignal.any([controller.signal, signal]),
+            }),
+          ),
+        );
+        if (controller.signal.aborted) return;
+        if (next.flowId !== activeFlowId) throw new Error();
         setFlow(next);
         if (
+          activeStatuses.includes(next.status) &&
           next.loginUrl &&
           navigatedTargetRef.current !== `${next.flowId}:${next.loginUrl}` &&
           popupRef.current &&
@@ -80,141 +93,186 @@ export function CursorConnectionPanel({
           popupRef.current.location.href = next.loginUrl;
           navigatedTargetRef.current = `${next.flowId}:${next.loginUrl}`;
         }
-        if (next.status === "authenticated") {
+        if (!activeStatuses.includes(next.status)) {
           window.clearInterval(timer);
           popupRef.current?.close();
-          await refresh();
-          setPending(null);
-          pushToast({ priority: "polite", title: "Cursor connected.", tone: "success" });
-        } else if (["error", "expired", "canceled"].includes(next.status)) {
-          window.clearInterval(timer);
-          popupRef.current?.close();
-          setPending(null);
-          if (next.status !== "canceled")
-            setError(next.error ?? "Cursor sign-in did not complete.");
+          setConnecting(false);
+          if (next.status === "authenticated") {
+            void refresh();
+            pushToast({ priority: "polite", title: "Cursor sign-in completed.", tone: "success" });
+          } else if (next.status === "canceled") {
+            setNotice("Cursor sign-in was canceled.");
+          } else {
+            setError(
+              next.status === "expired"
+                ? "Cursor sign-in expired. Start again."
+                : "Cursor sign-in didn’t finish. Start again.",
+            );
+          }
         }
       } catch (reason) {
+        if (controller.signal.aborted) return;
         window.clearInterval(timer);
-        setPending(null);
-        setError(errorMessage(reason));
+        popupRef.current?.close();
+        setFlow(null);
+        setConnecting(false);
+        setError(
+          providerActionError(reason, "Cursor", "Couldn’t check Cursor sign-in. Start again."),
+        );
+      } finally {
+        checking = false;
       }
     }, 1_000);
-    return () => window.clearInterval(timer);
-  }, [flow, pushToast, refresh]);
+    return () => {
+      window.clearInterval(timer);
+      controller.abort();
+    };
+  }, [activeFlowId, pushToast, refresh]);
 
   const connect = async () => {
-    if (pending) return;
+    if (isBusy || connectInFlight.current || !status) return;
+    connectInFlight.current = true;
     navigatedTargetRef.current = null;
     popupRef.current = window.open(
       "about:blank",
       "wallie-cursor-login",
       "popup,width=720,height=760",
     );
-    setPending("connect");
+    setConnecting(true);
+    setFlow(null);
     setError(null);
+    setNotice(null);
     try {
-      const response = await fetch("/api/cursor/connection", {
+      const response = await fetch(endpoint, {
         body: JSON.stringify({ workspaceId }),
         headers: { "Content-Type": "application/json" },
         method: "POST",
       });
-      const data = (await response.json()) as FlowResponse;
-      if (!response.ok) throw new Error(data.error ?? "Could not start Cursor sign-in.");
+      const data = await readProviderJson<FlowResponse>(response);
+      if (!data.flowId || !activeStatuses.includes(data.status)) throw new Error();
       setFlow(data);
     } catch (reason) {
       popupRef.current?.close();
-      setPending(null);
-      setError(errorMessage(reason));
-    }
-  };
-
-  const disconnect = async () => {
-    setPending("disconnect");
-    setError(null);
-    try {
-      const response = await fetch("/api/cursor/connection", { method: "DELETE" });
-      if (!response.ok) throw new Error("Could not disconnect Cursor.");
-      await refresh();
-      pushToast({ priority: "polite", title: "Cursor disconnected.", tone: "success" });
-    } catch (reason) {
-      setError(errorMessage(reason));
+      setConnecting(false);
+      setError(providerActionError(reason, "Cursor", "Couldn’t start Cursor sign-in. Try again."));
     } finally {
-      setPending(null);
+      connectInFlight.current = false;
     }
   };
 
-  const reconnect = status?.expired || status?.reconnectRequired;
+  if (!status) {
+    return (
+      <ProviderAccessStatusFeedback
+        check={check}
+        provider="Cursor"
+        retry={() => void refresh()}
+        retryFocusRef={removal.retryFocusRef}
+      />
+    );
+  }
+
+  const reconnect = status.expired || status.reconnectRequired;
   return (
     <div className="space-y-4">
-      {error ? <p className="text-[13px] leading-5 text-danger">{error}</p> : null}
-      {status?.connected ? (
+      {error ? (
+        <p className="text-[13px] leading-5 text-danger" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {notice ? (
+        <p className="text-[13px] leading-5 text-muted" role="status">
+          {notice}
+        </p>
+      ) : null}
+      {status.connected || reconnect ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
+          <div className="min-w-0 [overflow-wrap:anywhere]">
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-[13px] font-medium text-foreground">
                 {status.accountEmail ?? "Cursor account"}
               </p>
-              <Status compact label="Connected" value="healthy" />
+              <Status
+                compact
+                label={status.expired ? "Expired" : reconnect ? "Reconnect required" : "Connected"}
+                value={status.expired ? "blocked" : reconnect ? "needs_attention" : "healthy"}
+              />
             </div>
-            <p className="mt-1 text-xs text-muted">
-              {status.expiresAt ? `Access expires ${formatDate(status.expiresAt)}` : "Connected"}
-            </p>
+            {status.expired ? (
+              <p className="mt-1 text-xs text-muted">
+                Cursor access expired. Reconnect to use your plan.
+              </p>
+            ) : reconnect ? (
+              <p className="mt-1 text-xs text-muted">Reconnect Cursor to use your plan.</p>
+            ) : status.expiresAt ? (
+              <p className="mt-1 text-xs text-muted">
+                Access expires {formatDate(status.expiresAt)}
+              </p>
+            ) : null}
           </div>
-          <ActionMenu disabled={pending !== null} label="Cursor credential actions">
-            <DropdownMenuItem className="text-danger" onSelect={() => void disconnect()}>
-              Disconnect
-            </DropdownMenuItem>
-          </ActionMenu>
+          <ProviderRemovalMenu
+            action="cursor"
+            disabled={isBusy}
+            label="Cursor credential actions"
+            onRequest={removal.request}
+            removal={(current) =>
+              current.connected || current.expired || current.reconnectRequired
+                ? {
+                    action: "cursor",
+                    description: `This removes ${current.accountEmail ? `the Cursor sign-in for ${current.accountEmail}` : "your Cursor sign-in"} from your Wallie account. To use your Cursor plan in new sessions, sign in again.`,
+                    endpoint,
+                    fallbackFocusRef: signInRef,
+                    tag: current.credentialTag,
+                    onRemoved: () => {
+                      updateStatus((latest) =>
+                        latest.credentialTag === current.credentialTag
+                          ? { checkedAt: new Date().toISOString(), connected: false }
+                          : latest,
+                      );
+                      setFlow(null);
+                      setError(null);
+                      setNotice(null);
+                    },
+                    successMessage: "Saved Cursor sign-in removed.",
+                    title: "Disconnect Cursor?",
+                  }
+                : null
+            }
+          />
         </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <Status
-            compact
-            label={reconnect ? "Reconnect required" : "Not connected"}
-            value={reconnect ? "needs_attention" : "not_started"}
-          />
-          <p className="text-[13px] text-muted">
-            {status?.reconnectReason ?? "Sign in to use the models available on your Cursor plan."}
-          </p>
-        </div>
+        <Status compact label="Not connected" value="not_started" />
       )}
-      {!status?.connected ? (
+      {!status.connected ? (
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {flow?.loginUrl ? (
+          {activeFlowId && flow?.loginUrl ? (
             <a
               className="ui-button-secondary"
               href={flow.loginUrl}
               rel="noreferrer"
               target="_blank"
             >
-              Open sign-in
+              Open Cursor sign-in
             </a>
           ) : null}
           <button
             className="ui-button-primary"
-            disabled={pending !== null}
+            disabled={isBusy || removal.checking}
             onClick={() => void connect()}
+            ref={signInRef}
             type="button"
           >
             <ActionButtonLabel
               idle={reconnect ? "Reconnect Cursor" : "Sign in with Cursor"}
-              pending={pending === "connect"}
+              pending={connecting}
               pendingLabel={flow?.status === "prompted" ? "Waiting for sign-in…" : "Starting…"}
             />
           </button>
         </div>
-      ) : pending === "disconnect" ? (
-        <span className="inline-flex items-center gap-1.5 text-xs text-muted">
-          <Spinner />
-          Disconnecting…
-        </span>
       ) : null}
+      {removal.feedback}
+      {removal.dialog}
     </div>
   );
-}
-
-function errorMessage(value: unknown) {
-  return value instanceof Error ? value.message : "Cursor connection failed.";
 }
 
 function formatDate(value: string) {

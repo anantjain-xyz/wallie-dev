@@ -104,15 +104,28 @@ describe("/api/opencode/providers/[providerId]", () => {
   });
 
   it("deletes the matching provider key for the current user", async () => {
-    const eqProvider = vi.fn().mockResolvedValue({ error: null });
-    const eqUser = vi.fn(() => ({ eq: eqProvider }));
-    const deleteFn = vi.fn(() => ({ eq: eqUser }));
+    const generation = "11111111-1111-4111-8111-111111111111";
+    const query = {
+      eq: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: { user_id: USER_ID }, error: null }),
+    };
+    const deleteFn = vi.fn(() => query);
     mocked.createSupabaseAdminClient.mockReturnValue({ from: () => ({ delete: deleteFn }) });
 
-    const response = await DELETE(new Request("http://localhost"), context("opencode-go"));
+    const response = await DELETE(
+      new Request("http://localhost", {
+        method: "DELETE",
+        headers: { "If-Match": `"${generation}"` },
+      }),
+      context("opencode-go"),
+    );
 
     expect(response.status).toBe(204);
-    expect(eqUser).toHaveBeenCalledWith("user_id", USER_ID);
-    expect(eqProvider).toHaveBeenCalledWith("provider_id", "opencode-go");
+    expect(query.eq.mock.calls).toEqual([
+      ["user_id", USER_ID],
+      ["provider_id", "opencode-go"],
+      ["credential_generation", generation],
+    ]);
   });
 });
