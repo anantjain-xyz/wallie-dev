@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { deliveryRequirementsSchema } from "@/lib/delivery-policy/contracts";
+import { executionRequirementsSchema } from "@/lib/execution-policy/contracts";
 import { routingCanarySummarySchema } from "@/lib/model-routing/canary-contracts";
 import { routingDraftEvidenceSchema } from "@/lib/model-routing/draft-contracts";
 import { routingQualificationStatusSchema } from "@/lib/model-routing/qualification-status";
@@ -29,6 +31,12 @@ const documentSchema = contentSchema.extend({
   createdAt,
   sourceDraftId: uuid.nullable(),
   pipelineName: pipelineNameSchema.optional(),
+  stagedPolicies: z
+    .object({
+      execution: executionRequirementsSchema.optional(),
+      delivery: deliveryRequirementsSchema.optional(),
+    })
+    .optional(),
   activationNumber: activationNumber.positive().optional(),
   activationEvidence: z
     .object({
@@ -52,6 +60,9 @@ export const factoryEditorSnapshotSchema = z.object({
     .object({ source: z.union([serialFactoryDefinitionSchema, emptyFactorySetupSourceSchema]) })
     .nullable(),
   readySandboxProviders: z.array(sandboxProviderSchema),
+  sandboxProviders: z
+    .array(z.object({ provider: sandboxProviderSchema, connectionRevision: z.string().nullable() }))
+    .optional(),
   pipeline: z
     .object({
       id: uuid,

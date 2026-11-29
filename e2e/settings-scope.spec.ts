@@ -42,20 +42,6 @@ test.beforeEach(async ({ page }) => {
     if (path.endsWith("/factory-definition/settings")) return route.fulfill({ json: { snapshot } });
     if (path.endsWith("/connectors"))
       return route.fulfill({ json: { installations: [], resources: [], canConfigure: true } });
-    if (path.endsWith("/candidate-tests")) {
-      return route.fulfill({
-        json: {
-          tests: [],
-          eligibility: {
-            activationNumber: 1,
-            eligible: false,
-            reason: "Test the exact draft before publishing.",
-            testId: null,
-            canTest: true,
-          },
-        },
-      });
-    }
     return route.fulfill({ status: 404, json: {} });
   });
 });
@@ -170,11 +156,16 @@ test("changing connector selection never retargets or drops the default factory 
   const picker = connectors.getByRole("combobox", { name: "Factory", exact: true });
   await expect(picker).toHaveText("Support factory");
   await expect(factory).toContainText("Product factory is the workspace default.");
-  await expect(factory.getByRole("button", { name: "Publish draft" })).toBeDisabled();
+  await expect(factory.getByRole("button", { name: "Publish draft" })).toHaveCount(0);
+  const review = factory.getByRole("link", { name: "Review and test saved draft" });
+  await expect(review).toHaveAttribute(
+    "href",
+    `/w/northwind/settings/factory-definition?factory=${defaultFactoryId}&draft=${draftId}&reviewActivation=1#candidate-tests`,
+  );
 
   const model = page.locator("#runtime").getByRole("textbox", { name: "Model" });
   await model.fill("gpt-unsaved");
-  await expect(factory).toContainText("Save or discard your edits before publishing.");
+  await expect(factory).toContainText("Save or discard your unsaved edits before opening Factory.");
   await expect(page.locator("#provider-access")).toHaveCount(0);
   const providerAccess = page
     .locator("#runtime")
@@ -193,9 +184,11 @@ test("changing connector selection never retargets or drops the default factory 
   await expect(page).toHaveURL((url) => url.searchParams.get("factory") === defaultFactoryId);
   await expect(picker).toHaveText("Product factory");
   await expect(model).toHaveValue("gpt-unsaved");
-  await expect(factory.getByRole("link", { name: "Open configuration tests" })).toHaveAttribute(
+  await expect(review).toHaveCount(0);
+  await model.fill(snapshot.agent.model);
+  await expect(review).toHaveAttribute(
     "href",
-    `/w/northwind/settings/factory-definition?factory=${defaultFactoryId}#candidate-tests`,
+    `/w/northwind/settings/factory-definition?factory=${defaultFactoryId}&draft=${draftId}&reviewActivation=1#candidate-tests`,
   );
 });
 

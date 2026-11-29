@@ -99,7 +99,8 @@ test("Settings and Sessions launches keep scoped recovery and exact run returns"
 
   await page.goto(settings);
   await main
-    .getByRole("link", { name: /^(Open Pipeline editor|Open configuration tests)$/u })
+    .locator("#factory-configuration")
+    .getByRole("link", { name: /^(Open Pipeline editor|Review and test saved draft)$/u })
     .click();
   await expect(page).toHaveURL(
     (url) => url.pathname === definition && url.searchParams.get("factory") === factory,

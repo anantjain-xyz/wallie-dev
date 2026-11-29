@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { fireEvent, render, screen } from "@testing-library/react";
-import { Profiler, useLayoutEffect, type ReactNode } from "react";
+import { Profiler, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { onboardingData } from "@/features/onboarding/fixtures";
@@ -21,17 +21,7 @@ vi.mock("@/features/settings/agent-config-section", () => ({
 }));
 vi.mock("@/features/settings/factory-settings", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/settings/factory-settings")>()),
-  FactorySettingsForm: ({ children }: { children: (revision: object) => ReactNode }) =>
-    children({}),
   useFactorySettings,
-}));
-vi.mock("@/features/settings/factory-sandbox-provider-settings", () => ({
-  FactorySandboxProviderSettings: ({ settings }: { settings: SandboxSettingsResponse }) => (
-    <output>
-      Sandbox {settings.activeProvider === "e2b" ? "E2B" : "Vercel Sandbox"}{" "}
-      {settings.connections[settings.activeProvider]?.status === "connected" ? "ready" : "blocked"}
-    </output>
-  ),
 }));
 vi.mock("@/features/settings/execution-policy-section", () => ({
   ExecutionPolicySection: () => null,
@@ -266,26 +256,18 @@ describe("Settings client-island isolation", () => {
     }
   });
 
-  it("applies a sandbox update published between runtime render and subscription", () => {
+  it("replays a sandbox update when the workspace Verify island loads later", () => {
     const initialData = data("workspace-mount-race");
-
-    function SaveBeforeRuntimeEffect() {
-      useLayoutEffect(() => {
-        screen.getByRole("button", { name: "Vercel initial" }).click();
-      }, []);
-      return null;
-    }
-
-    render(
+    const { rerender } = render(<VercelIntegrationIsland initialData={initialData} />);
+    fireEvent.click(screen.getByRole("button", { name: "Vercel initial" }));
+    rerender(
       <>
         <VercelIntegrationIsland initialData={initialData} />
-        <RuntimeIntegrationIsland initialData={initialData} />
-        <SaveBeforeRuntimeEffect />
+        <VerifySetupIsland initialData={initialData} />
       </>,
     );
-
     expect(screen.getByRole("button", { name: "Vercel updated" })).not.toBeNull();
-    expect(screen.getByText("Sandbox E2B ready")).not.toBeNull();
+    expect(screen.getByText("Verify E2B revision-e2b")).not.toBeNull();
   });
 
   it("ignores a live sandbox save from a different workspace", () => {
@@ -299,7 +281,6 @@ describe("Settings client-island isolation", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Vercel initial" }));
     expect(screen.getByRole("button", { name: "Vercel updated" })).not.toBeNull();
-    expect(screen.getByText("Sandbox Vercel Sandbox blocked")).not.toBeNull();
     expect(screen.getByText("Verify Vercel Sandbox revision-vercel-1")).not.toBeNull();
   });
 
@@ -332,7 +313,6 @@ describe("Settings client-island isolation", () => {
 
     expect(renders).toEqual({ github: 1, runtime: 1, vercel: 1 });
     expect(profilerCommits).toEqual({ github: 1, runtime: 1, vercel: 1 });
-    expect(screen.getByText("Sandbox Vercel Sandbox blocked")).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "GitHub missing" }));
     expect(screen.getByRole("button", { name: "GitHub updated" })).not.toBeNull();
     expect(renders).toEqual({ github: 2, runtime: 1, vercel: 1 });
@@ -340,9 +320,8 @@ describe("Settings client-island isolation", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Vercel initial" }));
     expect(screen.getByRole("button", { name: "Vercel updated" })).not.toBeNull();
-    expect(screen.getByText("Sandbox E2B ready")).not.toBeNull();
     expect(screen.getByText("Verify E2B revision-e2b")).not.toBeNull();
-    expect(renders).toEqual({ github: 2, runtime: 2, vercel: 2 });
-    expect(profilerCommits).toEqual({ github: 2, runtime: 2, vercel: 2 });
+    expect(renders).toEqual({ github: 2, runtime: 1, vercel: 2 });
+    expect(profilerCommits).toEqual({ github: 2, runtime: 1, vercel: 2 });
   });
 });

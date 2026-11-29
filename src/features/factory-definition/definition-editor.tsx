@@ -95,9 +95,10 @@ import {
 type AgentSelection = { agentId: string; promptRevisionId: string };
 type Selection = (
   | { revision: string; activation?: number; restoreFrom?: number }
-  | { draft: string }
+  | { draft: string; reviewActivation?: number }
 ) & {
   test?: string;
+  capabilityRepository?: string;
 };
 type Edit = {
   input: DraftInput;
@@ -330,6 +331,7 @@ export function FactoryDefinitionEditor({
   const [history, setHistory] = useState<FactoryEditorHistory | null>(null);
   const [edit, setEdit] = useState<Edit | null>(null);
   const [selected, setSelected] = useState<FactoryEditorDocument | null>(null);
+  const [selectionFailed, setSelectionFailed] = useState<string | null>(null);
   const [preview, setPreview] = useState<FactoryEditorContent | null>(null);
   const [pending, setPending] = useState<Operation | null>(null);
   const [loading, setLoading] = useState(true);
@@ -361,6 +363,8 @@ export function FactoryDefinitionEditor({
   const nextSetupFocus = useRef<string | null>(null);
   const dirty = edit ? editChanged(edit) : false;
   const latestSource = snapshot ? workingSource(snapshot) : undefined;
+  const settingsHref = workspaceSettingsPath(workspaceSlug);
+  const capabilityRepository = selection?.capabilityRepository;
   const latestPipelineName = snapshot?.pipeline?.name;
   const latestReviewValue = useMemo(
     () => latestSource && { source: latestSource, pipelineName: latestPipelineName },
@@ -405,7 +409,7 @@ export function FactoryDefinitionEditor({
       : !dirty && !edit.original.stages.length
     : false;
   const namedReferences = useNamedReferences(
-    factoryId && snapshot ? `${editorApi}/references` : null,
+    factoryId && snapshot && !capabilityRepository ? `${editorApi}/references` : null,
     JSON.stringify(
       definitionReferencePins(
         [
@@ -430,10 +434,25 @@ export function FactoryDefinitionEditor({
   const activationNumber = snapshot?.activationNumber ?? 0;
   const requestedDraft = selection && "draft" in selection ? selection.draft : null;
   const requestedRevision = selection && "revision" in selection ? selection.revision : null;
+  const reviewActivation =
+    selection && "draft" in selection ? selection.reviewActivation : undefined;
+  const reviewMatches =
+    reviewActivation === undefined ||
+    (snapshot?.activationNumber === reviewActivation && draft?.id === requestedDraft);
+  const showEditor = !capabilityRepository && reviewMatches;
   const requestedActivation =
     selection && "revision" in selection ? selection.activation : undefined;
   const requestedRestoreFrom =
     selection && "revision" in selection ? selection.restoreFrom : undefined;
+  const linkedTarget = useMemo<Selection | null>(
+    () =>
+      requestedRevision
+        ? { revision: requestedRevision, activation: requestedActivation }
+        : requestedDraft && reviewActivation === undefined
+          ? { draft: requestedDraft }
+          : null,
+    [requestedActivation, requestedDraft, requestedRevision, reviewActivation],
+  );
   const restoreHeadChanged =
     snapshot !== null &&
     requestedRestoreFrom !== undefined &&
@@ -443,7 +462,7 @@ export function FactoryDefinitionEditor({
     : null;
   const draftTests = useCandidateTests({
     api,
-    target: draft,
+    target: showEditor ? draft : null,
     activationNumber,
     active: true,
     initialTestId: draft && draft.id === requestedDraft ? selection?.test : undefined,
@@ -475,7 +494,7 @@ export function FactoryDefinitionEditor({
                 : "This saved draft needs a passing configuration test."));
   const revisionTests = useCandidateTests({
     api,
-    target: historyCandidate,
+    target: capabilityRepository ? null : historyCandidate,
     activationNumber,
     active: isRollbackCandidate,
     initialTestId:
@@ -483,7 +502,30 @@ export function FactoryDefinitionEditor({
         ? selection?.test
         : undefined,
   });
-  const capabilityTarget = selected ?? snapshot?.draft ?? snapshot?.published;
+  const linkedCapability =
+    (selected?.kind === "draft" && selected.id === requestedDraft) ||
+    (selected?.kind === "revision" && selected.id === requestedRevision)
+      ? selected
+      : null;
+  const capabilityTarget = capabilityRepository
+    ? linkedCapability
+    : (selected ?? snapshot?.draft ?? snapshot?.published);
+  const capabilityUnavailable =
+    Boolean(capabilityRepository) &&
+    !loading &&
+    (!snapshot || selectionFailed === (requestedDraft ?? requestedRevision));
+  const refreshDraftTests = draftTests.refresh;
+  const refreshRevisionTests = revisionTests.refresh;
+  const capabilityFeedback = useCallback(
+    (message: FlashMessage) => {
+      setFeedback(message);
+      if (message.kind === "success") {
+        refreshDraftTests();
+        refreshRevisionTests();
+      }
+    },
+    [refreshDraftTests, refreshRevisionTests, setFeedback],
+  );
   const manifestTarget = preview ?? capabilityTarget;
   const manifestTargetLabel = preview
     ? "Validated edit"
@@ -512,9 +554,18 @@ export function FactoryDefinitionEditor({
       const controller = new AbortController();
       selectionRequest.current = controller;
       const { signal } = controller;
+      const targetId = target && ("draft" in target ? target.draft : target.revision);
+      setSelectionFailed(null);
       try {
         const document = await (target ? readDefinition(editorApi, target, signal) : null);
         if (signal.aborted) return;
+        if (
+          target &&
+          (document?.id !== targetId ||
+            document.kind !== ("draft" in target ? "draft" : "revision"))
+        ) {
+          throw new Error("Definition does not match the requested record.");
+        }
         if (document && manualActivation !== undefined) {
           setSelected({ ...document, activationNumber: manualActivation });
           setPreview(null);
@@ -522,7 +573,10 @@ export function FactoryDefinitionEditor({
           setSelected(document);
         }
       } catch (error) {
-        if (!signal.aborted) throw error;
+        if (!signal.aborted) {
+          setSelectionFailed(targetId);
+          throw error;
+        }
       }
     },
     [editorApi],
@@ -577,23 +631,43 @@ export function FactoryDefinitionEditor({
     );
     const setupAnchor =
       snapshot && (hash === "#factory-setup" || hash === "#definition-field-stages");
+    const runtimeAnchor = snapshot && hash === "#definition-runtime";
+    const handoffAnchor =
+      !loading &&
+      ((reviewActivation !== undefined && hash === "#candidate-tests") ||
+        (capabilityRepository &&
+          hash === "#capability-check" &&
+          (linkedCapability || capabilityUnavailable)));
     if (
-      (!candidateAnchor && !rollbackAnchor && !contextAnchor && !setupAnchor) ||
+      (!candidateAnchor &&
+        !rollbackAnchor &&
+        !contextAnchor &&
+        !setupAnchor &&
+        !runtimeAnchor &&
+        !handoffAnchor) ||
       scrolledSelectionUrl.current === href
     )
       return;
     const anchor =
       document.getElementById(hash.slice(1)) ??
-      (hash === "#definition-field-stages" ? document.getElementById("factory-setup") : null);
+      (runtimeAnchor ? document.getElementById("definition-edit-controls") : null) ??
+      (runtimeAnchor || hash === "#definition-field-stages"
+        ? document.getElementById("factory-setup")
+        : null);
     if (!anchor) return;
     revealDefinitionControl(anchor);
     anchor.scrollIntoView?.({ block: "start" });
-    if (contextAnchor) anchor.focus({ preventScroll: true });
+    if (contextAnchor || runtimeAnchor || handoffAnchor) anchor.focus({ preventScroll: true });
     scrolledSelectionUrl.current = href;
   }, [
     anchorReady,
+    capabilityRepository,
+    capabilityUnavailable,
     contextProposal,
+    linkedCapability,
+    loading,
     requestedActivation,
+    reviewActivation,
     selected?.activationNumber,
     selection?.test,
     snapshot,
@@ -662,15 +736,10 @@ export function FactoryDefinitionEditor({
   ]);
 
   useEffect(() => {
-    const target = requestedRevision
-      ? { revision: requestedRevision, activation: requestedActivation }
-      : requestedDraft
-        ? { draft: requestedDraft }
-        : null;
-    void loadSelection(target).catch((error: unknown) =>
-      setFeedback({ kind: "error", text: errorText(error) }),
-    );
-  }, [loadSelection, requestedActivation, requestedDraft, requestedRevision, setFeedback]);
+    void loadSelection(linkedTarget).catch((error: unknown) => {
+      if (!capabilityRepository) setFeedback({ kind: "error", text: errorText(error) });
+    });
+  }, [capabilityRepository, linkedTarget, loadSelection, setFeedback]);
 
   async function run(operation: Operation, task: () => Promise<void>) {
     if (inFlight.current || loading) return;
@@ -755,7 +824,9 @@ export function FactoryDefinitionEditor({
       draftTests.refresh();
       revisionTests.refresh();
       refreshProfile();
-      if (currentTarget && selectionRequest.current === selectionAtStart) {
+      if (capabilityRepository && selectionRequest.current === selectionAtStart) {
+        await loadSelection(linkedTarget);
+      } else if (currentTarget && selectionRequest.current === selectionAtStart) {
         const signal = selectionAtStart?.signal;
         try {
           const refreshed = await readDefinition(editorApi, currentTarget, signal);
@@ -1216,6 +1287,7 @@ export function FactoryDefinitionEditor({
     const draft = snapshot?.draft;
     if (
       !draft ||
+      !reviewMatches ||
       dirty ||
       locked ||
       !draftTests.eligible ||
@@ -1460,6 +1532,75 @@ export function FactoryDefinitionEditor({
     </div>
   ) : null;
 
+  const checkedProvider = capabilityTarget?.bundle.sandboxProvider;
+  const sandboxConnected = Boolean(
+    checkedProvider && snapshot?.readySandboxProviders.includes(checkedProvider),
+  );
+  const sandboxCapability =
+    (capabilityTarget && snapshot) || capabilityRepository ? (
+      <div className="scroll-mt-8" id="capability-check" tabIndex={-1}>
+        <PageSection
+          title="Sandbox capability"
+          tagline={
+            capabilityTarget && !capabilityUnavailable
+              ? `Capability check for the ${selected ? "selected" : "current"} ${capabilityTarget.kind} · ${capabilityTarget.digest.slice(0, 12)}`
+              : undefined
+          }
+        >
+          <div className="ui-sheet space-y-4 p-4 sm:p-5">
+            {snapshot && capabilityTarget && !capabilityUnavailable ? (
+              <>
+                <p className="type-secondary text-muted">
+                  This checks the sandbox. It doesn’t run a configuration test or change workspace
+                  readiness.
+                </p>
+                <FactoryCapabilityProbe
+                  key={`${capabilityTarget.kind}:${capabilityTarget.id}:${capabilityRepository ?? ""}`}
+                  canManage={!busy}
+                  connectionRevision={
+                    snapshot.sandboxProviders?.find(({ provider }) => provider === checkedProvider)
+                      ?.connectionRevision
+                  }
+                  definitionEndpoint={`${api}/capability-check`}
+                  onCheckChange={refreshProfileAfterCheck}
+                  pinnedRepositoryId={capabilityRepository}
+                  repositories={repositories}
+                  sandboxConnected={sandboxConnected}
+                  setFlashMessage={capabilityFeedback}
+                  target={capabilityTarget}
+                  workspaceId={workspaceId}
+                />
+                {!sandboxConnected ? (
+                  <Link className="ui-button" href={`${settingsHref}#sandbox`}>
+                    Sandbox connections
+                  </Link>
+                ) : null}
+              </>
+            ) : (
+              <p className="type-secondary text-muted" role="status">
+                {capabilityUnavailable
+                  ? "The linked factory definition is unavailable. Reload the definition to try again."
+                  : "Loading the linked factory definition…"}
+              </p>
+            )}
+            {capabilityRepository ? (
+              <div className="flex flex-wrap gap-3">
+                <Link className="ui-button" href={`${settingsHref}#verify`}>
+                  Back to Verify setup
+                </Link>
+                <Link
+                  className="ui-button"
+                  href={workspaceFactoryDefinitionPath(workspaceSlug, { factory: factoryId })}
+                >
+                  Open Pipeline editor
+                </Link>
+              </div>
+            ) : null}
+          </div>
+        </PageSection>
+      </div>
+    ) : null;
+
   return (
     <PageContainer className="max-w-[1240px]">
       <PageHeader
@@ -1495,16 +1636,16 @@ export function FactoryDefinitionEditor({
         }
         actionsRightOnDesktop
       />
-      {!loading && routingDraftEvidence ? (
+      {!loading && showEditor && routingDraftEvidence ? (
         <RoutingDraftEvidencePanel
           evidence={routingDraftEvidence}
           factoryId={factoryId}
           workspaceSlug={workspaceSlug}
         />
       ) : null}
-      {(!feedbackAtDraft && feedback) || loading ? (
+      {((!feedbackAtDraft || !reviewMatches) && feedback) || loading ? (
         <div className="mb-6 space-y-2">
-          {!feedbackAtDraft ? <InlineActionMessage message={feedback} /> : null}
+          {!feedbackAtDraft || !reviewMatches ? <InlineActionMessage message={feedback} /> : null}
           {loading ? (
             <p className="type-secondary text-muted" role="status">
               Loading definition…
@@ -1512,8 +1653,28 @@ export function FactoryDefinitionEditor({
           ) : null}
         </div>
       ) : null}
-      {writeRecovery && !writeRecovery.atDraft ? writeStatus : null}
-      {snapshot?.setup ? (
+      {writeRecovery && (!writeRecovery.atDraft || !reviewMatches) ? writeStatus : null}
+      {capabilityRepository ? (
+        sandboxCapability
+      ) : !reviewMatches ? (
+        !loading ? (
+          <section
+            className="ui-sheet scroll-mt-8 space-y-3 p-4 sm:p-5"
+            id="candidate-tests"
+            tabIndex={-1}
+          >
+            <h2 className="type-section-title">Saved draft review</h2>
+            <p className="type-secondary text-muted" role="status">
+              {snapshot?.published?.sourceDraftId === requestedDraft
+                ? "This saved draft is already published."
+                : "The linked draft is no longer current for this activation. Reload Default factory configuration before reviewing another draft."}
+            </p>
+            <Link className="ui-button" href={`${settingsHref}#factory-configuration`}>
+              Back to Default factory settings
+            </Link>
+          </section>
+        ) : null
+      ) : snapshot?.setup ? (
         <FactorySetupPanel
           api={api}
           busy={locked}
@@ -1605,7 +1766,7 @@ export function FactoryDefinitionEditor({
           ) : null}
         </div>
       ) : null}
-      {snapshot && (edit || !snapshot.setup || conflict || selected) ? (
+      {showEditor && snapshot && (edit || !snapshot.setup || conflict || selected) ? (
         <div
           className={
             showHistory ? "grid min-w-0 gap-10 xl:grid-cols-[minmax(0,1fr)_340px]" : "min-w-0"
@@ -1791,6 +1952,10 @@ export function FactoryDefinitionEditor({
                           factory: factoryId,
                         })}
                         disabled={busy}
+                        enabledSandboxProviders={
+                          snapshot.sandboxProviders?.map(({ provider }) => provider) ??
+                          snapshot.readySandboxProviders
+                        }
                         expandAdvanced={Boolean(
                           initialAgent || initialScorerRevisionId || contextProposal,
                         )}
@@ -1810,6 +1975,8 @@ export function FactoryDefinitionEditor({
                         }
                         publishedAgentRevision={snapshot.published?.source.implementationAgent}
                         routingQualification={workingTarget?.routingQualification}
+                        readySandboxProviders={snapshot.readySandboxProviders}
+                        sandboxConnectionsHref={`${settingsHref}#sandbox`}
                         workingAgent={
                           workingTarget?.bundle.implementationAgent
                             ? {
@@ -1979,6 +2146,7 @@ export function FactoryDefinitionEditor({
                               before={snapshot.published?.bundle ?? null}
                               after={draft.bundle}
                               afterLabel="Saved draft"
+                              stagedPolicies={draft.stagedPolicies}
                               {...diffOptions}
                             />
                           </>
@@ -2037,6 +2205,7 @@ export function FactoryDefinitionEditor({
               <div
                 className="scroll-mt-8"
                 id={useHistoricalTestAnchor ? undefined : "candidate-tests"}
+                tabIndex={reviewActivation === undefined ? undefined : -1}
               >
                 <div className="scroll-mt-8" id="saved-draft-tests">
                   <CandidateTestPanel
@@ -2052,6 +2221,11 @@ export function FactoryDefinitionEditor({
                     evidenceHref={(test) => receiptHref(draft, test)}
                   />
                 </div>
+                {reviewActivation === undefined ? null : (
+                  <a className="ui-button mt-3" href="#publish-review">
+                    Review saved draft changes
+                  </a>
+                )}
               </div>
             ) : null}
             <FactoryScorerBindings
@@ -2084,6 +2258,7 @@ export function FactoryDefinitionEditor({
                       before={snapshot.published?.bundle ?? null}
                       after={(preview ?? snapshot.draft)?.bundle ?? null}
                       afterLabel={preview ? "Validated edit" : "Saved draft"}
+                      stagedPolicies={preview ? undefined : snapshot.draft?.stagedPolicies}
                       {...diffOptions}
                     />
                   </>
@@ -2118,6 +2293,7 @@ export function FactoryDefinitionEditor({
                   afterLabel={
                     selected.kind === "revision" ? "Selected revision" : "Historical draft"
                   }
+                  stagedPolicies={selected.stagedPolicies}
                   {...diffOptions}
                 />
               </PageSection>
@@ -2157,40 +2333,7 @@ export function FactoryDefinitionEditor({
                 )}
               </PageSection>
             ) : null}
-            {capabilityTarget ? (
-              <PageSection
-                anchorId="capability-check"
-                title="Sandbox capability"
-                tagline={`Capability check for the ${selected ? "selected" : "current"} ${capabilityTarget.kind} · ${capabilityTarget.digest.slice(0, 12)}`}
-              >
-                <div className="ui-sheet p-4 sm:p-5">
-                  {capabilityTarget.kind === "draft" ? (
-                    <p className="type-secondary mb-3 text-muted">
-                      This checks the sandbox. It doesn’t test or publish the draft.
-                    </p>
-                  ) : null}
-                  <FactoryCapabilityProbe
-                    key={capabilityTarget.id}
-                    canManage={!busy}
-                    definitionEndpoint={`${api}/capability-check`}
-                    onCheckChange={refreshProfileAfterCheck}
-                    target={capabilityTarget}
-                    repositories={repositories}
-                    sandboxConnected={snapshot.readySandboxProviders.includes(
-                      capabilityTarget.bundle.sandboxProvider,
-                    )}
-                    setFlashMessage={(message) => {
-                      setFeedback(message);
-                      if (message?.kind === "success") {
-                        draftTests.refresh();
-                        revisionTests.refresh();
-                      }
-                    }}
-                    workspaceId={workspaceId}
-                  />
-                </div>
-              </PageSection>
-            ) : null}
+            {sandboxCapability}
           </div>
           {showHistory ? (
             <FactoryRevisionHistory

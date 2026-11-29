@@ -26,16 +26,20 @@ export type CapabilityRepository = Pick<
   "id" | "fullName" | "isArchived"
 >;
 
-type DefinitionTarget = { id: string; kind: "draft" | "revision"; repositoryId: string };
+type DefinitionTarget = {
+  id: string;
+  kind: "draft" | "revision";
+  repositoryId: string;
+  endpoint: string;
+  onRepositoryChange?: (repositoryId: string) => void;
+};
 
 type SandboxCapabilitySectionProps = {
-  definitionEndpoint?: string;
   definitionTarget?: DefinitionTarget;
   canManage: boolean;
   initialCheck: SettingsPageData["latestSandboxCapabilityCheck"];
   matchesCurrentSetup?: (check: SandboxCapabilityCheckState) => boolean;
   onCheckChange?: (check: NonNullable<SettingsPageData["latestSandboxCapabilityCheck"]>) => void;
-  onDefinitionRepositoryChange?: (repositoryId: string) => void;
   preferredRepositoryId?: string | null;
   repositories: readonly CapabilityRepository[];
   sandboxConnected: boolean;
@@ -89,11 +93,9 @@ function failedCheckMessage(check: SandboxCapabilityCheckState) {
 export function SandboxCapabilitySection({
   canManage,
   definitionTarget,
-  definitionEndpoint,
   initialCheck,
   matchesCurrentSetup,
   onCheckChange,
-  onDefinitionRepositoryChange,
   preferredRepositoryId,
   repositories,
   sandboxConnected,
@@ -114,22 +116,25 @@ export function SandboxCapabilitySection({
   );
   const [loadedCheck, setCheck] = useState(initialCheck);
   const [loadedTargetQuery, setLoadedTargetQuery] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [pollError, setPollError] = useState<string | null>(null);
-  const endpoint = definitionTarget
-    ? (definitionEndpoint ?? `/api/workspaces/${workspaceId}/factory-definition/capability-check`)
-    : `/api/workspaces/${workspaceId}/sandbox-capability-check`;
-  const targetQuery = definitionTarget
-    ? new URLSearchParams({
-        [definitionTarget.kind === "draft" ? "draftId" : "revisionId"]: definitionTarget.id,
-        ...(onDefinitionRepositoryChange ? { repositoryId: definitionTarget.repositoryId } : {}),
-      }).toString()
-    : null;
-  const loading = targetQuery !== loadedTargetQuery;
+  const repository = selectableRepositories.find(({ id }) => id === definitionTarget?.repositoryId);
+  const endpoint =
+    definitionTarget?.endpoint ?? `/api/workspaces/${workspaceId}/sandbox-capability-check`;
+  const targetQuery =
+    definitionTarget && repository
+      ? new URLSearchParams({
+          [definitionTarget.kind === "draft" ? "draftId" : "revisionId"]: definitionTarget.id,
+          repositoryId: definitionTarget.repositoryId,
+        }).toString()
+      : null;
+  const loading = targetQuery !== null && targetQuery !== loadedTargetQuery;
   const check =
-    !definitionTarget || loadedCheck?.githubRepositoryId === definitionTarget.repositoryId
+    !definitionTarget ||
+    (targetQuery && !loading && loadedCheck?.githubRepositoryId === definitionTarget.repositoryId)
       ? loadedCheck
       : null;
-  const repository = selectableRepositories.find(({ id }) => id === definitionTarget?.repositoryId);
   const checkedRepository = selectableRepositories.find(
     ({ id }) => id === check?.githubRepositoryId,
   );
@@ -164,20 +169,21 @@ export function SandboxCapabilitySection({
         });
         const body = (await response.json()) as SandboxCapabilityCheckLatestResponse;
         if (!response.ok) throw new Error("Could not load the factory capability check.");
-        if (!controller.signal.aborted) setCheck(body.check);
+        if (!controller.signal.aborted) {
+          setCheck(body.check);
+          setLoadFailed(false);
+        }
       } catch {
         if (!controller.signal.aborted) {
-          setFlashMessage({
-            kind: "error",
-            text: "Couldn’t load the factory sandbox check. Refresh to try again.",
-          });
+          setCheck(null);
+          setLoadFailed(true);
         }
       } finally {
         if (!controller.signal.aborted) setLoadedTargetQuery(targetQuery);
       }
     })();
     return () => controller.abort();
-  }, [endpoint, setFlashMessage, targetQuery]);
+  }, [endpoint, retry, targetQuery]);
 
   const runCheck = useApiAction<SandboxCapabilityCheckResponse>({
     call: () =>
@@ -186,9 +192,7 @@ export function SandboxCapabilitySection({
           definitionTarget
             ? {
                 target: { kind: definitionTarget.kind, id: definitionTarget.id },
-                ...(onDefinitionRepositoryChange
-                  ? { repositoryId: definitionTarget.repositoryId }
-                  : {}),
+                repositoryId: definitionTarget.repositoryId,
               }
             : { repositoryId: selectedRepositoryId || undefined },
         ),
@@ -282,7 +286,7 @@ export function SandboxCapabilitySection({
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end gap-3">
-        {definitionTarget && !onDefinitionRepositoryChange ? (
+        {definitionTarget && !definitionTarget.onRepositoryChange ? (
           <div className="min-w-0 flex-1">
             <p className="text-xs font-medium text-muted">Repository</p>
             <p className="break-words text-sm text-foreground">
@@ -301,7 +305,7 @@ export function SandboxCapabilitySection({
               definitionTarget ? "Repository unavailable" : "No repositories available"
             }
             label="Repository"
-            onValueChange={onDefinitionRepositoryChange ?? setSelectedRepositoryId}
+            onValueChange={definitionTarget?.onRepositoryChange ?? setSelectedRepositoryId}
             options={repositoryOptions}
             value={definitionTarget?.repositoryId ?? selectedRepositoryId}
           />
@@ -313,6 +317,7 @@ export function SandboxCapabilitySection({
             !sandboxConnected ||
             (definitionTarget ? !repository : repositoryOptions.length === 0) ||
             loading ||
+            loadFailed ||
             runCheck.isBusy ||
             isPolling
           }
@@ -341,6 +346,26 @@ export function SandboxCapabilitySection({
         <p className="text-[13px] leading-6 text-muted" role="status">
           Loading capability check…
         </p>
+      ) : definitionTarget && !repository ? (
+        <p className="type-secondary text-muted">
+          This writer repository is unavailable for the selected factory definition.
+        </p>
+      ) : loadFailed ? (
+        <div className="space-y-2">
+          <p className="type-secondary text-danger" role="alert">
+            Couldn’t load the factory sandbox check.
+          </p>
+          <button
+            className="ui-button"
+            onClick={() => {
+              setLoadedTargetQuery(null);
+              setRetry((current) => current + 1);
+            }}
+            type="button"
+          >
+            Retry loading check
+          </button>
+        </div>
       ) : check ? (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">

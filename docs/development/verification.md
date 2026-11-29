@@ -142,7 +142,7 @@ For M12, follow the [automation qualification and safe-disable runbook](factory-
   `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and
   `SUPABASE_SECRET_KEY`. Clear `WALLIE_WORKER_WAKE_URL` and `OPENROUTER_API_KEY`.
   Build the app with `pnpm build`, then run
-  `WALLIE_FACTORY_QUALIFICATION=1 pnpm exec playwright test e2e/factory-navigation.spec.ts e2e/factory-qualification.spec.ts`.
+  `WALLIE_ENABLED_SANDBOX_PROVIDERS=vercel,e2b WALLIE_FACTORY_QUALIFICATION=1 pnpm exec playwright test e2e/factory-navigation.spec.ts e2e/factory-qualification.spec.ts`.
 - The two-factory fixtures cover scoped candidate publication, sibling
   repository, skill, tool and credential rejection, and revocation after
   admission. They inspect the original attempt after revocation and rollback.
@@ -413,6 +413,11 @@ unreferenced fixture-lab route to keep in sync.
 Pipeline authoring and recovery are exercised on the real Factory route by
 `e2e/factory-qualification.spec.ts -g "Default Pipeline cutover"` with disposable local Supabase
 (`WALLIE_FACTORY_QUALIFICATION=1`).
+The same spec’s `Default controls hand off` case verifies the Runtime, Verify setup
+and draft review links on the real Settings and Factory routes. Run it with
+`WALLIE_ENABLED_SANDBOX_PROVIDERS=vercel,e2b` to exercise recovery for a saved Daytona provider.
+The fixture substitutes hosted capability execution and smoke-test execution; it
+keeps the real exact-record reads, smoke receipt, publish and member permissions.
 
 To run the complete checked-in Playwright inventory after building:
 

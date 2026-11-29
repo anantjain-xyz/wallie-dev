@@ -17,10 +17,10 @@ Use `expectedActivationNumber: 0` when no definition is active. A stale activati
 
 ## Shared draft in workspace settings
 
-Factory → Pipeline is the stage authoring surface. Its draft saves also carry pipeline names and archived-stage history without changing the live pipeline. The Integrations bookmark links owners and admins to that factory and shows published or live stages to members. Integrations still uses `/api/workspaces/[workspaceId]/factory-definition/settings` for the Default factory status and its coding agent, sandbox provider, execution policy, and delivery policy controls, which save sections of the same draft.
+Factory → Pipeline is the stage authoring surface. Its draft saves also carry pipeline names and archived-stage history without changing the live pipeline. The Integrations bookmark links owners and admins to that factory and shows published or live stages to members. Integrations still uses `/api/workspaces/[workspaceId]/factory-definition/settings` for the Default factory status and its coding agent, execution policy, and delivery policy controls, which save sections of the same draft. Choose the definition’s sandbox provider in Factory → Pipeline → Runtime and advanced settings. The separate workspace provider and its connections stay in Settings.
 
 - Each section saves against the activation number and draft ID that supplied its values. A stale save returns `409`. **Reload configuration** refreshes those identities and retains unsaved fields.
-- **Publish draft** activates the exact saved draft displayed in Settings. Staged policy revisions join the published configuration in the activation transaction.
+- **Review and test saved draft** opens Factory for the draft and activation displayed in Settings. Review the staged policy requirements and run a configuration test there before publishing. A stale handoff requires a reload rather than switching to a newer draft. Staged policy revisions join the published configuration in the activation transaction.
 - Credentials and connection tests use the operational integration records. Linear routing changes apply immediately and use the published stage IDs.
 
 ## Definition editor
@@ -42,6 +42,8 @@ A current passing [candidate smoke test](factory-candidate-smoke.md) is required
 Managers can run a capability check at `/api/workspaces/[workspaceId]/factory-definition/capability-check`. Submit `{"target":{"kind":"draft","id":"<draft UUID>"}}` or use `"revision"` and its UUID. The API returns `202` and runs the probe against the saved definition’s repository, agent, model, and sandbox provider. Poll the same endpoint with `draftId` or `revisionId`.
 
 The probe uses the current sandbox connection and current manager credential. Its receipt belongs to the saved definition digest. Onboarding and the existing worker continue to read workspace runtime checks. Activation prefers the latest receipt for the saved digest and can use an exact matching workspace receipt when the definition has no prospective check.
+
+Settings → Verify setup links to that exact draft or revision and its writer repository in Factory. It doesn’t start the probe or a configuration test. A receipt for a replaced connection is stale. Without a saved definition, Verify setup still offers the separate workspace probe.
 
 ## Authority and transaction ordering
 

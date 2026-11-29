@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { z } from "zod";
 
 import {
@@ -169,9 +169,9 @@ export function useCandidateTests({
     [scope],
   );
 
-  function refresh() {
+  const refresh = useCallback(() => {
     setRefreshCount((value) => value + 1);
-  }
+  }, []);
 
   async function mutate(command: Action) {
     if (!scope || !target || !active || mutation.current) return;

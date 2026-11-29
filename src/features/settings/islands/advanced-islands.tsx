@@ -28,10 +28,12 @@ export const RunHistoryIsland = dynamic(
 );
 
 export function VerifySetupIsland({
+  defaultFactoryId,
   defaultFactoryName,
   initialData,
   pipelineRecoveryHref,
 }: {
+  defaultFactoryId?: string;
   defaultFactoryName?: string;
   initialData: SettingsPageData;
   pipelineRecoveryHref?: string;
@@ -55,6 +57,7 @@ export function VerifySetupIsland({
       {feedback}
       <VerifySetupSection
         data={data}
+        defaultFactoryId={defaultFactoryId}
         defaultFactoryName={defaultFactoryName}
         pipelineRecoveryHref={pipelineRecoveryHref}
         setData={setData}

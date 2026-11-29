@@ -1,8 +1,9 @@
-import { useState, type ComponentProps } from "react";
+import { useCallback, useState, type ComponentProps } from "react";
 
 import { SandboxCapabilitySection } from "@/features/settings/sandbox-capability-section";
 import type { FactoryEditorDocument } from "@/lib/factory-definitions/editor-contracts";
 import { factoryWritableRepositoryIds } from "@/lib/factory-definitions/repository-bindings";
+import type { SandboxCapabilityCheckState } from "@/lib/sandbox-capabilities/contracts";
 
 type FactoryCapabilityProbeProps = Pick<
   ComponentProps<typeof SandboxCapabilitySection>,
@@ -12,9 +13,17 @@ type FactoryCapabilityProbeProps = Pick<
   | "sandboxConnected"
   | "setFlashMessage"
   | "workspaceId"
-> & { definitionEndpoint: string; target: FactoryEditorDocument };
+> & {
+  connectionRevision?: string | null;
+  definitionEndpoint: string;
+  pinnedRepositoryId?: string;
+  target: FactoryEditorDocument;
+};
 
 export function FactoryCapabilityProbe({
+  connectionRevision,
+  definitionEndpoint,
+  pinnedRepositoryId,
   repositories,
   target,
   ...props
@@ -22,13 +31,28 @@ export function FactoryCapabilityProbe({
   const [repositoryId, setRepositoryId] = useState(target.bundle.repositoryId);
   const writableIds = factoryWritableRepositoryIds(target.bundle);
   const writableRepositories = repositories.filter(({ id }) => writableIds.includes(id));
+  const provider = target.bundle.sandboxProvider;
+  const matchesCurrentSetup = useCallback(
+    (check: SandboxCapabilityCheckState) =>
+      Boolean(connectionRevision) &&
+      check.sandboxProvider === provider &&
+      check.sandboxConnectionRevision === connectionRevision,
+    [connectionRevision, provider],
+  );
 
   return (
     <SandboxCapabilitySection
       {...props}
-      definitionTarget={{ id: target.id, kind: target.kind, repositoryId }}
+      definitionTarget={{
+        endpoint: definitionEndpoint,
+        id: target.id,
+        kind: target.kind,
+        repositoryId: pinnedRepositoryId ?? repositoryId,
+        onRepositoryChange:
+          !pinnedRepositoryId && writableIds.length > 1 ? setRepositoryId : undefined,
+      }}
       initialCheck={null}
-      onDefinitionRepositoryChange={writableIds.length > 1 ? setRepositoryId : undefined}
+      matchesCurrentSetup={matchesCurrentSetup}
       repositories={writableRepositories}
     />
   );

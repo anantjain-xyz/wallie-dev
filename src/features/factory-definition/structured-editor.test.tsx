@@ -79,6 +79,7 @@ function renderEditor(
     return (
       <StructuredFactoryDefinitionEditor
         benchmarksHref={benchmarksHref}
+        enabledSandboxProviders={["vercel", "e2b", "daytona"]}
         namedReferences={{
           options: {
             approvers: [{ id: memberId, label: "Alex Reviewer · alex@example.test · member" }],
@@ -93,6 +94,7 @@ function renderEditor(
           setDefinition(next);
         }}
         repositories={repositories}
+        readySandboxProviders={["vercel"]}
         value={definition}
       />
     );

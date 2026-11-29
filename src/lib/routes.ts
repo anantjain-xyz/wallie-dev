@@ -278,6 +278,8 @@ export function workspaceFactoryDefinitionPath(
     restoreFrom?: number;
     draft?: string;
     test?: string;
+    reviewActivation?: number;
+    capabilityRepository?: string;
   },
 ) {
   return withSearchParams(`${workspaceSettingsPath(workspaceSlug)}/factory-definition`, query);
