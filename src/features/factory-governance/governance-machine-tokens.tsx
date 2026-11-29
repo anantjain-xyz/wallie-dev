@@ -24,12 +24,21 @@ type Grant = Pick<
 >;
 type Token = GovernanceData["tokenList"]["entries"][number];
 
-function CreateMachineToken({ endpoint, grant }: { endpoint: string; grant: Grant }) {
+function CreateMachineToken({
+  endpoint,
+  grant,
+  initiallyOpen,
+}: {
+  endpoint: string;
+  grant: Grant;
+  initiallyOpen: boolean;
+}) {
   const router = useRouter();
   const [feedback, setFeedback] = useState<FlashMessage | null>(null);
   const [credential, setCredential] = useState<string | null>(null);
   const copyButton = useRef<HTMLButtonElement>(null);
   const name = useRef<HTMLInputElement>(null);
+  const disclosure = useRef<HTMLDetailsElement>(null);
   const dismissed = useRef(false);
   const expiryHelp = useId();
   const unavailable =
@@ -49,6 +58,7 @@ function CreateMachineToken({ endpoint, grant }: { endpoint: string; grant: Gran
     if (credential) copyButton.current?.focus();
     else if (dismissed.current) {
       dismissed.current = false;
+      if (disclosure.current) disclosure.current.open = true;
       name.current?.focus();
     }
   }, [credential]);
@@ -123,59 +133,64 @@ function CreateMachineToken({ endpoint, grant }: { endpoint: string; grant: Gran
   }
 
   return (
-    <form className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5" onSubmit={submit}>
-      <InlineActionMessage message={feedback} />
-      <fieldset className="min-w-0 space-y-4" disabled={action.isBusy}>
-        <legend className="sr-only">New machine token</legend>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className="block min-w-0 space-y-1.5">
-            <span className="type-label text-foreground">Token name</span>
-            <input
-              autoComplete="off"
-              className="ui-input"
-              maxLength={120}
-              name="name"
-              ref={name}
-              required
-            />
-          </label>
-          <div className="min-w-0 space-y-1.5">
-            <label className="type-label block text-foreground" htmlFor={`${expiryHelp}-field`}>
-              Expires at (optional)
+    <details open={initiallyOpen || undefined} ref={disclosure}>
+      <summary className="type-secondary w-fit cursor-pointer rounded-sm py-2.5 focus-visible:outline-2 focus-visible:outline-accent">
+        New machine token
+      </summary>
+      <form className="ui-sheet mt-2 min-w-0 space-y-4 p-4 sm:p-5" onSubmit={submit}>
+        <InlineActionMessage message={feedback} />
+        <fieldset className="min-w-0 space-y-4" disabled={action.isBusy}>
+          <legend className="sr-only">New machine token</legend>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block min-w-0 space-y-1.5">
+              <span className="type-label text-foreground">Token name</span>
+              <input
+                autoComplete="off"
+                className="ui-input"
+                maxLength={120}
+                name="name"
+                ref={name}
+                required
+              />
             </label>
-            <input
-              aria-describedby={expiryHelp}
-              className="ui-input"
-              id={`${expiryHelp}-field`}
-              name="expiresAt"
-              type="datetime-local"
-            />
-            <p className="type-secondary text-muted" id={expiryHelp}>
-              Uses your local time. Leave blank to expire with the grant.
-            </p>
+            <div className="min-w-0 space-y-1.5">
+              <label className="type-label block text-foreground" htmlFor={`${expiryHelp}-field`}>
+                Expires at (optional)
+              </label>
+              <input
+                aria-describedby={expiryHelp}
+                className="ui-input"
+                id={`${expiryHelp}-field`}
+                name="expiresAt"
+                type="datetime-local"
+              />
+              <p className="type-secondary text-muted" id={expiryHelp}>
+                Uses your local time. Leave blank to expire with the grant.
+              </p>
+            </div>
           </div>
-        </div>
-        <fieldset className="min-w-0 space-y-2">
-          <legend className="type-label text-foreground">Command scopes</legend>
-          {grant.command_scopes.map((scope) => (
-            <label className="flex items-center gap-2 text-sm text-foreground" key={scope}>
-              <input name="scope" type="checkbox" value={scope} />
-              {factoryCommandLabels[scope]}
-            </label>
-          ))}
+          <fieldset className="min-w-0 space-y-2">
+            <legend className="type-label text-foreground">Command scopes</legend>
+            {grant.command_scopes.map((scope) => (
+              <label className="flex items-center gap-2 text-sm text-foreground" key={scope}>
+                <input name="scope" type="checkbox" value={scope} />
+                {factoryCommandLabels[scope]}
+              </label>
+            ))}
+          </fieldset>
+          <p className="type-secondary text-muted">
+            Access ends when this grant expires, changes, or is revoked.
+          </p>
+          <button className="ui-button ui-button-primary" type="submit">
+            <ActionButtonLabel
+              idle="Create machine token"
+              pending={action.isBusy}
+              pendingLabel="Creating…"
+            />
+          </button>
         </fieldset>
-        <p className="type-secondary text-muted">
-          Access ends when this grant expires, changes, or is revoked.
-        </p>
-        <button className="ui-button ui-button-primary" type="submit">
-          <ActionButtonLabel
-            idle="Create machine token"
-            pending={action.isBusy}
-            pendingLabel="Creating…"
-          />
-        </button>
-      </fieldset>
-    </form>
+      </form>
+    </details>
   );
 }
 
@@ -255,14 +270,6 @@ export function GrantMachineTokens({
 
   return (
     <div className="space-y-4">
-      {canIssue && <CreateMachineToken endpoint={endpoint} grant={grant} />}
-      {!canIssue && (
-        <p className="type-secondary text-muted">
-          {activeGrant
-            ? "This grant can’t issue tokens without a machine command scope."
-            : "Tokens can’t be created with this grant."}
-        </p>
-      )}
       {tokens.length ? (
         <div className="ui-sheet divide-y divide-border">
           {tokens.map((token) => (
@@ -279,11 +286,6 @@ export function GrantMachineTokens({
                 </div>
               </div>
               <MetadataList>
-                <MetadataItem
-                  label="Token ID"
-                  monospace
-                  value={<span className="[overflow-wrap:anywhere]">{token.id}</span>}
-                />
                 <MetadataItem
                   label="Scopes"
                   value={token.scopes.map((scope) => factoryCommandLabels[scope]).join(", ")}
@@ -308,12 +310,33 @@ export function GrantMachineTokens({
                   />
                 )}
               </MetadataList>
+              <details>
+                <summary className="type-secondary w-fit cursor-pointer rounded-sm py-2 focus-visible:outline-2 focus-visible:outline-accent">
+                  Technical details
+                </summary>
+                <MetadataList>
+                  <MetadataItem label="Token ID" monospace value={token.id} />
+                </MetadataList>
+              </details>
             </article>
           ))}
         </div>
       ) : (
         <p className="type-secondary text-muted">
           {paged ? "No more machine tokens." : "No machine tokens yet."}
+        </p>
+      )}
+      {canIssue ? (
+        <CreateMachineToken
+          endpoint={endpoint}
+          grant={grant}
+          initiallyOpen={!tokens.length && !paged}
+        />
+      ) : (
+        <p className="type-secondary text-muted">
+          {activeGrant
+            ? "This grant can’t issue tokens without a machine command scope."
+            : "Tokens can’t be created with this grant."}
         </p>
       )}
     </div>

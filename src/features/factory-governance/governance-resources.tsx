@@ -126,7 +126,11 @@ export function GrantCard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="min-w-0 font-semibold text-foreground [overflow-wrap:anywhere]">
           {focused ? (
-            title
+            scope.factory.status === "archived" ? (
+              title
+            ) : (
+              repository(grant.github_repository_id)
+            )
           ) : (
             <GovernanceResourceLink
               factoryId={scope.factory.id}
@@ -141,7 +145,7 @@ export function GrantCard({
           <span className={revoked ? "type-label text-danger" : "type-label text-muted"}>
             {status}
           </span>
-          {!revoked && data.canApprove && (
+          {focused && !revoked && data.canApprove && (
             <RevokeGrant
               key={grant.version}
               eventDependenciesUnavailable={eventDependenciesUnavailable}
@@ -168,6 +172,18 @@ export function GrantCard({
           )}
         </div>
       </div>
+      {focused && (
+        <GrantScopeSummary
+          commands={grant.command_scopes.map((command) => factoryCommandLabels[command])}
+          expires={<GovernanceTime value={grant.expires_at} />}
+          payer={<MemberLink scope={scope} data={data} id={grant.budget_payer_member_id} />}
+          policy={policy && governancePolicy(policy)}
+          principal={principal}
+          readOnly={grant.read_context_repository_ids.map(repository)}
+          tools={grant.tool_ids.map((id) => toolName(data, id) ?? "Tool operation unavailable")}
+          writable={repository(grant.github_repository_id)}
+        />
+      )}
       <MetadataList>
         <MetadataItem label="Grant version" value={grant.version} />
         {!focused && (
@@ -203,16 +219,6 @@ export function GrantCard({
       </MetadataList>
       {focused && (
         <>
-          <GrantScopeSummary
-            commands={grant.command_scopes.map((command) => factoryCommandLabels[command])}
-            expires={<GovernanceTime value={grant.expires_at} />}
-            payer={<MemberLink scope={scope} data={data} id={grant.budget_payer_member_id} />}
-            policy={policy && governancePolicy(policy)}
-            principal={principal}
-            readOnly={grant.read_context_repository_ids.map(repository)}
-            tools={grant.tool_ids.map((id) => toolName(data, id) ?? "Tool operation unavailable")}
-            writable={repository(grant.github_repository_id)}
-          />
           <details>
             <summary className="cursor-pointer type-label text-muted">Technical details</summary>
             <MetadataList className="mt-2">
@@ -236,7 +242,7 @@ export function GrantCard({
                 : "Approve a replacement grant, then ask a workspace owner or admin to publish a definition that uses it."
               : "If this grant is still needed, approve a replacement before reconnecting its integrations."}
           </p>
-          <Link
+          <a
             className="ui-button"
             href={`${workspaceGovernancePath(scope.workspaceSlug, {
               factory: scope.factory.id,
@@ -246,7 +252,7 @@ export function GrantCard({
             })}#approve-grant`}
           >
             Set up a replacement grant
-          </Link>
+          </a>
         </div>
       )}
       {authority && (

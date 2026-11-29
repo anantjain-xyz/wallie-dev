@@ -70,16 +70,22 @@ function historicalName(name: string | undefined, kind: string) {
   return name ? `${name} (current name)` : `Historical ${kind} unavailable`;
 }
 
+export function governanceAuditEventLabel(action: string) {
+  return auditActions[action as keyof typeof auditActions]?.label ?? "Access change";
+}
+
 function AuditEventCard({
   data,
   event,
   focused,
   scope,
+  titleUsesEvent,
 }: {
   data: GovernanceData;
   event: FactoryAuditEvent;
   focused: boolean;
   scope: GovernanceScope;
+  titleUsesEvent: boolean;
 }) {
   const { factory, workspaceSlug } = scope;
   const action = auditActions[event.action as keyof typeof auditActions];
@@ -92,7 +98,7 @@ function AuditEventCard({
         }).data
       : undefined;
   const actor = data.memberOptions.find(({ id }) => id === event.actor_member_id);
-  const label = action?.label ?? "Access change";
+  const label = governanceAuditEventLabel(event.action);
   const linkProps = {
     archived: factory.status === "archived",
     factoryId: factory.id,
@@ -152,11 +158,15 @@ function AuditEventCard({
   const oauthRevocationReason = oauthRevocationReasonSchema.safeParse(detail?.reason).data;
 
   return (
-    <article className="min-w-0 space-y-3 p-4 sm:p-5">
+    <article className="min-w-0 space-y-2 px-4 py-3 sm:px-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold text-foreground">
           {focused ? (
-            label
+            titleUsesEvent ? (
+              "Recorded event"
+            ) : (
+              label
+            )
           ) : (
             <GovernanceResourceLink {...linkProps} source={{ kind: "event", id: event.id }}>
               {label}
@@ -365,17 +375,23 @@ export function GovernanceAudit({
   data,
   scope,
   source,
+  titleUsesEvent = false,
 }: {
   cursor?: string;
   data: GovernanceData;
   scope: GovernanceScope;
   source?: FactoryAuditSource;
+  titleUsesEvent?: boolean;
 }) {
   const { events, nextCursor } = data.audit;
   const focused = source?.kind === "event";
   const query = { factory: scope.factory.id, ...governanceSourceQuery(source) };
   return (
-    <PageSection anchorId="governance-audit" title={focused ? "Audit event" : "Access audit"}>
+    <PageSection
+      anchorId="governance-audit"
+      className="scroll-mt-24"
+      title={focused ? "Audit event" : "Access audit"}
+    >
       {events.length > 0 ? (
         <ul
           aria-label={focused ? "Selected audit event" : "Audit events"}
@@ -383,7 +399,13 @@ export function GovernanceAudit({
         >
           {events.map((event) => (
             <li key={event.id}>
-              <AuditEventCard data={data} event={event} focused={focused} scope={scope} />
+              <AuditEventCard
+                data={data}
+                event={event}
+                focused={focused}
+                scope={scope}
+                titleUsesEvent={titleUsesEvent}
+              />
             </li>
           ))}
         </ul>

@@ -20,7 +20,10 @@ import {
 } from "@/features/factory-governance/governance-actions";
 import { GrantMachineTokens } from "@/features/factory-governance/governance-machine-tokens";
 import { GovernanceEventSubscriptions } from "@/features/factory-governance/governance-event-subscriptions";
-import { GovernanceAudit } from "@/features/factory-governance/governance-audit";
+import {
+  GovernanceAudit,
+  governanceAuditEventLabel,
+} from "@/features/factory-governance/governance-audit";
 import {
   loadGovernance,
   loadGovernanceScope,
@@ -36,6 +39,7 @@ import {
   GrantCard,
   PrincipalCard,
 } from "@/features/factory-governance/governance-resources";
+import { principalName } from "@/features/factory-governance/governance-names";
 import { CopyGovernanceId } from "@/features/factory-governance/governance-fields";
 import { loadGovernanceSubscriptions } from "@/features/factory-governance/governance-subscriptions-data";
 import { FactoryAuditCursorError } from "@/lib/factories/audit";
@@ -107,6 +111,19 @@ function Unavailable({
         </BackLink>
       </div>
     </PageContainer>
+  );
+}
+
+function GrantApproval({ children, open }: { children: ReactNode; open?: boolean }) {
+  return (
+    <details className="mt-4" open={open || undefined}>
+      <summary className="type-secondary w-fit cursor-pointer rounded-sm py-2.5 focus-visible:outline-2 focus-visible:outline-accent">
+        Approve an execution grant
+      </summary>
+      <div className="mt-2 scroll-mt-24" id="approve-grant" tabIndex={-1}>
+        {children}
+      </div>
+    </details>
   );
 }
 
@@ -182,11 +199,7 @@ function GovernanceResources({
                 <p className="type-secondary text-muted">This service principal is unavailable.</p>
               )}
             </PageSection>
-            {principalList.selected && canApprove && (
-              <PageSection anchorId="approve-grant" title="Approve an execution grant">
-                {approve}
-              </PageSection>
-            )}
+            {principalList.selected && canApprove && <GrantApproval>{approve}</GrantApproval>}
           </>
         );
       case "grant":
@@ -209,7 +222,11 @@ function GovernanceResources({
               )}
             </PageSection>
             {grantList.selected && (
-              <PageSection anchorId="machine-tokens" title="Machine tokens">
+              <PageSection
+                anchorId="machine-tokens"
+                className="scroll-mt-24"
+                title="Machine tokens"
+              >
                 <GrantMachineTokens
                   key={`${source.id}:${grantList.selected.version}:${query.afterToken ?? ""}`}
                   asOf={data.asOf}
@@ -247,7 +264,11 @@ function GovernanceResources({
         );
       case "binding":
         return (
-          <PageSection anchorId="credential-ownership" title="Service credential bindings">
+          <PageSection
+            anchorId="credential-ownership"
+            className="scroll-mt-24"
+            title="Service credential bindings"
+          >
             {selectedBinding ? (
               <div className="ui-sheet">
                 <CredentialCard credential={selectedBinding} data={data} focused scope={scope} />
@@ -329,9 +350,33 @@ function GovernanceResources({
   ) : null;
   return (
     <>
+      <PageSection anchorId="execution-grants" className="scroll-mt-24" title="Execution grants">
+        {grantList.entries.length ? (
+          <div className="ui-sheet divide-y divide-border">
+            {grantList.entries.map((grant) => (
+              <GrantCard data={data} grant={grant} key={grant.id} scope={scope} />
+            ))}
+          </div>
+        ) : (
+          <p className="type-secondary text-muted">
+            {query.afterGrant ? "No more execution grants." : "No execution grants yet."}
+          </p>
+        )}
+        <GovernanceResourcePages
+          href={`${filterHref("afterGrant")}#execution-grants`}
+          next={grantList.next && `${filterHref("afterGrant", grantList.next)}#execution-grants`}
+          previous={Boolean(query.afterGrant)}
+        />
+        {canApprove && (
+          <GrantApproval open={!grantList.entries.length && !query.afterGrant}>
+            {approve}
+          </GrantApproval>
+        )}
+      </PageSection>
       <PageSection
         actions={principalList.entries.length ? newPrincipal : null}
         anchorId="service-principals"
+        className="scroll-mt-24"
         title="Service principals"
       >
         {principalList.entries.length ? (
@@ -359,37 +404,11 @@ function GovernanceResources({
           previous={Boolean(query.afterPrincipal)}
         />
       </PageSection>
-      <PageSection anchorId="execution-grants" title="Execution grants">
-        {grantList.entries.length ? (
-          <div className="ui-sheet divide-y divide-border">
-            {grantList.entries.map((grant) => (
-              <GrantCard
-                data={data}
-                eventDependencies={grantDependencies(grant)}
-                eventDependenciesUnavailable={eventDependenciesUnavailable}
-                grant={grant}
-                key={grant.id}
-                scope={scope}
-              />
-            ))}
-          </div>
-        ) : (
-          <p className="type-secondary text-muted">
-            {query.afterGrant ? "No more execution grants." : "No execution grants yet."}
-          </p>
-        )}
-        <GovernanceResourcePages
-          href={`${filterHref("afterGrant")}#execution-grants`}
-          next={grantList.next && `${filterHref("afterGrant", grantList.next)}#execution-grants`}
-          previous={Boolean(query.afterGrant)}
-        />
-        {canApprove && (
-          <div className="mt-4" id="approve-grant">
-            {approve}
-          </div>
-        )}
-      </PageSection>
-      <PageSection anchorId="credential-ownership" title="Service credential bindings">
+      <PageSection
+        anchorId="credential-ownership"
+        className="scroll-mt-24"
+        title="Service credential bindings"
+      >
         {bindings.length ? (
           <div className="ui-sheet divide-y divide-border">
             {bindings.map((credential) => (
@@ -554,11 +573,70 @@ async function GovernancePage({
     ? `${workspaceSettingsPath(workspaceSlug, { category: "workspace", afterOAuthGrant })}#workspace-oauth-connections`
     : `${workspaceSettingsPath(workspaceSlug, { category: "personal", afterOAuthGrant })}#connected-clients`;
 
+  const selectedPrincipal = data.principalList.selected;
+  const selectedGrant = data.grantList.selected;
+  const selectedBinding = data.bindings.find(({ id }) => id === data.selectedBindingId);
+  const selectedEvent = source.data?.kind === "event" ? data.audit.events[0] : undefined;
+  const title = selectedEvent
+    ? governanceAuditEventLabel(selectedEvent.action)
+    : source.data?.kind === "principal" && selectedPrincipal
+      ? selectedPrincipal.name
+      : source.data?.kind === "grant" && selectedGrant
+        ? (principalName(data, selectedGrant.service_principal_id) ?? "Execution grant")
+        : source.data?.kind === "binding" && selectedBinding
+          ? (data.evidence.agents.find(({ id }) => id === selectedBinding.agentId)?.name ??
+            "Service credential binding")
+          : "Access";
+
   return (
     <PageContainer className="pt-5 sm:pt-10">
       <PageHeader
-        actions={factorySelector}
+        actions={
+          <>
+            {factorySelector}
+            {!source.data && (
+              <details className="min-w-0 open:basis-full">
+                <summary className="type-secondary w-fit cursor-pointer rounded-sm py-2.5 focus-visible:outline-2 focus-visible:outline-accent">
+                  Jump to a section
+                </summary>
+                <nav
+                  aria-label="Access sections"
+                  className="type-secondary flex max-w-sm flex-wrap gap-x-4 gap-y-2 border-t border-border pt-2"
+                >
+                  <a
+                    className="text-accent underline underline-offset-4"
+                    href="#service-principals"
+                  >
+                    Service principals
+                  </a>
+                  <a
+                    className="text-accent underline underline-offset-4"
+                    href="#credential-ownership"
+                  >
+                    Credential bindings
+                  </a>
+                  <a
+                    className="text-accent underline underline-offset-4"
+                    href="#event-subscriptions"
+                  >
+                    Event subscriptions
+                  </a>
+                  <a className="text-accent underline underline-offset-4" href="#governance-audit">
+                    Access audit
+                  </a>
+                  <a
+                    className="text-accent underline underline-offset-4"
+                    href="#access-app-connections"
+                  >
+                    App connections
+                  </a>
+                </nav>
+              </details>
+            )}
+          </>
+        }
         actionsRightOnDesktop
+        className="mb-6 sm:mb-7"
         eyebrow={
           source.data ? (
             <BackLink className="hover:text-foreground" href={overviewHref}>
@@ -568,7 +646,7 @@ async function GovernancePage({
         }
         eyebrowAsPlain
         description={source.data ? `Factory: ${factory.name}` : undefined}
-        title="Access"
+        title={title}
       />
       <div className="space-y-8">
         <GovernanceResources
@@ -585,12 +663,23 @@ async function GovernancePage({
             endpoint={`/api/workspaces/${scope.workspaceId}/factories/${factory.id}/event-subscriptions`}
           />
         )}
-        <GovernanceAudit cursor={beforeAudit} data={data} scope={scope} source={source.data} />
+        <GovernanceAudit
+          cursor={beforeAudit}
+          data={data}
+          scope={scope}
+          source={source.data}
+          titleUsesEvent={Boolean(selectedEvent)}
+        />
         {!source.data && (
-          <nav aria-label="OAuth settings" className="flex flex-wrap gap-2">
+          <nav
+            aria-label="OAuth settings"
+            className="flex scroll-mt-24 flex-wrap gap-2 border-t border-border pt-4"
+            id="access-app-connections"
+          >
+            <h2 className="type-section-title mb-1 basis-full">App connections</h2>
             {scope.isOperator ? (
               <Link
-                className="ui-button min-h-9 scroll-mt-4"
+                className="ui-button min-h-9 scroll-mt-24"
                 href={oauthClientsHref}
                 id="oauth-clients"
               >
@@ -598,7 +687,7 @@ async function GovernancePage({
               </Link>
             ) : null}
             <Link
-              className="ui-button min-h-9 scroll-mt-4"
+              className="ui-button min-h-9 scroll-mt-24"
               href={oauthConnectionsHref}
               id="connected-clients"
             >

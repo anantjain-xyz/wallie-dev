@@ -64,6 +64,46 @@ const linearEndpoint = "/api/example/connectors";
 const linearMappingId = fixtureId("101");
 const savedStateId = fixtureId("102");
 
+it("asks for a target when a new rule has an eligible choice", async () => {
+  render(
+    <AutomationEditor
+      workspaceId={fixtureId("009")}
+      workspaceSlug="fixture"
+      factoryId={fixtureId("008")}
+      revisionSelected={false}
+      setup={setup}
+      setupFailed={false}
+    />,
+  );
+  const target = screen.getByRole("combobox", { name: "Agent or workflow" });
+  expect(target).toHaveTextContent("Choose an agent or workflow");
+  expect(screen.queryByText(/No approved agent or workflow/)).not.toBeInTheDocument();
+  await userEvent.click(target);
+  expect(screen.getByRole("option", { name: "Agent: Fixture reviewer" })).toBeVisible();
+});
+
+it.each([false, true])("keeps a missing target distinct from a failed read (%s)", (setupFailed) => {
+  render(
+    <AutomationEditor
+      workspaceId={fixtureId("009")}
+      workspaceSlug="fixture"
+      factoryId={fixtureId("008")}
+      revisionSelected={false}
+      setup={setupFailed ? null : { ...setup, assignment: null }}
+      setupFailed={setupFailed}
+      setupHref="/pipeline"
+    />,
+  );
+  expect(screen.queryByRole("combobox", { name: "Agent or workflow" })).not.toBeInTheDocument();
+  if (setupFailed) {
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not check approved targets");
+    expect(screen.queryByText(/No approved agent or workflow/)).not.toBeInTheDocument();
+  } else {
+    expect(screen.getByText(/No approved agent or workflow is available/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Review Pipeline setup" })).toBeVisible();
+  }
+});
+
 it.each([false, true])(
   "explains the exact publish outcome (replacement: %s)",
   async (isReplacement) => {

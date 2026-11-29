@@ -29,7 +29,7 @@ export function AutomationSchedulePreview({
   }
 
   return (
-    <PageSection title="Schedule" tagline={timeZone} anchorId="automation-schedule">
+    <PageSection title="Schedule" tagline={timeZone}>
       <div className="ui-sheet min-w-0 space-y-4 p-4 text-sm sm:p-6">
         {!preview ? (
           <p className="text-danger" role="alert">

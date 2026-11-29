@@ -66,18 +66,17 @@ export function GovernanceEventSubscriptions({
   const [selected, setSelected] = useState<string | null>(null);
 
   return (
-    <PageSection anchorId="event-subscriptions" title="Event subscriptions">
+    <PageSection
+      anchorId="event-subscriptions"
+      className="scroll-mt-24"
+      title="Event subscriptions"
+    >
       {!data ? (
         <p className="type-secondary text-muted">
           Couldn’t load event subscriptions. Reload this page to try again.
         </p>
       ) : (
         <div className="space-y-4">
-          <EventSubscriptionForm
-            key={endpoint}
-            authorizations={data.authorizations}
-            endpoint={endpoint}
-          />
           {data.subscriptions.length ? (
             <ul className="ui-sheet divide-y divide-border">
               {data.subscriptions.map((subscription) => (
@@ -95,6 +94,12 @@ export function GovernanceEventSubscriptions({
           ) : (
             <p className="type-secondary text-muted">No event subscriptions yet.</p>
           )}
+          <EventSubscriptionForm
+            key={endpoint}
+            authorizations={data.authorizations}
+            endpoint={endpoint}
+            initiallyOpen={!data.subscriptions.length}
+          />
         </div>
       )}
     </PageSection>
@@ -104,14 +109,17 @@ export function GovernanceEventSubscriptions({
 function EventSubscriptionForm({
   authorizations,
   endpoint,
+  initiallyOpen,
 }: {
   authorizations: SubscriptionSettings["authorizations"];
   endpoint: string;
+  initiallyOpen: boolean;
 }) {
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
   const name = useRef<HTMLInputElement>(null);
   const copyButton = useRef<HTMLButtonElement>(null);
+  const disclosure = useRef<HTMLDetailsElement>(null);
   const [authority, setAuthority] = useState("");
   const [feedback, setFeedback] = useState<FlashMessage | null>(null);
   const [signingSecret, setSigningSecret] = useState<string | null>(null);
@@ -195,7 +203,10 @@ function EventSubscriptionForm({
               onClick={() => {
                 setSigningSecret(null);
                 setFeedback(null);
-                requestAnimationFrame(() => name.current?.focus());
+                requestAnimationFrame(() => {
+                  if (disclosure.current) disclosure.current.open = true;
+                  name.current?.focus();
+                });
               }}
               type="button"
             >
@@ -206,58 +217,63 @@ function EventSubscriptionForm({
       ) : null}
       <InlineActionMessage message={feedback} />
       {authorizations.length ? (
-        <form className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5" onSubmit={submit} ref={form}>
-          <fieldset className="space-y-4" disabled={action.isBusy || Boolean(signingSecret)}>
-            <legend className="type-label mb-2 text-foreground">Add an event subscription</legend>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block min-w-0 space-y-1.5">
-                <span className="type-label text-foreground">Name</span>
-                <input className="ui-input" maxLength={120} name="name" ref={name} required />
-              </label>
-              <label className="block min-w-0 space-y-1.5">
-                <span className="type-label text-foreground">Public HTTPS endpoint</span>
-                <input
-                  className="ui-input"
-                  maxLength={2048}
-                  name="destination"
-                  required
-                  type="url"
-                />
-              </label>
-            </div>
-            <GovernanceSelect
-              choices={authorizations.map((authorization) => ({
-                id: `${authorization.credential_kind}:${authorization.credential_id}`,
-                label: `${authorization.credential_name} · ${credentialKindLabel(authorization.credential_kind)} · ${authorization.scopeLabel}`,
-              }))}
-              emptyOption={{ disabled: true, label: "Choose a credential", value: "" }}
-              label="Delivery credential"
-              labelClassName="type-label text-foreground"
-              name="authority"
-              onValueChange={setAuthority}
-              required
-              search
-              value={authority}
-              wrap
-            />
-            <fieldset className="grid min-w-0 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-              <legend className="type-label mb-2 text-foreground">Events</legend>
-              {Object.entries(factoryOutboundEventLabels).map(([value, label]) => (
-                <label className="flex items-start gap-2 text-sm text-foreground" key={value}>
-                  <input className="mt-0.5" name="eventType" type="checkbox" value={value} />
-                  {label}
+        <details open={initiallyOpen || undefined} ref={disclosure}>
+          <summary className="type-secondary w-fit cursor-pointer rounded-sm py-2.5 focus-visible:outline-2 focus-visible:outline-accent">
+            Add an event subscription
+          </summary>
+          <form className="ui-sheet mt-2 min-w-0 space-y-4 p-4 sm:p-5" onSubmit={submit} ref={form}>
+            <fieldset className="space-y-4" disabled={action.isBusy || Boolean(signingSecret)}>
+              <legend className="sr-only">Add an event subscription</legend>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block min-w-0 space-y-1.5">
+                  <span className="type-label text-foreground">Name</span>
+                  <input className="ui-input" maxLength={120} name="name" ref={name} required />
                 </label>
-              ))}
-            </fieldset>
-            <button className="ui-button ui-button-primary" type="submit">
-              <ActionButtonLabel
-                idle="Create subscription"
-                pending={action.isBusy}
-                pendingLabel="Creating…"
+                <label className="block min-w-0 space-y-1.5">
+                  <span className="type-label text-foreground">Public HTTPS endpoint</span>
+                  <input
+                    className="ui-input"
+                    maxLength={2048}
+                    name="destination"
+                    required
+                    type="url"
+                  />
+                </label>
+              </div>
+              <GovernanceSelect
+                choices={authorizations.map((authorization) => ({
+                  id: `${authorization.credential_kind}:${authorization.credential_id}`,
+                  label: `${authorization.credential_name} · ${credentialKindLabel(authorization.credential_kind)} · ${authorization.scopeLabel}`,
+                }))}
+                emptyOption={{ disabled: true, label: "Choose a credential", value: "" }}
+                label="Delivery credential"
+                labelClassName="type-label text-foreground"
+                name="authority"
+                onValueChange={setAuthority}
+                required
+                search
+                value={authority}
+                wrap
               />
-            </button>
-          </fieldset>
-        </form>
+              <fieldset className="grid min-w-0 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                <legend className="type-label mb-2 text-foreground">Events</legend>
+                {Object.entries(factoryOutboundEventLabels).map(([value, label]) => (
+                  <label className="flex items-start gap-2 text-sm text-foreground" key={value}>
+                    <input className="mt-0.5" name="eventType" type="checkbox" value={value} />
+                    {label}
+                  </label>
+                ))}
+              </fieldset>
+              <button className="ui-button ui-button-primary" type="submit">
+                <ActionButtonLabel
+                  idle="Create subscription"
+                  pending={action.isBusy}
+                  pendingLabel="Creating…"
+                />
+              </button>
+            </fieldset>
+          </form>
+        </details>
       ) : (
         <p className="type-secondary text-muted">
           To create a subscription, use a machine token or OAuth connection with the Read sessions
@@ -469,42 +485,45 @@ function DeliveryHistory({
   return (
     <section aria-label="Delivery history" className="space-y-3 border-t border-border pt-3">
       <InlineActionMessage message={replayId ? null : feedback} />
-      <div className="flex flex-wrap gap-2">
-        <button
-          className="ui-button"
-          disabled={read.isBusy || retry.isBusy}
-          onClick={() => {
-            setFeedback(null);
-            void read.run(cursor);
-          }}
-          type="button"
-        >
-          <ActionButtonLabel
-            idle={page ? "Refresh deliveries" : "Load deliveries"}
-            pending={read.isBusy}
-            pendingLabel="Loading…"
-          />
-        </button>
-        {cursor ? (
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h4 className="text-sm font-semibold">Delivery history</h4>
+        <div className="flex flex-wrap gap-2">
           <button
             className="ui-button"
             disabled={read.isBusy || retry.isBusy}
-            onClick={() => void read.run()}
+            onClick={() => {
+              setFeedback(null);
+              void read.run(cursor);
+            }}
             type="button"
           >
-            Newest deliveries
+            <ActionButtonLabel
+              idle={page ? "Refresh deliveries" : "Load deliveries"}
+              pending={read.isBusy}
+              pendingLabel="Loading…"
+            />
           </button>
-        ) : null}
-        {page?.nextCursor ? (
-          <button
-            className="ui-button"
-            disabled={read.isBusy || retry.isBusy}
-            onClick={() => void read.run(page.nextCursor ?? undefined)}
-            type="button"
-          >
-            Older deliveries
-          </button>
-        ) : null}
+          {cursor ? (
+            <button
+              className="ui-button"
+              disabled={read.isBusy || retry.isBusy}
+              onClick={() => void read.run()}
+              type="button"
+            >
+              Newest deliveries
+            </button>
+          ) : null}
+          {page?.nextCursor ? (
+            <button
+              className="ui-button"
+              disabled={read.isBusy || retry.isBusy}
+              onClick={() => void read.run(page.nextCursor ?? undefined)}
+              type="button"
+            >
+              Older deliveries
+            </button>
+          ) : null}
+        </div>
       </div>
       {page && page.deliveries.length === 0 ? (
         <p className="type-secondary text-muted">
@@ -517,13 +536,17 @@ function DeliveryHistory({
             const unconfirmed = delivery.status === "unknown" || delivery.has_unknown_outcome;
             return (
               <li
-                className="flex flex-wrap items-start justify-between gap-3 py-3"
+                className="grid min-w-0 items-start gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-4"
                 key={delivery.id}
               >
                 <div className="min-w-0 space-y-1">
-                  <p className="text-sm font-medium text-foreground">
-                    {factoryOutboundEventLabels[delivery.event_type]} ·{" "}
-                    {deliveryLabels[delivery.status]}
+                  <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                    <span className="text-sm font-medium">
+                      {factoryOutboundEventLabels[delivery.event_type]}
+                    </span>
+                    <span className="type-secondary text-muted">
+                      {deliveryLabels[delivery.status]}
+                    </span>
                   </p>
                   <p className="type-secondary text-muted">
                     {delivery.attempt_count} {delivery.attempt_count === 1 ? "attempt" : "attempts"}
@@ -531,9 +554,6 @@ function DeliveryHistory({
                     {" · "}
                     <GovernanceTime value={delivery.created_at} />
                   </p>
-                  <div className="type-secondary text-muted">
-                    <CopyGovernanceId label="Event ID" value={delivery.event_id} />
-                  </div>
                   {delivery.has_unknown_outcome && delivery.status !== "unknown" ? (
                     <p className="type-secondary text-muted">Earlier attempt unconfirmed.</p>
                   ) : null}
@@ -543,10 +563,16 @@ function DeliveryHistory({
                       Next attempt <GovernanceTime value={delivery.next_attempt_at} />
                     </p>
                   ) : null}
+                  <details>
+                    <summary className="type-secondary w-fit cursor-pointer rounded-sm py-2 focus-visible:outline-2 focus-visible:outline-accent">
+                      Event ID
+                    </summary>
+                    <CopyGovernanceId label="Event ID" value={delivery.event_id} />
+                  </details>
                 </div>
                 {canRetry && delivery.retryable ? (
                   unconfirmed ? (
-                    <div className="basis-full">
+                    <div>
                       <DestructiveConfirmationDialog
                         actionLabel="Queue replay"
                         cancelLabel="Don’t replay"

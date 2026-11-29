@@ -336,6 +336,7 @@ export function ContextSourceActions({
   repository,
   isPinned,
   canSync,
+  primarySync = true,
 }: {
   scope: Scope;
   sourceId: string;
@@ -343,6 +344,7 @@ export function ContextSourceActions({
   repository?: string;
   isPinned: boolean;
   canSync: boolean;
+  primarySync?: boolean;
 }) {
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
@@ -360,7 +362,7 @@ export function ContextSourceActions({
       <div className="flex flex-wrap gap-2">
         <button
           aria-describedby={canSync && !needsRefresh ? "context-sync-effect" : undefined}
-          className="ui-button ui-button-primary"
+          className={primarySync ? "ui-button ui-button-primary" : "ui-button"}
           disabled={!canSync || action.isBusy || needsRefresh || refreshing}
           onClick={() => void action.run({ action: "sync", sourceId })}
           type="button"
@@ -605,19 +607,18 @@ export function MemoryRevisionActions({
     void action.run(command.data);
   }
   return (
-    <div className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">
+    <div className="min-w-0 space-y-4">
       <InlineActionMessage message={action.confirm ? null : action.message} />
-      {approvalBlockedReason && (
-        <p className="type-secondary text-muted" id="memory-approval-blocked">
-          {approvalBlockedReason}
-        </p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        {canReview && (
-          <>
+      {canReview && (
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold">Review revision</h3>
+          <p className="type-secondary text-muted" id="memory-review-effect">
+            {approvalBlockedReason ?? "Eligible notes may be used in future runs."}
+          </p>
+          <div className="flex flex-wrap gap-2">
             <button
-              className="ui-button ui-button-primary"
-              aria-describedby={approvalBlockedReason ? "memory-approval-blocked" : undefined}
+              className="ui-button ui-button-primary min-h-11 sm:min-h-9"
+              aria-describedby="memory-review-effect"
               disabled={action.isBusy || Boolean(approvalBlockedReason)}
               onClick={() =>
                 void action.run({ action: "review", ...expected, decision: "approve" })
@@ -631,7 +632,7 @@ export function MemoryRevisionActions({
               />
             </button>
             <button
-              className="ui-button"
+              className="ui-button min-h-11 sm:min-h-9"
               disabled={action.isBusy}
               onClick={() => void action.run({ action: "review", ...expected, decision: "reject" })}
               type="button"
@@ -642,8 +643,52 @@ export function MemoryRevisionActions({
                 pendingLabel="Rejecting…"
               />
             </button>
-          </>
-        )}
+          </div>
+        </div>
+      )}
+      <details className="border-t border-border pt-2">
+        <summary className="type-secondary w-fit cursor-pointer rounded-sm py-2 focus-visible:outline-2 focus-visible:outline-accent">
+          Edit note or expiry
+        </summary>
+        <form className="mt-3" onSubmit={submit}>
+          <fieldset
+            className="min-w-0 space-y-4"
+            aria-busy={action.isBusy}
+            disabled={action.isBusy}
+          >
+            <legend className="sr-only">Edit note or expiry</legend>
+            <label className="block space-y-1.5">
+              <span className="type-label">Memory note</span>
+              <textarea
+                className="ui-textarea w-full"
+                rows={5}
+                name="body"
+                defaultValue={body ?? ""}
+                maxLength={4096}
+                required
+              />
+            </label>
+            <ExpiryField inputRef={expiryInput} />
+            <p className="type-secondary text-muted" id="memory-correction-effect">
+              {memory.current_revision_id
+                ? "Saving withdraws the current approval, even if you only change the expiry. Future runs can use the note only after approval."
+                : "The new revision needs approval before future runs can use it."}
+            </p>
+            <button
+              aria-describedby="memory-correction-effect"
+              className={canReview ? "ui-button" : "ui-button ui-button-primary"}
+              type="submit"
+            >
+              <ActionButtonLabel
+                idle="Save for review"
+                pending={action.pendingCommand?.action === "correct"}
+                pendingLabel="Saving…"
+              />
+            </button>
+          </fieldset>
+        </form>
+      </details>
+      <div className="flex flex-wrap gap-2">
         <DestructiveConfirmationDialog
           actionLabel="Forget memory"
           cancelLabel="Keep memory"
@@ -668,35 +713,6 @@ export function MemoryRevisionActions({
           }
         />
       </div>
-      <form onSubmit={submit}>
-        <fieldset className="min-w-0 space-y-4" aria-busy={action.isBusy} disabled={action.isBusy}>
-          <legend className="type-label mb-3">Edit note or expiry</legend>
-          <label className="block space-y-1.5">
-            <span className="type-label">Memory note</span>
-            <textarea
-              className="ui-textarea w-full"
-              rows={5}
-              name="body"
-              defaultValue={body ?? ""}
-              maxLength={4096}
-              required
-            />
-          </label>
-          <ExpiryField inputRef={expiryInput} />
-          <p className="type-secondary text-muted" id="memory-correction-effect">
-            {memory.current_revision_id
-              ? "Saving withdraws the current approval, even if you only change the expiry. Future runs can use the note only after approval."
-              : "The new revision needs approval before future runs can use it."}
-          </p>
-          <button aria-describedby="memory-correction-effect" className="ui-button" type="submit">
-            <ActionButtonLabel
-              idle="Save for review"
-              pending={action.pendingCommand?.action === "correct"}
-              pendingLabel="Saving…"
-            />
-          </button>
-        </fieldset>
-      </form>
     </div>
   );
 }

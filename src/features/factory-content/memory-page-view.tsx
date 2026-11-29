@@ -152,12 +152,47 @@ export function MemoryPageView({
     </Link>
   );
 
+  function decisionEvidence(
+    decision: NonNullable<NonNullable<typeof detail>["requestedDecision"]>,
+  ) {
+    return (
+      <div className="min-w-0 space-y-2">
+        <h3 className="type-label">
+          {decisionLabels[decision.action as keyof typeof decisionLabels] ?? decision.action}
+        </h3>
+        <MetadataList>
+          <MetadataItem
+            label="Recorded by"
+            value={detail?.actorNames[decision.actor_member_id] || "Member unavailable"}
+          />
+          <MetadataItem
+            label="Recorded"
+            value={<TimeDisplay value={decision.created_at} initialNow={now} />}
+          />
+        </MetadataList>
+        <details>
+          <summary className="type-secondary w-fit cursor-pointer rounded-sm text-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent">
+            Technical details
+          </summary>
+          <MetadataList className="mt-2">
+            <MetadataItem label="Decision ID" value={digest(decision.id)} monospace />
+            <MetadataItem label="Member ID" value={digest(decision.actor_member_id)} monospace />
+          </MetadataList>
+        </details>
+      </div>
+    );
+  }
   return (
     <PageContainer className="pt-5 sm:pt-10">
       <PageHeader
         actions={factorySelector}
         actionsRightOnDesktop
-        title="Memory"
+        className="mb-6 sm:mb-7"
+        title={detail ? (detail.memory.title ?? "Forgotten memory") : "Memory"}
+        eyebrow={
+          canChange && detail ? <BackLink href={listPath}>Back to memory</BackLink> : undefined
+        }
+        eyebrowAsPlain
         description={
           factorySelector
             ? undefined
@@ -186,31 +221,141 @@ export function MemoryPageView({
           </div>
         ) : detail ? (
           <>
-            <PageSection
-              className="[overflow-wrap:anywhere]"
-              title={detail.memory.title ?? "Forgotten memory"}
-              actions={
-                canChange ? (
-                  <BackLink className="ui-button" href={listPath}>
-                    Back to memory
-                  </BackLink>
-                ) : undefined
-              }
-            >
-              <div className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">
-                <div className="space-y-1">
-                  <h3 className="type-label">Current memory status</h3>
-                  <MemoryStatus
-                    memory={{ ...detail.memory, eligibility: detail.eligibility }}
-                    showEligibilityLabel
-                  />
-                  {canChange && (
+            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
+              <section
+                aria-label={query.decision ? "Review decision" : "Selected memory revision"}
+                className="ui-sheet min-w-0"
+              >
+                {query.revision && !detail.revision && (
+                  <div className="space-y-2 p-4 sm:p-5">
                     <p className="type-secondary text-muted">
-                      Eligible notes may be used in future runs.
+                      The requested memory revision is unavailable. No changes can be made from this
+                      view.
                     </p>
-                  )}
-                </div>
-                <MetadataList>
+                    {canChange && !detail.memory.forgotten_at && (
+                      <Link className="ui-button" href={managePath}>
+                        {manageLabel}
+                      </Link>
+                    )}
+                  </div>
+                )}
+                {detail.revision && (
+                  <div className="space-y-4 p-4 sm:p-5">
+                    {query.decision && (
+                      <div className="space-y-2 border-b border-border pb-4">
+                        <h2 className="type-section-title">Selected decision</h2>
+                        {detail.requestedDecision ? (
+                          decisionEvidence(detail.requestedDecision)
+                        ) : (
+                          <p className="type-secondary text-muted">
+                            The requested decision is unavailable for this revision.
+                          </p>
+                        )}
+                      </div>
+                    )}
+                    <div className="space-y-1">
+                      {query.decision ? (
+                        <h3 className="type-section-title">
+                          Revision {detail.revision.revision_number}
+                        </h3>
+                      ) : (
+                        <h2 className="type-section-title">
+                          Memory note{" "}
+                          <span className="type-secondary font-normal text-muted">
+                            · Revision {detail.revision.revision_number}
+                          </span>
+                        </h2>
+                      )}
+                      {canManage ? (
+                        <MemoryStatus
+                          memory={{ ...detail.memory, eligibility: detail.eligibility }}
+                          showEligibilityLabel
+                        />
+                      ) : selectedExpired ? (
+                        <Status
+                          value="archived"
+                          label="Expired"
+                          description="This memory revision’s expiry has passed."
+                        />
+                      ) : null}
+                      <p className="type-secondary text-muted">
+                        Expires{" "}
+                        {detail.revision.expires_at ? (
+                          <TimeDisplay value={detail.revision.expires_at} initialNow={now} />
+                        ) : (
+                          "Never"
+                        )}
+                      </p>
+                    </div>
+                    {detail.body ? (
+                      <pre
+                        aria-label="Stored memory note"
+                        className="max-h-72 max-w-[72ch] overflow-auto whitespace-pre-wrap font-sans text-[0.9375rem] leading-6 [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-accent"
+                        role="region"
+                        tabIndex={0}
+                      >
+                        {detail.body}
+                      </pre>
+                    ) : (
+                      <p className="type-secondary text-muted">
+                        {detail.memory.forgotten_at
+                          ? "The stored note was removed. Its provenance remains available."
+                          : "This revision’s note is unavailable."}
+                      </p>
+                    )}
+                    {!canManage && canChange && !detail.memory.forgotten_at && (
+                      <div className="space-y-2 border-t border-border pt-3">
+                        <p className="type-secondary text-muted">
+                          {query.decision
+                            ? "This review decision is read-only."
+                            : "This historical revision is read-only."}
+                        </p>
+                        <Link className="ui-button" href={managePath}>
+                          {manageLabel}
+                        </Link>
+                      </div>
+                    )}
+                  </div>
+                )}
+                {canManage && (
+                  <div className="border-t border-border p-4 sm:p-5">
+                    {!liveRevisionId && (
+                      <p className="type-secondary mb-3 text-muted">
+                        There’s no current or pending revision. You can start a correction without
+                        copying the historical note.
+                      </p>
+                    )}
+                    <MemoryRevisionActions
+                      key={`${detail.memory.current_revision_id}/${detail.memory.pending_revision_id}/${detail.revision?.id}`}
+                      scope={actionScope}
+                      memory={detail.memory}
+                      title={detail.memory.title}
+                      body={liveRevisionId ? detail.body : null}
+                      expiresAt={liveRevisionId ? (detail.revision?.expires_at ?? null) : null}
+                      canReview={canReview}
+                      approvalBlockedReason={approvalBlockedReason}
+                      listQuery={listQuery}
+                    />
+                  </div>
+                )}
+              </section>
+              <section
+                aria-labelledby="memory-source-evidence"
+                className="min-w-0 space-y-3 lg:px-3 lg:py-4"
+              >
+                <h2 id="memory-source-evidence" className="type-section-title">
+                  Source evidence
+                </h2>
+                {!canManage && (
+                  <div className="space-y-1">
+                    <h3 className="type-label">Current memory status</h3>
+                    <MemoryStatus
+                      memory={{ ...detail.memory, eligibility: detail.eligibility }}
+                      showEligibilityLabel
+                    />
+                  </div>
+                )}
+                <MetadataList className="sm:grid-cols-1">
                   <MetadataItem
                     label="Source run"
                     value={
@@ -251,102 +396,48 @@ export function MemoryPageView({
                       )
                     }
                   />
-                  <MetadataItem
-                    label="Source commit"
-                    value={digest(detail.memory.source_commit_sha)}
-                    monospace
-                  />
-                  <MetadataItem
-                    label="Source artifact digest"
-                    value={digest(detail.memory.source_content_sha256)}
-                    monospace
-                  />
+                  {detail.revision && (
+                    <MetadataItem
+                      label="Created"
+                      value={<TimeDisplay value={detail.revision.created_at} initialNow={now} />}
+                    />
+                  )}
                 </MetadataList>
-              </div>
-            </PageSection>
+                <details>
+                  <summary className="type-secondary w-fit cursor-pointer rounded-sm py-2 focus-visible:outline-2 focus-visible:outline-accent">
+                    Technical details
+                  </summary>
+                  <MetadataList className="sm:grid-cols-1">
+                    <MetadataItem
+                      label="Source commit"
+                      value={digest(detail.memory.source_commit_sha)}
+                      monospace
+                    />
+                    <MetadataItem
+                      label="Source artifact digest"
+                      value={digest(detail.memory.source_content_sha256)}
+                      monospace
+                    />
+                    {detail.revision && (
+                      <>
+                        <MetadataItem
+                          label="Revision ID"
+                          value={digest(detail.revision.id)}
+                          monospace
+                        />
+                        <MetadataItem
+                          label="Content digest"
+                          value={digest(detail.revision.content_sha256)}
+                          monospace
+                        />
+                      </>
+                    )}
+                  </MetadataList>
+                </details>
+              </section>
+            </div>
             <PageSection title="Revision history">
               <div className="ui-sheet min-w-0 divide-y divide-border">
-                {query.revision && !detail.revision && (
-                  <div className="space-y-2 p-4 sm:p-5">
-                    <p className="type-secondary text-muted">
-                      The requested memory revision is unavailable. No changes can be made from this
-                      view.
-                    </p>
-                    {canChange && !detail.memory.forgotten_at && (
-                      <Link className="ui-button" href={managePath}>
-                        {manageLabel}
-                      </Link>
-                    )}
-                  </div>
-                )}
-                {detail.revision && (
-                  <div className="space-y-4 p-4 sm:p-5">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <h3 className="type-label">Revision {detail.revision.revision_number}</h3>
-                      {selectedExpired && (
-                        <Status
-                          value="archived"
-                          label="Expired"
-                          description="This memory revision’s expiry has passed."
-                        />
-                      )}
-                    </div>
-                    {!canManage && canChange && !detail.memory.forgotten_at && (
-                      <div className="space-y-2">
-                        <p className="type-secondary text-muted">
-                          {query.decision
-                            ? "This review decision is read-only."
-                            : "This historical revision is read-only."}
-                        </p>
-                        <Link className="ui-button" href={managePath}>
-                          {manageLabel}
-                        </Link>
-                      </div>
-                    )}
-                    <MetadataList>
-                      <MetadataItem
-                        label="Revision ID"
-                        value={digest(detail.revision.id)}
-                        monospace
-                      />
-                      <MetadataItem
-                        label="Content digest"
-                        value={digest(detail.revision.content_sha256)}
-                        monospace
-                      />
-                      <MetadataItem
-                        label="Expires"
-                        value={
-                          detail.revision.expires_at ? (
-                            <TimeDisplay value={detail.revision.expires_at} initialNow={now} />
-                          ) : (
-                            "Never"
-                          )
-                        }
-                      />
-                      <MetadataItem
-                        label="Created"
-                        value={<TimeDisplay value={detail.revision.created_at} initialNow={now} />}
-                      />
-                    </MetadataList>
-                    {detail.body ? (
-                      <pre
-                        aria-label="Stored memory note"
-                        className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded border border-border bg-canvas p-3 text-sm focus-visible:outline-2 focus-visible:outline-accent"
-                        role="region"
-                        tabIndex={0}
-                      >
-                        {detail.body}
-                      </pre>
-                    ) : (
-                      <p className="type-secondary text-muted">
-                        {detail.memory.forgotten_at
-                          ? "The stored note was removed. Its provenance remains available."
-                          : "This revision’s note is unavailable."}
-                      </p>
-                    )}
-                  </div>
-                )}
                 {detail.history.length ? (
                   <ul className="divide-y divide-border">
                     {detail.history.map((revision) => (
@@ -405,80 +496,26 @@ export function MemoryPageView({
                 )}
               </div>
             </PageSection>
-            {detail.revision && (
-              <PageSection title="Review decisions">
-                <div className="ui-sheet min-w-0 divide-y divide-border">
-                  {query.decision && !detail.requestedDecision && (
-                    <p className="type-secondary p-4 text-muted">
-                      The requested decision is unavailable for this revision.
-                    </p>
-                  )}
-                  {[
-                    ...(detail.requestedDecision ? [detail.requestedDecision] : []),
-                    ...detail.decisions.filter(({ id }) => id !== detail.requestedDecision?.id),
-                  ].map((decision) => (
-                    <div className="min-w-0 space-y-2 p-4 sm:p-5" key={decision.id}>
-                      <h3 className="type-label">
-                        {decisionLabels[decision.action as keyof typeof decisionLabels] ??
-                          decision.action}
-                        {decision.id === detail.requestedDecision?.id ? " · Selected decision" : ""}
-                      </h3>
-                      <MetadataList>
-                        <MetadataItem
-                          label="Recorded by"
-                          value={
-                            detail.actorNames[decision.actor_member_id] || "Member unavailable"
-                          }
-                        />
-                        <MetadataItem
-                          label="Recorded"
-                          value={<TimeDisplay value={decision.created_at} initialNow={now} />}
-                        />
-                      </MetadataList>
-                      <details>
-                        <summary className="type-secondary w-fit cursor-pointer rounded-sm text-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent">
-                          Technical details
-                        </summary>
-                        <MetadataList className="mt-2">
-                          <MetadataItem label="Decision ID" value={digest(decision.id)} monospace />
-                          <MetadataItem
-                            label="Member ID"
-                            value={digest(decision.actor_member_id)}
-                            monospace
-                          />
-                        </MetadataList>
-                      </details>
-                    </div>
-                  ))}
-                  {!detail.decisions.length && !detail.requestedDecision && (
-                    <p className="type-secondary p-4 text-muted">
-                      No decisions recorded for this revision.
-                    </p>
-                  )}
-                </div>
-              </PageSection>
-            )}
-            {canManage && (
-              <PageSection title="Manage memory">
-                {!liveRevisionId && (
-                  <p className="type-secondary mb-3 text-muted">
-                    There’s no current or pending revision. You can start a correction without
-                    copying the historical note.
-                  </p>
-                )}
-                <MemoryRevisionActions
-                  key={`${detail.memory.current_revision_id}/${detail.memory.pending_revision_id}/${detail.revision?.id}`}
-                  scope={actionScope}
-                  memory={detail.memory}
-                  title={detail.memory.title}
-                  body={liveRevisionId ? detail.body : null}
-                  expiresAt={liveRevisionId ? (detail.revision?.expires_at ?? null) : null}
-                  canReview={canReview}
-                  approvalBlockedReason={approvalBlockedReason}
-                  listQuery={listQuery}
-                />
-              </PageSection>
-            )}
+            {detail.revision &&
+              (!detail.requestedDecision ||
+                detail.decisions.some(({ id }) => id !== detail.requestedDecision?.id)) && (
+                <PageSection title="Review decisions">
+                  <div className="ui-sheet min-w-0 divide-y divide-border">
+                    {detail.decisions
+                      .filter(({ id }) => id !== detail.requestedDecision?.id)
+                      .map((decision) => (
+                        <div className="p-4 sm:p-5" key={decision.id}>
+                          {decisionEvidence(decision)}
+                        </div>
+                      ))}
+                    {!detail.decisions.length && !detail.requestedDecision && (
+                      <p className="type-secondary p-4 text-muted">
+                        No decisions recorded for this revision.
+                      </p>
+                    )}
+                  </div>
+                </PageSection>
+              )}
           </>
         ) : (
           list && (
@@ -551,26 +588,54 @@ export function MemoryPageView({
                   </Form>
                 </div>
                 {list.items.length ? (
-                  <ul className="divide-y divide-border">
-                    {list.items.map((item) => (
-                      <li
-                        className="flex min-w-0 flex-wrap justify-between gap-3 px-4 py-4 sm:px-5"
-                        key={item.id}
-                      >
-                        <Link
-                          className="min-w-0 font-semibold underline-offset-4 hover:underline [overflow-wrap:anywhere]"
-                          href={workspaceMemoryPath(workspaceSlug, {
-                            ...factoryQuery,
-                            ...listQuery,
-                            memory: item.id,
-                          })}
+                  [
+                    {
+                      label: "Awaiting review",
+                      items: list.items.filter(
+                        ({ pending_revision_id }) => pending_revision_id !== null,
+                      ),
+                    },
+                    {
+                      label: "Other memories",
+                      items: list.items.filter(
+                        ({ pending_revision_id }) => pending_revision_id === null,
+                      ),
+                    },
+                  ].map(({ label, items }) =>
+                    items.length ? (
+                      <section key={label} aria-label={label}>
+                        <h2
+                          className={
+                            label === "Awaiting review"
+                              ? "type-label bg-accent-soft px-4 py-2.5 text-accent sm:px-5"
+                              : "type-label bg-control-hover px-4 py-2.5 text-muted sm:px-5"
+                          }
                         >
-                          {item.title ?? "Forgotten memory"}
-                        </Link>
-                        <MemoryStatus memory={item} />
-                      </li>
-                    ))}
-                  </ul>
+                          {label}
+                        </h2>
+                        <ul className="divide-y divide-border">
+                          {items.map((item) => (
+                            <li
+                              className="flex min-w-0 flex-wrap justify-between gap-3 px-4 py-4 sm:px-5"
+                              key={item.id}
+                            >
+                              <Link
+                                className="min-w-0 font-semibold underline-offset-4 hover:underline [overflow-wrap:anywhere]"
+                                href={workspaceMemoryPath(workspaceSlug, {
+                                  ...factoryQuery,
+                                  ...listQuery,
+                                  memory: item.id,
+                                })}
+                              >
+                                {item.title ?? "Forgotten memory"}
+                              </Link>
+                              <MemoryStatus memory={item} />
+                            </li>
+                          ))}
+                        </ul>{" "}
+                      </section>
+                    ) : null,
+                  )
                 ) : (
                   <div className="space-y-2 p-4 sm:p-5">
                     <h2 className="type-label">

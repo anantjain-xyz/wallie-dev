@@ -116,6 +116,24 @@ describe("Context source workflow", () => {
     expect(screen.getByRole("button", { name: "Sync source" })).toBeEnabled();
   });
 
+  it("keeps source and repository paging when returning from an exact revision", () => {
+    const cursors = { after: id(16), grantAfter: id(17), repoAfter: id(18) };
+    render(<ContextPageView scope={scope} data={detail} query={{ ...query, ...cursors }} />);
+    expect(screen.getByRole("link", { name: "All sources" })).toHaveAttribute(
+      "href",
+      workspaceContextPath("atlas", { factory: factoryId, ...cursors }),
+    );
+    expect(screen.getByRole("link", { name: "View pinned revision" })).toHaveAttribute(
+      "href",
+      workspaceContextPath("atlas", {
+        factory: factoryId,
+        ...cursors,
+        source: sourceId,
+        revision: currentRevisionId,
+      }),
+    );
+  });
+
   it.each([
     ["revoked", { ...detail, access: { [sourceId]: "access_revoked" } }],
     ["unverified", { ...detail, access: {} }],
