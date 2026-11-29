@@ -14,6 +14,7 @@ import { useIslandFeedback } from "@/features/settings/islands/island-feedback";
 import { dateFormatter } from "@/features/settings/settings-ui";
 import { readResponseJson } from "@/features/settings/use-api-action";
 import { ROLE_OPTIONS, roleLabel } from "@/features/settings/workspace-member-roles";
+import { WorkspaceRosterActions } from "@/features/settings/workspace-roster-actions";
 import type {
   WorkspaceInvitation,
   WorkspaceInvitationResponse,
@@ -289,7 +290,7 @@ export function WorkspaceInvitationsSection({
           No pending invitations.
         </div>
       ) : (
-        <ul className="divide-y divide-border overflow-hidden rounded-[6px] border border-border bg-sheet">
+        <ul className="ui-sheet divide-y divide-border">
           {invitations.map((invitation) => {
             const expired = Date.parse(invitation.expiresAt) <= now;
             const resendLabel = expired ? "Send new link" : "Resend invitation";
@@ -298,7 +299,7 @@ export function WorkspaceInvitationsSection({
 
             return (
               <li
-                className="flex flex-col gap-3 px-4 py-3 md:flex-row md:items-center md:justify-between"
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5"
                 key={invitation.id}
               >
                 <div className="min-w-0">
@@ -324,7 +325,7 @@ export function WorkspaceInvitationsSection({
                     {expired ? "Expired on" : "Expires"} {formatDate(invitation.expiresAt)}.
                   </p>
                 </div>
-                <div className="flex shrink-0 flex-wrap gap-2">
+                <WorkspaceRosterActions label={invitation.email}>
                   <button
                     aria-label={`${resendLabel} for ${invitation.email}`}
                     className="ui-button min-h-9"
@@ -366,7 +367,7 @@ export function WorkspaceInvitationsSection({
                       </button>
                     }
                   />
-                </div>
+                </WorkspaceRosterActions>
               </li>
             );
           })}

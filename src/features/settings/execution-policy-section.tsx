@@ -222,11 +222,18 @@ function ExecutionPolicyControls({
   return (
     <section
       aria-labelledby={`${descriptionId}-title`}
-      className="mt-8 space-y-5 border-t border-border pt-6"
+      className={
+        factory
+          ? "mt-8 space-y-5 border-t border-border pt-6"
+          : "ui-sheet mt-6 min-w-0 space-y-4 p-3 sm:p-4"
+      }
     >
       <div className="max-w-2xl space-y-2">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h4 className="text-[15px] font-semibold text-foreground" id={`${descriptionId}-title`}>
+          <h4
+            className={`${factory ? "text-[15px]" : "text-base"} font-semibold text-foreground`}
+            id={`${descriptionId}-title`}
+          >
             Execution policy
           </h4>
           <span className="text-xs text-muted">

@@ -199,7 +199,7 @@ test("200% reflow and 320px mobile widths do not create horizontal page overflow
   await expectNoPageOverflow(page);
   await page.goto(workspacePath + "/settings");
   await expect(
-    page.getByRole("heading", { name: "Settings", exact: true, level: 1 }),
+    page.getByRole("heading", { name: "Integrations", exact: true, level: 1 }),
   ).toBeVisible();
   await expectNoPageOverflow(page);
 });

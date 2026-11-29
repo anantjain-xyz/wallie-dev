@@ -122,32 +122,34 @@ export function MaintenancePanel({
   });
 
   return (
-    <div className="space-y-4 rounded-[6px] border border-border bg-sheet px-5 py-4">
-      <p className="max-w-2xl break-words text-[13px] leading-5 text-muted">
-        In <strong className="font-medium text-foreground">{workspaceName}</strong>, this can retry
-        stalled jobs, mark jobs as failed, stop their sandboxes, and archive sessions linked to
-        closed Linear issues. It also checks linked GitHub pull requests.
-      </p>
-      <button
-        type="button"
-        className="ui-button-primary gap-1.5"
-        disabled={runMaintenance.isBusy}
-        onClick={() => {
-          setResult(null);
-          setMessage(null);
-          void runMaintenance.run();
-        }}
-      >
-        <ActionButtonLabel
-          idle="Run maintenance"
-          pending={runMaintenance.isBusy}
-          pendingLabel="Running…"
-        />
-      </button>
+    <div className="ui-sheet space-y-3 p-3 sm:p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <p className="max-w-[68ch] flex-[1_1_18rem] break-words text-[13px] leading-5 text-muted">
+          In <strong className="font-medium text-foreground">{workspaceName}</strong>, this can
+          retry stalled jobs, mark jobs as failed, stop their sandboxes, and archive sessions linked
+          to closed Linear issues. It also checks linked GitHub pull requests.
+        </p>
+        <button
+          type="button"
+          className="ui-button-primary min-h-11 gap-1.5 sm:min-h-9"
+          disabled={runMaintenance.isBusy}
+          onClick={() => {
+            setResult(null);
+            setMessage(null);
+            void runMaintenance.run();
+          }}
+        >
+          <ActionButtonLabel
+            idle="Run maintenance"
+            pending={runMaintenance.isBusy}
+            pendingLabel="Running…"
+          />
+        </button>
+      </div>
       <InlineActionMessage message={message} />
       {result ? (
         <details className="type-secondary text-muted">
-          <summary className="w-fit cursor-pointer hover:text-foreground">
+          <summary className="min-h-11 w-fit cursor-pointer py-2 hover:text-foreground sm:min-h-9">
             Maintenance results
           </summary>
           <dl className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">

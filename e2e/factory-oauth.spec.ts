@@ -244,6 +244,15 @@ test("registers a client, consents with PKCE, rotates credentials and disconnect
       (url) => url.pathname + url.search + url.hash === workspaceOAuthPath,
     );
     const clients = page.locator("#oauth-clients");
+    await expect(
+      page.getByRole("heading", { name: "Workspace", exact: true, level: 1 }),
+    ).toBeVisible();
+    const registrationDisclosure = clients
+      .locator("summary")
+      .filter({ has: page.getByText("Register OAuth client", { exact: true }) });
+    await expect(registrationDisclosure).toBeVisible();
+    await expect(clients.getByLabel("Client name")).toBeHidden();
+    await registrationDisclosure.press("Enter");
     await clients.getByLabel("Client name").fill(clientName);
     await clients.getByLabel("Redirect URIs").fill(callback.href);
     await selectDropdownOption(
@@ -272,8 +281,11 @@ test("registers a client, consents with PKCE, rotates credentials and disconnect
       email: consentingEmail,
     });
     await memberPage.goto(workspaceOAuthPath);
-    await expect(memberPage.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
+    await expect(
+      memberPage.getByRole("heading", { name: "Workspace", exact: true, level: 1 }),
+    ).toBeVisible();
     await expect(memberPage.locator("#oauth-clients")).toHaveCount(0);
+    await expect(memberPage.getByText("Register OAuth client", { exact: true })).toHaveCount(0);
     await expect(memberPage.getByText(clientName, { exact: true })).toHaveCount(0);
     function authorizationQuery(verifier: string, state: string, resource?: string) {
       const query = new URLSearchParams({

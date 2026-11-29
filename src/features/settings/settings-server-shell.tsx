@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 
 import type {
@@ -36,13 +37,19 @@ import {
   WorkspaceIdentityIsland,
 } from "@/features/settings/islands/workspace-islands";
 import { SettingsCategoryNav } from "@/features/settings/settings-category-nav";
-import type { SettingsCategory } from "@/features/settings/settings-categories";
+import {
+  SETTINGS_CATEGORY_LINKS,
+  type SettingsCategory,
+} from "@/features/settings/settings-categories";
 import { Section, UsageSummary } from "@/features/settings/settings-ui";
 import {
   WorkspaceMemberSettings,
   WorkspacePersonalProfile,
 } from "@/features/settings/workspace-member-settings";
-import { workspaceFactoryDefinitionPath } from "@/lib/routes";
+import { workspaceFactoryDefinitionPath, workspaceSettingsPath } from "@/lib/routes";
+
+const categorySectionsClass =
+  "space-y-7 sm:space-y-8 [&>section>.settings-section-header]:items-center [&>section>.settings-section-header]:border-b-0 [&>section>.settings-section-header]:pb-0 [&>section>.settings-section-header]:mb-3 [&>section>header_p]:max-w-[72ch]";
 
 type SettingsServerShellProps = {
   automationPreview?: ReactNode;
@@ -205,7 +212,7 @@ function IntegrationsCategory(props: SettingsServerShellProps) {
   const { canManage, github, workspace } = props.initialData;
   return (
     <FactorySettingsProvider canManage={canManage} key={workspace.id} workspaceId={workspace.id}>
-      <div className="space-y-10 sm:space-y-12">
+      <div className={categorySectionsClass}>
         <Section title="Workspace connections">
           <div className="space-y-6 sm:space-y-8">
             <GithubIntegrationIsland
@@ -239,7 +246,13 @@ function IntegrationsCategory(props: SettingsServerShellProps) {
   );
 }
 
-async function UsageSection({ usage }: { usage: Promise<WorkspaceUsageData> }) {
+async function UsageSection({
+  usage,
+  workspaceSlug,
+}: {
+  usage: Promise<WorkspaceUsageData>;
+  workspaceSlug: string;
+}) {
   const result = await settle(usage);
   if (!result.ok) {
     return <SettingsSectionError label="Usage" />;
@@ -251,15 +264,25 @@ async function UsageSection({ usage }: { usage: Promise<WorkspaceUsageData> }) {
       title="Usage"
     >
       <UsageSummary usage={result.value} />
+      <p className="mt-3 type-secondary text-muted">
+        <Link
+          className="text-accent underline underline-offset-4"
+          href={`${workspaceSettingsPath(workspaceSlug, { category: "integrations" })}#runtime`}
+          prefetch={false}
+        >
+          Execution policy
+        </Link>{" "}
+        for new sessions
+      </p>
     </Section>
   );
 }
 
 function AdvancedCategory(props: SettingsServerShellProps) {
   return (
-    <div className="space-y-10 sm:space-y-12">
+    <div className={categorySectionsClass}>
       <Suspense fallback={<SettingsSectionFallback label="usage" />}>
-        <UsageSection usage={props.usage} />
+        <UsageSection usage={props.usage} workspaceSlug={props.initialData.workspace.slug} />
       </Suspense>
       {props.initialData.canManage ? (
         <>
@@ -285,7 +308,7 @@ function AdvancedCategory(props: SettingsServerShellProps) {
 
 function WorkspaceCategory(props: SettingsServerShellProps) {
   return (
-    <div className="space-y-10 sm:space-y-12">
+    <div className={categorySectionsClass}>
       <WorkspaceIdentityIsland initialData={props.initialData} />
       {props.workspaceFactories}
       <WorkspaceMemberSettings
@@ -305,7 +328,7 @@ function WorkspaceCategory(props: SettingsServerShellProps) {
 
 function PersonalCategory(props: SettingsServerShellProps) {
   return (
-    <div className="space-y-10 sm:space-y-12">
+    <div className={categorySectionsClass}>
       {props.workspaceProfile ? (
         <WorkspacePersonalProfile profile={props.workspaceProfile} />
       ) : null}
@@ -337,13 +360,19 @@ function ActiveCategory(props: SettingsServerShellProps) {
 }
 
 export function SettingsServerShell(props: SettingsServerShellProps) {
+  const title = SETTINGS_CATEGORY_LINKS.find(({ id }) => id === props.category)?.label;
   return (
-    <div className="min-h-full">
-      <div className="mx-auto max-w-[1080px] px-4 pb-24 pt-6 sm:px-8 sm:pt-10">
-        <header className="mb-4 sm:mb-8">
-          <h1 className="type-page-title">Settings</h1>
+    <div className="min-h-full bg-canvas">
+      <div className="mx-auto max-w-[1080px] px-4 pt-4 pb-20 sm:px-8 sm:pt-7">
+        <header className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border pb-2 sm:mb-6 sm:pb-3">
+          <h1 className="type-page-title">{title}</h1>
+          {props.category !== "personal" ? (
+            <p className="type-secondary text-muted">
+              Workspace {props.initialData.currentMember.role}
+            </p>
+          ) : null}
         </header>
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-12">
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[176px_minmax(0,1fr)] lg:gap-8">
           <PersonalSettingsNavigation key={props.initialData.workspace.id}>
             <FactoryManagementNavigation>
               <SettingsCategoryNav

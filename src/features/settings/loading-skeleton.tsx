@@ -83,17 +83,17 @@ function SettingsSectionSkeleton({
 
 export function SettingsLoadingSkeleton() {
   return (
-    <div className="min-h-full">
+    <div className="min-h-full bg-canvas">
       <section data-route-loading aria-busy="true" aria-label="Loading settings" role="status">
-        <div className="mx-auto max-w-[1080px] px-4 pb-24 pt-8 sm:px-8 sm:pt-10">
-          <header className="mb-8 sm:mb-10">
+        <div className="mx-auto max-w-[1080px] px-4 pt-4 pb-20 sm:px-8 sm:pt-7">
+          <header className="mb-3 border-b border-border pb-2 sm:mb-6 sm:pb-3">
             <div className="min-w-0 space-y-3">
               <SkeletonBlock className="h-8 w-36" />
               <SkeletonBlock className="h-4 w-full max-w-2xl" />
             </div>
           </header>
 
-          <div className="grid grid-cols-1 gap-12 lg:grid-cols-[180px_minmax(0,1fr)]">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[176px_minmax(0,1fr)] lg:gap-8">
             <SettingsAnchorSkeleton />
 
             <div className="min-w-0">

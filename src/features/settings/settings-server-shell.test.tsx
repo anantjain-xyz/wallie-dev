@@ -309,6 +309,7 @@ describe("Settings server shell", () => {
     expect(html).toContain(
       "Manage how long this workspace keeps run content and request private exports.",
     );
+    expect(html).toContain("?category=integrations#runtime");
     expect(html).not.toContain("Recover stalled work and refresh linked Linear and GitHub state.");
   });
 
@@ -330,6 +331,7 @@ describe("Settings server shell", () => {
     const html = await renderSettingsCategory("integrations");
 
     expect(html).not.toContain("<main");
-    expect(html).toContain('class="min-h-full"');
+    expect(html).toContain('class="min-h-full bg-canvas"');
+    expect(html).toContain('<h1 class="type-page-title">Integrations</h1>');
   });
 });

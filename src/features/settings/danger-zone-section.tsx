@@ -125,14 +125,14 @@ export function DangerZoneSection({
 
   return (
     <Section anchorId="danger-zone" title="Danger zone">
-      <div className="space-y-4 rounded-[6px] border border-danger/30 bg-danger-soft/40 p-5">
+      <div className="ui-sheet border-s-2 border-s-danger p-3 sm:p-4">
         {canDelete ? (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <h3 className="text-[14px] font-semibold text-foreground">
-                {deletionStarted ? "Deletion in progress" : "Delete workspace"}
-              </h3>
-              <p className="mt-1 text-xs leading-5 text-muted">
+              {deletionStarted ? (
+                <h3 className="type-body font-semibold text-foreground">Deletion in progress</h3>
+              ) : null}
+              <p className="type-secondary text-muted">
                 {deletionStarted ? (
                   "Wallie will retry cleanup automatically."
                 ) : (
@@ -172,7 +172,7 @@ export function DangerZoneSection({
               title={deletionStarted ? "Deletion in progress" : `Delete ${workspaceName}?`}
               trigger={
                 <button
-                  className={`${deletionStarted ? "ui-button" : "ui-button-danger"} min-h-9 shrink-0`}
+                  className={`${deletionStarted ? "ui-button" : "ui-button-danger"} min-h-11 shrink-0 self-start sm:min-h-9 sm:self-auto`}
                   type="button"
                 >
                   {deletionStarted ? "View deletion progress" : "Delete workspace"}
@@ -207,8 +207,7 @@ export function DangerZoneSection({
         ) : (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <h3 className="text-[14px] font-semibold text-foreground">Leave workspace</h3>
-              <p className="mt-1 text-xs leading-5 text-muted">
+              <p className="type-secondary text-muted">
                 Remove yourself from{" "}
                 <span className="font-medium text-foreground">{workspaceName}</span>. You lose
                 access immediately.
@@ -231,7 +230,10 @@ export function DangerZoneSection({
               pendingLabel="Leaving…"
               title={`Leave ${workspaceName}?`}
               trigger={
-                <button className="ui-button-danger min-h-9 shrink-0" type="button">
+                <button
+                  className="ui-button-danger min-h-11 shrink-0 self-start sm:min-h-9 sm:self-auto"
+                  type="button"
+                >
                   Leave workspace
                 </button>
               }

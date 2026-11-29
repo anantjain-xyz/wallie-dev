@@ -24,10 +24,11 @@ export function RegisteredOAuthClients({ data, navigation, paged, workspaceId }:
         <p className="type-secondary text-muted">
           Register an app before members can connect it. A client can cover several factories.
         </p>
+        <RegisterWorkspaceOAuthClient options={data.grantOptions} workspaceId={workspaceId} />
         {data.registered.length ? (
           <div className="ui-sheet divide-y divide-border">
             {data.registered.map((client) => (
-              <article className="min-w-0 space-y-3 p-4 sm:p-5" key={client.id}>
+              <article className="min-w-0 space-y-2 p-3 sm:p-4" key={client.id}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-semibold text-foreground [overflow-wrap:anywhere]">
                     {client.name}
@@ -44,11 +45,6 @@ export function RegisteredOAuthClients({ data, navigation, paged, workspaceId }:
                   )}
                 </div>
                 <MetadataList>
-                  <MetadataItem
-                    label="Client ID"
-                    monospace
-                    value={<span className="[overflow-wrap:anywhere]">{client.id}</span>}
-                  />
                   <MetadataItem label="Factories" value={client.factories.join(", ")} />
                   <MetadataItem
                     label="Scopes"
@@ -57,10 +53,7 @@ export function RegisteredOAuthClients({ data, navigation, paged, workspaceId }:
                       .join(", ")}
                   />
                   <MetadataItem
-                    label="Registered"
-                    value={<GovernanceTime value={client.created_at} />}
-                  />
-                  <MetadataItem
+                    className="col-span-full"
                     label="Redirect URIs"
                     value={
                       <ul className="[overflow-wrap:anywhere]">
@@ -73,6 +66,26 @@ export function RegisteredOAuthClients({ data, navigation, paged, workspaceId }:
                     }
                   />
                 </MetadataList>
+                <details className="type-secondary text-muted">
+                  <summary className="min-h-11 w-fit cursor-pointer py-2 hover:text-foreground sm:min-h-8">
+                    Technical details
+                  </summary>
+                  <MetadataList>
+                    <MetadataItem
+                      label="Client ID"
+                      monospace
+                      value={
+                        <span className="[overflow-wrap:anywhere]" translate="no">
+                          {client.id}
+                        </span>
+                      }
+                    />
+                    <MetadataItem
+                      label="Registered"
+                      value={<GovernanceTime value={client.created_at} />}
+                    />
+                  </MetadataList>
+                </details>
               </article>
             ))}
           </div>
@@ -82,7 +95,6 @@ export function RegisteredOAuthClients({ data, navigation, paged, workspaceId }:
           </p>
         )}
         {navigation}
-        <RegisterWorkspaceOAuthClient options={data.grantOptions} workspaceId={workspaceId} />
       </div>
     </Section>
   );
@@ -113,7 +125,7 @@ export function ConnectedOAuthClients({
             const revoked = grant.revoked_at || grant.client?.revoked_at;
             const expired = Date.parse(grant.expires_at) <= Date.parse(data.asOf);
             return (
-              <article className="min-w-0 space-y-3 p-4 sm:p-5" key={grant.id}>
+              <article className="min-w-0 space-y-2 p-3 sm:p-4" key={grant.id}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-semibold text-foreground [overflow-wrap:anywhere]">{name}</h3>
                   {revoked || expired ? (
@@ -131,11 +143,7 @@ export function ConnectedOAuthClients({
                   )}
                 </div>
                 <MetadataList>
-                  <MetadataItem
-                    label="Connection ID"
-                    monospace
-                    value={<span className="[overflow-wrap:anywhere]">{grant.id}</span>}
-                  />
+                  <MetadataItem label="Authorized by" value={authorizer ?? "Unavailable"} />
                   <MetadataItem
                     label="Factory permissions"
                     value={
@@ -155,7 +163,6 @@ export function ConnectedOAuthClients({
                       )
                     }
                   />
-                  <MetadataItem label="Authorized by" value={authorizer ?? "Unavailable"} />
                   <MetadataItem
                     label="Connected"
                     value={<GovernanceTime value={grant.created_at} />}
@@ -165,6 +172,22 @@ export function ConnectedOAuthClients({
                     value={<GovernanceTime value={grant.expires_at} />}
                   />
                 </MetadataList>
+                <details className="type-secondary text-muted">
+                  <summary className="min-h-11 w-fit cursor-pointer py-2 hover:text-foreground sm:min-h-8">
+                    Technical details
+                  </summary>
+                  <MetadataList>
+                    <MetadataItem
+                      label="Connection ID"
+                      monospace
+                      value={
+                        <span className="[overflow-wrap:anywhere]" translate="no">
+                          {grant.id}
+                        </span>
+                      }
+                    />
+                  </MetadataList>
+                </details>
               </article>
             );
           })}
