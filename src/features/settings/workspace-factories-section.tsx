@@ -64,7 +64,7 @@ async function FactoryList({
                   className="ui-button-primary min-h-11 sm:min-h-9"
                   href={`${workspaceFactoryDefinitionPath(workspaceSlug, { factory: setup.id })}#factory-setup`}
                 >
-                  Configure factory
+                  Open Pipeline setup
                 </Link>
               ) : null}
               <Link
