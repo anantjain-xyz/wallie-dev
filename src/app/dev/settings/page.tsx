@@ -85,7 +85,6 @@ export default async function SettingsPreviewPage({
     canManage,
     currentMember: { id: currentMember.id, role: currentMember.role },
     latestSandboxCapabilityCheck: null,
-    rateLimits: [],
     usage: {
       totalCostUsd: 12.5,
       totalInputTokens: 24000,

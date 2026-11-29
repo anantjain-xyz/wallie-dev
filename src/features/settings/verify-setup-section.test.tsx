@@ -59,7 +59,6 @@ const data = applySandboxSettingsToData(
     ...onboarding,
     agentConfig: { agent_provider: "cursor" },
     latestSandboxCapabilityCheck: null,
-    rateLimits: [],
     usage: {
       totalCostUsd: null,
       totalInputTokens: null,

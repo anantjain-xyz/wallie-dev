@@ -43,7 +43,6 @@ const HASH_ROUTES: Record<string, SettingsHashRoute> = {
   pipeline: { anchor: "pipeline", category: "integrations" },
   profile: { anchor: "profile", category: "personal" },
   "provider-access": { anchor: "provider-access", category: "personal" },
-  "rate-limits": { anchor: "rate-limits", category: "advanced" },
   repository: { anchor: "repository", category: "integrations" },
   "run-history": { anchor: "run-history", category: "advanced" },
   runtime: { anchor: "runtime", category: "integrations" },
@@ -85,7 +84,6 @@ const SETTINGS_CATEGORY_SUBMENUS: Record<
     { id: "usage", label: "Usage" },
     { id: "run-history", label: "Retention and exports" },
     { id: "maintenance", label: "Maintenance" },
-    { id: "rate-limits", label: "Rate limits" },
   ],
   personal: [
     { id: "profile", label: "Profile" },

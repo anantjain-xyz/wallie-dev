@@ -20,7 +20,6 @@ it("keeps the original repository's draft accessible after a conflict and resume
     ...setup,
     github: { ...setup.github, repositories: [...setup.github.repositories, nextRepository] },
     latestSandboxCapabilityCheck: null,
-    rateLimits: [],
     usage: {
       totalCostUsd: 0,
       totalInputTokens: 0,

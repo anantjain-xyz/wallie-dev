@@ -123,6 +123,31 @@ test("an unavailable section is not linked from the outline", async ({ page }) =
   );
 });
 
+test("keeps the Usage & retention outline scoped by role without Rate limits", async ({ page }) => {
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const role of ["owner", "member"]) {
+      await page.goto(`/dev/settings?category=advanced&role=${role}`);
+      const navigation = page.getByRole("navigation", { name: "Settings categories" });
+      const category = navigation.getByRole("link", { name: "Usage & retention", exact: true });
+      await expect(category).toHaveAttribute("aria-current", "page");
+      const outline = category.locator("..");
+      if (width === 390) await outline.getByRole("button", { name: "Jump to a section" }).click();
+
+      const sections =
+        role === "owner" ? ["Usage", "Retention and exports", "Maintenance"] : ["Usage"];
+      await expect(outline.getByRole("list").getByRole("link")).toHaveText(sections);
+      for (const name of sections) {
+        await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+      }
+      await expect(page.locator("#rate-limits")).toHaveCount(0);
+      if (role === "member") {
+        await expect(page.locator("#run-history, #maintenance")).toHaveCount(0);
+      }
+    }
+  }
+});
+
 test("both the canonical secrets destination and legacy alias focus Workspace secrets", async ({
   page,
 }) => {
