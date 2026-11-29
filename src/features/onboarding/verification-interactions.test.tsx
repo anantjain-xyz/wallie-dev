@@ -42,8 +42,14 @@ function verificationButton(name: string) {
   return verifyPanel().getByRole("button", { name });
 }
 
-function desktopSteps() {
-  return within(screen.getByRole("complementary"));
+function stepMap() {
+  return screen.getByText("All setup steps", { exact: true }).closest("details")!;
+}
+
+function openStepMap() {
+  const details = stepMap();
+  details.open = true;
+  return within(details);
 }
 
 function allChecks() {
@@ -111,11 +117,12 @@ describe("onboarding verification", () => {
     expect(
       verifyPanel().queryByRole("button", { name: "Finish setup and open a new session" }),
     ).not.toBeInTheDocument();
-    const linearStep = desktopSteps().getByRole("button", { name: /Linear.*optional.*Skipped/ });
+    const steps = openStepMap();
+    const linearStep = steps.getByRole("button", { name: /Linear.*optional.*Skipped/ });
     expect(linearStep).not.toHaveTextContent("Completed");
-    expect(
-      desktopSteps().getByRole("button", { name: "Verify", current: "step" }),
-    ).not.toHaveTextContent("Completed");
+    expect(steps.getByRole("button", { name: "Verify", current: "step" })).not.toHaveTextContent(
+      "Completed",
+    );
   });
 
   it.each(["in_progress", "completed"] as const)(
@@ -132,40 +139,64 @@ describe("onboarding verification", () => {
         );
       }
       render(<OnboardingPageClient initialData={data} />);
-      const name = status === "in_progress" ? /GitHub\s*Completed/ : "GitHub";
-      await act(async () => fireEvent.click(desktopSteps().getByRole("button", { name })));
+      const name = /GitHub\s*Completed/;
+      await act(async () => fireEvent.click(openStepMap().getByRole("button", { name })));
 
-      const selectedStep = desktopSteps().getByRole("button", { name, current: "step" });
+      expect(stepMap()).not.toHaveAttribute("open");
+      const selectedStep = openStepMap().getByRole("button", { name, current: "step" });
       expect(selectedStep).toHaveClass("bg-accent-soft", "text-accent");
-      if (status === "in_progress") {
-        expect(within(selectedStep).getByText("Completed")).toBeInTheDocument();
-      } else {
-        expect(selectedStep).not.toHaveTextContent("Completed");
-      }
-      expect(screen.getByText("Repository · Step 1 of 7")).toBeVisible();
+      expect(within(selectedStep).getByText("Completed")).toBeInTheDocument();
+      expect(screen.getByText("Step 1 of 7")).toBeVisible();
     },
   );
 
-  it("keeps skipped status when selecting an optional step from the mobile disclosure", async () => {
+  it("keeps an explicit skip when selecting an optional step from the map", async () => {
     const data = verificationData();
     data.onboarding.status = "completed";
     render(<OnboardingPageClient initialData={data} />);
 
-    const mobile = screen.getByText("All setup steps", { exact: true }).closest("details")!;
-    expect(mobile).not.toHaveAttribute("open");
-    mobile.open = true;
+    expect(stepMap()).not.toHaveAttribute("open");
     await act(async () => {
-      fireEvent.click(within(mobile).getByRole("button", { name: /Linear.*optional.*Skipped/ }));
+      fireEvent.click(openStepMap().getByRole("button", { name: /Linear.*optional.*Skipped/ }));
     });
-
-    const selectedStep = desktopSteps().getByRole("button", {
+    expect(stepMap()).not.toHaveAttribute("open");
+    expect(screen.getByRole("heading", { name: "Connect Linear (optional)" })).toHaveFocus();
+    const selectedStep = openStepMap().getByRole("button", {
       name: /Linear.*optional.*Skipped/,
       current: "step",
     });
     expect(selectedStep).toHaveClass("bg-accent-soft", "text-accent");
     expect(selectedStep).not.toHaveTextContent("Completed");
-    expect(mobile).not.toHaveAttribute("open");
-    expect(screen.getByRole("heading", { name: "Connect Linear (optional)" })).toHaveFocus();
+  });
+
+  it("does not infer optional outcomes or mark a stale check complete after finishing", () => {
+    const data = verificationData();
+    data.onboarding.status = "completed";
+    data.onboarding.completedAt = "2026-09-06T19:15:00.000Z";
+    data.onboarding.completedSteps = [...WORKSPACE_ONBOARDING_STEPS];
+    data.onboarding.skippedSteps = [];
+    data.setupHealth.latestSandboxCapabilityCheck = {
+      ...verificationCheck(),
+      agentModel: "old-model",
+    };
+    render(<OnboardingPageClient initialData={data} />);
+
+    expect(within(stepMap()).getByText("Verification needs attention")).toBeVisible();
+    const steps = openStepMap();
+    expect(steps.getByRole("button", { name: /Linear.*Not recorded/ })).not.toHaveTextContent(
+      /Completed|Skipped/,
+    );
+    expect(steps.getByRole("button", { name: /Agent.*Not recorded/ })).not.toHaveTextContent(
+      /Completed|Skipped/,
+    );
+    expect(
+      steps.getByRole("button", { name: "Verify Needs verification", current: "step" }),
+    ).not.toHaveTextContent("Completed");
+    const scope = verifyPanel().getByRole("region", { name: "Current setup" });
+    expect(scope).toHaveTextContent(/acme\/repo-a.*Vercel Sandbox.*Codex.*gpt-5.6-sol/u);
+    expect(scope).not.toHaveTextContent("old-model");
+    expect(verifyPanel().queryByText(/^Checked /u)).not.toBeInTheDocument();
+    expect(verificationButton("Verify again")).toBeEnabled();
   });
 
   it("submits verification once, polls, and completes into the task composer on first setup", async () => {
@@ -454,7 +485,7 @@ describe("onboarding verification", () => {
           ? "This workspace has no default pipeline."
           : "The current default pipeline has no stages.",
       );
-      expect(screen.getByText(/^Setup completed/)).toBeVisible();
+      expect(screen.getByText(/^Last setup completion:/)).toBeVisible();
       expect(screen.queryByText("Setup is ready")).not.toBeInTheDocument();
       expect(diagnosticRow("Current default pipeline")).toHaveTextContent("Missing");
       expect(verificationButton("Open pipeline step")).toHaveAttribute(
@@ -495,7 +526,7 @@ describe("onboarding verification", () => {
         verifyPanel().queryByRole("button", { name: "Finish setup and open a new session" }),
       ).not.toBeInTheDocument();
       expect(screen.getByText("Setup is ready")).toBeVisible();
-      expect(screen.queryByText(/^Setup completed/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/^Last setup completion:/)).not.toBeInTheDocument();
       expect(fetchMock).not.toHaveBeenCalled();
     },
   );
@@ -568,7 +599,7 @@ describe("onboarding verification", () => {
         render(<OnboardingPageClient initialData={data} />);
 
         await act(async () =>
-          fireEvent.click(desktopSteps().getByRole("button", { name: "Agent" })),
+          fireEvent.click(openStepMap().getByRole("button", { name: /Agent Not recorded/ })),
         );
         expect(screen.getByText("Editing runtime")).toBeVisible();
         expect(
@@ -615,7 +646,9 @@ describe("onboarding verification", () => {
       data.setupHealth.latestSandboxCapabilityCheck = verificationCheck();
       render(<OnboardingPageClient initialData={data} />);
 
-      await act(async () => fireEvent.click(desktopSteps().getByRole("button", { name: "Agent" })));
+      await act(async () =>
+        fireEvent.click(openStepMap().getByRole("button", { name: /Agent Not recorded/ })),
+      );
       expect(screen.getByRole("link", { name: "Back to sessions" })).toHaveAttribute(
         "href",
         "/w/northwind/sessions",

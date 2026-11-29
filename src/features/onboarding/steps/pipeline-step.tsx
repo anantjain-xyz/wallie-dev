@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import styles from "@/features/onboarding/onboarding-worksheet.module.css";
 import { OnboardingPipelineEditor } from "@/features/onboarding/onboarding-pipeline-editor";
 import { stageToDraft, validatePipelineDraft } from "@/features/pipeline/editor-primitives";
 import { PipelineReadView } from "@/features/pipeline/pipeline-read-view";
@@ -45,10 +46,12 @@ export default function PipelineStep({
   if (pipeline && (reviewed || !data.canManage)) {
     return (
       <div className="space-y-3">
-        <PipelineReadView members={data.workspaceMembers} pipeline={pipeline} />
+        <div className={styles.pipelineReview}>
+          <PipelineReadView members={data.workspaceMembers} pipeline={pipeline} />
+        </div>
         {data.canManage && defaultPipelineHref ? (
           <Link
-            className="ui-button"
+            className="ui-button min-h-11"
             href={`${defaultPipelineHref}#${pipeline.stages.length ? "definition-field-stages" : "factory-setup"}`}
           >
             {pipeline.stages.length ? "Open Default pipeline" : "Open Default pipeline setup"}
@@ -60,8 +63,11 @@ export default function PipelineStep({
 
   if (useSavedPlanBuild) {
     return (
-      <div className="space-y-3">
-        <p className="text-[13px] leading-5 text-muted">
+      <div className="space-y-4">
+        <div className={styles.pipelineReview}>
+          <PipelineReadView members={data.workspaceMembers} pipeline={pipeline} />
+        </div>
+        <p className="type-secondary text-muted">
           Keep the saved prompts and approvers for Plan → Build.
         </p>
         <div className="flex flex-wrap gap-2">

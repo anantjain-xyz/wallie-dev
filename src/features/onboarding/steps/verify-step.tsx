@@ -2,12 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
 import { TimeDisplay } from "@/components/shared/time-display";
 import { Status, configurationStatusFromTone } from "@/components/ui/status";
 import { capabilityNames, sandboxCapabilityDetail } from "@/features/onboarding/check-presentation";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import { ONBOARDING_GROUPS } from "@/features/onboarding/flow";
 import {
+  buildRuntimeReadiness,
   capabilityCheckMatchesCurrentSetup,
   resolveAgentConfigValue,
   type VerifyChecklistItem,
@@ -46,6 +48,79 @@ const sandboxNames = {
   fake: "Local test sandbox",
   vercel: "Vercel Sandbox",
 };
+
+function CurrentSetup({ data }: { data: WorkspaceOnboardingData }) {
+  const health = data.setupHealth;
+  const { sandboxConnection, selectedRepository } = health;
+  const agent = buildRuntimeReadiness({
+    agentConfig: health.agentConfig.values,
+    claudeCodeConnection: health.claudeCodeConnection,
+    codexConnection: health.codexConnection,
+    cursorConnection: health.cursorConnection,
+    openCodeConnection: health.openCodeConnection,
+    primaryRepositoryId: health.primaryRepositoryProfile.repositoryId,
+    repositorySetup: health.repositorySetup,
+  });
+  const vercel = data.sandboxSettings.connections.vercel;
+  const daytona = data.sandboxSettings.connections.daytona;
+  const sandboxTarget =
+    sandboxConnection.provider === "vercel" &&
+    vercel?.connectionRevision === sandboxConnection.connectionRevision
+      ? (vercel.projectName ?? vercel.projectId)
+      : sandboxConnection.provider === "daytona" &&
+          daytona?.connectionRevision === sandboxConnection.connectionRevision
+        ? daytona.target
+        : null;
+  const row = "grid min-w-0 grid-cols-[minmax(4.25rem,0.7fr)_minmax(0,1.3fr)] gap-x-2 sm:block";
+
+  return (
+    <section aria-labelledby="onboarding-current-setup" className="border-y border-border py-2.5">
+      <h4 className="mb-1 text-[13px] font-semibold" id="onboarding-current-setup">
+        Current setup
+      </h4>
+      <dl className="grid gap-y-2 sm:grid-cols-3 sm:gap-x-5">
+        <div className={row}>
+          <dt className="type-label text-muted">Repository</dt>
+          <dd className="type-secondary min-w-0 [overflow-wrap:anywhere]">
+            {selectedRepository.fullName ? (
+              <code className="type-code font-medium" translate="no">
+                {selectedRepository.fullName}
+              </code>
+            ) : selectedRepository.configured ? (
+              "Name unavailable"
+            ) : (
+              "Not selected"
+            )}
+          </dd>
+        </div>
+        <div className={row}>
+          <dt className="type-label text-muted">Sandbox</dt>
+          <dd className="type-secondary min-w-0 font-medium [overflow-wrap:anywhere]">
+            {sandboxConnection.providerLabel}
+            {!sandboxConnection.connected ? (
+              <span className="block text-xs font-normal text-muted">
+                {sandboxConnection.status === "error" ? "Needs attention" : "Not connected"}
+              </span>
+            ) : sandboxTarget ? (
+              <span className="block text-xs font-normal text-muted" translate="no">
+                {sandboxTarget}
+              </span>
+            ) : null}
+          </dd>
+        </div>
+        <div className={row}>
+          <dt className="type-label text-muted">Agent</dt>
+          <dd className="type-secondary min-w-0 font-medium [overflow-wrap:anywhere]">
+            {AGENT_PROVIDER_LABELS[agent.provider]}
+            <code className="type-code block" translate="no">
+              {agent.model}
+            </code>
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
 
 function describeCheck(item: VerifyChecklistItem, data: WorkspaceOnboardingData) {
   const { setupHealth } = data;
@@ -260,7 +335,7 @@ export default function VerifyStep({
   return (
     <form
       id="onboarding-verification"
-      className="space-y-4"
+      className="space-y-3 sm:space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
         void runCapabilityCheck();
@@ -268,8 +343,8 @@ export default function VerifyStep({
     >
       <div
         className={cn(
-          "space-y-1 border-l-2 pl-3",
-          needsRepair || stale
+          "space-y-3 border-l-[3px] pl-3 sm:space-y-3.5 sm:pl-4",
+          verificationNeedsRefresh || needsRepair || stale
             ? "border-warning"
             : failed
               ? "border-danger"
@@ -277,38 +352,46 @@ export default function VerifyStep({
                 ? "border-border"
                 : "border-success",
         )}
-        role="status"
-        aria-live="polite"
       >
-        <h3 className="text-[14px] font-semibold text-foreground">{statusTitle}</h3>
-        <p className="text-[13px] leading-5 text-foreground [overflow-wrap:anywhere]">
-          {statusDetail}
-        </p>
-        {!data.canManage && (firstBlocker || !isComplete) ? (
-          <p className="text-[13px] leading-5 text-muted">
-            Ask a workspace owner or admin to {adminHandoff}.
+        <div className="max-w-[68ch] space-y-1" role="status" aria-live="polite">
+          <h3 className="type-section-title text-[20px] leading-tight sm:text-[24px]">
+            {statusTitle}
+          </h3>
+          <p className="type-secondary [overflow-wrap:anywhere]">{statusDetail}</p>
+          {!data.canManage && (firstBlocker || !isComplete) ? (
+            <p className="type-secondary text-muted">
+              Ask a workspace owner or admin to {adminHandoff}.
+            </p>
+          ) : null}
+        </div>
+        <CurrentSetup data={data} />
+        {verifyError ? (
+          <p className="type-secondary text-danger [overflow-wrap:anywhere]" role="alert">
+            {verifyError}
+          </p>
+        ) : null}
+        {verificationActions}
+        {check?.status === "success" &&
+        checkIsCurrent &&
+        !firstBlocker &&
+        !verificationNeedsRefresh ? (
+          <p className="text-xs text-muted">
+            Checked{" "}
+            <TimeDisplay initialNow={initialNow} value={check.checkedAt} variant="relative" />.
+          </p>
+        ) : null}
+        {hasCompletedBefore && firstBlocker && data.onboarding.completedAt ? (
+          <p className="type-annotation text-muted">
+            Last setup completion:{" "}
+            <TimeDisplay
+              initialNow={initialNow}
+              value={data.onboarding.completedAt}
+              variant="relative"
+            />
+            .
           </p>
         ) : null}
       </div>
-
-      {verifyError ? (
-        <p className="text-[13px] leading-5 text-danger [overflow-wrap:anywhere]" role="alert">
-          {verifyError}
-        </p>
-      ) : null}
-      {verificationActions}
-      {hasCompletedBefore && firstBlocker && data.onboarding.completedAt ? (
-        <p className="type-annotation text-muted">
-          Setup completed{" "}
-          <TimeDisplay
-            initialNow={initialNow}
-            value={data.onboarding.completedAt}
-            variant="relative"
-          />
-          .
-        </p>
-      ) : null}
-
       <details
         className="group border-t border-border"
         open={verificationNeedsRefresh || undefined}

@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 import type { WorkspaceGitHubData, WorkspaceGitHubRepository } from "@/features/github/data";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
+import styles from "@/features/onboarding/onboarding-worksheet.module.css";
 import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
 import { onboardingWorkspaceActionError } from "@/features/onboarding/verification-presentation";
 import {
@@ -20,6 +21,7 @@ import {
 } from "@/features/repositories/repository-setup-controls";
 import type { RepositoryProfileState } from "@/lib/repo-inference/contracts";
 import type { SandboxCapabilityCheckState } from "@/lib/sandbox-capabilities/contracts";
+import { cn } from "@/lib/utils";
 
 import type { OnboardingStepProps } from "./types";
 
@@ -205,13 +207,17 @@ export default function RepositoryAnalysisStep({
 
   if (repositories.length === 0) {
     return (
-      <div className="rounded-[6px] border border-border bg-sheet p-4">
+      <div className="border-y border-border py-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-[13px] leading-5 text-muted">
             No repositories are available for setup. Check access in the GitHub step, then refresh
             repositories.
           </p>
-          <button className="ui-button" onClick={() => onSelectStep("github")} type="button">
+          <button
+            className="ui-button-primary min-h-11 shrink-0 self-start"
+            onClick={() => onSelectStep("github")}
+            type="button"
+          >
             Go to GitHub setup
           </button>
         </div>
@@ -221,7 +227,10 @@ export default function RepositoryAnalysisStep({
 
   return (
     <>
-      <ul className="divide-y divide-border rounded-[6px] border border-border bg-sheet">
+      <ul
+        aria-label="Available repositories"
+        className="divide-y divide-border border-y border-border"
+      >
         {repositories.map((repository) => {
           const selected = selectedRepository?.id === repository.id;
           const showProfileEditor = selected && profileDraft?.githubRepositoryId === repository.id;
@@ -233,60 +242,80 @@ export default function RepositoryAnalysisStep({
           const showProfileAction =
             repository.onboarding.status === "ready" && !showProfileEditor && !rowProfileBusy;
           const showActionRow = showSetupControls || showProfileAction;
+          const hasOpenPullRequest =
+            repository.onboarding.status === "pr_open" && Boolean(repository.onboarding.setupPrUrl);
 
           return (
-            <li className="flex flex-col gap-4 px-5 py-4" key={repository.id}>
-              <div className="min-w-0 space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <a
-                    className="truncate text-[14px] font-semibold text-foreground transition-colors duration-150 hover:text-accent"
-                    href={repository.htmlUrl}
-                    rel="noreferrer"
-                    target="_blank"
-                  >
-                    {repository.fullName}
-                  </a>
-                  <RepositorySetupStatus status={repository.onboarding.status} />
+            <li
+              className={cn(
+                "space-y-3 py-4",
+                selected && "border-l-2 border-l-accent pl-3 sm:pl-4",
+              )}
+              key={repository.id}
+            >
+              <div className="grid gap-3 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-x-6">
+                <div className="min-w-0 space-y-1.5">
+                  {selected ? <p className="type-label text-muted">Selected repository</p> : null}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <a
+                      className="min-w-0 rounded-sm text-base font-semibold [overflow-wrap:anywhere] hover:text-accent hover:underline"
+                      href={repository.htmlUrl}
+                      rel="noreferrer"
+                      target="_blank"
+                    >
+                      {repository.fullName}
+                    </a>
+                    <RepositorySetupStatus status={repository.onboarding.status} />
+                  </div>
+                  <RepositoryMetadata repository={repository} />
+                  {repository.description ? (
+                    <p className="type-secondary text-muted [overflow-wrap:anywhere]">
+                      {repository.description}
+                    </p>
+                  ) : null}
                 </div>
-                <RepositoryMetadata repository={repository} />
-                {repository.description ? (
-                  <p className="text-[13px] leading-5 text-muted">{repository.description}</p>
+
+                {showActionRow ? (
+                  <div
+                    className={cn(
+                      "flex flex-wrap items-center gap-2 [&>a]:min-h-11 [&>button]:min-h-11",
+                      (!selected || hasOpenPullRequest || showProfileEditor) &&
+                        styles.repositorySecondary,
+                      hasOpenPullRequest && selected && styles.repositoryOpenPullRequest,
+                    )}
+                  >
+                    {showSetupControls ? (
+                      <RepositorySetupControls
+                        canManage={
+                          data.canManage &&
+                          !isSaving &&
+                          !profileBusy &&
+                          (!setupPendingId || setupPendingId === repository.id)
+                        }
+                        onChange={onRepositoryOnboardingChange}
+                        onPendingChange={(pending) =>
+                          setSetupPendingId(pending ? repository.id : null)
+                        }
+                        repository={repository}
+                        setMessage={onRepositorySetupMessage}
+                        workspaceId={data.workspace.id}
+                      />
+                    ) : null}
+                    {showProfileAction ? (
+                      <button
+                        className={repository.profile ? "ui-button" : "ui-button-primary"}
+                        disabled={
+                          !data.canManage || isSaving || profileBusy || Boolean(setupPendingId)
+                        }
+                        onClick={(event) => requestRepository(repository, event.currentTarget)}
+                        type="button"
+                      >
+                        {repository.profile ? "Edit repository profile" : "Analyze repository"}
+                      </button>
+                    ) : null}
+                  </div>
                 ) : null}
               </div>
-
-              {showActionRow ? (
-                <div className="flex flex-wrap items-center justify-start gap-2 sm:justify-end">
-                  {showSetupControls ? (
-                    <RepositorySetupControls
-                      canManage={
-                        data.canManage &&
-                        !isSaving &&
-                        !profileBusy &&
-                        (!setupPendingId || setupPendingId === repository.id)
-                      }
-                      onChange={onRepositoryOnboardingChange}
-                      onPendingChange={(pending) =>
-                        setSetupPendingId(pending ? repository.id : null)
-                      }
-                      repository={repository}
-                      setMessage={onRepositorySetupMessage}
-                      workspaceId={data.workspace.id}
-                    />
-                  ) : null}
-                  {showProfileAction ? (
-                    <button
-                      className={repository.profile ? "ui-button" : "ui-button-primary"}
-                      disabled={
-                        !data.canManage || isSaving || profileBusy || Boolean(setupPendingId)
-                      }
-                      onClick={(event) => requestRepository(repository, event.currentTarget)}
-                      type="button"
-                    >
-                      {repository.profile ? "Edit repository profile" : "Analyze repository"}
-                    </button>
-                  ) : null}
-                </div>
-              ) : null}
 
               {selected && profileError ? (
                 <div

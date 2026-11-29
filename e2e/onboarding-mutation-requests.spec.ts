@@ -40,9 +40,10 @@ test("onboarding navigation saves once without a follow-up route refresh", async
         new URL(response.url()).pathname === onboardingEndpoint,
     );
     const mutationStartedAt = Date.now();
+    await page.locator("summary").filter({ hasText: "All setup steps" }).press("Enter");
     await page
-      .getByRole("complementary")
-      .getByRole("button", { name: "Pipeline", exact: true })
+      .getByRole("navigation", { name: "Setup steps" })
+      .getByRole("button", { name: "Pipeline Not finished", exact: true })
       .click();
     await expect(page.getByRole("heading", { name: "Review pipeline" })).toBeVisible();
     expect((await mutation).ok()).toBe(true);
@@ -74,6 +75,9 @@ test("onboarding navigation saves once without a follow-up route refresh", async
         pipelineWrites.push(request);
       }
     });
+    const plan = page.locator("summary").filter({ hasText: "1. Plan" });
+    await plan.press("Enter");
+    await expect(page.getByText("Approvers:", { exact: false }).first()).toBeVisible();
     await page.getByRole("button", { name: "Keep Plan → Build" }).click();
     await expect(page.getByRole("heading", { name: "Connect Linear (optional)" })).toBeFocused();
     await expect(page.getByRole("button", { name: "Skip Linear" })).toBeInViewport();

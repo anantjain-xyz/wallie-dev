@@ -84,9 +84,9 @@ export function OnboardingLinearStep({
 
   return (
     <div className="space-y-5">
-      <div className="rounded-[6px] border border-border bg-sheet p-4">
-        <h3 className="text-[14px] font-semibold text-foreground">Linear API key</h3>
-        <div className="mt-3">
+      <div className="space-y-3">
+        <h3 className="text-base font-semibold">Linear API key</h3>
+        <div className="max-w-[76ch]">
           {!canManage ? (
             <p className="text-[13px] text-muted">{keyPresent ? "Key saved" : "No key saved"}</p>
           ) : null}
@@ -111,9 +111,9 @@ export function OnboardingLinearStep({
         </div>
       </div>
 
-      <div className="rounded-[6px] border border-border bg-sheet p-4">
-        <h3 className="text-[14px] font-semibold text-foreground">Linear routing</h3>
-        <div className="mt-4">
+      <div className="space-y-3 border-t border-border pt-4">
+        <h3 className="text-base font-semibold">Linear routing</h3>
+        <div className="max-w-[76ch]">
           <LinearRoutingControls
             canManage={canManage}
             onDraftStateChange={reportRoutingDraft}

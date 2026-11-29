@@ -193,6 +193,10 @@ for (const width of [1440, 390]) {
       });
 
       await page.goto("/dev/onboarding?state=runtime", { waitUntil: "networkidle" });
+      await page
+        .locator("summary")
+        .filter({ hasText: "Repository environment variables" })
+        .press("Enter");
       const add = page.getByRole("button", { name: "Add variable" });
       const names = page.getByLabel("New variable name");
       const values = page.getByLabel("New variable value");
@@ -289,6 +293,10 @@ for (const width of [1440, 390]) {
           : route.fulfill({ json: { secret: workspaceSecret(key, { valuePreview: null }) } });
       });
       await page.goto("/dev/onboarding?state=runtime", { waitUntil: "networkidle" });
+      const variables = page
+        .locator("summary")
+        .filter({ hasText: "Repository environment variables" });
+      await variables.press("Enter");
       const add = page.getByRole("button", { name: "Add variable" });
       await add.click();
       await page.getByLabel("New variable name").last().fill("DOCS_REGION");
@@ -303,6 +311,10 @@ for (const width of [1440, 390]) {
         page.getByText("Use each variable name once. Review the duplicate names before saving."),
       ).toBeVisible();
       await expect(page.getByLabel("New variable value").first()).toHaveValue("fixture-north");
+      await expect(page.getByLabel("New variable value").last()).toHaveValue("fixture-preview");
+      await variables.press("Enter");
+      await expect(variables).toContainText("Unsaved changes");
+      await variables.press("Enter");
       await expect(page.getByLabel("New variable value").last()).toHaveValue("fixture-preview");
       expect(keys).toEqual([]);
       await newName.fill("BUILD_TIER");

@@ -122,7 +122,7 @@ function checkRow(html: string, label: string) {
   return row;
 }
 
-function desktopRailButton(html: string, label: string) {
+function stepMapButton(html: string, label: string) {
   const escapedLabel = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const match = html
     .match(/<button\b[^]*?<\/button>/g)
@@ -132,7 +132,7 @@ function desktopRailButton(html: string, label: string) {
         new RegExp(`<span[^>]*>${escapedLabel}(?:<|$)`).test(button),
     );
   if (!match) {
-    throw new Error(`${label} rail button was not rendered.`);
+    throw new Error(`${label} step map button was not rendered.`);
   }
   return match;
 }
@@ -329,26 +329,26 @@ describe("OnboardingPageClient", () => {
     expect(disclosure).toContain('data-time-display="absolute"');
   });
 
-  it("renders a desktop rail and a collapsed mobile disclosure without a horizontal scroller", () => {
+  it("renders one collapsed ordered step map that does not count the viewed step", () => {
     const html = renderToStaticMarkup(
       createElement(OnboardingPageClient, { initialData: onboardingData() }),
     );
-    const rails = [...html.matchAll(/<nav aria-label="Setup steps"[\s\S]*?<\/nav>/gu)];
-    expect(rails).toHaveLength(2);
-    expect(html).toMatch(/<aside[^>]*hidden[^>]*lg:block[^>]*><nav/);
-    expect(html).toMatch(/<details[^>]*lg:hidden[^>]*><summary[^>]*>.*?All setup steps<\/summary>/);
+    const maps = [...html.matchAll(/<nav aria-label="Setup steps"[\s\S]*?<\/nav>/gu)];
+    expect(maps).toHaveLength(1);
+    expect(html).not.toContain("<aside");
+    expect(html).toMatch(/<details[^>]*><summary[^>]*>.*?All setup steps/);
     expect(html).not.toMatch(/<details[^>]*\sopen(?:[=> ])/);
     expect(html).not.toContain("overflow-x-auto");
     expect(html).toContain("env(safe-area-inset-bottom)");
     expect(html.match(/id="onboarding-step-position"/gu)).toHaveLength(1);
-    for (const [rail] of rails) {
-      expect(rail).not.toContain("data-status");
-      expect(rail).not.toContain("Running");
-      expect(rail).not.toContain("Queued");
-      expect(rail).toMatch(
-        /Repository<\/p>.*?GitHub.*?Repository.*?Session setup<\/p>.*?Pipeline.*?Linear.*?Execution access<\/p>.*?Sandbox.*?Agent.*?Verification<\/p>.*?Verify/,
-      );
-    }
+    expect(maps[0]?.[0]).toMatch(
+      /<ol.*?GitHub.*?Repository.*?Pipeline.*?Linear.*?Sandbox.*?Agent.*?Verify/,
+    );
+    expect(maps[0]?.[0]).not.toMatch(/Running|Queued/);
+    expect(html).toContain(">Step 3 of 7<");
+    expect(html).toContain(">2 completed<");
+    expect(stepMapButton(html, "Pipeline")).toContain('aria-current="step"');
+    expect(stepMapButton(html, "Pipeline")).not.toContain("Completed");
   });
 
   it("merges a saved repository profile into the latest GitHub state", () => {
@@ -623,7 +623,7 @@ describe("OnboardingPageClient", () => {
     expect(primarySetupButton(readyToAdvance)).not.toContain("disabled");
   });
 
-  it("renders future and read-only sidebar steps as section navigation targets", () => {
+  it("renders future and read-only steps as section navigation targets", () => {
     const managerHtml = renderToStaticMarkup(
       createElement(OnboardingPageClient, {
         initialData: onboardingData({
@@ -647,8 +647,8 @@ describe("OnboardingPageClient", () => {
       }),
     );
 
-    const futureButton = desktopRailButton(managerHtml, "Verify");
-    const readOnlyButton = desktopRailButton(readOnlyHtml, "Repository");
+    const futureButton = stepMapButton(managerHtml, "Verify");
+    const readOnlyButton = stepMapButton(readOnlyHtml, "Repository");
     expect(futureButton).not.toContain(' disabled=""');
     expect(readOnlyButton).not.toContain(' disabled=""');
   });
@@ -675,9 +675,9 @@ describe("OnboardingPageClient", () => {
       }),
     );
 
-    expect(desktopRailButton(linearHtml, "Linear")).toContain('aria-current="step"');
+    expect(stepMapButton(linearHtml, "Linear")).toContain('aria-current="step"');
     expect(linearHtml).toContain(">Connect Linear (optional)</h2>");
-    expect(desktopRailButton(runtimeHtml, "Agent")).toContain('aria-current="step"');
+    expect(stepMapButton(runtimeHtml, "Agent")).toContain('aria-current="step"');
     expect(runtimeHtml).toContain(">Set up your agent</h2>");
     expect(runtimeHtml).toContain(">Agent</span>");
     expect(runtimeHtml).not.toContain(">Runtime</span>");
@@ -834,7 +834,12 @@ describe("OnboardingPageClient", () => {
     );
 
     expect(html).toContain(">Analyze repository</button>");
-    expect(html).toContain('gap-2 sm:justify-end"><button class="ui-button-primary"');
+    const selectedRow = html.match(
+      /<li[^>]*>\s*(?:(?!<\/li>)[\s\S])*?Selected repository(?:(?!<\/li>)[\s\S])*?<\/li>/,
+    )?.[0];
+    expect(selectedRow).toMatch(
+      /acme\/repo-a.*?<button class="ui-button-primary"[^>]*>Analyze repository<\/button>/,
+    );
     expect(html).not.toContain("Prepare Wallie skills");
     expect(html).not.toContain("Confirm manual installation");
   });
@@ -1217,7 +1222,7 @@ describe("OnboardingPageClient", () => {
     expect(blockedHtml).toContain('data-sandbox-connection-href="#sandbox"');
     expect(blockedHtml.indexOf(">Agent access</h3>")).toBeGreaterThan(-1);
     expect(blockedHtml.indexOf(">Agent access</h3>")).toBeLessThan(
-      blockedHtml.indexOf(">Agent settings</h3>"),
+      blockedHtml.indexOf(">Agent settings</span>"),
     );
     expect(blockedHtml).not.toContain('href="/w/northwind/settings#vercel"');
 
