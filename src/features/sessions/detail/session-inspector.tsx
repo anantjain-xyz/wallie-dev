@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { useId, useState } from "react";
+import Link from "next/link";
+import { type ReactNode, useId, useState } from "react";
 
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import { TimeDisplay } from "@/components/shared/time-display";
@@ -9,9 +10,12 @@ import { WorkflowInspectionDisclosure } from "@/features/factory-workflows/workf
 import { SessionConnections } from "@/features/sessions/components/session-connections";
 import type { SessionReviewSession } from "@/features/sessions/detail/data";
 import type { WorkflowInspectionHeader } from "@/lib/factory-workflows/inspection-contracts";
+import { workspaceSessionDetailPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 import { SessionConversationPanel, useSessionConversation } from "./session-conversation";
+
+export const SESSION_CONTEXT_ID = "session-context";
 
 export type SessionInspectorRepository = {
   defaultBranch: string | null;
@@ -20,29 +24,43 @@ export type SessionInspectorRepository = {
 };
 
 type SessionInspectorProps = {
+  archiveActions?: ReactNode;
   creatorDisplayName: string | null;
   initialNow: string;
   repository: SessionInspectorRepository | null;
+  returnTo?: string;
   session: SessionReviewSession;
+  workspaceSlug?: string;
   workflowInspection?: { header: WorkflowInspectionHeader; workspaceSlug: string };
 };
 
-/** Session-wide context stays above the stage workspace, including its original input. */
 export function SessionInspector({
+  archiveActions,
   creatorDisplayName,
   initialNow,
   repository,
+  returnTo,
   session,
   workflowInspection,
+  workspaceSlug,
 }: SessionInspectorProps) {
   const [inputOpen, setInputOpen] = useState(false);
   const inputId = useId();
   const conversationId = useId();
   const conversation = useSessionConversation(session.id);
   const hasInput = Boolean(session.promptMd || session.attachments.length);
+  const monitoring = session.monitoring;
 
   return (
-    <section aria-label="Session context" className="min-w-0">
+    <section
+      aria-labelledby="session-context-heading"
+      className="min-w-0 scroll-mt-20 border-t border-border pt-3 focus-visible:outline-accent"
+      id={SESSION_CONTEXT_ID}
+      tabIndex={-1}
+    >
+      <h2 id="session-context-heading" className="mb-1 text-base font-semibold text-foreground">
+        Session context
+      </h2>
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 text-xs text-muted">
         <SessionConnections
           linearIssueId={session.linearIssueId}
@@ -133,7 +151,7 @@ export function SessionInspector({
           {inputOpen ? (
             <div
               aria-label="Original request"
-              className="mt-3 space-y-3 rounded-[6px] bg-control-muted p-4"
+              className="mt-3 max-w-[72ch] space-y-3 rounded-[6px] bg-sheet p-4"
               role="region"
             >
               {session.promptMd ? (
@@ -171,7 +189,7 @@ export function SessionInspector({
           ) : null}
         </div>
       ) : null}
-      <div id={conversationId} hidden={!conversation.open}>
+      <div id={conversationId} hidden={!conversation.open} className="max-w-[72ch]">
         {conversation.open ? (
           <SessionConversationPanel
             initialNow={initialNow}
@@ -184,6 +202,40 @@ export function SessionInspector({
       {workflowInspection ? (
         <WorkflowInspectionDisclosure {...workflowInspection} initialNow={initialNow} />
       ) : null}
+      {monitoring && workspaceSlug ? (
+        <details className="mt-2 max-w-[72ch] rounded-md border border-border bg-sheet px-3 py-2 text-sm">
+          <summary className="flex min-h-11 cursor-pointer items-center font-medium focus-visible:outline-accent">
+            Sentry incident · {monitoring.environment}
+          </summary>
+          <dl className="space-y-1 pb-2 text-xs text-muted">
+            <div>
+              <dt className="inline font-medium">Source session </dt>
+              <dd className="inline">
+                <Link
+                  className="text-accent hover:underline focus-visible:outline-accent"
+                  href={workspaceSessionDetailPath(workspaceSlug, monitoring.sourceSessionNumber, {
+                    returnTo,
+                  })}
+                >
+                  #{monitoring.sourceSessionNumber}
+                </Link>
+              </dd>
+            </div>
+            {[
+              ["Deployment", monitoring.deploymentId],
+              ["Deployed revision", monitoring.sourceRevision],
+              ["Sentry issue", monitoring.sentryIssueId],
+              ["Sentry event", monitoring.sentryEventId],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt className="inline font-medium">{label} </dt>
+                <dd className="inline font-mono [overflow-wrap:anywhere]">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      ) : null}
+      {archiveActions}
     </section>
   );
 }

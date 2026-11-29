@@ -318,7 +318,9 @@ export function InlineArtifactReview({
       aria-controls="artifact-review-panel"
       className={cn(
         "min-h-11 rounded-[4px] text-xs font-medium focus-visible:outline-accent hover:bg-control-muted",
-        commentControlHost === undefined ? "border border-border px-3" : "px-1 sm:min-h-8 sm:px-2",
+        commentControlHost === undefined
+          ? "border border-border px-3"
+          : "min-w-11 px-1 sm:min-h-8 sm:px-2",
         open ? "border-accent bg-accent-soft text-accent" : "text-muted hover:text-foreground",
       )}
       onClick={(event) => {
@@ -476,6 +478,7 @@ export function InlineArtifactReview({
             <button
               ref={selectionAction}
               aria-label="Add comment on selected text"
+              data-artifact-selection=""
               disabled={readOnly}
               aria-describedby={readOnly ? permissionNoticeId : undefined}
               className={cn(

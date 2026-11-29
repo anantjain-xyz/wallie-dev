@@ -1,27 +1,78 @@
-.page {
-  display: flex;
+.surface {
   min-block-size: calc(100svh - var(--shell-scroll-padding));
-  flex-direction: column;
+  background: var(--surface-canvas);
 }
 
-.page > :first-child {
-  flex: 1 0 auto;
+.workbench {
+  --decision-inset: calc(var(--shell-scroll-padding) + 1rem);
 }
 
 .decision {
-  position: sticky;
-  inset-block-end: 0;
-  z-index: 20;
+  position: relative;
+  background: var(--surface-sheet);
+  border-block-start: 1px solid var(--border);
+}
+
+.decision:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+@media (width >= 64rem) {
+  .workbench:has(> .decision):not(:has([data-comments-open="true"])) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(15.25rem, 27%);
+    align-items: start;
+  }
+
+  .workbench:has(> .decision):not(:has([data-comments-open="true"])) > .decision {
+    margin-block: 1rem;
+    padding-block: 0.25rem;
+    border-block-start: 0;
+    border-inline-start: 1px solid var(--border);
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .workbench:has(> .decision):not(:has([data-comments-open="true"])) .decisionHeading {
+    position: static;
+    inline-size: auto;
+    block-size: auto;
+    margin: 0 0 0.375rem;
+    clip: auto;
+    clip-path: none;
+    overflow: visible;
+    white-space: normal;
+  }
+
+  .workbench:has(> .decision):not(:has([data-comments-open="true"])) .decisionActions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.625rem;
+  }
+
+  .delivery {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (width >= 64rem) and (height >= 28rem) {
+  .workbench:not(:has([data-comments-open="true"])) > .decision {
+    position: sticky;
+    inset-block-start: var(--decision-inset);
+  }
 }
 
 @media (width < 64rem) {
-  .page:has([data-comments-open="true"]) .decision {
+  .workbench:has([data-comments-open="true"], [data-artifact-selection]) > .decision {
     visibility: hidden;
   }
 }
 
-@media (height < 28rem) {
-  .decision {
-    position: static;
+@media (width < 64rem) and (height >= 28rem) {
+  .workbench:not(:has([data-artifact-evidence-open], [data-comments-open="true"])) > .decision {
+    position: sticky;
+    inset-block-end: var(--wallie-visual-viewport-bottom-offset);
+    z-index: 20;
   }
 }

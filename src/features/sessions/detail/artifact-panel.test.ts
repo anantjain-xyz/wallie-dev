@@ -111,6 +111,57 @@ describe("ArtifactPanel", () => {
     await waitFor(() => expect(fetch).not.toHaveBeenCalled());
   });
 
+  it.each([false, true])(
+    "keeps an ordinary current review on Full without history or media reads (pending feedback: %s)",
+    async (pendingFeedback) => {
+      const current = { ...latestArtifact, id: "latest-artifact" };
+      renderPanel({
+        currentArtifactId: current.id,
+        initialFormattedArtifactKey: `${SESSION_ID}:build:id:${current.id}`,
+        isAwaitingReview: !pendingFeedback,
+        latestArtifact: current,
+        preferFullArtifact: true,
+        retainBriefFor: pendingFeedback
+          ? { artifactId: current.id, version: current.version }
+          : undefined,
+      });
+
+      expect(screen.getByRole("tab", { name: "Full artifact", selected: true })).toBeTruthy();
+      expect(screen.getByText("Latest formatted")).toBeTruthy();
+      expect(screen.getByRole("tab", { name: "Review brief", selected: false })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Evidence", expanded: false })).toBeTruthy();
+      expect(screen.queryByRole("region", { name: "Artifact evidence" })).toBeNull();
+      await waitFor(() => expect(fetch).not.toHaveBeenCalled());
+    },
+  );
+
+  it.each([
+    { query: "", exact: true, specification: false },
+    { query: "?artifactId=latest-artifact&artifactVersion=2", exact: false, specification: false },
+    { query: "?browserScreenshotEvidence=1", exact: false, specification: false },
+    { query: "?browserRecordingEvidence=1", exact: false, specification: false },
+    { query: "", exact: false, specification: true },
+  ])(
+    "keeps the existing entry view for a pinned or non-ordinary review: %o",
+    ({ query, exact, specification }) => {
+      const current = { ...latestArtifact, id: "latest-artifact" };
+      window.history.replaceState(null, "", mockedNavigation.pathname + query);
+      mockedNavigation.searchParams = new URLSearchParams(query);
+      vi.mocked(fetch).mockImplementation(() => response({ artifacts: [] }));
+      renderPanel({
+        currentArtifactId: current.id,
+        exactArtifact: exact ? { artifactId: current.id, artifactVersion: current.version } : null,
+        initialFormattedArtifactKey: `${SESSION_ID}:build:id:${current.id}`,
+        isAwaitingReview: true,
+        latestArtifact: current,
+        preferFullArtifact: true,
+        specification,
+      });
+
+      expect(screen.getByRole("tab", { name: "Review brief", selected: true })).toBeTruthy();
+    },
+  );
+
   it("opens a revised artifact on its brief with one-click access to the exact diff and comments", async () => {
     const current = {
       ...latestArtifact,
@@ -228,6 +279,7 @@ describe("ArtifactPanel", () => {
       isAwaitingReview: true,
       latestArtifact: { ...latestArtifact, id: "latest-artifact" },
       initialFormattedArtifactKey: `${SESSION_ID}:build:id:latest-artifact`,
+      preferFullArtifact: true,
     });
 
     expect(screen.getByRole("tab", { name: "Full artifact", selected: true })).toBeTruthy();

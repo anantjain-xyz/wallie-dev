@@ -167,6 +167,7 @@ export function stageTimelineLabel(entry: StageTimelineEntry): string {
 }
 
 type StageTimelineProps = {
+  archived?: boolean;
   onSelect: (stageSlug: string) => void;
   selectionDisabled?: boolean;
   selectedStageSlug: string;
@@ -174,6 +175,7 @@ type StageTimelineProps = {
 };
 
 export function StageTimeline({
+  archived = false,
   onSelect,
   selectionDisabled = false,
   selectedStageSlug,
@@ -189,7 +191,7 @@ export function StageTimeline({
   }, [selectedStageSlug]);
 
   return (
-    <nav aria-label="Pipeline stages" className="border-b border-border pb-1.5">
+    <nav aria-label="Pipeline stages" className="min-w-0 flex-1 py-0.5">
       <ol
         className="relative flex items-center gap-1 overflow-x-auto py-0.5 focus-visible:outline-accent"
         ref={railRef}
@@ -197,8 +199,11 @@ export function StageTimeline({
       >
         {timeline.map((entry, index) => {
           const isSelected = entry.stage.slug === selectedStageSlug;
-          const label = stageTimelineLabel(entry);
-          const isCurrent = entry.phaseStatus !== null && entry.status !== "completed";
+          const label =
+            archived && entry.phaseStatus !== null && entry.status === "current"
+              ? "Archived"
+              : stageTimelineLabel(entry);
+          const isCurrent = !archived && entry.phaseStatus !== null && entry.status !== "completed";
           return (
             <li key={entry.stage.id} className="flex shrink-0 items-center gap-1.5">
               <button
@@ -213,19 +218,21 @@ export function StageTimeline({
                 disabled={selectionDisabled}
                 onClick={() => onSelect(entry.stage.slug)}
                 className={cn(
-                  "flex min-h-11 min-w-11 max-w-52 items-center gap-1.5 rounded-[6px] px-2 py-1 text-left text-xs font-medium leading-tight transition-colors focus-visible:outline-accent focus-visible:outline-offset-[-2px] sm:gap-2 sm:px-3",
-                  isSelected
-                    ? "bg-accent-soft text-accent"
-                    : "text-muted enabled:hover:bg-control-muted enabled:hover:text-foreground",
+                  "flex min-h-11 min-w-11 max-w-52 items-center gap-1.5 rounded-[6px] px-2 py-1 text-left text-xs font-medium leading-tight transition-colors focus-visible:outline-accent focus-visible:outline-offset-[-2px] motion-reduce:transition-none sm:gap-2 sm:px-3",
+                  isSelected && !archived
+                    ? "bg-accent-soft text-accent shadow-[inset_0_-2px_var(--accent)]"
+                    : isSelected
+                      ? "bg-control-muted text-muted"
+                      : "text-muted enabled:hover:bg-control-muted enabled:hover:text-foreground",
                 )}
                 aria-label={`${entry.stage.name}: ${label}`}
                 aria-current={isCurrent ? "step" : undefined}
                 aria-pressed={isSelected}
               >
-                <StageMarker entry={entry} index={index} />
+                <StageMarker current={isCurrent} entry={entry} index={index} />
                 <span className="min-w-0 [overflow-wrap:anywhere]">
                   <span className="block text-foreground">{entry.stage.name}</span>
-                  <span className="type-annotation block font-normal">{label}</span>
+                  <span className="block text-xs font-normal">{label}</span>
                 </span>
               </button>
               {index < timeline.length - 1 ? (
@@ -239,8 +246,15 @@ export function StageTimeline({
   );
 }
 
-function StageMarker({ entry, index }: { entry: StageTimelineEntry; index: number }) {
-  const isCurrent = entry.phaseStatus !== null && entry.status !== "completed";
+function StageMarker({
+  current,
+  entry,
+  index,
+}: {
+  current: boolean;
+  entry: StageTimelineEntry;
+  index: number;
+}) {
   return (
     <span
       aria-hidden="true"
@@ -252,7 +266,7 @@ function StageMarker({ entry, index }: { entry: StageTimelineEntry; index: numbe
             ? "border-danger/30 bg-danger-soft text-danger"
             : entry.status === "not_running"
               ? "border-warning/30 bg-warning-soft text-warning"
-              : isCurrent
+              : current
                 ? "border-accent bg-accent-soft text-accent"
                 : "border-border text-muted",
       )}

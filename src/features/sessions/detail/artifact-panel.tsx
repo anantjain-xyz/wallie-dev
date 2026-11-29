@@ -33,6 +33,7 @@ import type { ReviewSessionReadOnlyReason } from "@/features/sessions/review/com
 import {
   isBrowserScreenshotHash,
   parseBrowserRecordingHash,
+  RECORDING_EVIDENCE_PARAM,
   SCREENSHOT_EVIDENCE_PARAM,
 } from "@/features/wallie/browser-evidence-contracts";
 import { useBrowserEvidenceHash } from "@/features/wallie/browser-evidence-client";
@@ -66,6 +67,7 @@ type ArtifactPanelProps = {
    * prior-stage selection survives refresh/share. Current-stage views omit it.
    */
   persistStageInUrl?: boolean;
+  preferFullArtifact?: boolean;
   /**
    * Session-wide reject counter. Only pass for the session’s current stage —
    * prior-stage panels must omit it so a reject elsewhere cannot mark them.
@@ -303,6 +305,7 @@ function ArtifactPanelStage({
   onRefreshSession,
   pendingAuthorRefreshByStage,
   persistStageInUrl = false,
+  preferFullArtifact = false,
   rejectionCount,
   readOnlyReason = null,
   retainBriefFor,
@@ -336,11 +339,12 @@ function ArtifactPanelStage({
   const [showEvidence, setShowEvidence] = useState(false);
   const [dismissedEvidenceHash, setDismissedEvidenceHash] = useState<string | null>(null);
   const evidenceId = useId();
+  const evidenceDisclosure = useRef<HTMLButtonElement>(null);
+  const evidenceRegion = useRef<HTMLDivElement>(null);
+  const focusEvidenceOnOpen = useRef(false);
   const hash = useBrowserEvidenceHash();
-  const evidenceOpen =
-    showEvidence ||
-    (dismissedEvidenceHash !== hash &&
-      (isBrowserScreenshotHash(hash) || Boolean(parseBrowserRecordingHash(hash))));
+  const isEvidenceHash = isBrowserScreenshotHash(hash) || Boolean(parseBrowserRecordingHash(hash));
+  const evidenceOpen = showEvidence || (dismissedEvidenceHash !== hash && isEvidenceHash);
   const showRawArtifact = useCallback(() => setSelectedTab("raw"), []);
   // URL is authoritative for shared links; local state updates immediately on
   // click. Client-side URL writes use history.replaceState (not router.replace)
@@ -484,12 +488,33 @@ function ArtifactPanelStage({
         retainBriefFor.version === visibleBody.version));
   const viewTabs = hasReviewBrief ? REVIEW_VIEW_TABS : VIEW_TABS;
   const tabs: Exclude<ArtifactTab, "compare">[] = [...viewTabs, "versions"];
-  const defaultTab = hasReviewBrief && !searchParams.has("reviewThread") ? "brief" : "rendered";
+  const preferOrdinaryFull =
+    preferFullArtifact &&
+    !specification &&
+    !exactArtifact &&
+    !urlArtifactId &&
+    urlVersion === null &&
+    !searchParams.has(ARTIFACT_STAGE_PARAM) &&
+    searchParams.get(SCREENSHOT_EVIDENCE_PARAM) !== "1" &&
+    searchParams.get(RECORDING_EVIDENCE_PARAM) !== "1" &&
+    !isEvidenceHash;
+  const defaultTab =
+    hasReviewBrief && !searchParams.has("reviewThread") && !preferOrdinaryFull
+      ? "brief"
+      : "rendered";
   const activeTab =
     selectedTab && (selectedTab === "compare" || tabs.includes(selectedTab))
       ? selectedTab
       : defaultTab;
   const toolbarTab = activeTab === "compare" ? "versions" : activeTab;
+
+  useLayoutEffect(() => {
+    const region = evidenceRegion.current;
+    if (!focusEvidenceOnOpen.current || !region || !evidenceOpen) return;
+    focusEvidenceOnOpen.current = false;
+    region.focus({ preventScroll: true });
+    region.scrollIntoView?.({ block: "start", behavior: "instant" });
+  }, [evidenceOpen]);
 
   useLayoutEffect(() => {
     onViewingHistoricalChange?.(viewingHistorical);
@@ -1124,6 +1149,12 @@ function ArtifactPanelStage({
     if (tab === "versions") setShowEvidence(false);
   }
 
+  function toggleEvidence() {
+    focusEvidenceOnOpen.current = !evidenceOpen;
+    setShowEvidence(!evidenceOpen);
+    setDismissedEvidenceHash(evidenceOpen ? hash : null);
+  }
+
   function selectVersion(artifact: SessionArtifactMetadata) {
     if (exactArtifact) return;
     const { version, id } = artifact;
@@ -1240,7 +1271,7 @@ function ArtifactPanelStage({
       ) : null}
       <div
         aria-label={specification ? "Specification tools" : "Artifact tools"}
-        className="-mx-2 mb-3 flex flex-wrap items-center border-b border-border px-1 pb-1.5 sm:mx-0 sm:gap-x-2 sm:px-0"
+        className="-mx-2 mb-4 flex flex-wrap items-center border-b border-border px-1 pb-1.5 sm:mx-0 sm:gap-x-2 sm:px-0"
         role="group"
       >
         <div
@@ -1275,7 +1306,7 @@ function ArtifactPanelStage({
           <div ref={setCommentControlHost} />
         ) : hasComments ? (
           <button
-            className="min-h-11 rounded-[4px] px-1.5 text-xs text-muted hover:text-foreground hover:underline focus-visible:outline-accent sm:min-h-8 sm:px-2"
+            className="min-h-11 min-w-11 rounded-[4px] px-1.5 text-xs text-muted hover:text-foreground hover:underline focus-visible:outline-accent sm:min-h-8 sm:px-2"
             onClick={() => {
               setSelectedTab("rendered");
               setOpenComments(true);
@@ -1291,11 +1322,9 @@ function ArtifactPanelStage({
             type="button"
             aria-expanded={evidenceOpen}
             aria-controls={evidenceId}
-            onClick={() => {
-              setShowEvidence(!evidenceOpen);
-              setDismissedEvidenceHash(evidenceOpen ? hash : null);
-            }}
-            className="inline-flex min-h-11 items-center gap-1 rounded-[4px] px-1.5 text-xs text-muted hover:text-foreground hover:underline focus-visible:outline-accent sm:min-h-8 sm:px-2"
+            onClick={toggleEvidence}
+            ref={evidenceDisclosure}
+            className="inline-flex min-h-11 min-w-11 items-center gap-1 rounded-[4px] px-1.5 text-xs text-muted hover:text-foreground hover:underline focus-visible:outline-accent sm:min-h-8 sm:px-2"
           >
             Evidence
             <ChevronDownIcon
@@ -1305,26 +1334,6 @@ function ArtifactPanelStage({
           </button>
         ) : null}
       </div>
-      {activeTab !== "versions" && visibleBody?.id ? (
-        <div hidden={!evidenceOpen} id={evidenceId} className="mb-3 min-w-0">
-          {evidenceOpen ? (
-            <ArtifactEvidenceInspector
-              source={{
-                kind: "review",
-                sessionId,
-                artifactId: visibleBody.id,
-                artifactLinkQuery: new URLSearchParams({
-                  [ARTIFACT_STAGE_PARAM]: stageSlug,
-                  [ARTIFACT_ID_PARAM]: visibleBody.id,
-                  [ARTIFACT_VERSION_PARAM]: String(visibleBody.version),
-                  [SCREENSHOT_EVIDENCE_PARAM]: "1",
-                }).toString(),
-              }}
-            />
-          ) : null}
-        </div>
-      ) : null}
-
       {activeTab === "versions" ? (
         <div aria-labelledby="artifact-versions-tab" id="artifact-versions-panel" role="tabpanel">
           <button
@@ -1348,7 +1357,10 @@ function ArtifactPanelStage({
             <EmptyHint text="No artifact versions recorded for this stage." />
           ) : null}
           {metadata && metadata.length > 0 ? (
-            <ul aria-label="Artifact versions" className="space-y-2">
+            <ul
+              aria-label="Artifact versions"
+              className="divide-y divide-border border-y border-border"
+            >
               {metadata.map((artifact) => {
                 const isLatest = artifact.id
                   ? artifact.id === latestArtifactId
@@ -1365,10 +1377,10 @@ function ArtifactPanelStage({
                       disabled={Boolean(exactArtifact)}
                       aria-current={isSelected ? "true" : undefined}
                       className={cn(
-                        "w-full rounded-[6px] border px-3 py-2.5 text-left transition-colors",
+                        "w-full px-3 py-2.5 text-left transition-colors focus-visible:outline-accent focus-visible:outline-offset-[-2px] motion-reduce:transition-none",
                         isSelected
-                          ? "border-accent/40 bg-accent-soft"
-                          : "border-border hover:border-border-strong hover:bg-control-muted/40",
+                          ? "bg-control-muted shadow-[inset_3px_0_var(--accent)]"
+                          : "enabled:hover:bg-control-hover",
                       )}
                       onClick={() => selectVersion(artifact)}
                     >
@@ -1378,12 +1390,12 @@ function ArtifactPanelStage({
                           {isLatest ? " · Latest" : ""}
                         </span>
                         {artifact.changesRequested ? (
-                          <span className="rounded-[4px] bg-warning-soft px-1.5 py-0.5 type-annotation font-medium uppercase tracking-wide text-warning">
+                          <span className="rounded-[4px] bg-warning-soft px-1.5 py-0.5 text-xs font-medium text-warning">
                             Changes requested
                           </span>
                         ) : null}
                       </div>
-                      <dl className="mt-1.5 grid gap-1 type-annotation text-muted sm:grid-cols-2">
+                      <dl className="mt-1.5 grid gap-1 text-xs text-muted sm:grid-cols-2">
                         <div className="flex gap-1.5">
                           <dt className="after:content-[':']">Created</dt>
                           <dd>
@@ -1481,6 +1493,44 @@ function ArtifactPanelStage({
           ) : null}
         </div>
       )}
+      {activeTab !== "versions" && visibleBody?.id ? (
+        <div
+          aria-label="Artifact evidence"
+          className="mt-5 min-w-0 max-w-[72ch] scroll-mt-6 border-t border-border pt-3 focus-visible:outline-accent"
+          data-artifact-evidence-open={evidenceOpen ? "" : undefined}
+          hidden={!evidenceOpen}
+          id={evidenceId}
+          onKeyDown={(event) => {
+            if (
+              event.key !== "Escape" ||
+              event.defaultPrevented ||
+              !event.currentTarget.contains(event.target as Node)
+            )
+              return;
+            toggleEvidence();
+            evidenceDisclosure.current?.focus();
+          }}
+          ref={evidenceRegion}
+          role="region"
+          tabIndex={-1}
+        >
+          {evidenceOpen ? (
+            <ArtifactEvidenceInspector
+              source={{
+                kind: "review",
+                sessionId,
+                artifactId: visibleBody.id,
+                artifactLinkQuery: new URLSearchParams({
+                  [ARTIFACT_STAGE_PARAM]: stageSlug,
+                  [ARTIFACT_ID_PARAM]: visibleBody.id,
+                  [ARTIFACT_VERSION_PARAM]: String(visibleBody.version),
+                  [SCREENSHOT_EVIDENCE_PARAM]: "1",
+                }).toString(),
+              }}
+            />
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -1514,7 +1564,9 @@ function TabButton({
       aria-selected={active}
       className={cn(
         "min-h-11 min-w-11 rounded-[4px] px-0.5 py-1 text-xs font-medium focus-visible:outline-accent sm:min-h-8 sm:px-2.5",
-        active ? "bg-control-muted text-foreground" : "text-muted hover:text-foreground",
+        active
+          ? "rounded-b-none text-foreground shadow-[inset_0_-2px_var(--accent)]"
+          : "text-muted hover:bg-control-hover hover:text-foreground",
       )}
       id={tabId}
       onClick={onClick}

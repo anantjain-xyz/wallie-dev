@@ -2,7 +2,9 @@
 
 import { type ReactNode, useState } from "react";
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
+import { cn } from "@/lib/utils";
 import { SessionRunFocusProvider } from "./session-activity-presentation";
+import styles from "./session-review-layout.module.css";
 
 export type SessionStageFocus = "run" | "artifact" | "empty";
 
@@ -10,23 +12,27 @@ export type SessionStageFocus = "run" | "artifact" | "empty";
 export function SessionStageWorkspace({
   activity,
   artifact,
-  artifactNamedAbove = false,
+  context,
+  decision,
   specification = false,
   emptyText,
   evidence,
   focus,
   reviewControls,
+  reviewHeader,
   stageName,
   stageSlug,
 }: {
   activity: ReactNode;
   artifact: ReactNode;
-  artifactNamedAbove?: boolean;
+  context?: ReactNode;
+  decision?: ReactNode;
   specification?: boolean;
   emptyText: string;
   evidence?: ReactNode;
   focus: SessionStageFocus;
   reviewControls?: ReactNode;
+  reviewHeader?: ReactNode;
   stageName: string;
   stageSlug: string;
 }) {
@@ -36,31 +42,38 @@ export function SessionStageWorkspace({
     <div className="flex min-w-0 flex-col gap-5">
       <section
         aria-label={showingArtifact ? artifactHeading : undefined}
-        className={showingArtifact ? "ui-sheet min-w-0" : "contents"}
+        className={showingArtifact ? cn("ui-sheet min-w-0", styles.workbench) : "contents"}
       >
-        {showingArtifact ? (
-          <>
-            {artifactNamedAbove ? null : (
-              <div className="border-b border-border px-4 py-4 sm:px-5">
+        <div className={showingArtifact ? "min-w-0" : "contents"}>
+          {showingArtifact ? (
+            <div className="border-b border-border px-3 py-3 sm:px-5 sm:py-4">
+              {reviewHeader ?? (
                 <h2 className="text-base font-semibold text-foreground">{artifactHeading}</h2>
-              </div>
-            )}
-            <div className="min-w-0 p-3 sm:p-5">{artifact}</div>
-          </>
-        ) : null}
-        {reviewControls}
+              )}
+            </div>
+          ) : (
+            reviewHeader
+          )}
+          {reviewControls}
+          {showingArtifact ? <div className="min-w-0 p-3 sm:p-5">{artifact}</div> : null}
+          {focus === "empty" ? (
+            <section className="py-3" aria-label={`${stageName} stage`}>
+              <h2 className="text-base font-semibold">{stageName}</h2>
+              <p className="mt-1 text-sm text-muted">{emptyText}</p>
+            </section>
+          ) : null}
+        </div>
+        {decision}
         {focus !== "run" && evidence ? (
-          <div className={showingArtifact ? "min-w-0 px-4 pb-5 sm:px-5" : "min-w-0"}>
+          <div
+            className={
+              showingArtifact ? cn("min-w-0 px-3 pb-5 sm:px-5", styles.delivery) : "min-w-0"
+            }
+          >
             {evidence}
           </div>
         ) : null}
       </section>
-      {focus === "empty" ? (
-        <section className="py-3" aria-label={`${stageName} stage`}>
-          <h2 className="text-base font-semibold">{stageName}</h2>
-          <p className="mt-1 text-sm text-muted">{emptyText}</p>
-        </section>
-      ) : null}
       <section
         aria-label="Session runs"
         className="min-w-0"
@@ -81,6 +94,7 @@ export function SessionStageWorkspace({
           {artifact}
         </PreviousArtifact>
       ) : null}
+      {context}
     </div>
   );
 }

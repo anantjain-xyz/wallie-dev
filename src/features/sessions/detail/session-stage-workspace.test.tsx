@@ -48,6 +48,8 @@ describe("SessionStageWorkspace", () => {
     const activityMount = vi.fn();
     const activityUnmount = vi.fn();
     const reviewMount = vi.fn();
+    const decisionMount = vi.fn();
+    const decisionUnmount = vi.fn();
     function Activity() {
       useEffect(() => {
         activityMount();
@@ -61,10 +63,18 @@ describe("SessionStageWorkspace", () => {
       }, []);
       return null;
     }
+    function Decision() {
+      useEffect(() => {
+        decisionMount();
+        return decisionUnmount;
+      }, []);
+      return <button type="button">Stage decision</button>;
+    }
     const content = (focus: SessionStageFocus) => (
       <SessionStageWorkspace
         activity={<Activity />}
         artifact={<p>Artifact body</p>}
+        decision={<Decision />}
         emptyText="Not started"
         focus={focus}
         reviewControls={<Review />}
@@ -74,6 +84,7 @@ describe("SessionStageWorkspace", () => {
     );
     const view = render(content("run"));
     const history = screen.getByRole("region", { name: "Session runs" });
+    const decision = screen.getByRole("button", { name: "Stage decision" });
     expect(history.tagName).toBe("SECTION");
     expect(screen.queryByText("Artifact body")).toBeNull();
     view.rerender(content("artifact"));
@@ -85,6 +96,9 @@ describe("SessionStageWorkspace", () => {
     expect(activityMount).toHaveBeenCalledTimes(1);
     expect(activityUnmount).not.toHaveBeenCalled();
     expect(reviewMount).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Stage decision" })).toBe(decision);
+    expect(decisionMount).toHaveBeenCalledTimes(1);
+    expect(decisionUnmount).not.toHaveBeenCalled();
   });
 
   it("mounts an earlier artifact only when requested, and resets disclosure for another stage", () => {

@@ -125,7 +125,7 @@ export function SessionSpecificationControl({
   return (
     <section
       aria-label="Specification clarification"
-      className="space-y-3 rounded-b-[6px] border-t border-border bg-sheet px-4 py-4 sm:px-5"
+      className="mx-3 mt-3 max-w-[72ch] space-y-3 rounded-md border border-s-2 border-border border-s-accent bg-control-hover px-3 py-3 sm:mx-5 sm:px-4"
     >
       {view.status === "checking" ? (
         <p role="status" className="text-sm text-muted">
@@ -288,6 +288,8 @@ function SessionClarificationAnswer({
             <textarea
               id={fieldId}
               className="ui-input min-h-24 resize-y"
+              autoComplete="off"
+              name="answer"
               value={answer}
               disabled={pending || !canAnswer}
               onChange={(event) => {
@@ -305,7 +307,7 @@ function SessionClarificationAnswer({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="submit"
-              className="ui-button-primary"
+              className="ui-button-primary min-h-11"
               disabled={pending || !canAnswer || !answer.trim() || error?.needsRefresh}
             >
               <ActionButtonLabel idle="Send answer" pending={pending} pendingLabel="Sending…" />
