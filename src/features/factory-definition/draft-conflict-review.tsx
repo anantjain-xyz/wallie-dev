@@ -45,13 +45,17 @@ export function DraftConflictReview({
   const [review, setReview] = useState<{
     input: DraftInput;
     latest: DraftReviewValue;
+    pipelineName: string | undefined;
     choices: Choices;
   }>();
   const plan = useMemo(
     () => latest && planDraftReview(original, input, latest, pipelineName),
     [original, input, latest, pipelineName],
   );
-  const choices = review?.input === input && review.latest === latest ? review.choices : {};
+  const choices =
+    review?.input === input && review.latest === latest && review.pipelineName === pipelineName
+      ? review.choices
+      : {};
   const ready =
     plan?.ok && plan.changes.every(({ kind, label }) => kind !== "conflict" || choices[label]);
 
@@ -137,6 +141,7 @@ export function DraftConflictReview({
                                 setReview({
                                   input,
                                   latest,
+                                  pipelineName,
                                   choices: { ...choices, [label]: choice },
                                 })
                               }

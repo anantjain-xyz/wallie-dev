@@ -945,6 +945,7 @@ test("Default Pipeline cutover preserves setup, shared drafts, publication and m
         email: member.email,
       });
       const readView = memberPage.locator("#pipeline");
+      await expect(readView).toHaveCount(1);
       await expect(readView).toContainText("Live workspace pipeline");
       await expect(readView).not.toContainText("Existing Default draft");
       await expect(readView.getByRole("link")).toHaveCount(0);
@@ -1003,10 +1004,10 @@ test("Default Pipeline cutover preserves setup, shared drafts, publication and m
       const liveName = async () =>
         (await checked(admin.from("pipelines").select("name").eq("id", pipeline.id).single())).name;
       expect(await liveName()).toBe(pipeline.name);
+      const adminName = adminPage.getByRole("textbox", { name: "Pipeline name" });
+      await adminPage.reload();
+      await expect(adminName).toHaveValue("Release pipeline candidate");
 
-      await adminPage.getByRole("textbox", { name: "Pipeline name" }).fill("Stale name");
-      await adminPage.getByRole("button", { name: "Save draft", exact: true }).click();
-      await expect(adminPage.getByRole("button", { name: "Load latest for review" })).toBeVisible();
       const review = page.getByRole("button", { name: "Review publication" });
       const testDraft = page
         .getByRole("region", { name: "Draft configuration tests" })
@@ -1023,6 +1024,30 @@ test("Default Pipeline cutover preserves setup, shared drafts, publication and m
       const renamed = await getSettings();
       expect(renamed.draft?.digest).toBe(saved.draft?.digest);
       expect(renamed.draft?.id).not.toBe(saved.draft?.id);
+
+      await test.step("An edit to a conflicting rename requires a fresh choice", async () => {
+        await adminName.fill("Stale name");
+        await adminPage.getByRole("button", { name: "Save draft", exact: true }).click();
+        await adminPage.getByRole("button", { name: "Load latest for review" }).click();
+        const draftReview = adminPage.getByRole("region", { name: "Review draft changes" });
+        const renameConflict = draftReview.getByRole("group", { name: "Pipeline and workflow" });
+        const keepLatest = renameConflict.getByRole("radio", { name: "Keep latest" });
+        const applyChoices = draftReview.getByRole("button", { name: "Apply choices to editor" });
+        await expect(keepLatest).toBeVisible();
+        await keepLatest.check();
+        await expect(applyChoices).toBeEnabled();
+        await adminName.fill("Revised local name");
+        await expect(renameConflict).toContainText("Revised local name");
+        await expect(keepLatest).not.toBeChecked();
+        await expect(applyChoices).toBeDisabled();
+        await draftReview.screenshot({
+          path: info.outputPath("default-pipeline-rename-conflict.png"),
+        });
+        await renameConflict.getByRole("radio", { name: "Keep mine" }).check();
+        await applyChoices.click();
+        await expect(adminName).toHaveValue("Revised local name");
+      });
+
       await expect(review).toBeDisabled();
       const untested = await page.request.post(`${definitionApi}/settings`, {
         data: {
@@ -1056,6 +1081,7 @@ test("Default Pipeline cutover preserves setup, shared drafts, publication and m
         page.getByText("Draft saved. The published definition hasn’t changed."),
       ).toBeVisible();
       await memberPage.reload();
+      await expect(readView).toHaveCount(1);
       await expect(readView).toContainText("Published pipeline");
       await expect(readView).toContainText("Release pipeline");
       await expect(readView).toContainText("2. Build");
