@@ -146,92 +146,108 @@ export function RegisterOAuthClient({
   }
 
   return (
-    <form className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5" onSubmit={submit} ref={form}>
-      <InlineActionMessage message={feedback} />
-      <fieldset className="min-w-0 space-y-4" disabled={action.isBusy}>
-        <legend className="sr-only">OAuth client registration</legend>
-        <label className="block min-w-0 space-y-1.5">
-          <span className="type-label text-foreground">Client name</span>
-          <input
-            aria-describedby={fieldError === "name" ? `${id}-name` : undefined}
-            aria-invalid={fieldError === "name" || undefined}
-            autoComplete="off"
-            className="ui-input"
-            name="name"
-            maxLength={120}
-            required
-          />
-        </label>
-        {fieldMessage("name")}
-        <div className="min-w-0 space-y-1.5">
+    <details className="group/registration">
+      <summary
+        aria-disabled={action.isBusy || undefined}
+        className="ui-button-primary min-h-11 w-fit list-none group-open/registration:border-border group-open/registration:bg-sheet group-open/registration:text-foreground sm:min-h-9 [&::-webkit-details-marker]:hidden"
+        onClick={(event) => {
+          if (action.isBusy) event.preventDefault();
+        }}
+      >
+        <span className="group-open/registration:hidden">Register OAuth client</span>
+        <span className="hidden group-open/registration:inline">OAuth client registration</span>
+      </summary>
+      <form className="ui-sheet mt-2 min-w-0 space-y-4 p-3 sm:p-4" onSubmit={submit} ref={form}>
+        <InlineActionMessage message={feedback} />
+        <fieldset className="min-w-0 space-y-4" disabled={action.isBusy}>
+          <legend className="sr-only">OAuth client registration</legend>
           <label className="block min-w-0 space-y-1.5">
-            <span className="type-label text-foreground">Redirect URIs</span>
-            <textarea
-              aria-describedby={`${id}-redirect-hint${fieldError === "redirectUris" ? ` ${id}-redirectUris` : ""}`}
-              aria-invalid={fieldError === "redirectUris" || undefined}
+            <span className="type-label text-foreground">Client name</span>
+            <input
+              aria-describedby={fieldError === "name" ? `${id}-name` : undefined}
+              aria-invalid={fieldError === "name" || undefined}
               autoComplete="off"
-              className="ui-input min-h-20"
-              name="redirectUris"
-              rows={3}
+              className="ui-input"
+              name="name"
+              maxLength={120}
               required
-              spellCheck={false}
             />
           </label>
-          <p className="type-secondary text-muted" id={`${id}-redirect-hint`}>
-            Enter up to 10 exact redirect URIs, one per line.
-          </p>
-          {fieldMessage("redirectUris")}
-        </div>
-        <fieldset
-          aria-describedby={fieldError === "bindings" ? `${id}-bindings` : undefined}
-          className="grid min-w-0 gap-3 sm:grid-cols-2"
-        >
-          <legend className="type-label mb-2 text-foreground">Factory execution grants</legend>
-          {options.map((factory) => (
-            <GovernanceSelect
-              choices={factory.choices}
-              emptyOption={{ label: "No access", value: "" }}
-              key={factory.id}
-              label={`${factory.name} execution grant`}
-              labelClassName="type-label text-foreground [overflow-wrap:anywhere]"
-              onValueChange={(value) => {
-                setSelection((current) => ({ ...current, [factory.id]: value }));
-              }}
-              search
-              value={selection[factory.id] ?? ""}
-              wrap
-            />
-          ))}
-          {fieldMessage("bindings")}
-        </fieldset>
-        <fieldset
-          aria-describedby={fieldError === "scopes" ? `${id}-scopes` : undefined}
-          className="min-w-0 space-y-2"
-        >
-          <legend className="type-label text-foreground">App permissions</legend>
-          {factoryCommandScopeSchema.options.map((scope) => (
-            <label className="flex items-start gap-2 text-sm text-foreground" key={scope}>
-              <input
-                className="mt-0.5"
-                disabled={!selected.some(({ grant }) => grant.scopes.includes(scope))}
-                name="scope"
-                type="checkbox"
-                value={scope}
+          {fieldMessage("name")}
+          <div className="min-w-0 space-y-1.5">
+            <label className="block min-w-0 space-y-1.5">
+              <span className="type-label text-foreground">Redirect URIs</span>
+              <textarea
+                aria-describedby={`${id}-redirect-hint${fieldError === "redirectUris" ? ` ${id}-redirectUris` : ""}`}
+                aria-invalid={fieldError === "redirectUris" || undefined}
+                autoComplete="off"
+                className="ui-input min-h-20"
+                name="redirectUris"
+                rows={3}
+                required
+                spellCheck={false}
               />
-              {factoryCommandLabels[scope]}
             </label>
-          ))}
-          {fieldMessage("scopes")}
+            <p className="type-secondary text-muted" id={`${id}-redirect-hint`}>
+              Enter up to 10 exact redirect URIs, one per line.
+            </p>
+            {fieldMessage("redirectUris")}
+          </div>
+          <fieldset
+            aria-describedby={fieldError === "bindings" ? `${id}-bindings` : undefined}
+            className="grid min-w-0 gap-3 sm:grid-cols-2"
+          >
+            <legend className="type-label mb-2 text-foreground">Factory execution grants</legend>
+            {options.map((factory) => (
+              <GovernanceSelect
+                choices={factory.choices}
+                emptyOption={{ label: "No access", value: "" }}
+                key={factory.id}
+                label={`${factory.name} execution grant`}
+                labelClassName="type-label text-foreground [overflow-wrap:anywhere]"
+                onValueChange={(value) => {
+                  setSelection((current) => ({ ...current, [factory.id]: value }));
+                }}
+                search
+                value={selection[factory.id] ?? ""}
+                wrap
+              />
+            ))}
+            {fieldMessage("bindings")}
+          </fieldset>
+          <fieldset
+            aria-describedby={fieldError === "scopes" ? `${id}-scopes` : undefined}
+            className="grid min-w-0 gap-x-5 gap-y-2 sm:grid-cols-2 [&>[role=alert]]:col-span-full"
+          >
+            <legend className="mb-2 type-label text-foreground">App permissions</legend>
+            {factoryCommandScopeSchema.options.map((scope) => (
+              <label className="flex items-start gap-2 text-sm text-foreground" key={scope}>
+                <input
+                  className="mt-0.5"
+                  disabled={!selected.some(({ grant }) => grant.scopes.includes(scope))}
+                  name="scope"
+                  type="checkbox"
+                  value={scope}
+                />
+                {factoryCommandLabels[scope]}
+              </label>
+            ))}
+            {fieldMessage("scopes")}
+          </fieldset>
+          <button
+            className="ui-button-primary min-h-11 sm:min-h-9"
+            disabled={unconfirmed}
+            type="submit"
+          >
+            <ActionButtonLabel
+              idle="Register OAuth client"
+              pending={action.isBusy}
+              pendingLabel="Registering…"
+            />
+          </button>
         </fieldset>
-        <button className="ui-button ui-button-primary" disabled={unconfirmed} type="submit">
-          <ActionButtonLabel
-            idle="Register OAuth client"
-            pending={action.isBusy}
-            pendingLabel="Registering…"
-          />
-        </button>
-      </fieldset>
-    </form>
+      </form>
+    </details>
   );
 }
 
@@ -294,7 +310,7 @@ export function RevokeOAuthAccess({
               ? `${label} for ${name}`
               : `${label} ${name}${authorizer ? ` for ${authorizer}` : ""}`
           }
-          className="ui-button-danger"
+          className="ui-button min-h-11 sm:min-h-9"
           type="button"
         >
           {label}

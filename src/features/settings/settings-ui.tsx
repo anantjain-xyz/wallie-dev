@@ -113,14 +113,31 @@ const tokenCount = new Intl.NumberFormat(undefined, {
 });
 const usdCost = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD" });
 
-function UsageCell({ label, note, value }: { label: string; note?: string; value: string }) {
+function UsageCell({
+  label,
+  lead,
+  note,
+  value,
+}: {
+  label: string;
+  lead?: boolean;
+  note?: string;
+  value: string;
+}) {
   return (
-    <div className="flex flex-col gap-1 px-5 py-4">
-      <span className="text-xs font-medium text-muted">{label}</span>
-      <span className="text-[20px] font-semibold tabular-nums tracking-tight text-foreground">
+    <div
+      className={cn("flex min-w-0 flex-col gap-1 px-3 py-3 sm:px-4", lead && "bg-control-hover")}
+    >
+      <dt className="text-xs font-medium text-muted">{label}</dt>
+      <dd
+        className={cn(
+          "break-words text-[20px] leading-tight font-semibold tabular-nums text-foreground",
+          lead && "text-2xl",
+        )}
+      >
         {value}
-      </span>
-      {note ? <span className="text-xs text-muted">{note}</span> : null}
+      </dd>
+      {note ? <dd className="text-xs text-muted">{note}</dd> : null}
     </div>
   );
 }
@@ -153,8 +170,8 @@ export function UsageSummary({ usage }: { usage: WorkspaceUsageData }) {
       ? "Unavailable"
       : `${usdCost.format(usage.totalCostUsd)}${usage.costUnavailable ? "+" : ""}`;
   return (
-    <div className="grid grid-cols-2 divide-x divide-y divide-border overflow-hidden rounded-[6px] border border-border bg-sheet sm:grid-cols-4 sm:divide-y-0">
-      <UsageCell label="Runs started" value={runCount.format(usage.totalRuns)} />
+    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-[6px] border border-border bg-border [&>div]:bg-sheet [&>div:first-child]:bg-control-hover sm:grid-cols-[1fr_1fr_1fr_1.15fr]">
+      <UsageCell label="Runs started" lead value={runCount.format(usage.totalRuns)} />
       <UsageCell
         label="Input tokens"
         note={metricNote(
@@ -182,6 +199,6 @@ export function UsageSummary({ usage }: { usage: WorkspaceUsageData }) {
         )}
         value={cost}
       />
-    </div>
+    </dl>
   );
 }

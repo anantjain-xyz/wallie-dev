@@ -26,6 +26,8 @@ const retentionFields = [
 
 type RetentionDraft = Record<keyof RunRetention, string>;
 const retentionNumber = new Intl.NumberFormat();
+const limitColumns =
+  "min-w-0 grid-cols-2 items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_minmax(7rem,.55fr)_minmax(7rem,.55fr)]";
 
 function formatLimit(days: number | null) {
   if (days === null) return "Keep indefinitely";
@@ -204,16 +206,16 @@ function RetentionControls({ url, onSaved }: { url: string; onSaved: () => void 
   const expiresExports = tightened.some(({ key }) => key !== "contextDays");
 
   return (
-    <div className="space-y-4">
+    <div className="ui-sheet min-w-0 space-y-4 p-3 sm:p-4">
       <div className="space-y-1">
-        <h3 className="text-[15px] font-semibold text-foreground">Retention</h3>
-        <p className="max-w-2xl text-[13px] leading-5 text-muted">
+        <h3 className="text-base font-semibold text-foreground">Retention</h3>
+        <p className="max-w-[72ch] text-[13px] leading-5 text-muted">
           Wallie keeps required validation evidence for unarchived sessions. Historical context
           limits can permanently delete older document revisions and unimported proposals from
           finished runs. Current document text stays available while its source is active.
         </p>
       </div>
-      {draft ? (
+      {draft && savedPolicy ? (
         <form aria-label="Run retention" className="space-y-4" onSubmit={submit}>
           <p className="text-[13px] text-muted" id={hintId}>
             Enter a whole number from 1 to {retentionNumber.format(MAX_RUN_RETENTION_DAYS)}. Leave a
@@ -224,18 +226,68 @@ function RetentionControls({ url, onSaved }: { url: string; onSaved: () => void 
               Saved limits reloaded. Review your edits before saving.
             </p>
           ) : null}
-          <fieldset className="grid gap-4 sm:grid-cols-2" disabled={busy}>
+          {needsReload ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <InlineActionMessage
+                className="flex-[1_1_16rem]"
+                message={{
+                  kind: "error",
+                  text:
+                    review === "changed"
+                      ? "Retention limits changed. Reload the saved limits and review before saving."
+                      : "Couldn’t confirm the save. Reload the saved limits and review before trying again.",
+                }}
+              />
+              <button
+                className="ui-button-primary min-h-11 sm:min-h-9"
+                disabled={busy}
+                onClick={() => void reloadSavedLimits()}
+                ref={reloadButtonRef}
+                type="button"
+              >
+                <ActionButtonLabel
+                  idle="Reload saved limits"
+                  pending={busy}
+                  pendingLabel="Reloading…"
+                />
+              </button>
+            </div>
+          ) : null}
+          <fieldset className="min-w-0" disabled={busy}>
             <legend className="sr-only">Retention limits</legend>
+            <div
+              aria-hidden="true"
+              className={`${limitColumns} hidden pb-1 type-label text-muted sm:grid`}
+            >
+              <span>Content</span>
+              <span>{needsReload ? "Previously loaded" : "Saved limit"}</span>
+              <span>Draft limit</span>
+            </div>
             {retentionFields.map(({ key, label }) => (
-              <div className="min-w-0 space-y-1.5 text-[13px] font-medium" key={key}>
-                <label className="block" htmlFor={`${hintId}-input-${key}`}>
+              <div className={`grid ${limitColumns} border-t border-border py-2`} key={key}>
+                <label
+                  className="col-span-2 type-label text-foreground sm:col-span-1"
+                  htmlFor={`${hintId}-input-${key}`}
+                >
                   {label} retention (days)
                 </label>
+                <span className="type-secondary text-muted" id={`${hintId}-${key}`}>
+                  <span aria-hidden="true">
+                    <span className="sm:hidden">
+                      {needsReload ? "Previously loaded: " : "Saved: "}
+                    </span>
+                    {formatLimit(savedPolicy[key])}
+                  </span>
+                  <span className="sr-only">
+                    {`${needsReload ? "Previously loaded" : "Saved"}: ${formatLimit(savedPolicy[key])}`}
+                  </span>
+                </span>
                 <input
-                  aria-describedby={review === "reloaded" ? `${hintId} ${hintId}-${key}` : hintId}
+                  aria-describedby={`${hintId} ${hintId}-${key}`}
                   autoComplete="off"
-                  className="ui-input"
+                  className="ui-input min-h-11 py-1.5 tabular-nums sm:min-h-9"
                   id={`${hintId}-input-${key}`}
+                  inputMode="numeric"
                   max={MAX_RUN_RETENTION_DAYS}
                   min={1}
                   name={key}
@@ -248,48 +300,23 @@ function RetentionControls({ url, onSaved }: { url: string; onSaved: () => void 
                   type="number"
                   value={draft[key]}
                 />
-                {review === "reloaded" && savedPolicy ? (
-                  <span className="block text-xs text-muted" id={`${hintId}-${key}`}>
-                    Saved: {formatLimit(savedPolicy[key])}
-                  </span>
-                ) : null}
               </div>
             ))}
           </fieldset>
-          {needsReload ? (
-            <>
-              <InlineActionMessage
-                message={{
-                  kind: "error",
-                  text:
-                    review === "changed"
-                      ? "Retention limits changed. Reload the saved limits and review before saving."
-                      : "Couldn’t confirm the save. Reload the saved limits and review before trying again.",
-                }}
-              />
-              <button
-                className="ui-button-primary"
-                disabled={busy}
-                onClick={() => void reloadSavedLimits()}
-                ref={reloadButtonRef}
-                type="button"
-              >
-                <ActionButtonLabel
-                  idle="Reload saved limits"
-                  pending={busy}
-                  pendingLabel="Reloading…"
-                />
-              </button>
-            </>
-          ) : (
-            <button className="ui-button-primary" disabled={busy} ref={saveButtonRef} type="submit">
+          {!needsReload ? (
+            <button
+              className="ui-button-primary min-h-11 sm:min-h-9"
+              disabled={busy}
+              ref={saveButtonRef}
+              type="submit"
+            >
               <ActionButtonLabel idle="Save retention" pending={busy} pendingLabel="Saving…" />
             </button>
-          )}
+          ) : null}
         </form>
       ) : message?.kind === "error" ? (
         <button
-          className="ui-button-secondary"
+          className="ui-button min-h-11 sm:min-h-9"
           onClick={() => {
             setMessage(null);
             setRevision((current) => current + 1);
@@ -331,16 +358,27 @@ function RetentionControls({ url, onSaved }: { url: string; onSaved: () => void 
           restoreFocusRef={saveButtonRef}
           title="Shorten retention limits?"
         >
-          <ul className="space-y-2 border-t border-border pt-3 text-sm tabular-nums">
-            {tightened.map(({ key, content }) => (
-              <li key={key}>
-                <span className="font-medium text-foreground">{content}: </span>
-                <span className="text-muted">
-                  {formatLimit(savedPolicy[key])} → {formatLimit(policyToConfirm[key])}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <table className="w-full table-fixed border-collapse text-start text-sm tabular-nums [&_:is(th,td)]:border-b [&_:is(th,td)]:border-border [&_:is(th,td)]:py-2 [&_:is(th,td)]:pe-2 [&_:is(th,td)]:text-start [&_:is(th,td)]:align-top [&_:is(th,td)]:[overflow-wrap:anywhere]">
+            <caption className="sr-only">Limits that will shorten</caption>
+            <thead className="type-label text-muted">
+              <tr>
+                <th scope="col">Content</th>
+                <th scope="col">Saved limit</th>
+                <th scope="col">New limit</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tightened.map(({ key, content }) => (
+                <tr key={key}>
+                  <th className="font-medium" scope="row">
+                    {content}
+                  </th>
+                  <td className="text-muted">{formatLimit(savedPolicy[key])}</td>
+                  <td className="font-semibold">{formatLimit(policyToConfirm[key])}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </DestructiveConfirmationDialog>
       ) : null}
     </div>
@@ -432,11 +470,11 @@ function ExportControls({ url, policyVersion }: { url: string; policyVersion: nu
   });
 
   return (
-    <div className="space-y-4 border-t border-border pt-5">
+    <div className="ui-sheet min-w-0 space-y-4 p-3 sm:p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
-          <h3 className="text-[15px] font-semibold text-foreground">Exports</h3>
-          <p className="max-w-xl text-[13px] leading-5 text-muted">
+          <h3 className="text-base font-semibold text-foreground">Exports</h3>
+          <p className="max-w-[60ch] text-[13px] leading-5 text-muted">
             Request a private export of retained run history. The manifest lists what’s included and
             what’s unavailable.
           </p>
@@ -449,7 +487,7 @@ function ExportControls({ url, policyVersion }: { url: string; policyVersion: nu
           </details>
         </div>
         <button
-          className="ui-button-primary"
+          className="ui-button-primary min-h-11 sm:min-h-9"
           disabled={!jobs || request.isBusy || jobs.some(isPending)}
           onClick={() => {
             setActionMessage(null);
@@ -468,7 +506,7 @@ function ExportControls({ url, policyVersion }: { url: string; policyVersion: nu
       <InlineActionMessage message={loadError} />
       {loadError ? (
         <button
-          className="ui-button-secondary"
+          className="ui-button min-h-11 sm:min-h-9"
           onClick={() => {
             setLoadError(null);
             setRefresh((current) => current + 1);
@@ -482,10 +520,13 @@ function ExportControls({ url, policyVersion }: { url: string; policyVersion: nu
           Loading exports…
         </p>
       ) : jobs.length ? (
-        <ul aria-label="Recent run exports" className="divide-y divide-border">
+        <ul
+          aria-label="Recent run exports"
+          className="divide-y divide-border border-t border-border"
+        >
           {jobs.map((job) => (
             <li className="flex flex-wrap items-center justify-between gap-3 py-3" key={job.id}>
-              <div className="min-w-0 space-y-0.5">
+              <div className="min-w-0 space-y-0.5 [overflow-wrap:anywhere]">
                 <p className="text-sm font-medium text-foreground" id={`run-export-time-${job.id}`}>
                   Export requested{" "}
                   <time dateTime={job.requestedAt}>
@@ -511,7 +552,7 @@ function ExportControls({ url, policyVersion }: { url: string; policyVersion: nu
               {job.status === "completed" ? (
                 <a
                   aria-describedby={`run-export-time-${job.id}`}
-                  className="ui-button-secondary"
+                  className="ui-button min-h-11 sm:min-h-9"
                   href={`${url}/${job.id}`}
                 >
                   Download manifest
@@ -535,7 +576,7 @@ function WorkspaceRunHistoryControls({ workspaceId }: { workspaceId: string }) {
   const [policyVersion, setPolicyVersion] = useState(0);
   const base = `/api/workspaces/${workspaceId}`;
   return (
-    <div className="ui-sheet space-y-5 p-5">
+    <div className="space-y-4">
       <RetentionControls
         onSaved={() => setPolicyVersion((version) => version + 1)}
         url={`${base}/run-retention`}

@@ -29,7 +29,7 @@ type WorkspaceAvatarSectionProps = {
 };
 
 const avatarFrameClassName =
-  "relative h-16 w-16 shrink-0 overflow-hidden rounded-[6px] border border-border";
+  "relative size-11 shrink-0 overflow-hidden rounded-[6px] border border-border";
 
 export function WorkspaceAvatarSection({
   canManage,
@@ -96,7 +96,7 @@ export function WorkspaceAvatarSection({
 
   return (
     <Section anchorId="workspace" title="Workspace details">
-      <div className="flex flex-wrap items-center gap-4">
+      <div className="ui-sheet flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-3 sm:px-4">
         {canManage ? (
           <div className="relative shrink-0">
             <button
@@ -158,11 +158,13 @@ export function WorkspaceAvatarSection({
               {workspaceName}
             </p>
           )}
-          <p className="type-code text-muted">/w/{workspace.slug}</p>
+          <p className="type-code text-muted [overflow-wrap:anywhere]" translate="no">
+            /w/{workspace.slug}
+          </p>
         </div>
 
         {canManage ? null : (
-          <p className="text-xs leading-5 text-muted">
+          <p className="type-secondary basis-full text-muted sm:basis-auto">
             Workspace owners and admins can edit these details.
           </p>
         )}

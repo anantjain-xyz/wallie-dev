@@ -77,7 +77,15 @@ describe("run history settings", () => {
       const save = screen.getByRole("button", { name: "Save retention" });
       await user.click(save);
       const dialog = await screen.findByRole("alertdialog", { name: "Shorten retention limits?" });
-      expect(dialog).toHaveTextContent("Transcripts: Keep indefinitely → 30 days");
+      const comparison = within(dialog).getByRole("table", { name: "Limits that will shorten" });
+      expect(
+        within(comparison)
+          .getAllByRole("columnheader")
+          .map((header) => header.textContent),
+      ).toEqual(["Content", "Saved limit", "New limit"]);
+      expect(
+        within(comparison).getByRole("row", { name: "Transcripts Keep indefinitely 30 days" }),
+      ).toBeVisible();
       expect(dialog).toHaveAccessibleDescription(
         /apply to existing content.*running and completed exports/,
       );
@@ -161,7 +169,9 @@ describe("run history settings", () => {
     await user.type(context, "60");
     await user.click(screen.getByRole("button", { name: "Save retention" }));
     const dialog = await screen.findByRole("alertdialog");
-    expect(dialog).toHaveTextContent("Historical context: 120 days → 60 days");
+    expect(
+      within(dialog).getByRole("row", { name: "Historical context 120 days 60 days" }),
+    ).toBeVisible();
     expect(dialog).not.toHaveTextContent("running and completed exports");
     await user.click(within(dialog).getByRole("button", { name: "Apply retention limits" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
@@ -205,6 +215,7 @@ describe("run history settings", () => {
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save retention" })).not.toBeInTheDocument();
     const reload = screen.getByRole("button", { name: "Reload saved limits" });
+    expect(evidence).toHaveAccessibleDescription(/Previously loaded: 90 days/);
     expect(reload).toHaveFocus();
     await user.click(reload);
     expect(await screen.findByText(/Your edits are still here/)).toBeVisible();
@@ -216,7 +227,9 @@ describe("run history settings", () => {
     expect(evidence).toHaveAccessibleDescription(/Saved: 180 days/);
     await user.click(screen.getByRole("button", { name: "Save retention" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Shorten retention limits?" });
-    expect(dialog).toHaveTextContent("Validation evidence: 180 days → 120 days");
+    expect(
+      within(dialog).getByRole("row", { name: "Validation evidence 180 days 120 days" }),
+    ).toBeVisible();
     await user.click(within(dialog).getByRole("button", { name: "Apply retention limits" }));
     expect(await screen.findByText(/Retention saved/)).toBeVisible();
     expect(

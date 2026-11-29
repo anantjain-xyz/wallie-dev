@@ -17,6 +17,7 @@ import {
   workspaceSessionsPath,
   workspaceSettingsPath,
 } from "@/lib/routes";
+import { cn } from "@/lib/utils";
 
 type WorkspaceFactoriesSectionProps = {
   canManage: boolean;
@@ -136,7 +137,10 @@ async function FactoryList({
             return (
               <li className="min-w-0" key={factory.id}>
                 <div
-                  className="grid scroll-mt-4 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3"
+                  className={cn(
+                    "grid scroll-mt-4 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-s-2 border-transparent px-3 py-2.5",
+                    open && "border-accent bg-accent-soft",
+                  )}
                   id={open ? "factory-management" : `${FACTORY_ROW_ANCHOR_PREFIX}${factory.id}`}
                 >
                   <div className="min-w-0">
@@ -179,7 +183,7 @@ async function FactoryList({
                 {factory.canManage ? (
                   <div
                     aria-labelledby={nameId}
-                    className="border-t border-border px-4 py-4 sm:py-5"
+                    className="border-s-2 border-t border-border border-s-accent px-3 py-3 sm:px-4 sm:py-4"
                     hidden={!open}
                     id={panelId}
                     role="region"

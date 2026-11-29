@@ -103,7 +103,7 @@ export function WorkspaceFactoryManagementPanel({
   const busy = lifecycleBusy || reportingBusy;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {!archived ? (
         <div className="grid gap-4 sm:grid-cols-2">
           <FactoryIdentityField endpoint={endpoint} factory={factory} field="name" />
@@ -131,37 +131,46 @@ export function WorkspaceFactoryManagementPanel({
       {factory.isDefault && !archived ? (
         <p className="type-secondary text-muted">The workspace default cannot be archived.</p>
       ) : (
-        <DestructiveConfirmationDialog
-          actionLabel={statusLabel}
-          cancelLabel={archived ? "Keep archived" : "Keep active"}
-          description={
-            archived
-              ? "This returns the factory to pickers and browse lists. New sessions can start when setup is ready. Existing access stays the same."
-              : "This hides the factory from pickers and browse lists and stops new sessions. Session history and access records are kept. You can restore it in Settings → Workspace → Factories."
-          }
-          errorMessage={message?.kind === "error" ? message.text : undefined}
-          onConfirm={() => void mutation.run({ action: statusAction })}
-          onOpenChange={(open) => {
-            if (open && busy) return;
-            setLifecycleOpen(open);
-            setMessage(null);
-          }}
-          open={lifecycleOpen}
-          pending={mutation.isBusy}
-          pendingLabel={archived ? "Restoring…" : "Archiving…"}
-          title={`${archived ? "Restore" : "Archive"} ${factory.name}?`}
-          trigger={
-            <button
-              className={
-                archived ? "ui-button min-h-11 sm:min-h-9" : "ui-button-danger min-h-11 sm:min-h-9"
-              }
-              aria-disabled={busy || undefined}
-              type="button"
-            >
-              {statusLabel}
-            </button>
-          }
-        />
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+          <p className="max-w-[68ch] flex-[1_1_20rem] type-secondary text-muted">
+            {archived
+              ? "This returns the factory to pickers and browse lists. New sessions can start when setup is ready."
+              : "This hides the factory from pickers and browse lists and stops new sessions. Session history and access records are kept."}
+          </p>
+          <DestructiveConfirmationDialog
+            actionLabel={statusLabel}
+            cancelLabel={archived ? "Keep archived" : "Keep active"}
+            description={
+              archived
+                ? "This returns the factory to pickers and browse lists. New sessions can start when setup is ready. Existing access stays the same."
+                : "This hides the factory from pickers and browse lists and stops new sessions. Session history and access records are kept. You can restore it in Settings → Workspace → Factories."
+            }
+            errorMessage={message?.kind === "error" ? message.text : undefined}
+            onConfirm={() => void mutation.run({ action: statusAction })}
+            onOpenChange={(open) => {
+              if (open && busy) return;
+              setLifecycleOpen(open);
+              setMessage(null);
+            }}
+            open={lifecycleOpen}
+            pending={mutation.isBusy}
+            pendingLabel={archived ? "Restoring…" : "Archiving…"}
+            title={`${archived ? "Restore" : "Archive"} ${factory.name}?`}
+            trigger={
+              <button
+                className={
+                  archived
+                    ? "ui-button min-h-11 sm:min-h-9"
+                    : "ui-button-danger min-h-11 sm:min-h-9"
+                }
+                aria-disabled={busy || undefined}
+                type="button"
+              >
+                {statusLabel}
+              </button>
+            }
+          />
+        </div>
       )}
     </div>
   );
@@ -184,12 +193,12 @@ function ArchivedReportingDisclosure({
   const locked = busy || disabled;
   return (
     <details
-      className="rounded-md border border-border"
+      className="border-t border-border"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary
         aria-disabled={locked || undefined}
-        className="type-secondary min-h-11 cursor-pointer rounded-md px-4 py-3 font-medium marker:text-muted hover:bg-control-muted focus-visible:outline-2 focus-visible:outline-accent sm:px-5"
+        className="min-h-11 cursor-pointer rounded-md px-2 py-3 type-body font-medium marker:text-muted hover:bg-control-muted"
         onClick={(event) => {
           if (locked) event.preventDefault();
         }}
@@ -505,15 +514,15 @@ function FactoryMembers({
 
   return (
     <div className="space-y-3 border-t border-border pt-4">
-      <h3 className="type-label">Factory members</h3>
+      <h3 className="type-body font-semibold">Factory members</h3>
       <p className="type-secondary text-muted">
         Workspace owners and admins can manage this factory without an assigned role.
       </p>
       {assigned.length ? (
-        <ul className="divide-y divide-border rounded border border-border">
+        <ul className="divide-y divide-border border-y border-border">
           {assigned.map((member) => (
             <li
-              className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]"
+              className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]"
               key={member.id}
             >
               <span className="col-span-2 min-w-0 type-body [overflow-wrap:anywhere] sm:col-span-1">

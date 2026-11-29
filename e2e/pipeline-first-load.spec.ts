@@ -49,7 +49,9 @@ test("Pipeline filters work while the realtime SDK loads", async ({ browser, pag
     releaseSdk();
 
     await page.getByRole("link", { name: "Settings", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Integrations", exact: true, level: 1 }),
+    ).toBeVisible();
     await expect(page.getByRole("heading", { name: "GitHub", exact: true })).toBeVisible();
   } finally {
     releaseSdk();

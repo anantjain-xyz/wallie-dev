@@ -273,7 +273,7 @@ describe("SettingsCategoryNav hash routing", () => {
     expect(nav.className).toContain("lg:sticky");
     expect(nav.className).toContain("lg:top-[calc(var(--shell-scroll-padding)+16px)]");
     expect(nav).toHaveClass("self-start");
-    expect(container.querySelector("ul")).toHaveClass("grid", "grid-cols-3");
+    expect(container.querySelector("ul")).not.toHaveClass("grid-cols-3");
     expect(container.querySelector("ul")).not.toHaveClass("overflow-x-auto");
   });
 
@@ -283,7 +283,8 @@ describe("SettingsCategoryNav hash routing", () => {
 
     const submenu = getByRole("link", { name: "GitHub" }).closest("ul");
     const jump = getByRole("button", { name: "Jump to a section" });
-    expect(submenu).toHaveClass("hidden", "lg:block", "border-l");
+    expect(submenu).toHaveClass("hidden", "lg:block");
+    expect(submenu?.parentElement).toHaveClass("border-s");
     expect(jump).toHaveAttribute("aria-controls", submenu?.id);
     expect(jump).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(jump);

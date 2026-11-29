@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useEffectEvent, useId, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import { useFactoryManagementLeaveGuard } from "@/features/settings/islands/factory-management-navigation";
@@ -12,6 +12,7 @@ import {
   type SettingsCategory,
 } from "@/features/settings/settings-categories";
 import { usePersonalSettingsGuard } from "@/features/settings/personal-settings-navigation";
+import { cn } from "@/lib/utils";
 
 type SettingsCategoryNavProps = {
   activeCategory: SettingsCategory;
@@ -131,12 +132,6 @@ const managerAnchors = new Set([
   "workspace-oauth-connections",
 ]);
 
-const mobileWorkspacePlacement = {
-  integrations: { column: "col-start-1", outline: "max-lg:justify-self-start" },
-  workspace: { column: "col-start-2", outline: "max-lg:justify-self-center" },
-  advanced: { column: "col-start-3", outline: "max-lg:justify-self-end" },
-};
-
 function settingsCategorySubmenu(category: SettingsCategory, canManage: boolean) {
   const submenu = SETTINGS_CATEGORY_SUBMENUS[category];
   return canManage ? submenu : submenu.filter((item) => !managerAnchors.has(item.id));
@@ -163,8 +158,10 @@ export function SettingsCategoryNav({
     (activeAnchor && isFactoryRowAnchor(activeAnchor))
       ? "factories"
       : activeAnchor;
-  const [jumpOpen, setJumpOpen] = useState(false);
+  const [openCategory, setOpenCategory] = useState<SettingsCategory | null>(null);
+  const jumpOpen = openCategory === activeCategory;
   const jumpId = useId();
+  const jumpButton = useRef<HTMLButtonElement>(null);
   const outline = settingsCategorySubmenu(activeCategory, canManage).filter(({ id }) =>
     mountedSectionIds.includes(id),
   );
@@ -172,7 +169,7 @@ export function SettingsCategoryNav({
     const heading = target.querySelector<HTMLElement>("[data-settings-heading]");
     heading?.focus({ preventScroll: true });
     setActiveAnchor(target.id);
-    setJumpOpen(false);
+    setOpenCategory(null);
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
         if (target.isConnected) target.scrollIntoView({ block: "start" });
@@ -288,38 +285,23 @@ export function SettingsCategoryNav({
   return (
     <nav
       aria-label="Settings categories"
-      className="min-w-0 self-start lg:sticky lg:top-[calc(var(--shell-scroll-padding)+16px)] lg:max-h-[calc(100dvh-var(--shell-scroll-padding)-16px)] lg:overflow-y-auto lg:p-1"
+      className="min-w-0 self-start px-1 lg:sticky lg:top-[calc(var(--shell-scroll-padding)+16px)] lg:max-h-[calc(100dvh-var(--shell-scroll-padding)-24px)] lg:overflow-y-auto lg:border-e lg:border-border lg:pb-3 lg:pe-3"
     >
-      <ul className="grid grid-cols-3 items-start gap-x-1.5 lg:flex lg:flex-col lg:items-stretch lg:gap-1.5">
+      <ul className="space-y-0.5">
         {SETTINGS_CATEGORY_LINKS.map((category) => {
           const isActive = category.id === activeCategory;
-          const hasOutline = isActive && outline.length > 0;
-          const placement =
-            category.id === "personal" ? null : mobileWorkspacePlacement[category.id];
-          const spansWorkspaceRow = placement && hasOutline;
           return (
             <li
-              className={`min-w-0 ${
-                !placement
-                  ? "col-span-full row-start-3 mt-2 lg:mt-2.5"
-                  : spansWorkspaceRow
-                    ? "col-span-full row-span-2 row-start-1 grid grid-cols-subgrid grid-rows-subgrid max-lg:pointer-events-none lg:block"
-                    : `row-start-1 ${placement.column}`
-              }`}
+              className={cn(
+                "min-w-0",
+                category.id === "personal" && "mt-2 border-t border-border pt-1",
+              )}
               key={category.id}
             >
               <Link
                 aria-current={isActive ? "page" : undefined}
                 aria-disabled={factoryNavigationBlocked || undefined}
-                className={`settings-anchor min-h-11 touch-manipulation aria-[current=page]:bg-control-muted aria-[current=page]:font-semibold aria-[current=page]:text-foreground lg:min-h-9 ${
-                  placement
-                    ? "max-lg:h-full max-lg:justify-center max-lg:px-2 max-lg:text-center"
-                    : ""
-                } ${
-                  spansWorkspaceRow
-                    ? `${placement.column} row-start-1 pointer-events-auto max-lg:relative max-lg:after:absolute max-lg:after:inset-s-1/2 max-lg:after:top-full max-lg:after:h-1.5 max-lg:after:w-px max-lg:after:bg-border-strong`
-                    : ""
-                }`}
+                className="settings-anchor min-h-11 justify-start rounded-s-none border-s-2 border-transparent touch-manipulation aria-[current=page]:border-accent aria-[current=page]:bg-accent-soft aria-[current=page]:font-semibold aria-[current=page]:text-foreground lg:min-h-9"
                 href={`/w/${workspaceSlug}/settings?category=${category.id}`}
                 onFocus={() => preloadSettingsCategory(category.id)}
                 onNavigate={(event) => {
@@ -328,6 +310,8 @@ export function SettingsCategoryNav({
                     !confirmFactoryLeave()
                   ) {
                     event.preventDefault();
+                  } else {
+                    setOpenCategory(null);
                   }
                 }}
                 onPointerEnter={() => preloadSettingsCategory(category.id)}
@@ -335,33 +319,41 @@ export function SettingsCategoryNav({
                 {category.label}
               </Link>
               {category.id === "personal" ? personalWarning : null}
-              {hasOutline ? (
+              {isActive && outline.length ? (
                 <div
-                  className={`col-span-full mt-1.5 lg:mt-1 ${
-                    placement
-                      ? `row-start-2 pointer-events-auto max-lg:w-2/3 max-lg:min-w-[min(100%,12rem)] ${placement.outline}`
-                      : "max-lg:ml-2"
-                  }`}
+                  className="ms-3 mt-1 mb-1 border-s border-border-strong ps-2"
+                  onKeyDown={(event) => {
+                    const button = jumpButton.current;
+                    if (event.key !== "Escape" || !jumpOpen || !button?.getClientRects().length)
+                      return;
+                    event.stopPropagation();
+                    setOpenCategory(null);
+                    button.focus();
+                  }}
                 >
                   <button
                     aria-controls={jumpId}
                     aria-expanded={jumpOpen}
-                    className="settings-anchor min-h-11 w-full touch-manipulation bg-control-hover lg:hidden"
-                    onClick={() => setJumpOpen(!jumpOpen)}
+                    className="settings-anchor min-h-11 w-full border border-border bg-sheet text-foreground touch-manipulation lg:hidden"
+                    onClick={() => setOpenCategory(jumpOpen ? null : category.id)}
+                    ref={jumpButton}
                     type="button"
                   >
                     Jump to a section
-                    <ChevronDownIcon className={jumpOpen ? "rotate-180" : undefined} />
+                    <ChevronDownIcon
+                      aria-hidden="true"
+                      className={jumpOpen ? "rotate-180" : undefined}
+                    />
                   </button>
-                  <ul
-                    className={`${jumpOpen ? "block" : "hidden lg:block"} ml-2 border-l border-border pl-1.5`}
-                    id={jumpId}
-                  >
+                  <ul className={jumpOpen ? "mt-1 lg:mt-0" : "hidden lg:block"} id={jumpId}>
                     {outline.map((item) => (
                       <li key={item.id}>
                         <a
                           aria-current={item.id === activeSection ? "location" : undefined}
-                          className={`settings-anchor min-h-11 touch-manipulation lg:min-h-0 ${item.id === activeSection ? "settings-anchor-active" : ""}`}
+                          className={cn(
+                            "settings-anchor min-h-11 touch-manipulation [overflow-wrap:anywhere] lg:min-h-8 lg:px-2",
+                            item.id === activeSection && "settings-anchor-active font-semibold",
+                          )}
                           href={`#${item.id}`}
                           onClick={(event) => {
                             if (

@@ -13,6 +13,7 @@ import { useIslandFeedback } from "@/features/settings/islands/island-feedback";
 import { ProfileAvatar } from "@/features/settings/profile-avatar";
 import { readResponseJson } from "@/features/settings/use-api-action";
 import { ROLE_OPTIONS, roleLabel } from "@/features/settings/workspace-member-roles";
+import { WorkspaceRosterActions } from "@/features/settings/workspace-roster-actions";
 import type { WorkspaceInvitationRole } from "@/lib/workspace-invitations/contracts";
 import type { WorkspaceMemberResponse } from "@/lib/workspace-members/contracts";
 
@@ -132,7 +133,7 @@ export function WorkspaceMembersSection({
       {members.length === 0 ? (
         <p className="ui-sheet px-4 py-3 type-body text-muted">No active members.</p>
       ) : (
-        <ul className="divide-y divide-border overflow-hidden rounded-[6px] border border-border bg-sheet">
+        <ul className="ui-sheet divide-y divide-border">
           {members.map((member) => {
             const isOwner = member.role === "owner";
             const isSelf = member.id === currentMemberId;
@@ -144,12 +145,12 @@ export function WorkspaceMembersSection({
 
             return (
               <li
-                className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-2 sm:grid-cols-[minmax(0,1fr)_minmax(5rem,auto)_auto]"
                 key={member.id}
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <ProfileAvatar
-                    className="h-10 w-10 text-sm"
+                    className="size-9 shrink-0 text-sm"
                     name={memberDisplayName(member)}
                     url={member.avatarUrl}
                   />
@@ -165,67 +166,70 @@ export function WorkspaceMembersSection({
                     ) : null}
                   </div>
                 </div>
-                {canManageRow ? (
-                  <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
-                    <button
-                      aria-label={`Change workspace role (${roleLabel(member.role)}) for ${memberActionIdentity(member)}`}
-                      className="ui-button min-h-9"
-                      disabled={busyAction !== null}
-                      onClick={(event) => {
-                        setDialogError(null);
-                        setMemberRoleDraft(member.role as WorkspaceInvitationRole);
-                        setMemberRoleTrigger(event.currentTarget);
-                        setMemberRoleTarget(member);
-                      }}
-                      type="button"
-                    >
-                      <ActionButtonLabel
-                        idle={`Change role (${roleLabel(member.role)})`}
-                        pending={roleBusy}
-                        pendingLabel="Saving…"
-                      />
-                    </button>
-                    <DestructiveConfirmationDialog
-                      actionLabel="Remove member"
-                      cancelLabel="Keep member"
-                      description={
-                        <>
-                          {member.email && member.email !== memberDisplayName(member) ? (
-                            <span className="mb-2 block font-semibold text-foreground [overflow-wrap:anywhere]">
-                              {member.email}
-                            </span>
-                          ) : null}
-                          {
-                            " They’ll lose workspace access immediately. You can invite them again later."
-                          }
-                        </>
-                      }
-                      errorMessage={memberPendingRemoval?.id === member.id ? dialogError : null}
-                      onConfirm={() => void removeMember(member)}
-                      onOpenChange={(open) => {
-                        setDialogError(null);
-                        setMemberPendingRemoval(open ? member : null);
-                      }}
-                      open={memberPendingRemoval?.id === member.id}
-                      pending={removeBusy}
-                      pendingLabel="Removing…"
-                      title={`Remove ${memberDisplayName(member)} from the workspace?`}
-                      trigger={
-                        <button
-                          aria-label={`Remove ${memberActionIdentity(member)} from the workspace`}
-                          className="ui-button min-h-9 gap-2"
-                          disabled={busyAction !== null}
-                          type="button"
-                        >
-                          <XIcon />
-                          Remove
-                        </button>
-                      }
-                    />
-                  </div>
-                ) : (
+                <div className="col-start-2 row-start-1 justify-self-end sm:justify-self-start">
                   <Status label={roleLabel(member.role)} value="not_started" />
-                )}
+                </div>
+                {canManageRow ? (
+                  <div className="col-start-2 row-start-2 justify-self-end sm:col-start-3 sm:row-start-1">
+                    <WorkspaceRosterActions label={memberActionIdentity(member)}>
+                      <button
+                        aria-label={`Change workspace role (${roleLabel(member.role)}) for ${memberActionIdentity(member)}`}
+                        className="ui-button min-h-9"
+                        disabled={busyAction !== null}
+                        onClick={(event) => {
+                          setDialogError(null);
+                          setMemberRoleDraft(member.role as WorkspaceInvitationRole);
+                          setMemberRoleTrigger(event.currentTarget);
+                          setMemberRoleTarget(member);
+                        }}
+                        type="button"
+                      >
+                        <ActionButtonLabel
+                          idle="Change role"
+                          pending={roleBusy}
+                          pendingLabel="Saving…"
+                        />
+                      </button>
+                      <DestructiveConfirmationDialog
+                        actionLabel="Remove member"
+                        cancelLabel="Keep member"
+                        description={
+                          <>
+                            {member.email && member.email !== memberDisplayName(member) ? (
+                              <span className="mb-2 block font-semibold text-foreground [overflow-wrap:anywhere]">
+                                {member.email}
+                              </span>
+                            ) : null}
+                            {
+                              " They’ll lose workspace access immediately. You can invite them again later."
+                            }
+                          </>
+                        }
+                        errorMessage={memberPendingRemoval?.id === member.id ? dialogError : null}
+                        onConfirm={() => void removeMember(member)}
+                        onOpenChange={(open) => {
+                          setDialogError(null);
+                          setMemberPendingRemoval(open ? member : null);
+                        }}
+                        open={memberPendingRemoval?.id === member.id}
+                        pending={removeBusy}
+                        pendingLabel="Removing…"
+                        title={`Remove ${memberDisplayName(member)} from the workspace?`}
+                        trigger={
+                          <button
+                            aria-label={`Remove ${memberActionIdentity(member)} from the workspace`}
+                            className="ui-button min-h-9 gap-2"
+                            disabled={busyAction !== null}
+                            type="button"
+                          >
+                            <XIcon />
+                            Remove
+                          </button>
+                        }
+                      />
+                    </WorkspaceRosterActions>
+                  </div>
+                ) : null}
               </li>
             );
           })}

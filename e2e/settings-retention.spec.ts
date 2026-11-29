@@ -116,6 +116,7 @@ test("retention serializes workspace editors and rechecks shortening against the
       editorPage.getByRole("form", { name: "Run retention" }).getByRole("alert"),
     ).toContainText("Retention limits changed.");
     await expect(transcript(editorPage)).toHaveValue("60");
+    await expect(transcript(editorPage)).toHaveAccessibleDescription(/Previously loaded: 30 days/);
     const reload = editorPage.getByRole("button", { name: "Reload saved limits" });
     await expect(reload).toBeFocused();
     await editorPage.screenshot({ path: info.outputPath("retention-stale-mobile.png") });
@@ -125,7 +126,11 @@ test("retention serializes workspace editors and rechecks shortening against the
     await expect(transcript(editorPage)).toHaveValue("60");
     await save(editorPage).click();
     const confirm = editorPage.getByRole("alertdialog", { name: "Shorten retention limits?" });
-    await expect(confirm).toContainText("Transcripts: 90 days → 60 days");
+    await expect(
+      confirm.getByRole("table", { name: "Limits that will shorten" }).getByRole("row", {
+        name: "Transcripts 90 days 60 days",
+      }),
+    ).toBeVisible();
     await expect(confirm.getByRole("button", { name: "Keep saved limits" })).toBeFocused();
     await editorPage.screenshot({ path: info.outputPath("retention-confirm-mobile.png") });
     await confirm.getByRole("button", { name: "Keep saved limits" }).click();

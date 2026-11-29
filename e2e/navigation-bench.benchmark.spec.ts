@@ -231,7 +231,7 @@ async function waitForSession(page: Page) {
 async function waitForSettings(page: Page) {
   await expect(page).toHaveURL(`${workspacePath}/settings`);
   await expect(
-    page.getByRole("heading", { level: 1, name: "Settings", exact: true }),
+    page.getByRole("heading", { level: 1, name: "Integrations", exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("heading", { name: "GitHub", exact: true })).toBeVisible();
   await expect(page.getByRole("status", { name: "Loading integration details" })).toHaveCount(0);
