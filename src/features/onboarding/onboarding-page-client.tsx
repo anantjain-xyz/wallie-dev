@@ -831,7 +831,7 @@ export function OnboardingPageClient({
   })}#linear`;
 
   return (
-    <div className="min-h-[100svh] bg-canvas text-foreground">
+    <div className="min-h-[100svh] bg-sheet text-foreground dark:bg-canvas">
       <div className="mx-auto w-full max-w-[944px] pb-[max(2rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.875rem,env(safe-area-inset-top))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pt-[max(1.5rem,env(safe-area-inset-top))]">
         <header className="mb-2 flex min-h-12 items-start justify-between gap-3 sm:mb-4">
           <h1 className="min-w-0 pt-2.5 text-[15px] font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-[17px]">
