@@ -6,8 +6,10 @@ import { createPortal } from "react-dom";
 
 import { workspaceFactorySwitchHref } from "@/components/app-shell/workspace-location";
 import { WorkspaceScopeContext } from "@/components/app-shell/workspace-scope-context";
+import { ChevronsUpDownIcon } from "@/components/shared/icons/chevrons-up-down-icon";
+import { FactoryIcon } from "@/components/shared/icons/factory-icon";
 import { FilterSelectTrigger } from "@/components/ui/filter-controls";
-import { Select, SelectContent, SelectItem } from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import {
   activeFactoryOptions,
   factorySwitchHref,
@@ -15,8 +17,10 @@ import {
 } from "@/features/factories/factory-selection";
 import {
   HeaderFactoryMenu,
+  SCOPE_MENU_LABEL_CLASS,
   WORKSPACE_FACTORY_TRIGGER_CLASS,
 } from "@/features/factories/header-factory-menu";
+import { cn } from "@/lib/utils";
 
 import { useScorerDraftGuard } from "./scorer-draft-guard";
 import { scorerFactoryLabel } from "./scorer-factory-label";
@@ -54,10 +58,12 @@ export function ScorerFactorySelector({
     value: factory.id,
     label: `${scorerFactoryLabel(factory, active)}${factory.isDefault ? " · Default" : ""}`,
   }));
+  const currentLabel =
+    choices.find(({ value }) => value === selectedValue)?.label ?? "Factory unavailable";
   const selector = guarded?.manageFactoriesHref ? (
     <HeaderFactoryMenu
       choices={choices}
-      label={choices.find(({ value }) => value === selectedValue)?.label ?? "Factory unavailable"}
+      label={currentLabel}
       manageDisabled={draft?.busy}
       manageHref={guarded.manageFactoriesHref}
       onManage={guardFromPicker}
@@ -68,23 +74,64 @@ export function ScorerFactorySelector({
     />
   ) : (
     <Select value={selectedValue} onValueChange={selectValue}>
-      <FilterSelectTrigger
-        accessibleLabel="Factory"
-        aria-busy={pending}
-        className={guarded ? WORKSPACE_FACTORY_TRIGGER_CLASS : "max-w-full sm:max-w-64"}
-        ref={trigger}
-      />
+      {guarded ? (
+        <SelectTrigger
+          accessibleLabel="Factory"
+          aria-busy={pending}
+          className={WORKSPACE_FACTORY_TRIGGER_CLASS}
+          id="workspace-factory-trigger"
+          indicator={<ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted" />}
+          ref={trigger}
+          title={`Factory: ${currentLabel}`}
+        >
+          <FactoryIcon className="hidden size-3.5 shrink-0 text-muted sm:inline-block" />
+          <span className="min-w-0 truncate">{currentLabel}</span>
+        </SelectTrigger>
+      ) : (
+        <FilterSelectTrigger
+          accessibleLabel="Factory"
+          aria-busy={pending}
+          className="max-w-full sm:max-w-64"
+          ref={trigger}
+        />
+      )}
       <SelectContent
         align={guarded ? "start" : "end"}
-        className="w-max min-w-[max(12rem,var(--radix-select-trigger-width))] max-w-[min(24rem,var(--radix-select-content-available-width,100vw),calc(100vw-(var(--overlay-gutter-inline)*2)))]"
+        className={cn(
+          "w-max min-w-[max(12rem,var(--radix-select-trigger-width))] max-w-[min(24rem,var(--radix-select-content-available-width,100vw),calc(100vw-(var(--overlay-gutter-inline)*2)))]",
+          guarded && "ui-scope-menu min-w-[max(15rem,var(--radix-select-trigger-width))]",
+        )}
       >
         {selectedValue === "unavailable" ? (
-          <SelectItem disabled value="unavailable" wrap>
+          <SelectItem
+            disabled
+            indicatorPosition={guarded ? "end" : "start"}
+            value="unavailable"
+            wrap
+          >
             Factory unavailable
           </SelectItem>
         ) : null}
+        {guarded && choices.length > 0 ? (
+          <div className={SCOPE_MENU_LABEL_CLASS}>Factories</div>
+        ) : null}
         {choices.map(({ label, value }) => (
-          <SelectItem key={value} value={value} wrap>
+          <SelectItem
+            indicatorPosition={guarded ? "end" : "start"}
+            key={value}
+            leading={
+              guarded ? (
+                <FactoryIcon
+                  className={cn(
+                    "mt-0.5 size-4 shrink-0",
+                    selectedValue === value ? "text-accent" : "text-muted",
+                  )}
+                />
+              ) : undefined
+            }
+            value={value}
+            wrap
+          >
             {label}
           </SelectItem>
         ))}

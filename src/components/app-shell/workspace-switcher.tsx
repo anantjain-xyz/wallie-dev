@@ -5,16 +5,51 @@ import Link from "next/link";
 import type { ComponentProps } from "react";
 
 import { CheckIcon } from "@/components/shared/icons/check-icon";
-import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
+import { ChevronsUpDownIcon } from "@/components/shared/icons/chevrons-up-down-icon";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { workspaceBasePath } from "@/lib/routes";
+import { cn } from "@/lib/utils";
 
 export type WorkspaceSwitcherOption = { name: string; slug: string };
+
+function WorkspaceBadge({
+  avatarUrl,
+  name,
+  className,
+}: {
+  avatarUrl?: string | null;
+  className?: string;
+  name: string;
+}) {
+  if (avatarUrl) {
+    return (
+      <Image
+        alt=""
+        className={cn("size-5 shrink-0 rounded-[5px] border border-border object-cover", className)}
+        height={20}
+        src={avatarUrl}
+        width={20}
+      />
+    );
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "flex size-5 shrink-0 items-center justify-center rounded-[5px] border border-border bg-control-muted text-xs font-semibold text-foreground",
+        className,
+      )}
+    >
+      {name.trim().charAt(0).toUpperCase() || "W"}
+    </span>
+  );
+}
 
 export function WorkspaceSwitcher({
   active,
@@ -42,38 +77,26 @@ export function WorkspaceSwitcher({
       <DropdownMenuTrigger asChild>
         <button
           aria-label={`Switch workspace: ${active.name}`}
-          className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded-[6px] px-1 py-1 text-left hover:bg-control-hover sm:max-w-56 sm:flex-initial sm:px-2"
+          className="ui-shell-scope-trigger max-w-full font-semibold sm:max-w-52 sm:gap-2"
+          title={`Workspace: ${active.name}`}
           type="button"
         >
-          {avatarUrl ? (
-            <Image
-              alt=""
-              className="hidden size-6 shrink-0 rounded-[5px] border border-border object-cover sm:block"
-              height={24}
-              src={avatarUrl}
-              width={24}
-            />
-          ) : (
-            <span
-              aria-hidden="true"
-              className="hidden size-6 shrink-0 items-center justify-center rounded-[5px] border border-border bg-control-hover type-annotation font-semibold text-foreground sm:flex"
-            >
-              {active.name.trim().charAt(0).toUpperCase() || "W"}
-            </span>
-          )}
-          <span className="min-w-0">
-            <span aria-hidden="true" className="type-secondary block text-muted">
-              Workspace
-            </span>
-            <span className="ui-shell-scope-value line-clamp-2">{active.name}</span>
-          </span>
-          <ChevronDownIcon className="size-3 shrink-0 text-muted" />
+          <WorkspaceBadge
+            avatarUrl={avatarUrl}
+            className={avatarUrl ? "hidden sm:block" : "hidden sm:flex"}
+            name={active.name}
+          />
+          <span className="min-w-0 truncate">{active.name}</span>
+          <ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        className="min-w-52 max-w-[min(20rem,calc(100vw-1rem))] overflow-y-auto"
+        className="ui-scope-menu min-w-56 max-w-[min(20rem,calc(100vw-1rem))] overflow-y-auto"
         label="Switch workspace"
       >
+        <DropdownMenuLabel className="px-2.5 pb-1 pt-1.5 text-xs font-medium normal-case tracking-normal text-muted">
+          Workspaces
+        </DropdownMenuLabel>
         {workspaces.map(({ name, slug }) => {
           const isCurrent = slug === active.slug;
           const ambiguousName = (nameCounts.get(name.trim().toLowerCase()) ?? 0) > 1;
@@ -86,16 +109,17 @@ export function WorkspaceSwitcher({
                 {...(isCurrent ? currentPipelineLink : { href: workspaceBasePath(slug) })}
                 aria-current={isCurrent ? "true" : undefined}
                 aria-label={detail ? `${name} ${detail}` : undefined}
-                className="justify-between whitespace-normal"
+                className="whitespace-normal"
                 prefetch={false}
               >
-                <span className="min-w-0 [overflow-wrap:anywhere]">
-                  <span className="block">{name}</span>
-                  {detail ? (
-                    <span className="block type-annotation text-muted">{detail}</span>
-                  ) : null}
+                <WorkspaceBadge avatarUrl={isCurrent ? avatarUrl : null} name={name} />
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                  <span className={cn("block", isCurrent ? "font-semibold" : "font-medium")}>
+                    {name}
+                  </span>
+                  {ambiguousName ? <span className="block text-xs text-muted">{slug}</span> : null}
                 </span>
-                {isCurrent ? <CheckIcon className="size-3.5 shrink-0 text-muted" /> : null}
+                {isCurrent ? <CheckIcon className="ml-auto size-3.5 shrink-0 text-accent" /> : null}
               </Link>
             </DropdownMenuItem>
           );

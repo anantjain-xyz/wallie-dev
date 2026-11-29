@@ -497,6 +497,7 @@ export function Select({
 type SelectTriggerProps = Omit<React.ComponentProps<"button">, "type"> & {
   accessibleLabel?: string;
   fallbackLabel?: string;
+  indicator?: ReactNode;
   ref?: Ref<HTMLButtonElement>;
 };
 
@@ -505,6 +506,7 @@ export function SelectTrigger({
   children,
   className,
   fallbackLabel,
+  indicator,
   ref,
   ...props
 }: SelectTriggerProps) {
@@ -538,6 +540,7 @@ export function SelectTrigger({
 
   return (
     <button
+      data-state={context.open ? "open" : "closed"}
       data-value={context.value}
       {...props}
       aria-controls={context.listboxId}
@@ -564,7 +567,7 @@ export function SelectTrigger({
       type="button"
     >
       {children ?? <span className="min-w-0 truncate">{selectedLabel}</span>}
-      <ChevronDownIcon className="text-muted" />
+      {indicator ?? <ChevronDownIcon className="text-muted" />}
     </button>
   );
 }
@@ -646,7 +649,9 @@ function SelectGroup({
 type SelectItemProps = {
   children: ReactNode;
   className?: string;
+  description?: ReactNode;
   disabled?: boolean;
+  indicatorPosition?: "start" | "end";
   leading?: ReactNode;
   value: string;
   wrap?: boolean;
@@ -655,22 +660,36 @@ type SelectItemProps = {
 export function SelectItem({
   children,
   className,
+  description,
   disabled = false,
+  indicatorPosition = "start",
   leading,
   value,
   wrap = false,
 }: SelectItemProps) {
   const context = useSelectContext();
+  const labelId = useId();
+  const descriptionId = useId();
   const highlighted = context.highlightedValue === value;
   const selected = context.value === value;
+  const endIndicator = indicatorPosition === "end";
 
   return (
     <div
+      aria-describedby={description ? descriptionId : undefined}
       aria-disabled={disabled || undefined}
+      aria-labelledby={description ? labelId : undefined}
       aria-selected={selected}
-      className={cn("ui-select-item", wrap && "items-start", className)}
+      className={cn(
+        "ui-select-item",
+        wrap && "items-start",
+        endIndicator && "gap-2.5 px-2.5 py-1.5 text-[13px]",
+        endIndicator && selected && "bg-control-muted",
+        className,
+      )}
       data-disabled={disabled ? "" : undefined}
       data-highlighted={highlighted ? "" : undefined}
+      data-selected={selected ? "" : undefined}
       data-value={value}
       id={context.optionId(value)}
       onClick={() => {
@@ -683,15 +702,42 @@ export function SelectItem({
       role="option"
       tabIndex={highlighted ? 0 : -1}
     >
-      {selected ? (
+      {!endIndicator && selected ? (
         <span aria-hidden="true" className={cn("absolute left-2.5", wrap && "top-2.5")}>
           <CheckIcon />
         </span>
       ) : null}
       {leading}
-      <span className={wrap ? "min-w-0 whitespace-normal break-words" : "min-w-0 truncate"}>
-        {children}
-      </span>
+      {description ? (
+        <span className="min-w-0 flex-1">
+          <span
+            className={cn(
+              "block leading-4",
+              selected ? "font-semibold" : "font-medium",
+              wrap ? "whitespace-normal break-words" : "truncate",
+            )}
+            id={labelId}
+          >
+            {children}
+          </span>
+          <span className="mt-0.5 block text-xs leading-4 text-muted" id={descriptionId}>
+            {description}
+          </span>
+        </span>
+      ) : (
+        <span
+          className={cn(
+            endIndicator && "flex-1",
+            endIndicator && (selected ? "font-semibold" : "font-medium"),
+            wrap ? "min-w-0 whitespace-normal break-words" : "min-w-0 truncate",
+          )}
+        >
+          {children}
+        </span>
+      )}
+      {endIndicator && selected ? (
+        <CheckIcon className={cn("ml-auto size-3.5 shrink-0 text-accent", wrap && "mt-0.5")} />
+      ) : null}
     </div>
   );
 }
