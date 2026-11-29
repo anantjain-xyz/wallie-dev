@@ -93,13 +93,14 @@ export default async function RunInspectorPage({
               initialPage={data.transcript}
               runId={data.run.id}
               workspaceId={data.workspaceId}
+              inRunRecord
             />
           ) : (
             <section
-              className="ui-sheet space-y-3 p-4 sm:p-6"
+              className="min-w-0 space-y-3 p-4 sm:p-5"
               aria-labelledby="transcript-unavailable"
             >
-              <h2 id="transcript-unavailable" className="type-heading text-foreground">
+              <h2 id="transcript-unavailable" className="type-section-title">
                 Transcript
               </h2>
               <p className="type-body text-muted">Couldn’t load the transcript.</p>

@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ArtifactEvidenceInspector } from "./artifact-evidence-inspector";
 import type { InspectedArtifact } from "./artifact-evidence-inspector-data";
+import { BrowserScreenshotInspector } from "./browser-screenshot-evidence";
+import { BrowserVideoInspector } from "./browser-video-evidence";
 
 const workspaceId = "11111111-1111-4111-8111-111111111111";
 const sessionId = "22222222-2222-4222-8222-222222222222";
@@ -67,6 +70,40 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
+
+it.each([
+  ["Browser screenshots", BrowserScreenshotInspector, "Screenshot evidence is unavailable."],
+  ["Browser recordings", BrowserVideoInspector, "Recording evidence is unavailable."],
+] as const)(
+  "keeps %s lazy, standalone, and pinned to the Trial attempt",
+  async (label, Inspector, message) => {
+    const user = userEvent.setup();
+    const trial = {
+      endpoint: "/api/trials/example/media/output",
+      side: "output",
+      runId,
+      attemptCount: 2,
+      commitSha: "c".repeat(40),
+      treeSha: "e".repeat(40),
+    } as const;
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        browserEvidence: [
+          { ...trial, attemptCount: 3, createdAt: artifact.recordedAt, records: [] },
+        ],
+      }),
+    );
+    render(<Inspector trial={trial} />);
+    const control = screen.getByRole("button", { name: label });
+    expect(control.classList.contains("ui-button")).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await user.tab();
+    await user.keyboard("{Enter}");
+    await screen.findByText(message);
+    expect(document.activeElement).toBe(control);
+    expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([trial.endpoint]);
+  },
+);
 
 describe("artifact provenance inspector", () => {
   it("opens the same immutable artifact from a run or review without loading history", async () => {
@@ -159,6 +196,43 @@ describe("artifact provenance inspector", () => {
       reportPath,
     ]);
   });
+
+  it.each([runSource, reviewSource])(
+    "puts the available file before its exact technical details ($kind)",
+    async (source) => {
+      const user = userEvent.setup();
+      if (source.kind === "review") {
+        fetchMock.mockResolvedValueOnce(
+          Response.json({ workspaceId, workspaceSlug: "demo", runId }),
+        );
+      }
+      fetchMock.mockResolvedValueOnce(Response.json({ artifact }));
+      render(<ArtifactEvidenceInspector source={source} />);
+
+      await user.tab();
+      expect(document.activeElement).toBe(trigger());
+      expect(fetchMock).not.toHaveBeenCalled();
+      await user.keyboard("{Enter}");
+      const download = await screen.findByRole("button", { name: "Download file" });
+      expect(document.activeElement).toBe(trigger());
+      await user.tab();
+      expect(document.activeElement).toBe(download);
+      const technical = screen.getByText("Technical details");
+      expect(
+        download.compareDocumentPosition(technical) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      const details = technical.closest("details");
+      expect(details?.open).toBe(false);
+
+      await user.click(technical);
+      expect(details?.open).toBe(true);
+      expect(within(details!).getByText(artifactId)).toBeTruthy();
+      expect(within(details!).getByText(artifact.validation!.treeSha)).toBeTruthy();
+      expect(fetchMock.mock.calls.map(([path]) => path)).toEqual(
+        source.kind === "review" ? [provenancePath, exactPath] : [exactPath],
+      );
+    },
+  );
 
   it("starts from the first catalog page when no accepted artifact was recorded", async () => {
     fetchMock.mockResolvedValueOnce(Response.json({ items: [report], nextCursor: "page2" }));

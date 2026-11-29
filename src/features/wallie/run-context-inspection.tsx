@@ -4,6 +4,7 @@ import { TimeDisplay } from "@/components/shared/time-display";
 import { MetadataItem, MetadataList, PageSection } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
 import type { RunInspectorContext } from "@/features/wallie/run-inspector-data";
+import { RunTechnicalDetails } from "@/features/wallie/run-technical-details";
 import { workspaceContextPath, workspaceMemoryPath, workspaceRunDetailPath } from "@/lib/routes";
 
 const reasonLabels = {
@@ -20,7 +21,11 @@ const reasonLabels = {
 };
 
 function digest(value: string) {
-  return <span className="[overflow-wrap:anywhere]">{value}</span>;
+  return (
+    <code className="[overflow-wrap:anywhere]" translate="no">
+      {value}
+    </code>
+  );
 }
 
 export function RunContextInspection({
@@ -51,8 +56,7 @@ export function RunContextInspection({
     >
       <div className="ui-sheet min-w-0 divide-y divide-border">
         <div className="p-4 sm:p-5">
-          <MetadataList>
-            <MetadataItem label="Manifest digest" value={digest(manifestSha256)} monospace />
+          <MetadataList className="sm:grid-cols-3 [&>div]:grid-cols-1 [&>div]:gap-1 [&>div]:border-0 [&>div]:py-0">
             <MetadataItem
               label="Frozen"
               value={<TimeDisplay value={createdAt} initialNow={initialNow} />}
@@ -66,7 +70,7 @@ export function RunContextInspection({
                 label="Retry origin"
                 value={
                   <Link
-                    className="underline underline-offset-4"
+                    className="text-accent underline underline-offset-4"
                     href={workspaceRunDetailPath(workspaceSlug, originRunId)}
                   >
                     Open original attempt
@@ -77,7 +81,7 @@ export function RunContextInspection({
           </MetadataList>
         </div>
         <div className="space-y-3 p-4 sm:p-5">
-          <h3 className="type-label">Context documents</h3>
+          <h3 className="type-body font-semibold">Context documents</h3>
           {manifest.documents.length ? (
             <ul className="divide-y divide-border">
               {manifest.documents.map((document) => (
@@ -120,30 +124,24 @@ export function RunContextInspection({
                       }
                     />
                   </div>
-                  <MetadataList>
-                    <MetadataItem label="Source ID" value={digest(document.sourceId)} monospace />
-                    <MetadataItem
-                      label="Revision ID"
-                      value={digest(document.revisionId)}
-                      monospace
-                    />
-                    {document.status === "selected" ? (
-                      <>
-                        <MetadataItem
-                          label="Upstream commit"
-                          value={digest(document.upstreamRevision)}
-                          monospace
-                        />
-                        <MetadataItem
-                          label="Content digest"
-                          value={digest(document.contentSha256)}
-                          monospace
-                        />
-                      </>
-                    ) : (
-                      <MetadataItem label="Reason" value={reasonLabels[document.reason]} />
-                    )}
-                  </MetadataList>
+                  {document.status !== "selected" ? (
+                    <p className="type-secondary text-muted">{reasonLabels[document.reason]}</p>
+                  ) : null}
+                  <RunTechnicalDetails
+                    className="p-0 sm:p-0"
+                    entries={[
+                      ["Source ID", document.sourceId],
+                      ["Revision ID", document.revisionId],
+                      [
+                        "Upstream commit",
+                        document.status === "selected" ? document.upstreamRevision : null,
+                      ],
+                      [
+                        "Content digest",
+                        document.status === "selected" ? document.contentSha256 : null,
+                      ],
+                    ]}
+                  />
                 </li>
               ))}
             </ul>
@@ -154,7 +152,7 @@ export function RunContextInspection({
           )}
         </div>
         <div className="space-y-3 p-4 sm:p-5">
-          <h3 className="type-label">Factory memory</h3>
+          <h3 className="type-body font-semibold">Factory memory</h3>
           {memories.length ? (
             <ul className="divide-y divide-border">
               {memories.map((memory) => (
@@ -180,26 +178,18 @@ export function RunContextInspection({
                       label={memory.status === "selected" ? "Used" : "Omitted"}
                     />
                   </div>
-                  <MetadataList>
-                    <MetadataItem label="Memory ID" value={digest(memory.memoryId)} monospace />
-                    <MetadataItem label="Revision ID" value={digest(memory.revisionId)} monospace />
-                    {memory.status === "selected" ? (
-                      <>
-                        <MetadataItem
-                          label="Approval ID"
-                          value={digest(memory.approvalId)}
-                          monospace
-                        />
-                        <MetadataItem
-                          label="Content digest"
-                          value={digest(memory.sha256)}
-                          monospace
-                        />
-                      </>
-                    ) : (
-                      <MetadataItem label="Reason" value={reasonLabels[memory.reason]} />
-                    )}
-                  </MetadataList>
+                  {memory.status !== "selected" ? (
+                    <p className="type-secondary text-muted">{reasonLabels[memory.reason]}</p>
+                  ) : null}
+                  <RunTechnicalDetails
+                    className="p-0 sm:p-0"
+                    entries={[
+                      ["Memory ID", memory.memoryId],
+                      ["Revision ID", memory.revisionId],
+                      ["Approval ID", memory.status === "selected" ? memory.approvalId : null],
+                      ["Content digest", memory.status === "selected" ? memory.sha256 : null],
+                    ]}
+                  />
                 </li>
               ))}
             </ul>
@@ -211,8 +201,10 @@ export function RunContextInspection({
             </p>
           )}
         </div>
-        <details className="p-4 sm:p-5">
-          <summary className="type-label cursor-pointer">Required inputs and conversation</summary>
+        <details className="px-4 py-2 sm:px-5">
+          <summary className="type-secondary w-fit cursor-pointer rounded-sm py-3 font-medium sm:py-2">
+            Required inputs and conversation
+          </summary>
           {manifest.required.length > 0 && (
             <ul className="mt-3 space-y-2">
               {manifest.required.map((item) => (
@@ -233,6 +225,12 @@ export function RunContextInspection({
             omitted by budget. {manifest.conversation.olderOmitted} earlier messages outside the
             recorded window.
           </p>
+        </details>
+        <details className="px-4 py-2 sm:px-5">
+          <summary className="type-secondary w-fit cursor-pointer rounded-sm py-3 font-medium text-muted hover:text-foreground sm:py-2">
+            Manifest digest
+          </summary>
+          <p className="type-code mt-1 text-foreground">{digest(manifestSha256)}</p>
         </details>
       </div>
     </PageSection>

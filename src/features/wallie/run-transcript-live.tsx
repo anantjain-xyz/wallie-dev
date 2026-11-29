@@ -16,12 +16,16 @@ import {
   subscribeDeferredAuthenticatedChannel,
 } from "@/lib/supabase/deferred-browser";
 import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
+import { cn } from "@/lib/utils";
+
+import styles from "./run-record.module.css";
 
 type TranscriptState = RunTranscriptPage;
 type Props = {
   workspaceId: string;
   runId: string;
   initialPage: RunTranscriptPage;
+  inRunRecord?: boolean;
   trialEndpoint?: string;
 };
 
@@ -50,7 +54,7 @@ export function RunTranscriptLive(props: Props) {
   return <TranscriptPanel key={key} {...props} />;
 }
 
-function TranscriptPanel({ workspaceId, runId, initialPage, trialEndpoint }: Props) {
+function TranscriptPanel({ workspaceId, runId, initialPage, inRunRecord, trialEndpoint }: Props) {
   const router = useRouter();
   const supabaseConfig = useSupabasePublicConfig();
   const { connection, recovery } = useRealtimeRecovery();
@@ -273,7 +277,12 @@ function TranscriptPanel({ workspaceId, runId, initialPage, trialEndpoint }: Pro
 
   if (unavailable)
     return (
-      <p role="alert" className="type-body text-muted" ref={unavailableMessage} tabIndex={-1}>
+      <p
+        role="alert"
+        className={cn("type-body text-muted", inRunRecord && "p-4 sm:p-5")}
+        ref={unavailableMessage}
+        tabIndex={-1}
+      >
         {trialEndpoint
           ? "This attempt’s transcript isn’t available. Refresh trial evidence to check again."
           : "This transcript is no longer available here."}
@@ -282,11 +291,14 @@ function TranscriptPanel({ workspaceId, runId, initialPage, trialEndpoint }: Pro
 
   return (
     <section
-      className="ui-sheet min-w-0 p-4 sm:p-6"
+      className={cn("min-w-0 p-4", inRunRecord ? "sm:p-5" : "ui-sheet sm:p-6")}
       aria-labelledby="run-transcript-heading"
       ref={panel}
     >
-      <h2 id="run-transcript-heading" className="type-heading text-foreground">
+      <h2
+        id="run-transcript-heading"
+        className={inRunRecord ? "type-section-title" : "type-heading text-foreground"}
+      >
         Transcript
       </h2>
       {needsLive ? <LiveConnectionNotice state={connection} onRetry={recovery.retry} /> : null}
@@ -317,9 +329,12 @@ function TranscriptPanel({ workspaceId, runId, initialPage, trialEndpoint }: Pro
           This transcript expired under the workspace retention policy.
         </p>
       ) : state.entries.length ? (
-        <ol aria-label="Run activity" className="mt-3 divide-y divide-border">
+        <ol
+          aria-label="Run activity"
+          className={cn("mt-3 divide-y divide-border", inRunRecord && styles.trace)}
+        >
           {state.entries.map((entry) => (
-            <TranscriptLine entry={entry} key={entry.id} />
+            <TranscriptLine entry={entry} inRunRecord={inRunRecord} key={entry.id} />
           ))}
         </ol>
       ) : (
@@ -383,12 +398,20 @@ function TranscriptCoverage({ state }: { state: TranscriptState }) {
   );
 }
 
-function TranscriptLine({ entry }: { entry: RunTranscriptEntry }) {
+function TranscriptLine({
+  entry,
+  inRunRecord,
+}: {
+  entry: RunTranscriptEntry;
+  inRunRecord?: boolean;
+}) {
   const { label, text } = describeEntry(entry);
   return (
-    <li className="min-w-0 py-3">
+    <li className={cn("min-w-0", inRunRecord ? "py-2.5" : "py-3")}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="type-label font-medium text-foreground">{label}</span>
+        <span className={cn("type-label text-foreground", inRunRecord && "font-semibold")}>
+          {label}
+        </span>
         <span className="type-annotation text-muted">#{entry.sequence}</span>
         {entry.causationSequence !== null ? (
           <span className="type-annotation text-muted">From #{entry.causationSequence}</span>
@@ -399,8 +422,19 @@ function TranscriptLine({ entry }: { entry: RunTranscriptEntry }) {
         {entry.truncated ? <span className="type-annotation text-warning">Shortened</span> : null}
       </div>
       {text ? (
-        <p className="mt-1 whitespace-pre-wrap break-words type-body text-muted [overflow-wrap:anywhere]">
-          {text}
+        <p
+          className={cn(
+            "type-body mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]",
+            inRunRecord ? "max-w-[70ch] text-foreground" : "text-muted",
+          )}
+        >
+          {inRunRecord && entry.kind === "tool_call" ? (
+            <code className="type-code" translate="no">
+              {text}
+            </code>
+          ) : (
+            text
+          )}
         </p>
       ) : null}
     </li>

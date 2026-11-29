@@ -52,8 +52,8 @@ export function RunsListFilters({
   }
 
   return (
-    <div aria-label="Run filters" className="mb-5 border-y border-border py-3" role="group">
-      <div className="flex min-w-0 flex-wrap items-end gap-2">
+    <div aria-label="Run filters" className="mb-5 border-b border-border pb-3" role="group">
+      <div className="grid min-w-0 grid-cols-2 items-end gap-2 max-sm:[&_[role=combobox]]:min-h-11 sm:flex sm:flex-wrap">
         <FilterSelect
           label="Status"
           name="status"

@@ -31,6 +31,9 @@ import type { RunInspectorNames } from "@/features/wallie/run-inspector-names";
 import { RunTechnicalDetails } from "@/features/wallie/run-technical-details";
 import type { WorkflowInspectionHeader } from "@/lib/factory-workflows/inspection-contracts";
 import { workspaceAgentDetailPath, workspaceRunsPath } from "@/lib/routes";
+import { cn } from "@/lib/utils";
+
+import styles from "./run-record.module.css";
 
 export function RunInspector({
   run,
@@ -88,6 +91,7 @@ export function RunInspector({
         ? "This attempt was canceled."
         : null;
   const showArtifact = artifact.kind !== "none" || run.status === "success";
+  const hasAcceptedOutput = artifact.kind === "available";
   const cost = runCatalogCostLabel(run);
   const recorded = executionProfile?.kind === "recorded" ? executionProfile.profile : null;
   const currentProfile =
@@ -120,152 +124,178 @@ export function RunInspector({
   return (
     <PageContainer className="pt-5 sm:pt-10">
       <PageHeader
-        actions={
-          <>
-            <Status
-              label={
-                run.interrupted ? "Interrupted" : run.status === "started" ? "Starting" : undefined
-              }
-              value={agentRunStatusValue(run.status)}
-            />
-            {benchmarkCapture}
-          </>
-        }
+        actions={benchmarkCapture}
         actionsRightOnDesktop
+        className="mb-4 sm:mb-6"
         description={
           <>
-            {run.stageName ?? "Session run"} ·{" "}
-            {run.stageOrdinal === null ? (
-              <TimeDisplay initialNow={initialNow} value={run.createdAt} />
-            ) : (
-              `Attempt ${run.stageOrdinal}`
-            )}
-            {archivedFactory ? " · Archived factory · Read-only run history" : null}
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span>
+                {run.stageName ?? "Session run"} ·{" "}
+                {run.stageOrdinal === null ? (
+                  <TimeDisplay initialNow={initialNow} value={run.createdAt} />
+                ) : (
+                  `Attempt ${run.stageOrdinal}`
+                )}
+              </span>
+              <Status
+                compact
+                label={
+                  run.interrupted
+                    ? "Interrupted"
+                    : run.status === "started"
+                      ? "Starting"
+                      : undefined
+                }
+                value={agentRunStatusValue(run.status)}
+              />
+            </span>
+            {archivedFactory ? (
+              <span className="mt-1.5 block font-medium">
+                Archived factory · Read-only run history
+              </span>
+            ) : null}
           </>
         }
         eyebrow={
           <BackLink
-            className="hover:text-foreground"
+            className="min-h-11 rounded-sm hover:text-foreground sm:min-h-8"
             href={returnTo?.href ?? workspaceRunsPath(workspaceSlug)}
           >
             {returnTo?.label ?? "Back to runs"}
           </BackLink>
         }
         eyebrowAsPlain
-        title={run.sessionTitle}
+        title={<h1 className="type-display [overflow-wrap:anywhere]">{run.sessionTitle}</h1>}
+        titleAsChild
       />
 
       <div className="space-y-6">
-        <PageSection anchorId="run-outcome" title="Outcome">
-          <div className="ui-sheet divide-y divide-border">
-            {cause || recovery || showArtifact ? (
-              <div className="grid gap-x-6 gap-y-4 px-4 py-4 sm:grid-cols-2 sm:px-5">
-                {cause ? (
-                  <div className="min-w-0">
-                    <h3 className="type-label text-foreground">Why it stopped</h3>
-                    <p className="mt-1 text-sm text-muted">{cause}</p>
-                  </div>
-                ) : null}
-                {recovery ? (
-                  <div className="min-w-0">
-                    <h3 className="type-label text-foreground">{recovery.title}</h3>
-                    <p className="mt-1 text-sm text-muted">{recovery.description}</p>
-                    {recovery.scheduledAt ? (
-                      <p className="mt-1 text-xs text-muted">
-                        Scheduled for{" "}
-                        <TimeDisplay initialNow={initialNow} value={recovery.scheduledAt} />
-                      </p>
-                    ) : null}
-                  </div>
-                ) : null}
-                {showArtifact ? (
-                  <div className="min-w-0">
-                    <h3 className="type-label text-foreground">Accepted run output</h3>
-                    <p className="mt-1 text-sm text-muted [overflow-wrap:anywhere]">
-                      {artifact.kind === "available" ? (
-                        <Link
-                          className="text-foreground underline underline-offset-4"
-                          href={artifact.href}
-                          prefetch={false}
-                        >
-                          {artifact.stageSlug} · Version {artifact.version}
-                        </Link>
-                      ) : artifact.kind === "none" ? (
-                        "No artifact was accepted."
-                      ) : artifact.kind === "unrecorded" ? (
-                        "An exact artifact link was not recorded for this run."
-                      ) : (
-                        "Artifact details could not be loaded."
-                      )}
+        <section
+          aria-labelledby="run-outcome-heading"
+          className="ui-sheet scroll-mt-3 space-y-3 bg-canvas px-4 pt-4 pb-2 sm:px-5"
+          id="run-outcome"
+        >
+          <h2 className="type-section-title" id="run-outcome-heading">
+            Outcome
+          </h2>
+          {cause || recovery || showArtifact ? (
+            <div className={cn("grid gap-3", cause && recovery && "sm:grid-cols-2 sm:gap-5")}>
+              {cause ? (
+                <div className="min-w-0 max-w-[66ch]">
+                  <h3 className="type-secondary font-semibold">Why it stopped</h3>
+                  <p className="type-body mt-1 text-muted">{cause}</p>
+                </div>
+              ) : null}
+              {recovery ? (
+                <div
+                  className={cn(
+                    "min-w-0 max-w-[66ch]",
+                    cause &&
+                      "border-t border-border pt-3 sm:border-t-0 sm:border-s sm:pt-0 sm:ps-5",
+                  )}
+                >
+                  <h3 className="type-secondary font-semibold">{recovery.title}</h3>
+                  <p className="type-body mt-1 text-muted">{recovery.description}</p>
+                  {recovery.scheduledAt ? (
+                    <p className="mt-1 text-xs text-muted">
+                      Scheduled for{" "}
+                      <TimeDisplay initialNow={initialNow} value={recovery.scheduledAt} />
                     </p>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-5">
+                  ) : null}
+                </div>
+              ) : null}
+              {showArtifact ? (
+                <div className="col-span-full min-w-0 max-w-[66ch]">
+                  <h3 className="type-secondary font-semibold">Accepted run output</h3>
+                  <p className="type-body mt-1 text-muted [overflow-wrap:anywhere]">
+                    {artifact.kind === "available" ? (
+                      <Link
+                        className="inline-flex min-h-11 items-center rounded-sm text-xl font-semibold tracking-tight text-accent underline underline-offset-4"
+                        href={artifact.href}
+                        prefetch={false}
+                      >
+                        {artifact.stageSlug} · Version {artifact.version}
+                      </Link>
+                    ) : artifact.kind === "none" ? (
+                      "No artifact was accepted."
+                    ) : artifact.kind === "unrecorded" ? (
+                      "An exact artifact link was not recorded for this run."
+                    ) : (
+                      "Artifact details could not be loaded."
+                    )}
+                  </p>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border pt-1">
+            {recovery?.href ? (
               <Link
-                className="ui-button min-h-11 sm:min-h-9"
-                href={run.sessionRunHref}
+                className={cn(styles.recordLink, !hasAcceptedOutput && styles.recoveryLink)}
+                href={recovery.href}
                 prefetch={false}
               >
-                Open session #{run.sessionNumber}
+                Open newer attempt
               </Link>
-              {recovery?.href ? (
-                <Link
-                  className="ui-button min-h-11 sm:min-h-9"
-                  href={recovery.href}
-                  prefetch={false}
-                >
-                  Open newer attempt
-                </Link>
-              ) : null}
-              <a
-                className="inline-flex min-h-11 items-center text-sm underline underline-offset-4 sm:min-h-9"
-                href="#run-transcript"
-              >
-                Transcript
-              </a>
-              <a
-                className="inline-flex min-h-11 items-center text-sm underline underline-offset-4 sm:min-h-9"
-                href="#run-evidence"
-              >
-                Evidence
-              </a>
-            </div>
+            ) : null}
+            <Link
+              className={cn(
+                styles.recordLink,
+                !archivedFactory &&
+                  !hasAcceptedOutput &&
+                  recovery?.sessionAction &&
+                  styles.recoveryLink,
+              )}
+              href={run.sessionRunHref}
+              prefetch={false}
+            >
+              Open session #{run.sessionNumber}
+            </Link>
+            <a className={styles.recordLink} href="#run-transcript">
+              Transcript
+            </a>
+            <a className={styles.recordLink} href="#run-evidence">
+              Evidence
+            </a>
           </div>
-        </PageSection>
-
-        <div id="run-transcript" className="scroll-mt-8" tabIndex={-1}>
-          {transcript}
-        </div>
-
-        <section
-          aria-labelledby="run-evidence-heading"
-          className="ui-sheet scroll-mt-8 space-y-3 px-4 py-4 sm:px-5"
-          id="run-evidence"
-          tabIndex={-1}
-        >
-          <h2 className="type-heading" id="run-evidence-heading">
-            Evidence
-          </h2>
-          <ArtifactEvidenceInspector
-            source={{
-              kind: "run",
-              workspaceId,
-              runId: run.id,
-              sessionId: run.sessionId,
-              artifactId: artifact.kind === "available" ? artifact.id : null,
-            }}
-          />
         </section>
 
+        <div className={cn("ui-sheet", styles.recordBody)}>
+          <div id="run-transcript" className={styles.anchor} tabIndex={-1}>
+            {transcript}
+          </div>
+          <section
+            aria-labelledby="run-evidence-heading"
+            className={cn(styles.anchor, styles.evidence, "px-4 py-4 sm:px-5")}
+            id="run-evidence"
+            tabIndex={-1}
+          >
+            <h2 className="type-section-title mb-1" id="run-evidence-heading">
+              Evidence
+            </h2>
+            <ArtifactEvidenceInspector
+              source={{
+                kind: "run",
+                workspaceId,
+                runId: run.id,
+                sessionId: run.sessionId,
+                artifactId: artifact.kind === "available" ? artifact.id : null,
+              }}
+            />
+          </section>
+        </div>
+
         {workflowInspection ? (
-          <WorkflowInspectionDisclosure
-            key={run.id}
-            header={workflowInspection}
-            initialNow={initialNow}
-            workspaceSlug={workspaceSlug}
-          />
+          <div className="border-y border-border px-4 sm:px-5">
+            <WorkflowInspectionDisclosure
+              key={run.id}
+              header={workflowInspection}
+              initialNow={initialNow}
+              readOnly={archivedFactory}
+              workspaceSlug={workspaceSlug}
+            />
+          </div>
         ) : null}
         <section
           aria-labelledby="run-details-heading"
@@ -657,11 +687,13 @@ function recoveryNotice(
   description: string;
   scheduledAt?: string | null;
   href?: string;
+  sessionAction?: boolean;
 } | null {
   const recovery = run.recovery;
   if (recovery?.sourceRecoveryRequired)
     return {
       title: "Source recovery needed",
+      sessionAction: true,
       description: archivedFactory
         ? "Runs can’t be retried while this factory is archived."
         : "Check recovery options in the session before retrying.",
@@ -672,6 +704,7 @@ function recoveryNotice(
       title: publication.deadlineExpired
         ? "Publication recovery expired"
         : "Publishing saved output",
+      sessionAction: publication.deadlineExpired,
       description: publication.deadlineExpired
         ? "The saved output could not be accepted before its recovery deadline." +
           (archivedFactory ? "" : " Review the session before retrying.")
@@ -692,6 +725,7 @@ function recoveryNotice(
   if (!recovery?.metadataAvailable)
     return {
       title: "Recovery details unavailable",
+      sessionAction: true,
       description: archivedFactory
         ? "Recovery details for this attempt could not be loaded."
         : "Current recovery details could not be loaded. Open the session to check its available actions.",
@@ -700,6 +734,7 @@ function recoveryNotice(
     if (recovery.worker.state === "deadline_expired")
       return {
         title: "Worker deadline exceeded",
+        sessionAction: true,
         description:
           "The recorded worker deadline has passed." +
           (archivedFactory ? "" : " Check the session before retrying."),
@@ -707,6 +742,7 @@ function recoveryNotice(
     if (recovery.activity.state === "stale")
       return {
         title: "No recent activity",
+        sessionAction: true,
         description:
           "No activity has been saved recently. This alone does not confirm that the worker stopped." +
           (archivedFactory ? "" : " Check the session before taking action."),
@@ -715,6 +751,7 @@ function recoveryNotice(
   if (!archivedFactory && (run.status === "error" || run.status === "canceled"))
     return {
       title: "Review before retrying",
+      sessionAction: true,
       description:
         run.failure?.recovery ??
         "Review this attempt in the session and use its available recovery actions to continue.",

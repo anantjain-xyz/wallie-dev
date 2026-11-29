@@ -19,6 +19,9 @@ import {
   runsListPageHref,
 } from "@/features/wallie/runs-list-state";
 import { workspaceSessionsPath } from "@/lib/routes";
+import { cn } from "@/lib/utils";
+
+import styles from "./runs-ledger.module.css";
 
 export function RunsList({
   data,
@@ -112,20 +115,28 @@ export function RunsList({
         </section>
       ) : (
         <>
-          <ol
-            aria-label={factoryName ? `Runs in ${factoryName}` : "Runs"}
-            className="ui-sheet divide-y divide-border"
-          >
-            {runs.map((run) => (
-              <RunListRow
-                key={run.id}
-                factoryName={data.factoryNames?.[run.factoryId]}
-                initialNow={initialNow}
-                run={run}
-                href={runFromListHref(workspaceSlug, run.id, query, factoryQuery)}
-              />
-            ))}
-          </ol>
+          <div className="ui-sheet">
+            <div aria-hidden="true" className={cn(styles.columns, styles.columnLabels)}>
+              <span>Work</span>
+              <span>Outcome</span>
+              <span>Harness</span>
+              <span className="text-end">Created</span>
+            </div>
+            <ol
+              aria-label={factoryName ? `Runs in ${factoryName}` : "Runs"}
+              className="divide-y divide-border"
+            >
+              {runs.map((run) => (
+                <RunListRow
+                  key={run.id}
+                  factoryName={data.factoryNames?.[run.factoryId]}
+                  initialNow={initialNow}
+                  run={run}
+                  href={runFromListHref(workspaceSlug, run.id, query, factoryQuery)}
+                />
+              ))}
+            </ol>
+          </div>
           {query.cursor || state.page.nextCursor ? (
             <nav aria-label="Run list pages" className="mt-5 flex flex-wrap justify-end gap-2">
               {query.cursor ? (
@@ -168,39 +179,55 @@ function RunListRow({
   const activityWarning = runCatalogActivityWarning(run);
   const cost = runCatalogCostLabel(run);
   return (
-    <li className="grid min-w-0 items-start gap-x-5 gap-y-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:px-5">
-      <div className="min-w-0">
+    <li
+      className={cn(
+        styles.columns,
+        "min-w-0 py-3 first:rounded-t-md last:rounded-b-md focus-within:bg-control-hover hover:bg-control-hover",
+      )}
+    >
+      <div className={cn(styles.work, "min-w-0 max-lg:col-span-2")}>
         <Link
           aria-label={`${run.sessionTitle} — ${run.stageName ?? "Session"}, ${attemptLabel?.toLowerCase() ?? `created ${formatUtcTimestamp(run.createdAt)}`}`}
-          className="text-sm font-semibold text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-current [overflow-wrap:anywhere]"
+          className="type-body inline-flex items-center rounded-sm font-semibold text-foreground underline decoration-border-control underline-offset-4 [overflow-wrap:anywhere] hover:text-accent hover:decoration-current"
           href={href}
           prefetch={false}
         >
           {run.sessionTitle}
         </Link>
-        <p className="mt-1 text-xs text-muted [overflow-wrap:anywhere]">
+        <div className={cn(styles.session, "mt-1 text-xs text-muted [overflow-wrap:anywhere]")}>
           <Link
             aria-label={`Session #${run.sessionNumber}`}
-            className="font-mono underline underline-offset-2 hover:text-foreground"
+            className={cn(
+              styles.sessionLink,
+              "rounded-sm underline underline-offset-2 hover:text-foreground",
+            )}
             href={run.sessionRunHref}
           >
             #{run.sessionNumber}
           </Link>
-          {" · "}
-          {run.stageName ?? "Session run"}
-          {attemptLabel ? ` · ${attemptLabel}` : null}
-          {factoryName ? ` · ${factoryName}` : null}
-        </p>
-        <p className="mt-1 text-xs text-muted [overflow-wrap:anywhere]">
-          {RUN_PROVIDER_LABELS[run.modelProvider] ?? run.modelProvider} · {run.modelName}
-        </p>
+          <span className={styles.stage}>
+            <span className={styles.separator}>{" · "}</span>
+            {run.stageName ?? "Session run"}
+            {attemptLabel ? ` · ${attemptLabel}` : null}
+            {factoryName ? ` · ${factoryName}` : null}
+          </span>
+        </div>
+      </div>
+      <div className="min-w-0 [overflow-wrap:anywhere] max-lg:col-span-2">
+        <Status
+          compact
+          label={
+            run.interrupted ? "Interrupted" : run.status === "started" ? "Starting" : undefined
+          }
+          value={agentRunStatusValue(run.status)}
+        />
         {run.status === "error" ? (
-          <p className="mt-2 text-xs text-foreground">
+          <p className="mt-1.5 text-xs text-foreground">
             {run.failure?.categoryLabel ?? "Cause not recorded"}
           </p>
         ) : null}
         {recovery ? (
-          <p className="mt-2 text-xs text-warning">
+          <p className="mt-1 text-xs font-medium text-warning">
             {recovery}
             {retryAt ? (
               <>
@@ -212,16 +239,15 @@ function RunListRow({
         ) : null}
         {activityWarning ? <p className="mt-1 text-xs text-muted">{activityWarning}</p> : null}
       </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted sm:flex-col sm:items-end">
-        <Status
-          compact
-          label={
-            run.interrupted ? "Interrupted" : run.status === "started" ? "Starting" : undefined
-          }
-          value={agentRunStatusValue(run.status)}
-        />
+      <div className="type-secondary flex min-w-0 flex-wrap items-baseline gap-x-2 [overflow-wrap:anywhere] lg:block">
+        <span className="sr-only">Harness: </span>
+        <span>{RUN_PROVIDER_LABELS[run.modelProvider] ?? run.modelProvider}</span>
+        <span className="text-xs text-muted lg:block">{run.modelName}</span>
+      </div>
+      <div className="type-secondary min-w-0 text-end text-muted tabular-nums [overflow-wrap:anywhere]">
+        <span className="sr-only">Created: </span>
         <TimeDisplay initialNow={initialNow} value={run.createdAt} variant="relative" />
-        {cost ? <p className="tabular-nums">{cost}</p> : null}
+        {cost ? <p className="text-xs">{cost}</p> : null}
       </div>
     </li>
   );

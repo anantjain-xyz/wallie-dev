@@ -1,0 +1,87 @@
+.recordLink {
+  display: inline-flex;
+  min-block-size: 2.75rem;
+  align-items: center;
+  border-radius: var(--content-radius);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 0.25rem;
+}
+
+.recordLink:hover {
+  color: var(--accent);
+}
+
+.recoveryLink {
+  border: 1px solid var(--border-control);
+  padding-inline: 0.75rem;
+  background: var(--surface-sheet);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.recoveryLink:hover {
+  background: var(--control-hover);
+}
+
+.recordBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.anchor {
+  min-inline-size: 0;
+  scroll-margin-block-start: 0.75rem;
+}
+
+.anchor:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.evidence {
+  border-block-start: 1px solid var(--border);
+  border-radius: 0 0 var(--content-radius) var(--content-radius);
+  background: var(--control-hover);
+}
+
+.trace {
+  margin-inline-start: 0.25rem;
+  padding-inline-start: 1rem;
+  border-inline-start: 1px solid var(--border-strong);
+}
+
+.trace > li {
+  position: relative;
+}
+
+.trace > li::before {
+  position: absolute;
+  inset-block-start: 1.0625rem;
+  inset-inline-start: -1.25rem;
+  inline-size: 0.4375rem;
+  block-size: 0.4375rem;
+  border: 1px solid var(--border-control);
+  border-radius: 50%;
+  background: var(--surface-sheet);
+  content: "";
+}
+
+@media (width >= 40rem) {
+  .recordLink {
+    min-block-size: 2.25rem;
+  }
+}
+
+@media (width >= 64rem) {
+  .recordBody {
+    grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+  }
+
+  .evidence {
+    border-block-start: 0;
+    border-inline-start: 1px solid var(--border);
+    border-radius: 0 var(--content-radius) var(--content-radius) 0;
+  }
+}

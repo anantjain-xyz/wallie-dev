@@ -2,8 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
-import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
-import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
+import { CheckIcon } from "@/components/shared/icons/check-icon";
 import { workspaceRunDetailPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import {
@@ -21,6 +20,8 @@ import {
 import type { RunArtifactAvailability, RunArtifactKind } from "./run-artifacts-contracts";
 import { BrowserScreenshotInspector } from "./browser-screenshot-evidence";
 import { BrowserVideoInspector } from "./browser-video-evidence";
+import { EvidenceDisclosureButton } from "./evidence-disclosure-button";
+import { RunTechnicalDetails } from "./run-technical-details";
 
 const KINDS = {
   stage_markdown: "Agent-authored output",
@@ -131,7 +132,7 @@ export function ArtifactEvidenceInspector({ source }: { source: ArtifactEvidence
       }
     : null;
   return (
-    <div key={sourceKey} className="min-w-0">
+    <div key={sourceKey} className="min-w-0 divide-y divide-border">
       <ScopedArtifactEvidence source={source} />
       {browserSource ? (
         <>
@@ -331,25 +332,19 @@ function ScopedArtifactEvidence({ source }: { source: ArtifactEvidenceSource }) 
   const selected = panel?.selected;
   return (
     <div className="min-w-0">
-      <button
-        aria-controls={regionId}
-        aria-expanded={expanded}
-        className="ui-button min-h-11 max-w-full"
+      <EvidenceDisclosureButton
+        controls={regionId}
+        expanded={expanded}
         onClick={toggle}
         ref={disclosureButton}
-        type="button"
       >
-        <ChevronDownIcon
-          aria-hidden="true"
-          className={cn("size-4 shrink-0 text-muted", !expanded && "-rotate-90")}
-        />
         {source.kind === "run"
           ? "Run artifacts"
           : expanded
             ? "Hide artifact provenance"
             : "Show artifact provenance"}
-      </button>
-      <div className="mt-3 min-w-0 space-y-4" hidden={!expanded} id={regionId}>
+      </EvidenceDisclosureButton>
+      <div className="min-w-0 space-y-3 px-1.5 pt-1 pb-3" hidden={!expanded} id={regionId}>
         {view.kind === "loading" ? (
           <p className="text-sm text-muted" role="status">
             Loading artifact provenance…
@@ -417,7 +412,7 @@ function ScopedArtifactEvidence({ source }: { source: ArtifactEvidenceSource }) 
                 aria-controls={catalogId}
                 aria-disabled={pending !== null}
                 aria-expanded={panel.catalogOpen}
-                className="ui-button min-h-11 aria-disabled:opacity-70"
+                className="type-secondary inline-flex min-h-11 items-center rounded-sm text-start font-medium text-muted underline decoration-border-control underline-offset-4 hover:text-accent aria-disabled:opacity-70"
                 onClick={() => toggleCatalog(panel)}
                 type="button"
               >
@@ -470,66 +465,26 @@ function ArtifactDetails({
 }) {
   const availability = AVAILABILITY[artifact.availability];
   return (
-    <div className="min-w-0 space-y-3 border-y border-border py-3">
+    <div className="min-w-0 space-y-2 rounded-md border border-border bg-sheet p-3">
       <div className="min-w-0 space-y-1" aria-live="polite">
-        <p className="type-label text-muted">{KINDS[artifact.kind]}</p>
         <p
-          className="break-words text-sm font-semibold text-foreground"
+          className="font-semibold text-foreground [overflow-wrap:anywhere]"
           ref={headingRef}
           tabIndex={-1}
         >
           {artifact.label}
         </p>
-        <p className={cn("text-sm font-medium", availability.tone)}>{availability.label}</p>
-        <p className="text-sm text-muted">{availability.help}</p>
+        <div className="type-secondary flex flex-wrap items-baseline gap-x-2">
+          <span className={cn("font-semibold", availability.tone)}>{availability.label}</span>
+          <span className="text-muted">{KINDS[artifact.kind]}</span>
+        </div>
+        <p className="type-body max-w-[66ch] text-muted">{availability.help}</p>
       </div>
-      <MetadataList>
-        <MetadataItem label="Artifact ID" monospace value={<Identifier value={artifact.id} />} />
-        <MetadataItem
-          label="Producing run"
-          monospace
-          value={<Identifier value={artifact.producer.runId} />}
-        />
-        <MetadataItem label="Attempt" value={artifact.producer.attemptCount} />
-        {artifact.digest ? (
-          <MetadataItem
-            label={artifact.digest.algorithm === "sha256" ? "SHA-256" : "Git commit"}
-            monospace
-            value={<Identifier value={artifact.digest.value} />}
-          />
-        ) : null}
-        {artifact.checkpoint ? (
-          <MetadataItem
-            label="Checkpoint commit"
-            monospace
-            value={<Identifier value={artifact.checkpoint.commitSha} />}
-          />
-        ) : null}
-        {artifact.validation ? (
-          <>
-            <MetadataItem
-              label="Validation receipt run"
-              monospace
-              value={<Identifier value={artifact.validation.runId} />}
-            />
-            <MetadataItem
-              label="Validated commit"
-              monospace
-              value={<Identifier value={artifact.validation.commitSha} />}
-            />
-            <MetadataItem
-              label="Validation tree"
-              monospace
-              value={<Identifier value={artifact.validation.treeSha} />}
-            />
-          </>
-        ) : null}
-      </MetadataList>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {artifact.downloadable && artifact.availability === "available" ? (
           <button
             aria-disabled={pending !== null}
-            className="ui-button min-h-11 aria-disabled:opacity-70"
+            className="ui-button min-h-11 border-border-control aria-disabled:opacity-70 sm:min-h-9"
             onClick={(event) => !pending && onDownload(event.currentTarget)}
             type="button"
           >
@@ -541,7 +496,7 @@ function ArtifactDetails({
         ) ? (
           <button
             aria-disabled={pending !== null}
-            className="ui-button min-h-11 aria-disabled:opacity-70"
+            className="ui-button min-h-11 border-border-control aria-disabled:opacity-70 sm:min-h-9"
             onClick={(event) => !pending && onCheck(event.currentTarget)}
             type="button"
           >
@@ -550,19 +505,32 @@ function ArtifactDetails({
         ) : null}
         {scope.workspaceSlug ? (
           <a
-            className="ui-button min-h-11"
+            className="type-secondary inline-flex min-h-11 items-center rounded-sm font-medium text-accent underline underline-offset-4 sm:min-h-9"
             href={workspaceRunDetailPath(scope.workspaceSlug, artifact.producer.runId)}
           >
             Open producing run
           </a>
         ) : null}
       </div>
+      <RunTechnicalDetails
+        key={`${artifact.kind}:${artifact.id}`}
+        className="p-0 sm:p-0"
+        entries={[
+          ["Artifact ID", artifact.id],
+          ["Producing run", artifact.producer.runId],
+          ["Attempt", artifact.producer.attemptCount],
+          [
+            artifact.digest?.algorithm === "sha256" ? "SHA-256" : "Git commit",
+            artifact.digest?.value,
+          ],
+          ["Checkpoint commit", artifact.checkpoint?.commitSha],
+          ["Validation receipt run", artifact.validation?.runId],
+          ["Validated commit", artifact.validation?.commitSha],
+          ["Validation tree", artifact.validation?.treeSha],
+        ]}
+      />
     </div>
   );
-}
-
-function Identifier({ value }: { value: string }) {
-  return <span className="[overflow-wrap:anywhere]">{value}</span>;
 }
 
 function CatalogItems({
@@ -592,13 +560,14 @@ function CatalogItems({
       <ul aria-label="Artifacts from this run" className="divide-y divide-border">
         {page.items.map((item) => {
           const availability = AVAILABILITY[item.availability];
+          const selected = targetMatches(target, item);
           return (
             <li
               key={`${item.kind}:${item.id}`}
-              className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 first:pt-0"
+              className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2"
             >
-              <div className="min-w-0">
-                <p className="break-words text-sm font-medium text-foreground">{item.label}</p>
+              <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                <p className="text-sm font-medium text-foreground">{item.label}</p>
                 <p className="text-xs text-muted">
                   {KINDS[item.kind]} ·{" "}
                   <span className={availability.tone}>{availability.label}</span>
@@ -606,12 +575,13 @@ function CatalogItems({
               </div>
               <button
                 aria-label={`Inspect ${item.label}`}
-                aria-pressed={targetMatches(target, item)}
-                className="ui-button min-h-11"
+                aria-pressed={selected}
+                className="ui-button min-h-11 aria-pressed:border-accent aria-pressed:text-accent sm:min-h-9"
                 disabled={pending === "catalog"}
                 onClick={() => onSelect(item)}
                 type="button"
               >
+                {selected ? <CheckIcon className="size-3.5 shrink-0" /> : null}
                 Inspect
               </button>
             </li>
