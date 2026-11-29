@@ -21,6 +21,10 @@
 
 .mastFrame {
   border-block-end: 1px solid var(--border);
+  background: var(--surface-sheet);
+}
+
+:global([data-theme="dark"]) .mastFrame {
   background: var(--surface-canvas);
 }
 
