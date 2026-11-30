@@ -152,7 +152,11 @@ async function selectFactory(page: Page, name: string) {
 
 async function expectFactoryOptions(page: Page, labels: string[]) {
   const popup = await openWorkspaceFactoryPicker(page);
-  await expect(workspaceFactoryChoices(popup)).toHaveText(labels);
+  const choices = workspaceFactoryChoices(popup);
+  await expect(choices).toHaveCount(labels.length);
+  for (const [index, label] of labels.entries()) {
+    await expect(choices.nth(index)).toHaveAccessibleName(label);
+  }
   await page.keyboard.press("Escape");
   await expect(popup).toHaveCount(0);
 }

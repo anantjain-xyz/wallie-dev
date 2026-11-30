@@ -556,14 +556,17 @@ export function SessionRowIsland({
         role="cell"
       >
         <span className="sessions-ledger-cell-label">Repository</span>
-        <span className="truncate text-[13px] text-muted" title={repositoryLabel ?? undefined}>
+        <span
+          className="block min-w-0 truncate type-secondary text-muted"
+          title={repositoryLabel ?? undefined}
+        >
           {repositoryLabel ?? "—"}
         </span>
       </div>
 
       <div className="sessions-ledger-cell sessions-ledger-cell-updated" role="cell">
         <span className="sessions-ledger-cell-label">Updated</span>
-        <span className="type-annotation text-muted">{updated}</span>
+        <span className="block type-annotation text-muted">{updated}</span>
       </div>
 
       <div className="sessions-ledger-cell sessions-ledger-cell-actions" role="cell">

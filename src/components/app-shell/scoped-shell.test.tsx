@@ -177,10 +177,14 @@ describe("scoped application shell", () => {
     router.query = new URLSearchParams("factory=mobile&q=offline&cursor=old&revision=2");
     render(shell({ snapshot: receipt() }));
     fireEvent.click(await header().findByRole("combobox", { name: "Factory" }));
-    const all = screen.getByRole("option", { name: "All factories", selected: false });
+    const listbox = within(screen.getByRole("listbox", { name: "Factory" }));
+    expect(listbox.getByText("Factory scope")).toBeInTheDocument();
+    expect(listbox.getByText("Factories")).toBeInTheDocument();
+    const all = listbox.getByRole("option", { name: "All factories", selected: false });
+    expect(all).toHaveAccessibleDescription("Combined view · 2 factories");
     expect(all.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(1);
     expect(all.nextElementSibling).toHaveAttribute("aria-hidden", "true");
-    fireEvent.click(screen.getByRole("option", { name: "Platform" }));
+    fireEvent.click(listbox.getByRole("option", { name: "Platform" }));
     expect(router.push).toHaveBeenCalledWith("/w/tandem/sessions?factory=platform&q=offline", {
       scroll: false,
     });
@@ -213,6 +217,7 @@ describe("scoped application shell", () => {
     const action = menu.getByRole("menuitem", { name: "Manage factories" });
     expect(action.tagName).toBe("A");
     expect(action).toHaveAttribute("href", manageFactoriesHref);
+    expect(action.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(2);
     expect(action.previousElementSibling).toBe(menu.getAllByRole("separator")[1]);
     expect(current).toHaveFocus();
     fireEvent.click(current);
@@ -232,14 +237,21 @@ describe("scoped application shell", () => {
         checked: scope === "all",
       });
       const [aggregateDivider, managementDivider] = menu.getAllByRole("separator");
+      const factoriesHeading = menu.getByText("Factories");
+      expect(menu.getByText("Factory scope")).toBeInTheDocument();
       expect(choices[0]).toBe(all);
+      expect(all).toHaveAccessibleDescription("Combined view · 2 factories");
       expect(all.nextElementSibling).toBe(aggregateDivider);
-      expect(aggregateDivider.nextElementSibling).toBe(choices[1]);
+      expect(aggregateDivider.nextElementSibling).toBe(factoriesHeading);
+      expect(factoriesHeading.nextElementSibling).toBe(choices[1]);
       expect(managementDivider.nextElementSibling).toBe(
         menu.getByRole("menuitem", { name: "Manage factories" }),
       );
-      expect(all.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(2);
-      expect(choices[1].querySelectorAll("svg")).toHaveLength(1);
+      expect(all.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(scope === "all" ? 2 : 1);
+      expect(choices[1].querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(1);
+      expect(choices[2].querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(
+        scope === "mobile" ? 2 : 1,
+      );
       expect(menu.getByRole("menuitemradio", { checked: true })).toHaveFocus();
       fireEvent.click(all);
       if (scope === "all") {

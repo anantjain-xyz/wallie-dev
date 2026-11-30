@@ -6,6 +6,8 @@ import { createPortal } from "react-dom";
 
 import { workspaceFactorySwitchHref } from "@/components/app-shell/workspace-location";
 import { WorkspaceScopeContext } from "@/components/app-shell/workspace-scope-context";
+import { ChevronsUpDownIcon } from "@/components/shared/icons/chevrons-up-down-icon";
+import { FactoryIcon } from "@/components/shared/icons/factory-icon";
 import { LayersIcon } from "@/components/shared/icons/layers-icon";
 import { FilterSelectTrigger } from "@/components/ui/filter-controls";
 import { useOptionalRouteProgress } from "@/components/ui/route-progress";
@@ -18,8 +20,10 @@ import {
 } from "@/features/factories/factory-selection";
 import {
   HeaderFactoryMenu,
+  SCOPE_MENU_LABEL_CLASS,
   WORKSPACE_FACTORY_TRIGGER_CLASS,
 } from "@/features/factories/header-factory-menu";
+import { cn } from "@/lib/utils";
 
 export function factoryOptionLabel(factory: FactorySelectionOption) {
   return `${factory.name}${factory.status === "archived" ? " (archived)" : ""}`;
@@ -94,6 +98,8 @@ export function FactorySelector({
       {label}
     </span>
   );
+  const allDescription =
+    factories.length > 1 ? `Combined view · ${factories.length} factories` : "Combined view";
 
   function selectValue(value: string) {
     if (value === effectiveValue || value === "unavailable") return;
@@ -143,9 +149,19 @@ export function FactorySelector({
             inHeader ? WORKSPACE_FACTORY_TRIGGER_CLASS : "min-h-11 w-auto max-w-full gap-2"
           }
           id={inHeader ? "workspace-factory-trigger" : undefined}
+          indicator={
+            inHeader ? <ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted" /> : undefined
+          }
           ref={triggerRef}
-          title={inHeader ? label : undefined}
+          title={inHeader ? `Factory: ${label}` : undefined}
         >
+          {inHeader ? (
+            effectiveValue === "all" ? (
+              <LayersIcon className="hidden size-3.5 shrink-0 text-accent sm:inline-block" />
+            ) : (
+              <FactoryIcon className="hidden size-3.5 shrink-0 text-muted sm:inline-block" />
+            )
+          ) : null}
           {triggerLabel}
         </SelectTrigger>
       ) : (
@@ -160,28 +176,70 @@ export function FactorySelector({
           {triggerLabel}
         </FilterSelectTrigger>
       )}
-      <SelectContent align={routePicker ? "start" : "end"} className={SELECT_FIT_CONTENT_CLASS}>
+      <SelectContent
+        align={routePicker ? "start" : "end"}
+        className={cn(
+          SELECT_FIT_CONTENT_CLASS,
+          inHeader && "ui-scope-menu min-w-[max(15rem,var(--radix-select-trigger-width))]",
+        )}
+      >
         {placeholder ? (
-          <SelectItem disabled value={effectiveValue} wrap>
+          <SelectItem
+            disabled
+            indicatorPosition={inHeader ? "end" : "start"}
+            value={effectiveValue}
+            wrap
+          >
             {placeholder}
           </SelectItem>
         ) : null}
         {allowAll ? (
-          <SelectItem
-            leading={
-              inHeader ? <LayersIcon className="order-last mt-0.5 ml-auto text-muted" /> : undefined
-            }
-            value="all"
-            wrap
-          >
-            All factories
-          </SelectItem>
+          <>
+            {inHeader ? <div className={SCOPE_MENU_LABEL_CLASS}>Factory scope</div> : null}
+            <SelectItem
+              className={inHeader ? "py-2" : undefined}
+              description={inHeader ? allDescription : undefined}
+              indicatorPosition={inHeader ? "end" : "start"}
+              leading={
+                inHeader ? (
+                  <LayersIcon
+                    className={cn(
+                      "mt-0.5 size-4 shrink-0",
+                      effectiveValue === "all" ? "text-accent" : "text-muted",
+                    )}
+                  />
+                ) : undefined
+              }
+              value="all"
+              wrap
+            >
+              All factories
+            </SelectItem>
+          </>
         ) : null}
         {allowAll && inHeader && factories.length > 0 ? (
           <div aria-hidden="true" className="my-1 h-px bg-border" />
         ) : null}
+        {inHeader && factories.length > 0 ? (
+          <div className={SCOPE_MENU_LABEL_CLASS}>Factories</div>
+        ) : null}
         {factories.map((factory) => (
-          <SelectItem key={factory.id} value={factory.id} wrap>
+          <SelectItem
+            indicatorPosition={inHeader ? "end" : "start"}
+            key={factory.id}
+            leading={
+              inHeader ? (
+                <FactoryIcon
+                  className={cn(
+                    "mt-0.5 size-4 shrink-0",
+                    effectiveValue === factory.id ? "text-accent" : "text-muted",
+                  )}
+                />
+              ) : undefined
+            }
+            value={factory.id}
+            wrap
+          >
             {factoryOptionLabel(factory)}
           </SelectItem>
         ))}

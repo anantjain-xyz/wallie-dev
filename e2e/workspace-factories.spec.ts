@@ -207,7 +207,10 @@ test("workspace factory creation preserves the default and lands in the returned
     await expect(menu.getByRole("menuitemradio", { checked: true })).toHaveText(
       defaultFactory.name,
     );
-    await expect(menu.getByRole("menuitemradio").first()).toHaveText("All factories");
+    await expect(menu.getByRole("menuitemradio").first()).toHaveAccessibleName("All factories");
+    await expect(menu.getByRole("menuitemradio").first()).toHaveAccessibleDescription(
+      "Combined view",
+    );
     await expect(menu.getByRole("separator")).toHaveCount(2);
     await capture(page, info, "02-sessions-board-shortcut");
     await page.goto(sessionsPath);

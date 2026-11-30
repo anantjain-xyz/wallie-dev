@@ -516,7 +516,7 @@ export function ShellHeader({
           ref={headerRef}
         >
           <div className="ui-shell-header-inset">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-1 sm:flex-nowrap sm:gap-x-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-0.5 sm:min-h-12 sm:flex-nowrap sm:gap-x-1">
               <Dialog
                 open={drawerOpen}
                 onOpenChange={(open) => setDrawerLocation(open ? locationKey : null)}
