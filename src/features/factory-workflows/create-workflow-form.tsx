@@ -239,6 +239,10 @@ export function CreateWorkflowDialog({
                     )}
                   </p>
                 </>
+              ) : template?.id === "product-delivery" ? (
+                <p>
+                  Edit and save immediately. The editor shows what to configure before publishing.
+                </p>
               ) : template ? (
                 <p>Choose compatible roles and save a draft in the editor before publishing.</p>
               ) : null}

@@ -18070,17 +18070,17 @@ export type Database = {
         Args: {
           p_actor_user_id: string
           p_expected_activation_id?: string
-          p_expected_base_activation_id: string
-          p_expected_base_digest: string
-          p_expected_base_revision_id: string
+          p_expected_base_activation_id?: string
+          p_expected_base_digest?: string
+          p_expected_base_revision_id?: string
           p_expected_draft_id?: string
           p_factory_id: string
           p_rebase?: boolean
           p_request_fingerprint?: string
           p_request_id: string
-          p_workflow_digest: string
+          p_workflow_digest?: string
           p_workflow_id: string
-          p_workflow_json: string
+          p_workflow_json?: string
           p_workspace_id: string
         }
         Returns: Json

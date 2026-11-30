@@ -42,8 +42,22 @@ const reviewRules = z
   .max(32)
   .refine((rules) => new Set(rules).size === rules.length, "Declare unique review rules.");
 
-const workflowNodeSchema = z.discriminatedUnion("kind", [
-  node.extend({ kind: z.literal("agent"), ...agentBinding }),
+const agentNode = node.extend({ kind: z.literal("agent"), ...agentBinding });
+const routeNode = node.extend({ kind: z.literal("route"), ...agentBinding });
+const reviewNode = node.extend({
+  kind: z.literal("review"),
+  reviewerPromptRevisionId: uuid,
+  ruleIds: reviewRules,
+  repair: z
+    .object({
+      edgeId: workflowEdgeIdSchema,
+      maxRepairs: z.number().int().min(1).max(8),
+      eligibleRuleIds: reviewRules,
+    })
+    .strict()
+    .optional(),
+});
+const otherWorkflowNodes = [
   node.extend({
     kind: z.literal("deterministic"),
     operation: z.enum(["validation", "policy", "checkpoint"]),
@@ -55,22 +69,14 @@ const workflowNodeSchema = z.discriminatedUnion("kind", [
       ids.map((id) => id.toLowerCase()),
     ),
   }),
-  node.extend({ kind: z.literal("route"), ...agentBinding }),
   node.extend({ kind: z.literal("branch") }),
   node.extend({ kind: z.literal("join") }),
-  node.extend({
-    kind: z.literal("review"),
-    reviewerPromptRevisionId: uuid,
-    ruleIds: reviewRules,
-    repair: z
-      .object({
-        edgeId: workflowEdgeIdSchema,
-        maxRepairs: z.number().int().min(1).max(8),
-        eligibleRuleIds: reviewRules,
-      })
-      .strict()
-      .optional(),
-  }),
+] as const;
+const workflowNodeSchema = z.discriminatedUnion("kind", [
+  agentNode,
+  routeNode,
+  reviewNode,
+  ...otherWorkflowNodes,
 ]);
 
 const edge = z
@@ -208,6 +214,21 @@ export const workflowGraphSchema = z
   .strict();
 
 export type WorkflowGraphDefinition = z.output<typeof workflowGraphSchema>;
+
+const draftPrompt = uuid.or(z.literal(""));
+export const workflowDraftGraphSchema = workflowGraphSchema.extend({
+  nodes: z
+    .array(
+      z.discriminatedUnion("kind", [
+        agentNode.extend({ agentPromptRevisionId: draftPrompt }),
+        routeNode.extend({ agentPromptRevisionId: draftPrompt }),
+        reviewNode.extend({ reviewerPromptRevisionId: draftPrompt }),
+        ...otherWorkflowNodes,
+      ]),
+    )
+    .min(1)
+    .max(MAX_WORKFLOW_NODES),
+});
 export type WorkflowRoutePolicy = z.output<typeof workflowRoutePolicySchema>;
 export type WorkflowDelegationPolicy = z.output<typeof workflowDelegationPolicySchema>;
 export type WorkflowNodeId = z.output<typeof workflowNodeIdSchema>;

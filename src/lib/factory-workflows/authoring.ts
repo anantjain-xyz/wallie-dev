@@ -4,12 +4,20 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { serializeFactoryDefinition } from "@/lib/factory-definitions/serialization";
 import { readVerifiedFactoryDefinition } from "@/lib/factory-definitions/stored-definition";
-import { compileWorkflowGraph } from "@/lib/factory-definitions/workflow-compiler";
-import { workflowGraphSchema } from "@/lib/factory-definitions/workflow-schema";
+import {
+  canonicalizeWorkflowGraph,
+  compileWorkflowGraph,
+} from "@/lib/factory-definitions/workflow-compiler";
+import {
+  workflowGraphSchema,
+  type WorkflowDiagnostic,
+} from "@/lib/factory-definitions/workflow-schema";
+import { validateWorkflowTopology } from "@/lib/factory-definitions/workflow-topology";
 import type { Database } from "@/lib/supabase/database.types";
 
 import {
   createWorkflowAuthoringSchema,
+  workflowAuthoringGraphSchema,
   workflowAuthoringListSchema,
   workflowAuthoringSnapshotSchema,
   workflowPublishReceiptSchema,
@@ -17,7 +25,11 @@ import {
   type WorkflowAuthoringCommand,
   type WorkflowBaseDefinition,
 } from "./authoring-contracts";
-import { loadWorkflowGraphReferences } from "./reference-catalog";
+import {
+  loadProductDeliveryPublishBlockers,
+  loadWorkflowGraphReferences,
+  loadWorkflowPrimaryGrant,
+} from "./reference-catalog";
 import type { WorkflowTemplateRevision } from "./workflow-templates";
 
 type Client = SupabaseClient<Database>;
@@ -78,6 +90,7 @@ async function compileScopedWorkflow(
   scope: WorkflowScope,
   base: WorkflowBaseDefinition,
   input: unknown,
+  productDelivery: boolean,
 ) {
   const { workspaceId, factoryId } = scope;
   const source = { kind: "structured", value: input } as const;
@@ -99,6 +112,24 @@ async function compileScopedWorkflow(
     revision && readVerifiedFactoryDefinition(revision.definition_json, base.digest);
   if (!definition) return null;
 
+  if (productDelivery) {
+    const blockers = await loadProductDeliveryPublishBlockers(
+      { supabase: admin, ...scope },
+      definition,
+    );
+    if (blockers.length) {
+      const diagnostics = blockers.map(
+        ({ message }) =>
+          ({
+            code: "missing_reference",
+            path: [],
+            message,
+          }) satisfies WorkflowDiagnostic,
+      );
+      return { ok: false, diagnostics } as const;
+    }
+  }
+
   const { executionGrant, repositoryId, executionPolicyRevisionId } = definition;
   const secondary = Object.values(graph.repositorySets ?? {}).flat();
   const declaredGrants = new Set(graph.grants.map(({ id }) => id));
@@ -109,24 +140,11 @@ async function compileScopedWorkflow(
       ),
     ),
   ];
-  const [references, grantResult, writerResult] = await Promise.all([
+  const [references, grant, writerResult] = await Promise.all([
     loadWorkflowGraphReferences(admin, { workspaceId, factoryId, graph }),
-    executionGrant && repositoryId && executionPolicyRevisionId && graph.grants.length
-      ? admin
-          .from("factory_execution_grants")
-          .select("id, version, workspace_id")
-          .eq("workspace_id", workspaceId)
-          .eq("factory_id", factoryId)
-          .eq("id", executionGrant.id)
-          .eq("version", executionGrant.version)
-          .eq("github_repository_id", repositoryId)
-          .eq("execution_policy_revision_id", executionPolicyRevisionId)
-          .is("revoked_at", null)
-          .gt("expires_at", new Date().toISOString())
-          .contains("read_context_repository_ids", definition.readContextRepositoryIds ?? [])
-          .contains("tool_ids", definition.toolIds)
-          .maybeSingle()
-      : { data: null, error: null },
+    graph.grants.length
+      ? loadWorkflowPrimaryGrant({ supabase: admin, ...scope }, definition)
+      : null,
     executionGrant && repositoryId && executionPolicyRevisionId && secondaryIds.length
       ? admin
           .from("factory_execution_grants")
@@ -140,7 +158,6 @@ async function compileScopedWorkflow(
           .gt("expires_at", new Date().toISOString())
       : { data: [], error: null },
   ]);
-  if (grantResult.error) throw grantResult.error;
   if (writerResult.error) throw writerResult.error;
   const writerGrants = (writerResult.data ?? []).filter((row) =>
     secondary.some(
@@ -150,7 +167,6 @@ async function compileScopedWorkflow(
         row.github_repository_id === targetRepository,
     ),
   );
-  const grant = grantResult.data;
   return compileWorkflowGraph(source, {
     workspaceId,
     ...references,
@@ -158,6 +174,29 @@ async function compileScopedWorkflow(
       ({ id, version, workspace_id }) => ({ id, version, workspaceId: workspace_id }),
     ),
   });
+}
+
+function compileProductDeliveryDraft(graph: unknown) {
+  const parsed = workflowAuthoringGraphSchema.safeParse(graph);
+  if (!parsed.success) {
+    const diagnostics = parsed.error.issues.map(
+      ({ path, message }) =>
+        ({
+          code: "invalid_schema",
+          path,
+          message,
+        }) satisfies WorkflowDiagnostic,
+    );
+    return { ok: false, diagnostics } as const;
+  }
+  const diagnostics = validateWorkflowTopology(parsed.data, {
+    allowUnassignedDelegationTargets: true,
+  });
+  if (diagnostics.length) return { ok: false, diagnostics } as const;
+  return {
+    ok: true,
+    ...serializeFactoryDefinition(canonicalizeWorkflowGraph(parsed.data)),
+  } as const;
 }
 
 function sameBase(left: WorkflowBaseDefinition | null, right: WorkflowBaseDefinition) {
@@ -170,7 +209,7 @@ function sameBase(left: WorkflowBaseDefinition | null, right: WorkflowBaseDefini
 
 function workflowAuthoringFingerprint(command: WorkflowAuthoringCommand) {
   if (command.action === "publish") return serializeFactoryDefinition(command).canonicalDigest;
-  const graph = workflowGraphSchema.safeParse(command.graph);
+  const graph = workflowAuthoringGraphSchema.safeParse(command.graph);
   return graph.success
     ? serializeFactoryDefinition({ ...command, graph: graph.data }).canonicalDigest
     : null;
@@ -222,7 +261,10 @@ export async function mutateWorkflowAuthoring(
   const findReceipt = () => readWorkflowAuthoringReceipt(admin, scope, command);
   const existing = await findReceipt();
   if (existing) return existing;
-  if (command.action === "publish" && !sameBase(snapshot.selectedDraftBaseDefinition, base)) {
+  if (
+    command.action === "publish" &&
+    !sameBase(snapshot.selectedDraftBaseDefinition, command.expected.baseDefinition)
+  ) {
     return {
       ok: false,
       status: 409,
@@ -230,9 +272,15 @@ export async function mutateWorkflowAuthoring(
     } as const;
   }
   const graph = command.action === "save" ? command.graph : snapshot.selectedDraftGraph;
-  let compiled: Awaited<ReturnType<typeof compileScopedWorkflow>>;
+  const productDelivery = snapshot.template?.id === "product-delivery";
+  let compiled:
+    | Awaited<ReturnType<typeof compileScopedWorkflow>>
+    | ReturnType<typeof compileProductDeliveryDraft>;
   try {
-    compiled = await compileScopedWorkflow(admin, scope, base, graph);
+    compiled =
+      productDelivery && command.action === "save"
+        ? compileProductDeliveryDraft(graph)
+        : base && (await compileScopedWorkflow(admin, scope, base, graph, productDelivery));
   } catch (error) {
     const committed = await findReceipt();
     if (committed) return committed;
@@ -263,9 +311,6 @@ export async function mutateWorkflowAuthoring(
     p_actor_user_id: scope.actorUserId,
     p_request_id: command.requestId,
     p_request_fingerprint: requestFingerprint,
-    p_expected_base_activation_id: base.activationId,
-    p_expected_base_revision_id: base.revisionId,
-    p_expected_base_digest: base.digest,
     ...(command.expected.activationId
       ? { p_expected_activation_id: command.expected.activationId }
       : {}),
@@ -273,6 +318,7 @@ export async function mutateWorkflowAuthoring(
   if (command.action === "save") {
     const { data, error } = await admin.rpc("save_factory_workflow_authoring_draft", {
       ...expected,
+      ...(base ? workflowBaseExpectation(base) : {}),
       ...(command.expected.draftId ? { p_expected_draft_id: command.expected.draftId } : {}),
       p_workflow_json: compiled.definitionJson,
       p_workflow_digest: compiled.canonicalDigest,
@@ -292,6 +338,7 @@ export async function mutateWorkflowAuthoring(
   }
   const { data, error } = await admin.rpc("publish_factory_workflow_authoring_draft", {
     ...expected,
+    ...workflowBaseExpectation(command.expected.baseDefinition),
     p_expected_draft_id: command.expected.draftId,
     p_verified_draft_digest: compiled.canonicalDigest,
   });
@@ -301,4 +348,12 @@ export async function mutateWorkflowAuthoring(
     action: "publish",
     receipt: workflowPublishReceiptSchema.parse(data),
   } as const;
+}
+
+function workflowBaseExpectation(base: WorkflowBaseDefinition) {
+  return {
+    p_expected_base_activation_id: base.activationId,
+    p_expected_base_revision_id: base.revisionId,
+    p_expected_base_digest: base.digest,
+  };
 }

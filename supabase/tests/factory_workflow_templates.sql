@@ -69,6 +69,43 @@ select throws_ok($$update internal.factory_workflow_authoring_workflows set temp
   where id=pg_temp.op651_id(981)$$,'23514','The workflow template revision is immutable.',
   'the workflow template cannot be converted after creation');
 
+create temp table product_working_graph as
+select body,encode(sha256(convert_to(body,'UTF8')),'hex') as digest from (values (
+  '{"schemaVersion":1,"kind":"graph","entryNodeId":"implementation","nodes":[{"id":"implementation","kind":"agent","agentPromptRevisionId":""}],"edges":[],"grants":[]}'
+)) graph(body);
+
+select public.create_factory_workflow_authoring(workspace_id,factory_id,pg_temp.op651_id(1),
+  pg_temp.op651_id(989),'Incomplete product draft','product-delivery',1) from authoring_draft;
+create temp table incomplete_product_saved as
+select authoring.*,pg_temp.op651_id(989) as product_id,public.save_factory_workflow_authoring_draft(
+  workspace_id,factory_id,pg_temp.op651_id(1),pg_temp.op651_id(989),pg_temp.op651_id(982),
+  base_activation,definition_revision_id,definition_digest,graph.body,graph.digest) as saved
+from authoring_draft authoring cross join product_working_graph graph;
+select ok((select (saved->>'created')::boolean from incomplete_product_saved),
+  'a Product delivery draft can save an unresolved runtime prompt');
+select throws_ok($$select public.publish_factory_workflow_authoring_draft(workspace_id,factory_id,
+  pg_temp.op651_id(1),product_id,pg_temp.op651_id(983),(saved->>'draftId')::uuid,
+  base_activation,definition_revision_id,definition_digest,saved->>'digest') from incomplete_product_saved$$,
+  'PT422','Workflow agent prompts are unavailable.','publish still validates the draft references');
+
+create temp table product_factory_without_base as
+select factory.workspace_id,factory.id as factory_id from authoring_draft scope
+cross join lateral public.create_factory(scope.workspace_id,pg_temp.op651_id(1),'Unconfigured product','unconfigured-product') factory;
+select public.create_factory_workflow_authoring(workspace_id,factory_id,pg_temp.op651_id(1),
+  pg_temp.op651_id(990),'Unconfigured product draft','product-delivery',1) from product_factory_without_base;
+create temp table product_saved_without_base as
+select scope.*,public.save_factory_workflow_authoring_draft(
+  workspace_id,factory_id,pg_temp.op651_id(1),pg_temp.op651_id(990),pg_temp.op651_id(982),
+  p_workflow_json=>graph.body,p_workflow_digest=>graph.digest) as saved
+from product_factory_without_base scope cross join product_working_graph graph;
+select ok((select (saved->>'created')::boolean from product_saved_without_base),
+  'a Product delivery draft can save before the factory publishes its first definition');
+set local request.jwt.claim.role = 'authenticated';
+select is((select public.read_factory_workflow_authoring(workspace_id,factory_id,pg_temp.op651_id(990))
+  ->'graph'->'nodes'->0->>'agentPromptRevisionId' from product_saved_without_base), '',
+  'the manager reads the unresolved draft after saving');
+set local request.jwt.claim.role = 'service_role';
+
 select public.create_factory_workflow_authoring(workspace_id,factory_id,pg_temp.op651_id(1),
   pg_temp.op651_id(988),'Invalid product draft','product-delivery',1) from authoring_draft;
 create temp table invalid_product_draft as

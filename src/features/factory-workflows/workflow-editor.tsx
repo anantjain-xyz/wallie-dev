@@ -68,6 +68,7 @@ import {
   writeWorkflowDraftRecovery,
   type DraftRecovery,
 } from "./editor-recovery";
+import { productDeliveryDraft, productDeliveryGraphBlockers } from "./product-delivery-draft";
 import { TemplateSetup } from "./template-setup";
 
 const panel = "min-w-0 rounded-lg border border-border bg-sheet p-4";
@@ -309,6 +310,12 @@ function refreshReferenceChoices(
   };
 }
 
+function startingGraph(snapshot: WorkflowAuthoringSnapshot, choices: WorkflowEditorCatalog) {
+  return snapshot.template?.id === "product-delivery"
+    ? productDeliveryDraft(choices)
+    : initialGraph;
+}
+
 export function WorkflowEditor({
   initial,
   endpoint,
@@ -328,8 +335,9 @@ export function WorkflowEditor({
 }) {
   const router = useRouter();
   const historical = initial.selectedDraftId !== null;
-  const initialValue = initial.selectedDraftGraph ?? initial.graph ?? initialGraph;
-  const [graph, setGraph] = useState<WorkflowGraphDraft>(initialValue);
+  const [graph, setGraph] = useState<WorkflowGraphDraft>(
+    () => initial.selectedDraftGraph ?? initial.graph ?? startingGraph(initial, initialChoices),
+  );
   const [{ snapshot, choices }, setEditorData] = useState({
     snapshot: initial,
     choices: initialChoices,
@@ -353,20 +361,31 @@ export function WorkflowEditor({
     receipt?: WorkflowCommandReceipt;
   } | null>(null);
   const submitting = useRef(false);
+  const templateStart = startingGraph(snapshot, choices);
   const graphJson = JSON.stringify(graph);
   const graphDirty =
-    graphJson !== JSON.stringify(snapshot.selectedDraftGraph ?? snapshot.graph ?? initialGraph);
+    graphJson !== JSON.stringify(snapshot.selectedDraftGraph ?? snapshot.graph ?? templateStart);
   const rebase = workflowDraftNeedsRebase(snapshot);
-  const readOnly = historical || !snapshot.baseDefinition;
   const editorProps = { graph, edit: setGraph, diagnostics };
   const currentDraftId = snapshot.draftId;
   const template = workflowTemplates.find(
     ({ id, version }) => id === snapshot.template?.id && version === snapshot.template.version,
   );
-  const configuringTemplate =
-    !!template && !snapshot.draftId && graphJson === JSON.stringify(initialGraph);
-  const dirty =
-    !historical && (graphDirty || (configuringTemplate && Object.values(roles).some(Boolean)));
+  const productDelivery = template?.id === "product-delivery";
+  const readOnly = historical || (!snapshot.baseDefinition && !productDelivery);
+  const runtimeBlockers = choices.productDeliveryPublishBlockers ?? [];
+  const graphBlockers = productDelivery ? productDeliveryGraphBlockers(graph, choices) : [];
+  const hasPublishBlockers = runtimeBlockers.length > 0 || graphBlockers.length > 0;
+  const canConfigureTemplate =
+    !!template &&
+    !snapshot.draftId &&
+    (!productDelivery || (!!choices.templateSource && !runtimeBlockers.length));
+  const configuringTemplate = canConfigureTemplate && !graphDirty;
+  const hasSelectedTemplateRoles = Object.values(roles).some(Boolean);
+  // Role picks live outside the graph. Editing the starter must not hide them
+  // or let a save discard them before they are applied or cleared.
+  const hasUnappliedTemplateRoles = canConfigureTemplate && hasSelectedTemplateRoles;
+  const dirty = !historical && (graphDirty || hasUnappliedTemplateRoles);
   const recoveryKey = `wallie:workflow-draft:v1:${recoveryOwner}:${endpoint}`;
   const keptRecoveryKey = `${recoveryKey}:kept`;
   const workingRecovery = useWorkflowDraftRecovery(recoveryKey);
@@ -400,12 +419,21 @@ export function WorkflowEditor({
             ? "Save your changes before publishing."
             : currentDraftId === snapshot.publishedDraftId
               ? "This draft is already published."
-              : null;
+              : hasPublishBlockers || !snapshot.baseDefinition
+                ? "Complete the requirements below before publishing."
+                : null;
   const saveBlocked =
     !!unconfirmed ||
     hasConflict ||
-    configuringTemplate ||
+    (configuringTemplate && !productDelivery) ||
+    hasUnappliedTemplateRoles ||
     (!!currentDraftId && !graphDirty && !rebase);
+  const actionHelp = hasUnappliedTemplateRoles
+    ? "Use template in draft to apply the selected roles before saving."
+    : (publishReason ??
+      (live
+        ? "Publishing replaces the published version. Existing sessions keep their workflow revision."
+        : "Publishing creates a version for new sessions. Existing sessions keep their workflow revision."));
   const names = nodeOptions(graph.nodes, choices.prompts);
   const settingsHref = canOpenPipeline
     ? workspaceFactoryDefinitionPath(workspaceSlug, { factory: factoryId })
@@ -569,6 +597,13 @@ export function WorkflowEditor({
 
   async function run(nextAction: DraftAction) {
     if (submitting.current || (nextAction !== "reload" && readOnly)) return;
+    if (nextAction === "save" && hasUnappliedTemplateRoles) {
+      setNotice({
+        kind: "alert",
+        message: "Use template in draft to apply the selected roles before saving.",
+      });
+      return;
+    }
     submitting.current = true;
     setAction(nextAction);
     setNotice(null);
@@ -588,7 +623,7 @@ export function WorkflowEditor({
         );
         if (dirty) writeWorkflowDraftRecovery(recoveryKey, null);
         restoredKeptCopy.current = false;
-        setGraph(latest.snapshot.graph ?? initialGraph);
+        setGraph(latest.snapshot.graph ?? startingGraph(latest.snapshot, latest.choices));
         setRoles(emptyTemplateRoles);
         setNodeIndex(0);
         setEdgeIndex(0);
@@ -598,7 +633,7 @@ export function WorkflowEditor({
         return;
       }
       if (nextAction !== "check") {
-        if (!snapshot.baseDefinition || unconfirmed) return;
+        if (unconfirmed) return;
         const expected = {
           draftId: snapshot.draftId,
           activationId: snapshot.activationId,
@@ -608,11 +643,15 @@ export function WorkflowEditor({
         const command =
           nextAction === "save"
             ? { action: "save" as const, requestId, expected, graph, rebase }
-            : currentDraftId && !publishReason
+            : currentDraftId && snapshot.baseDefinition && !publishReason
               ? {
                   action: "publish" as const,
                   requestId,
-                  expected: { ...expected, draftId: currentDraftId },
+                  expected: {
+                    ...expected,
+                    draftId: currentDraftId,
+                    baseDefinition: snapshot.baseDefinition,
+                  },
                 }
               : null;
         if (!command) return;
@@ -651,7 +690,7 @@ export function WorkflowEditor({
         });
         return;
       }
-      const savedGraph = result.snapshot.graph ?? initialGraph;
+      const savedGraph = result.snapshot.graph ?? startingGraph(result.snapshot, choices);
       const keepEdits =
         nextAction === "check" &&
         (command.action === "save" ? graphJson !== JSON.stringify(command.graph) : dirty);
@@ -714,9 +753,11 @@ export function WorkflowEditor({
               ? staleDraft
               : failure.diagnostics.length
                 ? "Fix the highlighted workflow fields, then try again."
-                : failure.status === 403
-                  ? "You need permission to manage this factory to change the workflow."
-                  : "Couldn’t change this workflow. Load the latest draft before trying again.",
+                : failure.status === 422 && pending?.command.action === "publish"
+                  ? failure.message
+                  : failure.status === 403
+                    ? "You need permission to manage this factory to change the workflow."
+                    : "Couldn’t change this workflow. Load the latest draft before trying again.",
         });
       }
     } finally {
@@ -888,10 +929,7 @@ export function WorkflowEditor({
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border px-3 py-2 sm:px-4 sm:py-3">
               {!readOnly ? (
                 <p id="workflow-publish-help" className="max-w-[52ch] text-sm text-muted">
-                  {publishReason ??
-                    (live
-                      ? "Publishing replaces the published version. Existing sessions keep their workflow revision."
-                      : "Publishing creates a version for new sessions. Existing sessions keep their workflow revision.")}
+                  {actionHelp}
                 </p>
               ) : null}
               <div className="flex min-w-0 flex-wrap gap-2" role="group" aria-label="Draft actions">
@@ -929,6 +967,7 @@ export function WorkflowEditor({
                       type="button"
                       className={publishReason && !saveBlocked ? "ui-button-primary" : "ui-button"}
                       disabled={!!action || saveBlocked}
+                      aria-describedby="workflow-publish-help"
                       onClick={() => void run("save")}
                     >
                       {action === "save"
@@ -941,7 +980,11 @@ export function WorkflowEditor({
                       type="button"
                       className={publishReason ? "ui-button" : "ui-button-primary"}
                       disabled={!!action || !!publishReason}
-                      aria-describedby="workflow-publish-help"
+                      aria-describedby={
+                        hasPublishBlockers
+                          ? "workflow-publish-help workflow-publish-requirements"
+                          : "workflow-publish-help"
+                      }
                       onClick={() => void run("publish")}
                     >
                       {action === "publish"
@@ -953,10 +996,61 @@ export function WorkflowEditor({
               </div>
             </div>
           ) : null}
+          {productDelivery && !historical && hasPublishBlockers ? (
+            <section
+              aria-labelledby="workflow-publish-requirements"
+              className="space-y-2 border-t border-border px-3 py-3 sm:px-4"
+            >
+              <h2 id="workflow-publish-requirements" className="text-sm font-medium">
+                Before publishing
+              </h2>
+              <div className="grid gap-3 md:grid-cols-2">
+                {runtimeBlockers.length ? (
+                  <div className="space-y-1 text-sm">
+                    <h3 className="font-medium">Factory setup</h3>
+                    <ul className="list-disc space-y-1 ps-5 text-muted">
+                      {runtimeBlockers.map(({ code, message }) => (
+                        <li key={code}>{message}</li>
+                      ))}
+                    </ul>
+                    {settingsHref ? (
+                      <Link
+                        className="inline-flex py-1 underline underline-offset-4"
+                        href={settingsHref}
+                      >
+                        Open factory definition
+                      </Link>
+                    ) : (
+                      <p className="text-muted">A factory manager can update these settings.</p>
+                    )}
+                  </div>
+                ) : null}
+                {graphBlockers.length ? (
+                  <div className="space-y-1 text-sm">
+                    <h3 className="font-medium">Workflow settings</h3>
+                    <ul className="list-disc space-y-1 ps-5 text-muted">
+                      {graphBlockers.map(({ path, message }) => (
+                        <li key={message}>
+                          <button
+                            type="button"
+                            className="text-left underline underline-offset-4"
+                            onClick={() => focusDiagnostic(path)}
+                            disabled={readOnly || !!action}
+                          >
+                            {message}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </div>
+            </section>
+          ) : null}
         </div>
       </header>
 
-      {!snapshot.baseDefinition && !historical ? (
+      {!snapshot.baseDefinition && !historical && !productDelivery ? (
         <section
           aria-labelledby="workflow-definition-required"
           className="ui-sheet max-w-2xl space-y-2 border-s-[3px] border-s-warning p-4"
@@ -1048,7 +1142,7 @@ export function WorkflowEditor({
         </div>
       ) : null}
 
-      {configuringTemplate && snapshot.template ? (
+      {(configuringTemplate || hasUnappliedTemplateRoles) && snapshot.template ? (
         <TemplateSetup
           template={snapshot.template}
           choices={choices}
@@ -1069,7 +1163,8 @@ export function WorkflowEditor({
             setFocusRequest({ fieldId: workflowFieldId(["nodes", 0, "kind"]) });
           }}
         />
-      ) : (
+      ) : null}
+      {!configuringTemplate || productDelivery ? (
         <>
           <section className="ui-sheet min-w-0" aria-labelledby="workflow-steps-heading">
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
@@ -1283,7 +1378,7 @@ export function WorkflowEditor({
             </fieldset>
           </details>
         </>
-      )}
+      ) : null}
       {snapshot.recentDrafts.length ? (
         <details className={panel}>
           <summary className="cursor-pointer text-sm font-medium">Recent drafts</summary>

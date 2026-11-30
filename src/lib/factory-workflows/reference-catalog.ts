@@ -10,6 +10,7 @@ import type { Database } from "@/lib/supabase/database.types";
 
 import {
   workflowReferencePageSize,
+  type ProductDeliveryPublishBlocker,
   type WorkflowBaseDefinition,
   type WorkflowDatedReferenceCursor,
   type WorkflowEditorCatalog,
@@ -24,6 +25,7 @@ type CatalogScope = {
   workspaceId: string;
   factoryId: string;
 };
+type PublishedDefinition = NonNullable<ReturnType<typeof readVerifiedFactoryDefinition>>;
 
 function referencePage<Row, Choice, Cursor>(
   rows: Row[],
@@ -320,46 +322,160 @@ async function loadWorkflowBaseDefinition(
 }
 
 async function loadTemplateSource(
-  { supabase, workspaceId }: CatalogScope,
+  scope: CatalogScope,
   definition: ReturnType<typeof readVerifiedFactoryDefinition>,
   template?: WorkflowTemplateRevision | null,
 ) {
-  const stage = definition?.stages.at(-1);
+  if (!definition || !template) return undefined;
+  const stage = definition.stages.at(-1);
+  const product = template.id === "product-delivery";
   if (
-    !template ||
     !stage ||
-    !definition?.repositoryId ||
-    !definition.credentialBindingId ||
-    !definition.implementationAgent ||
-    !definition.executionGrant
+    (!product &&
+      (!definition.repositoryId ||
+        !definition.credentialBindingId ||
+        !definition.implementationAgent ||
+        !definition.executionGrant))
   )
     return undefined;
-  const { data, error } =
-    definition.deliveryPolicyRevisionId && template.id !== "incident-analysis"
-      ? await supabase
-          .from("delivery_policy_revisions")
-          .select("requirements")
-          .eq("workspace_id", workspaceId)
-          .eq("pipeline_id", definition.pipelineId)
-          .eq("id", definition.deliveryPolicyRevisionId)
-          .maybeSingle()
-      : { data: null, error: null };
-  if (error) throw error;
-  const policy = deliveryRequirementsSchema.safeParse(data?.requirements);
-  const requiredEvidence = policy.success ? policy.data.requiredEvidence : [];
+  const policy =
+    template.id === "incident-analysis" ? null : await loadDeliveryPolicy(scope, definition);
   return {
     label: stage.name,
     anyoneCanApprove: stage.anyoneCanApprove,
     approverMemberIds: stage.approverMemberIds,
-    hasRequiredEvidence: requiredEvidence.length > 0,
-    canDraftProductScope:
-      definition.stages.length === 1 &&
-      !(
-        policy.success &&
-        policy.data.deliveryMode === "code" &&
-        policy.data.requireArtifactApprovalForDelivery
-      ),
+    hasRequiredEvidence: hasRequiredEvidence(policy),
+    canDraftProductScope: definition.stages.length === 1 && !requiresLaterStageApproval(policy),
   };
+}
+
+async function loadDeliveryPolicy(
+  { supabase, workspaceId }: CatalogScope,
+  definition: PublishedDefinition,
+) {
+  if (!definition.deliveryPolicyRevisionId) return null;
+  const { data, error } = await supabase
+    .from("delivery_policy_revisions")
+    .select("requirements")
+    .eq("workspace_id", workspaceId)
+    .eq("pipeline_id", definition.pipelineId)
+    .eq("id", definition.deliveryPolicyRevisionId)
+    .maybeSingle();
+  if (error) throw error;
+  const policy = deliveryRequirementsSchema.safeParse(data?.requirements);
+  return policy.success ? policy.data : null;
+}
+
+type DeliveryPolicy = Awaited<ReturnType<typeof loadDeliveryPolicy>>;
+
+function hasRequiredEvidence(policy: DeliveryPolicy) {
+  return (
+    !!policy?.requiredEvidence.length &&
+    policy.requiredEvidence.every((key) =>
+      /^(?:[A-Za-z0-9][A-Za-z0-9._/-]{0,199}|browser:(?:screenshot|video):[A-Za-z0-9][A-Za-z0-9._-]{0,99})$/.test(
+        key,
+      ),
+    )
+  );
+}
+
+function requiresLaterStageApproval(policy: DeliveryPolicy) {
+  return policy?.deliveryMode === "code" && policy.requireArtifactApprovalForDelivery;
+}
+
+export async function loadWorkflowPrimaryGrant(
+  { supabase, workspaceId, factoryId }: CatalogScope,
+  definition: PublishedDefinition,
+) {
+  const { executionGrant, repositoryId, executionPolicyRevisionId } = definition;
+  if (!executionGrant || !repositoryId || !executionPolicyRevisionId) return null;
+  const { data, error } = await supabase
+    .from("factory_execution_grants")
+    .select("id, version, workspace_id")
+    .eq("workspace_id", workspaceId)
+    .eq("factory_id", factoryId)
+    .eq("id", executionGrant.id)
+    .eq("version", executionGrant.version)
+    .eq("github_repository_id", repositoryId)
+    .eq("execution_policy_revision_id", executionPolicyRevisionId)
+    .is("revoked_at", null)
+    .gt("expires_at", new Date().toISOString())
+    .contains("read_context_repository_ids", definition.readContextRepositoryIds ?? [])
+    .contains("tool_ids", definition.toolIds)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+export async function loadProductDeliveryPublishBlockers(
+  scope: CatalogScope,
+  definition: PublishedDefinition | null,
+): Promise<ProductDeliveryPublishBlocker[]> {
+  if (!definition) {
+    return [{ code: "definition", message: "Publish the factory’s first definition." }];
+  }
+  const [grant, policy, repositories] = await Promise.all([
+    loadWorkflowPrimaryGrant(scope, definition),
+    loadDeliveryPolicy(scope, definition),
+    loadRepositoryNames(scope, [definition.repositoryId], true),
+  ]);
+  const blockers: ProductDeliveryPublishBlocker[] = [];
+  if (!repositories.has(definition.repositoryId)) {
+    blockers.push({ code: "repository", message: "Select an active default writable repository." });
+  }
+  if (!definition.implementationAgent) {
+    blockers.push({
+      code: "implementation-agent",
+      message: "Select an implementation agent prompt revision.",
+    });
+  }
+  if (!definition.executionPolicyRevisionId) {
+    blockers.push({
+      code: "execution-policy",
+      message: "Pin an execution policy revision for the grant.",
+    });
+  }
+  if (!grant) {
+    blockers.push({
+      code: "execution-grant",
+      message: definition.executionGrant
+        ? "Select a current execution grant that covers the repository, execution policy, and tools."
+        : "Select an execution grant instead of Use session creator.",
+    });
+  }
+  if (!definition.credentialBindingId) {
+    blockers.push({
+      code: "service-credential",
+      message: "Bind a service credential to the execution grant.",
+    });
+  }
+  if (definition.stages.length !== 1) {
+    blockers.push({
+      code: "specification-stage",
+      message: "Configure exactly one specification stage in the factory definition.",
+    });
+  }
+  if (!policy) {
+    blockers.push({
+      code: "delivery-policy",
+      message: "Pin a delivery policy revision with required validation evidence.",
+    });
+  } else {
+    if (!hasRequiredEvidence(policy)) {
+      blockers.push({
+        code: "validation-evidence",
+        message: "Add valid required validation evidence to the delivery policy.",
+      });
+    }
+    if (requiresLaterStageApproval(policy)) {
+      blockers.push({
+        code: "later-stage-approval",
+        message:
+          "Choose a delivery policy without final artifact approval. This workflow uses its own approval gates.",
+      });
+    }
+  }
+  return blockers;
 }
 
 export async function loadWorkflowTemplatePrerequisites(
@@ -372,7 +488,14 @@ export async function loadWorkflowTemplatePrerequisites(
     id: "product-delivery",
     version: 1,
   });
-  if (!source) return { state: "missing-references" } as const;
+  if (
+    !source ||
+    !definition.credentialBindingId ||
+    !definition.implementationAgent ||
+    !definition.executionGrant
+  ) {
+    return { state: "missing-references" } as const;
+  }
   return {
     state: "configured",
     canDraftProductScope: source.canDraftProductScope,
@@ -394,15 +517,20 @@ export async function loadWorkflowEditorChoices(
       ? definition.then((active) => loadProfileChoices(scope, undefined, active?.repositoryId))
       : loadProfileChoices(scope),
     definition.then(async (active) => {
-      const [writers, templateSource, repositories] = await Promise.all([
-        loadWriterChoices(scope, base, active),
-        loadTemplateSource(scope, active, template),
-        loadRepositoryNames(scope, active?.executionGrant ? [active.repositoryId] : []),
-      ]);
+      const [writers, templateSource, repositories, productDeliveryPublishBlockers] =
+        await Promise.all([
+          loadWriterChoices(scope, base, active),
+          loadTemplateSource(scope, active, template),
+          loadRepositoryNames(scope, active?.executionGrant ? [active.repositoryId] : []),
+          template?.id === "product-delivery"
+            ? loadProductDeliveryPublishBlockers(scope, active)
+            : undefined,
+        ]);
       return {
         active,
         writers,
         templateSource,
+        productDeliveryPublishBlockers,
         grantRepository: active && repositories.get(active.repositoryId),
       };
     }),
@@ -435,6 +563,9 @@ export async function loadWorkflowEditorChoices(
     ...(baseChoices.grantRepository ? { grantRepository: baseChoices.grantRepository } : {}),
     writers: writerItems,
     ...(baseChoices.templateSource ? { templateSource: baseChoices.templateSource } : {}),
+    ...(baseChoices.productDeliveryPublishBlockers
+      ? { productDeliveryPublishBlockers: baseChoices.productDeliveryPublishBlockers }
+      : {}),
     nextCursors: {
       prompts: prompts.nextCursor,
       approvers: approvers.nextCursor,

@@ -6,7 +6,15 @@ import { workflowGraphSchema } from "@/lib/factory-definitions/workflow-schema";
 import type { Database } from "@/lib/supabase/database.types";
 
 import { mutateWorkflowAuthoring } from "./authoring";
-import type { WorkflowAuthoringCommand, WorkflowAuthoringSnapshot } from "./authoring-contracts";
+import {
+  workflowAuthoringGraphSchema,
+  type WorkflowAuthoringCommand,
+  type WorkflowAuthoringSnapshot,
+} from "./authoring-contracts";
+import {
+  draftProductDeliveryTemplate,
+  workflowCodeTemplateDefaultAttempts,
+} from "./workflow-templates";
 
 function id(value: number) {
   return `65540000-0000-4000-8000-${String(value).padStart(12, "0")}`;
@@ -62,7 +70,7 @@ function fixture(
     compilation,
     recheck = "committed",
   }: {
-    compilation?: "inactive" | "missing" | "throws";
+    compilation?: "inactive" | "missing" | "throws" | "incomplete-product";
     recheck?: "committed" | "miss" | "denied";
   } = {},
 ) {
@@ -78,6 +86,9 @@ function fixture(
   const snapshot: WorkflowAuthoringSnapshot = {
     workflowId: scope.workflowId,
     displayName: "Release",
+    ...(compilation === "incomplete-product"
+      ? { template: { id: "product-delivery", version: 1 } }
+      : {}),
     baseDefinition,
     draftId,
     activationId: id(10),
@@ -126,6 +137,9 @@ function fixture(
       return Response.json(compilation === "missing" ? [] : [{ definition_json: definitionJson }]);
     }
     if (compilation === "inactive" && resource === "workspace_members") return Response.json([]);
+    if (compilation === "incomplete-product" && resource === "github_repositories") {
+      return Response.json([{ id: id(16), full_name: "my-org/my-repo" }]);
+    }
     throw new Error(`Unexpected authoring request: ${resource}`);
   });
   const client = createClient<Database>("http://127.0.0.1:1", "fixture-key", { global: { fetch } });
@@ -195,3 +209,93 @@ it("rejects receipt recovery after manager access was revoked", async () => {
   await expect(invoke()).rejects.toMatchObject({ code: "42501" });
   expect(fingerprints).toHaveLength(2);
 });
+
+it("returns the missing Product delivery runtime settings before publication", async () => {
+  const { invoke, requests } = fixture("publish", {
+    compilation: "incomplete-product",
+    recheck: "miss",
+  });
+  const result = await invoke();
+  expect(result).toMatchObject({
+    status: 422,
+    diagnostics: [
+      { message: "Select an implementation agent prompt revision." },
+      { message: "Select an execution grant instead of Use session creator." },
+      { message: "Bind a service credential to the execution grant." },
+      { message: "Pin a delivery policy revision with required validation evidence." },
+    ],
+  });
+  expect(requests).not.toContain("publish_factory_workflow_authoring_draft");
+});
+
+it.each([baseDefinition, null])(
+  "saves the Product delivery starter with unconfigured prompts and profiles for base %j",
+  async (base) => {
+    const workingGraph = workflowAuthoringGraphSchema.parse(
+      draftProductDeliveryTemplate({
+        finalApprovers: { anyoneCanApprove: true, memberIds: [] },
+        budget: {
+          maxChildren: 4,
+          maxConcurrentChildren: 2,
+          maxAttempts: workflowCodeTemplateDefaultAttempts["product-delivery"],
+          maxTotalTokens: 80_000,
+          maxCostUsd: 10,
+          maxTokensPerAttempt: 10_000,
+          maxCostUsdPerAttempt: 1,
+        },
+      }),
+    );
+    const snapshot = {
+      workflowId: scope.workflowId,
+      displayName: "Product delivery",
+      template: { id: "product-delivery", version: 1 },
+      baseDefinition: base,
+      draftId: null,
+      activationId: null,
+      draftDigest: null,
+      draftBaseDefinition: null,
+      graph: null,
+      recentDrafts: [],
+      publishedDraftId: null,
+      publishedGraphRevisionId: null,
+      selectedDraftId: null,
+      selectedDraftGraph: null,
+      selectedDraftDigest: null,
+      selectedDraftBaseDefinition: null,
+    } satisfies WorkflowAuthoringSnapshot;
+    const client = createClient<Database>("http://127.0.0.1:1", "fixture-key", {
+      global: {
+        fetch: async (input, init) => {
+          const resource = new URL(String(input)).pathname.split("/").at(-1);
+          if (resource === authorityRead) return Response.json(snapshot);
+          if (resource === receiptRequest) return Response.json(null);
+          if (resource !== "save_factory_workflow_authoring_draft") {
+            throw new Error(`Unexpected authoring lookup before saving: ${resource}`);
+          }
+          const rpc = JSON.parse(String(init?.body));
+          expect(rpc.p_expected_base_activation_id).toBe(base?.activationId);
+          expect(rpc.p_expected_base_revision_id).toBe(base?.revisionId);
+          expect(rpc.p_expected_base_digest).toBe(base?.digest);
+          expect(JSON.parse(rpc.p_workflow_json)).toEqual({
+            ...workingGraph,
+            nodes: expect.arrayContaining(workingGraph.nodes),
+            edges: expect.arrayContaining(workingGraph.edges),
+          });
+          expect(rpc.p_workflow_digest).toBe(
+            createHash("sha256").update(rpc.p_workflow_json).digest("hex"),
+          );
+          return Response.json({ draftId, digest: rpc.p_workflow_digest, created: true });
+        },
+      },
+    });
+    await expect(
+      mutateWorkflowAuthoring(client, () => client, scope, {
+        action: "save",
+        requestId: id(9),
+        expected: { ...expected, draftId: null, baseDefinition: base },
+        graph: workingGraph,
+        rebase: false,
+      }),
+    ).resolves.toMatchObject({ ok: true, action: "save", receipt: { draftId } });
+  },
+);

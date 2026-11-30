@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { workflowGraphSchema } from "@/lib/factory-definitions/workflow-schema";
+import { workflowDraftGraphSchema } from "@/lib/factory-definitions/workflow-schema";
 import { workflowTemplateRevisionSchema } from "./workflow-templates";
 
 const id = z.string().uuid().toLowerCase();
@@ -13,6 +13,11 @@ export const workflowBaseDefinitionSchema = z.strictObject({
 const unavailableBaseSchema = z
   .strictObject({ activationId: z.null(), revisionId: z.null(), digest: z.null() })
   .transform(() => null);
+const nullableWorkflowBaseSchema = z.union([
+  workflowBaseDefinitionSchema,
+  unavailableBaseSchema,
+  z.null(),
+]);
 const workflowHeadSchema = z.strictObject({
   draftId: id.nullable(),
   activationId: id.nullable(),
@@ -22,6 +27,9 @@ const workflowIdentitySchema = z.strictObject({
   workflowId: id,
   displayName: z.string().trim().min(1).max(120),
 });
+
+export const workflowAuthoringGraphSchema = workflowDraftGraphSchema;
+export type WorkflowAuthoringGraph = z.output<typeof workflowAuthoringGraphSchema>;
 
 export const createWorkflowAuthoringSchema = workflowIdentitySchema.extend({
   template: workflowTemplateRevisionSchema.optional(),
@@ -34,9 +42,9 @@ export const workflowAuthoringPathSchema = z.object({
 export const workflowAuthoringSnapshotSchema = workflowIdentitySchema
   .extend(workflowHeadSchema.shape)
   .extend({
-    baseDefinition: z.union([workflowBaseDefinitionSchema, unavailableBaseSchema, z.null()]),
-    draftBaseDefinition: workflowBaseDefinitionSchema.nullable(),
-    graph: workflowGraphSchema.nullable(),
+    baseDefinition: nullableWorkflowBaseSchema,
+    draftBaseDefinition: nullableWorkflowBaseSchema,
+    graph: workflowAuthoringGraphSchema.nullable(),
     draftDigest: digest.nullable(),
     recentDrafts: z
       .strictObject({ id, revision: z.number().int().positive().safe() })
@@ -46,9 +54,9 @@ export const workflowAuthoringSnapshotSchema = workflowIdentitySchema
     publishedGraphRevisionId: id.nullable(),
     template: workflowTemplateRevisionSchema.nullish(),
     selectedDraftId: id.nullable(),
-    selectedDraftGraph: workflowGraphSchema.nullable(),
+    selectedDraftGraph: workflowAuthoringGraphSchema.nullable(),
     selectedDraftDigest: digest.nullable(),
-    selectedDraftBaseDefinition: workflowBaseDefinitionSchema.nullable(),
+    selectedDraftBaseDefinition: nullableWorkflowBaseSchema,
   });
 export const workflowAuthoringListSchema = z.object({
   workflows: workflowIdentitySchema
@@ -63,7 +71,7 @@ export const workflowAuthoringCommandSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("save"),
     requestId: id,
-    expected: expectation,
+    expected: expectation.extend({ baseDefinition: workflowBaseDefinitionSchema.nullable() }),
     graph: z.unknown(),
     rebase: z.boolean().default(false),
   }),
@@ -113,6 +121,22 @@ const writerChoice = referenceChoice.extend({
 const referenceChoices = referenceChoice.array().max(workflowReferencePageSize);
 const profileChoices = profileChoice.array().max(workflowReferencePageSize);
 const writerChoices = writerChoice.array().max(workflowReferencePageSize);
+const productDeliveryPublishBlockerSchema = z.strictObject({
+  code: z.enum([
+    "definition",
+    "repository",
+    "implementation-agent",
+    "execution-policy",
+    "execution-grant",
+    "service-credential",
+    "specification-stage",
+    "delivery-policy",
+    "validation-evidence",
+    "later-stage-approval",
+  ]),
+  message: z.string(),
+});
+export type ProductDeliveryPublishBlocker = z.output<typeof productDeliveryPublishBlockerSchema>;
 export const workflowReferencePageSchema = z.discriminatedUnion("catalog", [
   z.strictObject({
     catalog: z.literal("prompts"),
@@ -142,6 +166,7 @@ const workflowEditorChoicesSchema = z.strictObject({
   writers: writerChoice.array(),
   grant: z.strictObject({ id, version: z.number().int().positive().safe() }).nullable(),
   grantRepository: z.string().optional(),
+  productDeliveryPublishBlockers: productDeliveryPublishBlockerSchema.array().optional(),
   templateSource: z
     .strictObject({
       label: z.string(),

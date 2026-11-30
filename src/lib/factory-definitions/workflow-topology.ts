@@ -170,6 +170,7 @@ function validateRoutePolicy(
 function validateDelegationTargets(
   targets: WorkflowDelegationPolicy["targets"],
   nodes: readonly WorkflowNode[],
+  allowUnassignedDelegationTargets: boolean,
 ): WorkflowDiagnostic[] {
   const diagnostics: WorkflowDiagnostic[] = [];
   const agentIds = new Set<string>(
@@ -184,6 +185,7 @@ function validateDelegationTargets(
       });
     }
   }
+  if (allowUnassignedDelegationTargets) return diagnostics;
   for (const id of agentIds) {
     if (!Object.hasOwn(targets, id)) {
       diagnostics.push({
@@ -277,7 +279,10 @@ function validateRepositorySets(
   return diagnostics;
 }
 
-export function validateWorkflowTopology(graph: WorkflowGraphDefinition): WorkflowDiagnostic[] {
+export function validateWorkflowTopology(
+  graph: WorkflowGraphDefinition,
+  { allowUnassignedDelegationTargets = false }: { allowUnassignedDelegationTargets?: boolean } = {},
+): WorkflowDiagnostic[] {
   const diagnostics: WorkflowDiagnostic[] = [];
   const nodesById = new Map<NodeId, WorkflowNode>();
   const edgeIds = new Set<WorkflowEdge["id"]>();
@@ -354,7 +359,13 @@ export function validateWorkflowTopology(graph: WorkflowGraphDefinition): Workfl
     }
   }
   if (graph.delegationPolicy) {
-    diagnostics.push(...validateDelegationTargets(graph.delegationPolicy.targets, graph.nodes));
+    diagnostics.push(
+      ...validateDelegationTargets(
+        graph.delegationPolicy.targets,
+        graph.nodes,
+        allowUnassignedDelegationTargets,
+      ),
+    );
   }
 
   if (entry.kind === "join" || incoming.get(entry.id)?.some(({ edge }) => edge.kind !== "loop")) {
