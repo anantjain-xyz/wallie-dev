@@ -1271,20 +1271,23 @@ describe("ShellHeader", () => {
     trigger.focus();
     fireEvent.keyDown(trigger, { key: "Enter" });
     const menu = await screen.findByRole("menu", { name: "Switch workspace" });
+    expect(within(menu).getByText("Workspaces")).toBeInTheDocument();
     const current = within(menu).getByRole("menuitem", {
       name: "Acme Corp acme-corp · Current workspace",
     });
     expect(current).toHaveAttribute("href", "/w/acme-corp?factory=all");
     expect(current).toHaveAttribute("aria-current", "true");
+    expect(within(current).getByText("acme-corp")).toBeInTheDocument();
     expect(within(menu).getByRole("menuitem", { name: "Acme Corp another-acme" })).toHaveAttribute(
       "href",
       "/w/another-acme",
     );
-    expect(within(menu).getByRole("menuitem", { name: "Tailspin Toys" })).toHaveAttribute(
-      "href",
-      "/w/tailspin",
-    );
-    fireEvent.keyDown(current, { key: "Escape" });
+    const tailspin = within(menu).getByRole("menuitem", { name: "Tailspin Toys" });
+    expect(tailspin).toHaveAttribute("href", "/w/tailspin");
+    fireEvent.keyDown(menu, { key: "t" });
+    fireEvent.keyDown(menu, { key: "a" });
+    await waitFor(() => expect(tailspin).toHaveFocus());
+    fireEvent.keyDown(tailspin, { key: "Escape" });
     await waitFor(() => expect(trigger).toHaveFocus());
   });
 
