@@ -90,6 +90,17 @@ export async function ImprovementDiff({
       (id) => !isDeepStrictEqual(priorRules.get(id), nextRules.get(id)),
     ),
   );
+  const priorTaskClasses = new Map(
+    beforePolicy?.taskClasses.map((taskClass) => [taskClass.id, taskClass]),
+  );
+  const nextTaskClasses = new Map(
+    afterPolicy?.taskClasses.map((taskClass) => [taskClass.id, taskClass]),
+  );
+  const changedTaskClasses = new Set(
+    [...priorTaskClasses.keys(), ...nextTaskClasses.keys()].filter(
+      (id) => !isDeepStrictEqual(priorTaskClasses.get(id), nextTaskClasses.get(id)),
+    ),
+  );
   const targets = [...priorRules.values(), ...nextRules.values()]
     .filter(({ id }) => changedRules.has(id))
     .flatMap(({ configuration, onUnavailable }) =>
@@ -191,19 +202,26 @@ export async function ImprovementDiff({
 
   function routingLabels(policy: ReturnType<typeof routingPolicy>, value: FactoryDiffValue) {
     if (value === null) return null;
-    if (!policy || !changedRules.size) return "Routing policy changed.";
-    return policy.rules
-      .filter(({ id }) => changedRules.has(id))
-      .map(({ taskClassId, configuration, onUnavailable }) => {
-        const taskClass = policy.taskClasses.find(({ id }) => id === taskClassId);
-        return [
-          taskClass?.name ?? "Task class unavailable",
-          routingTargetLabel(configuration),
-          onUnavailable.kind === "fallback"
-            ? `Fallback: ${routingTargetLabel(onUnavailable.configuration)}`
-            : "Escalate if unavailable",
-        ].join(" · ");
-      });
+    if (!policy || (!changedRules.size && !changedTaskClasses.size)) {
+      return "Routing policy changed.";
+    }
+    return [
+      ...policy.taskClasses
+        .filter(({ id }) => changedTaskClasses.has(id))
+        .map(({ name, slug }) => `Task class: ${name} · ${slug}`),
+      ...policy.rules
+        .filter(({ id }) => changedRules.has(id))
+        .map(({ taskClassId, configuration, onUnavailable }) => {
+          const taskClass = policy.taskClasses.find(({ id }) => id === taskClassId);
+          return [
+            taskClass?.name ?? "Task class unavailable",
+            routingTargetLabel(configuration),
+            onUnavailable.kind === "fallback"
+              ? `Fallback: ${routingTargetLabel(onUnavailable.configuration)}`
+              : "Escalate if unavailable",
+          ].join(" · ");
+        }),
+    ];
   }
 
   function readableField(field: FactoryFieldDifference): FactoryFieldDifference {
