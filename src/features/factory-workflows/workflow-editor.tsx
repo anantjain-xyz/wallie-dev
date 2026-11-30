@@ -381,8 +381,9 @@ export function WorkflowEditor({
     !snapshot.draftId &&
     !graphDirty &&
     (!productDelivery || (!!choices.templateSource && !runtimeBlockers.length));
-  const dirty =
-    !historical && (graphDirty || (configuringTemplate && Object.values(roles).some(Boolean)));
+  const hasSelectedTemplateRoles = Object.values(roles).some(Boolean);
+  const hasUnappliedTemplateRoles = configuringTemplate && hasSelectedTemplateRoles;
+  const dirty = !historical && (graphDirty || hasUnappliedTemplateRoles);
   const recoveryKey = `wallie:workflow-draft:v1:${recoveryOwner}:${endpoint}`;
   const keptRecoveryKey = `${recoveryKey}:kept`;
   const workingRecovery = useWorkflowDraftRecovery(recoveryKey);
@@ -422,8 +423,14 @@ export function WorkflowEditor({
   const saveBlocked =
     !!unconfirmed ||
     hasConflict ||
-    (configuringTemplate && !productDelivery) ||
+    (configuringTemplate && (!productDelivery || hasUnappliedTemplateRoles)) ||
     (!!currentDraftId && !graphDirty && !rebase);
+  const actionHelp = hasUnappliedTemplateRoles
+    ? "Use template in draft to apply the selected roles before saving."
+    : (publishReason ??
+      (live
+        ? "Publishing replaces the published version. Existing sessions keep their workflow revision."
+        : "Publishing creates a version for new sessions. Existing sessions keep their workflow revision."));
   const names = nodeOptions(graph.nodes, choices.prompts);
   const settingsHref = canOpenPipeline
     ? workspaceFactoryDefinitionPath(workspaceSlug, { factory: factoryId })
@@ -587,6 +594,13 @@ export function WorkflowEditor({
 
   async function run(nextAction: DraftAction) {
     if (submitting.current || (nextAction !== "reload" && readOnly)) return;
+    if (nextAction === "save" && hasUnappliedTemplateRoles) {
+      setNotice({
+        kind: "alert",
+        message: "Use template in draft to apply the selected roles before saving.",
+      });
+      return;
+    }
     submitting.current = true;
     setAction(nextAction);
     setNotice(null);
@@ -912,10 +926,7 @@ export function WorkflowEditor({
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border px-3 py-2 sm:px-4 sm:py-3">
               {!readOnly ? (
                 <p id="workflow-publish-help" className="max-w-[52ch] text-sm text-muted">
-                  {publishReason ??
-                    (live
-                      ? "Publishing replaces the published version. Existing sessions keep their workflow revision."
-                      : "Publishing creates a version for new sessions. Existing sessions keep their workflow revision.")}
+                  {actionHelp}
                 </p>
               ) : null}
               <div className="flex min-w-0 flex-wrap gap-2" role="group" aria-label="Draft actions">
@@ -953,6 +964,7 @@ export function WorkflowEditor({
                       type="button"
                       className={publishReason && !saveBlocked ? "ui-button-primary" : "ui-button"}
                       disabled={!!action || saveBlocked}
+                      aria-describedby="workflow-publish-help"
                       onClick={() => void run("save")}
                     >
                       {action === "save"

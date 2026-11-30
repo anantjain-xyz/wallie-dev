@@ -483,7 +483,14 @@ it("saves and publishes the product template with scoped roles and source-stage 
   }
   fireEvent.click(screen.getByRole("combobox", { name: "Reviewer prompt revision" }));
   fireEvent.click(await screen.findByRole("option", { name: reviewer.label }));
+  expect(save).toBeDisabled();
+  expect(
+    screen.getByText("Use template in draft to apply the selected roles before saving."),
+  ).toBeVisible();
+  fireEvent.click(save);
+  expect(fetch).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Use template in draft" }));
+  expect(save).toBeEnabled();
   fireEvent.click(screen.getByText("Advanced step settings"));
   expect(screen.getByRole("textbox", { name: "Step ID" })).toHaveValue("scope.approval");
   fireEvent.click(save);
