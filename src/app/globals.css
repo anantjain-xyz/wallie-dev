@@ -294,11 +294,11 @@
   }
 
   .ui-factory-nav-link {
-    @apply inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-[6px] px-2.5 text-[13px] font-medium text-muted transition-[color,background-color] duration-150 hover:bg-control-hover hover:text-foreground md:min-h-8 md:w-full;
+    @apply inline-flex min-h-11 shrink-0 touch-manipulation items-center rounded-[6px] border-s-2 border-transparent px-2.5 py-1 text-[13px]/5 font-medium whitespace-nowrap text-muted transition-colors duration-150 hover:bg-control-hover hover:text-foreground md:min-h-8 md:w-full md:whitespace-normal;
   }
 
   .ui-factory-nav-link[aria-current="page"] {
-    @apply bg-control-muted font-semibold text-foreground md:border-s-2 md:border-accent md:-ms-[2px];
+    @apply border-accent bg-control-muted font-semibold text-foreground;
   }
 
   .ui-shell-nav-link {

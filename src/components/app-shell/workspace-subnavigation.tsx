@@ -43,12 +43,12 @@ export function FactorySubNavigation({
 
   return (
     <div
-      className="border-b border-border bg-sheet md:sticky md:top-[var(--shell-scroll-padding)] md:h-[calc(100svh-var(--shell-scroll-padding))] md:w-52 md:shrink-0 md:self-start md:overflow-y-auto md:overscroll-contain md:border-r md:border-b-0 md:bg-canvas"
+      className="min-w-0 border-b border-border bg-sheet md:sticky md:top-[var(--shell-scroll-padding)] md:h-[calc(100svh-var(--shell-scroll-padding))] md:w-44 md:shrink-0 md:self-start md:overflow-y-auto md:overscroll-contain md:border-r md:border-b-0 md:dark:bg-canvas"
       data-factory-subnav=""
     >
       <nav
         aria-label={`${label} views`}
-        className="flex items-center gap-1 overflow-x-auto overscroll-x-contain scroll-px-2 px-4 py-1.5 [&::-webkit-scrollbar]:h-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border-strong md:flex-col md:items-stretch md:gap-4 md:overflow-visible md:p-3"
+        className="flex items-center gap-1 overflow-x-auto overscroll-x-contain scroll-px-2 px-3 py-1.5 [&::-webkit-scrollbar]:h-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border-strong md:flex-col md:items-stretch md:gap-3 md:overflow-visible md:p-3"
         onFocus={({ currentTarget, target }) => {
           if (
             target.matches(":focus-visible") &&
@@ -71,7 +71,7 @@ export function FactorySubNavigation({
             ) : null}
             {group.label ? (
               <span
-                className="type-annotation hidden px-2.5 pb-1 font-semibold uppercase tracking-[0.06em] text-muted md:block"
+                className="type-label hidden px-3 pb-1 text-muted md:block"
                 id={`factory-nav-group-${group.id}`}
               >
                 {group.label}
