@@ -4,7 +4,6 @@ import { ExecutionProfileFields } from "@/components/shared/execution-profile-fi
 import { MetadataItem, MetadataList, PageSection } from "@/components/ui/page-shell";
 
 import type { PublishedAgentBindings } from "./agent-pages-data";
-import { TechnicalId } from "./technical-id";
 
 function RepositoryNames({ repositories }: { repositories: { id: string; name: string }[] }) {
   return repositories.length ? (
@@ -60,8 +59,8 @@ export function AgentBindings({
             {archived
               ? "This archived factory keeps prompt history but cannot publish changes."
               : canEditDefinition
-                ? "Select a saved prompt below, then publish the definition in Pipeline."
-                : "Ask a workspace owner or admin to select a prompt and publish the definition in Pipeline."}
+                ? "Select a saved prompt below, then publish the definition in Runtime & Releases."
+                : "Ask a workspace owner or admin to select a prompt and publish the definition in Runtime & Releases."}
           </p>
         </div>
       </PageSection>
@@ -101,8 +100,8 @@ export function AgentBindings({
             {archived
               ? "This factory is archived. Readiness not checked on this page."
               : readinessHref
-                ? "Readiness isn’t checked here. See Pipeline for credentials and repository access."
-                : "Readiness isn’t checked here. A workspace owner or admin can check credentials and repository access in Pipeline."}
+                ? "Readiness isn’t checked here. See Runtime & Releases for credentials and repository access."
+                : "Readiness isn’t checked here. A workspace owner or admin can check credentials and repository access in Runtime & Releases."}
           </p>
           {[profile.unavailableReason, grantIssue].filter(Boolean).map((issue) => (
             <p className="type-secondary text-danger" key={issue}>
@@ -151,7 +150,6 @@ export function AgentBindings({
                       View grant in Governance
                     </Link>
                   )}
-                  {grantHref && <TechnicalId label="Grant ID" value={authority.grantId} />}
                 </div>
               }
             />

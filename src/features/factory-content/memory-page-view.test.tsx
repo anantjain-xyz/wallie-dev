@@ -93,7 +93,7 @@ it("keeps an exact historical receipt read-only and returns to the filtered list
     "true",
   );
   expect(screen.getByText("Maya Chen")).toBeTruthy();
-  expect(screen.getByText(event.actor_member_id).closest("details")?.open).toBe(false);
+  expect(screen.queryByText(event.actor_member_id)).toBeNull();
   expect(screen.getByRole("link", { name: "Session #12 · Attempt 2" })).toBeTruthy();
   const readLink = (name: string) =>
     new URL(screen.getByRole("link", { name }).getAttribute("href")!, "https://wallie.example.test")

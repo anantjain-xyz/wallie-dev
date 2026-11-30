@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { isValidElement, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import type {
   AnalyticsEvidence as Evidence,
@@ -15,7 +15,6 @@ import {
   metricPanelIds,
   moneyFormat,
   periodLabels,
-  TechnicalDetails,
   timeLabel,
   windowLabel,
 } from "@/features/factory-analytics/analytics-view-shared";
@@ -40,45 +39,9 @@ type EvidenceItem<T extends Evidence["metric"]> = Evidence extends infer Page
     : never
   : never;
 
-function sourceId(value: string | null | undefined) {
-  return value ? <SourceReference ids={[value]} /> : null;
-}
-
-function sourceIds(ids: readonly string[]) {
-  return ids.length ? <SourceReference ids={ids} /> : null;
-}
-
-function SourceReference({ ids }: { ids: readonly string[] }) {
-  return ids.length === 1 ? (
-    <code className="break-all font-mono">{ids[0]}</code>
-  ) : (
-    <ul className="space-y-1">
-      {ids.map((id) => (
-        <li key={id}>
-          <code className="break-all font-mono">{id}</code>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 function Details({ values }: { values: readonly Detail[] }) {
-  const readable: Detail[] = [];
-  const technical: Detail[] = [];
-  for (const item of values) {
-    if (item[1] == null) continue;
-    (isValidElement(item[1]) && item[1].type === SourceReference ? technical : readable).push(item);
-  }
-  return (
-    <>
-      {readable.length > 0 && <DetailList values={readable} />}
-      {technical.length > 0 && (
-        <TechnicalDetails>
-          <DetailList values={technical} />
-        </TechnicalDetails>
-      )}
-    </>
-  );
+  const readable = values.filter(([, value]) => value != null);
+  return readable.length > 0 ? <DetailList values={readable} /> : null;
 }
 
 function DetailList({ values }: { values: readonly Detail[] }) {
@@ -165,7 +128,6 @@ function flowRow(
       ["Counted through", timeLabel(item.endedAt)],
       ["Segment started", timeLabel(item.sourceStartedAt)],
       ["Segment ended", timeLabel(item.sourceEndedAt)],
-      ["Observation IDs", sourceIds(item.observationIds)],
     ],
     extra: item.observations && item.observations.length > 0 && (
       <details className="mt-2">
@@ -176,10 +138,8 @@ function flowRow(
               <Details
                 values={[
                   ["Event type", observation.eventType],
-                  ["Observation ID", sourceId(observation.id)],
                   ["Occurred", timeLabel(observation.occurredAt)],
                   ["Observed", timeLabel(observation.observedAt)],
-                  ["Job ID", sourceId(observation.jobId)],
                   [
                     "Run",
                     observation.runId && (
@@ -192,8 +152,6 @@ function flowRow(
                       />
                     ),
                   ],
-                  ["Run ID", sourceId(observation.runId)],
-                  ["Artifact ID", sourceId(observation.artifactId)],
                 ]}
               />
             </li>
@@ -214,12 +172,7 @@ function deliveryRow(item: EvidenceItem<"merge">): EvidenceRow {
         : `${durationLabel(item.seconds)} · Measured`,
     details: [
       ["Requested", timeLabel(item.requestedAt)],
-      ["Request observation", sourceId(item.requestObservationId)],
       ["Delivered", item.deliveredAt && timeLabel(item.deliveredAt)],
-      ["Canonical merge ID", sourceId(item.canonicalMergeId)],
-      ["Merge observation", sourceId(item.mergeObservationId)],
-      ["Deployment ID", sourceId(item.deploymentId)],
-      ["Deployment observation", sourceId(item.deploymentObservationId)],
       ["Environment", item.deploymentEnvironment],
     ],
   };
@@ -242,9 +195,6 @@ function costRow(item: EvidenceItem<"delivery-cost">): EvidenceRow {
       ["Run started", timeLabel(item.startedAt)],
       ["Run finished", item.finishedAt && timeLabel(item.finishedAt)],
       ["Attribution", evidenceStatus(item.attribution)],
-      ["Canonical merge ID", sourceId(item.mergeId)],
-      ["Merge observation", sourceId(item.mergeObservationId)],
-      ["Candidate merge ID", sourceId(item.candidateMergeId)],
       ["Usage recorded", item.usageRecordedAt && timeLabel(item.usageRecordedAt)],
       ["Usage finalized", item.usageFinalizedAt && timeLabel(item.usageFinalizedAt)],
       ["Estimation revision", item.usageEstimationRevision],
@@ -257,13 +207,7 @@ function costMergeRow(item: EvidenceItem<"cost-merges">): EvidenceRow {
     key: item.mergeId,
     sessionId: item.sessionId,
     title: `PR #${item.pullRequestNumber}`,
-    details: [
-      ["Provider merge time", timeLabel(item.mergedAt)],
-      ["Canonical merge ID", sourceId(item.mergeId)],
-      ["Merge observation", sourceId(item.mergeObservationId)],
-      ["Merge commit", sourceId(item.mergeCommitSha)],
-      ["Repository ID", sourceId(item.repositoryId)],
-    ],
+    details: [["Provider merge time", timeLabel(item.mergedAt)]],
   };
 }
 
@@ -285,20 +229,9 @@ function throughputRow(
     title: `PR #${item.pullRequestNumber} · ${throughputLabel(labels.buckets, dimension, item.bucketKey, item.bucketLabel)}`,
     details: [
       ["Provider merge time", timeLabel(item.mergedAt)],
-      ["Canonical merge ID", sourceId(item.mergeId)],
-      ["Merge observation", sourceId(item.mergeObservationId)],
-      ["Repository ID", sourceId(item.repositoryId)],
       ["Attempt", item.attemptCount],
       ["Request source", item.requestSource],
       ["Requested by", actorKey && throughputLabel(labels.buckets, "person", actorKey, "Unknown")],
-      ["Request receipt", sourceId(item.requestSourceReceiptId)],
-      ["Invoking member", sourceId(item.invokingActorMemberId)],
-      ["Invoking service principal", sourceId(item.invokingActorServicePrincipalId)],
-      ["Credential owner member", sourceId(item.credentialOwnerMemberId)],
-      ["Credential owner service principal", sourceId(item.credentialOwnerServicePrincipalId)],
-      ["Budget payer", sourceId(item.budgetPayerMemberId)],
-      ["Agent ID", sourceId(item.agentId)],
-      ["Agent prompt revision", sourceId(item.agentPromptRevisionId)],
       ["Model", item.modelName],
       ["Harness", item.harness],
       ["Worker runtime", item.workerRuntime],
@@ -307,8 +240,6 @@ function throughputRow(
         item.definitionRevisionId &&
           throughputLabel(labels.buckets, "definition", item.definitionRevisionId, "Unknown"),
       ],
-      ["Definition revision ID", sourceId(item.definitionRevisionId)],
-      ["Definition digest", sourceId(item.definitionDigest)],
     ],
   };
 }
@@ -321,15 +252,10 @@ function revertRow(item: EvidenceItem<"revert">): EvidenceRow {
     details: [
       ["Original provider merge", timeLabel(item.originalMergedAt)],
       ["Revert window ends", timeLabel(item.windowEndsAt)],
-      ["Original merge ID", sourceId(item.originalMergeId)],
-      ["Original merge observation", sourceId(item.originalObservationId)],
-      ["Original merge commit", sourceId(item.originalMergeSha)],
-      ["Repository ID", sourceId(item.repositoryId)],
       ["Base branch", item.baseBranch],
       ["Complete coverage", item.hasCompleteCoverage ? "Yes" : "No"],
       ["Verified revert", item.hasVerifiedRevert ? "Yes" : "No"],
       ["Unresolved relationships", item.unresolvedRelationshipCount],
-      ["Coverage receipt IDs", sourceIds(item.coverageIds)],
       ["Coverage receipts", item.coverageCount],
     ],
     extra: item.relationships.length > 0 && (
@@ -343,17 +269,10 @@ function revertRow(item: EvidenceItem<"revert">): EvidenceRow {
                   ["Revert PR", `#${relationship.revertPrNumber}`],
                   ["Relationship state", evidenceStatus(relationship.status)],
                   ["Evidence state", evidenceStatus(relationship.evidenceState)],
-                  ["Observation ID", sourceId(relationship.observationId)],
                   ["Revision", relationship.revision],
                   ["Current relationship", relationship.current ? "Yes" : "No"],
-                  [
-                    "Original observation at verification",
-                    sourceId(relationship.originalObservationId),
-                  ],
-                  ["Original commit at verification", sourceId(relationship.originalMergeSha)],
                   ["Original merge time at verification", timeLabel(relationship.originalMergedAt)],
                   ["Stale original evidence", relationship.stale ? "Yes" : "No"],
-                  ["Revert merge commit", sourceId(relationship.revertMergeSha)],
                   [
                     "Revert merged",
                     relationship.revertMergedAt && timeLabel(relationship.revertMergedAt),
@@ -468,11 +387,6 @@ export function AnalyticsEvidence({
               Credential and budget details are restricted to factory managers.
             </p>
           )}
-          {selectedBucket && (
-            <TechnicalDetails>
-              <code className="break-all">{selectedBucket}</code>
-            </TechnicalDetails>
-          )}
         </div>
         <a
           className="ui-button px-3 py-2 text-sm"
@@ -542,13 +456,7 @@ export function AnalyticsEvidence({
                     </th>
                     <td className="space-y-2 px-4 py-3 sm:px-6">
                       <p className="break-words font-medium">{row.title}</p>
-                      <Details
-                        values={[
-                          ...row.details,
-                          ["Session ID", sourceId(row.sessionId)],
-                          ["Run ID", sourceId(row.runId)],
-                        ]}
-                      />
+                      <Details values={row.details} />
                       {row.extra}
                     </td>
                   </tr>

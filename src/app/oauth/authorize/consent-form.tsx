@@ -102,10 +102,7 @@ export function ConsentForm({
         </button>
       </div>
       {technicalDetails && (
-        <details className="border-t border-border pt-3">
-          <summary className="type-label min-h-11 cursor-pointer content-center rounded-[6px] text-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-            Technical details
-          </summary>
+        <div className="border-t border-border pt-3">
           <dl className="min-w-0 space-y-2 [overflow-wrap:anywhere]">
             <div>
               <dt className="type-label text-foreground">Issuer</dt>
@@ -135,7 +132,7 @@ export function ConsentForm({
           <p className="type-secondary mt-2 text-muted" role="status">
             {copyStatus}
           </p>
-        </details>
+        </div>
       )}
       <span className="sr-only" role="status">
         {pending === "allow" ? "Allowing access…" : pending === "deny" ? "Denying access…" : ""}

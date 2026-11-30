@@ -252,8 +252,8 @@ export function RuntimeIntegrationIsland({
             {initialData.canManage && factory?.phase === "ready" ? (
               <div className="space-y-2 border-t border-border pt-4">
                 <p className="type-secondary text-muted">
-                  Choose the Default factory’s sandbox provider in Pipeline. Manage workspace
-                  connections in{" "}
+                  Choose the Default factory’s sandbox provider in Runtime &amp; Releases. Manage
+                  workspace connections in{" "}
                   <a className="underline" href="#sandbox">
                     Sandbox connections
                   </a>

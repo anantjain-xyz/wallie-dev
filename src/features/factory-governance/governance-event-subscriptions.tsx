@@ -359,12 +359,6 @@ function SubscriptionRow({
             This subscription can’t be reauthorized. Create a replacement with an eligible
             credential, then verify its endpoint.
           </p>
-          {!subscription.credentialLabel && (
-            <details>
-              <summary className="cursor-pointer">Technical details</summary>
-              <CopyGovernanceId label="Credential ID" value={subscription.credential_id} />
-            </details>
-          )}
         </div>
       )}
       <div className="flex flex-wrap gap-2">
@@ -563,12 +557,6 @@ function DeliveryHistory({
                       Next attempt <GovernanceTime value={delivery.next_attempt_at} />
                     </p>
                   ) : null}
-                  <details>
-                    <summary className="type-secondary w-fit cursor-pointer rounded-sm py-2 focus-visible:outline-2 focus-visible:outline-accent">
-                      Event ID
-                    </summary>
-                    <CopyGovernanceId label="Event ID" value={delivery.event_id} />
-                  </details>
                 </div>
                 {canRetry && delivery.retryable ? (
                   unconfirmed ? (

@@ -90,7 +90,9 @@ it("shows the exact historical rubric and links that revision for binding withou
   expect(screen.getAllByText("Active in factory")).toHaveLength(2);
   expect(screen.queryByRole("textbox", { name: "Rubric" })).not.toBeInTheDocument();
   expect(
-    screen.getByRole("link", { name: "Select revision 1 in Pipeline" }).getAttribute("href"),
+    screen
+      .getByRole("link", { name: "Select revision 1 in Runtime & Releases" })
+      .getAttribute("href"),
   ).toContain(`scorerRevision=${historicalId}`);
 });
 
@@ -147,7 +149,7 @@ it("gives a read-only member no authoring or binding controls even on the latest
   expect(screen.getByRole("heading", { name: "Revision 2" })).toBeVisible();
   expect(screen.queryByRole("textbox", { name: "Rubric" })).not.toBeInTheDocument();
   expect(
-    screen.queryByRole("link", { name: /Select revision .* in Pipeline/ }),
+    screen.queryByRole("link", { name: /Select revision .* in Runtime & Releases/ }),
   ).not.toBeInTheDocument();
 });
 

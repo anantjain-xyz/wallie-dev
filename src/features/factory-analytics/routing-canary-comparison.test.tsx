@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import type { RoutingCanaryAlert } from "@/lib/model-routing/canary-alert";
@@ -191,10 +191,7 @@ it("distinguishes unavailable measurements from zero and explains an inconclusiv
   expect(spend.getByText("Unavailable")).toBeVisible();
   expect(spend.getByText(/13 unavailable · 1 pending/)).toBeVisible();
   expect(region.queryByRole("link")).toBeNull();
-  const candidateId = region.getByText(report.canary.candidateRevisionId);
-  expect(candidateId).not.toBeVisible();
-  fireEvent.click(candidateId.closest("details")!.querySelector("summary")!);
-  expect(candidateId).toBeVisible();
+  expect(region.queryByText(report.canary.candidateRevisionId)).toBeNull();
   expect(region.getByText(/Independent of the reporting dates/)).toBeVisible();
 });
 
@@ -245,10 +242,9 @@ it.each([true, false])(
     expect(evidence.getByText("At least 25% higher")).toBeVisible();
     expect(evidence.getByText("$0.40 · 5 supporting sessions")).toBeVisible();
     expect(evidence.getByText(`${alert.evidence.scorerName} · Revision 3`)).toBeVisible();
-    expect(evidence.getByText(alert.ruleId)).not.toBeVisible();
-    fireEvent.click(evidence.getByText("Technical details", { exact: true }));
-    expect(evidence.getByText(alert.ruleId)).toBeVisible();
-    expect(evidence.getByText(alert.evidence.scorerRevisionId)).toBeVisible();
+    expect(evidence.queryByText("Technical details")).toBeNull();
+    expect(evidence.queryByText(alert.ruleId)).toBeNull();
+    expect(evidence.queryByText(alert.evidence.scorerRevisionId)).toBeNull();
     expect(
       evidence.getByRole("link", { name: "Open exact benchmark configuration" }),
     ).toHaveAttribute(

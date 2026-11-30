@@ -1726,7 +1726,9 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
       page.getByRole("heading", { name: "Prompt revision 1", exact: true }),
     ).toBeVisible();
     await expect(page.locator("pre")).toContainText(firstAgentPrompt.prompt_md);
-    await page.getByRole("link", { name: "Select this prompt in Pipeline", exact: true }).click();
+    await page
+      .getByRole("link", { name: "Select this prompt in Runtime & Releases", exact: true })
+      .click();
     const promptInput = page.getByRole("combobox", {
       name: "Implementation agent prompt revision",
     });
@@ -1929,7 +1931,9 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
       page.getByRole("link", { name: "Implementation reviewer", exact: true }),
     ).toHaveCount(0);
     await page.getByRole("link", { name: "Private research agent", exact: true }).click();
-    await page.getByRole("link", { name: "Select this prompt in Pipeline", exact: true }).click();
+    await page
+      .getByRole("link", { name: "Select this prompt in Runtime & Releases", exact: true })
+      .click();
     await expect(promptInput).toContainText("Private research agent · Revision 1", {
       timeout: 30_000,
     });
@@ -2005,7 +2009,9 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
       "href",
       `${agentPage}&revision=${firstAgentPrompt.id}#prompt-revision`,
     );
-    await page.getByRole("link", { name: "Select this prompt in Pipeline", exact: true }).click();
+    await page
+      .getByRole("link", { name: "Select this prompt in Runtime & Releases", exact: true })
+      .click();
     await expect(promptInput).toContainText("Implementation reviewer · Revision 2");
     const grantOption = (
       await openDropdownListbox(
@@ -2116,7 +2122,7 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
       await expect(readerBindings).toContainText("release-evidence · v1 · read_release");
       await expect(readerBindings).not.toContainText("inspect_fixture");
       await expect(
-        readerPage.getByRole("link", { name: "Select this prompt in Pipeline" }),
+        readerPage.getByRole("link", { name: "Select this prompt in Runtime & Releases" }),
       ).toHaveCount(0);
       await expect(readerPage.getByRole("link", { name: "Check execution readiness" })).toHaveCount(
         0,
@@ -2151,7 +2157,9 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
 
     await page.goto(agentPage);
     await expect(published.getByText(secondModel, { exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Select this prompt in Pipeline" })).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Select this prompt in Runtime & Releases" }),
+    ).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath("10-agent-detail-desktop-light.png"),
       fullPage: true,
@@ -2308,18 +2316,7 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
       recordedProfile.getByText(`Service execution grant · Version ${service.grant.version}`),
     ).toBeVisible();
     await expect(recordedProfile.getByText("Recorded service binding · Version 1")).toBeVisible();
-    const technical = recordedProfile.locator("details");
-    await technical.getByText("Technical details", { exact: true }).press("Enter");
-    for (const id of [
-      connectionRevision,
-      changed,
-      secondAgentPrompt.id,
-      service.principalId,
-      service.grant.id,
-      service.bindingId,
-    ]) {
-      await expect(technical.getByText(id, { exact: true })).toBeVisible();
-    }
+    await expect(recordedProfile.getByText("Technical details", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Pinned MCP manifest" })).toBeVisible();
     await expect(page.getByText("release-evidence · Revision 1", { exact: true })).toBeVisible();
     await expect(page.getByText(toolOperation, { exact: true })).toBeVisible();

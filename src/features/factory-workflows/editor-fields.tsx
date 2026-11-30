@@ -191,23 +191,6 @@ function ReferenceSearch({
   );
 }
 
-function ExactReferences({ values }: { values: string[] }) {
-  return values.length ? (
-    <details className="text-xs text-muted">
-      <summary className="w-fit cursor-pointer">
-        Exact reference{values.length === 1 ? "" : "s"}
-      </summary>
-      <ul className="mt-1 grid gap-1">
-        {values.map((value) => (
-          <li className="wrap-anywhere" key={value}>
-            <code className="select-all">{value}</code>
-          </li>
-        ))}
-      </ul>
-    </details>
-  ) : null;
-}
-
 export function WorkflowOptions({
   value,
   options,
@@ -276,11 +259,6 @@ export function WorkflowOptions({
                 ))}
             </SelectContent>
           </Select>
-          {reference ? (
-            <ExactReferences
-              values={value ? [value, ...(reference.detail ? [reference.detail] : [])] : []}
-            />
-          ) : null}
         </>
       )}
     </Field>
@@ -456,7 +434,6 @@ function MultipleOptions({
               )}
             </div>
           ) : null}
-          {reference ? <ExactReferences values={[...selected]} /> : null}
         </>
       )}
     </Field>

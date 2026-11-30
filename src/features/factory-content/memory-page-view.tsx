@@ -30,10 +30,6 @@ import {
   workspaceSessionDetailPath,
 } from "@/lib/routes";
 
-function digest(value: string) {
-  return <span className="[overflow-wrap:anywhere]">{value}</span>;
-}
-
 const decisionLabels = {
   proposed: "Proposed",
   corrected: "Corrected",
@@ -170,15 +166,6 @@ export function MemoryPageView({
             value={<TimeDisplay value={decision.created_at} initialNow={now} />}
           />
         </MetadataList>
-        <details>
-          <summary className="type-secondary w-fit cursor-pointer rounded-sm text-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent">
-            Technical details
-          </summary>
-          <MetadataList className="mt-2">
-            <MetadataItem label="Decision ID" value={digest(decision.id)} monospace />
-            <MetadataItem label="Member ID" value={digest(decision.actor_member_id)} monospace />
-          </MetadataList>
-        </details>
       </div>
     );
   }
@@ -195,7 +182,9 @@ export function MemoryPageView({
         eyebrowAsPlain
         description={
           factorySelector
-            ? undefined
+            ? detail
+              ? undefined
+              : "Curated team notes learned from past runs and reviewed before applying to future sessions."
             : scope.factory.status === "archived"
               ? `${scope.factory.name} · Archived`
               : scope.factory.name
@@ -403,37 +392,6 @@ export function MemoryPageView({
                     />
                   )}
                 </MetadataList>
-                <details>
-                  <summary className="type-secondary w-fit cursor-pointer rounded-sm py-2 focus-visible:outline-2 focus-visible:outline-accent">
-                    Technical details
-                  </summary>
-                  <MetadataList className="sm:grid-cols-1">
-                    <MetadataItem
-                      label="Source commit"
-                      value={digest(detail.memory.source_commit_sha)}
-                      monospace
-                    />
-                    <MetadataItem
-                      label="Source artifact digest"
-                      value={digest(detail.memory.source_content_sha256)}
-                      monospace
-                    />
-                    {detail.revision && (
-                      <>
-                        <MetadataItem
-                          label="Revision ID"
-                          value={digest(detail.revision.id)}
-                          monospace
-                        />
-                        <MetadataItem
-                          label="Content digest"
-                          value={digest(detail.revision.content_sha256)}
-                          monospace
-                        />
-                      </>
-                    )}
-                  </MetadataList>
-                </details>
               </section>
             </div>
             <PageSection title="Revision history">

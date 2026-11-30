@@ -2,6 +2,9 @@
 
 import type { WorkspaceScope } from "@/components/app-shell/workspace-location";
 import type { WorkspaceScopeSnapshot } from "@/components/app-shell/workspace-scope-context";
+import { FactoryIcon } from "@/components/shared/icons/factory-icon";
+import { LayersIcon } from "@/components/shared/icons/layers-icon";
+import { LockIcon } from "@/components/shared/icons/lock-icon";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 import { FactorySelector, factoryOptionLabel } from "@/features/factories/factory-selector";
 
@@ -52,13 +55,24 @@ export function WorkspaceFactoryPicker({
       (scope.kind === "all" && visibleFactoryCount === 1)) &&
     !manageFactoriesHref;
   const label = workspaceFactoryScopeLabel(scope, visibleFactoryCount, choices.length > 0);
+  const readOnlyIcon =
+    picker === "locked" ? (
+      <LockIcon className="hidden size-3.5 shrink-0 text-muted sm:inline-block" />
+    ) : scope.kind === "all" && visibleFactoryCount > 0 ? (
+      <LayersIcon className="hidden size-3.5 shrink-0 text-accent sm:inline-block" />
+    ) : (
+      <FactoryIcon className="hidden size-3.5 shrink-0 text-muted sm:inline-block" />
+    );
 
   const content =
     !canPick || !choices.length || onlyChoice ? (
-      <span className="block px-2 py-1" title={label ?? undefined}>
-        <span aria-hidden="true" className="ui-shell-scope-caption" data-caption="Factory" />
+      <span
+        className="inline-flex min-h-11 min-w-0 items-center gap-1.5 rounded-[6px] px-1.5 py-1 text-[13px] font-medium text-muted sm:px-2 md:h-8 md:min-h-8"
+        title={label ? `Factory: ${label}` : undefined}
+      >
+        {readOnlyIcon}
         <span className="sr-only">Factory: </span>
-        <span className="ui-shell-scope-value">{label}</span>
+        <span className="min-w-0 truncate">{label}</span>
       </span>
     ) : guardTarget ? (
       <div className="min-w-0" ref={guardTarget} />
@@ -73,10 +87,10 @@ export function WorkspaceFactoryPicker({
       />
     );
   return (
-    <div
-      className="min-w-0 flex-1 border-s border-border ps-1 sm:max-w-48 sm:flex-initial"
-      data-shell-factory=""
-    >
+    <div className="flex min-w-0 items-center gap-0.5 sm:max-w-60" data-shell-factory="">
+      <span aria-hidden="true" className="select-none px-0.5 text-sm font-light text-border-strong">
+        /
+      </span>
       {content}
     </div>
   );

@@ -64,7 +64,7 @@ export default scopeFactoryIndex(FactoryDefinitionPage, {
   picker: "guarded",
   resetParams: FACTORY_DEFINITION_RESET_PARAMS,
   route: "definition",
-  title: "Pipeline",
+  title: "Runtime & Releases",
 });
 
 async function FactoryDefinitionPage({
@@ -116,7 +116,7 @@ async function FactoryDefinitionPage({
             selectedValue="unavailable"
           />
         }
-        title="Pipeline"
+        title="Runtime & Releases"
         workspaceSlug={workspaceSlug}
       />
     );
@@ -141,7 +141,7 @@ async function FactoryDefinitionPage({
             selectedValue="unavailable"
           />
         }
-        title="Pipeline"
+        title="Runtime & Releases"
         workspaceSlug={workspaceSlug}
       />
     );

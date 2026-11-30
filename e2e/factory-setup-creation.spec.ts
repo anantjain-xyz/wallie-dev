@@ -102,9 +102,9 @@ test("factory setup opens on request and keeps exact scope and drafts", async ({
     await expect(newScorer).toBeFocused();
 
     await page.goto(`${workspace}/workflows${secondary}`);
-    await expect(page.getByRole("heading", { name: "Graph workflows", ...name })).toBeVisible();
-    const serial = page.getByRole("link", { name: "Edit serial pipeline" });
-    await expect(serial).toHaveAttribute(
+    await expect(page.getByRole("heading", { name: "Workflows", ...name })).toBeVisible();
+    const stages = page.getByRole("link", { name: "Edit stages", ...name });
+    await expect(stages).toHaveAttribute(
       "href",
       `${workspace}/settings/factory-definition${secondary}#definition-field-stages`,
     );
@@ -138,7 +138,7 @@ test("factory setup opens on request and keeps exact scope and drafts", async ({
     await expect(page.getByRole("heading", { name: "Fixture graph", ...name })).toBeVisible();
     await page.getByRole("link", { name: "All workflows" }).click();
     await expect(newWorkflow).toHaveCount(1);
-    await page.getByRole("link", { name: "Fixture graph Edit draft", ...name }).click();
+    await page.getByRole("link", { name: "Edit draft: Fixture graph", ...name }).click();
     await expect(page.getByRole("heading", { name: "Fixture graph", ...name })).toBeVisible();
 
     for (const [directory, section, noMatch, role, action] of [
@@ -211,7 +211,7 @@ test("factory setup opens on request and keeps exact scope and drafts", async ({
         reader.getByRole("heading", { name: "Factory manager access needed", ...name }),
       ).toBeVisible();
       await expect(reader.getByRole("button", { name: "New workflow", ...name })).toHaveCount(0);
-      await expect(reader.getByRole("link", { name: "Edit serial pipeline" })).toHaveCount(0);
+      await expect(reader.getByRole("link", { name: "Edit stages" })).toHaveCount(0);
       await reader.goto(`${workspace}/governance${primary}`);
       await expect(
         reader.getByRole("button", { name: "New service principal", ...name }),

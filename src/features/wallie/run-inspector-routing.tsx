@@ -4,7 +4,6 @@ import { MetadataItem, MetadataList, PageSection } from "@/components/ui/page-sh
 import { Status } from "@/components/ui/status";
 import type { RunInspectorRoutingDecision } from "@/features/wallie/run-inspector-data";
 import type { RunInspectorNames } from "@/features/wallie/run-inspector-names";
-import { RunTechnicalDetails } from "@/features/wallie/run-technical-details";
 import { RUN_PROVIDER_LABELS } from "@/features/wallie/runs-list-state";
 import { routingDecisionReasonLabels } from "@/lib/model-routing/decision-contracts";
 import {
@@ -216,25 +215,6 @@ export function RunRoutingDecisionInspection({
             )}
           </div>
         ) : null}
-        <RunTechnicalDetails
-          entries={[
-            ["Policy revision ID", decision.policyRevisionId],
-            ["Policy digest", decision.policyDigest],
-            ["Task class key", decision.taskClassSlug],
-            ["Rule ID", decision.ruleId],
-            ["Suggested agent ID", selected ? decision.configuration.agentId : null],
-            [
-              "Definition revision ID",
-              selected ? decision.configuration.definitionRevisionId : null,
-            ],
-            ["Qualification ID", selected ? decision.configuration.qualificationId : null],
-            ["Experiment ID", selected ? decision.configuration.experimentId : null],
-            ["Candidate key", selected ? decision.benchmarkCandidateKey : null],
-            ["Scorer revision ID", selected ? decision.configuration.scorerRevisionId : null],
-            ["Override actor ID", override?.actorMemberId],
-            ["Override candidate key", override?.benchmarkCandidateKey],
-          ]}
-        />
       </div>
     </PageSection>
   );

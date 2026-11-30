@@ -230,10 +230,10 @@ export function CreateWorkflowDialog({
                   <p>
                     {setupHref ? (
                       <Link className="underline underline-offset-4" href={setupHref}>
-                        Open Pipeline
+                        Open Runtime &amp; Releases
                       </Link>
                     ) : prerequisites.state === "no-definition" ? (
-                      "Ask a workspace owner or admin to publish a factory definition in Pipeline."
+                      "Ask a workspace owner or admin to publish a factory definition in Runtime & Releases."
                     ) : (
                       "Ask a workspace owner or admin to update this factory’s definition."
                     )}

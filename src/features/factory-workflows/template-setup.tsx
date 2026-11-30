@@ -107,7 +107,7 @@ export function TemplateSetup({
 
   const settings = settingsHref ? (
     <a className="underline underline-offset-4" href={settingsHref}>
-      Open Pipeline
+      Open Runtime &amp; Releases
     </a>
   ) : null;
   const roleOptions = [
@@ -163,7 +163,8 @@ export function TemplateSetup({
       {blocked ? (
         <p className="text-sm text-muted">
           {blocked}{" "}
-          {settings ?? "Ask a workspace owner or admin to update the definition in Pipeline."}
+          {settings ??
+            "Ask a workspace owner or admin to update the definition in Runtime & Releases."}
         </p>
       ) : null}
       {!blocked ? (

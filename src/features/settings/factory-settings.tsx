@@ -320,25 +320,10 @@ export function FactorySettingsPanel({ defaultFactoryId, workspaceSlug }: Defaul
                       : undefined
                   }
                 >
-                  Open Pipeline editor
+                  Open Runtime &amp; Releases
                 </FactorySettingsHandoff>
               ) : null)}
           </div>
-          {published || (canManage && draft) ? (
-            <details className="type-secondary text-muted">
-              <summary className="w-fit cursor-pointer">Revision details</summary>
-              {published ? (
-                <p className="mt-2 [overflow-wrap:anywhere]">
-                  Published digest: <code>{published.digest}</code>
-                </p>
-              ) : null}
-              {canManage && draft ? (
-                <p className="mt-1 [overflow-wrap:anywhere]">
-                  Draft digest: <code>{draft.digest}</code>
-                </p>
-              ) : null}
-            </details>
-          ) : null}
         </div>
       )}
     </>

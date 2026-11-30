@@ -13,6 +13,7 @@ import {
   workspaceBenchmarksPath,
   workspaceContextPath,
   workspaceFactoryDefinitionPath,
+  workspaceFactoryPath,
   workspaceFailureGroupsPath,
   workspaceGovernancePath,
   workspaceImprovementsPath,
@@ -88,6 +89,11 @@ const routes = {
     mode: "single",
     tab: "Benchmarks",
     details: true,
+  },
+  factory: {
+    destination: "factory",
+    path: workspaceFactoryPath,
+    mode: "single",
   },
   definition: {
     destination: "factory",

@@ -53,6 +53,7 @@ describe("workspace location contract", () => {
     ["/analytics", "insights", "Analytics", false],
     ["/improvements/proposal", "insights", "Failures", true],
     ["/benchmarks/suite/comparisons/comparison/trials/trial", "insights", "Benchmarks", true],
+    ["/factory", "factory", undefined, false],
     ["/settings/factory-definition", "factory", undefined, false],
     ["/settings/automations", "factory", undefined, false],
     ["/context", "factory", undefined, false],

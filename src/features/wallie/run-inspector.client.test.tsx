@@ -215,7 +215,7 @@ describe("RunInspector", () => {
     expect(routing.getByText("Primary configuration")).toBeTruthy();
     expect(routing.getByText("Shadow only — not applied")).toBeTruthy();
     expect(routing.getByRole("heading", { name: "Would select" })).toBeTruthy();
-    expect(routing.getByText(decision.ruleId)).toBeTruthy();
+    expect(routing.queryByText(decision.ruleId)).toBeNull();
     expect(routing.getByText("openai/gpt-5.5")).toBeTruthy();
     expect(routing.getByText("Release accuracy")).toBeTruthy();
     expect(routing.getByText("92%")).toBeTruthy();
@@ -246,7 +246,7 @@ describe("RunInspector", () => {
     show({}, undefined, undefined, undefined, historicalDecision);
     const routing = routingPanel();
     const { policyRevisionId } = historicalDecision.receipt.decision;
-    expect(routing.getByText(policyRevisionId)).toBeTruthy();
+    expect(routing.queryByText(policyRevisionId)).toBeNull();
     expect(routing.queryByRole("link", { name: "Open recorded policy revision" })).toBeNull();
     expect(routing.getByRole("link", { name: "Open exact comparison configuration" })).toBeTruthy();
     expect(routing.getByRole("link", { name: "Open frozen suite revision" })).toBeTruthy();
@@ -273,7 +273,7 @@ describe("RunInspector", () => {
     expect(routing.getByText("Override recorded")).toBeTruthy();
     expect(routing.getByText("Use the approved backup for this one session.")).toBeTruthy();
     expect(routing.getByText("Morgan · Former member")).toBeTruthy();
-    expect(routing.getByText(workspaceId)).toBeTruthy();
+    expect(routing.queryByText(workspaceId)).toBeNull();
     expect(routing.getByText("openai/gpt-4.1")).toBeTruthy();
     expect(routing.getByText("openai/gpt-5.5")).toBeTruthy();
     expect(routing.getByRole("link", { name: "Open exact comparison configuration" })).toBeTruthy();
@@ -298,7 +298,7 @@ describe("RunInspector", () => {
     expect(routing.getByText("Rule fallback")).toBeTruthy();
     expect(routing.getByText("The required credential is unavailable.")).toBeTruthy();
     expect(routing.getByText(/Benchmark proposal details require permission/)).toBeTruthy();
-    expect(routing.getByText(receipt.decision.benchmarkCandidateKey)).toBeTruthy();
+    expect(routing.queryByText(receipt.decision.benchmarkCandidateKey)).toBeNull();
     expect(routing.queryByRole("link")).toBeNull();
   });
 
@@ -380,7 +380,8 @@ describe("RunInspector", () => {
     });
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(run.sessionTitle);
     expect(screen.getByText("Build · Attempt 6")).toBeTruthy();
-    expect(screen.getByText(run.id)).toBeTruthy();
+    expect(screen.queryByText(run.id)).toBeNull();
+    expect(screen.queryByText("Technical details")).toBeNull();
     const back = screen.getByRole("link", { name: "Back to filtered runs" });
     expect(back.getAttribute("href")).toBe(href);
     expect(back.querySelector('svg[aria-hidden="true"]')).not.toBeNull();

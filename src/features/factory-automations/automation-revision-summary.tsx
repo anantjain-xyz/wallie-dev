@@ -1,7 +1,6 @@
 "use client";
 
 import { MetadataItem, MetadataList, PageSection } from "@/components/ui/page-shell";
-import { ResourceIdDetails } from "@/features/settings/connector-settings/catalog";
 import type { FactoryAutomationDefinition } from "@/lib/factory-automations/contracts";
 
 import { automationPullRequestActionOptions, automationTriggerLabels } from "./automation-labels";
@@ -37,12 +36,7 @@ export function AutomationRevisionSummary({
             <>
               <MetadataItem
                 label="Repository"
-                value={
-                  <>
-                    {names.repository ?? "Saved repository name unavailable"}
-                    <ResourceIdDetails ids={[trigger.repositoryId]} label="Technical ID" />
-                  </>
-                }
+                value={names.repository ?? "Saved repository name unavailable"}
               />
               <MetadataItem
                 label="Pull request actions"
@@ -74,13 +68,10 @@ export function AutomationRevisionSummary({
                     key={kind}
                     label={`${linearLabel[kind]}s`}
                     value={
-                      <>
-                        <span className="break-words">
-                          {ids.map((id) => linearValueLabel(linear, kind, id)).join(", ") ||
-                            `Any ${kind}`}
-                        </span>
-                        <ResourceIdDetails ids={ids} label="Technical ID" />
-                      </>
+                      <span className="break-words">
+                        {ids.map((id) => linearValueLabel(linear, kind, id)).join(", ") ||
+                          `Any ${kind}`}
+                      </span>
                     }
                   />
                 );
@@ -101,19 +92,6 @@ export function AutomationRevisionSummary({
           />
           <MetadataItem label="Execution grant" value={`Version ${grantVersion}`} />
         </MetadataList>
-        <ResourceIdDetails
-          label="Exact target reference"
-          ids={
-            target.kind === "workflow"
-              ? [
-                  target.definitionRevisionId,
-                  target.agentId,
-                  target.workflowId,
-                  target.workflowActivationId,
-                ]
-              : [target.definitionRevisionId, target.agentId]
-          }
-        />
       </div>
     </PageSection>
   );

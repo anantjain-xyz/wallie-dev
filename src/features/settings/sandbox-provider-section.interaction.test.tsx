@@ -737,8 +737,7 @@ describe("SandboxProviderSection saved connections", () => {
     expect(screen.getByText("vca_…1234")).toBeVisible();
     expect(screen.getByText(updatedLabel)).toBeVisible();
     expect(screen.getByText("Project: wallie-sandboxes")).toBeVisible();
-    expect(screen.getByText("Team ID")).not.toBeVisible();
-    await user.click(screen.getByText("Connection details"));
+    expect(screen.queryByText("Connection details")).toBeNull();
     expect(screen.getByText("Team ID")).toBeVisible();
     expect(screen.getByText("team_123")).toBeVisible();
     expect(screen.getByText("Project ID")).toBeVisible();
@@ -819,7 +818,6 @@ describe("SandboxProviderSection saved connections", () => {
 
     expect(screen.getByRole("heading", { name: "Vercel Sandbox connected" })).toBeVisible();
     expect(screen.getByText("vca_…1234")).toBeVisible();
-    await user.click(screen.getByText("Connection details"));
     expect(screen.getByText("team_123")).toBeVisible();
     expect(screen.queryByText("team_draft")).not.toBeInTheDocument();
     expect(screen.queryByText("secret-should-not-leak")).not.toBeInTheDocument();
@@ -860,7 +858,6 @@ describe("SandboxProviderSection saved connections", () => {
 
     expect(await screen.findByRole("heading", { name: "Vercel Sandbox connected" })).toBeVisible();
     expect(screen.getByText("vca_…9999")).toBeVisible();
-    await user.click(screen.getByText("Connection details"));
     expect(screen.getByText("team_new")).toBeVisible();
     expect(screen.getByText("prj_new")).toBeVisible();
     expect(screen.getByText("Updated Aug 15, 2026")).toBeVisible();

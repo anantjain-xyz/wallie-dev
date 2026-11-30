@@ -160,54 +160,10 @@ function SpendBreakdown({ spend }: { spend: Spend }) {
   );
 }
 
-function PinList({ children }: { children: ReactNode }) {
-  return <dl className="mt-2 grid gap-2 [overflow-wrap:anywhere]">{children}</dl>;
-}
-
-function Pin({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div>
-      <dt className="text-muted">{label}</dt>
-      <dd className="type-annotation font-mono">{value}</dd>
-    </div>
-  );
-}
-
-function ScorerLabel({ scorer, revisionId }: { scorer?: Scorer; revisionId: string }) {
-  if (scorer) return benchmarkScorerLabel(scorer.name, scorer.revisionNumber);
-  return (
-    <details>
-      <summary className="cursor-pointer">Scorer revision unavailable</summary>
-      <code className="type-annotation [overflow-wrap:anywhere]">{revisionId}</code>
-    </details>
-  );
-}
-
-function CandidatePins({ candidate }: { candidate: Candidate }) {
-  return (
-    <details className="mt-2">
-      <summary className="type-label w-fit cursor-pointer">Configuration pins</summary>
-      <PinList>
-        <Pin label="Configuration key" value={candidate.candidateKey} />
-        <Pin label="Definition revision" value={candidate.definitionRevisionId} />
-        <Pin label="Definition SHA-256" value={candidate.definitionDigest} />
-        <Pin label="Sandbox provider" value={candidate.sandboxProvider} />
-        {candidate.sandboxConnectionRevision ? (
-          <Pin label="Sandbox connection revision" value={candidate.sandboxConnectionRevision} />
-        ) : null}
-        {candidate.canonicalModelKey ? (
-          <Pin label="Canonical model" value={candidate.canonicalModelKey} />
-        ) : null}
-        {candidate.qualificationId ? (
-          <Pin label="Qualification" value={candidate.qualificationId} />
-        ) : null}
-        {candidate.toolchain ? <Pin label="Checked toolchain" value={candidate.toolchain} /> : null}
-        {candidate.toolchainDigest ? (
-          <Pin label="Toolchain SHA-256" value={candidate.toolchainDigest} />
-        ) : null}
-      </PinList>
-    </details>
-  );
+function ScorerLabel({ scorer }: { scorer?: Scorer }) {
+  return scorer
+    ? benchmarkScorerLabel(scorer.name, scorer.revisionNumber)
+    : "Scorer revision unavailable";
 }
 
 function QualityBreakdown({
@@ -227,7 +183,7 @@ function QualityBreakdown({
           return (
             <li className="space-y-1 py-2 first:pt-0" key={dimension.scorerRevisionId}>
               <div className="font-medium">
-                <ScorerLabel scorer={scorer} revisionId={dimension.scorerRevisionId} />
+                <ScorerLabel scorer={scorer} />
               </div>
               <p className="text-muted">
                 {dimension.pass} passed / {dimension.denominator} eligible
@@ -311,7 +267,6 @@ function Configurations({
                     {candidate.toolchain ? (
                       <p className="text-muted">{candidate.toolchain}</p>
                     ) : null}
-                    <CandidatePins candidate={candidate} />
                   </th>
                   <td className="space-y-3 px-4 py-4 sm:px-5">
                     <TrialCounts counts={candidate.counts} />
@@ -426,36 +381,6 @@ function TrialRows({
                           .filter(Boolean)
                           .join(" · ")}
                       </p>
-                      <details>
-                        <summary className="type-label w-fit cursor-pointer">Trial pins</summary>
-                        <PinList>
-                          <Pin label="Trial ID" value={trial.trialId} />
-                          <Pin label="Task revision" value={trial.task.revisionId} />
-                          <Pin label="Configuration key" value={trial.candidateKey} />
-                          <Pin label="Task revision number" value={trial.task.revisionNumber} />
-                          <Pin label="Seed" value={trial.seed} />
-                          <Pin label="Timeout" value={duration(trial.timeoutMs)} />
-                          {trial.runId ? <Pin label="Run ID" value={trial.runId} /> : null}
-                          {trial.actualRunner ? (
-                            <Pin
-                              label="Observed runner"
-                              value={trial.actualRunner.runnerRevision}
-                            />
-                          ) : null}
-                          {trial.actualRunner?.workerRuntime ? (
-                            <Pin
-                              label="Observed runtime"
-                              value={trial.actualRunner.workerRuntime}
-                            />
-                          ) : null}
-                          {trial.actualRunner?.modelName ? (
-                            <Pin label="Observed model" value={trial.actualRunner.modelName} />
-                          ) : null}
-                          {trial.resultDigest ? (
-                            <Pin label="Result SHA-256" value={trial.resultDigest} />
-                          ) : null}
-                        </PinList>
-                      </details>
                     </th>
                     <td className="space-y-1.5 px-4 py-3 sm:px-5">
                       <Status label={label} value={value} />
@@ -489,10 +414,7 @@ function TrialRows({
                               return (
                                 <li key={score.scorerRevisionId}>
                                   <div>
-                                    <ScorerLabel
-                                      scorer={scorer}
-                                      revisionId={score.scorerRevisionId}
-                                    />
+                                    <ScorerLabel scorer={scorer} />
                                     {" · "}
                                     {qualityLabels[score.status]}
                                     {score.score ? ` · ${String(score.score.value)}` : null}
@@ -586,23 +508,6 @@ export function BenchmarkComparisonResults({
               <MetadataItem label="Seed" value={comparison.seed} />
               <MetadataItem label="Trial timeout" value={duration(comparison.timeoutMs)} />
             </MetadataList>
-            <details className="mt-3">
-              <summary className="type-label w-fit cursor-pointer">Frozen revisions</summary>
-              <PinList>
-                <Pin label="Suite revision ID" value={suite.revisionId} />
-                <Pin label="Experiment ID" value={comparison.experimentId} />
-                <Pin label="Replay policy revision" value={comparison.policyRevisionId} />
-                <Pin label="Replay policy SHA-256" value={comparison.policyDigest} />
-                {scorers.map((scorer) => (
-                  <Pin
-                    key={scorer.id}
-                    label={benchmarkScorerLabel(scorer.name, scorer.revisionNumber)}
-                    value={`${scorer.id} · SHA-256 ${scorer.definitionDigest}`}
-                  />
-                ))}
-              </PinList>
-              {!scorers.length ? <p className="mt-2 text-muted">No scorers selected</p> : null}
-            </details>
           </div>
         </div>
       </PageSection>

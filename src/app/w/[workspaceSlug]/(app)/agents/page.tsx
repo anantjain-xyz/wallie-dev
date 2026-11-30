@@ -112,6 +112,7 @@ async function AgentsPage({
     <PageContainer className="pt-5 sm:pt-10">
       <PageHeader
         title="Agents"
+        description="Reusable system prompts and agent personas pinned by this factory’s runtime and workflows."
         actions={
           <>
             {selector}

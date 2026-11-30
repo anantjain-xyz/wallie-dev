@@ -116,9 +116,10 @@ describe("artifact provenance inspector", () => {
     const output = await screen.findByText("Release summary");
     expect(output.textContent).toBe("Release summary");
     expect(screen.getByText("Agent-authored output")).toBeTruthy();
-    expect(screen.getByText(artifactId)).toBeTruthy();
-    expect(screen.getByText("d".repeat(64))).toBeTruthy();
-    expect(screen.getByText("e".repeat(40))).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Download file" })).toBeTruthy();
+    expect(screen.queryByText(artifactId)).toBeNull();
+    expect(screen.queryByText("d".repeat(64))).toBeNull();
+    expect(screen.queryByText("e".repeat(40))).toBeNull();
     expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([exactPath]);
 
     fetchMock
@@ -134,7 +135,7 @@ describe("artifact provenance inspector", () => {
     expect(
       screen.getByRole("button", { name: "Hide artifact provenance", expanded: true }),
     ).toBeTruthy();
-    expect(screen.getByText(artifactId)).toBeTruthy();
+    expect(screen.queryByText(artifactId)).toBeNull();
     expect(screen.getByRole("link", { name: "Open producing run" }).getAttribute("href")).toBe(
       `/w/demo/runs/${runId}`,
     );
@@ -198,7 +199,7 @@ describe("artifact provenance inspector", () => {
   });
 
   it.each([runSource, reviewSource])(
-    "puts the available file before its exact technical details ($kind)",
+    "loads the available file without a technical details disclosure ($kind)",
     async (source) => {
       const user = userEvent.setup();
       if (source.kind === "review") {
@@ -217,17 +218,9 @@ describe("artifact provenance inspector", () => {
       expect(document.activeElement).toBe(trigger());
       await user.tab();
       expect(document.activeElement).toBe(download);
-      const technical = screen.getByText("Technical details");
-      expect(
-        download.compareDocumentPosition(technical) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
-      const details = technical.closest("details");
-      expect(details?.open).toBe(false);
-
-      await user.click(technical);
-      expect(details?.open).toBe(true);
-      expect(within(details!).getByText(artifactId)).toBeTruthy();
-      expect(within(details!).getByText(artifact.validation!.treeSha)).toBeTruthy();
+      expect(screen.queryByText("Technical details")).toBeNull();
+      expect(screen.queryByText(artifactId)).toBeNull();
+      expect(screen.queryByText(artifact.validation!.treeSha)).toBeNull();
       expect(fetchMock.mock.calls.map(([path]) => path)).toEqual(
         source.kind === "review" ? [provenancePath, exactPath] : [exactPath],
       );

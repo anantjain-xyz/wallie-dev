@@ -645,7 +645,11 @@ async function GovernancePage({
           ) : undefined
         }
         eyebrowAsPlain
-        description={source.data ? `Factory: ${factory.name}` : undefined}
+        description={
+          source.data
+            ? `Factory: ${factory.name}`
+            : "Execution grants, service principals, credential bindings, event subscriptions, and audit log for this factory."
+        }
         title={title}
       />
       <div className="space-y-8">
