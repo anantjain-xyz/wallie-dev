@@ -380,7 +380,11 @@ describe("Sessions ledger server render", () => {
     expect(rowIslandSource).not.toContain("sessions-ledger-row-archived");
     expect(stylesheet).toMatch(/\.sessions-ledger-connections,[\s\S]*grid-column: 2/);
     expect(stylesheet).not.toContain(".sessions-ledger-cell-stage::before");
+    expect(stylesheet).toContain(".sessions-ledger-connections:empty");
     expect(commandBarSource).not.toContain("sticky top-[");
     expect(rowIslandSource).toContain("sessions-ledger-title-flow");
+    expect(rowIslandSource).toMatch(
+      /sessions-ledger-cell-repository[\s\S]*?<span[^>]*className="[^"]*\bblock\b[^"]*\btruncate\b/,
+    );
   });
 });

@@ -57,7 +57,16 @@ function makeSession(index: number): SessionListItem {
           ]
         : [],
     rejectionCount: 0,
-    repositoryFullName: index % 4 === 0 ? "acme/wallie" : index % 5 === 0 ? "example/repo" : null,
+    repositoryFullName:
+      index === 1
+        ? "acme-engineering/platform-control-plane-service"
+        : index === 2
+          ? "acme-workspace/wallie-dev"
+          : index % 4 === 0
+            ? "acme/wallie"
+            : index % 5 === 0
+              ? "example/repo"
+              : null,
     title,
     updatedAt: "2026-07-18T11:30:00.000Z",
     workspaceId: "workspace-fixture",

@@ -1222,11 +1222,11 @@
   display: grid;
   gap: 0.625rem 0.75rem;
   grid-template-columns:
-    minmax(15rem, 3.1fr)
-    minmax(5.2rem, 0.86fr)
-    minmax(9rem, 1.3fr)
-    minmax(6.3rem, 1fr)
-    minmax(5.4rem, 0.8fr)
+    minmax(14.5rem, 2.7fr)
+    minmax(4.75rem, 0.65fr)
+    minmax(9rem, 1.15fr)
+    minmax(8.5rem, 1.55fr)
+    minmax(5rem, 0.65fr)
     2.5rem;
   align-items: center;
   padding: 0.625rem 1.25rem;
@@ -1297,6 +1297,10 @@
   justify-self: start;
 }
 
+.sessions-ledger-connections:empty {
+  display: none;
+}
+
 /*
   Compact row layout when the ledger itself is narrower than the column mins
   (~800px) plus breathing room. Container query covers padded/zoomed viewports
@@ -1340,6 +1344,7 @@
   .sessions-ledger-title-flow {
     grid-column: 2;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.25rem;
     min-width: 0;
     margin-top: 0.15rem;
@@ -1349,6 +1354,7 @@
   }
 
   .sessions-ledger-title-flow-repository {
+    display: block;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
