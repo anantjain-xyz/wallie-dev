@@ -376,13 +376,15 @@ export function WorkflowEditor({
   const runtimeBlockers = choices.productDeliveryPublishBlockers ?? [];
   const graphBlockers = productDelivery ? productDeliveryGraphBlockers(graph, choices) : [];
   const hasPublishBlockers = runtimeBlockers.length > 0 || graphBlockers.length > 0;
-  const configuringTemplate =
+  const canConfigureTemplate =
     !!template &&
     !snapshot.draftId &&
-    !graphDirty &&
     (!productDelivery || (!!choices.templateSource && !runtimeBlockers.length));
+  const configuringTemplate = canConfigureTemplate && !graphDirty;
   const hasSelectedTemplateRoles = Object.values(roles).some(Boolean);
-  const hasUnappliedTemplateRoles = configuringTemplate && hasSelectedTemplateRoles;
+  // Role picks live outside the graph. Editing the starter must not hide them
+  // or let a save discard them before they are applied or cleared.
+  const hasUnappliedTemplateRoles = canConfigureTemplate && hasSelectedTemplateRoles;
   const dirty = !historical && (graphDirty || hasUnappliedTemplateRoles);
   const recoveryKey = `wallie:workflow-draft:v1:${recoveryOwner}:${endpoint}`;
   const keptRecoveryKey = `${recoveryKey}:kept`;
@@ -423,7 +425,8 @@ export function WorkflowEditor({
   const saveBlocked =
     !!unconfirmed ||
     hasConflict ||
-    (configuringTemplate && (!productDelivery || hasUnappliedTemplateRoles)) ||
+    (configuringTemplate && !productDelivery) ||
+    hasUnappliedTemplateRoles ||
     (!!currentDraftId && !graphDirty && !rebase);
   const actionHelp = hasUnappliedTemplateRoles
     ? "Use template in draft to apply the selected roles before saving."
@@ -1139,7 +1142,7 @@ export function WorkflowEditor({
         </div>
       ) : null}
 
-      {configuringTemplate && snapshot.template ? (
+      {(configuringTemplate || hasUnappliedTemplateRoles) && snapshot.template ? (
         <TemplateSetup
           template={snapshot.template}
           choices={choices}

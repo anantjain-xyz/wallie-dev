@@ -499,6 +499,94 @@ it("saves and publishes the product template with scoped roles and source-stage 
   await screen.findByText("Workflow published.");
 });
 
+it("keeps selected template roles available after the starter graph is edited", async () => {
+  const template = { id: "product-delivery", version: 1 } as const;
+  const empty: WorkflowAuthoringSnapshot = {
+    ...initial,
+    template,
+    graph: null,
+    draftId: null,
+    draftDigest: null,
+    draftBaseDefinition: null,
+  };
+  const prompt = { id: id(61), label: "Configured writer prompt" };
+  const reviewer = { id: id(62), label: "Review exact evidence" };
+  const profile = { id: id(63), digest, label: "Activated role" };
+  const approver = id(64);
+  const draftId = id(65);
+  const fetch = vi.fn<typeof globalThis.fetch>();
+  fetch.mockImplementationOnce(async (_, options) => {
+    const command = JSON.parse(String(options?.body));
+    expect(command.action).toBe("save");
+    const graph = workflowAuthoringGraphSchema.parse(command.graph);
+    expect(graph.entryNodeId).toBe("confirm-scope");
+    expect(JSON.stringify(graph)).not.toContain(profile.id);
+    const saved: WorkflowAuthoringSnapshot = {
+      ...empty,
+      graph,
+      draftId,
+      draftDigest: digest,
+      draftBaseDefinition: baseDefinition,
+      selectedDraftId: draftId,
+      selectedDraftGraph: graph,
+      selectedDraftDigest: digest,
+      selectedDraftBaseDefinition: baseDefinition,
+      recentDrafts: [{ id: draftId, revision: 1 }],
+    };
+    fetch.mockResolvedValueOnce(Response.json(saved));
+    return Response.json({ action: "save", receipt: { draftId, digest, created: true } });
+  });
+  vi.stubGlobal("fetch", fetch);
+  openEditor(empty, {
+    ...choices,
+    prompts: [prompt, reviewer],
+    profiles: [{ ...profile, templateRole: { promptRevisionId: prompt.id, canRunForeman: true } }],
+    templateSource: {
+      label: "Specification",
+      anyoneCanApprove: false,
+      approverMemberIds: [approver],
+      hasRequiredEvidence: true,
+      canDraftProductScope: true,
+    },
+  });
+
+  const save = screen.getByRole("button", { name: "Save draft" });
+  for (const role of ["Foreman profile", "Implementation profile", "Support profile"]) {
+    fireEvent.click(screen.getByRole("combobox", { name: role }));
+    fireEvent.click(await screen.findByRole("option", { name: /Activated role/ }));
+  }
+  fireEvent.click(screen.getByRole("combobox", { name: "Reviewer prompt revision" }));
+  fireEvent.click(await screen.findByRole("option", { name: reviewer.label }));
+  fireEvent.click(screen.getByText("Advanced step settings"));
+  fireEvent.change(screen.getByRole("textbox", { name: "Step ID" }), {
+    target: { value: "confirm-scope" },
+  });
+
+  expect(screen.getByRole("heading", { name: "Configure template roles" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Use template in draft" })).toBeEnabled();
+  expect(save).toBeDisabled();
+  expect(
+    screen.getByText("Use template in draft to apply the selected roles before saving."),
+  ).toBeVisible();
+  fireEvent.click(save);
+  expect(fetch).not.toHaveBeenCalled();
+
+  for (const [role, emptyOption] of [
+    ["Foreman profile", "Choose an activated Codex profile"],
+    ["Implementation profile", "Choose a required branch profile"],
+    ["Support profile", "Choose an optional branch profile"],
+    ["Reviewer prompt revision", "Choose a reviewer prompt"],
+  ] as const) {
+    fireEvent.click(screen.getByRole("combobox", { name: role }));
+    fireEvent.click(await screen.findByRole("option", { name: emptyOption }));
+  }
+  expect(save).toBeEnabled();
+  fireEvent.click(save);
+  await screen.findByText("Draft saved.");
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch.mock.calls[0]?.[1]).toMatchObject({ method: "POST" });
+});
+
 it.each([
   {
     name: "with an incomplete definition",
