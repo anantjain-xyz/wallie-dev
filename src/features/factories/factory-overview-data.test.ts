@@ -15,20 +15,27 @@ vi.mock("@/lib/factory-automations/service", () => ({
   listFactoryAutomations: mocks.listFactoryAutomations,
 }));
 
-function makeSupabaseMock(counts: Record<string, number> = {}) {
+type TableOverrides = Record<
+  string,
+  { count?: number | null; data?: unknown; error?: { message: string } | null }
+>;
+
+function makeSupabaseMock(counts: Record<string, number> = {}, overrides: TableOverrides = {}) {
   const queriedTables: string[] = [];
   const makeBuilder = (table: string) => {
     const result =
-      table === "pipelines"
-        ? {
-            data: { id: "pipe-1", name: "Default", is_default: true, operating_rules_md: "" },
-            error: null,
-          }
-        : table === "pipeline_stages"
-          ? { data: [{ name: "Plan" }, { name: "Build" }], error: null }
-          : table in counts
-            ? { count: counts[table], data: null, error: null }
-            : { data: null, error: null };
+      table in overrides
+        ? { count: null, data: null, error: null, ...overrides[table] }
+        : table === "pipelines"
+          ? {
+              data: { id: "pipe-1", name: "Default", is_default: true, operating_rules_md: "" },
+              error: null,
+            }
+          : table === "pipeline_stages"
+            ? { data: [{ name: "Plan" }, { name: "Build" }], error: null }
+            : table in counts
+              ? { count: counts[table], data: null, error: null }
+              : { data: null, error: null };
 
     const builder: Record<string, unknown> = {
       select: () => builder,
@@ -84,7 +91,7 @@ describe("loadFactoryOverviewData", () => {
       canManageDefinition: false,
     });
 
-    expect(data.published).toBeNull();
+    expect(data.release).toEqual({ kind: "unpublished" });
     expect(data.hasDraft).toBe(false);
     expect(data.defaultStageNames).toEqual(["Plan", "Build"]);
     expect(data.agentsCount).toBe(2);
@@ -100,6 +107,90 @@ describe("loadFactoryOverviewData", () => {
     expect(queriedTables).not.toContain("factory_context_sources");
     expect(queriedTables).not.toContain("factory_memories");
     expect(queriedTables).not.toContain("factory_execution_grants");
+  });
+
+  it("returns an unavailable release state when the activation query fails", async () => {
+    const { queriedTables, supabase } = makeSupabaseMock(
+      { factory_agents: 2, factory_scorers: 1 },
+      { factory_definition_activations: { data: null, error: { message: "boom" } } },
+    );
+
+    const data = await loadFactoryOverviewData(supabase, {
+      workspaceId: "ws-1",
+      factory,
+      canManageDefinition: false,
+    });
+
+    expect(data.release).toEqual({ kind: "unavailable" });
+    expect(data.defaultStageNames).toEqual([]);
+    expect(queriedTables).not.toContain("pipelines");
+  });
+
+  it("returns an unavailable release state when the active revision cannot be read or verified", async () => {
+    const { supabase: failedRevisionSupabase } = makeSupabaseMock(
+      { factory_agents: 1, factory_scorers: 0 },
+      {
+        factory_definition_activations: {
+          data: { activation_number: 3, revision_id: "rev-3" },
+          error: null,
+        },
+        factory_definition_revisions: {
+          data: null,
+          error: { message: "revision read failed" },
+        },
+      },
+    );
+
+    const failedRead = await loadFactoryOverviewData(failedRevisionSupabase, {
+      workspaceId: "ws-1",
+      factory,
+      canManageDefinition: false,
+    });
+    expect(failedRead.release).toEqual({ kind: "unavailable" });
+
+    const { supabase: invalidDigestSupabase } = makeSupabaseMock(
+      { factory_agents: 1, factory_scorers: 0 },
+      {
+        factory_definition_activations: {
+          data: { activation_number: 3, revision_id: "rev-3" },
+          error: null,
+        },
+        factory_definition_revisions: {
+          data: {
+            id: "rev-3",
+            canonical_digest: "0".repeat(64),
+            definition_json: JSON.stringify({ invalid: true }),
+          },
+          error: null,
+        },
+      },
+    );
+
+    const failedDigest = await loadFactoryOverviewData(invalidDigestSupabase, {
+      workspaceId: "ws-1",
+      factory,
+      canManageDefinition: false,
+    });
+    expect(failedDigest.release).toEqual({ kind: "unavailable" });
+  });
+
+  it("returns null workflow and automation summaries when manager RPC reads fail", async () => {
+    const { supabase } = makeSupabaseMock({
+      factory_agents: 1,
+      factory_scorers: 1,
+    });
+    mocks.loadWorkflowDirectory.mockRejectedValue(new Error("workflow rpc failed"));
+    mocks.listFactoryAutomations.mockRejectedValue(new Error("automation rpc failed"));
+
+    const data = await loadFactoryOverviewData(supabase, {
+      workspaceId: "ws-1",
+      factory: { ...factory, canManage: true },
+      canManageDefinition: true,
+    });
+
+    expect(data.release).toEqual({ kind: "unpublished" });
+    expect(data.workflows).toBeNull();
+    expect(data.automations).toBeNull();
   });
 
   it("loads workflow, automation, context, memory, and grant summaries for factory managers", async () => {
@@ -140,6 +231,7 @@ describe("loadFactoryOverviewData", () => {
       canManageDefinition: true,
     });
 
+    expect(data.release).toEqual({ kind: "unpublished" });
     expect(data.workflows).toEqual({
       total: 1,
       publishedCount: 0,
@@ -155,7 +247,7 @@ describe("loadFactoryOverviewData", () => {
     });
     expect(data.automations).toEqual({
       total: 2,
-      activeCount: 1,
+      publishedCount: 1,
       hasMore: false,
     });
     expect(data.contextCount).toBe(4);

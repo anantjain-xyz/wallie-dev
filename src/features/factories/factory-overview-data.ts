@@ -23,22 +23,29 @@ export type FactoryOverviewWorkflowPreview = {
   intake: "eligible" | "definition_changed" | "unavailable" | null;
 };
 
+export type FactoryOverviewPublishedRelease = {
+  activationNumber: number;
+  digest: string;
+  repositoryName: string | null;
+  sandboxProvider: string;
+  agentProvider: string;
+  agentModel: string;
+  stageNames: string[];
+  pinnedImplementationAgent: boolean;
+  pinnedContextCount: number;
+  pinnedScorersCount: number;
+  pinnedSkillsCount: number;
+  pinnedMcpCount: number;
+  hasExecutionGrant: boolean;
+};
+
+export type FactoryOverviewReleaseState =
+  | { kind: "published"; release: FactoryOverviewPublishedRelease }
+  | { kind: "unpublished" }
+  | { kind: "unavailable" };
+
 export type FactoryOverviewData = {
-  published: {
-    activationNumber: number;
-    digest: string;
-    repositoryName: string | null;
-    sandboxProvider: string;
-    agentProvider: string;
-    agentModel: string;
-    stageNames: string[];
-    pinnedImplementationAgent: boolean;
-    pinnedContextCount: number;
-    pinnedScorersCount: number;
-    pinnedSkillsCount: number;
-    pinnedMcpCount: number;
-    hasExecutionGrant: boolean;
-  } | null;
+  release: FactoryOverviewReleaseState;
   hasDraft: boolean;
   defaultStageNames: string[];
   agentsCount: number | null;
@@ -51,7 +58,7 @@ export type FactoryOverviewData = {
   } | null;
   automations: {
     total: number;
-    activeCount: number;
+    publishedCount: number;
     hasMore: boolean;
   } | null;
   contextCount: number | null;
@@ -161,52 +168,63 @@ export async function loadFactoryOverviewData(
       : Promise.resolve({ count: null, error: null }),
   ]);
 
-  let published: FactoryOverviewData["published"] = null;
-  const activation = activationResult.error ? null : activationResult.data;
-  if (activation) {
-    const { data: revision } = await selectStoredFactoryDefinition(
-      supabase,
-      workspaceId,
-      factoryId,
-      { kind: "revision", id: activation.revision_id },
-    );
+  let release: FactoryOverviewReleaseState;
+  if (activationResult.error) {
+    release = { kind: "unavailable" };
+  } else if (!activationResult.data) {
+    release = { kind: "unpublished" };
+  } else {
+    const activation = activationResult.data;
+    const revisionResult = await selectStoredFactoryDefinition(supabase, workspaceId, factoryId, {
+      kind: "revision",
+      id: activation.revision_id,
+    });
+    const revision = revisionResult.error ? null : revisionResult.data;
     const verified = revision
       ? readVerifiedFactoryDefinition(revision.definition_json, revision.canonical_digest)
       : null;
-    if (revision && verified) {
-      const { data: repo } = await supabase
+    if (!revision || !verified) {
+      release = { kind: "unavailable" };
+    } else {
+      const repoResult = await supabase
         .from("github_repositories")
         .select("full_name")
         .eq("workspace_id", workspaceId)
         .eq("id", verified.repositoryId)
         .maybeSingle();
-      published = {
-        activationNumber: activation.activation_number,
-        digest: revision.canonical_digest,
-        repositoryName: repo?.full_name ?? null,
-        sandboxProvider: verified.sandboxProvider,
-        agentProvider: verified.agent.provider,
-        agentModel: verified.agent.model,
-        stageNames: verified.stages.map(({ name }) => name.trim()).filter(Boolean),
-        pinnedImplementationAgent: Boolean(verified.implementationAgent),
-        pinnedContextCount: verified.contextDocuments?.length ?? 0,
-        pinnedScorersCount:
-          verified.schemaVersion === FACTORY_DEFINITION_SCORERS_SCHEMA_VERSION
-            ? verified.scorerRevisionIds.length
-            : 0,
-        pinnedSkillsCount: verified.skillIds.length,
-        pinnedMcpCount: verified.mcpManifest?.servers.length ?? 0,
-        hasExecutionGrant: Boolean(verified.executionGrant),
+      release = {
+        kind: "published",
+        release: {
+          activationNumber: activation.activation_number,
+          digest: revision.canonical_digest,
+          repositoryName: repoResult.error ? null : (repoResult.data?.full_name ?? null),
+          sandboxProvider: verified.sandboxProvider,
+          agentProvider: verified.agent.provider,
+          agentModel: verified.agent.model,
+          stageNames: verified.stages.map(({ name }) => name.trim()).filter(Boolean),
+          pinnedImplementationAgent: Boolean(verified.implementationAgent),
+          pinnedContextCount: verified.contextDocuments?.length ?? 0,
+          pinnedScorersCount:
+            verified.schemaVersion === FACTORY_DEFINITION_SCORERS_SCHEMA_VERSION
+              ? verified.scorerRevisionIds.length
+              : 0,
+          pinnedSkillsCount: verified.skillIds.length,
+          pinnedMcpCount: verified.mcpManifest?.servers.length ?? 0,
+          hasExecutionGrant: Boolean(verified.executionGrant),
+        },
       };
     }
   }
 
-  const defaultStageNames = published
-    ? published.stageNames
-    : await loadDefaultWorkflowStageNames(supabase, workspaceId, {
-        id: factory.id,
-        is_default: factory.isDefault,
-      }).catch(() => []);
+  const defaultStageNames =
+    release.kind === "published"
+      ? release.release.stageNames
+      : release.kind === "unpublished"
+        ? await loadDefaultWorkflowStageNames(supabase, workspaceId, {
+            id: factory.id,
+            is_default: factory.isDefault,
+          }).catch(() => [])
+        : [];
 
   const workflows = workflowsResult
     ? {
@@ -226,7 +244,7 @@ export async function loadFactoryOverviewData(
   const automations = automationsResult
     ? {
         total: automationsResult.automations.filter(({ archivedAt }) => !archivedAt).length,
-        activeCount: automationsResult.automations.filter(
+        publishedCount: automationsResult.automations.filter(
           ({ archivedAt, publishedRevisionId }) => !archivedAt && Boolean(publishedRevisionId),
         ).length,
         hasMore: Boolean(automationsResult.nextCursor),
@@ -242,7 +260,7 @@ export async function loadFactoryOverviewData(
       : null;
 
   return {
-    published,
+    release,
     hasDraft: Boolean(!draftResult.error && draftResult.data),
     defaultStageNames,
     agentsCount: agentsCountResult.error ? null : (agentsCountResult.count ?? 0),

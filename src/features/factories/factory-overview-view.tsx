@@ -85,12 +85,12 @@ function AssetRow({
   title: string;
 }) {
   const content = (
-    <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-      <div className="min-w-0">
+    <div className="min-w-0 space-y-1">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
         <span className="font-medium text-foreground">{title}</span>
-        <p className="type-secondary mt-0.5 text-muted">{description}</p>
+        <span className="type-secondary shrink-0 text-muted">{meta}</span>
       </div>
-      <span className="type-secondary shrink-0 text-muted">{meta}</span>
+      <p className="type-secondary text-muted">{description}</p>
     </div>
   );
 
@@ -147,7 +147,8 @@ export function FactoryOverviewView({
     ? workspaceGovernancePath(workspaceSlug, factoryQuery)
     : undefined;
 
-  const { published } = data;
+  const published = data.release.kind === "published" ? data.release.release : null;
+  const isReleaseUnavailable = data.release.kind === "unavailable";
   const stageSummary = data.defaultStageNames.length
     ? data.defaultStageNames.join(" → ")
     : "Stages not configured";
@@ -155,20 +156,38 @@ export function FactoryOverviewView({
   const triggerMeta = !factory.canManage
     ? "Manual launch"
     : data.automations === null
-      ? "Manual launch"
-      : data.automations.activeCount > 0
-        ? `${countLabel(data.automations.activeCount, "active rule", "active rules", data.automations.hasMore)}`
+      ? "Automations unavailable"
+      : data.automations.publishedCount > 0
+        ? countLabel(
+            data.automations.publishedCount,
+            "published rule",
+            "published rules",
+            data.automations.hasMore,
+          )
         : data.automations.total > 0
-          ? `${countLabel(data.automations.total, "draft rule", "draft rules", data.automations.hasMore)}`
-          : "Manual launch · No rules yet";
+          ? countLabel(
+              data.automations.total,
+              "draft rule",
+              "draft rules",
+              data.automations.hasMore,
+            )
+          : data.automations.hasMore
+            ? "Rules configured"
+            : "Manual launch · No rules yet";
 
   const workflowMeta = !factory.canManage
-    ? stageSummary
+    ? isReleaseUnavailable
+      ? "Default workflow unavailable"
+      : stageSummary
     : data.workflows === null
-      ? stageSummary
+      ? isReleaseUnavailable
+        ? "Workflow status unavailable"
+        : `${stageSummary} · Custom workflows unavailable`
       : data.workflows.total > 0
-        ? `Default linear + ${countLabel(data.workflows.total, "custom workflow", "custom workflows", data.workflows.hasMore)}`
-        : `Default linear (${stageSummary})`;
+        ? `${isReleaseUnavailable ? "Default workflow unavailable" : "Default linear"} + ${countLabel(data.workflows.total, "custom workflow", "custom workflows", data.workflows.hasMore)}`
+        : isReleaseUnavailable
+          ? "Default workflow unavailable"
+          : `Default linear (${stageSummary})`;
 
   const buildingBlocksParts = [
     countLabel(data.agentsCount, "agent", "agents"),
@@ -184,9 +203,11 @@ export function FactoryOverviewView({
         sandboxLabels[published.sandboxProvider] ?? published.sandboxProvider,
         `Release #${published.activationNumber}`,
       ].join(" · ")
-    : data.hasDraft
-      ? "Draft saved · Not published yet"
-      : "Not published yet";
+    : isReleaseUnavailable
+      ? "Release status unavailable"
+      : data.hasDraft
+        ? "Draft saved · Not published yet"
+        : "Not published yet";
 
   return (
     <PageContainer className="pt-5 sm:pt-10">
@@ -196,11 +217,19 @@ export function FactoryOverviewView({
             {factorySelector}
             <Status
               value={published ? "healthy" : "needs_attention"}
-              label={published ? `Release #${published.activationNumber}` : "Not published"}
+              label={
+                published
+                  ? `Release #${published.activationNumber}`
+                  : isReleaseUnavailable
+                    ? "Release status unavailable"
+                    : "Not published"
+              }
               description={
                 published
                   ? "This factory has an active published runtime release for new sessions."
-                  : "Publish a factory definition in Runtime & Releases to activate sessions and workflows."
+                  : isReleaseUnavailable
+                    ? "Couldn’t load or verify the active runtime release. Open Runtime & Releases or refresh this page."
+                    : "Publish a factory definition in Runtime & Releases to activate sessions and workflows."
               }
             />
           </>
@@ -212,7 +241,7 @@ export function FactoryOverviewView({
       />
 
       <div className="space-y-8">
-        {!published ? (
+        {data.release.kind === "unpublished" ? (
           <section
             aria-labelledby="factory-getting-started"
             className="ui-sheet space-y-3 border-s-[3px] border-s-warning p-4 sm:p-5"
@@ -241,6 +270,30 @@ export function FactoryOverviewView({
                 </Link>
               ) : null}
             </div>
+          </section>
+        ) : null}
+
+        {isReleaseUnavailable ? (
+          <section
+            aria-labelledby="factory-release-unavailable"
+            className="ui-sheet space-y-3 border-s-[3px] border-s-warning p-4 sm:p-5"
+          >
+            <div className="space-y-1">
+              <h2 className="type-section-title" id="factory-release-unavailable">
+                Release status unavailable
+              </h2>
+              <p className="type-secondary max-w-[68ch] text-muted">
+                Couldn’t load or verify the active runtime release for this factory. Refresh this
+                page or inspect Runtime &amp; Releases before publishing changes.
+              </p>
+            </div>
+            {runtimeHref ? (
+              <div className="flex flex-wrap gap-2">
+                <Link className="ui-button" href={runtimeHref} prefetch={false}>
+                  Inspect Runtime &amp; Releases
+                </Link>
+              </div>
+            ) : null}
           </section>
         ) : null}
 
@@ -289,7 +342,7 @@ export function FactoryOverviewView({
                 </Link>
               ) : undefined
             }
-            tagline="Execution flows available for new sessions in this factory."
+            tagline="Execution flows for new sessions."
             title="Workflows"
           >
             <div className="ui-sheet divide-y divide-border">
@@ -298,11 +351,27 @@ export function FactoryOverviewView({
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold text-foreground">Default linear workflow</span>
                     <Status
-                      value={published ? "healthy" : "not_started"}
-                      label={published ? "Default" : "Not published"}
+                      value={
+                        published
+                          ? "healthy"
+                          : isReleaseUnavailable
+                            ? "needs_attention"
+                            : "not_started"
+                      }
+                      label={
+                        published
+                          ? "Default"
+                          : isReleaseUnavailable
+                            ? "Status unavailable"
+                            : "Not published"
+                      }
                     />
                   </div>
-                  <p className="type-secondary text-muted">{stageSummary}</p>
+                  <p className="type-secondary text-muted">
+                    {isReleaseUnavailable
+                      ? "Couldn’t load stages for the active release."
+                      : stageSummary}
+                  </p>
                 </div>
                 {stagesHref ? (
                   <Link className="ui-button shrink-0" href={stagesHref} prefetch={false}>
@@ -312,7 +381,12 @@ export function FactoryOverviewView({
               </div>
 
               {factory.canManage ? (
-                data.workflows?.items.length ? (
+                data.workflows === null ? (
+                  <p className="type-secondary px-4 py-3.5 text-muted">
+                    Couldn’t load custom workflows. Open Workflows or refresh this page to try
+                    again.
+                  </p>
+                ) : data.workflows.items.length > 0 ? (
                   <ul className="divide-y divide-border">
                     {data.workflows.items.map((workflow) => (
                       <li
@@ -438,14 +512,20 @@ export function FactoryOverviewView({
             <div className="min-w-0 p-4">
               <p className="type-label text-muted">Active release</p>
               <p className="mt-1 font-medium text-foreground">
-                {published ? `#${published.activationNumber}` : "Not published"}
+                {published
+                  ? `#${published.activationNumber}`
+                  : isReleaseUnavailable
+                    ? "Unavailable"
+                    : "Not published"}
               </p>
               <p className="type-secondary mt-0.5 text-muted">
                 {published
                   ? `${published.repositoryName ?? "Repository configured"} · ${sandboxLabels[published.sandboxProvider] ?? published.sandboxProvider}`
-                  : data.hasDraft
-                    ? "Draft ready to test and publish."
-                    : "No definition draft saved yet."}
+                  : isReleaseUnavailable
+                    ? "Couldn’t verify the active release. Inspect Runtime & Releases."
+                    : data.hasDraft
+                      ? "Draft ready to test and publish."
+                      : "No definition draft saved yet."}
               </p>
             </div>
             <div className="min-w-0 p-4">
@@ -453,12 +533,16 @@ export function FactoryOverviewView({
               <p className="mt-1 font-medium text-foreground wrap-anywhere">
                 {published
                   ? `${formatProvider(published.agentProvider)} · ${published.agentModel}`
-                  : "Not configured"}
+                  : isReleaseUnavailable
+                    ? "Unavailable"
+                    : "Not configured"}
               </p>
               <p className="type-secondary mt-0.5 text-muted">
                 {published
                   ? `${countLabel(published.pinnedSkillsCount, "skill", "skills")} · ${countLabel(published.pinnedMcpCount, "MCP tool", "MCP tools")}`
-                  : "Configured in Runtime & Releases."}
+                  : isReleaseUnavailable
+                    ? "Couldn’t load pinned model and tool configuration."
+                    : "Configured in Runtime & Releases."}
               </p>
             </div>
             <div className="min-w-0 p-4">
@@ -468,7 +552,9 @@ export function FactoryOverviewView({
                   ? published.hasExecutionGrant
                     ? "Service execution grant"
                     : "Session creator"
-                  : "Not published"}
+                  : isReleaseUnavailable
+                    ? "Unavailable"
+                    : "Not published"}
               </p>
               <p className="type-secondary mt-0.5 text-muted">
                 {factory.canManage

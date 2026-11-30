@@ -14,7 +14,7 @@ const activeFactory: FactorySelectionOption = {
 };
 
 const unpublishedData: FactoryOverviewData = {
-  published: null,
+  release: { kind: "unpublished" },
   hasDraft: false,
   defaultStageNames: ["Plan", "Build"],
   agentsCount: 1,
@@ -32,27 +32,30 @@ const unpublishedData: FactoryOverviewData = {
       },
     ],
   },
-  automations: { total: 0, activeCount: 0, hasMore: false },
+  automations: { total: 0, publishedCount: 0, hasMore: false },
   contextCount: 0,
   memory: { approvedCount: 0, pendingReviewCount: 0 },
   activeGrantsCount: 0,
 };
 
 const publishedData: FactoryOverviewData = {
-  published: {
-    activationNumber: 4,
-    digest: "a".repeat(64),
-    repositoryName: "acme/core-app",
-    sandboxProvider: "e2b",
-    agentProvider: "claude-code",
-    agentModel: "claude-sonnet-4-5",
-    stageNames: ["Plan", "Build", "Verify"],
-    pinnedImplementationAgent: true,
-    pinnedContextCount: 2,
-    pinnedScorersCount: 1,
-    pinnedSkillsCount: 1,
-    pinnedMcpCount: 1,
-    hasExecutionGrant: true,
+  release: {
+    kind: "published",
+    release: {
+      activationNumber: 4,
+      digest: "a".repeat(64),
+      repositoryName: "acme/core-app",
+      sandboxProvider: "e2b",
+      agentProvider: "claude-code",
+      agentModel: "claude-sonnet-4-5",
+      stageNames: ["Plan", "Build", "Verify"],
+      pinnedImplementationAgent: true,
+      pinnedContextCount: 2,
+      pinnedScorersCount: 1,
+      pinnedSkillsCount: 1,
+      pinnedMcpCount: 1,
+      hasExecutionGrant: true,
+    },
   },
   hasDraft: false,
   defaultStageNames: ["Plan", "Build", "Verify"],
@@ -71,7 +74,7 @@ const publishedData: FactoryOverviewData = {
       },
     ],
   },
-  automations: { total: 2, activeCount: 1, hasMore: false },
+  automations: { total: 2, publishedCount: 1, hasMore: false },
   contextCount: 3,
   memory: { approvedCount: 2, pendingReviewCount: 1 },
   activeGrantsCount: 1,
@@ -118,8 +121,39 @@ describe("FactoryOverviewView", () => {
     expect(markup).toContain("Plan → Build → Verify");
     expect(markup).toContain("Published v1");
     expect(markup).toContain("2 approved · 1 awaiting review");
-    expect(markup).toContain("1 active rule");
+    expect(markup).toContain("1 published rule");
+    expect(markup).not.toContain("1 active rule");
     expect(markup).toContain("1 active grant");
+  });
+
+  it("renders unavailable release, workflow, and automation states instead of empty or setup states", () => {
+    const markup = renderToStaticMarkup(
+      <FactoryOverviewView
+        canManageDefinition={true}
+        data={{
+          ...unpublishedData,
+          release: { kind: "unavailable" },
+          defaultStageNames: [],
+          workflows: null,
+          automations: null,
+        }}
+        factory={activeFactory}
+        workspaceSlug="tandem"
+      />,
+    );
+
+    expect(markup).not.toContain("Getting started");
+    expect(markup).not.toContain("Not published");
+    expect(markup).not.toContain("No custom workflows yet.");
+    expect(markup).not.toContain("Manual launch");
+    expect(markup).toContain("Release status unavailable");
+    expect(markup).toContain("Inspect Runtime &amp; Releases");
+    expect(markup).toContain("Status unavailable");
+    expect(markup).toContain("Workflow status unavailable");
+    expect(markup).toContain("Automations unavailable");
+    expect(markup).toContain(
+      "Couldn’t load custom workflows. Open Workflows or refresh this page to try again.",
+    );
   });
 
   it("respects read-only membership without exposing manager-only links", () => {

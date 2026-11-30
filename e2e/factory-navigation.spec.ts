@@ -489,20 +489,25 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     expect(switchedQuery.has("stage")).toBe(false);
     expect(switchedQuery.get("q")).toBe("session");
     expect(switchedQuery.get("sort")).toBe("oldest");
+    const factoryPath = `${workspacePath}/factory`;
     await expect(factoryGroup).toHaveAttribute(
       "href",
-      `${agentsPath}?factory=${visibleFactory.id}`,
+      `${factoryPath}?factory=${visibleFactory.id}`,
     );
     await factoryGroup.click();
+    await expect(
+      page.getByRole("heading", { name: visibleFactory.name, exact: true, level: 1 }),
+    ).toBeVisible();
+    expect(new URL(page.url()).searchParams.get("factory")).toBe(visibleFactory.id);
+    const factoryViews = page.getByRole("navigation", { name: "Factory views" });
+    await expect(
+      factoryViews.getByRole("link", { name: "Runtime & Releases", exact: true }),
+    ).toHaveCount(0);
+    await factoryViews.getByRole("link", { name: "Agents", exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "Agents", exact: true, level: 1 }),
     ).toBeVisible();
     expect(new URL(page.url()).searchParams.get("factory")).toBe(visibleFactory.id);
-    await expect(
-      page
-        .getByRole("navigation", { name: "Factory views" })
-        .getByRole("link", { name: "Pipeline", exact: true }),
-    ).toHaveCount(0);
     await expectFactoryOptions(page, [defaultFactory.name, visibleFactory.name]);
     await expect(page.getByRole("link", { name: "New agent" })).toHaveCount(0);
     const agents = page.getByRole("region", { name: "Factory agents" });
@@ -628,7 +633,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     );
     await expect(drawer.getByRole("link", { name: "Factory", exact: true })).toHaveAttribute(
       "href",
-      `${agentsPath}?factory=${visibleFactory.id}`,
+      `${factoryPath}?factory=${visibleFactory.id}`,
     );
     await capture(page, info, "03-mobile-dark-navigation-drawer");
     await page.keyboard.press("Escape");
