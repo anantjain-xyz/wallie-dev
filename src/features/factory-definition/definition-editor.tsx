@@ -1593,7 +1593,7 @@ export function FactoryDefinitionEditor({
                   className="ui-button"
                   href={workspaceFactoryDefinitionPath(workspaceSlug, { factory: factoryId })}
                 >
-                  Open Pipeline editor
+                  Open Runtime &amp; Releases
                 </Link>
               </div>
             ) : null}
@@ -1634,8 +1634,12 @@ export function FactoryDefinitionEditor({
   return (
     <PageContainer className="max-w-[1240px]">
       <PageHeader
-        title="Pipeline"
-        description={factorySelection ? undefined : factoryName}
+        title="Runtime & Releases"
+        description={
+          factorySelection
+            ? "Shared repository, sandbox, model defaults, pinned building blocks, and versioned releases for this factory."
+            : factoryName
+        }
         actions={
           <>
             {factorySelection ? (

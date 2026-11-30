@@ -22,7 +22,7 @@ it("does not infer a permission denial from an empty active catalog", () => {
     <WorkspaceScopeRequired
       route="workflows"
       snapshot={basic}
-      title="Graph workflows"
+      title="Workflows"
       workspaceSlug="acme"
     />,
   );
@@ -39,7 +39,7 @@ it("names the missing manager role when an active factory is visible but not man
     <WorkspaceScopeRequired
       route="workflows"
       snapshot={{ ...basic, factories: [factory] }}
-      title="Graph workflows"
+      title="Workflows"
       workspaceSlug="acme"
     />,
   );

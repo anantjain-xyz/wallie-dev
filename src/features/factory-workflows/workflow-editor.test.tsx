@@ -614,19 +614,19 @@ it("keeps the selected step and its edits when changing between equivalent step 
 });
 
 it.each([true, false])(
-  "shows a Pipeline link only with workspace permission (%s)",
+  "shows a Runtime & Releases link only with workspace permission (%s)",
   (permission) => {
     openEditor({ ...initial, baseDefinition: null }, choices, id(31), permission);
     if (permission) {
-      expect(screen.getByRole("link", { name: "Open Pipeline" })).toHaveAttribute(
+      expect(screen.getByRole("link", { name: "Open Runtime & Releases" })).toHaveAttribute(
         "href",
         `/w/acme/settings/factory-definition?factory=${id(6)}`,
       );
     } else {
-      expect(screen.queryByRole("link", { name: "Open Pipeline" })).toBeNull();
+      expect(screen.queryByRole("link", { name: "Open Runtime & Releases" })).toBeNull();
       expect(
         screen.getByText(
-          "Ask a workspace owner or admin to publish a factory definition in Pipeline.",
+          "Ask a workspace owner or admin to publish a factory definition in Runtime & Releases.",
         ),
       ).toBeVisible();
     }

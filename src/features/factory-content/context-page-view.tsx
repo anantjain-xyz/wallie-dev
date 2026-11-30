@@ -155,7 +155,12 @@ export function ContextPageView({
           ) : undefined
         }
         eyebrowAsPlain={Boolean(source)}
-        description={repository || undefined}
+        description={
+          repository ||
+          (!source
+            ? "Repository documents synced from GitHub and pinned into runs by your factory runtime."
+            : undefined)
+        }
       />
       <div className="space-y-8">
         {!canChange && (
@@ -241,8 +246,8 @@ export function ContextPageView({
                       scope.isOperator ? (
                         <div className="space-y-2">
                           <p className="type-secondary text-muted">
-                            Opens an unsaved proposal in Pipeline. Add the pin, save a draft, then
-                            publish it to select this revision for new sessions.
+                            Opens an unsaved proposal in Runtime &amp; Releases. Add the pin, save a
+                            draft, then publish it to select this revision for new sessions.
                           </p>
                           <Link
                             className={historical ? "ui-button ui-button-primary" : "ui-button"}

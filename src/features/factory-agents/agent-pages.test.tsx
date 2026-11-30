@@ -258,7 +258,7 @@ it("shows readers the published and viewed revisions without implying readiness 
   expect(screen.getByText("Grant details unavailable · v3")).toBeVisible();
   expect(container).not.toHaveTextContent(grantId);
   expect(
-    screen.queryByRole("link", { name: "Select this prompt in Pipeline" }),
+    screen.queryByRole("link", { name: "Select this prompt in Runtime & Releases" }),
   ).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Check execution readiness" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Save prompt revision" })).not.toBeInTheDocument();
@@ -321,7 +321,9 @@ it("links operators to the exact definition and prompt and shows permitted refer
     screen.getByRole("link", { name: "Check execution readiness" }).getAttribute("href"),
   ).toContain(`revision=${definitionId}#execution-profile`);
   expect(
-    screen.getByRole("link", { name: "Select this prompt in Pipeline" }).getAttribute("href"),
+    screen
+      .getByRole("link", { name: "Select this prompt in Runtime & Releases" })
+      .getAttribute("href"),
   ).toContain(`implementationAgent=${publishedPrompt.id}`);
   expect(screen.getByRole("textbox", { name: "Implementation prompt" })).toHaveValue(
     latest.prompt_md,

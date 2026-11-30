@@ -350,7 +350,10 @@ test("workspace factory creation preserves the default and lands in the returned
         { timeout: 3000 },
       )
       .toBeGreaterThanOrEqual(4);
-    const openSetup = setup.getByRole("link", { name: "Open Pipeline setup", exact: true });
+    const openSetup = setup.getByRole("link", {
+      name: "Open Runtime & Releases setup",
+      exact: true,
+    });
     const definitionPath = `${settingsPath}/factory-definition?factory=${factory.id}#factory-setup`;
     await expect(openSetup).toHaveAttribute("href", definitionPath);
     const viewSessions = setup.getByRole("link", { name: "View sessions" });
@@ -528,7 +531,7 @@ test("only workspace operators can open the selected factory's Pipeline setup", 
   const workspacePath = `/w/${slug}`;
   const settings = `${workspacePath}/settings`;
   const setup = page.locator("#factory-setup");
-  const openSetup = setup.getByRole("link", { name: "Open Pipeline setup", exact: true });
+  const openSetup = setup.getByRole("link", { name: "Open Runtime & Releases setup", exact: true });
   const users: string[] = [];
   let workspaceId: string | undefined;
 

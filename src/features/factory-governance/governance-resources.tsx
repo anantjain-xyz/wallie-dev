@@ -403,7 +403,7 @@ export function CredentialCard({
             revision: published.definitionRevisionId,
           })}#service-credentials`}
         >
-          Open service credentials in Pipeline
+          Open service credentials in Runtime &amp; Releases
         </Link>
       )}
     </article>

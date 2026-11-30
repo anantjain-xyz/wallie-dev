@@ -100,7 +100,7 @@ it.each([false, true])("keeps a missing target distinct from a failed read (%s)"
     expect(screen.queryByText(/No approved agent or workflow/)).not.toBeInTheDocument();
   } else {
     expect(screen.getByText(/No approved agent or workflow is available/)).toBeVisible();
-    expect(screen.getByRole("link", { name: "Review Pipeline setup" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Review Runtime & Releases setup" })).toBeVisible();
   }
 });
 

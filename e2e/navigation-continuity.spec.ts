@@ -250,7 +250,7 @@ test("desktop sidebar stays expanded and retains existing workbench, run and Set
   ]);
   await expect(navigation.getByRole("link", { name: "Factory", exact: true })).toHaveAttribute(
     "href",
-    /^\/w\/acme-corp\/settings\/factory-definition\?factory=[a-f\d-]{36}$/u,
+    /^\/w\/acme-corp\/factory\?factory=[a-f\d-]{36}$/u,
   );
   await expect(navigation.getByRole("link", { name: "Benchmarks", exact: true })).toHaveCount(0);
   const width = await main.evaluate((element) => element.getBoundingClientRect().width);

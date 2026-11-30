@@ -413,29 +413,29 @@ describe("ShellHeader", () => {
     expect(mocked.replace).not.toHaveBeenCalled();
   });
 
-  it("keeps Pipeline current on the page and both existing setup bookmarks", () => {
+  it("keeps Runtime & Releases current on the page and both existing setup bookmarks", async () => {
     mocked.pathname = "/w/acme-corp/settings/factory-definition";
     mocked.searchParams = new URLSearchParams("factory=factory-1");
     const initialUrl = window.location.href;
     try {
       mountShell({ canManageFactoryDefinition: true });
-      const row = screen.getByRole("navigation", { name: "Factory views" });
-      const pipeline = within(row).getByRole("link", { name: "Pipeline" });
-      expect(pipeline).toHaveAttribute(
+      const row = await screen.findByRole("navigation", { name: "Factory views" });
+      const runtime = within(row).getByRole("link", { name: "Runtime & Releases" });
+      expect(runtime).toHaveAttribute(
         "href",
         "/w/acme-corp/settings/factory-definition?factory=factory-1",
       );
       for (const hash of ["", "#factory-setup", "#definition-field-stages"]) {
         window.history.replaceState(null, "", hash || initialUrl);
         fireEvent(window, new Event("hashchange"));
-        expect(Array.from(row.querySelectorAll('[aria-current="page"]'))).toEqual([pipeline]);
+        expect(Array.from(row.querySelectorAll('[aria-current="page"]'))).toEqual([runtime]);
       }
     } finally {
       window.history.replaceState(null, "", initialUrl);
     }
   });
 
-  it("uses the locked detail receipt, not the query, for Factory tabs", () => {
+  it("uses the locked detail receipt, not the query, for Factory tabs", async () => {
     mocked.pathname = "/w/acme-corp/agents/agent-1";
     mocked.searchParams = new URLSearchParams("factory=factory-1&q=unrelated");
     const factory = { ...defaultOptions[1], canManage: true };
@@ -456,7 +456,7 @@ describe("ShellHeader", () => {
         createElement(WorkspaceScopeHandoff, { snapshot: { ...receipt, viewerId } }),
       );
     const view = render(header("different-user"));
-    const row = screen.getByRole("navigation", { name: "Factory views" });
+    const row = await screen.findByRole("navigation", { name: "Factory views" });
     const context = within(row).getByRole("link", { name: "Context" });
     expect(context).toHaveAttribute("href", "/w/acme-corp/context?factory=all");
 
@@ -1118,34 +1118,39 @@ describe("ShellHeader", () => {
   });
 
   it.each([true, false])(
-    "addresses the selected factory on Graph workflows without falling back (%s)",
-    (manageable) => {
+    "addresses the selected factory on Workflows without falling back (%s)",
+    async (manageable) => {
       const selectedFactory = manageable ? creationFactory.id : "other-factory";
       mocked.pathname = "/w/acme-corp/agents";
       mocked.searchParams = new URLSearchParams({ factory: selectedFactory });
       mountShell();
-      const row = within(screen.getByRole("navigation", { name: "Factory views" }));
-      expect(row.getByRole("link", { name: "Graph workflows" })).toHaveAttribute(
+      const row = within(await screen.findByRole("navigation", { name: "Factory views" }));
+      expect(row.getByRole("link", { name: "Workflows" })).toHaveAttribute(
         "href",
         `/w/acme-corp/workflows?factory=${selectedFactory}`,
       );
     },
   );
 
-  it("shows the Pipeline entry within Factory only when authorized", () => {
+  it("shows the Runtime & Releases entry within Factory only when authorized and keeps API docs in the sidebar footer", async () => {
     mocked.pathname = "/w/acme-corp/agents";
     mocked.searchParams = new URLSearchParams("factory=factory-1");
     const view = mountShell({ canManageFactoryDefinition: true });
     const nav = within(screen.getByRole("navigation", { name: "Workspace navigation" }));
-    const row = within(screen.getByRole("navigation", { name: "Factory views" }));
+    const row = within(await screen.findByRole("navigation", { name: "Factory views" }));
     expect(nav.getByRole("link", { name: "Factory" })).toHaveAttribute("aria-current", "page");
     expect(nav.getByRole("link", { name: "Settings" })).not.toHaveAttribute("aria-current");
-    expect(row.getByRole("link", { name: "Pipeline" })).toHaveAttribute(
+    expect(row.getByRole("link", { name: "Runtime & Releases" })).toHaveAttribute(
       "href",
       "/w/acme-corp/settings/factory-definition?factory=factory-1",
     );
+    expect(row.queryByRole("link", { name: /API docs/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "API docs (opens in a new tab)" })).toHaveAttribute(
+      "href",
+      "/docs",
+    );
     view.rerender(shellElement({ canManageFactoryDefinition: false }));
-    expect(row.queryByRole("link", { name: "Pipeline" })).toBeNull();
+    expect(row.queryByRole("link", { name: "Runtime & Releases" })).toBeNull();
   });
 
   it("keeps scope on aggregate links and preserves workspace Settings URLs", () => {

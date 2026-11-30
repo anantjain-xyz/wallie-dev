@@ -195,7 +195,9 @@ export function MemoryPageView({
         eyebrowAsPlain
         description={
           factorySelector
-            ? undefined
+            ? detail
+              ? undefined
+              : "Curated team notes learned from past runs and reviewed before applying to future sessions."
             : scope.factory.status === "archived"
               ? `${scope.factory.name} · Archived`
               : scope.factory.name

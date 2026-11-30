@@ -9,22 +9,31 @@ const runs = `${workspace}/runs`;
 const automations = `${settings}/automations`;
 const definition = `${settings}/factory-definition`;
 
+const factoryOverview = `${workspace}/factory`;
+
 const destinations = [
   { title: "Runs", path: runs, group: "Runs", oldLink: "Sessions" },
-  { title: "Pipeline", path: definition, group: "Factory", oldLink: "Settings" },
+  {
+    title: "Overview",
+    heading: "Default",
+    path: factoryOverview,
+    group: "Factory",
+    oldLink: "Settings",
+  },
+  { title: "Runtime & Releases", path: definition, group: "Factory", oldLink: "Settings" },
   { title: "Automations", path: automations, group: "Factory", oldLink: "Back to Settings" },
 ] as const;
 
-async function expectPeerHeader(
-  page: Page,
-  { title, path, oldLink }: (typeof destinations)[number],
-) {
-  await expect(page).toHaveURL((url) => url.pathname === path);
-  const heading = page.getByRole("heading", { name: title, exact: true, level: 1 });
+async function expectPeerHeader(page: Page, destination: (typeof destinations)[number]) {
+  await expect(page).toHaveURL((url) => url.pathname === destination.path);
+  const heading =
+    "heading" in destination
+      ? page.getByRole("heading", { level: 1 })
+      : page.getByRole("heading", { name: destination.title, exact: true, level: 1 });
   const header = page.getByRole("main").locator("header").filter({ has: heading });
   await expect(header).toBeVisible();
-  await expect(header.getByRole("link", { name: oldLink, exact: true })).toHaveCount(0);
-  if (path === runs) {
+  await expect(header.getByRole("link", { name: destination.oldLink, exact: true })).toHaveCount(0);
+  if (destination.path === runs) {
     await expect(page.getByRole("navigation", { name: /^(Activity|Runs) views$/u })).toHaveCount(0);
   }
 }
@@ -92,7 +101,10 @@ test("Settings and Sessions launches keep scoped recovery and exact run returns"
   await main.getByRole("link", { name: "New rule", exact: true }).click();
   await expect(page).toHaveURL((url) => url.searchParams.has("factory"));
   const factory = new URL(page.url()).searchParams.get("factory");
-  const reviewDefinition = main.getByRole("link", { name: "Review Pipeline setup", exact: true });
+  const reviewDefinition = main.getByRole("link", {
+    name: "Review Runtime & Releases setup",
+    exact: true,
+  });
   await expect(reviewDefinition).toHaveAttribute("href", `${definition}?factory=${factory}`);
   await reviewDefinition.click();
   await expect(page).toHaveURL(`${definition}?factory=${factory}`);
@@ -100,7 +112,7 @@ test("Settings and Sessions launches keep scoped recovery and exact run returns"
   await page.goto(settings);
   await main
     .locator("#factory-configuration")
-    .getByRole("link", { name: /^(Open Pipeline editor|Review and test saved draft)$/u })
+    .getByRole("link", { name: /^(Open Runtime & Releases|Review and test saved draft)$/u })
     .click();
   await expect(page).toHaveURL(
     (url) => url.pathname === definition && url.searchParams.get("factory") === factory,

@@ -966,12 +966,12 @@ export function WorkflowEditor({
           </h2>
           <p className="type-secondary text-muted">
             {settingsHref
-              ? "Publish a factory definition in Pipeline to edit this workflow."
-              : "Ask a workspace owner or admin to publish a factory definition in Pipeline."}
+              ? "Publish a factory definition in Runtime & Releases to edit this workflow."
+              : "Ask a workspace owner or admin to publish a factory definition in Runtime & Releases."}
           </p>
           {settingsHref ? (
             <Link className="ui-button ui-button-primary mt-1" href={settingsHref}>
-              Open Pipeline
+              Open Runtime &amp; Releases
             </Link>
           ) : null}
         </section>

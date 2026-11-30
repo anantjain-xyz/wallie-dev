@@ -541,6 +541,11 @@ export default async function AutomationSettingsPage({
       <PageContainer className="max-w-5xl">
         <PageHeader
           title={ruleIndex ? "Automations" : (definition?.name ?? "New rule")}
+          description={
+            ruleIndex
+              ? "Trigger new sessions automatically from Linear issue states, GitHub pull requests, or schedules."
+              : undefined
+          }
           className="mb-6 sm:mb-7"
           eyebrow={
             !ruleIndex ? <BackLink href={ruleListHref}>Back to automations</BackLink> : undefined

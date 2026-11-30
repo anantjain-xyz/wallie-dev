@@ -147,6 +147,10 @@ export function workspaceBenchmarkTrialPath(
   );
 }
 
+export function workspaceFactoryPath(workspaceSlug: string, query?: Record<string, QueryValue>) {
+  return withSearchParams(`${workspaceBasePath(workspaceSlug)}/factory`, query);
+}
+
 export function workspaceContextPath(workspaceSlug: string, query?: Record<string, QueryValue>) {
   return withSearchParams(`${workspaceBasePath(workspaceSlug)}/context`, query);
 }

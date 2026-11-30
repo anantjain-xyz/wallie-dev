@@ -93,6 +93,32 @@ export function WorkspaceNavLinks({
   );
 }
 
+export function WorkspaceUtilityLinks({ mobile = false }: { mobile?: boolean }) {
+  return (
+    <div className="mt-1 border-t border-border pt-2">
+      <Link
+        aria-label="API docs (opens in a new tab)"
+        className={cn(
+          "ui-shell-nav-link w-full min-w-0 justify-between gap-2 text-muted",
+          mobile && "min-h-11",
+        )}
+        href="/docs"
+        prefetch={false}
+        rel="noopener noreferrer"
+        target="_blank"
+      >
+        <span className="flex min-w-0 items-center gap-2.5">
+          <NavigationIcon>
+            <path d="M3.5 3.5h5a2 2 0 0 1 2 2v7.5l-2-.8h-5zM10.5 5.5a2 2 0 0 1 2-2h.5v8.7h-2.5" />
+          </NavigationIcon>
+          <span className="truncate">API docs</span>
+        </span>
+        <span aria-hidden="true">↗</span>
+      </Link>
+    </div>
+  );
+}
+
 export function WorkspaceSidebar({
   getLinkProps,
   items,
@@ -117,6 +143,7 @@ export function WorkspaceSidebar({
         <WorkspaceNavigation pathname={pathname} className="flex flex-1 flex-col gap-4">
           <WorkspaceNavLinks getLinkProps={getLinkProps} items={items} />
         </WorkspaceNavigation>
+        <WorkspaceUtilityLinks />
       </div>
     </aside>
   );
