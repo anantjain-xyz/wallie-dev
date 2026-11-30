@@ -80,7 +80,7 @@ const LazyFactorySubNavigation = dynamic(
     loading: () => (
       <div
         aria-hidden="true"
-        className="border-b border-border bg-sheet md:w-44 md:shrink-0 md:border-r md:border-b-0 md:dark:bg-canvas"
+        className="border-b border-border bg-sheet md:w-46 md:shrink-0 md:border-r md:border-b-0 md:dark:bg-canvas"
       />
     ),
   },

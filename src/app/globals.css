@@ -294,7 +294,7 @@
   }
 
   .ui-factory-nav-link {
-    @apply inline-flex min-h-11 shrink-0 touch-manipulation items-center rounded-[6px] border-s-2 border-transparent px-2.5 py-1 text-[13px]/5 font-medium whitespace-nowrap text-muted transition-colors duration-150 hover:bg-control-hover hover:text-foreground md:min-h-8 md:w-full md:whitespace-normal;
+    @apply inline-flex min-h-11 shrink-0 touch-manipulation items-center rounded-[6px] border-s-2 border-transparent px-2.5 py-1 text-[13px]/5 font-medium whitespace-nowrap text-muted transition-colors duration-150 hover:bg-control-hover hover:text-foreground md:min-h-8 md:whitespace-normal;
   }
 
   .ui-factory-nav-link[aria-current="page"] {

@@ -43,12 +43,12 @@ export function FactorySubNavigation({
 
   return (
     <div
-      className="min-w-0 border-b border-border bg-sheet md:sticky md:top-[var(--shell-scroll-padding)] md:h-[calc(100svh-var(--shell-scroll-padding))] md:w-44 md:shrink-0 md:self-start md:overflow-y-auto md:overscroll-contain md:border-r md:border-b-0 md:dark:bg-canvas"
+      className="min-w-0 border-b border-border bg-sheet md:sticky md:top-[var(--shell-scroll-padding)] md:h-[calc(100svh-var(--shell-scroll-padding))] md:w-46 md:shrink-0 md:self-start md:overflow-y-auto md:overscroll-contain md:border-r md:border-b-0 md:dark:bg-canvas"
       data-factory-subnav=""
     >
       <nav
         aria-label={`${label} views`}
-        className="flex items-center gap-1 overflow-x-auto overscroll-x-contain scroll-px-2 px-3 py-1.5 [&::-webkit-scrollbar]:h-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border-strong md:flex-col md:items-stretch md:gap-3 md:overflow-visible md:p-3"
+        className="flex items-center gap-1 overflow-x-auto overscroll-x-contain scroll-px-2 px-3 py-1.5 [&::-webkit-scrollbar]:h-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border-strong md:flex-col md:items-stretch md:gap-6 md:overflow-visible md:p-3"
         onFocus={({ currentTarget, target }) => {
           if (
             target.matches(":focus-visible") &&
@@ -67,11 +67,14 @@ export function FactorySubNavigation({
             aria-labelledby={group.label ? `factory-nav-group-${group.id}` : undefined}
           >
             {groupIndex > 0 ? (
-              <span aria-hidden="true" className="mx-1 h-4 w-px shrink-0 bg-border md:hidden" />
+              <span
+                aria-hidden="true"
+                className="mx-1 h-4 w-px shrink-0 bg-border-strong md:hidden"
+              />
             ) : null}
             {group.label ? (
               <span
-                className="type-label hidden px-3 pb-1 text-muted md:block"
+                className="type-annotation hidden px-3 pb-1 font-semibold tracking-wide text-muted uppercase md:block"
                 id={`factory-nav-group-${group.id}`}
               >
                 {group.label}
@@ -80,7 +83,7 @@ export function FactorySubNavigation({
             {group.items.map(({ active, href, label: itemLabel }) => (
               <Link
                 aria-current={active ? "page" : undefined}
-                className="ui-factory-nav-link"
+                className={cn("ui-factory-nav-link", group.label && "md:ms-2")}
                 href={href}
                 key={itemLabel}
                 prefetch={false}
