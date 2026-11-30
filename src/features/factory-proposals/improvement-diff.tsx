@@ -65,6 +65,25 @@ function routingConstraintsLabel({
     .join(", ");
 }
 
+function distinctLabels(ids: readonly string[], labelFor: (id: string) => string) {
+  const uniqueIds = [...new Set(ids)];
+  const baseLabels = new Map(uniqueIds.map((id) => [id, labelFor(id)]));
+  const counts = new Map<string, number>();
+  for (const label of baseLabels.values()) {
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  const seen = new Map<string, number>();
+  return new Map(
+    uniqueIds.map((id) => {
+      const label = baseLabels.get(id) ?? "";
+      if ((counts.get(label) ?? 0) <= 1) return [id, label] as const;
+      const index = (seen.get(label) ?? 0) + 1;
+      seen.set(label, index);
+      return [id, `${label} (#${index})`] as const;
+    }),
+  );
+}
+
 export async function ImprovementDiff({
   proposal,
   scope,
@@ -97,7 +116,7 @@ export async function ImprovementDiff({
   };
   const promptIds = fieldIds(promptField);
   const skillIds = fieldIds(skillField);
-  const scorerIds = fieldIds(scorerField);
+  const fieldScorerIds = fieldIds(scorerField);
 
   const routingChange = exact.fields.find(({ label }) => label === routingField);
   const beforePolicy = routingPolicy(routingChange?.before ?? null);
@@ -139,55 +158,84 @@ export async function ImprovementDiff({
       : []),
   ];
   const routingAgentIds = [...new Set(targets.map(({ agentId }) => agentId))];
+  const routingDefinitionIds = [
+    ...new Set(targets.map(({ definitionRevisionId }) => definitionRevisionId)),
+  ];
+  const routingExperimentIds = [...new Set(targets.map(({ experimentId }) => experimentId))];
+  const routingQualificationIds = [
+    ...new Set(targets.map(({ qualificationId }) => qualificationId)),
+  ];
+  const routingScorerIds = [
+    ...new Set(
+      targets.flatMap(({ scorerRevisionId }) => (scorerRevisionId ? [scorerRevisionId] : [])),
+    ),
+  ];
+  const scorerIds = [...new Set([...fieldScorerIds, ...routingScorerIds])];
   const definitionIds = [
     ...new Set([
-      ...targets.map(({ definitionRevisionId }) => definitionRevisionId),
+      ...routingDefinitionIds,
       ...(exact.stages.length ? [proposal.base.revisionId] : []),
     ]),
   ];
 
-  const [prompts, skills, scorers, agents, definitions] = await Promise.all([
-    promptIds.length
-      ? supabase
-          .from("factory_agent_prompt_revisions")
-          .select("id, revision_number, factory_agents!inner(name)")
-          .eq("workspace_id", workspaceId)
-          .eq("factory_id", factoryId)
-          .in("id", promptIds)
-      : null,
-    skillIds.length
-      ? supabase
-          .from("factory_skill_revisions")
-          .select("id, revision_number, factory_skills!inner(name)")
-          .eq("workspace_id", workspaceId)
-          .eq("factory_id", factoryId)
-          .in("id", skillIds)
-      : null,
-    scorerIds.length
-      ? supabase
-          .from("factory_scorer_revisions")
-          .select("id, revision_number, factory_scorers!inner(name)")
-          .eq("workspace_id", workspaceId)
-          .eq("factory_id", factoryId)
-          .in("id", scorerIds)
-      : null,
-    routingAgentIds.length
-      ? supabase
-          .from("factory_agents")
-          .select("id, name")
-          .eq("workspace_id", workspaceId)
-          .eq("factory_id", factoryId)
-          .in("id", routingAgentIds)
-      : null,
-    definitionIds.length
-      ? supabase
-          .from("factory_definition_revisions")
-          .select("id, definition_json, canonical_digest, created_at")
-          .eq("workspace_id", workspaceId)
-          .eq("factory_id", factoryId)
-          .in("id", definitionIds)
-      : null,
-  ]);
+  const [prompts, skills, scorers, agents, definitions, experiments, qualifications] =
+    await Promise.all([
+      promptIds.length
+        ? supabase
+            .from("factory_agent_prompt_revisions")
+            .select("id, revision_number, factory_agents!inner(name)")
+            .eq("workspace_id", workspaceId)
+            .eq("factory_id", factoryId)
+            .in("id", promptIds)
+        : null,
+      skillIds.length
+        ? supabase
+            .from("factory_skill_revisions")
+            .select("id, revision_number, factory_skills!inner(name)")
+            .eq("workspace_id", workspaceId)
+            .eq("factory_id", factoryId)
+            .in("id", skillIds)
+        : null,
+      scorerIds.length
+        ? supabase
+            .from("factory_scorer_revisions")
+            .select("id, revision_number, factory_scorers!inner(name)")
+            .eq("workspace_id", workspaceId)
+            .eq("factory_id", factoryId)
+            .in("id", scorerIds)
+        : null,
+      routingAgentIds.length
+        ? supabase
+            .from("factory_agents")
+            .select("id, name")
+            .eq("workspace_id", workspaceId)
+            .eq("factory_id", factoryId)
+            .in("id", routingAgentIds)
+        : null,
+      definitionIds.length
+        ? supabase
+            .from("factory_definition_revisions")
+            .select("id, definition_json, canonical_digest, created_at")
+            .eq("workspace_id", workspaceId)
+            .eq("factory_id", factoryId)
+            .in("id", definitionIds)
+        : null,
+      routingExperimentIds.length
+        ? supabase
+            .from("factory_benchmark_experiments")
+            .select("id, created_at, factory_benchmark_suite_revisions(name, revision_number)")
+            .eq("workspace_id", workspaceId)
+            .eq("factory_id", factoryId)
+            .in("id", routingExperimentIds)
+        : null,
+      routingQualificationIds.length
+        ? supabase
+            .from("sandbox_capability_checks")
+            .select("id, checked_at")
+            .eq("workspace_id", workspaceId)
+            .in("id", routingQualificationIds)
+        : null,
+    ]);
   const names = new Map([
     ...(prompts?.data ?? []).map(
       (row) => [row.id, `${row.factory_agents.name} · Prompt v${row.revision_number}`] as const,
@@ -201,6 +249,37 @@ export async function ImprovementDiff({
   ]);
   const agentNames = new Map(agents?.data?.map((row) => [row.id, row.name]));
   const definitionsById = new Map(definitions?.data?.map((row) => [row.id, row]));
+  const experimentsById = new Map(experiments?.data?.map((row) => [row.id, row]));
+  const qualificationsById = new Map(qualifications?.data?.map((row) => [row.id, row]));
+  const routingAgentLabels = distinctLabels(
+    routingAgentIds,
+    (id) => agentNames.get(id) ?? "Agent name unavailable",
+  );
+  const routingDefinitionLabels = distinctLabels(routingDefinitionIds, (id) => {
+    const target = definitionsById.get(id);
+    return target
+      ? `Definition revision saved ${savedDate.format(new Date(target.created_at))} UTC`
+      : "Definition revision unavailable";
+  });
+  const routingExperimentLabels = distinctLabels(routingExperimentIds, (id) => {
+    const experiment = experimentsById.get(id);
+    if (!experiment) return "Benchmark unavailable";
+    const suite = experiment.factory_benchmark_suite_revisions;
+    const timestamp = `${savedDate.format(new Date(experiment.created_at))} UTC`;
+    return suite
+      ? `Benchmark: ${suite.name} v${suite.revision_number} (${timestamp})`
+      : `Benchmark run ${timestamp}`;
+  });
+  const routingQualificationLabels = distinctLabels(routingQualificationIds, (id) => {
+    const check = qualificationsById.get(id);
+    return check
+      ? `Qualification checked ${savedDate.format(new Date(check.checked_at))} UTC`
+      : "Qualification unavailable";
+  });
+  const routingScorerLabels = distinctLabels(
+    routingScorerIds,
+    (id) => names.get(id) ?? "Scorer unavailable",
+  );
   const stageNames = (json: string | undefined, digest: string) => {
     const definition = json ? readVerifiedFactoryDefinition(json, digest) : null;
     return new Map(definition?.stages.map(({ id, name, slug }) => [id, `${name} (${slug})`]));
@@ -218,15 +297,20 @@ export async function ImprovementDiff({
   }
 
   function routingTargetLabel(configuration: ModelRoutingConfiguration) {
-    const target = definitionsById.get(configuration.definitionRevisionId);
     return [
       configuration.modelKey,
       configuration.harness,
       configuration.workerRuntime === "node" ? "Node.js" : "Cloudflare Workers",
-      agentNames.get(configuration.agentId) ?? "Agent name unavailable",
-      target
-        ? `Definition revision saved ${savedDate.format(new Date(target.created_at))} UTC`
-        : "Definition revision unavailable",
+      routingAgentLabels.get(configuration.agentId) ?? "Agent name unavailable",
+      routingDefinitionLabels.get(configuration.definitionRevisionId) ??
+        "Definition revision unavailable",
+      routingExperimentLabels.get(configuration.experimentId) ?? "Benchmark unavailable",
+      routingQualificationLabels.get(configuration.qualificationId) ?? "Qualification unavailable",
+      ...(configuration.scorerRevisionId
+        ? [
+            `Scorer: ${routingScorerLabels.get(configuration.scorerRevisionId) ?? "Scorer unavailable"}`,
+          ]
+        : []),
     ].join(" · ");
   }
 
@@ -244,7 +328,7 @@ export async function ImprovementDiff({
         .map(({ taskClassId, configuration, constraints, onUnavailable }) => {
           const taskClass = policy.taskClasses.find(({ id }) => id === taskClassId);
           return [
-            taskClass?.name ?? "Task class unavailable",
+            taskClass ? `${taskClass.name} (${taskClass.slug})` : "Task class unavailable",
             routingTargetLabel(configuration),
             routingConstraintsLabel(constraints),
             onUnavailable.kind === "fallback"

@@ -32,16 +32,20 @@ const constraints: ModelRoutingPolicy["rules"][number]["constraints"] = {
   minConfidenceBps: null,
 };
 
-async function renderRoutingDiff(before: string, after: string) {
+async function renderRoutingDiff(
+  before: string,
+  after: string,
+  tables: Record<string, unknown[]> = {},
+) {
   const supabase = createClient<Database>("https://fixture.invalid", "test-key", {
     auth: { persistSession: false },
     global: {
       fetch: async (input) => {
         const url = new URL(input instanceof Request ? input.url : input);
+        const table = url.pathname.split("/").pop() ?? "";
+        if (table in tables) return Response.json(tables[table]);
         return Response.json(
-          url.pathname.endsWith("/factory_agents")
-            ? [{ id: target.agentId, name: "Review agent" }]
-            : [],
+          table === "factory_agents" ? [{ id: target.agentId, name: "Review agent" }] : [],
         );
       },
     },
@@ -159,13 +163,121 @@ it("shows changed rule constraints while keeping target labels", async () => {
     }),
   );
   expect(before).toContain(
-    `${target.modelKey} · codex · Node.js · Review agent · Definition revision unavailable · quality ≥ 90%, trials ≥ 2`,
+    `${target.modelKey} · codex · Node.js · Review agent · Definition revision unavailable · Benchmark unavailable · Qualification unavailable · quality ≥ 90%, trials ≥ 2`,
   );
   expect(after).toContain(
-    `${target.modelKey} · codex · Node.js · Review agent · Definition revision unavailable · quality ≥ 95%, trials ≥ 5, mean cost ≤ $0.75, p95 latency ≤ 2500 ms, confidence ≥ 90%`,
+    `${target.modelKey} · codex · Node.js · Review agent · Definition revision unavailable · Benchmark unavailable · Qualification unavailable · quality ≥ 95%, trials ≥ 5, mean cost ≤ $0.75, p95 latency ≤ 2500 ms, confidence ≥ 90%`,
   );
   expect(html).not.toContain(taskClassId);
   expect(html).not.toContain(target.agentId);
+});
+
+it("includes task-class slugs in rule labels when classes share a name", async () => {
+  const secondTaskClassId = id(11);
+  function policy(assignedTaskClassId: string) {
+    return JSON.stringify(
+      modelRoutingPolicySchema.parse({
+        version: 1,
+        taskClasses: [
+          { id: taskClassId, slug: "maintenance-fast", name: "Maintenance" },
+          { id: secondTaskClassId, slug: "maintenance-deep", name: "Maintenance" },
+        ],
+        rules: [
+          {
+            id: id(6),
+            taskClassId: assignedTaskClassId,
+            configuration: target,
+            constraints,
+            onUnavailable: { kind: "escalate" },
+          },
+        ],
+        onUnmatched: { kind: "escalate" },
+      }),
+    );
+  }
+  const { html, before, after } = await renderRoutingDiff(
+    policy(taskClassId),
+    policy(secondTaskClassId),
+  );
+  expect(before).toContain(`Maintenance (maintenance-fast) · ${target.modelKey}`);
+  expect(after).toContain(`Maintenance (maintenance-deep) · ${target.modelKey}`);
+  expect(html).not.toContain(taskClassId);
+  expect(html).not.toContain(secondTaskClassId);
+});
+
+it("distinguishes changes to experimentId, qualificationId, and scorerRevisionId", async () => {
+  const nextExperimentId = id(12);
+  const nextQualificationId = id(13);
+  const beforeScorerId = id(14);
+  const afterScorerId = id(15);
+  function policy(configuration: ModelRoutingConfiguration) {
+    return JSON.stringify(
+      modelRoutingPolicySchema.parse({
+        version: 1,
+        taskClasses: [{ id: taskClassId, slug: "maintenance", name: "Maintenance" }],
+        rules: [
+          {
+            id: id(6),
+            taskClassId,
+            configuration,
+            constraints,
+            onUnavailable: { kind: "escalate" },
+          },
+        ],
+        onUnmatched: { kind: "escalate" },
+      }),
+    );
+  }
+  const beforePolicy = policy({ ...target, scorerRevisionId: beforeScorerId });
+  const afterPolicy = policy({
+    ...target,
+    experimentId: nextExperimentId,
+    qualificationId: nextQualificationId,
+    scorerRevisionId: afterScorerId,
+  });
+
+  const resolved = await renderRoutingDiff(beforePolicy, afterPolicy, {
+    factory_benchmark_experiments: [
+      {
+        id: target.experimentId,
+        created_at: "2026-11-29T10:00:00Z",
+        factory_benchmark_suite_revisions: { name: "Core suite", revision_number: 1 },
+      },
+      {
+        id: nextExperimentId,
+        created_at: "2026-11-30T14:30:00Z",
+        factory_benchmark_suite_revisions: { name: "Core suite", revision_number: 2 },
+      },
+    ],
+    sandbox_capability_checks: [
+      { id: target.qualificationId, checked_at: "2026-11-29T09:55:00Z" },
+      { id: nextQualificationId, checked_at: "2026-11-30T14:15:00Z" },
+    ],
+    factory_scorer_revisions: [
+      { id: beforeScorerId, revision_number: 1, factory_scorers: { name: "Accuracy" } },
+      { id: afterScorerId, revision_number: 2, factory_scorers: { name: "Accuracy" } },
+    ],
+  });
+  expect(resolved.before).toContain("Benchmark: Core suite v1 (Nov 29, 2026, 10:00 AM UTC)");
+  expect(resolved.before).toContain("Qualification checked Nov 29, 2026, 9:55 AM UTC");
+  expect(resolved.before).toContain("Scorer: Accuracy · Revision 1");
+  expect(resolved.after).toContain("Benchmark: Core suite v2 (Nov 30, 2026, 2:30 PM UTC)");
+  expect(resolved.after).toContain("Qualification checked Nov 30, 2026, 2:15 PM UTC");
+  expect(resolved.after).toContain("Scorer: Accuracy · Revision 2");
+  expect(resolved.html).not.toContain(target.experimentId);
+  expect(resolved.html).not.toContain(nextExperimentId);
+  expect(resolved.html).not.toContain(target.qualificationId);
+  expect(resolved.html).not.toContain(nextQualificationId);
+
+  const unavailable = await renderRoutingDiff(beforePolicy, afterPolicy);
+  expect(unavailable.before).toContain("Benchmark unavailable (#1)");
+  expect(unavailable.before).toContain("Qualification unavailable (#1)");
+  expect(unavailable.before).toContain("Scorer: Scorer unavailable (#1)");
+  expect(unavailable.after).toContain("Benchmark unavailable (#2)");
+  expect(unavailable.after).toContain("Qualification unavailable (#2)");
+  expect(unavailable.after).toContain("Scorer: Scorer unavailable (#2)");
+  expect(unavailable.html).not.toContain(target.experimentId);
+  expect(unavailable.html).not.toContain(nextQualificationId);
 });
 
 it("shows changes to unmatched-task behavior", async () => {
@@ -201,7 +313,7 @@ it("shows changes to unmatched-task behavior", async () => {
   const { html, before, after } = await renderRoutingDiff(beforePolicy, afterPolicy);
   expect(before).toContain("Unmatched tasks: Escalate");
   expect(after).toContain(
-    `Unmatched tasks: Fallback · ${backup.modelKey} · codex · Node.js · Review agent · Definition revision unavailable · quality ≥ 90%, trials ≥ 2, mean cost ≤ $1.5, p95 latency ≤ 3000 ms`,
+    `Unmatched tasks: Fallback · ${backup.modelKey} · codex · Node.js · Review agent · Definition revision unavailable · Benchmark unavailable · Qualification unavailable · quality ≥ 90%, trials ≥ 2, mean cost ≤ $1.5, p95 latency ≤ 3000 ms`,
   );
   expect(html).not.toContain("Routing policy changed.");
 });
