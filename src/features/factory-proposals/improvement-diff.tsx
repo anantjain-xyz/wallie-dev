@@ -13,6 +13,7 @@ import type { ImprovementWorkbench } from "@/lib/factory-proposals/workbench";
 import {
   modelRoutingPolicySchema,
   type ModelRoutingConfiguration,
+  type ModelRoutingPolicy,
 } from "@/lib/model-routing/contracts";
 
 import type { loadImprovementScope } from "./improvement-scope";
@@ -44,6 +45,24 @@ function routingPolicy(value: FactoryDiffValue) {
   } catch {
     return null;
   }
+}
+
+function routingConstraintsLabel({
+  qualityFloorBps,
+  minResolvedTrials,
+  maxMeanCostUsd,
+  maxLatencyMs,
+  minConfidenceBps,
+}: ModelRoutingPolicy["rules"][number]["constraints"]) {
+  return [
+    `quality ≥ ${qualityFloorBps / 100}%`,
+    `trials ≥ ${minResolvedTrials}`,
+    maxMeanCostUsd === null ? null : `mean cost ≤ $${maxMeanCostUsd}`,
+    maxLatencyMs === null ? null : `p95 latency ≤ ${maxLatencyMs} ms`,
+    minConfidenceBps === null ? null : `confidence ≥ ${minConfidenceBps / 100}%`,
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 export async function ImprovementDiff({
@@ -101,13 +120,24 @@ export async function ImprovementDiff({
       (id) => !isDeepStrictEqual(priorTaskClasses.get(id), nextTaskClasses.get(id)),
     ),
   );
-  const targets = [...priorRules.values(), ...nextRules.values()]
-    .filter(({ id }) => changedRules.has(id))
-    .flatMap(({ configuration, onUnavailable }) =>
-      onUnavailable.kind === "fallback"
-        ? [configuration, onUnavailable.configuration]
-        : [configuration],
-    );
+  const onUnmatchedChanged = !isDeepStrictEqual(
+    beforePolicy?.onUnmatched,
+    afterPolicy?.onUnmatched,
+  );
+  const targets = [
+    ...[...priorRules.values(), ...nextRules.values()]
+      .filter(({ id }) => changedRules.has(id))
+      .flatMap(({ configuration, onUnavailable }) =>
+        onUnavailable.kind === "fallback"
+          ? [configuration, onUnavailable.configuration]
+          : [configuration],
+      ),
+    ...(onUnmatchedChanged
+      ? [beforePolicy?.onUnmatched, afterPolicy?.onUnmatched].flatMap((entry) =>
+          entry?.kind === "fallback" ? [entry.configuration] : [],
+        )
+      : []),
+  ];
   const routingAgentIds = [...new Set(targets.map(({ agentId }) => agentId))];
   const definitionIds = [
     ...new Set([
@@ -202,7 +232,7 @@ export async function ImprovementDiff({
 
   function routingLabels(policy: ReturnType<typeof routingPolicy>, value: FactoryDiffValue) {
     if (value === null) return null;
-    if (!policy || (!changedRules.size && !changedTaskClasses.size)) {
+    if (!policy || (!changedRules.size && !changedTaskClasses.size && !onUnmatchedChanged)) {
       return "Routing policy changed.";
     }
     return [
@@ -211,16 +241,27 @@ export async function ImprovementDiff({
         .map(({ name, slug }) => `Task class: ${name} · ${slug}`),
       ...policy.rules
         .filter(({ id }) => changedRules.has(id))
-        .map(({ taskClassId, configuration, onUnavailable }) => {
+        .map(({ taskClassId, configuration, constraints, onUnavailable }) => {
           const taskClass = policy.taskClasses.find(({ id }) => id === taskClassId);
           return [
             taskClass?.name ?? "Task class unavailable",
             routingTargetLabel(configuration),
+            routingConstraintsLabel(constraints),
             onUnavailable.kind === "fallback"
               ? `Fallback: ${routingTargetLabel(onUnavailable.configuration)}`
               : "Escalate if unavailable",
           ].join(" · ");
         }),
+      ...(onUnmatchedChanged
+        ? [
+            policy.onUnmatched.kind === "fallback"
+              ? [
+                  `Unmatched tasks: Fallback · ${routingTargetLabel(policy.onUnmatched.configuration)}`,
+                  routingConstraintsLabel(policy.onUnmatched.constraints),
+                ].join(" · ")
+              : "Unmatched tasks: Escalate",
+          ]
+        : []),
     ];
   }
 
