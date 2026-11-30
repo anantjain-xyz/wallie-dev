@@ -24,7 +24,7 @@ export function productDeliveryDraft(choices: WorkflowEditorCatalog) {
 
 export function productDeliveryGraphBlockers(
   graph: WorkflowGraphDraft,
-  { prompts, profiles, nextCursors, templateSource }: WorkflowEditorCatalog,
+  { prompts, profiles, templateSource }: WorkflowEditorCatalog,
 ) {
   const issues: EditorDiagnostic[] = [];
   const add = (path: EditorDiagnostic["path"], message: string) => issues.push({ path, message });
@@ -62,7 +62,7 @@ export function productDeliveryGraphBlockers(
       }
       if (!node.agentPromptRevisionId) {
         add(["nodes", index, "agentPromptRevisionId"], `Choose an agent prompt for ${node.id}.`);
-      } else if (!nextCursors.prompts && !promptIds.has(node.agentPromptRevisionId)) {
+      } else if (!promptIds.has(node.agentPromptRevisionId)) {
         add(
           ["nodes", index, "agentPromptRevisionId"],
           `Replace the unavailable agent prompt for ${node.id}.`,
@@ -79,17 +79,21 @@ export function productDeliveryGraphBlockers(
         ({ id, digest }) =>
           id === reference?.definitionRevisionId && digest === reference.definitionDigest,
       );
-      if (!reference || (route && profile && !profile.templateRole?.canRunForeman)) {
+      // Catalog pages already include exact pinned ids. A missing id is unavailable
+      // even when another page exists, and a loaded profile still has to be eligible.
+      const role = profile?.templateRole;
+      const eligible = !!role && (!route || role.canRunForeman);
+      if (!reference || (profile && !eligible)) {
         add(
           path,
           `Choose ${route ? "a Codex Foreman" : "a delegated"} execution profile for ${node.id}.`,
         );
-      } else if (!profile && !nextCursors.profiles) {
+      } else if (!profile) {
         add(path, `Replace the unavailable execution profile for ${node.id}.`);
       } else if (
-        profile?.templateRole &&
+        role &&
         node.agentPromptRevisionId &&
-        profile.templateRole.promptRevisionId !== node.agentPromptRevisionId
+        role.promptRevisionId !== node.agentPromptRevisionId
       ) {
         add(
           ["nodes", index, "agentPromptRevisionId"],
@@ -103,7 +107,7 @@ export function productDeliveryGraphBlockers(
           ["nodes", index, "reviewerPromptRevisionId"],
           `Choose a reviewer prompt for ${node.id}.`,
         );
-      } else if (!nextCursors.prompts && !promptIds.has(node.reviewerPromptRevisionId)) {
+      } else if (!promptIds.has(node.reviewerPromptRevisionId)) {
         add(
           ["nodes", index, "reviewerPromptRevisionId"],
           `Replace the unavailable reviewer prompt for ${node.id}.`,
