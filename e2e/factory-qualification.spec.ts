@@ -2316,18 +2316,7 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
       recordedProfile.getByText(`Service execution grant · Version ${service.grant.version}`),
     ).toBeVisible();
     await expect(recordedProfile.getByText("Recorded service binding · Version 1")).toBeVisible();
-    const technical = recordedProfile.locator("details");
-    await technical.getByText("Technical details", { exact: true }).press("Enter");
-    for (const id of [
-      connectionRevision,
-      changed,
-      secondAgentPrompt.id,
-      service.principalId,
-      service.grant.id,
-      service.bindingId,
-    ]) {
-      await expect(technical.getByText(id, { exact: true })).toBeVisible();
-    }
+    await expect(recordedProfile.getByText("Technical details", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Pinned MCP manifest" })).toBeVisible();
     await expect(page.getByText("release-evidence · Revision 1", { exact: true })).toBeVisible();
     await expect(page.getByText(toolOperation, { exact: true })).toBeVisible();

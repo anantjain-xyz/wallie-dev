@@ -132,14 +132,14 @@ it("keeps an unavailable saved state and retries labels without losing the intak
     name: "Unavailable — choose a replacement (saved state 1)",
   });
   expect(missing).toBeChecked();
-  expect(screen.getByText(savedStateId)).not.toBeVisible();
+  expect(screen.getByText(savedStateId)).toBeVisible();
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Could not load issue labels for this resource.",
   );
   const picker = screen.getByRole("combobox", { name: "Issue label (optional)" });
   expect(picker).not.toBeRequired();
   expect(picker).toHaveTextContent("Could not verify saved choice");
-  expect(screen.getByText(label.id)).not.toBeVisible();
+  expect(screen.getByText(label.id)).toBeVisible();
   await user.click(picker);
   const listbox = screen.getByRole("listbox", { name: "Issue label (optional)" });
   expect(
@@ -150,7 +150,6 @@ it("keeps an unavailable saved state and retries labels without losing the intak
   expect(picker).toHaveFocus();
   await user.keyboard("{ArrowDown}{Tab}");
   expect(listbox).not.toBeInTheDocument();
-  expect(screen.getByText("Saved provider ID")).toHaveFocus();
 
   await user.click(screen.getByRole("button", { name: "Save issue rules" }));
   expect(states).toHaveFocus();
@@ -480,9 +479,6 @@ it("keeps the unavailable starting ID and clears both errors only when From chan
   await user.keyboard("{Escape}");
   expect(from).toHaveFocus();
   await user.keyboard("{ArrowDown}{Tab}");
-  const details = screen.getByText("Saved provider ID");
-  expect(details).toHaveFocus();
-  await user.click(details);
   expect(screen.getByText(savedStateId)).toBeVisible();
 
   await user.click(to);
@@ -558,9 +554,6 @@ it("keeps an unavailable destination selected and validates it only on Save", as
     screen.getByRole("option", { name: "Unavailable — choose a replacement", selected: true }),
   ).toHaveAttribute("aria-disabled", "true");
   await user.keyboard("{Tab}");
-  const details = screen.getByText("Saved provider ID");
-  expect(details).toHaveFocus();
-  await user.click(details);
   expect(screen.getByText(savedStateId)).toBeVisible();
   expect(writes).toEqual([]);
 

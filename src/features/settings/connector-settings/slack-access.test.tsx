@@ -224,7 +224,7 @@ it("defaults to the connected Slack workspace and shows names and statuses in th
   const workspace = await screen.findByRole("combobox", { name: "Slack workspace" });
   expect(workspace).toHaveTextContent("Fixture Slack · Connected");
   expect(screen.getByText("Slack account linked")).toBeVisible();
-  expect(screen.getByText("U12345")).not.toBeVisible();
+  expect(screen.getByText("U12345")).toBeVisible();
 
   workspace.focus();
   await user.keyboard("{Enter}");
@@ -246,8 +246,6 @@ it("defaults to the connected Slack workspace and shows names and statuses in th
   expect(workspace).toHaveFocus();
   expect(workspace).toHaveTextContent("Workspace name unavailable · Disconnected");
   expect(screen.getByText("Slack workspace disconnected.")).toBeVisible();
-  expect(screen.getByText("T67890")).not.toBeVisible();
-  await user.click(screen.getByText("Slack workspace ID"));
   expect(screen.getByText("T67890")).toBeVisible();
   expect(postedCommands()).toEqual([]);
 });

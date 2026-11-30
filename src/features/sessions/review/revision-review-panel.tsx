@@ -36,13 +36,6 @@ function RunIdentity({ run, label }: { run: ReviewRun; label: string }) {
         {[run.model_provider, run.model_name].filter(Boolean).join(" · ") || "Model unavailable"}
         {" · "}Attempt {run.attempt_count ?? "unknown"}
       </p>
-      <details className="mt-1">
-        <summary className="min-h-11 cursor-pointer py-3 font-medium">Run details</summary>
-        <dl>
-          <dt className="text-muted">Run ID</dt>
-          <dd className="font-mono">{run.id}</dd>
-        </dl>
-      </details>
       <RunActivityLink
         className="mt-2 inline-flex min-h-11 items-center text-accent underline"
         runId={run.id}
@@ -602,21 +595,6 @@ export function RevisionReviewPanel({
               Submitted by {detail.batch.actor_label || "Unknown reviewer"}. Later edits and replies
               are not part of this batch.
             </p>
-            <details>
-              <summary className="min-h-11 cursor-pointer py-3 text-xs font-medium">
-                Feedback details
-              </summary>
-              <dl className="space-y-2 text-xs">
-                <div>
-                  <dt className="text-muted">Feedback ID</dt>
-                  <dd className="font-mono">{detail.batch.id}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted">Exact submitted timestamp</dt>
-                  <dd className="font-mono">{detail.batch.created_at || "Unavailable"}</dd>
-                </div>
-              </dl>
-            </details>
             <a
               className="inline-block text-xs text-accent underline"
               href={reviewArtifactLink(

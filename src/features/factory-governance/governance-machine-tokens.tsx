@@ -310,14 +310,6 @@ export function GrantMachineTokens({
                   />
                 )}
               </MetadataList>
-              <details>
-                <summary className="type-secondary w-fit cursor-pointer rounded-sm py-2 focus-visible:outline-2 focus-visible:outline-accent">
-                  Technical details
-                </summary>
-                <MetadataList>
-                  <MetadataItem label="Token ID" monospace value={token.id} />
-                </MetadataList>
-              </details>
             </article>
           ))}
         </div>

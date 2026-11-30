@@ -139,22 +139,6 @@ function AuditEventCard({
   const policy = data.evidence.policies.find(
     ({ id }) => id === detail?.execution_policy_revision_id,
   );
-  const technical = [
-    ["Event ID", event.id],
-    ["Actor ID", event.actor_member_id],
-    ["Resource ID", resource?.id],
-    ["Service principal ID", principalId],
-    ["Execution grant ID", grantId],
-    ["Agent ID", agentId],
-    ["OAuth client ID", detail?.clientId],
-    ["OAuth connection ID", detail?.oauthGrantId],
-    ["Tool revision ID", detail?.revisionId],
-    ["Budget payer ID", detail?.budget_payer_member_id],
-    ["Writable repository ID", detail?.github_repository_id],
-    ["Policy revision ID", detail?.execution_policy_revision_id],
-    ...(detail?.read_context_repository_ids ?? []).map((id) => ["Read-only repository ID", id]),
-    ...(detail?.tool_ids ?? []).map((id) => ["Tool operation ID", id]),
-  ];
   const oauthRevocationReason = oauthRevocationReasonSchema.safeParse(detail?.reason).data;
 
   return (
@@ -350,22 +334,6 @@ function AuditEventCard({
           </>
         )}
       </MetadataList>
-      {focused && (
-        <details>
-          <summary className="cursor-pointer type-label text-muted">Recorded identifiers</summary>
-          <MetadataList className="mt-2">
-            {technical.map(([label, id]) =>
-              label && id ? (
-                <MetadataItem
-                  key={`${label}:${id}`}
-                  label={label}
-                  value={<CopyGovernanceId label={label} value={id} />}
-                />
-              ) : null,
-            )}
-          </MetadataList>
-        </details>
-      )}
     </article>
   );
 }

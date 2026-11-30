@@ -21,7 +21,6 @@ import type { RunArtifactAvailability, RunArtifactKind } from "./run-artifacts-c
 import { BrowserScreenshotInspector } from "./browser-screenshot-evidence";
 import { BrowserVideoInspector } from "./browser-video-evidence";
 import { EvidenceDisclosureButton } from "./evidence-disclosure-button";
-import { RunTechnicalDetails } from "./run-technical-details";
 
 const KINDS = {
   stage_markdown: "Agent-authored output",
@@ -512,23 +511,6 @@ function ArtifactDetails({
           </a>
         ) : null}
       </div>
-      <RunTechnicalDetails
-        key={`${artifact.kind}:${artifact.id}`}
-        className="p-0 sm:p-0"
-        entries={[
-          ["Artifact ID", artifact.id],
-          ["Producing run", artifact.producer.runId],
-          ["Attempt", artifact.producer.attemptCount],
-          [
-            artifact.digest?.algorithm === "sha256" ? "SHA-256" : "Git commit",
-            artifact.digest?.value,
-          ],
-          ["Checkpoint commit", artifact.checkpoint?.commitSha],
-          ["Validation receipt run", artifact.validation?.runId],
-          ["Validated commit", artifact.validation?.commitSha],
-          ["Validation tree", artifact.validation?.treeSha],
-        ]}
-      />
     </div>
   );
 }

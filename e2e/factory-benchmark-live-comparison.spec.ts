@@ -110,7 +110,6 @@ async function selectWorkerd(card: Locator, harness: "codex" | "opencode", defin
     card.getByRole("combobox", { name: "Factory revision", exact: true }),
     definitionId,
   );
-  await card.getByText("Exact configuration pins", { exact: true }).click();
 }
 
 async function capture(page: Page, info: TestInfo, name: string) {

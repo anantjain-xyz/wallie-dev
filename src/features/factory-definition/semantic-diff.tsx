@@ -14,7 +14,7 @@ import {
 } from "@/lib/factory-definitions/semantic-diff";
 import { cn } from "@/lib/utils";
 
-import { displayedReference, findReference, ReferenceDetails } from "./named-references";
+import { displayedReference, findReference } from "./named-references";
 
 const changeStatuses = {
   added: { value: "approved", label: "Added" },
@@ -76,11 +76,6 @@ function FieldChanges({
                   >
                     <DiffValue value={named} />
                   </dd>
-                  {named !== value && value !== null ? (
-                    <ReferenceDetails
-                      value={Array.isArray(value) ? value.join("\n") : String(value)}
-                    />
-                  ) : null}
                 </div>
               );
             })}

@@ -273,15 +273,6 @@ export function ReferencePicker({
   );
 }
 
-export function ReferenceDetails({ value }: { value: string }) {
-  return (
-    <details className="min-w-0 text-xs text-muted">
-      <summary className="cursor-pointer">Technical reference</summary>
-      <code className="[overflow-wrap:anywhere]">{value}</code>
-    </details>
-  );
-}
-
 export function ReferenceSelectionList({
   catalog,
   kind,
@@ -320,10 +311,7 @@ export function ReferenceSelectionList({
                 className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
                 key={`${value}:${index}`}
               >
-                <div className="min-w-0 text-sm [overflow-wrap:anywhere]">
-                  {name}
-                  <ReferenceDetails value={value} />
-                </div>
+                <div className="min-w-0 text-sm [overflow-wrap:anywhere]">{name}</div>
                 <button
                   aria-label={`Remove ${name}`}
                   className="ui-button"

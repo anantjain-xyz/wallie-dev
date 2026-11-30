@@ -365,17 +365,6 @@ export function WorkflowInspectionPanel({
           {view.inspection.budget ? (
             <WorkflowInspectionBudget budget={view.inspection.budget} />
           ) : null}
-          <details>
-            <summary className="type-secondary w-fit cursor-pointer rounded-sm px-1 py-3 font-medium text-muted hover:text-foreground sm:py-2">
-              Workflow revision
-            </summary>
-            <p className="type-secondary text-muted">
-              Generation {view.inspection.root.generation}
-            </p>
-            <code className="type-code block [overflow-wrap:anywhere]" translate="no">
-              {view.inspection.root.workflowDigest}
-            </code>
-          </details>
         </>
       ) : null}
     </div>

@@ -140,48 +140,6 @@ function selectAxes(options: BenchmarkAxisCatalog, selection: Selection) {
   return available.length === 1 ? { ...next, profileKey: profileKey(available[0]) } : next;
 }
 
-function ExactPins({ definition, profile }: { definition: Definition; profile: Profile }) {
-  return (
-    <details className="rounded-md border border-border">
-      <summary className="type-label cursor-pointer px-3 py-2">Exact configuration pins</summary>
-      <dl className="type-secondary space-y-2 px-3 pb-3 [overflow-wrap:anywhere]">
-        <div>
-          <dt className="text-muted">Factory revision ID</dt>
-          <dd className="font-mono">{definition.id}</dd>
-        </div>
-        <div>
-          <dt className="text-muted">Factory revision SHA-256</dt>
-          <dd className="font-mono">{definition.digest}</dd>
-        </div>
-        <div>
-          <dt className="text-muted">Harness model ID</dt>
-          <dd className="font-mono">{profile.harnessModel}</dd>
-        </div>
-        <div>
-          <dt className="text-muted">Sandbox provider</dt>
-          <dd>{profile.sandboxProvider}</dd>
-        </div>
-        <div>
-          <dt className="text-muted">Sandbox connection revision</dt>
-          <dd className="font-mono">{profile.sandboxConnectionRevision}</dd>
-        </div>
-        <div>
-          <dt className="text-muted">Checked CLI version</dt>
-          <dd>{profile.toolchain}</dd>
-        </div>
-        <div>
-          <dt className="text-muted">Toolchain SHA-256</dt>
-          <dd className="font-mono">{profile.toolchainDigest}</dd>
-        </div>
-        <div>
-          <dt className="text-muted">Qualification ID</dt>
-          <dd className="font-mono">{profile.id}</dd>
-        </div>
-      </dl>
-    </details>
-  );
-}
-
 function CandidateFields({
   label,
   axes,
@@ -200,7 +158,7 @@ function CandidateFields({
   onChange: (selection: Selection) => void;
 }) {
   const statusId = useId();
-  const { definition, profiles, profile, reason } = resolved;
+  const { profiles, profile, reason } = resolved;
   return (
     <fieldset
       aria-describedby={statusId}
@@ -271,7 +229,6 @@ function CandidateFields({
               ? "Select a qualified toolchain to continue."
               : "Choose the four axes to check compatibility.")}
       </p>
-      {definition && profile ? <ExactPins definition={definition} profile={profile} /> : null}
     </fieldset>
   );
 }
@@ -703,20 +660,6 @@ export function BenchmarkComparisonForm({
                 </ul>
               </div>
             ) : null}
-            <details className="type-secondary text-muted">
-              <summary className="cursor-pointer">Technical details</summary>
-              <p>
-                Experiment <span className="font-mono">{receipt.experimentId}</span>
-              </p>
-              {receipt.evaluation ? (
-                <p>
-                  Scorer revision IDs:{" "}
-                  <span className="font-mono">
-                    {receipt.evaluation.scorerRevisionIds.join(", ")}
-                  </span>
-                </p>
-              ) : null}
-            </details>
           </div>
         ) : null}
         <button className="ui-button ui-button-primary" disabled={!canFreeze} type="submit">

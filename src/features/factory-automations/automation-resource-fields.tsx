@@ -3,7 +3,6 @@
 import { useId, useState } from "react";
 
 import { SelectField } from "@/components/ui/select";
-import { ResourceIdDetails } from "@/features/settings/connector-settings/catalog";
 
 import {
   LinearChoiceStatus,
@@ -107,7 +106,6 @@ export function AutomationLinearFilter({
           ? "At least one state is required."
           : `Leave unselected to match any ${kind}.`}
       </p>
-      <ResourceIdDetails ids={values} label="Technical ID" />
       <LinearChoiceStatus kind={kind} />
     </div>
   );
@@ -151,7 +149,6 @@ export function AutomationLinearSample({
         wrap
       />
       <input name={`${kind}Id`} type="hidden" value={value} />
-      <ResourceIdDetails ids={value ? [value] : []} label="Technical ID" />
       <LinearChoiceStatus kind={kind} />
     </div>
   );
@@ -201,7 +198,6 @@ export function AutomationRepositoryField({
         }}
         wrap
       />
-      <ResourceIdDetails ids={value ? [value] : []} label="Technical ID" />
     </div>
   );
 }

@@ -16,7 +16,6 @@ import type { RoutingQualificationStatus } from "@/lib/model-routing/qualificati
 import {
   displayedReference,
   findReference,
-  ReferenceDetails,
   ReferencePicker,
   type ReferencePickerCatalog,
 } from "./named-references";
@@ -164,7 +163,6 @@ function ConfigurationFields({
             if (!id) onChange(emptyConfiguration);
           }}
         />
-        {key ? <ReferenceDetails value={JSON.stringify(value)} /> : null}
         {key && (!selected || selected.unavailable) && benchmarksHref ? (
           <p className="type-annotation text-muted">
             Qualification no longer available. Choose a different configuration or{" "}

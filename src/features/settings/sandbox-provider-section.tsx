@@ -565,17 +565,10 @@ function ConnectionMetadata({
   if (provider === "vercel") {
     const vercel = connection as VercelSandboxConnectionPreview;
     return (
-      <div className="space-y-2">
-        <details className="text-xs">
-          <summary className="w-fit cursor-pointer rounded-[4px] text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-            Connection details
-          </summary>
-          <dl className="mt-2 grid gap-1 break-all select-text">
-            <MetadataRow label="Team ID" value={vercel.teamId} />
-            <MetadataRow label="Project ID" value={vercel.projectId} />
-          </dl>
-        </details>
-      </div>
+      <dl className="grid gap-1 text-xs break-all select-text">
+        <MetadataRow label="Team ID" value={vercel.teamId} />
+        <MetadataRow label="Project ID" value={vercel.projectId} />
+      </dl>
     );
   }
   if (provider === "daytona") {

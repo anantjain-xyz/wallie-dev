@@ -63,15 +63,6 @@ function ExactEvidence({
           {evidenceLink.label}
         </Link>
       ) : null}
-      <details className="type-annotation text-muted [overflow-wrap:anywhere]">
-        <summary className="w-fit cursor-pointer">Run reference</summary>
-        <div className="space-y-1 font-mono">
-          <p>Run: {member.run_id}</p>
-          {member.validation_record_key ? (
-            <p>Validation record: {member.validation_record_key}</p>
-          ) : null}
-        </div>
-      </details>
     </li>
   );
 }
@@ -185,11 +176,6 @@ export async function ImprovementEvidence({
                     ? `${prompt.data.factory_agents.name} · Prompt v${prompt.data.revision_number}`
                     : "Diagnosis agent or prompt name unavailable"}
                 </Link>
-                <details className="type-annotation mt-1 text-muted [overflow-wrap:anywhere]">
-                  <summary className="w-fit cursor-pointer">Agent and prompt references</summary>
-                  <p className="font-mono">Agent: {diagnosis.agent_id}</p>
-                  <p className="font-mono">Prompt revision: {diagnosis.prompt_revision_id}</p>
-                </details>
               </dd>
             </div>
             <div className="min-w-0 space-y-1">

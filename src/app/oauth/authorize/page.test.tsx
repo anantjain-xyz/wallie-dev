@@ -156,10 +156,10 @@ it("shows the exact factory and actions before decisions, with resource and issu
   expect(html).toContain("Customer tools");
   expect(html).toContain("Read sessions");
   expect(html).not.toContain("What this app can do");
-  expect(html).toMatch(/<details[^>]*>.*?Technical details/);
+  expect(html).not.toContain("Technical details");
+  expect(html).not.toContain("<details");
   expect(html.indexOf("Read sessions")).toBeLessThan(html.indexOf("Allow access"));
-  expect(html.indexOf("Allow access")).toBeLessThan(html.indexOf("Technical details"));
-  expect(html.slice(0, html.indexOf("<details"))).not.toContain(">Resource<");
+  expect(html.indexOf("Allow access")).toBeLessThan(html.indexOf(">Issuer<"));
   expect(html).toContain(target);
   expect(html).toContain(`>${issuer}</dd>`);
   expect(html).not.toContain('type="checkbox"');

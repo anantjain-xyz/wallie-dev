@@ -347,14 +347,7 @@ test("qualifies an exact benchmark candidate and rolls back its canary while an 
         timeout: 75_000,
       });
       await expect(routing.getByText("Policy decision at admission.")).toBeVisible();
-      await routing
-        .locator("summary")
-        .filter({ hasText: /^Technical details$/ })
-        .click();
-      await expect(routing.getByText(candidate.ruleId, { exact: true })).toBeVisible();
-      await expect(
-        routing.getByText(seeded.accuracyScorerRevisionId, { exact: true }),
-      ).toBeVisible();
+      await expect(routing.getByText("Technical details", { exact: true })).toHaveCount(0);
       await expect(
         routing.getByRole("link", { name: "Open recorded policy revision" }),
       ).toHaveAttribute(
@@ -418,14 +411,7 @@ test("qualifies an exact benchmark candidate and rolls back its canary while an 
       await expect(evidence.getByText("$0.20 · 5 supporting sessions")).toBeVisible();
       await expect(evidence.getByText("$0.40 · 5 supporting sessions")).toBeVisible();
       await expect(evidence.getByText("At least 25% higher")).toBeVisible();
-      await evidence
-        .locator("summary")
-        .filter({ hasText: /^Technical details$/ })
-        .click();
-      await expect(evidence.getByText(candidate.ruleId, { exact: true })).toBeVisible();
-      await expect(
-        evidence.getByText(seeded.accuracyScorerRevisionId, { exact: true }),
-      ).toBeVisible();
+      await expect(evidence.getByText("Technical details", { exact: true })).toHaveCount(0);
       await expect(
         evidence.getByRole("link", { name: "Open exact benchmark configuration" }),
       ).toHaveAttribute("href", comparisonHref);

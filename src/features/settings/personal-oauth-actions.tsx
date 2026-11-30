@@ -124,35 +124,3 @@ export function DisconnectPersonalClient({
     />
   );
 }
-
-export function ConnectionSupportDetails({ grantId }: { grantId: string }) {
-  const [feedback, setFeedback] = useState("");
-  return (
-    <details className="type-secondary text-muted">
-      <summary className="w-fit cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
-        Support details
-      </summary>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <span>
-          Connection ID:{" "}
-          <code className="type-code select-all [overflow-wrap:anywhere]">{grantId}</code>
-        </span>
-        <button
-          className="ui-button min-h-9"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(grantId);
-              setFeedback("Connection ID copied.");
-            } catch {
-              setFeedback("Copy failed. Select the connection ID and copy it manually.");
-            }
-          }}
-          type="button"
-        >
-          Copy connection ID
-        </button>
-      </div>
-      <p role="status">{feedback}</p>
-    </details>
-  );
-}

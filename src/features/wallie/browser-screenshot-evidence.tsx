@@ -248,12 +248,6 @@ function ScreenshotRecord({
       ) : (
         <p className="text-sm text-muted">{reasonLabels[record.reason]}</p>
       )}
-      {trial ? (
-        <details className="rounded-md border border-border px-3 py-2">
-          <summary className="type-label cursor-pointer">Exact capture receipt</summary>
-          {receipt}
-        </details>
-      ) : null}
     </li>
   );
 }

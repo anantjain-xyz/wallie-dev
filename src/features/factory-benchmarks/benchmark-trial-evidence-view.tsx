@@ -38,15 +38,6 @@ function EvidenceState({ availability, missing }: { availability: Availability; 
   );
 }
 
-function ExactDetails({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <details className="rounded-md border border-border px-3 py-2">
-      <summary className="type-label cursor-pointer">{label}</summary>
-      <MetadataList className="[overflow-wrap:anywhere]">{children}</MetadataList>
-    </details>
-  );
-}
-
 function ExactBrowserMedia({
   evidence,
   side,
@@ -183,59 +174,6 @@ export function BenchmarkTrialEvidenceView({
               <MetadataItem label="Seed" value={trial.seed} />
               <MetadataItem label="Timeout" value={`${trial.timeoutMs / 1_000} s`} />
             </MetadataList>
-            <ExactDetails label="Exact input pins">
-              <MetadataItem label="Trial ID" value={trial.id} monospace />
-              <MetadataItem label="Suite revision ID" monospace value={suite.revisionId} />
-              <MetadataItem label="Task revision ID" monospace value={task.revisionId} />
-              <MetadataItem label="Configuration key" monospace value={candidate.key} />
-              <MetadataItem
-                label="Definition revision"
-                monospace
-                value={candidate.definitionRevisionId}
-              />
-              <MetadataItem
-                label="Definition digest"
-                monospace
-                value={candidate.definitionDigest}
-              />
-              <MetadataItem label="Sandbox provider" value={candidate.sandboxProvider} />
-              <MetadataItem
-                label="Replay policy revision"
-                monospace
-                value={frozenInputs.policyRevisionId}
-              />
-              <MetadataItem
-                label="Replay policy digest"
-                monospace
-                value={frozenInputs.policyDigest}
-              />
-              <MetadataItem
-                label="Input commit"
-                monospace
-                value={frozenInputs.inputSha ?? "Unavailable"}
-              />
-              {frozenInputs.sourceDefinitionRevisionId ? (
-                <MetadataItem
-                  label="Original definition revision"
-                  monospace
-                  value={frozenInputs.sourceDefinitionRevisionId}
-                />
-              ) : null}
-              {frozenInputs.sourceDefinitionDigest ? (
-                <MetadataItem
-                  label="Original definition digest"
-                  monospace
-                  value={frozenInputs.sourceDefinitionDigest}
-                />
-              ) : null}
-              {frozenInputs.contextManifestSha256 ? (
-                <MetadataItem
-                  label="Context manifest digest"
-                  monospace
-                  value={frozenInputs.contextManifestSha256}
-                />
-              ) : null}
-            </ExactDetails>
           </div>
         </PageSection>
 
@@ -260,31 +198,6 @@ export function BenchmarkTrialEvidenceView({
               ) : (
                 <EvidenceState availability={output.availability} missing={outputMissing} />
               )}
-              {output.owner ? (
-                <ExactDetails label="Exact trial replay details">
-                  <MetadataItem label="Run ID" monospace value={output.owner.runId} />
-                  {output.owner.commitSha ? (
-                    <MetadataItem
-                      label="Accepted output commit"
-                      monospace
-                      value={output.owner.commitSha}
-                    />
-                  ) : null}
-                  {output.owner.treeSha ? (
-                    <MetadataItem
-                      label="Output validation tree"
-                      monospace
-                      value={output.owner.treeSha}
-                    />
-                  ) : null}
-                  {output.resultDigest ? (
-                    <MetadataItem label="Result digest" monospace value={output.resultDigest} />
-                  ) : null}
-                  {output.validation ? (
-                    <MetadataItem label="Validation key" monospace value={output.validation.key} />
-                  ) : null}
-                </ExactDetails>
-              ) : null}
             </div>
           </PageSection>
           <PageSection className="min-w-0 [&>header]:mb-3" title="Original run evidence">
@@ -296,21 +209,6 @@ export function BenchmarkTrialEvidenceView({
                 </div>
               ) : null}
               <ExactBrowserMedia evidence={source} side="original" endpoint={endpoint} />
-              {source.owner ? (
-                <ExactDetails label="Exact original run details">
-                  <MetadataItem label="Run ID" monospace value={source.owner.runId} />
-                  <MetadataItem
-                    label="Accepted source commit"
-                    monospace
-                    value={source.owner.commitSha ?? "Unavailable"}
-                  />
-                  <MetadataItem
-                    label="Source validation tree"
-                    monospace
-                    value={source.owner.treeSha ?? "Unavailable"}
-                  />
-                </ExactDetails>
-              ) : null}
             </div>
           </PageSection>
         </div>
@@ -460,13 +358,6 @@ export function BenchmarkTrialEvidenceView({
                           Cited source isn’t viewable here.
                         </p>
                       ) : null}
-                      <ExactDetails label="Exact scorer details">
-                        <MetadataItem
-                          label="Scorer revision ID"
-                          monospace
-                          value={score.scorerRevisionId}
-                        />
-                      </ExactDetails>
                     </li>
                   );
                 })}

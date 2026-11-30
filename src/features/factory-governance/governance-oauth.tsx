@@ -53,6 +53,19 @@ export function RegisteredOAuthClients({ data, navigation, paged, workspaceId }:
                       .join(", ")}
                   />
                   <MetadataItem
+                    label="Client ID"
+                    monospace
+                    value={
+                      <span className="select-all [overflow-wrap:anywhere]" translate="no">
+                        {client.id}
+                      </span>
+                    }
+                  />
+                  <MetadataItem
+                    label="Registered"
+                    value={<GovernanceTime value={client.created_at} />}
+                  />
+                  <MetadataItem
                     className="col-span-full"
                     label="Redirect URIs"
                     value={
@@ -66,26 +79,6 @@ export function RegisteredOAuthClients({ data, navigation, paged, workspaceId }:
                     }
                   />
                 </MetadataList>
-                <details className="type-secondary text-muted">
-                  <summary className="min-h-11 w-fit cursor-pointer py-2 hover:text-foreground sm:min-h-8">
-                    Technical details
-                  </summary>
-                  <MetadataList>
-                    <MetadataItem
-                      label="Client ID"
-                      monospace
-                      value={
-                        <span className="[overflow-wrap:anywhere]" translate="no">
-                          {client.id}
-                        </span>
-                      }
-                    />
-                    <MetadataItem
-                      label="Registered"
-                      value={<GovernanceTime value={client.created_at} />}
-                    />
-                  </MetadataList>
-                </details>
               </article>
             ))}
           </div>
@@ -172,22 +165,6 @@ export function ConnectedOAuthClients({
                     value={<GovernanceTime value={grant.expires_at} />}
                   />
                 </MetadataList>
-                <details className="type-secondary text-muted">
-                  <summary className="min-h-11 w-fit cursor-pointer py-2 hover:text-foreground sm:min-h-8">
-                    Technical details
-                  </summary>
-                  <MetadataList>
-                    <MetadataItem
-                      label="Connection ID"
-                      monospace
-                      value={
-                        <span className="[overflow-wrap:anywhere]" translate="no">
-                          {grant.id}
-                        </span>
-                      }
-                    />
-                  </MetadataList>
-                </details>
               </article>
             );
           })}

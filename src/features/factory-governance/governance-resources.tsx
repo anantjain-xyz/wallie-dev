@@ -111,15 +111,6 @@ export function GrantCard({
   const title = grantName(data, grant);
   const dependencyPreview = data.evidence.dependencies[grant.id];
   const principal = <PrincipalLink scope={scope} data={data} id={grant.service_principal_id} />;
-  const ids = [
-    ["Grant ID", grant.id],
-    ["Service principal ID", grant.service_principal_id],
-    ["Writable repository ID", grant.github_repository_id],
-    ["Execution policy revision ID", grant.execution_policy_revision_id],
-    ["Budget payer ID", grant.budget_payer_member_id],
-    ...grant.read_context_repository_ids.map((id) => ["Read-only repository ID", id]),
-    ...grant.tool_ids.map((id) => ["Tool operation ID", id]),
-  ];
 
   return (
     <article className="min-w-0 space-y-3 p-4 sm:p-5">
@@ -217,22 +208,6 @@ export function GrantCard({
           />
         )}
       </MetadataList>
-      {focused && (
-        <>
-          <details>
-            <summary className="cursor-pointer type-label text-muted">Technical details</summary>
-            <MetadataList className="mt-2">
-              {ids.map(([label, id]) => (
-                <MetadataItem
-                  key={`${label}:${id}`}
-                  label={label}
-                  value={<CopyGovernanceId label={label} value={id} />}
-                />
-              ))}
-            </MetadataList>
-          </details>
-        </>
-      )}
       {data.canApprove && (blocked || revoked) && (
         <div className="space-y-2">
           <p className="type-secondary text-muted">

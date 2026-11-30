@@ -28,7 +28,6 @@ import { RunRoutingDecisionInspection } from "@/features/wallie/run-inspector-ro
 import { RunContextInspection } from "@/features/wallie/run-context-inspection";
 import { RUN_PROVIDER_LABELS, runCatalogCostLabel } from "@/features/wallie/runs-list-state";
 import type { RunInspectorNames } from "@/features/wallie/run-inspector-names";
-import { RunTechnicalDetails } from "@/features/wallie/run-technical-details";
 import type { WorkflowInspectionHeader } from "@/lib/factory-workflows/inspection-contracts";
 import { workspaceAgentDetailPath, workspaceRunsPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
@@ -367,14 +366,6 @@ export function RunInspector({
             <MetadataItem label="Tokens" value={tokenLabel(run)} />
             <MetadataItem label="Cost" value={cost ?? "Unavailable"} />
           </MetadataList>
-          <RunTechnicalDetails
-            entries={[
-              ["Run ID", run.id],
-              ["Job attempt", run.attemptCount],
-              ["Service credential binding ID", credential?.bindingId],
-              ["Service principal ID", credential?.servicePrincipalId],
-            ]}
-          />
         </section>
 
         {routingDecision?.kind === "recorded" ? (
@@ -508,34 +499,6 @@ export function RunInspector({
                   <MetadataItem label="Credential authority" value="Not recorded" />
                 )}
               </MetadataList>
-              <RunTechnicalDetails
-                entries={[
-                  ["Sandbox connection revision ID", recorded.sandboxConnectionRevision],
-                  ["Factory definition revision ID", recorded.definitionRevisionId],
-                  ["Implementation agent ID", recorded.agentId],
-                  ["Agent prompt revision ID", recorded.promptRevisionId],
-                  ["Invoking member ID", recorded.invokingMemberId],
-                  ["Triggering member ID", recorded.triggeredByMemberId],
-                  [
-                    "Credential owner member ID",
-                    recorded.authority.kind === "human" ? recorded.authority.memberId : null,
-                  ],
-                  [
-                    "Execution grant ID",
-                    recorded.authority.kind === "service" ? recorded.authority.grantId : null,
-                  ],
-                  [
-                    "Service credential binding ID",
-                    recorded.authority.kind === "service" ? recorded.authority.bindingId : null,
-                  ],
-                  [
-                    "Service principal ID",
-                    recorded.authority.kind === "service"
-                      ? recorded.authority.servicePrincipalId
-                      : null,
-                  ],
-                ]}
-              />
             </div>
           </PageSection>
         )}

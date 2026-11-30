@@ -4,7 +4,6 @@ import { ExecutionProfileFields } from "@/components/shared/execution-profile-fi
 import { MetadataItem, MetadataList, PageSection } from "@/components/ui/page-shell";
 
 import type { PublishedAgentBindings } from "./agent-pages-data";
-import { TechnicalId } from "./technical-id";
 
 function RepositoryNames({ repositories }: { repositories: { id: string; name: string }[] }) {
   return repositories.length ? (
@@ -151,7 +150,6 @@ export function AgentBindings({
                       View grant in Governance
                     </Link>
                   )}
-                  {grantHref && <TechnicalId label="Grant ID" value={authority.grantId} />}
                 </div>
               }
             />

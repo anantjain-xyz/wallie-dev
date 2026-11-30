@@ -773,18 +773,6 @@ export function StageRowEditor({
                     summary={approverPreview}
                     values={stage.approverMemberIds}
                   />
-                  {unnamedApprovers.length > 0 ? (
-                    <details className="text-xs text-muted">
-                      <summary className="cursor-pointer">Unnamed approver details</summary>
-                      <ul className="mt-1 space-y-1">
-                        {unnamedApprovers.map(({ id, label }) => (
-                          <li className="break-all" key={id}>
-                            {label}: <code className="select-all">{id}</code>
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  ) : null}
                 </>
               ) : null}
             </fieldset>
