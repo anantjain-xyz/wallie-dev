@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -17,11 +18,7 @@ import {
 } from "react";
 
 import { AccountMenu } from "@/components/app-shell/account-menu";
-import {
-  FactorySubNavigation,
-  getGroupedWorkspaceNavigation,
-  WorkspaceGroupTabs,
-} from "@/components/app-shell/grouped-workspace-navigation";
+import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
 import { RouteEntrance } from "@/components/app-shell/navigation-motion";
 import {
   LazyCreateSessionDialog,
@@ -74,6 +71,24 @@ import { isUnmodifiedPrimaryClick } from "@/lib/telemetry/interaction-rum";
 import { cn } from "@/lib/utils";
 import type { SessionCreationPreview } from "@/features/sessions/pending-session-creation";
 import type { SessionCreationScope } from "@/features/sessions/create-session-dialog";
+
+const preloadSubNavigation = () => import("@/components/app-shell/workspace-subnavigation");
+
+const LazyFactorySubNavigation = dynamic(
+  () => preloadSubNavigation().then((mod) => mod.FactorySubNavigation),
+  {
+    loading: () => (
+      <div
+        aria-hidden="true"
+        className="border-b border-border bg-sheet md:w-52 md:shrink-0 md:border-r md:border-b-0 md:bg-canvas"
+      />
+    ),
+  },
+);
+
+const LazyWorkspaceGroupTabs = dynamic(() =>
+  preloadSubNavigation().then((mod) => mod.WorkspaceGroupTabs),
+);
 
 type ShellHeaderProps = {
   canManageFactoryDefinition?: boolean;
@@ -467,8 +482,9 @@ export function ShellHeader({
     if (mobile) setDrawerLocation(null);
   }
 
-  function navPrefetchHandlers(targetHref: string) {
+  function navPrefetchHandlers(targetHref: string, preloadSubNav = false) {
     const triggerPrefetch = () => {
+      if (preloadSubNav) void preloadSubNavigation();
       prefetchedNavKeysRef.current ??= new Set<string>();
       prefetchShellNavHrefOnIntent(router, prefetchedNavKeysRef.current, pathname, targetHref);
     };
@@ -497,7 +513,7 @@ export function ShellHeader({
           ? true
           : undefined,
       onClick: (event: MouseEvent<HTMLAnchorElement>) => handleNavClick(event, mobile),
-      ...(skipPrefetch ? {} : navPrefetchHandlers(href)),
+      ...(skipPrefetch ? {} : navPrefetchHandlers(href, id === "factory")),
     };
   }
   const scopedPipelineHref = workspaceScopeHref(
@@ -505,6 +521,22 @@ export function ShellHeader({
     workspace.slug,
     globalScope ? remembered : scoped,
     globalScope,
+  );
+  const mainBody = (
+    <>
+      {isArchivedScope ? (
+        <p className="border-b border-border px-4 py-2 type-secondary text-muted sm:px-6">
+          This factory is archived.
+        </p>
+      ) : null}
+      {visibleCreationPreview?.content}
+      <div
+        className={visibleCreationPreview ? "hidden" : "contents"}
+        hidden={Boolean(visibleCreationPreview)}
+      >
+        {children}
+      </div>
+    </>
   );
 
   return (
@@ -645,39 +677,19 @@ export function ShellHeader({
             <RouteEntrance pathname={pathname} />
             {activeItem?.id === "factory" && groups.length > 0 ? (
               <div className="flex min-w-0 flex-1 flex-col md:min-h-[calc(100svh-var(--shell-scroll-padding))] md:flex-row">
-                <FactorySubNavigation groups={groups} label={activeItem.label} />
-                <div className="min-w-0 flex-1">
-                  {isArchivedScope ? (
-                    <p className="border-b border-border px-4 py-2 type-secondary text-muted sm:px-6">
-                      This factory is archived.
-                    </p>
-                  ) : null}
-                  {visibleCreationPreview?.content}
-                  <div
-                    className={visibleCreationPreview ? "hidden" : "contents"}
-                    hidden={Boolean(visibleCreationPreview)}
-                  >
-                    {children}
-                  </div>
-                </div>
+                <LazyFactorySubNavigation groups={groups} label={activeItem.label} />
+                <div className="min-w-0 flex-1">{mainBody}</div>
               </div>
             ) : (
               <>
-                {activeItem ? (
-                  <WorkspaceGroupTabs label={activeItem.label} sections={sections} tabs={tabs} />
+                {activeItem && (tabs.length > 0 || sections.length > 0) ? (
+                  <LazyWorkspaceGroupTabs
+                    label={activeItem.label}
+                    sections={sections}
+                    tabs={tabs}
+                  />
                 ) : null}
-                {isArchivedScope ? (
-                  <p className="border-b border-border px-4 py-2 type-secondary text-muted sm:px-6">
-                    This factory is archived.
-                  </p>
-                ) : null}
-                {visibleCreationPreview?.content}
-                <div
-                  className={visibleCreationPreview ? "hidden" : "contents"}
-                  hidden={Boolean(visibleCreationPreview)}
-                >
-                  {children}
-                </div>
+                {mainBody}
               </>
             )}
           </main>

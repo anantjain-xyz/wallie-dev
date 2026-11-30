@@ -1,11 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
 import {
   FactorySubNavigation,
-  getGroupedWorkspaceNavigation,
   WorkspaceGroupTabs,
-} from "@/components/app-shell/grouped-workspace-navigation";
+} from "@/components/app-shell/workspace-subnavigation";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 
 const mobile = {
