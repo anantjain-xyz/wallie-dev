@@ -271,14 +271,9 @@ test("a manager holds the model fixed across harnesses and freezes exact factory
       policy.id,
     );
     await expect(freeze).toBeEnabled();
-    await baseline.getByText("Exact configuration pins", { exact: true }).click();
-    const candidatePins = candidate.getByText("Exact configuration pins", { exact: true });
-    await candidatePins.focus();
-    await page.keyboard.press("Enter");
-    await expect(baseline.getByText("Codex 0.88.0", { exact: true })).toBeVisible();
-    await expect(candidate.getByText("OpenCode 1.2.27", { exact: true })).toBeVisible();
-    await expect(baseline.getByText(baselineDefinition.canonicalDigest)).toBeVisible();
-    await expect(candidate.getByText(baselineDefinition.canonicalDigest)).toBeVisible();
+    await expect(baseline.getByText("Exact configuration pins", { exact: true })).toHaveCount(0);
+    await expect(baseline.getByText(/Codex 0\.88\.0/)).toBeVisible();
+    await expect(candidate.getByText(/OpenCode 1\.2\.27/)).toBeVisible();
     await screenshot(page, info, "01-benchmark-same-model-across-harnesses-desktop-light");
 
     await page.setViewportSize({ width: 390, height: 844 });
@@ -301,7 +296,6 @@ test("a manager holds the model fixed across harnesses and freezes exact factory
     );
     await expectDropdownValue(runtime, "workerd");
     await expect(freeze).toBeDisabled();
-    await baseline.getByText("Exact configuration pins", { exact: true }).click();
     await screenshot(page, info, "02-benchmark-unsupported-runtime-mobile-dark");
     await selectDropdownOption(runtime, "node");
     await expect(freeze).toBeEnabled();
@@ -432,7 +426,6 @@ test("a manager holds the model fixed across harnesses and freezes exact factory
     await page.setViewportSize({ width: 1440, height: 1024 });
     await page.getByRole("button", { name: "Switch to light mode" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-    await baseline.getByText("Exact configuration pins", { exact: true }).click();
     await selectDropdownOption(
       candidate.getByRole("combobox", { name: "Harness", exact: true }),
       "codex",
@@ -445,10 +438,6 @@ test("a manager holds the model fixed across harnesses and freezes exact factory
       candidate.getByRole("combobox", { name: "Factory revision", exact: true }),
       candidateId,
     );
-    if (!(await candidatePins.evaluate((summary) => summary.closest("details")?.open))) {
-      await candidatePins.click();
-    }
-    await expect(candidate.getByText(candidateDefinition.canonicalDigest)).toBeVisible();
     await form.getByText("Scoring (optional)", { exact: true }).click();
     const currentScorerOption = form.getByRole("checkbox", {
       name: "Invoice accuracy · Revision 2",
@@ -493,8 +482,6 @@ test("a manager holds the model fixed across harnesses and freezes exact factory
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: "Switch to dark mode" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await baseline.getByText("Exact configuration pins", { exact: true }).click();
-    await candidatePins.click();
     await form.getByText("Scoring · 2 selected", { exact: true }).click();
     await screenshot(page, info, "06-benchmark-frozen-scoring-mobile-dark");
 

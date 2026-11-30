@@ -569,9 +569,7 @@ function PolicyChoice({
           {error}
         </p>
       ) : null}
-      {missing ? (
-        <ResourceIdDetails ids={[value]} label="Saved provider ID" summaryTabIndex={0} />
-      ) : null}
+      {missing ? <ResourceIdDetails ids={[value]} label="Saved provider ID" /> : null}
     </div>
   );
 }

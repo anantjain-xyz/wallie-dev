@@ -15,7 +15,6 @@ import {
 } from "@/features/factory-agents/agent-navigation";
 import { loadAgentDetail, loadAgentPageScope } from "@/features/factory-agents/agent-pages-data";
 import { AgentPromptForm } from "@/features/factory-agents/agent-prompt-form";
-import { TechnicalId } from "@/features/factory-agents/technical-id";
 import {
   workspaceAgentDetailPath,
   workspaceAgentsPath,
@@ -263,7 +262,6 @@ export default async function AgentDetailPage({
                   ) : (
                     <p className="type-secondary text-muted">Empty prompt.</p>
                   )}
-                  <TechnicalId label="Revision ID" value={selected.id} />
                   {configHref || runsHref ? (
                     <div className="flex flex-wrap gap-2 border-t border-border pt-3">
                       {configHref ? (

@@ -139,8 +139,6 @@ describe("personal app connections", () => {
   });
 
   it("shows history without disconnect actions and keeps a nameless record recognizable", async () => {
-    const user = userEvent.setup();
-    const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
     mocks.loadConnections.mockResolvedValue({
       grants: [
         { ...older, clientName: "App name unavailable", factories: [], status: "Expired" },
@@ -163,9 +161,7 @@ describe("personal app connections", () => {
     const nameless = within(
       screen.getByRole("heading", { name: "App name unavailable" }).closest("li")!,
     );
-    await user.click(nameless.getByText("Support details"));
-    await user.click(nameless.getByRole("button", { name: "Copy connection ID" }));
-    expect(copy).toHaveBeenCalledWith(older.id);
-    expect(nameless.getByRole("status")).toHaveTextContent("Connection ID copied.");
+    expect(nameless.queryByText("Support details")).toBeNull();
+    expect(nameless.queryByText(older.id)).toBeNull();
   });
 });

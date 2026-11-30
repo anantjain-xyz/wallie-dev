@@ -170,23 +170,15 @@ describe("revision review workspace", () => {
       "href",
       `#wallie-run-${runId}`,
     );
-    expect(screen.getByText(runId)).not.toBeVisible();
-    const runDetails = screen.getByText("Run details", { selector: "summary" });
-    await user.click(runDetails);
-    expect(screen.getByText(runId)).toBeVisible();
+    expect(screen.queryByText(runId)).toBeNull();
+    expect(screen.queryByText("Run details", { selector: "summary" })).toBeNull();
 
     await user.click(feedback);
     const snapshot = within(
       await screen.findByRole("region", { name: "Exact submitted feedback" }),
     );
-    expect(snapshot.getByText(batchId)).not.toBeVisible();
-    expect(snapshot.getByText(submittedAt)).not.toBeVisible();
-    const feedbackDetails = snapshot.getByText("Feedback details", { selector: "summary" });
-    await user.click(feedbackDetails);
-    expect(snapshot.getByText("Feedback ID")).toBeVisible();
-    expect(snapshot.getByText(batchId)).toBeVisible();
-    expect(snapshot.getByText("Exact submitted timestamp")).toBeVisible();
-    expect(snapshot.getByText(submittedAt)).toBeVisible();
+    expect(snapshot.queryByText(batchId)).toBeNull();
+    expect(snapshot.queryByText("Feedback details", { selector: "summary" })).toBeNull();
     expect(snapshot.getByRole("link", { name: "Reviewed artifact" })).toHaveAttribute(
       "href",
       "?artifactId=old&artifactVersion=1&artifactStage=build",
@@ -245,8 +237,7 @@ describe("revision review workspace", () => {
     );
     expect(snapshot.getByText(/Submitted by Unknown reviewer/)).toBeVisible();
     expect(snapshot.getByText("Initial run unavailable.")).toBeVisible();
-    await user.click(snapshot.getByText("Feedback details", { selector: "summary" }));
-    expect(snapshot.getByText("Unavailable")).toBeVisible();
+    expect(snapshot.queryByText("Feedback details", { selector: "summary" })).toBeNull();
   });
 
   it("compares exact sources and keeps original blocking requests in keyboard-accessible groups", async () => {

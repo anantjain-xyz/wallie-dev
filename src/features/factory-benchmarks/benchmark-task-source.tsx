@@ -34,17 +34,6 @@ export function BenchmarkTaskSource({
           .join(" · ")}
       </Link>
       <p className="type-secondary text-muted">{dateFormat.format(new Date(source.createdAt))}</p>
-      <details className="type-secondary">
-        <summary className="cursor-pointer text-muted">Technical details</summary>
-        <p className="mt-1">
-          Run ID: <code className="type-code select-all">{source.runId}</code>
-        </p>
-        {source.commit ? (
-          <p>
-            Input commit: <code className="type-code select-all">{source.commit}</code>
-          </p>
-        ) : null}
-      </details>
     </div>
   );
 }

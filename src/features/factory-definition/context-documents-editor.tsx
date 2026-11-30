@@ -4,7 +4,6 @@ import type { ContextDocumentReference } from "@/lib/factory-context/contracts";
 
 import {
   displayedReference,
-  ReferenceDetails,
   ReferencePicker,
   type ReferencePickerCatalog,
 } from "./named-references";
@@ -123,7 +122,6 @@ export function ContextDocumentsEditor({
                   {name}
                   {incompatible ? " · Different grant or version" : ""}
                 </p>
-                <ReferenceDetails value={`${pin.sourceId} · ${pin.revisionId}`} />
                 <div className="grid items-end gap-2 sm:grid-cols-[1fr_auto]">
                   <ReferencePicker
                     catalog={catalog}

@@ -6,13 +6,7 @@ import { routingDraftEvidenceHrefs } from "@/features/factory-definition/routing
 import type { RoutingCanaryAlert } from "@/lib/model-routing/canary-alert";
 import { workspaceFactoryDefinitionPath } from "@/lib/routes";
 
-import {
-  durationLabel,
-  moneyFormat,
-  numberFormat,
-  TechnicalDetails,
-  timeLabel,
-} from "./analytics-view-shared";
+import { durationLabel, moneyFormat, numberFormat, timeLabel } from "./analytics-view-shared";
 
 const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 2 });
 
@@ -103,16 +97,6 @@ export function RoutingCanaryAlertEvidence({
           }`}
         />
       </MetadataList>
-      <TechnicalDetails>
-        <MetadataList>
-          <MetadataItem label="Routing rule ID" value={alert.ruleId} monospace />
-          <MetadataItem
-            label="Frozen scorer revision ID"
-            value={alert.evidence.scorerRevisionId}
-            monospace
-          />
-        </MetadataList>
-      </TechnicalDetails>
       <div className="space-y-2">
         <h4 className="type-label">Frozen benchmark evidence</h4>
         <p className="type-secondary text-muted">

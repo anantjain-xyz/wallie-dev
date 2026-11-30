@@ -142,26 +142,21 @@ export function CatalogStatus({
 export function ResourceIdDetails({
   ids,
   label = "Provider ID",
-  summaryTabIndex,
 }: {
   ids: string[];
   label?: string;
-  summaryTabIndex?: number;
 }) {
   if (ids.length === 0) return null;
+  const heading = `${label}${ids.length > 1 ? "s" : ""}`;
   return (
-    <details className="text-xs text-muted">
-      <summary className="cursor-pointer" tabIndex={summaryTabIndex}>
-        {label}
-        {ids.length > 1 ? "s" : ""}
-      </summary>
-      <ul className="mt-1 space-y-1">
-        {ids.map((id) => (
-          <li className="break-all" key={id}>
-            <code className="select-all">{id}</code>
-          </li>
-        ))}
-      </ul>
-    </details>
+    <p className="break-all text-xs text-muted">
+      {heading}:{" "}
+      {ids.map((id, index) => (
+        <span key={id}>
+          {index > 0 ? ", " : null}
+          <code className="select-all">{id}</code>
+        </span>
+      ))}
+    </p>
   );
 }

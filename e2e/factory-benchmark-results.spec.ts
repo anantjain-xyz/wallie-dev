@@ -94,21 +94,11 @@ test("comparison pages and immutable exports reconcile every frozen trial", asyn
     }
     await expect(summary.getByText("$0.50 reported cost")).toBeVisible();
     await expect(summary.getByText(/trials have unavailable cost/)).toBeVisible();
-    const frozenRevisions = summary.getByText("Frozen revisions", { exact: true });
-    await frozenRevisions.focus();
-    await page.keyboard.press("Enter");
-    await expect(summary.getByText(saved.suiteRevisionId, { exact: true })).toBeVisible();
-    await expect(summary.getByText(saved.scorerRevisionId, { exact: false })).toBeVisible();
-    await page.keyboard.press("Enter");
+    await expect(summary.getByText("Frozen revisions", { exact: true })).toHaveCount(0);
 
     const table = page.getByRole("table", { name: "Frozen trials" });
-    const pins = table.getByText("Trial pins", { exact: true }).first();
-    await pins.focus();
-    await page.keyboard.press("Enter");
-    await expect(table.getByText("Trial ID", { exact: true }).first()).toBeVisible();
-    await page.keyboard.press("Enter");
+    await expect(table.getByText("Trial pins", { exact: true })).toHaveCount(0);
     await summary.getByText("Spend breakdown", { exact: true }).click();
-    await frozenRevisions.click();
     await expect(summary.getByText("$0.20 measured (1)", { exact: false })).toBeVisible();
     await expect(summary.getByText("$0.30 estimated (1)", { exact: false })).toBeVisible();
     await capture(page, info, "benchmark-comparison-results-desktop");

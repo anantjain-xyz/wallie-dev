@@ -96,12 +96,10 @@ function MetricCell({ value, coverage }: MetricDisplay) {
 function CohortTitle({
   name,
   activationNumber,
-  revisionId,
   href,
 }: {
   name: string;
   activationNumber: number;
-  revisionId: string;
   href?: string;
 }) {
   const revision = `Activation #${activationNumber}`;
@@ -119,10 +117,6 @@ function CohortTitle({
       ) : (
         <span className="mt-1 block text-xs font-normal text-muted">{revision}</span>
       )}
-      <details className="type-annotation mt-1 font-normal text-muted">
-        <summary className="cursor-pointer">Technical details</summary>
-        <code className="mt-1 block break-all">{revisionId}</code>
-      </details>
     </>
   );
 }
@@ -251,7 +245,6 @@ export function RoutingCanaryComparison({
               <CohortTitle
                 name="Baseline"
                 activationNumber={canary.baselineActivationNumber}
-                revisionId={canary.baselineRevisionId}
                 href={baselineHref}
               />
             </th>
@@ -259,7 +252,6 @@ export function RoutingCanaryComparison({
               <CohortTitle
                 name="Candidate"
                 activationNumber={canary.activationNumber}
-                revisionId={canary.candidateRevisionId}
                 href={candidateHref}
               />
             </th>

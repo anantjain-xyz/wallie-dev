@@ -41,14 +41,6 @@ export const metricPanelIds = {
   revert: "revert-rate",
 } satisfies Record<AnalyticsEvidenceSelection["metric"], string>;
 
-export function TechnicalDetails({ children }: { children: ReactNode }) {
-  return (
-    <details className="mt-2">
-      <summary className="cursor-pointer font-medium">Technical details</summary>
-      <div className="mt-2">{children}</div>
-    </details>
-  );
-}
 type WithoutPage<Selection extends AnalyticsEvidenceSelection> =
   Selection extends AnalyticsEvidenceSelection ? Omit<Selection, "cursor" | "period"> : never;
 export type EvidenceLink = WithoutPage<AnalyticsEvidenceSelection>;

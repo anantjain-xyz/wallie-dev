@@ -141,8 +141,12 @@ it("saves two sections edited in the same tab and hands off their combined draft
   fireEvent.change(repairs(), { target: { value: "8" } });
 
   fireEvent.click(runtimeDraftSaveButton());
-  const revisedDraft = await screen.findByText(secondDraft.digest);
-  expect(revisedDraft.closest("details")).not.toHaveAttribute("open");
+  await waitFor(() => expect(commands).toHaveLength(1));
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Reload configuration" })).toBeEnabled(),
+  );
+  expect(screen.queryByText("Revision details")).toBeNull();
+  expect(screen.queryByText(secondDraft.digest)).toBeNull();
   expect(repairs()).toHaveValue(8);
   expect(review()).not.toBeInTheDocument();
 
@@ -162,8 +166,8 @@ it("saves two sections edited in the same tab and hands off their combined draft
     expectedDraftId: secondDraft.id,
     patch: { kind: "execution-policy", requirements: { maxRepairAttempts: 8 } },
   });
-  expect(await screen.findByText(acceptedDraft.digest)).toBeInTheDocument();
   await waitFor(() => expect(review()).toHaveAttribute("href", draftReviewLink(acceptedDraft.id)));
+  expect(screen.queryByText(acceptedDraft.digest)).toBeNull();
   expect(commands).toHaveLength(2);
   expect(screen.getByRole("textbox", { name: "Model" })).toHaveValue("gpt-local");
   expect(repairs()).toHaveValue(8);
@@ -236,11 +240,15 @@ it("preserves two dirty sections on reload and saves only against the version ea
   expect(review()).not.toBeInTheDocument();
 
   snapshot = newer;
-  fireEvent.click(screen.getByRole("button", { name: "Reload configuration" }));
-  expect(await screen.findByText(secondDraft.digest)).toBeInTheDocument();
+  const reloadButton = screen.getByRole("button", { name: "Reload configuration" });
+  fireEvent.click(reloadButton);
+  await waitFor(() => expect(reloadButton).toBeEnabled());
+  await waitFor(() =>
+    expect(screen.getAllByRole("button", { name: /Discard .* edits/ })).toHaveLength(2),
+  );
+  expect(screen.queryByText(secondDraft.digest)).toBeNull();
   expect(model).toHaveValue("gpt-local");
   expect(repairs).toHaveValue(8);
-  expect(screen.getAllByRole("button", { name: /Discard .* edits/ })).toHaveLength(2);
 
   fireEvent.click(
     within(screen.getByRole("form", { name: "Execution policy" })).getByRole("button", {
@@ -261,7 +269,9 @@ it("preserves two dirty sections on reload and saves only against the version ea
   expect(repairs).toHaveValue(8);
   fireEvent.change(model, { target: { value: "gpt-reapplied" } });
   fireEvent.click(runtimeDraftSaveButton());
-  expect(await screen.findByText(acceptedDraft.digest)).toBeInTheDocument();
+  await waitFor(() => expect(commands).toHaveLength(2));
+  await waitFor(() => expect(reloadButton).toBeEnabled());
+  expect(screen.queryByText(acceptedDraft.digest)).toBeNull();
   expect(commands[1]).toMatchObject({
     action: "save",
     expectedActivationNumber: 1,

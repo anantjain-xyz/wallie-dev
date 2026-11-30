@@ -175,11 +175,9 @@ it("keeps an archived workflow readable but omits controls for an active factory
   );
   expect(screen.queryByRole("button", { name: /Pause workflow|Cancel workflow/ })).toBeNull();
   expect(screen.queryByRole("link", { name: "Open workflow settings" })).toBeNull();
-  const revision = screen.getByText("Workflow revision");
-  expect(history.compareDocumentPosition(revision) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(screen.getByText(root.workflowDigest)).not.toBeVisible();
-  await user.click(revision);
-  expect(screen.getByText(root.workflowDigest)).toBeVisible();
+  expect(history).toBeVisible();
+  expect(screen.queryByText("Workflow revision")).toBeNull();
+  expect(screen.queryByText(root.workflowDigest)).toBeNull();
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
@@ -286,16 +284,16 @@ it("refreshes stale lifecycle state and sends a new exact request only after new
   await user.click(screen.getByRole("button", { name: "Workflow" }));
   await user.click(await screen.findByRole("button", { name: "Pause workflow" }));
   expect((await screen.findByRole("alert")).textContent).toContain("The workflow changed.");
-  await screen.findByText("Generation 2");
+  const resume = await screen.findByRole("button", { name: "Resume workflow" });
   expect(commands).toEqual([
     { action: "pause", expectedGeneration: 1, requestId: expect.any(String) },
   ]);
 
-  await user.click(screen.getByRole("button", { name: "Resume workflow" }));
+  await user.click(resume);
   await screen.findByText("Workflow resumed.");
   expect(commands[1]).toMatchObject({ action: "resume", expectedGeneration: 2 });
   expect(commands[1]?.requestId).not.toBe(commands[0]?.requestId);
-  await screen.findByText("Generation 3");
+  await screen.findByRole("button", { name: "Pause workflow" });
 });
 
 it("retries a lost lifecycle response with the same request identity", async () => {

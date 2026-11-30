@@ -4,7 +4,6 @@ import { TimeDisplay } from "@/components/shared/time-display";
 import { MetadataItem, MetadataList, PageSection } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
 import type { RunInspectorContext } from "@/features/wallie/run-inspector-data";
-import { RunTechnicalDetails } from "@/features/wallie/run-technical-details";
 import { workspaceContextPath, workspaceMemoryPath, workspaceRunDetailPath } from "@/lib/routes";
 
 const reasonLabels = {
@@ -39,7 +38,7 @@ export function RunContextInspection({
   initialNow: string;
   memoryProposalHref?: string | null;
 }) {
-  const { factoryId, canManage, originRunId, manifestSha256, createdAt, manifest } = result.context;
+  const { factoryId, canManage, originRunId, createdAt, manifest } = result.context;
   const memories = manifest.version === 2 ? manifest.memories : [];
   const omitted = manifest.conversation.messages.filter((message) => "reason" in message).length;
   return (
@@ -127,21 +126,6 @@ export function RunContextInspection({
                   {document.status !== "selected" ? (
                     <p className="type-secondary text-muted">{reasonLabels[document.reason]}</p>
                   ) : null}
-                  <RunTechnicalDetails
-                    className="p-0 sm:p-0"
-                    entries={[
-                      ["Source ID", document.sourceId],
-                      ["Revision ID", document.revisionId],
-                      [
-                        "Upstream commit",
-                        document.status === "selected" ? document.upstreamRevision : null,
-                      ],
-                      [
-                        "Content digest",
-                        document.status === "selected" ? document.contentSha256 : null,
-                      ],
-                    ]}
-                  />
                 </li>
               ))}
             </ul>
@@ -181,15 +165,6 @@ export function RunContextInspection({
                   {memory.status !== "selected" ? (
                     <p className="type-secondary text-muted">{reasonLabels[memory.reason]}</p>
                   ) : null}
-                  <RunTechnicalDetails
-                    className="p-0 sm:p-0"
-                    entries={[
-                      ["Memory ID", memory.memoryId],
-                      ["Revision ID", memory.revisionId],
-                      ["Approval ID", memory.status === "selected" ? memory.approvalId : null],
-                      ["Content digest", memory.status === "selected" ? memory.sha256 : null],
-                    ]}
-                  />
                 </li>
               ))}
             </ul>
@@ -225,12 +200,6 @@ export function RunContextInspection({
             omitted by budget. {manifest.conversation.olderOmitted} earlier messages outside the
             recorded window.
           </p>
-        </details>
-        <details className="px-4 py-2 sm:px-5">
-          <summary className="type-secondary w-fit cursor-pointer rounded-sm py-3 font-medium text-muted hover:text-foreground sm:py-2">
-            Manifest digest
-          </summary>
-          <p className="type-code mt-1 text-foreground">{digest(manifestSha256)}</p>
         </details>
       </div>
     </PageSection>

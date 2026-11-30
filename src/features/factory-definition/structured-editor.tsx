@@ -40,7 +40,6 @@ import { sandboxProviderSchema } from "@/lib/sandbox-connections/contracts";
 import {
   displayedReference,
   findReference,
-  ReferenceDetails,
   ReferencePicker,
   ReferenceSelectionList,
   type ReferencePickerCatalog,
@@ -527,9 +526,6 @@ export function StructuredFactoryDefinitionEditor({
               value={value.implementationAgent ?? ""}
               disabled={disabled}
             />
-            {value.implementationAgent ? (
-              <ReferenceDetails value={value.implementationAgent} />
-            ) : null}
             <p className="type-annotation text-muted">
               Agent instructions are fixed text. Template variables stay literal.
               {agentsHref ? (
@@ -763,9 +759,6 @@ export function StructuredFactoryDefinitionEditor({
             disabled={disabled}
           />
         </div>
-        {executionGrant ? (
-          <ReferenceDetails value={`${executionGrant.id} · v${executionGrant.version}`} />
-        ) : null}
         <p className="type-annotation text-muted">
           Save the grant in the draft to attach its service credential. Secret values stay in
           Settings.
@@ -1006,7 +999,6 @@ export function StructuredFactoryDefinitionEditor({
                         Remove stage
                       </button>
                     </div>
-                    <ReferenceDetails value={stage.id} />
                   </div>
                 </details>
               </li>

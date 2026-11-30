@@ -191,7 +191,7 @@ export async function ImprovementDiff({
 
   function routingLabels(policy: ReturnType<typeof routingPolicy>, value: FactoryDiffValue) {
     if (value === null) return null;
-    if (!policy || !changedRules.size) return "See exact routing policy in technical details.";
+    if (!policy || !changedRules.size) return "Routing policy changed.";
     return policy.rules
       .filter(({ id }) => changedRules.has(id))
       .map(({ taskClassId, configuration, onUnavailable }) => {
@@ -225,25 +225,15 @@ export async function ImprovementDiff({
   }
 
   return (
-    <>
-      <FactorySemanticDiffComparison
-        comparison={{
-          fields: diff.fields.map(readableField),
-          stages: diff.stages.map((stage) => ({
-            ...stage,
-            fields: stage.fields.map(readableField),
-          })),
-        }}
-        {...comparisonLabels}
-      />
-      {exact.fields.length || exact.stages.length ? (
-        <details className="type-secondary space-y-2">
-          <summary className="w-fit cursor-pointer text-muted">
-            Technical details: exact diff references
-          </summary>
-          <FactorySemanticDiffComparison comparison={exact} {...comparisonLabels} />
-        </details>
-      ) : null}
-    </>
+    <FactorySemanticDiffComparison
+      comparison={{
+        fields: diff.fields.map(readableField),
+        stages: diff.stages.map((stage) => ({
+          ...stage,
+          fields: stage.fields.map(readableField),
+        })),
+      }}
+      {...comparisonLabels}
+    />
   );
 }

@@ -283,26 +283,6 @@ export function ContextPageView({
                           : "This revision is not currently eligible for a pin. Check source and grant access above."}
                       </p>
                     ) : null}
-                    <details>
-                      <summary className="type-secondary w-fit cursor-pointer rounded-sm py-2 focus-visible:outline-2 focus-visible:outline-accent">
-                        Technical details
-                      </summary>
-                      <div className="mt-2 [overflow-wrap:anywhere]">
-                        <MetadataList>
-                          <MetadataItem label="Revision ID" value={revision.id} monospace />
-                          <MetadataItem
-                            label="Upstream commit"
-                            value={revision.upstream_revision}
-                            monospace
-                          />
-                          <MetadataItem
-                            label="Content digest"
-                            value={revision.content_sha256}
-                            monospace
-                          />
-                        </MetadataList>
-                      </div>
-                    </details>
                   </div>
                 )}
                 {!revision && !query.revision && (
@@ -419,18 +399,6 @@ export function ContextPageView({
                     primarySync={!historical || !canPropose || !scope.isOperator}
                   />
                 )}
-                <details>
-                  <summary className="type-secondary w-fit cursor-pointer rounded-sm py-2 focus-visible:outline-2 focus-visible:outline-accent">
-                    Source identifiers
-                  </summary>
-                  <div className="mt-2">
-                    <MetadataList>
-                      <MetadataItem label="Source ID" value={source.id} monospace />
-                      <MetadataItem label="Grant ID" value={source.grant_id} monospace />
-                      <MetadataItem label="Grant version" value={source.grant_version} />
-                    </MetadataList>
-                  </div>
-                </details>
               </div>
             </div>
             <PageSection title="Revision history">

@@ -5,7 +5,6 @@ import { useId, useState, type FormEvent } from "react";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { MetadataItem, MetadataList, PageSection } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select";
-import { ResourceIdDetails } from "@/features/settings/connector-settings/catalog";
 import {
   automationDryRunNamesHeader,
   automationDryRunRequestSchema,
@@ -162,27 +161,16 @@ function Eligibility({
             <MetadataItem
               label="Execution policy revision"
               value={
-                <>
-                  {decision.names?.executionPolicyRevision
-                    ? `Workspace execution policy · Revision ${decision.names.executionPolicyRevision}`
-                    : "Policy revision unavailable"}
-                  <ResourceIdDetails
-                    ids={[assignment.executionPolicyRevisionId]}
-                    label="Technical ID"
-                  />
-                </>
+                decision.names?.executionPolicyRevision
+                  ? `Workspace execution policy · Revision ${decision.names.executionPolicyRevision}`
+                  : "Policy revision unavailable"
               }
             />
           </>
         ) : null}
         <MetadataItem
           label="Budget payer"
-          value={
-            <>
-              {decision.names?.budgetPayer ?? "Member name unavailable"}
-              <ResourceIdDetails ids={[decision.budgetPayerMemberId]} label="Technical ID" />
-            </>
-          }
+          value={decision.names?.budgetPayer ?? "Member name unavailable"}
         />
       </MetadataList>
       {!schedule ? (
@@ -195,15 +183,6 @@ function Eligibility({
               <span className="type-label text-foreground">{checkLabels[check.field]}</span>
               <div className="min-w-0 break-words text-sm text-muted">
                 {`Actual ${name(check.field, check.actual)}. Expected ${check.expected.length ? check.expected.map((value) => name(check.field, value)).join(", ") : "any"}.`}
-                {["repositoryId", "stateId", "teamId", "projectId"].includes(check.field) ? (
-                  <>
-                    <ResourceIdDetails
-                      ids={check.actual === null ? [] : [check.actual]}
-                      label="Actual ID"
-                    />
-                    <ResourceIdDetails ids={check.expected} label="Expected ID" />
-                  </>
-                ) : null}
               </div>
               <span className={check.passed ? "text-sm text-success" : "text-sm text-danger"}>
                 {check.passed ? "Match" : "No match"}

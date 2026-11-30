@@ -3,10 +3,7 @@ import "server-only";
 import Link from "next/link";
 
 import { ConnectionEvidence, connectionViewLink } from "@/features/settings/connection-evidence";
-import {
-  ConnectionSupportDetails,
-  DisconnectPersonalClient,
-} from "@/features/settings/personal-oauth-actions";
+import { DisconnectPersonalClient } from "@/features/settings/personal-oauth-actions";
 import {
   loadPersonalOAuthConnections,
   type PersonalOAuthGrant,
@@ -173,7 +170,6 @@ export async function PersonalOAuthConnections({
                   <time dateTime={grant.expiresAt}>{timeLabel(grant.expiresAt)}</time>
                 </p>
               </div>
-              <ConnectionSupportDetails grantId={grant.id} />
             </li>
           ))}
         </ul>
