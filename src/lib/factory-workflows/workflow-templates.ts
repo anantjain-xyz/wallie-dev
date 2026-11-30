@@ -28,6 +28,11 @@ type BaseBindings = {
   finalApprovers: Approvers;
   budget: Budget;
 };
+type ProductDraftBindings = Omit<BaseBindings, "grant"> & {
+  templateId: "product-delivery";
+  grant?: BaseBindings["grant"];
+  foreman?: WorkflowTemplateRole;
+} & Partial<CodeRoles>;
 type CodeRoles = {
   implementation: WorkflowTemplateRole;
   supporting: WorkflowTemplateRole;
@@ -86,8 +91,8 @@ function gate(id: string, approvers: Approvers): Node {
 }
 
 function route(
-  role: WorkflowTemplateRole,
-  grantId: string,
+  role: WorkflowTemplateRole | undefined,
+  grantId: string | undefined,
   destination: string,
   maxNodeVisits: number,
 ) {
@@ -95,8 +100,8 @@ function route(
     node: {
       id: "triage.route",
       kind: "route",
-      agentPromptRevisionId: role.promptRevisionId,
-      grantId,
+      agentPromptRevisionId: role?.promptRevisionId ?? "",
+      ...(grantId && { grantId }),
     } satisfies Node,
     edge: {
       id: "route.proceed",
@@ -112,7 +117,7 @@ function route(
           minimumConfidence: 0.8,
           allowedDestinationIds: [workflowNodeIdSchema.parse(destination)],
           fallback: { kind: "clarification" },
-          foremanProfile: { ...role.profile },
+          ...(role && { foremanProfile: { ...role.profile } }),
         },
       },
     } satisfies NonNullable<Graph["routePolicy"]>,
@@ -120,6 +125,14 @@ function route(
 }
 
 export function materializeWorkflowTemplate(request: WorkflowTemplateRequest) {
+  return buildTemplate(request);
+}
+
+export function draftProductDeliveryTemplate(bindings: Omit<ProductDraftBindings, "templateId">) {
+  return buildTemplate({ ...bindings, templateId: "product-delivery" });
+}
+
+function buildTemplate(request: WorkflowTemplateRequest | ProductDraftBindings) {
   const { templateId, grant, budget } = request;
   const finalGate = gate("final.approval", request.finalApprovers);
   const entryNodeId =
@@ -134,14 +147,14 @@ export function materializeWorkflowTemplate(request: WorkflowTemplateRequest) {
     entryNodeId,
     nodes: [finalGate],
     edges: [],
-    grants: [{ ...grant }],
+    grants: grant ? [{ ...grant }] : [],
     delegationPolicy: { ...budget, targets: {} },
   };
 
   if (templateId === "incident-analysis") {
     // The analysis artifact belongs to the selected serial stage and is
     // already adopted when the workflow begins. Its human verdict is still due.
-    const foreman = route(request.foreman, grant.id, finalGate.id, 2);
+    const foreman = route(request.foreman, request.grant.id, finalGate.id, 2);
     graph.nodes.unshift(foreman.node);
     graph.edges.push(foreman.edge);
     graph.routePolicy = foreman.policy;
@@ -154,22 +167,22 @@ export function materializeWorkflowTemplate(request: WorkflowTemplateRequest) {
     {
       id: "work.implementation",
       kind: "agent",
-      agentPromptRevisionId: implementation.promptRevisionId,
-      grantId: grant.id,
+      agentPromptRevisionId: implementation?.promptRevisionId ?? "",
+      ...(grant && { grantId: grant.id }),
     },
     {
       id: "work.support",
       kind: "agent",
-      agentPromptRevisionId: supporting.promptRevisionId,
-      grantId: grant.id,
+      agentPromptRevisionId: supporting?.promptRevisionId ?? "",
+      ...(grant && { grantId: grant.id }),
     },
     { id: "work.join", kind: "join" },
     {
       id: "work.review",
       kind: "review",
-      reviewerPromptRevisionId: reviewer.promptRevisionId,
-      ruleIds: [...reviewer.ruleIds],
-      ...(reviewer.repair && {
+      reviewerPromptRevisionId: reviewer?.promptRevisionId ?? "",
+      ruleIds: reviewer ? [...reviewer.ruleIds] : ["scope", "validation"],
+      ...(reviewer?.repair && {
         repair: {
           edgeId: "review.repair",
           maxRepairs: reviewer.repair.maxRepairs,
@@ -212,8 +225,8 @@ export function materializeWorkflowTemplate(request: WorkflowTemplateRequest) {
   graph.delegationPolicy = {
     ...budget,
     targets: {
-      "work.implementation": { ...implementation.profile },
-      "work.support": { ...supporting.profile },
+      ...(implementation && { "work.implementation": { ...implementation.profile } }),
+      ...(supporting && { "work.support": { ...supporting.profile } }),
     },
   };
 
@@ -223,7 +236,7 @@ export function materializeWorkflowTemplate(request: WorkflowTemplateRequest) {
     // Keep capacity for authors who enable repairs after applying the template.
     const foreman = route(
       request.foreman,
-      grant.id,
+      grant?.id,
       "work.split",
       graph.nodes.length + 2 + reviewRepairHeadroom,
     );

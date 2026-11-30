@@ -3,13 +3,15 @@ import type { WorkflowGraphDefinition } from "@/lib/factory-definitions/workflow
 export function workflowEditorReferencePins(graph: WorkflowGraphDefinition | null | undefined) {
   return {
     prompts: new Set(
-      graph?.nodes.flatMap((node) =>
-        node.kind === "review"
-          ? [node.reviewerPromptRevisionId]
-          : "agentPromptRevisionId" in node
-            ? [node.agentPromptRevisionId]
-            : [],
-      ),
+      graph?.nodes.flatMap((node) => {
+        const revisionId =
+          node.kind === "review"
+            ? node.reviewerPromptRevisionId
+            : "agentPromptRevisionId" in node
+              ? node.agentPromptRevisionId
+              : undefined;
+        return revisionId ? [revisionId] : [];
+      }),
     ),
     approvers: new Set(
       graph?.nodes.flatMap((node) => (node.kind === "human-gate" ? node.approverMemberIds : [])),

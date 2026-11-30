@@ -12,6 +12,7 @@ export function workflowTemplateBlocker(
   prerequisites: WorkflowTemplatePrerequisites,
   templateId?: WorkflowTemplateRevision["id"],
 ) {
+  if (templateId === "product-delivery") return null;
   if (prerequisites.state === "no-definition") {
     return templateId
       ? "Creating this workflow saves its name and template choice. Publish a factory definition before editing it."
@@ -20,9 +21,6 @@ export function workflowTemplateBlocker(
   if (!templateId) return null;
   if (prerequisites.state === "missing-references") {
     return "The active definition needs a named implementation agent, primary repository, credential, execution grant, and at least one stage.";
-  }
-  if (templateId === "product-delivery" && !prerequisites.canDraftProductScope) {
-    return "Product delivery needs one specification stage and a compatible delivery policy.";
   }
   if (templateId !== "incident-analysis" && !prerequisites.hasRequiredEvidence) {
     return "Pin a delivery policy that requires validation evidence before configuring this template.";

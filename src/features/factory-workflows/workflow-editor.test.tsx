@@ -7,9 +7,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import { PortalRootProvider } from "@/components/ui/portal-root";
 import { compileWorkflowGraph } from "@/lib/factory-definitions/workflow-compiler";
 import { workflowGraphSchema } from "@/lib/factory-definitions/workflow-schema";
-import type {
-  WorkflowAuthoringSnapshot,
-  WorkflowEditorCatalog,
+import {
+  workflowAuthoringGraphSchema,
+  type WorkflowAuthoringSnapshot,
+  type WorkflowEditorCatalog,
 } from "@/lib/factory-workflows/authoring-contracts";
 
 import { WorkflowEditor } from "./workflow-editor";
@@ -475,7 +476,7 @@ it("saves and publishes the product template with scoped roles and source-stage 
   });
 
   const save = screen.getByRole("button", { name: "Save draft" });
-  expect(save).toBeDisabled();
+  expect(save).toBeEnabled();
   for (const role of ["Foreman profile", "Implementation profile", "Support profile"]) {
     fireEvent.click(screen.getByRole("combobox", { name: role }));
     fireEvent.click(await screen.findByRole("option", { name: /Activated role/ }));
@@ -489,6 +490,99 @@ it("saves and publishes the product template with scoped roles and source-stage 
   await screen.findByText("Draft saved.");
   fireEvent.click(screen.getByRole("button", { name: "Publish draft" }));
   await screen.findByText("Workflow published.");
+});
+
+it.each([
+  {
+    name: "with an incomplete definition",
+    base: baseDefinition,
+    blockers: [
+      {
+        code: "execution-grant",
+        message: "Select an execution grant instead of Use session creator.",
+      },
+      { code: "service-credential", message: "Bind a service credential to the execution grant." },
+    ],
+  },
+  {
+    name: "before the first definition is published",
+    base: null,
+    blockers: [{ code: "definition", message: "Publish the factory’s first definition." }],
+  },
+] satisfies {
+  name: string;
+  base: typeof baseDefinition | null;
+  blockers: NonNullable<WorkflowEditorCatalog["productDeliveryPublishBlockers"]>;
+}[])("saves edited Product delivery steps $name", async ({ base, blockers }) => {
+  const empty: WorkflowAuthoringSnapshot = {
+    ...initial,
+    template: { id: "product-delivery", version: 1 },
+    baseDefinition: base,
+    graph: null,
+    draftId: null,
+    draftDigest: null,
+    draftBaseDefinition: null,
+  };
+  const draftId = id(51);
+  const fetch = vi.fn<typeof globalThis.fetch>();
+  fetch.mockImplementationOnce(async (_, options) => {
+    const command = JSON.parse(String(options?.body));
+    expect(command.action).toBe("save");
+    expect(command.expected.baseDefinition).toEqual(base);
+    const graph = workflowAuthoringGraphSchema.parse(command.graph);
+    expect(graph.entryNodeId).toBe("confirm-scope");
+    expect(graph.nodes).toContainEqual({
+      id: "triage.route",
+      kind: "route",
+      agentPromptRevisionId: "",
+    });
+    const saved: WorkflowAuthoringSnapshot = {
+      ...empty,
+      graph,
+      draftId,
+      draftDigest: digest,
+      draftBaseDefinition: base,
+      selectedDraftId: draftId,
+      selectedDraftGraph: graph,
+      selectedDraftDigest: digest,
+      selectedDraftBaseDefinition: base,
+      recentDrafts: [{ id: draftId, revision: 1 }],
+    };
+    fetch.mockResolvedValueOnce(Response.json(saved));
+    return Response.json({ action: "save", receipt: { draftId, digest, created: true } });
+  });
+  vi.stubGlobal("fetch", fetch);
+  openEditor(empty, {
+    ...choices,
+    grant: null,
+    productDeliveryPublishBlockers: blockers,
+  });
+
+  const requirements = within(screen.getByRole("region", { name: "Before publishing" }));
+  for (const { message } of blockers) expect(requirements.getByText(message)).toBeVisible();
+  fireEvent.click(screen.getByText("Advanced step settings"));
+  fireEvent.change(screen.getByRole("textbox", { name: "Step ID" }), {
+    target: { value: "confirm-scope" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await screen.findByText("Draft saved.");
+  expect(screen.getByRole("textbox", { name: "Step ID" })).toHaveValue("confirm-scope");
+  expect(screen.getByRole("button", { name: "Publish draft 1" })).toBeDisabled();
+  fireEvent.click(
+    requirements.getByRole("button", { name: "Choose an agent prompt for triage.route." }),
+  );
+  expect(screen.getByRole("combobox", { name: "Agent prompt revision" })).toHaveFocus();
+});
+
+it("shows the specific publish rejection and keeps the saved draft open", async () => {
+  const error =
+    'Workflow step "work.join" requires its source to pin a delivery policy with valid required evidence.';
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ error }, { status: 422 })));
+  openEditor();
+  fireEvent.click(screen.getByRole("button", { name: "Publish draft" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(error);
+  expect(screen.getByText("Not published")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Load latest draft" })).toBeEnabled();
 });
 
 it("protects template picks before applying the template and clears the warning if reverted", async () => {

@@ -64,8 +64,13 @@ export function compileWorkflowGraph(
   ];
   if (diagnostics.length) return { ok: false, diagnostics };
 
+  const bundle = canonicalizeWorkflowGraph(graph);
+  return { ok: true, bundle, ...serializeFactoryDefinition(bundle) };
+}
+
+export function canonicalizeWorkflowGraph(graph: WorkflowGraphDefinition): WorkflowGraphDefinition {
   const { routePolicy, delegationPolicy, repositorySets, ...graphWithoutPolicies } = graph;
-  const bundle = {
+  return {
     ...graphWithoutPolicies,
     ...(routePolicy ? { routePolicy: canonicalRoutePolicy(routePolicy) } : {}),
     ...(delegationPolicy ? { delegationPolicy } : {}),
@@ -76,7 +81,6 @@ export function compileWorkflowGraph(
     edges: [...graph.edges].sort(compareIds),
     grants: [...graph.grants].sort(compareIds),
   };
-  return { ok: true, bundle, ...serializeFactoryDefinition(bundle) };
 }
 
 function canonicalRepositorySets(sets: NonNullable<WorkflowGraphDefinition["repositorySets"]>) {

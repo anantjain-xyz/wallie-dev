@@ -53,9 +53,8 @@ describe("workflow creation prerequisites", () => {
     expect(workflowTemplateBlocker({ state: "no-definition" })).toContain("before editing");
     expect(workflowTemplateBlocker(unconfigured)).toBeNull();
     expect(workflowTemplateBlocker(unconfigured, "incident-analysis")).toContain("execution grant");
-    expect(workflowTemplateBlocker(configured, "product-delivery")).toContain(
-      "specification stage",
-    );
+    expect(workflowTemplateBlocker(configured, "product-delivery")).toBeNull();
+    expect(workflowTemplateBlocker({ state: "no-definition" }, "product-delivery")).toBeNull();
     expect(workflowTemplateBlocker(configured, "scoped-fix")).toContain("validation evidence");
     expect(workflowTemplateBlocker(configured, "incident-analysis")).toBeNull();
   });
