@@ -247,6 +247,10 @@ export function DefinitionSectionNav({ groups }: { groups: readonly DefinitionNa
 /**
  * Keeps the status and draft actions in reach on a long page. While it is
  * pinned, in-page jumps land below it instead of underneath it.
+ *
+ * The shell paints this route on the sheet surface, so the pinned bar masks
+ * with that colour: a small gap above it, a slight overhang that hides the
+ * side rules of the sections scrolling beneath, and a fade below.
  */
 export function StickyDefinitionBar({ children }: { children: ReactNode }) {
   const bar = useRef<HTMLDivElement>(null);
@@ -258,7 +262,7 @@ export function StickyDefinitionBar({ children }: { children: ReactNode }) {
     const measure = () => {
       root.style.scrollPaddingBlockStart =
         getComputedStyle(element).position === "sticky"
-          ? `calc(var(--shell-scroll-padding) + ${Math.ceil(element.getBoundingClientRect().height) + 12}px)`
+          ? `calc(var(--shell-scroll-padding) + ${Math.ceil(element.getBoundingClientRect().height) + 24}px)`
           : "";
     };
     measure();
@@ -273,7 +277,10 @@ export function StickyDefinitionBar({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <div className="min-w-0 md:sticky md:top-[var(--shell-scroll-padding)] md:z-10" ref={bar}>
+    <div
+      className="min-w-0 md:sticky md:top-[var(--shell-scroll-padding)] md:z-10 md:-mx-1 md:bg-sheet md:px-1 md:pt-2 md:after:pointer-events-none md:after:absolute md:after:inset-x-0 md:after:top-full md:after:h-6 md:after:bg-[linear-gradient(to_bottom,var(--surface-sheet),transparent)]"
+      ref={bar}
+    >
       {children}
     </div>
   );
