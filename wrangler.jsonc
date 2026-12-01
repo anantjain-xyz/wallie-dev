@@ -12,7 +12,12 @@
     "@vercel/oidc": "./cloudflare/vercel-oidc.mjs",
     "isomorphic-ws": "./cloudflare/websocket.ts",
   },
-  "define": { "process.env.NODE_ENV": "\"production\"" },
+  "define": {
+    "process.env.NODE_ENV": "\"production\"",
+    // workerd leaves import.meta.url undefined in the bundled Worker. The E2B SDK
+    // calls createRequire(import.meta.url) while loading, so give it a file URL.
+    "import.meta.url": "\"file:///worker/index.js\"",
+  },
   "vars": {
     "WALLIE_DEPLOY_ENV": "production",
     "WALLIE_WORKER_DISPATCH_ENABLED": "false",
