@@ -170,6 +170,59 @@ select throws_ok($$select pg_temp.op655_publish('second',934,(result->>'draftId'
   'PT409','The workflow draft or published activation changed.','a second publisher with a different request cannot republish the same emitted draft');
 
 select public.create_factory_workflow_authoring(workspace_id,factory_id,pg_temp.op651_id(910),
+  pg_temp.op651_id(1300),'Disposable draft') from op655_scope;
+create temp table disposable_draft as
+select pg_temp.op655_save('initial',1301,p_workflow=>pg_temp.op651_id(1300)) as result;
+select public.create_factory_workflow_authoring(workspace_id,factory_id,pg_temp.op651_id(910),
+  pg_temp.op651_id(1305),'Unsaved disposable') from op655_scope;
+select is((select public.discard_factory_workflow_authoring(workspace_id,factory_id,pg_temp.op651_id(910),
+  pg_temp.op651_id(1300),pg_temp.op651_id(1302),repeat('ab',32))->>'discarded' from op655_scope),'true',
+  'a factory manager can delete an unpublished saved draft');
+select is((select public.discard_factory_workflow_authoring(workspace_id,factory_id,pg_temp.op651_id(910),
+  pg_temp.op651_id(1305),pg_temp.op651_id(1306),repeat('cd',32))->>'discarded' from op655_scope),'true',
+  'an unpublished workflow with no saved draft can be deleted');
+select ok(exists(select 1 from internal.factory_workflow_authoring_drafts where workflow_id=pg_temp.op651_id(1300)),
+  'deleting an unpublished workflow keeps its immutable draft rows');
+select is((select public.discard_factory_workflow_authoring(workspace_id,factory_id,pg_temp.op651_id(910),
+  pg_temp.op651_id(1300),pg_temp.op651_id(1302),repeat('ab',32))->>'discarded' from op655_scope),'false',
+  'the same delete request replays without restoring the workflow');
+select throws_ok($$select public.discard_factory_workflow_authoring(workspace_id,factory_id,pg_temp.op651_id(910),
+  pg_temp.op651_id(1300),pg_temp.op651_id(1303),repeat('ef',32)) from op655_scope$$,
+  'P0002','Workflow is unavailable.','a second delete request cannot restore a deleted workflow');
+select throws_ok($$select pg_temp.op655_save('initial',1304,(select result->>'draftId' from disposable_draft)::uuid,
+  p_workflow=>pg_temp.op651_id(1300))$$,'P0002','Workflow is unavailable.',
+  'a deleted workflow cannot save another draft');
+select throws_ok($$select public.create_factory_workflow_authoring(workspace_id,factory_id,pg_temp.op651_id(910),
+  pg_temp.op651_id(1300),'Disposable draft') from op655_scope$$,'PT409','Workflow identity is unavailable.',
+  'creating the same workflow does not restore a deleted draft');
+select throws_ok($$select public.discard_factory_workflow_authoring(workspace_id,factory_id,pg_temp.op651_id(911),
+  pg_temp.op651_id(1300),pg_temp.op651_id(1311),repeat('ab',32)) from op655_scope$$,
+  '42501','Factory manager access is required.','an ordinary member cannot delete a workflow');
+select throws_ok($$select public.discard_factory_workflow_authoring(workspace_id,factory_id,pg_temp.op651_id(910),
+  workflow_id,pg_temp.op651_id(1310),repeat('ab',32)) from op655_scope$$,
+  'PT409','A published workflow cannot be deleted.','a published workflow stays available to sessions');
+select ok(not has_function_privilege('authenticated',
+  'public.discard_factory_workflow_authoring(uuid,uuid,uuid,uuid,uuid,text)','EXECUTE')
+  and has_function_privilege('service_role',
+  'public.discard_factory_workflow_authoring(uuid,uuid,uuid,uuid,uuid,text)','EXECUTE'),
+  'only the service role can delete an unpublished workflow');
+select set_config('request.jwt.claim.role','authenticated',true);
+select set_config('request.jwt.claim.sub',pg_temp.op651_id(910)::text,true);
+select is((select jsonb_array_length(public.list_factory_workflow_directory(workspace_id,factory_id,
+  p_search=>'Disposable draft')->'workflows') from op655_scope),0,
+  'a deleted unpublished workflow leaves the directory');
+select ok((select not exists(
+  select 1 from jsonb_array_elements(public.list_factory_workflow_authoring(workspace_id,factory_id,
+    pg_temp.op651_id(1299))->'workflows') item
+  where item->>'workflowId' in (pg_temp.op651_id(1300)::text, pg_temp.op651_id(1305)::text))
+  from op655_scope), 'the authoring index hides deleted workflows');
+select ok((select public.read_factory_workflow_authoring(workspace_id,factory_id,pg_temp.op651_id(1300)) is null
+  and public.read_factory_workflow_authoring(workspace_id,factory_id,workflow_id) is not null from op655_scope),
+  'a manager can no longer open a deleted draft and can still open a published workflow');
+select set_config('request.jwt.claim.role','service_role',true);
+select set_config('request.jwt.claim.sub',pg_temp.op651_id(1)::text,true);
+
+select public.create_factory_workflow_authoring(workspace_id,factory_id,pg_temp.op651_id(910),
   pg_temp.op651_id(1600),'Workflow with long history') from op655_scope;
 do $$
 declare

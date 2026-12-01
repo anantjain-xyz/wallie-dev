@@ -12982,6 +12982,17 @@ export type Database = {
         }
         Returns: number
       }
+      discard_factory_workflow_authoring: {
+        Args: {
+          p_actor_user_id: string
+          p_factory_id: string
+          p_request_fingerprint: string
+          p_request_id: string
+          p_workflow_id: string
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
       disconnect_connector_installation: {
         Args: {
           p_actor_user_id: string

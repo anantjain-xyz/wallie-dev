@@ -80,6 +80,10 @@ export const workflowAuthoringCommandSchema = z.discriminatedUnion("action", [
     requestId: id,
     expected: expectation.extend({ draftId: id }),
   }),
+  z.strictObject({
+    action: z.literal("delete"),
+    requestId: id,
+  }),
 ]);
 export const workflowAuthoringReceiptCheckSchema = z.strictObject({
   action: z.literal("check-receipt"),
@@ -89,6 +93,10 @@ export const workflowSaveReceiptSchema = z.strictObject({
   draftId: id,
   digest,
   created: z.boolean(),
+});
+export const workflowDeleteReceiptSchema = z.strictObject({
+  workflowId: id,
+  discarded: z.boolean(),
 });
 export const workflowPublishReceiptSchema = workflowSaveReceiptSchema.extend({
   activationId: id,

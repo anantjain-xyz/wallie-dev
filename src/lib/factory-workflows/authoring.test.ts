@@ -299,3 +299,113 @@ it.each([baseDefinition, null])(
     ).resolves.toMatchObject({ ok: true, action: "save", receipt: { draftId } });
   },
 );
+
+it("deletes an unpublished workflow without checking a save or publish receipt", async () => {
+  const unpublished: WorkflowAuthoringSnapshot = {
+    workflowId: scope.workflowId,
+    displayName: "Disposable draft",
+    template: { id: "product-delivery", version: 1 },
+    baseDefinition,
+    draftId,
+    activationId: null,
+    draftDigest: digest,
+    draftBaseDefinition: baseDefinition,
+    graph,
+    recentDrafts: [{ id: draftId, revision: 1 }],
+    publishedDraftId: null,
+    publishedGraphRevisionId: null,
+    selectedDraftId: null,
+    selectedDraftGraph: null,
+    selectedDraftDigest: null,
+    selectedDraftBaseDefinition: null,
+  };
+  const requests: string[] = [];
+  const fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+    const resource = new URL(String(input)).pathname.split("/").at(-1) ?? "";
+    requests.push(resource);
+    if (resource === authorityRead) return Response.json(unpublished);
+    if (resource !== "discard_factory_workflow_authoring") {
+      throw new Error(`Unexpected delete request: ${resource}`);
+    }
+    const body = JSON.parse(String(init?.body));
+    expect(body).toMatchObject({
+      p_actor_user_id: scope.actorUserId,
+      p_workflow_id: scope.workflowId,
+      p_request_id: id(9),
+      p_request_fingerprint: createHash("sha256")
+        .update(
+          JSON.stringify({ action: "delete", requestId: id(9), workflowId: scope.workflowId }),
+        )
+        .digest("hex"),
+    });
+    return Response.json({ workflowId: scope.workflowId, discarded: true });
+  });
+  const client = createClient<Database>("http://127.0.0.1:1", "fixture-key", { global: { fetch } });
+  await expect(
+    mutateWorkflowAuthoring(client, () => client, scope, { action: "delete", requestId: id(9) }),
+  ).resolves.toEqual({
+    ok: true,
+    action: "delete",
+    receipt: { workflowId: scope.workflowId, discarded: true },
+  });
+  expect(requests).toEqual([authorityRead, "discard_factory_workflow_authoring"]);
+});
+
+it("asks the discard RPC when the draft is no longer visible", async () => {
+  const requests: string[] = [];
+  const fetch = vi.fn(async (input: string | URL | Request) => {
+    const resource = new URL(String(input)).pathname.split("/").at(-1) ?? "";
+    requests.push(resource);
+    if (resource === authorityRead) return Response.json(null);
+    if (resource !== "discard_factory_workflow_authoring") {
+      throw new Error(`Unexpected hidden delete request: ${resource}`);
+    }
+    return Response.json({ workflowId: scope.workflowId, discarded: false });
+  });
+  const client = createClient<Database>("http://127.0.0.1:1", "fixture-key", { global: { fetch } });
+  await expect(
+    mutateWorkflowAuthoring(client, () => client, scope, { action: "delete", requestId: id(9) }),
+  ).resolves.toEqual({
+    ok: true,
+    action: "delete",
+    receipt: { workflowId: scope.workflowId, discarded: false },
+  });
+  expect(requests).toEqual([authorityRead, "discard_factory_workflow_authoring"]);
+});
+
+it("refuses to delete a published workflow before calling the database", async () => {
+  const requests: string[] = [];
+  const fetch = vi.fn(async (input: string | URL | Request) => {
+    const resource = new URL(String(input)).pathname.split("/").at(-1) ?? "";
+    requests.push(resource);
+    if (resource === authorityRead) {
+      return Response.json({
+        workflowId: scope.workflowId,
+        displayName: "Release",
+        baseDefinition,
+        draftId,
+        activationId: id(10),
+        draftDigest: digest,
+        draftBaseDefinition: baseDefinition,
+        graph,
+        recentDrafts: [],
+        publishedDraftId: draftId,
+        publishedGraphRevisionId: id(11),
+        selectedDraftId: null,
+        selectedDraftGraph: null,
+        selectedDraftDigest: null,
+        selectedDraftBaseDefinition: null,
+      } satisfies WorkflowAuthoringSnapshot);
+    }
+    throw new Error(`Unexpected published delete request: ${resource}`);
+  });
+  const client = createClient<Database>("http://127.0.0.1:1", "fixture-key", { global: { fetch } });
+  await expect(
+    mutateWorkflowAuthoring(client, () => client, scope, { action: "delete", requestId: id(9) }),
+  ).resolves.toEqual({
+    ok: false,
+    status: 409,
+    error: "A published workflow cannot be deleted.",
+  });
+  expect(requests).toEqual([authorityRead]);
+});

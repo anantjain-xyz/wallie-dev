@@ -28,9 +28,45 @@ export function workflowTemplateBlocker(
   return null;
 }
 
+export const workflowTemplateSummaries = {
+  "product-delivery": "Approve a specification, route the work, then deliver and review it.",
+  "scoped-fix": "Start with an agreed scope and run implementation, support, and review.",
+  "incident-analysis": "Route an existing analysis for human review.",
+} as const satisfies Record<WorkflowTemplateRevision["id"], string>;
+
 export function workflowTemplateLabel(template: WorkflowTemplateRevision | null) {
   if (!template) return "Blank workflow";
   return `${workflowTemplates.find(({ id }) => id === template.id)?.label} · v${template.version}`;
+}
+
+export function workflowTemplateSummary(template: WorkflowTemplateRevision | null) {
+  if (!template) return "Build a custom sequence of agents, reviews, and approval gates.";
+  return workflowTemplateSummaries[template.id];
+}
+
+export function workflowCardPublishBlockers({
+  published,
+  draftSaved,
+  runtimeMessages = [],
+  graphMessages = [],
+}: {
+  published: boolean;
+  draftSaved: boolean;
+  runtimeMessages?: readonly string[];
+  graphMessages?: readonly string[];
+}) {
+  if (published) return [];
+  const graph =
+    graphMessages.length > 2
+      ? ["Open the draft to resolve its publishing blockers."]
+      : graphMessages;
+  return [
+    ...new Set([
+      ...(draftSaved ? [] : ["Save a draft before publishing."]),
+      ...runtimeMessages,
+      ...(draftSaved ? graph : []),
+    ]),
+  ];
 }
 
 export function workflowDirectoryEmptyMessage({ q, after }: { q?: string; after?: string }) {

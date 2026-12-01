@@ -21,15 +21,11 @@ import { workspaceWorkflowDetailPath } from "@/lib/routes";
 
 import {
   workflowTemplateBlocker,
+  workflowTemplateSummary,
   type WorkflowTemplatePrerequisites,
 } from "./workflow-directory-state";
 
 const receipt = z.object({ workflow: createWorkflowAuthoringSchema });
-const templateDescriptions = {
-  "product-delivery": "Approve a specification, route the work, then deliver and review it.",
-  "scoped-fix": "Start with an agreed scope and run implementation, support, and review.",
-  "incident-analysis": "Route an existing analysis for human review.",
-};
 
 export function CreateWorkflowDialog({
   endpoint,
@@ -220,7 +216,7 @@ export function CreateWorkflowDialog({
               wrap
             />
             <div id={helpId} className="type-secondary space-y-1 text-muted" aria-live="polite">
-              {template ? <p>{templateDescriptions[template.id]}</p> : null}
+              {template ? <p>{workflowTemplateSummary(template)}</p> : null}
               {prerequisite ? (
                 <>
                   <p className="text-warning">{prerequisite}</p>
