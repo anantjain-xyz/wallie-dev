@@ -415,10 +415,10 @@ export function FactoryDefinitionEditor({
   const draftRename =
     draft?.pipelineName !== snapshot?.pipeline?.liveName ? draft?.pipelineName : undefined;
   const previewName = edit?.pipelineRename?.name.trim() ?? edit?.originalPipelineName;
-  const comparedRename = !preview
-    ? draftRename
-    : preview.bundle.pipelineId === snapshot?.pipeline?.id &&
-        previewName !== snapshot.pipeline.liveName
+  const previewRename =
+    preview &&
+    preview.bundle.pipelineId === snapshot?.pipeline?.id &&
+    previewName !== snapshot.pipeline.liveName
       ? previewName
       : undefined;
   const emptyPipeline = edit
@@ -1669,14 +1669,21 @@ export function FactoryDefinitionEditor({
         if (key) sectionIssues.set(key, (sectionIssues.get(key) ?? 0) + 1);
       }
     }
-    const compared = preview ?? snapshot.draft;
-    const comparison = compared
-      ? compareFactoryDefinitions(snapshot.published?.bundle ?? null, compared.bundle)
-      : null;
-    const comparedChanges = comparison
-      ? comparison.fields.length + comparison.stages.length + Number(Boolean(comparedRename))
-      : 0;
-    const showChanges = Boolean(compared || snapshot.published);
+    const publishedBundle = snapshot.published?.bundle ?? null;
+    const countChanges = (after: Pick<FactoryEditorContent, "bundle">, rename?: string) => {
+      const { fields, stages } = compareFactoryDefinitions(publishedBundle, after.bundle);
+      return fields.length + stages.length + Number(Boolean(rename));
+    };
+    // A validated edit gets its own comparison only while it differs from the saved draft,
+    // so the draft that publishing would release always stays on the page.
+    const validatedEdit = preview && (dirty || !draft) ? preview : null;
+    const reviewedChanges = validatedEdit
+      ? countChanges(validatedEdit, previewRename)
+      : draft
+        ? countChanges(draft, draftRename)
+        : 0;
+    // Present from the start so Test and Publish keep their step numbers once an edit is validated.
+    const showChanges = Boolean(edit || draft || snapshot.published);
 
     const configureItems: DefinitionNavItem[] = structured
       ? definitionSections.map(({ key, title }, index) => {
@@ -1698,8 +1705,8 @@ export function FactoryDefinitionEditor({
             {
               id: definitionSectionId("review"),
               label: "Review changes",
-              badge: comparedChanges
-                ? ({ tone: "neutral", text: String(comparedChanges) } as const)
+              badge: reviewedChanges
+                ? ({ tone: "neutral", text: String(reviewedChanges) } as const)
                 : undefined,
             },
           ]
@@ -2113,8 +2120,10 @@ export function FactoryDefinitionEditor({
                 {selected.kind === "revision"
                   ? `activation #${selectedActivationNumber ?? "?"}`
                   : "a historical draft"}{" "}
-                · <code>{selected.digest.slice(0, 12)}</code>. The sandbox check, MCP tool manifest,
-                execution profile, and service credentials below describe this selection.{" "}
+                · <code>{selected.digest.slice(0, 12)}</code>.{" "}
+                {preview
+                  ? "The sandbox check, execution profile, and service credentials below describe this selection. The MCP tool manifest shows your validated edit."
+                  : "The sandbox check, MCP tool manifest, execution profile, and service credentials below describe this selection."}{" "}
                 <a
                   className="text-accent underline underline-offset-2"
                   href="#selected-revision-diff"
@@ -2257,37 +2266,65 @@ export function FactoryDefinitionEditor({
             {showChanges ? (
               <DefinitionSection
                 description={
-                  compared
-                    ? `The published definition compared with the ${preview ? "validated edit" : "saved draft"}.`
-                    : undefined
+                  validatedEdit && draft
+                    ? "Your validated edit and the saved draft, each compared with the published definition."
+                    : validatedEdit
+                      ? "The published definition compared with the validated edit."
+                      : draft
+                        ? "The published definition compared with the saved draft."
+                        : undefined
                 }
                 headingId="definition-review-heading"
                 id={definitionSectionId("review")}
                 number={sectionNumber("review")}
                 title="Review changes"
               >
-                <div className="min-w-0 space-y-4" id="semantic-diff">
-                  {draft && (!preview || !dirty) ? (
-                    <StagedPolicyRequirements stagedPolicies={draft.stagedPolicies} />
-                  ) : null}
-                  {preview || snapshot.draft ? (
-                    <>
-                      {snapshot.pipeline && comparedRename ? (
+                <div className="min-w-0 space-y-6" id="semantic-diff">
+                  {validatedEdit ? (
+                    <div className="min-w-0 space-y-4">
+                      {draft ? (
+                        <h3 className="text-sm font-semibold text-foreground">
+                          Validated edit, not saved yet
+                        </h3>
+                      ) : null}
+                      {snapshot.pipeline && previewRename ? (
                         <p className="type-secondary">
-                          Pipeline name: {snapshot.pipeline.liveName} → {comparedRename}
+                          Pipeline name: {snapshot.pipeline.liveName} → {previewRename}
                         </p>
                       ) : null}
                       <FactorySemanticDiff
-                        before={snapshot.published?.bundle ?? null}
-                        after={(preview ?? snapshot.draft)?.bundle ?? null}
-                        afterLabel={preview ? "Validated edit" : "Saved draft"}
-                        stagedPolicies={preview ? undefined : snapshot.draft?.stagedPolicies}
+                        before={publishedBundle}
+                        after={validatedEdit.bundle}
+                        afterLabel="Validated edit"
                         {...diffOptions}
                       />
-                    </>
-                  ) : (
+                    </div>
+                  ) : null}
+                  {draft ? (
+                    <div className="min-w-0 space-y-4" id="saved-draft-diff">
+                      {validatedEdit ? (
+                        <h3 className="text-sm font-semibold text-foreground">Saved draft</h3>
+                      ) : null}
+                      {snapshot.pipeline && draftRename ? (
+                        <p className="type-secondary">
+                          Pipeline name: {snapshot.pipeline.liveName} → {draftRename}
+                        </p>
+                      ) : null}
+                      <StagedPolicyRequirements stagedPolicies={draft.stagedPolicies} />
+                      <FactorySemanticDiff
+                        before={publishedBundle}
+                        after={draft.bundle}
+                        afterLabel="Saved draft"
+                        stagedPolicies={draft.stagedPolicies}
+                        {...diffOptions}
+                      />
+                    </div>
+                  ) : null}
+                  {validatedEdit || draft ? null : (
                     <p className="type-secondary text-muted">
-                      Validate an edit to compare it with the published definition.
+                      {snapshot.published
+                        ? "Validate an edit to compare it with the published definition."
+                        : "Validate an edit to review what it would publish."}
                     </p>
                   )}
                 </div>
@@ -2322,7 +2359,7 @@ export function FactoryDefinitionEditor({
                       />
                     </div>
                     {reviewActivation === undefined ? null : (
-                      <a className="ui-button mt-3" href="#semantic-diff">
+                      <a className="ui-button mt-3" href="#saved-draft-diff">
                         Review saved draft changes
                       </a>
                     )}
@@ -2361,17 +2398,7 @@ export function FactoryDefinitionEditor({
                       reason={publishReason}
                       recoveryHref={publishRecoveryHref}
                       onPublish={publish}
-                      changeCount={(() => {
-                        const comparison = compareFactoryDefinitions(
-                          snapshot.published?.bundle ?? null,
-                          draft.bundle,
-                        );
-                        return (
-                          comparison.fields.length +
-                          comparison.stages.length +
-                          Number(Boolean(draftRename))
-                        );
-                      })()}
+                      changeCount={countChanges(draft, draftRename)}
                     />
                   ) : null}
                   {draft?.source.modelRouting ? (

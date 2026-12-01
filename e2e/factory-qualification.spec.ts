@@ -1358,7 +1358,10 @@ test("Default controls hand off the exact scope, writer and saved candidate", as
       const runtimeSection = page.locator("#definition-section-runtime");
       const picker = page.getByRole("combobox", { name: "Sandbox provider", exact: true });
       await expect(picker).toHaveText("Daytona (unavailable)");
-      const back = runtimeSection.getByRole("link", { name: "Sandbox connections" });
+      // The sandbox check under Runtime offers the same link; this is the one beside the fields.
+      const back = runtimeSection
+        .locator("fieldset")
+        .getByRole("link", { name: "Sandbox connections", exact: true });
       await expect(back).toHaveAttribute("href", `${settingsPath}#sandbox`);
       await back.press("Enter");
       await expect(

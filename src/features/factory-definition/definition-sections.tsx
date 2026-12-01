@@ -173,16 +173,21 @@ export function DefinitionSectionNav({ groups }: { groups: readonly DefinitionNa
 
   useEffect(() => {
     if (!("IntersectionObserver" in window)) return;
+    // An observer reports only the sections that crossed a threshold, so keep the full set
+    // of those in view and mark the first of them in page order.
+    const order = ids.split(" ");
+    const inView = new Set<string>();
     const observer = new IntersectionObserver(
       (entries) => {
-        const visible = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visible[0]) setActive(visible[0].target.id);
+        for (const { isIntersecting, target } of entries) {
+          if (isIntersecting) inView.add(target.id);
+          else inView.delete(target.id);
+        }
+        setActive(order.find((id) => inView.has(id)) ?? null);
       },
       { rootMargin: "-140px 0px -60% 0px", threshold: [0, 1] },
     );
-    for (const id of ids.split(" ")) {
+    for (const id of order) {
       const section = document.getElementById(id);
       if (section) observer.observe(section);
     }

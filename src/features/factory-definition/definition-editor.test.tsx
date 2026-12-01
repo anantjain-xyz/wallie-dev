@@ -2235,3 +2235,64 @@ it("shows a selected revision's comparison with the history it was picked from",
     history!.compareDocumentPosition(comparison) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
 });
+
+it("keeps the saved draft's comparison on the page beside a validated edit that is not saved", async () => {
+  setup();
+  await screen.findByRole("button", { name: "Add stage" });
+  const review = within(screen.getByRole("region", { name: "Review changes" }));
+  expect(review.queryByRole("heading", { name: "Saved draft" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /changed settings? or stages?/ })).toHaveAttribute(
+    "href",
+    "#saved-draft-diff",
+  );
+
+  fireEvent.change(screen.getByLabelText("Model"), { target: { value: "gpt-next" } });
+  fireEvent.click(screen.getByRole("button", { name: "Validate and preview" }));
+
+  expect(
+    await review.findByRole("heading", { name: "Validated edit, not saved yet" }),
+  ).toBeVisible();
+  const savedDraft = window.document.getElementById("saved-draft-diff");
+  expect(savedDraft).toContainElement(review.getByRole("heading", { name: "Saved draft" }));
+  expect(within(savedDraft!).getByText("These definitions have matching settings.")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Review changes" })).toHaveAttribute(
+    "href",
+    "#semantic-diff",
+  );
+});
+
+it("keeps Review changes as a step before the first draft exists", async () => {
+  setup({
+    initialSnapshot: {
+      ...freshFactory,
+      baseline: { source },
+      setup: { ...freshSetup, hasPipeline: true, pipelineAvailable: true },
+    },
+  });
+  await screen.findByRole("button", { name: "Add stage" });
+  expect(outlineTargets().slice(7, 10)).toEqual([
+    "#definition-section-review",
+    "#definition-section-test",
+    "#definition-section-publish",
+  ]);
+  expect(
+    within(screen.getByRole("region", { name: "Review changes" })).getByText(
+      "Validate an edit to review what it would publish.",
+    ),
+  ).toBeVisible();
+});
+
+it("says which definition the MCP manifest shows while a past revision is selected", async () => {
+  setup({ selection: { revision: previous.id, activation: 1 } });
+  await screen.findByRole("heading", { name: "Selected revision comparison" });
+  expect(
+    screen.getByText(
+      /MCP tool manifest, execution profile, and service credentials below describe this selection/,
+    ),
+  ).toBeVisible();
+
+  fireEvent.change(screen.getByLabelText("Model"), { target: { value: "gpt-next" } });
+  fireEvent.click(screen.getByRole("button", { name: "Validate and preview" }));
+
+  expect(await screen.findByText(/The MCP tool manifest shows your validated edit/)).toBeVisible();
+});

@@ -172,7 +172,7 @@ export function PublishReview({
         ) : null}
       </div>
       <p className="type-secondary text-muted">
-        <a className="text-accent underline underline-offset-2" href="#semantic-diff">
+        <a className="text-accent underline underline-offset-2" href="#saved-draft-diff">
           {changes}
         </a>{" "}
         compared with the published definition.
