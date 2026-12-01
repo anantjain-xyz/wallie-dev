@@ -112,7 +112,9 @@ function AccessPanel({
     >
       {heading ? <h3 className="type-body font-semibold text-foreground">Agent access</h3> : null}
       {children}
-      <p className="type-secondary max-w-[64ch] border-t border-border pt-3 text-muted">{scope}</p>
+      <div className="border-t border-border pt-3">
+        <p className="type-secondary max-w-[64ch] text-muted">{scope}</p>
+      </div>
     </div>
   );
 }

@@ -631,7 +631,7 @@ export function CodexConnectionPanel({
         <>
           <div
             aria-label="Codex credential method"
-            className="inline-flex flex-wrap rounded-[6px] border border-border bg-sheet p-1"
+            className="flex w-fit max-w-full flex-wrap rounded-[6px] border border-border bg-sheet p-1"
             role="group"
           >
             {CREDENTIAL_TYPES.map((type) => (
