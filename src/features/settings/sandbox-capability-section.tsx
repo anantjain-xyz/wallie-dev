@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { TimeDisplay } from "@/components/shared/time-display";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { SelectField } from "@/components/ui/select";
 import { Status, type StatusValue } from "@/components/ui/status";
@@ -12,7 +13,6 @@ import {
 } from "@/features/onboarding/check-presentation";
 import type { SettingsPageData } from "@/features/settings/data";
 import type { FlashMessage } from "@/features/settings/settings-types";
-import { dateFormatter } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
 import { workspaceActionError } from "@/features/settings/workspace-action-error";
 import type {
@@ -380,7 +380,11 @@ export function SandboxCapabilitySection({
                 <Status compact value={sandboxStatusValues[check.status]} />
               )}
             </div>
-            <p className="text-xs text-muted">{dateFormatter.format(new Date(check.checkedAt))}</p>
+            <TimeDisplay
+              className="text-xs text-muted"
+              initialNow={check.checkedAt}
+              value={check.checkedAt}
+            />
           </div>
           {previousCheck ? (
             <p className="text-xs text-muted">This result doesn’t verify the selected setup.</p>
