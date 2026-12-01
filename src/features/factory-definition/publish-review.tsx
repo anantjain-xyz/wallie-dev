@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
 import { formatUtcTimestamp } from "@/components/shared/time-format";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
@@ -16,44 +16,13 @@ export type PublishTarget = {
   testId: string;
 };
 
-export function PublishReview({
-  activationNumber,
-  draft,
-  passingTest,
-  testHref,
-  pending,
-  reason,
-  recoveryHref,
-  diff,
-  changeCount,
-  onPublish,
+/** What publishing will pin as policy revisions, shown with the draft's changes. */
+export function StagedPolicyRequirements({
+  stagedPolicies,
 }: {
-  activationNumber: number;
-  draft: FactoryEditorDocument;
-  passingTest: CandidateSmokeTest | undefined;
-  testHref?: string;
-  pending: boolean;
-  reason: string | null;
-  recoveryHref?: string;
-  diff: ReactNode;
-  changeCount: number;
-  onPublish: (target: PublishTarget) => Promise<void>;
+  stagedPolicies: FactoryEditorDocument["stagedPolicies"];
 }) {
-  const [confirmation, setConfirmation] = useState<PublishTarget | null>(null);
-  const [error, setError] = useState<Error | null>(null);
-  const [diffOpen, setDiffOpen] = useState(false);
-  const shadow = Boolean(draft.source.modelRouting);
-  const effect = shadow
-    ? "New sessions will use this definition. Routing will record what it would choose without changing how those sessions run. Existing sessions keep their pinned configuration."
-    : "New sessions in this factory will use this definition. Existing sessions keep their pinned configuration.";
-  const ready = !reason && Boolean(passingTest);
-  const matches =
-    confirmation?.draftId === draft.id &&
-    confirmation.digest === draft.digest &&
-    confirmation.activationNumber === activationNumber &&
-    confirmation.testId === passingTest?.id;
-  const changes = `${changeCount} changed ${changeCount === 1 ? "setting or stage" : "settings or stages"}`;
-  const { execution, delivery } = draft.stagedPolicies ?? {};
+  const { execution, delivery } = stagedPolicies ?? {};
   const policies = [
     ...(execution
       ? [
@@ -98,10 +67,70 @@ export function PublishReview({
         ]
       : []),
   ];
+  if (!policies.length) return null;
+  return (
+    <section
+      aria-label="Staged policy requirements"
+      className="space-y-4 rounded-[4px] border border-border p-3"
+    >
+      <p className="type-secondary text-muted">
+        Publication creates policy revisions from these requirements.
+      </p>
+      {policies.map(({ title, requirements }) => (
+        <div className="space-y-2" key={title}>
+          <h3 className="text-sm font-medium">{title}</h3>
+          <dl className="grid gap-2 text-xs sm:grid-cols-2">
+            {requirements.map(([label, value]) => (
+              <div className="min-w-0 break-words" key={label}>
+                <dt className="text-muted">{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+export function PublishReview({
+  activationNumber,
+  draft,
+  passingTest,
+  testHref,
+  pending,
+  reason,
+  recoveryHref,
+  changeCount,
+  onPublish,
+}: {
+  activationNumber: number;
+  draft: FactoryEditorDocument;
+  passingTest: CandidateSmokeTest | undefined;
+  testHref?: string;
+  pending: boolean;
+  reason: string | null;
+  recoveryHref?: string;
+  changeCount: number;
+  onPublish: (target: PublishTarget) => Promise<void>;
+}) {
+  const [confirmation, setConfirmation] = useState<PublishTarget | null>(null);
+  const [error, setError] = useState<Error | null>(null);
+  const shadow = Boolean(draft.source.modelRouting);
+  const effect = shadow
+    ? "New sessions will use this definition. Routing will record what it would choose without changing how those sessions run. Existing sessions keep their pinned configuration."
+    : "New sessions in this factory will use this definition. Existing sessions keep their pinned configuration.";
+  const ready = !reason && Boolean(passingTest);
+  const matches =
+    confirmation?.draftId === draft.id &&
+    confirmation.digest === draft.digest &&
+    confirmation.activationNumber === activationNumber &&
+    confirmation.testId === passingTest?.id;
+  const changes = `${changeCount} changed ${changeCount === 1 ? "setting or stage" : "settings or stages"}`;
   return (
     <section
       aria-label="Publish saved draft"
-      className="min-w-0 scroll-mt-8 space-y-3 border-t border-border pt-4"
+      className="min-w-0 scroll-mt-8 space-y-3"
       id="publish-review"
       tabIndex={-1}
     >
@@ -142,42 +171,12 @@ export function PublishReview({
           </p>
         ) : null}
       </div>
-      <details
-        className="min-w-0 space-y-3"
-        onToggle={(event) => setDiffOpen(event.currentTarget.open)}
-      >
-        <summary className="cursor-pointer py-2 text-sm font-medium">
-          Compare saved draft · {changes}
-        </summary>
-        {diffOpen ? (
-          <>
-            {policies.length ? (
-              <section
-                aria-label="Staged policy requirements"
-                className="space-y-4 rounded-[4px] border border-border p-3"
-              >
-                <p className="type-secondary text-muted">
-                  Publication creates policy revisions from these requirements.
-                </p>
-                {policies.map(({ title, requirements }) => (
-                  <div className="space-y-2" key={title}>
-                    <h3 className="text-sm font-medium">{title}</h3>
-                    <dl className="grid gap-2 text-xs sm:grid-cols-2">
-                      {requirements.map(([label, value]) => (
-                        <div className="min-w-0 break-words" key={label}>
-                          <dt className="text-muted">{label}</dt>
-                          <dd>{value}</dd>
-                        </div>
-                      ))}
-                    </dl>
-                  </div>
-                ))}
-              </section>
-            ) : null}
-            {diff}
-          </>
-        ) : null}
-      </details>
+      <p className="type-secondary text-muted">
+        <a className="text-accent underline underline-offset-2" href="#saved-draft-diff">
+          {changes}
+        </a>{" "}
+        compared with the published definition.
+      </p>
       <DestructiveConfirmationDialog
         actionDisabled={!ready || !matches}
         actionLabel={shadow ? "Publish in shadow mode" : "Publish draft"}

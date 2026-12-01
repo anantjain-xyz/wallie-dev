@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 
 import { ExecutionProfileFields } from "@/components/shared/execution-profile-fields";
-import { MetadataItem, MetadataList, PageSection } from "@/components/ui/page-shell";
+import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
+import { DefinitionPanel } from "@/features/factory-definition/definition-sections";
 import { fetchFactoryEditor } from "@/features/factory-definition/editor-requests";
 import type { FactoryEditorDocument } from "@/lib/factory-definitions/editor-contracts";
 import {
@@ -42,8 +43,9 @@ export function FactoryExecutionProfilePanel({
 
   const current = result?.key === key ? result.data : null;
   return (
-    <PageSection
+    <DefinitionPanel
       anchorId="execution-profile"
+      readOnly
       title={
         kind === "draft"
           ? "Execution profile for this draft"
@@ -65,7 +67,7 @@ export function FactoryExecutionProfilePanel({
           </p>
         )}
       </div>
-    </PageSection>
+    </DefinitionPanel>
   );
 }
 

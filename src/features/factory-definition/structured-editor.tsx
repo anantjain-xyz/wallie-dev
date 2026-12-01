@@ -11,6 +11,12 @@ import {
 import { MultiSelectField } from "@/components/ui/multi-select-field";
 import { SelectField } from "@/components/ui/select";
 import { ContextDocumentsEditor } from "@/features/factory-definition/context-documents-editor";
+import {
+  DefinitionSection,
+  definitionSectionId,
+  definitionSections,
+  type DefinitionSectionKey,
+} from "@/features/factory-definition/definition-sections";
 import { FactoryRepositoryBindingsEditor } from "@/features/factory-definition/repository-bindings-editor";
 import { ModelRoutingEditor } from "@/features/factory-definition/model-routing-editor";
 import { PipelineTextField, PipelineVariableHelp } from "@/features/pipeline/editor-primitives";
@@ -54,31 +60,25 @@ const sandboxLabels = {
   daytona: "Daytona",
 } satisfies Record<SerialFactoryDefinition["sandboxProvider"], string>;
 
-const referenceFields = [
-  {
-    key: "pipeline",
+const referenceFields = {
+  pipeline: {
     label: "Pipeline",
     empty: "Choose a pipeline",
     unavailable: "Pipeline unavailable",
   },
-  {
-    key: "executionPolicy",
+  executionPolicy: {
     label: "Execution policy revision",
     empty: "No policy pinned",
     unavailable: "Execution policy revision unavailable",
   },
-  {
-    key: "deliveryPolicy",
+  deliveryPolicy: {
     label: "Delivery policy revision",
     empty: "No policy pinned",
     unavailable: "Delivery policy revision unavailable",
   },
-] as const satisfies readonly {
-  key: keyof SerialFactoryDefinition;
-  label: string;
-  empty: string;
-  unavailable: string;
-}[];
+} as const satisfies Partial<
+  Record<keyof SerialFactoryDefinition, { label: string; empty: string; unavailable: string }>
+>;
 
 const numericAgentFields = [
   {
@@ -160,7 +160,8 @@ export function StructuredFactoryDefinitionEditor({
   contextProposal,
   governanceHref,
   disabled,
-  expandAdvanced,
+  extras,
+  firstSectionNumber = 1,
   namedReferences,
   onChange,
   onPipelineNameChange,
@@ -181,7 +182,9 @@ export function StructuredFactoryDefinitionEditor({
   contextProposal?: ContextDocumentReference;
   governanceHref?: string;
   disabled?: boolean;
-  expandAdvanced?: boolean;
+  /** Panels shown under a section's fields: what they resolve to, or a check to run. */
+  extras?: Partial<Record<DefinitionSectionKey, ReactNode>>;
+  firstSectionNumber?: number;
   namedReferences?: ReferencePickerCatalog;
   onChange: (value: SerialFactoryDefinition) => void;
   onPipelineNameChange?: (name: string) => void;
@@ -356,738 +359,765 @@ export function StructuredFactoryDefinitionEditor({
         ]
       : []),
   ];
-  const advancedFields = (
-    <>
-      <section
-        aria-labelledby="definition-runtime"
-        className="min-w-0 space-y-4 border-t border-border pt-6"
-      >
-        <h3 className="type-section-title text-foreground" id="definition-runtime" tabIndex={-1}>
-          Runtime
-        </h3>
-        {sandboxConnectionsHref ? (
-          <p className="type-secondary text-muted">
-            The sandbox provider applies to new sessions after publication. Manage workspace
-            connections in{" "}
-            <Link className="underline" href={sandboxConnectionsHref}>
-              Sandbox connections
-            </Link>
-            .
-          </p>
-        ) : null}
-        {!sandboxAvailable || !readySandboxProviders.includes(value.sandboxProvider) ? (
-          <p className="type-secondary text-warning">
-            {sandboxAvailable
-              ? `Connect ${sandboxLabels[value.sandboxProvider]} before running the factory check.`
-              : "The saved sandbox provider isn’t enabled in this deployment. Choose an enabled provider to save the draft."}
-          </p>
-        ) : null}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <SelectField
-            id="definition-field-sandboxProvider"
-            disabled={disabled || !enabledSandboxProviders.length}
-            label="Sandbox provider"
-            onValueChange={(next) => {
-              if (disabled) return;
-              const provider = sandboxProviderSchema.safeParse(next);
-              if (provider.success && enabledSandboxProviders.includes(provider.data)) {
-                update("sandboxProvider", provider.data);
-              }
-            }}
-            options={sandboxOptions}
-            value={value.sandboxProvider}
-          />
-          <SelectField
-            id="definition-field-agent-provider"
-            disabled={disabled}
-            label="Agent provider"
-            onValueChange={(next) => {
-              if (disabled) return;
-              const provider = agentConfigValueSchemas.agent_provider.safeParse(next);
-              if (!provider.success || provider.data === agent.provider) return;
-              updateAgent({
-                provider: provider.data,
-                model: getRecommendedAgentModel(provider.data),
-                effort: agentProviderSupportsEffort(provider.data) ? agent.effort : null,
-              });
-            }}
-            options={AGENT_PROVIDERS.map((provider) => ({
-              label: AGENT_PROVIDER_LABELS[provider],
-              value: provider,
-            }))}
-            value={agent.provider}
-          />
-          <TextField
-            id="definition-field-agent-model"
-            label="Model"
-            onChange={(model) => updateAgent({ model })}
-            value={agent.model}
-          />
-          <SelectField
-            id="definition-field-agent-effort"
-            disabled={
-              disabled || (!agentProviderSupportsEffort(agent.provider) && agent.effort === null)
-            }
-            emptyOption={AGENT_EFFORT_EMPTY_OPTION}
-            label="Reasoning effort"
-            onValueChange={(effort) => {
-              if (disabled) return;
-              if (!effort) {
-                updateAgent({ effort: null });
-                return;
-              }
-              const parsed = agentConfigValueSchemas.agent_effort.safeParse(effort);
-              if (parsed.success) updateAgent({ effort: parsed.data });
-            }}
-            options={AGENT_EFFORT_SELECT_OPTIONS}
-            value={agent.effort ?? ""}
-          />
-          {numericAgentFields.map(({ key, label, min, max }) => {
-            const number =
-              key === "stallTimeoutMs" ? stallTimeoutMsToMinutes(agent[key]) : agent[key];
-            return (
-              <Field key={key} label={label}>
-                <input
-                  className="ui-input"
-                  id={`definition-field-agent-${key}`}
-                  max={max}
-                  min={min}
-                  onChange={(event) => {
-                    const next = event.target.valueAsNumber;
-                    updateAgent({
-                      [key]: key === "stallTimeoutMs" ? stallTimeoutMinutesToMs(next) : next,
-                    });
-                  }}
-                  step={key === "stallTimeoutMs" ? "any" : 1}
-                  type="number"
-                  value={Number.isFinite(number) ? number : ""}
-                />
-              </Field>
-            );
-          })}
-        </div>
-      </section>
 
-      <section
-        aria-labelledby={`${editorId}-references`}
-        className="min-w-0 space-y-4 border-t border-border pt-6"
-      >
-        <h3 className="type-section-title text-foreground" id={`${editorId}-references`}>
-          References
-        </h3>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {referenceFields.map(({ key, label, empty, unavailable }) => {
-            const options = namedReferences?.options[key] ?? [];
-            const selected = findReference(options, value[key] ?? "");
-            const matchesPipeline =
-              key !== "deliveryPolicy" || !selected || selected.pipelineId === pipelineId;
-            return (
-              <ReferencePicker
-                key={key}
-                id={`definition-field-${key}`}
-                catalog={namedReferences}
-                kind={key}
-                options={
-                  key === "deliveryPolicy"
-                    ? options.filter(
-                        (option) => option.pipelineId === pipelineId || option.id === value[key],
-                      )
-                    : options
-                }
-                label={label}
-                empty={empty}
-                unavailable={unavailable}
-                selectedAllowed={matchesPipeline}
-                onChange={(next) => update(key, key === "pipeline" ? next : next || null)}
-                value={value[key] ?? ""}
-                disabled={disabled}
-              />
-            );
-          })}
-          <div className="space-y-1.5">
-            <ReferencePicker
-              catalog={namedReferences}
-              kind="implementationAgent"
-              id="definition-field-implementationAgent"
-              label="Implementation agent prompt revision"
-              onChange={(next) =>
-                onChange(
-                  withImplementationAgent(
-                    value,
-                    next || undefined,
-                    currentAgentId,
-                    findReference(promptChoices, next)?.agentId,
-                  ),
-                )
-              }
-              empty="Use factory default"
-              unavailable="Agent prompt revision unavailable"
-              options={promptChoices}
-              value={value.implementationAgent ?? ""}
-              disabled={disabled}
-            />
-            <p className="type-annotation text-muted">
-              Agent instructions are fixed text. Template variables stay literal.
-              {agentsHref ? (
-                <>
-                  {" "}
-                  <Link
-                    className="text-accent underline underline-offset-2"
-                    href={agentsHref}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Browse agents (new tab)
-                  </Link>
-                  .
-                </>
-              ) : null}
-            </p>
-          </div>
-          <ReferenceSelectionList
-            id="definition-field-skills"
-            catalog={namedReferences}
-            kind="skills"
-            label="Skills"
-            addLabel="Add a skill revision"
-            empty="No skill revisions selected."
-            unavailable="Skill revision unavailable"
-            onChange={(next) => {
-              if (next.length <= MAX_FACTORY_SKILL_REVISIONS) update("skills", next);
-            }}
-            values={value.skills}
-            options={skillOptions}
-            disabled={disabled}
-            limit={MAX_FACTORY_SKILL_REVISIONS}
-          />
-        </div>
-      </section>
-
-      <section
-        aria-labelledby={`${editorId}-scorers`}
-        className="min-w-0 space-y-3 border-t border-border pt-6"
-      >
-        <h3 className="type-section-title text-foreground" id={`${editorId}-scorers`}>
-          Scorers
-        </h3>
-        <ReferenceSelectionList
-          id="definition-field-scorerRevisionIds"
-          catalog={namedReferences}
-          kind="scorers"
-          label="Scorers"
-          addLabel="Add a scorer revision"
-          empty="No scorer revisions selected."
-          unavailable="Scorer revision unavailable"
-          onChange={(next) => {
-            if (next.length <= MAX_FACTORY_SCORER_REVISIONS) updateScorers(next);
-          }}
-          values={scorerRevisionIds}
-          options={scorerOptions}
-          disabled={disabled}
-          limit={MAX_FACTORY_SCORER_REVISIONS}
-        />
-      </section>
-
-      <section
-        aria-labelledby="definition-field-mcpBindings"
-        className="min-w-0 space-y-4 border-t border-border pt-6"
-      >
-        <h3
-          className="type-section-title text-foreground"
-          id="definition-field-mcpBindings"
-          tabIndex={-1}
-        >
-          Tool bindings
-        </h3>
-        {mcpBindings.length ? (
-          <ol className="space-y-4">
-            {mcpBindings.map((binding, index) => {
-              const tool = findReference(toolOptions, binding.toolRevisionId);
-              const permittedOperations =
-                tool?.unavailable || grant?.unavailable
-                  ? []
-                  : (tool?.operations?.filter((operation) =>
-                      grant?.toolIds?.includes(
-                        mcpOperationScopeId(binding.toolRevisionId, operation),
-                      ),
-                    ) ?? []);
-              const credentials = namedReferences?.options.bindings ?? [];
-              const eligibleBinding = (option: (typeof credentials)[number]) =>
-                Boolean(
-                  tool?.authKind === "bearer" &&
-                  grant &&
-                  !grant.unavailable &&
-                  permittedOperations.length &&
-                  currentAgentId &&
-                  option.agentId === currentAgentId &&
-                  option.grantId === executionGrant?.id &&
-                  option.principalId === grant.principalId &&
-                  option.toolId === binding.toolRevisionId,
-                );
-              const selectedBinding = findReference(credentials, binding.secretBindingId ?? "");
-              return (
-                <li className="min-w-0 space-y-4 rounded-md border border-border p-4" key={index}>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <ReferencePicker
-                      catalog={namedReferences}
-                      kind="tools"
-                      id={`definition-field-mcpBindings-${index}-toolRevisionId`}
-                      label={`Tool revision ${index + 1}`}
-                      options={toolOptions.filter(
-                        ({ id }) =>
-                          id === binding.toolRevisionId ||
-                          !mcpBindings.some((other) => other.toolRevisionId === id),
-                      )}
-                      onChange={(toolRevisionId) => {
-                        if (toolRevisionId === binding.toolRevisionId) return;
-                        updateTool(index, {
-                          toolRevisionId,
-                          operations: [],
-                          secretBindingId: undefined,
-                        });
-                      }}
-                      empty="Choose an approved tool revision"
-                      unavailable="Tool revision unavailable"
-                      disabled={disabled}
-                      value={binding.toolRevisionId}
-                    />
-                    {tool?.authKind === "bearer" || binding.secretBindingId ? (
-                      <ReferencePicker
-                        catalog={namedReferences}
-                        kind="bindings"
-                        id={`definition-field-mcpBindings-${index}-secretBindingId`}
-                        label="MCP secret binding"
-                        options={credentials.filter(
-                          (option) =>
-                            eligibleBinding(option) || option.id === binding.secretBindingId,
-                        )}
-                        selectedAllowed={!selectedBinding || eligibleBinding(selectedBinding)}
-                        onChange={(id) => updateTool(index, { secretBindingId: id || undefined })}
-                        empty="Credential required · choose a saved binding"
-                        unavailable="Credential binding unavailable"
-                        value={binding.secretBindingId ?? ""}
-                        disabled={disabled}
-                      />
-                    ) : tool?.authKind === "none" ? (
-                      <p className="type-secondary self-end text-muted">
-                        No authentication required.
-                      </p>
-                    ) : null}
-                  </div>
-                  <MultiSelectField
-                    description="Choose operations approved by both this tool revision and the execution grant."
-                    disabled={disabled}
-                    emptyMessage="Choose a tool revision and a grant with approved operations."
-                    id={`definition-field-mcpBindings-${index}-operations`}
-                    label="Allowed operations"
-                    options={[...new Set([...permittedOperations, ...binding.operations])].map(
-                      (name) => ({
-                        value: name,
-                        label: permittedOperations.includes(name) ? name : `${name} · Unavailable`,
-                      }),
-                    )}
-                    summary={
-                      binding.operations.length
-                        ? `${binding.operations.length} selected`
-                        : "Choose operations"
-                    }
-                    onValuesChange={(operations) => updateTool(index, { operations })}
-                    values={binding.operations}
-                  />
-                  <button
-                    aria-label={`Remove tool binding ${index + 1}`}
-                    className="ui-button"
-                    onClick={() => {
-                      const remaining = mcpBindings.filter((_, position) => position !== index);
-                      update("mcpBindings", remaining.length ? remaining : undefined);
-                    }}
-                    type="button"
-                  >
-                    Remove binding
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-        ) : null}
-        <button
-          className="ui-button"
-          disabled={mcpBindings.length >= MAX_MCP_BINDINGS}
-          onClick={() =>
-            update("mcpBindings", [...mcpBindings, { toolRevisionId: "", operations: [] }])
-          }
-          type="button"
-        >
-          Add tool binding
-        </button>
-      </section>
-
-      <section
-        aria-labelledby={`${editorId}-authority`}
-        className="min-w-0 space-y-4 border-t border-border pt-6"
-      >
-        <h3 className="type-section-title text-foreground" id={`${editorId}-authority`}>
-          Execution authority
-        </h3>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <ReferencePicker
-            catalog={namedReferences}
-            kind="grants"
-            id="definition-field-executionGrant"
-            label="Execution grant"
-            options={grantOptions}
-            onChange={(key) => {
-              if (key === grantKey) return;
-              const next = findReference(grantOptions, key);
-              if (key && (!next?.grantId || !next.version)) return;
-              onChange({
-                ...value,
-                credentialBindingId: undefined,
-                executionGrant:
-                  next?.grantId && next.version
-                    ? { id: next.grantId, version: next.version }
-                    : undefined,
-                mcpBindings: value.mcpBindings?.map((binding) => ({
-                  ...binding,
-                  secretBindingId: undefined,
-                })),
-              });
-            }}
-            empty="Use session creator"
-            unavailable={`Grant unavailable${executionGrant ? ` · v${executionGrant.version}` : ""}`}
-            value={grantKey}
-            disabled={disabled}
-          />
-        </div>
-        <p className="type-annotation text-muted">
-          Save the grant in the draft to attach its service credential. Secret values stay in
-          Settings.
-          {governanceHref ? (
-            <>
-              {" "}
-              <Link
-                className="text-accent underline underline-offset-2"
-                href={governanceHref}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Review execution grants (new tab)
-              </Link>
-              .
-            </>
-          ) : null}
-        </p>
-      </section>
-      <ContextDocumentsEditor
+  function referencePicker(key: keyof typeof referenceFields) {
+    const { label, empty, unavailable } = referenceFields[key];
+    const options = namedReferences?.options[key] ?? [];
+    const selected = findReference(options, value[key] ?? "");
+    const matchesPipeline =
+      key !== "deliveryPolicy" || !selected || selected.pipelineId === pipelineId;
+    return (
+      <ReferencePicker
+        key={key}
+        id={`definition-field-${key}`}
         catalog={namedReferences}
-        contextHref={contextHref}
-        grant={executionGrant}
-        value={value.contextDocuments}
-        proposal={contextProposal}
+        kind={key}
+        options={
+          key === "deliveryPolicy"
+            ? options.filter(
+                (option) => option.pipelineId === pipelineId || option.id === value[key],
+              )
+            : options
+        }
+        label={label}
+        empty={empty}
+        unavailable={unavailable}
+        selectedAllowed={matchesPipeline}
+        onChange={(next) => update(key, key === "pipeline" ? next : next || null)}
+        value={value[key] ?? ""}
         disabled={disabled}
-        onChange={(next) => update("contextDocuments", next)}
       />
+    );
+  }
 
-      <ModelRoutingEditor
-        benchmarksHref={benchmarksHref}
-        catalog={namedReferences}
-        qualification={routingQualification}
-        disabled={disabled}
-        onChange={(next) => update("modelRouting", next)}
-        value={value.modelRouting}
-      />
-    </>
-  );
+  function sectionProps(key: DefinitionSectionKey) {
+    const index = definitionSections.findIndex((section) => section.key === key);
+    return {
+      id: definitionSectionId(key),
+      number: firstSectionNumber + index,
+      title: definitionSections[index].title,
+    };
+  }
 
   return (
-    <fieldset className="min-w-0 space-y-7" disabled={disabled}>
-      <legend className="sr-only">Structured factory definition</legend>
-
-      <section aria-labelledby="definition-field-stages" className="min-w-0 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3
-            className="type-section-title scroll-mt-24 text-foreground"
-            id="definition-field-stages"
-            tabIndex={-1}
-          >
-            Stages
-          </h3>
+    <div className="min-w-0 space-y-10">
+      <DefinitionSection
+        actions={
           <button
             className="ui-button"
+            disabled={disabled}
             id={`${editorId}-add-stage`}
             onClick={addStage}
             type="button"
           >
             Add stage
           </button>
-        </div>
-        {pipelinePresentation && onPipelineNameChange ? (
-          <PipelineTextField
-            description="The name changes when this draft is published."
-            disabled={Boolean(disabled)}
-            error={pipelineNameError}
-            id="definition-field-pipelineName"
-            label="Pipeline name"
-            maxLength={80}
-            onChange={onPipelineNameChange}
-            placeholder="Pipeline name"
-            value={pipelinePresentation.name}
-          />
-        ) : pipeline ? (
-          <p className="type-annotation text-muted">
-            Save the draft with the selected pipeline to rename it or browse its archived stages.
-          </p>
-        ) : null}
-        <p className="type-secondary max-w-[65ch] text-muted">
-          Stages run in order. Each stage waits for approval before the next starts.
-        </p>
-        <p className="sr-only" role="status">
-          {stageAnnouncement}
-        </p>
-        <ol aria-label="Stage order" className="divide-y divide-border border-y border-border">
-          {stages.map((stage, index) => {
-            const stageLabel = stage.name.trim() || `Stage ${index + 1}`;
-            const stagePrefix = `${editorId}-stage-${index}`;
-            const stageField = `definition-field-stages-${index}`;
-            const key = stageKeys.has(stage.id) ? `${stage.id}:${index}` : stage.id;
-            stageKeys.add(stage.id);
-            return (
-              <li aria-labelledby={`${stagePrefix}-title`} className="min-w-0" key={key}>
-                <details
-                  className="group/stage"
-                  data-definition-stage=""
-                  name={`${editorId}-stages`}
-                  open={index === 0}
-                >
-                  <summary className="min-h-11 cursor-pointer px-3 py-3 text-muted group-open/stage:bg-accent-soft group-open/stage:text-foreground hover:bg-control-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-                    <h4
-                      className="inline break-words text-sm font-semibold text-foreground"
-                      id={`${stagePrefix}-title`}
-                      tabIndex={-1}
-                    >
-                      {index + 1}. {stageLabel}
-                    </h4>
-                  </summary>
-                  <div className="min-w-0 space-y-4 px-3 py-4 sm:px-4">
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <TextField
-                        id={`${stageField}-name`}
-                        label="Stage name"
-                        maxLength={80}
-                        onChange={(name) => updateStage(index, { name })}
-                        value={stage.name}
-                      />
-                      <TextField
-                        id={`${stageField}-slug`}
-                        label="Stage slug"
-                        maxLength={64}
-                        onChange={(slug) => updateStage(index, { slug })}
-                        value={stage.slug}
-                      />
-                    </div>
-                    <TextField
-                      id={`${stageField}-description`}
-                      label="Description"
-                      maxLength={500}
-                      onChange={(description) => updateStage(index, { description })}
-                      value={stage.description}
-                    />
-                    <Field label="Stage prompt">
-                      <textarea
-                        className="ui-textarea font-mono"
-                        id={`${stageField}-promptTemplateMd`}
-                        maxLength={20_000}
-                        onChange={(event) =>
-                          updateStage(index, { promptTemplateMd: event.target.value })
-                        }
-                        rows={5}
-                        value={stage.promptTemplateMd}
-                      />
-                    </Field>
-                    <PipelineVariableHelp priorStages={stages.slice(0, index)} />
-                    <fieldset className="space-y-2">
-                      <legend className="text-[13px] font-medium">Who can approve?</legend>
-                      {[true, false].map((anyone) => (
-                        <label
-                          key={String(anyone)}
-                          className="flex min-h-9 items-center gap-2 text-[13px]"
-                        >
-                          <input
-                            checked={stage.anyoneCanApprove === anyone}
-                            className="size-4 accent-accent"
-                            id={anyone ? `${stageField}-anyoneCanApprove` : undefined}
-                            name={`${stagePrefix}-approval`}
-                            onChange={() => updateStage(index, { anyoneCanApprove: anyone })}
-                            type="radio"
-                          />
-                          {anyone ? "Any eligible workspace member" : "Choose approvers"}
-                        </label>
-                      ))}
-                      {!stage.anyoneCanApprove ? (
-                        <>
-                          <MultiSelectField
-                            id={`${stageField}-approverMemberIds`}
-                            label="Approvers"
-                            disabled={disabled}
-                            description="If no members are selected, workspace owners and admins can approve."
-                            emptyMessage="No human members are available."
-                            onValuesChange={(approverMemberIds) =>
-                              updateStage(index, { approverMemberIds })
-                            }
-                            options={[
-                              ...new Set([
-                                ...stage.approverMemberIds,
-                                ...approvers
-                                  .filter(({ unavailable }) => !unavailable)
-                                  .map(({ id }) => id),
-                              ]),
-                            ].map((id) => ({
-                              value: id,
-                              label: displayedReference(
-                                findReference(approvers, id),
-                                "Workspace member unavailable",
-                              ),
-                            }))}
-                            summary={
-                              stage.approverMemberIds.length
-                                ? `${stage.approverMemberIds.length} selected`
-                                : "Choose members"
-                            }
-                            values={stage.approverMemberIds}
-                          />
-                          {namedReferences?.hasMore("approvers") ? (
-                            <button
-                              className="ui-button"
-                              disabled={disabled || Boolean(namedReferences.pending)}
-                              onClick={() => namedReferences.loadMore("approvers")}
-                              type="button"
-                            >
-                              {namedReferences.pending === "approvers"
-                                ? "Loading members…"
-                                : "Show more members"}
-                            </button>
-                          ) : null}
-                        </>
-                      ) : null}
-                    </fieldset>
-                    <div className="flex min-w-0 flex-wrap gap-1.5">
-                      <button
-                        className="ui-button"
-                        aria-label={`Move ${stageLabel} up`}
-                        disabled={index === 0}
-                        onClick={() => moveStage(index, -1)}
-                        type="button"
-                      >
-                        Move up
-                      </button>
-                      <button
-                        className="ui-button"
-                        aria-label={`Move ${stageLabel} down`}
-                        disabled={index === stages.length - 1}
-                        onClick={() => moveStage(index, 1)}
-                        type="button"
-                      >
-                        Move down
-                      </button>
-                      <button
-                        className="ui-button"
-                        aria-label={`Remove stage ${stageLabel} from draft`}
-                        disabled={stages.length === 1}
-                        onClick={() => removeStage(index)}
-                        type="button"
-                      >
-                        Remove stage
-                      </button>
-                    </div>
-                  </div>
-                </details>
-              </li>
-            );
-          })}
-        </ol>
-        <details className="min-w-0 space-y-2">
-          <summary className="w-fit cursor-pointer py-1 text-sm font-medium">
-            Pipeline-wide rules
-          </summary>
-          <Field label="Operating rules">
-            <textarea
-              className="ui-textarea font-mono"
-              id="definition-field-operatingRulesMd"
-              maxLength={20_000}
-              onChange={(event) => update("operatingRulesMd", event.target.value)}
-              rows={4}
-              value={value.operatingRulesMd}
-            />
-          </Field>
-        </details>
-        {archivedStages?.length ? (
-          <details>
-            <summary className="w-fit cursor-pointer py-1 text-sm font-medium">
-              Archived stages ({archivedStages.length})
-            </summary>
-            <ul className="divide-y divide-border">
-              {archivedStages.map((stage) => {
-                const { archivedAt } = stage;
-                const slugInUse = stages.some(({ slug }) => slug === stage.slug);
+        }
+        description="Stages run in order. Each stage waits for approval before the next starts."
+        headingId="definition-field-stages"
+        {...sectionProps("stages")}
+      >
+        <div className="ui-sheet min-w-0 p-4 sm:p-5">
+          <fieldset className="min-w-0 space-y-4" disabled={disabled}>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {referencePicker("pipeline")}
+              {pipelinePresentation && onPipelineNameChange ? (
+                <PipelineTextField
+                  description="The name changes when this draft is published."
+                  disabled={Boolean(disabled)}
+                  error={pipelineNameError}
+                  id="definition-field-pipelineName"
+                  label="Pipeline name"
+                  maxLength={80}
+                  onChange={onPipelineNameChange}
+                  placeholder="Pipeline name"
+                  value={pipelinePresentation.name}
+                />
+              ) : pipeline ? (
+                <p className="type-annotation text-muted">
+                  Save the draft with the selected pipeline to rename it or browse its archived
+                  stages.
+                </p>
+              ) : null}
+            </div>
+            <p className="sr-only" role="status">
+              {stageAnnouncement}
+            </p>
+            <ol aria-label="Stage order" className="divide-y divide-border border-y border-border">
+              {stages.map((stage, index) => {
+                const stageLabel = stage.name.trim() || `Stage ${index + 1}`;
+                const stagePrefix = `${editorId}-stage-${index}`;
+                const stageField = `definition-field-stages-${index}`;
+                const key = stageKeys.has(stage.id) ? `${stage.id}:${index}` : stage.id;
+                stageKeys.add(stage.id);
                 return (
-                  <li
-                    className="flex flex-wrap items-center justify-between gap-2 py-2"
-                    key={stage.id}
-                  >
-                    <div className="min-w-0 break-words text-sm">
-                      <p className="font-medium">{stage.name}</p>
-                      <p className="text-muted">
-                        {stage.slug} · <time dateTime={archivedAt}>{archivedAt.slice(0, 10)}</time>
-                      </p>
-                      {slugInUse ? (
-                        <p className="text-muted">
-                          Change the active stage’s slug before restoring.
-                        </p>
-                      ) : null}
-                    </div>
-                    <button
-                      aria-label={`Restore ${stage.name} to draft`}
-                      className="ui-button"
-                      disabled={slugInUse}
-                      onClick={() => restoreStage(stage)}
-                      type="button"
+                  <li aria-labelledby={`${stagePrefix}-title`} className="min-w-0" key={key}>
+                    <details
+                      className="group/stage"
+                      data-definition-stage=""
+                      name={`${editorId}-stages`}
+                      open={index === 0}
                     >
-                      Restore
-                    </button>
+                      <summary className="min-h-11 cursor-pointer px-3 py-3 text-muted group-open/stage:bg-accent-soft group-open/stage:text-foreground hover:bg-control-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+                        <h3
+                          className="inline break-words text-sm font-semibold text-foreground"
+                          id={`${stagePrefix}-title`}
+                          tabIndex={-1}
+                        >
+                          {index + 1}. {stageLabel}
+                        </h3>
+                      </summary>
+                      <div className="min-w-0 space-y-4 px-3 py-4 sm:px-4">
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <TextField
+                            id={`${stageField}-name`}
+                            label="Stage name"
+                            maxLength={80}
+                            onChange={(name) => updateStage(index, { name })}
+                            value={stage.name}
+                          />
+                          <TextField
+                            id={`${stageField}-slug`}
+                            label="Stage slug"
+                            maxLength={64}
+                            onChange={(slug) => updateStage(index, { slug })}
+                            value={stage.slug}
+                          />
+                        </div>
+                        <TextField
+                          id={`${stageField}-description`}
+                          label="Description"
+                          maxLength={500}
+                          onChange={(description) => updateStage(index, { description })}
+                          value={stage.description}
+                        />
+                        <Field label="Stage prompt">
+                          <textarea
+                            className="ui-textarea font-mono"
+                            id={`${stageField}-promptTemplateMd`}
+                            maxLength={20_000}
+                            onChange={(event) =>
+                              updateStage(index, { promptTemplateMd: event.target.value })
+                            }
+                            rows={5}
+                            value={stage.promptTemplateMd}
+                          />
+                        </Field>
+                        <PipelineVariableHelp priorStages={stages.slice(0, index)} />
+                        <fieldset className="space-y-2">
+                          <legend className="text-[13px] font-medium">Who can approve?</legend>
+                          {[true, false].map((anyone) => (
+                            <label
+                              key={String(anyone)}
+                              className="flex min-h-9 items-center gap-2 text-[13px]"
+                            >
+                              <input
+                                checked={stage.anyoneCanApprove === anyone}
+                                className="size-4 accent-accent"
+                                id={anyone ? `${stageField}-anyoneCanApprove` : undefined}
+                                name={`${stagePrefix}-approval`}
+                                onChange={() => updateStage(index, { anyoneCanApprove: anyone })}
+                                type="radio"
+                              />
+                              {anyone ? "Any eligible workspace member" : "Choose approvers"}
+                            </label>
+                          ))}
+                          {!stage.anyoneCanApprove ? (
+                            <>
+                              <MultiSelectField
+                                id={`${stageField}-approverMemberIds`}
+                                label="Approvers"
+                                disabled={disabled}
+                                description="If no members are selected, workspace owners and admins can approve."
+                                emptyMessage="No human members are available."
+                                onValuesChange={(approverMemberIds) =>
+                                  updateStage(index, { approverMemberIds })
+                                }
+                                options={[
+                                  ...new Set([
+                                    ...stage.approverMemberIds,
+                                    ...approvers
+                                      .filter(({ unavailable }) => !unavailable)
+                                      .map(({ id }) => id),
+                                  ]),
+                                ].map((id) => ({
+                                  value: id,
+                                  label: displayedReference(
+                                    findReference(approvers, id),
+                                    "Workspace member unavailable",
+                                  ),
+                                }))}
+                                summary={
+                                  stage.approverMemberIds.length
+                                    ? `${stage.approverMemberIds.length} selected`
+                                    : "Choose members"
+                                }
+                                values={stage.approverMemberIds}
+                              />
+                              {namedReferences?.hasMore("approvers") ? (
+                                <button
+                                  className="ui-button"
+                                  disabled={disabled || Boolean(namedReferences.pending)}
+                                  onClick={() => namedReferences.loadMore("approvers")}
+                                  type="button"
+                                >
+                                  {namedReferences.pending === "approvers"
+                                    ? "Loading members…"
+                                    : "Show more members"}
+                                </button>
+                              ) : null}
+                            </>
+                          ) : null}
+                        </fieldset>
+                        <div className="flex min-w-0 flex-wrap gap-1.5">
+                          <button
+                            className="ui-button"
+                            aria-label={`Move ${stageLabel} up`}
+                            disabled={index === 0}
+                            onClick={() => moveStage(index, -1)}
+                            type="button"
+                          >
+                            Move up
+                          </button>
+                          <button
+                            className="ui-button"
+                            aria-label={`Move ${stageLabel} down`}
+                            disabled={index === stages.length - 1}
+                            onClick={() => moveStage(index, 1)}
+                            type="button"
+                          >
+                            Move down
+                          </button>
+                          <button
+                            className="ui-button"
+                            aria-label={`Remove stage ${stageLabel} from draft`}
+                            disabled={stages.length === 1}
+                            onClick={() => removeStage(index)}
+                            type="button"
+                          >
+                            Remove stage
+                          </button>
+                        </div>
+                      </div>
+                    </details>
                   </li>
                 );
               })}
-            </ul>
-          </details>
-        ) : null}
-      </section>
-      <section
-        aria-labelledby="definition-field-repositories"
-        className="min-w-0 space-y-4 border-t border-border pt-5"
+            </ol>
+            <div className="space-y-2 pt-2">
+              <h3 className="text-sm font-semibold text-foreground">Pipeline-wide rules</h3>
+              <Field label="Operating rules">
+                <textarea
+                  className="ui-textarea font-mono"
+                  id="definition-field-operatingRulesMd"
+                  maxLength={20_000}
+                  onChange={(event) => update("operatingRulesMd", event.target.value)}
+                  rows={4}
+                  value={value.operatingRulesMd}
+                />
+              </Field>
+            </div>
+            {archivedStages?.length ? (
+              <details>
+                <summary className="w-fit cursor-pointer py-1 text-sm font-medium">
+                  Archived stages ({archivedStages.length})
+                </summary>
+                <ul className="divide-y divide-border">
+                  {archivedStages.map((stage) => {
+                    const { archivedAt } = stage;
+                    const slugInUse = stages.some(({ slug }) => slug === stage.slug);
+                    return (
+                      <li
+                        className="flex flex-wrap items-center justify-between gap-2 py-2"
+                        key={stage.id}
+                      >
+                        <div className="min-w-0 break-words text-sm">
+                          <p className="font-medium">{stage.name}</p>
+                          <p className="text-muted">
+                            {stage.slug} ·{" "}
+                            <time dateTime={archivedAt}>{archivedAt.slice(0, 10)}</time>
+                          </p>
+                          {slugInUse ? (
+                            <p className="text-muted">
+                              Change the active stage’s slug before restoring.
+                            </p>
+                          ) : null}
+                        </div>
+                        <button
+                          aria-label={`Restore ${stage.name} to draft`}
+                          className="ui-button"
+                          disabled={slugInUse}
+                          onClick={() => restoreStage(stage)}
+                          type="button"
+                        >
+                          Restore
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </details>
+            ) : null}
+          </fieldset>
+        </div>
+        {extras?.stages}
+      </DefinitionSection>
+
+      <DefinitionSection
+        headingId="definition-field-repositories"
+        {...sectionProps("repositories")}
       >
-        <h3
-          className="type-section-title scroll-mt-20 text-foreground"
-          id="definition-field-repositories"
-          tabIndex={-1}
-        >
-          Repository bindings
-        </h3>
-        <FactoryRepositoryBindingsEditor
-          onChange={(patch) => onChange({ ...value, ...patch })}
-          repositories={repositories}
-          value={value}
-        />
-      </section>
-      <details
-        className="min-w-0 border-t border-border pt-3"
-        id="definition-advanced"
-        open={expandAdvanced || undefined}
-      >
-        <summary className="w-fit cursor-pointer py-2 text-sm font-medium">
-          Runtime and advanced settings
-        </summary>
-        <div className="min-w-0 space-y-7 pt-3">{advancedFields}</div>
-      </details>
-    </fieldset>
+        <div className="ui-sheet min-w-0 p-4 sm:p-5">
+          <fieldset className="min-w-0" disabled={disabled}>
+            <FactoryRepositoryBindingsEditor
+              onChange={(patch) => onChange({ ...value, ...patch })}
+              repositories={repositories}
+              value={value}
+            />
+          </fieldset>
+        </div>
+        {extras?.repositories}
+      </DefinitionSection>
+
+      <DefinitionSection headingId="definition-runtime" {...sectionProps("runtime")}>
+        <div className="ui-sheet min-w-0 p-4 sm:p-5">
+          <fieldset className="min-w-0 space-y-4" disabled={disabled}>
+            {sandboxConnectionsHref ? (
+              <p className="type-secondary text-muted">
+                The sandbox provider applies to new sessions after publication. Manage workspace
+                connections in{" "}
+                <Link className="underline" href={sandboxConnectionsHref}>
+                  Sandbox connections
+                </Link>
+                .
+              </p>
+            ) : null}
+            {!sandboxAvailable || !readySandboxProviders.includes(value.sandboxProvider) ? (
+              <p className="type-secondary text-warning">
+                {sandboxAvailable
+                  ? `Connect ${sandboxLabels[value.sandboxProvider]} before running the factory check.`
+                  : "The saved sandbox provider isn’t enabled in this deployment. Choose an enabled provider to save the draft."}
+              </p>
+            ) : null}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <SelectField
+                id="definition-field-sandboxProvider"
+                disabled={disabled || !enabledSandboxProviders.length}
+                label="Sandbox provider"
+                onValueChange={(next) => {
+                  if (disabled) return;
+                  const provider = sandboxProviderSchema.safeParse(next);
+                  if (provider.success && enabledSandboxProviders.includes(provider.data)) {
+                    update("sandboxProvider", provider.data);
+                  }
+                }}
+                options={sandboxOptions}
+                value={value.sandboxProvider}
+              />
+              <SelectField
+                id="definition-field-agent-provider"
+                disabled={disabled}
+                label="Agent provider"
+                onValueChange={(next) => {
+                  if (disabled) return;
+                  const provider = agentConfigValueSchemas.agent_provider.safeParse(next);
+                  if (!provider.success || provider.data === agent.provider) return;
+                  updateAgent({
+                    provider: provider.data,
+                    model: getRecommendedAgentModel(provider.data),
+                    effort: agentProviderSupportsEffort(provider.data) ? agent.effort : null,
+                  });
+                }}
+                options={AGENT_PROVIDERS.map((provider) => ({
+                  label: AGENT_PROVIDER_LABELS[provider],
+                  value: provider,
+                }))}
+                value={agent.provider}
+              />
+              <TextField
+                id="definition-field-agent-model"
+                label="Model"
+                onChange={(model) => updateAgent({ model })}
+                value={agent.model}
+              />
+              <SelectField
+                id="definition-field-agent-effort"
+                disabled={
+                  disabled ||
+                  (!agentProviderSupportsEffort(agent.provider) && agent.effort === null)
+                }
+                emptyOption={AGENT_EFFORT_EMPTY_OPTION}
+                label="Reasoning effort"
+                onValueChange={(effort) => {
+                  if (disabled) return;
+                  if (!effort) {
+                    updateAgent({ effort: null });
+                    return;
+                  }
+                  const parsed = agentConfigValueSchemas.agent_effort.safeParse(effort);
+                  if (parsed.success) updateAgent({ effort: parsed.data });
+                }}
+                options={AGENT_EFFORT_SELECT_OPTIONS}
+                value={agent.effort ?? ""}
+              />
+              {numericAgentFields.map(({ key, label, min, max }) => {
+                const number =
+                  key === "stallTimeoutMs" ? stallTimeoutMsToMinutes(agent[key]) : agent[key];
+                return (
+                  <Field key={key} label={label}>
+                    <input
+                      className="ui-input"
+                      id={`definition-field-agent-${key}`}
+                      max={max}
+                      min={min}
+                      onChange={(event) => {
+                        const next = event.target.valueAsNumber;
+                        updateAgent({
+                          [key]: key === "stallTimeoutMs" ? stallTimeoutMinutesToMs(next) : next,
+                        });
+                      }}
+                      step={key === "stallTimeoutMs" ? "any" : 1}
+                      type="number"
+                      value={Number.isFinite(number) ? number : ""}
+                    />
+                  </Field>
+                );
+              })}
+            </div>
+          </fieldset>
+        </div>
+        {extras?.runtime}
+      </DefinitionSection>
+
+      <DefinitionSection headingId="definition-agent" {...sectionProps("agent")}>
+        <div className="ui-sheet min-w-0 p-4 sm:p-5">
+          <fieldset className="min-w-0 space-y-6" disabled={disabled}>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <ReferencePicker
+                  catalog={namedReferences}
+                  kind="implementationAgent"
+                  id="definition-field-implementationAgent"
+                  label="Implementation agent prompt revision"
+                  onChange={(next) =>
+                    onChange(
+                      withImplementationAgent(
+                        value,
+                        next || undefined,
+                        currentAgentId,
+                        findReference(promptChoices, next)?.agentId,
+                      ),
+                    )
+                  }
+                  empty="Use factory default"
+                  unavailable="Agent prompt revision unavailable"
+                  options={promptChoices}
+                  value={value.implementationAgent ?? ""}
+                  disabled={disabled}
+                />
+                <p className="type-annotation text-muted">
+                  Agent instructions are fixed text. Template variables stay literal.
+                  {agentsHref ? (
+                    <>
+                      {" "}
+                      <Link
+                        className="text-accent underline underline-offset-2"
+                        href={agentsHref}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Browse agents (new tab)
+                      </Link>
+                      .
+                    </>
+                  ) : null}
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 gap-x-4 gap-y-6 border-t border-border pt-6 sm:grid-cols-2">
+              <div className="min-w-0 space-y-3">
+                <h3 className="text-sm font-semibold text-foreground">Skills</h3>
+                <ReferenceSelectionList
+                  id="definition-field-skills"
+                  catalog={namedReferences}
+                  kind="skills"
+                  label="Skills"
+                  addLabel="Add a skill revision"
+                  empty="No skill revisions selected."
+                  unavailable="Skill revision unavailable"
+                  onChange={(next) => {
+                    if (next.length <= MAX_FACTORY_SKILL_REVISIONS) update("skills", next);
+                  }}
+                  values={value.skills}
+                  options={skillOptions}
+                  disabled={disabled}
+                  limit={MAX_FACTORY_SKILL_REVISIONS}
+                />
+              </div>
+              <div className="min-w-0 space-y-3">
+                <h3 className="text-sm font-semibold text-foreground">Scorers</h3>
+                <ReferenceSelectionList
+                  id="definition-field-scorerRevisionIds"
+                  catalog={namedReferences}
+                  kind="scorers"
+                  label="Scorers"
+                  addLabel="Add a scorer revision"
+                  empty="No scorer revisions selected."
+                  unavailable="Scorer revision unavailable"
+                  onChange={(next) => {
+                    if (next.length <= MAX_FACTORY_SCORER_REVISIONS) updateScorers(next);
+                  }}
+                  values={scorerRevisionIds}
+                  options={scorerOptions}
+                  disabled={disabled}
+                  limit={MAX_FACTORY_SCORER_REVISIONS}
+                />
+              </div>
+            </div>
+          </fieldset>
+        </div>
+        {extras?.agent}
+      </DefinitionSection>
+
+      <DefinitionSection headingId="definition-tools" {...sectionProps("tools")}>
+        <div className="ui-sheet min-w-0 p-4 sm:p-5">
+          <fieldset className="min-w-0 space-y-6" disabled={disabled}>
+            <div className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <ReferencePicker
+                  catalog={namedReferences}
+                  kind="grants"
+                  id="definition-field-executionGrant"
+                  label="Execution grant"
+                  options={grantOptions}
+                  onChange={(key) => {
+                    if (key === grantKey) return;
+                    const next = findReference(grantOptions, key);
+                    if (key && (!next?.grantId || !next.version)) return;
+                    onChange({
+                      ...value,
+                      credentialBindingId: undefined,
+                      executionGrant:
+                        next?.grantId && next.version
+                          ? { id: next.grantId, version: next.version }
+                          : undefined,
+                      mcpBindings: value.mcpBindings?.map((binding) => ({
+                        ...binding,
+                        secretBindingId: undefined,
+                      })),
+                    });
+                  }}
+                  empty="Use session creator"
+                  unavailable={`Grant unavailable${executionGrant ? ` · v${executionGrant.version}` : ""}`}
+                  value={grantKey}
+                  disabled={disabled}
+                />
+              </div>
+              <p className="type-annotation text-muted">
+                Save the grant in the draft to attach its service credential. Secret values stay in
+                Settings.
+                {governanceHref ? (
+                  <>
+                    {" "}
+                    <Link
+                      className="text-accent underline underline-offset-2"
+                      href={governanceHref}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Review execution grants (new tab)
+                    </Link>
+                    .
+                  </>
+                ) : null}
+              </p>
+            </div>
+            <section
+              aria-labelledby="definition-field-mcpBindings"
+              className="min-w-0 space-y-4 border-t border-border pt-6"
+            >
+              <h3
+                className="text-sm font-semibold text-foreground"
+                id="definition-field-mcpBindings"
+                tabIndex={-1}
+              >
+                Tool bindings
+              </h3>
+              {mcpBindings.length ? (
+                <ol className="space-y-4">
+                  {mcpBindings.map((binding, index) => {
+                    const tool = findReference(toolOptions, binding.toolRevisionId);
+                    const permittedOperations =
+                      tool?.unavailable || grant?.unavailable
+                        ? []
+                        : (tool?.operations?.filter((operation) =>
+                            grant?.toolIds?.includes(
+                              mcpOperationScopeId(binding.toolRevisionId, operation),
+                            ),
+                          ) ?? []);
+                    const credentials = namedReferences?.options.bindings ?? [];
+                    const eligibleBinding = (option: (typeof credentials)[number]) =>
+                      Boolean(
+                        tool?.authKind === "bearer" &&
+                        grant &&
+                        !grant.unavailable &&
+                        permittedOperations.length &&
+                        currentAgentId &&
+                        option.agentId === currentAgentId &&
+                        option.grantId === executionGrant?.id &&
+                        option.principalId === grant.principalId &&
+                        option.toolId === binding.toolRevisionId,
+                      );
+                    const selectedBinding = findReference(
+                      credentials,
+                      binding.secretBindingId ?? "",
+                    );
+                    return (
+                      <li
+                        className="min-w-0 space-y-4 rounded-md border border-border p-4"
+                        key={index}
+                      >
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <ReferencePicker
+                            catalog={namedReferences}
+                            kind="tools"
+                            id={`definition-field-mcpBindings-${index}-toolRevisionId`}
+                            label={`Tool revision ${index + 1}`}
+                            options={toolOptions.filter(
+                              ({ id }) =>
+                                id === binding.toolRevisionId ||
+                                !mcpBindings.some((other) => other.toolRevisionId === id),
+                            )}
+                            onChange={(toolRevisionId) => {
+                              if (toolRevisionId === binding.toolRevisionId) return;
+                              updateTool(index, {
+                                toolRevisionId,
+                                operations: [],
+                                secretBindingId: undefined,
+                              });
+                            }}
+                            empty="Choose an approved tool revision"
+                            unavailable="Tool revision unavailable"
+                            disabled={disabled}
+                            value={binding.toolRevisionId}
+                          />
+                          {tool?.authKind === "bearer" || binding.secretBindingId ? (
+                            <ReferencePicker
+                              catalog={namedReferences}
+                              kind="bindings"
+                              id={`definition-field-mcpBindings-${index}-secretBindingId`}
+                              label="MCP secret binding"
+                              options={credentials.filter(
+                                (option) =>
+                                  eligibleBinding(option) || option.id === binding.secretBindingId,
+                              )}
+                              selectedAllowed={!selectedBinding || eligibleBinding(selectedBinding)}
+                              onChange={(id) =>
+                                updateTool(index, { secretBindingId: id || undefined })
+                              }
+                              empty="Credential required · choose a saved binding"
+                              unavailable="Credential binding unavailable"
+                              value={binding.secretBindingId ?? ""}
+                              disabled={disabled}
+                            />
+                          ) : tool?.authKind === "none" ? (
+                            <p className="type-secondary self-end text-muted">
+                              No authentication required.
+                            </p>
+                          ) : null}
+                        </div>
+                        <MultiSelectField
+                          description="Choose operations approved by both this tool revision and the execution grant."
+                          disabled={disabled}
+                          emptyMessage="Choose a tool revision and a grant with approved operations."
+                          id={`definition-field-mcpBindings-${index}-operations`}
+                          label="Allowed operations"
+                          options={[
+                            ...new Set([...permittedOperations, ...binding.operations]),
+                          ].map((name) => ({
+                            value: name,
+                            label: permittedOperations.includes(name)
+                              ? name
+                              : `${name} · Unavailable`,
+                          }))}
+                          summary={
+                            binding.operations.length
+                              ? `${binding.operations.length} selected`
+                              : "Choose operations"
+                          }
+                          onValuesChange={(operations) => updateTool(index, { operations })}
+                          values={binding.operations}
+                        />
+                        <button
+                          aria-label={`Remove tool binding ${index + 1}`}
+                          className="ui-button"
+                          onClick={() => {
+                            const remaining = mcpBindings.filter(
+                              (_, position) => position !== index,
+                            );
+                            update("mcpBindings", remaining.length ? remaining : undefined);
+                          }}
+                          type="button"
+                        >
+                          Remove binding
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+              ) : null}
+              <button
+                className="ui-button"
+                disabled={mcpBindings.length >= MAX_MCP_BINDINGS}
+                onClick={() =>
+                  update("mcpBindings", [...mcpBindings, { toolRevisionId: "", operations: [] }])
+                }
+                type="button"
+              >
+                Add tool binding
+              </button>
+            </section>
+            <ContextDocumentsEditor
+              catalog={namedReferences}
+              contextHref={contextHref}
+              grant={executionGrant}
+              value={value.contextDocuments}
+              proposal={contextProposal}
+              disabled={disabled}
+              onChange={(next) => update("contextDocuments", next)}
+            />
+          </fieldset>
+        </div>
+        {extras?.tools}
+      </DefinitionSection>
+
+      <DefinitionSection headingId="definition-policies" {...sectionProps("policies")}>
+        <div className="ui-sheet min-w-0 p-4 sm:p-5">
+          <fieldset className="min-w-0" disabled={disabled}>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {referencePicker("executionPolicy")}
+              {referencePicker("deliveryPolicy")}
+            </div>
+          </fieldset>
+        </div>
+        {extras?.policies}
+      </DefinitionSection>
+
+      <DefinitionSection headingId="definition-field-modelRouting" {...sectionProps("routing")}>
+        <div className="ui-sheet min-w-0 p-4 sm:p-5">
+          <fieldset className="min-w-0" disabled={disabled}>
+            <ModelRoutingEditor
+              benchmarksHref={benchmarksHref}
+              catalog={namedReferences}
+              qualification={routingQualification}
+              disabled={disabled}
+              onChange={(next) => update("modelRouting", next)}
+              value={value.modelRouting}
+            />
+          </fieldset>
+        </div>
+        {extras?.routing}
+      </DefinitionSection>
+    </div>
   );
 }

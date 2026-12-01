@@ -113,30 +113,65 @@ function choose(field: string, option: string) {
   );
 }
 
-function openAdvanced() {
-  fireEvent.click(screen.getByText("Runtime and advanced settings", { exact: true }));
-}
-
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
 
 describe("structured factory definition editor", () => {
-  it("shows the serial pipeline without exposing advanced controls until requested", () => {
+  it("shows every section open, numbered in working order", () => {
     renderEditor();
     const stages = screen.getByRole("heading", { name: "Stages" });
     expect(stages).toBeVisible();
     expect(stages).toHaveAttribute("id", "definition-field-stages");
-    expect(screen.getByLabelText("Model")).not.toBeVisible();
-    openAdvanced();
+    expect(
+      screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual([
+      "1Stages",
+      "2Repositories",
+      "3Runtime",
+      "4Agent & skills",
+      "5Tools & access",
+      "6Policies",
+      "7Model routing",
+    ]);
+    expect(screen.queryByText("Runtime and advanced settings")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Model")).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Operating rules" })).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Other writable repositories" })).toBeVisible();
+    expect(
+      within(screen.getByRole("region", { name: "Stages" })).getByRole("combobox", {
+        name: "Pipeline",
+      }),
+    ).toBeVisible();
+    expect(
+      within(screen.getByRole("region", { name: "Policies" })).getByRole("combobox", {
+        name: "Delivery policy revision",
+      }),
+    ).toBeVisible();
+  });
+
+  it("places a section's panel under its fields, outside the disabled fieldset", () => {
+    render(
+      <StructuredFactoryDefinitionEditor
+        disabled
+        enabledSandboxProviders={["vercel"]}
+        extras={{ runtime: <button type="button">Run sandbox check</button> }}
+        onChange={() => undefined}
+        readySandboxProviders={["vercel"]}
+        repositories={repositories}
+        value={initialDefinition}
+      />,
+    );
+    const runtime = within(screen.getByRole("region", { name: "Runtime" }));
+    expect(runtime.getByRole("button", { name: "Run sandbox check" })).toBeEnabled();
+    expect(runtime.getByLabelText("Model")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add stage" })).toBeDisabled();
   });
 
   it("keeps the pinned agent prompt revision while editing stage instructions", () => {
     const revisionId = "00000000-0000-4000-8000-000000000005";
     const { current } = renderEditor({ ...initialDefinition, implementationAgent: revisionId });
-    openAdvanced();
     expect(
       screen.getByRole("combobox", { name: "Implementation agent prompt revision" }),
     ).toHaveTextContent("Agent prompt revision unavailable");
@@ -285,7 +320,6 @@ describe("structured factory definition editor", () => {
         { id: namedId(22), label: "Code review · Revision 2" },
       ],
     });
-    openAdvanced();
     choose("Add a skill revision", "Issue planning · Revision 4");
     choose("Add a skill revision", "Code review · Revision 2");
     expect(
@@ -360,7 +394,6 @@ describe("structured factory definition editor", () => {
         },
       ],
     });
-    openAdvanced();
     fireEvent.click(screen.getByRole("button", { name: "Add routing policy" }));
     fireEvent.click(screen.getByRole("button", { name: "Add task class" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Task class name" }), {
@@ -384,7 +417,6 @@ describe("structured factory definition editor", () => {
 
   it("keeps writable and read-context assignments distinct while editing", () => {
     const { current } = renderEditor();
-    fireEvent.click(screen.getByText("Repositories in this definition", { exact: true }));
     const writable = screen.getByRole("combobox", { name: "Other writable repositories" });
     const readContext = screen.getByRole("combobox", { name: "Read-only context repositories" });
     fireEvent.click(readContext);
@@ -495,7 +527,6 @@ it("adds and orders routing classes and rules through the structured definition"
   const { current } = renderEditor(initialDefinition, benchmarksHref, {
     routing: [{ id: routingConfigurationKey(configuration), configuration, label }],
   });
-  openAdvanced();
   const routing = within(screen.getByRole("region", { name: "Model routing" }));
   fireEvent.click(routing.getByRole("button", { name: "Add routing policy" }));
   const addClass = routing.getByRole("button", { name: "Add task class" });

@@ -79,7 +79,7 @@ export function validationField(
     field === "writableRepositories" ||
     field === "readContextRepositories"
   ) {
-    return { label: "Repository bindings", id: "definition-field-repositories" };
+    return { label: "Repositories", id: "definition-field-repositories" };
   }
   if (field === "tools" || field === "mcpBindings")
     return { label: "Tool bindings", id: "definition-field-mcpBindings" };

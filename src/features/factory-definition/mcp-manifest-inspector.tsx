@@ -1,4 +1,5 @@
-import { MetadataItem, MetadataList, PageSection } from "@/components/ui/page-shell";
+import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
+import { DefinitionPanel } from "@/features/factory-definition/definition-sections";
 import type { FactoryMcpManifest } from "@/lib/factory-mcp/manifest";
 
 export function FactoryMcpManifestInspector({
@@ -9,7 +10,12 @@ export function FactoryMcpManifestInspector({
   tagline?: string;
 }) {
   return (
-    <PageSection anchorId="mcp-tool-manifest" tagline={tagline} title="MCP tool manifest">
+    <DefinitionPanel
+      anchorId="mcp-tool-manifest"
+      readOnly
+      tagline={tagline}
+      title="MCP tool manifest"
+    >
       <div className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">
         {manifest ? (
           <>
@@ -19,9 +25,9 @@ export function FactoryMcpManifestInspector({
             <ul className="space-y-4" aria-label="Approved MCP servers">
               {manifest.servers.map((server) => (
                 <li className="space-y-3 border-t border-border pt-4" key={server.toolRevisionId}>
-                  <h3 className="type-section-title break-words text-foreground">
+                  <h4 className="break-words text-sm font-semibold text-foreground">
                     {server.serverSlug} · Revision {server.revisionNumber}
-                  </h3>
+                  </h4>
                   <MetadataList>
                     <MetadataItem label="Revision ID" monospace value={server.toolRevisionId} />
                     <MetadataItem
@@ -52,10 +58,10 @@ export function FactoryMcpManifestInspector({
           </>
         ) : (
           <p className="type-secondary text-muted">
-            Empty MCP manifest. Add bindings in JSON source.
+            Empty MCP manifest. Add a tool binding, then validate or save the draft.
           </p>
         )}
       </div>
-    </PageSection>
+    </DefinitionPanel>
   );
 }

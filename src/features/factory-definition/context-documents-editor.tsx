@@ -59,7 +59,7 @@ export function ContextDocumentsEditor({
         <h3
           id="definition-context-documents"
           tabIndex={-1}
-          className="type-section-title scroll-mt-20 text-foreground"
+          className="text-sm font-semibold text-foreground"
         >
           External context documents
         </h3>
