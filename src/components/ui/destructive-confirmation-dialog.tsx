@@ -13,6 +13,8 @@ import {
 type DestructiveConfirmationDialogProps = {
   actionDisabled?: boolean;
   actionLabel: string | null;
+  /** Use "primary" when the confirmed action is high-impact but removes or revokes nothing. */
+  actionTone?: "danger" | "primary";
   cancelLabel?: string;
   children?: ReactNode;
   description: ReactNode;
@@ -31,6 +33,7 @@ type DestructiveConfirmationDialogProps = {
 export function DestructiveConfirmationDialog({
   actionDisabled = false,
   actionLabel,
+  actionTone = "danger",
   cancelLabel = "Cancel",
   children,
   description,
@@ -101,7 +104,7 @@ export function DestructiveConfirmationDialog({
           </AlertDialogCancel>
           {actionLabel ? (
             <button
-              className="ui-button-danger min-h-9"
+              className={`${actionTone === "primary" ? "ui-button-primary" : "ui-button-danger"} min-h-9`}
               disabled={pending || actionDisabled}
               onClick={onConfirm}
               type="button"
