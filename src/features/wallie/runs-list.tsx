@@ -218,20 +218,36 @@ function RunListRow({
         >
           {run.sessionTitle}
         </Link>
-        <div className="mt-1 text-xs text-muted [overflow-wrap:anywhere]">
-          <Link
-            aria-label={`Session #${run.sessionNumber}`}
-            className="rounded-sm hover:text-foreground"
-            href={run.sessionRunHref}
-          >
-            #{run.sessionNumber}
-          </Link>
-          <span>
-            {" · "}
-            {run.stageName ?? "Session run"}
-            {attemptLabel ? ` · ${attemptLabel}` : null}
-            {factoryName ? ` · ${factoryName}` : null}
+        <div className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-1 text-xs text-muted">
+          <span className="inline-flex min-w-0 max-w-full items-baseline gap-x-1 whitespace-nowrap">
+            <Link
+              aria-label={`Session #${run.sessionNumber}`}
+              className="shrink-0 rounded-sm hover:text-foreground"
+              href={run.sessionRunHref}
+            >
+              #{run.sessionNumber}
+            </Link>
+            <span aria-hidden="true" className="shrink-0">
+              ·
+            </span>
+            <span className="min-w-0 truncate">{run.stageName ?? "Session run"}</span>
+            {attemptLabel ? (
+              <>
+                <span aria-hidden="true" className="shrink-0">
+                  ·
+                </span>
+                <span className="shrink-0">{attemptLabel}</span>
+              </>
+            ) : null}
           </span>
+          {factoryName ? (
+            <span className="inline-flex min-w-0 max-w-full items-baseline gap-x-1">
+              <span aria-hidden="true" className="shrink-0">
+                ·
+              </span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{factoryName}</span>
+            </span>
+          ) : null}
         </div>
       </div>
       <div className="type-secondary flex min-w-0 flex-wrap items-baseline gap-x-2 [overflow-wrap:anywhere] lg:block">

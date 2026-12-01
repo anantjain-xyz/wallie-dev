@@ -102,7 +102,7 @@ export function runCatalogRecoveryLabel(run: WorkspaceRunCatalogItem): string | 
   return null;
 }
 
-/** One follow-up under the status. Actions beat a newer attempt; capture notes stay on the run page. */
+/** One line under the status. A cause stays with its recovery action; a newer attempt is the note only when there is no action. Capture stays on the run page. */
 export function runCatalogRowDetail(run: WorkspaceRunCatalogItem) {
   const label = runCatalogRecoveryLabel(run);
   const action = label === supersededRecoveryLabel ? null : label;

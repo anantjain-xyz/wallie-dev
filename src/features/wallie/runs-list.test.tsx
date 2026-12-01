@@ -129,9 +129,16 @@ describe("Runs list", () => {
         .getByRole("link", { name: "Improve sign-in reliability — Build, attempt 1" })
         .getAttribute("href"),
     ).toBe(`/w/acme/runs/${earlier.id}`);
-    expect(screen.getAllByRole("link", { name: "Session #42" })[0]?.getAttribute("href")).toBe(
-      run.sessionRunHref,
-    );
+    const sessionLink = screen.getAllByRole("link", { name: "Session #42" })[0];
+    expect(sessionLink?.getAttribute("href")).toBe(run.sessionRunHref);
+    const identity = sessionLink?.parentElement;
+    expect(identity).toHaveClass("whitespace-nowrap");
+    expect(identity).toHaveTextContent("#42");
+    expect(identity).toHaveTextContent("Build");
+    expect(identity).toHaveTextContent("Attempt 2");
+    expect(identity).not.toHaveTextContent("Release lab");
+    expect(identity?.querySelector(".truncate")).toHaveTextContent("Build");
+    expect(identity?.parentElement).toHaveTextContent("Release lab");
     expect(screen.getByText("2 runs on this page")).toBeTruthy();
     expect(screen.getAllByText(/Release lab/)).toHaveLength(2);
     expect(screen.getByText("$0.125 measured")).toBeVisible();
