@@ -90,6 +90,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("uses one header style for the stacked workflow disclosures", () => {
+  openEditor({
+    ...initial,
+    recentDrafts: [{ id: id(40), revision: 2 }],
+  });
+  const headers = ["Entry step and transitions", "Workflow policies", "Recent drafts"].map(
+    (name) => {
+      const summary = screen.getByText(name).closest("summary");
+      expect(summary).toBeInstanceOf(HTMLElement);
+      return summary as HTMLElement;
+    },
+  );
+  const [entry, policies, drafts] = headers;
+  expect(policies.className).toBe(entry.className);
+  expect(drafts.className).toBe(entry.className);
+  expect(entry).toHaveClass("min-h-8", "cursor-pointer", "py-1", "text-sm", "font-medium");
+});
+
 it("keeps later choices on a same-base reload and preserves the saved missing prompt", async () => {
   const fetch = vi.fn(async (url: string) =>
     url.includes("includeChoices")
