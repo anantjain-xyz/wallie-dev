@@ -189,7 +189,7 @@ test("Reporting health keeps projection actions scoped through stale, paused, an
   })}`;
   const health = page.getByRole("region", { name: "Reporting health" });
   const outcomes = page.getByRole("region", { name: "Factory outcomes" });
-  const flow = page.getByRole("region", { name: "Work flow" });
+  const flow = page.getByRole("region", { name: "Phase time" });
 
   try {
     await signInViaMagicLink(page, analytics, { baseURL: fixture.app, email: fixture.ownerEmail });

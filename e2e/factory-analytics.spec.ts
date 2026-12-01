@@ -116,7 +116,7 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
     await expect(page.getByText("Current period outcomes", { exact: true })).toBeVisible();
 
     for (const section of [
-      "Work flow",
+      "Phase time",
       "Time to delivery",
       "Cost per merged PR",
       "Pull request throughput",

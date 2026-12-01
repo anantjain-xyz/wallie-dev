@@ -28,7 +28,7 @@ type Periods = { primary: AnalyticsPeriodData; comparison: AnalyticsPeriodData |
 type MetricViewProps = { periods: Periods; href: AnalyticsHref };
 
 const outcomeLabels = {
-  flow: "Work flow",
+  flow: "Phase time",
   delivery: "Time to delivery",
   cost: "Cost per merged PR",
   throughput: "PR throughput",
@@ -194,6 +194,73 @@ function flowTotal(
   return Object.values(summary.flow).reduce((sum, phase) => sum + phase[key], 0);
 }
 
+function shareLabel(part: number, total: number) {
+  if (!(total > 0) || !(part > 0)) return null;
+  const percent = (part / total) * 100;
+  if (percent < 0.5) return "<1%";
+  if (percent > 99.5 && part < total) return ">99%";
+  return `${Math.round(percent)}%`;
+}
+
+function dominantPhase(summary: NonNullable<ReturnType<typeof flowSummary>>) {
+  let top: (typeof analyticsFlowPhaseSchema.options)[number] | null = null;
+  for (const phase of analyticsFlowPhaseSchema.options) {
+    const seconds = summary.flow[phase].seconds;
+    if (seconds > 0 && (top === null || seconds > summary.flow[top].seconds)) top = phase;
+  }
+  return top;
+}
+
+function phaseFinding(summary: NonNullable<ReturnType<typeof flowSummary>>) {
+  const total = flowTotal(summary, "seconds");
+  const top = dominantPhase(summary);
+  if (!top || total <= 0) return null;
+  return `${phaseLabels[top]} is ${durationLabel(summary.flow[top].seconds)}, ${shareLabel(summary.flow[top].seconds, total)} of recorded time.`;
+}
+
+function phaseCaveat(summary: NonNullable<ReturnType<typeof flowSummary>>) {
+  const attention = {
+    building: "Updating · snapshot may be stale",
+    failed: "Update failed · snapshot may be stale",
+    paused: "Paused · snapshot may be stale",
+    unavailable: "No projection snapshot",
+    ready: null,
+  }[summary.freshness.status];
+  if (attention) return attention;
+  const open = analyticsFlowPhaseSchema.options.filter(
+    (phase) => summary.coverage.openRequests[phase] > 0,
+  ).length;
+  const partial = !summary.coverage.lifecycleWindowCovered;
+  const openLabel =
+    open === 0
+      ? null
+      : `${numberFormat.format(open)} ${open === 1 ? "phase is" : "phases are"} still open`;
+  if (partial && openLabel) return `History is partial, and ${openLabel}.`;
+  if (partial) return "History is partial.";
+  if (openLabel) return `${openLabel} and not included.`;
+  return null;
+}
+
+function PhaseShareBar({ summary }: { summary: NonNullable<ReturnType<typeof flowSummary>> }) {
+  const total = flowTotal(summary, "seconds");
+  if (total <= 0) return null;
+  return (
+    <div aria-hidden="true" className="flex h-2 gap-px overflow-hidden rounded-sm bg-control-muted">
+      {analyticsFlowPhaseSchema.options.map((phase) => {
+        const seconds = summary.flow[phase].seconds;
+        if (seconds <= 0) return null;
+        return (
+          <span
+            className={`min-w-px ${phase === "unknown" ? "bg-muted" : "bg-accent"}`}
+            key={phase}
+            style={{ flex: `${seconds} 0 0` }}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
 function FlowPanel({ periods, href }: MetricViewProps) {
   const current = flowSummary(periods.primary);
   const previous = periods.comparison && flowSummary(periods.comparison);
@@ -207,7 +274,8 @@ function FlowPanel({ periods, href }: MetricViewProps) {
     current.metricRevisions.workflow_flow === previous.metricRevisions.workflow_flow;
   const groups: MetricGroup[] = [
     {
-      label: "Recorded time by phase",
+      label: "Share of recorded time",
+      bars: false,
       rows: analyticsFlowPhaseSchema.options.map((phase) =>
         comparedRow(phase, phaseLabels[phase], periods, (period) => {
           const summary = flowSummary(period);
@@ -217,32 +285,45 @@ function FlowPanel({ periods, href }: MetricViewProps) {
               null,
               { metric: "flow", facet: phase },
               durationLabel,
-              summary ? "No phase time available for these dates" : "Flow read unavailable",
+              summary ? "None recorded" : "Flow read unavailable",
             );
           }
+          const share = shareLabel(cell.seconds, flowTotal(summary, "seconds"));
+          const segments = `${numberFormat.format(cell.segments)} ${cell.segments === 1 ? "segment" : "segments"}`;
           return {
             value: cell.seconds,
-            label: `${durationLabel(cell.seconds)} · ${numberFormat.format(cell.segments)} segments`,
+            label: [durationLabel(cell.seconds), share, segments].filter(Boolean).join(" · "),
             evidence: { metric: "flow", facet: phase },
           };
         }),
       ),
     },
   ];
+  const finding = current && phaseFinding(current);
+  const caveat = current && phaseCaveat(current);
+  const comparison =
+    current &&
+    previous &&
+    comparable &&
+    comparisonNote(
+      "Recorded phase time",
+      flowTotal(current, "seconds"),
+      flowTotal(previous, "seconds"),
+      durationLabel,
+    );
   return (
     <MetricPanel
       id="work-flow"
-      title="Work flow"
+      title={outcomeLabels.flow}
       summary={
-        current &&
-        previous &&
-        comparable &&
-        comparisonNote(
-          "Recorded phase time",
-          flowTotal(current, "seconds"),
-          flowTotal(previous, "seconds"),
-          durationLabel,
-        )
+        finding || caveat || comparison ? (
+          <div className="max-w-3xl space-y-2">
+            {finding && <p className="text-sm font-semibold text-foreground">{finding}</p>}
+            {current && <PhaseShareBar summary={current} />}
+            {caveat && <p className="type-secondary text-muted">{caveat}</p>}
+            {comparison}
+          </div>
+        ) : null
       }
       definition="Wall-clock time summed across recorded session phase segments that intersect the dates shown. Open phases have no completed segment to contribute. Concurrent sessions can add time in parallel."
       groups={groups}
@@ -268,9 +349,11 @@ function FlowPanel({ periods, href }: MetricViewProps) {
                 Live capture began {timeLabel(summary.coverage.lifecycleFrom)}.{" "}
                 {(segments > 0 || summary.coverage.lifecycleWindowCovered) &&
                   `${numberFormat.format(segments)} recorded phase segments. `}
-                {numberFormat.format(openRequests)} open-phase memberships,{" "}
-                {numberFormat.format(summary.coverage.unplacedSessions)} sessions with unknown
-                request dates. {flowFreshness(summary.freshness)}
+                {numberFormat.format(openRequests)} open-phase{" "}
+                {openRequests === 1 ? "membership" : "memberships"},{" "}
+                {numberFormat.format(summary.coverage.unplacedSessions)}{" "}
+                {summary.coverage.unplacedSessions === 1 ? "session has" : "sessions have"} no
+                request date. {flowFreshness(summary.freshness)}
               </>
             );
           }}
@@ -884,6 +967,9 @@ export function AnalyticsHighlights({
   const revert = ready(period.revert);
   const flowFresh = flow?.freshness.status === "ready";
   const flowStamp = flow?.freshness.sourceSnapshotAt;
+  const flowSeconds = flow ? flowTotal(flow, "seconds") : 0;
+  const flowTop = flow && flowSeconds > 0 ? dominantPhase(flow) : null;
+  const flowShare = flow && flowTop ? shareLabel(flow.flow[flowTop].seconds, flowSeconds) : null;
   const flowNote = flow?.coverage.lifecycleWindowCovered
     ? "Recorded phase time"
     : "Partial lifecycle coverage";
@@ -930,9 +1016,19 @@ export function AnalyticsHighlights({
             {
               value:
                 flowZeroCovered(flow) || flowTotal(flow, "segments") > 0
-                  ? durationLabel(flowTotal(flow, "seconds"))
+                  ? durationLabel(flowTop ? flow.flow[flowTop].seconds : flowTotal(flow, "seconds"))
                   : "No phase time available for these dates",
-              note: [flowNote, snapshotNote].filter(Boolean).join(" · "),
+              note: [
+                flowTop
+                  ? `${phaseLabels[flowTop]}${flowShare ? ` · ${flowShare} of recorded time` : ""}`
+                  : flowNote,
+                flowTop && !flow.coverage.lifecycleWindowCovered
+                  ? "Partial lifecycle coverage"
+                  : "",
+                snapshotNote,
+              ]
+                .filter(Boolean)
+                .join(" · "),
             },
           ]
         : [],
