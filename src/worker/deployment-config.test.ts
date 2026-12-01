@@ -20,6 +20,8 @@ it("deploys native orchestration with dispatch disabled until live qualification
   expect(config.alias["isomorphic-ws"]).toBe("./cloudflare/websocket.ts");
   expect(config.alias.undici).toBe("./cloudflare/undici.mjs");
   expect(config.alias["@vercel/oidc"]).toBe("./cloudflare/vercel-oidc.mjs");
+  // The bundled Worker has no import.meta.url; without this the E2B driver fails to load.
+  expect(new URL(JSON.parse(config.define["import.meta.url"])).protocol).toBe("file:");
   for (const secret of [
     "SUPABASE_SECRET_KEY",
     "WALLIE_ENCRYPTION_KEY",
