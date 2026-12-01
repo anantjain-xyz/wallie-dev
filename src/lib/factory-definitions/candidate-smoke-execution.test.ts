@@ -232,6 +232,28 @@ describe("candidate smoke execution", () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
+  it("provisions the runtime before checking Node and tolerates a failed bootstrap", async () => {
+    const sandbox = new FakeSandbox();
+    try {
+      let callsBeforePrepare: number | undefined;
+      const prepare = vi.fn(async () => {
+        callsBeforePrepare = sandbox.calls.length;
+        throw new Error("bootstrap failed");
+      });
+      await expect(
+        runCandidateSmokeExecution({
+          bundle,
+          profile: "fake",
+          acquire: async () => ({ ...utilityFor(sandbox), prepare }),
+        }),
+      ).resolves.toMatchObject({ status: "passed", evidence: { completedStageCount: 2 } });
+      expect(prepare).toHaveBeenCalledOnce();
+      expect(callsBeforePrepare).toBe(0);
+    } finally {
+      await sandbox.stop();
+    }
+  });
+
   it("stops further stages and closes the utility when execution is canceled", async () => {
     const sandbox = new FakeSandbox();
     const { promise: started, resolve: markStarted } = Promise.withResolvers<void>();
@@ -337,6 +359,8 @@ describe("workspace utility ownership", () => {
         signal: new AbortController().signal,
       });
       expect(utility.cwd).toBe("/tmp");
+      await utility.prepare?.(new AbortController().signal);
+      expect(sandbox.calls.at(-1)).toMatchObject({ cmd: "bash" });
       expect(mocks.createUtilitySandbox).toHaveBeenCalledWith(
         {
           workspaceId,
