@@ -835,6 +835,38 @@ describe("accessible overlay primitives", () => {
     expect(modal).toContainElement(listbox);
   });
 
+  it("keeps SelectField content within a modal that clips its overflow", async () => {
+    const user = userEvent.setup();
+    renderWithOverlays(
+      <div
+        aria-label="Scrolling modal"
+        aria-modal="true"
+        role="dialog"
+        style={{ overflowY: "auto", transform: "translateX(-50%)" }}
+      >
+        <SelectField
+          label="Start from"
+          onValueChange={() => {}}
+          options={[{ label: "Product delivery", value: "product-delivery" }]}
+          value="product-delivery"
+        />
+      </div>,
+    );
+    const modal = screen.getByRole("dialog", { name: "Scrolling modal" });
+    const trigger = screen.getByRole("combobox", { name: "Start from" });
+    vi.spyOn(modal, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 36, 510, 331));
+    vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 237, 470, 40));
+
+    await user.click(trigger);
+    const listbox = await screen.findByRole("listbox");
+
+    // 76px remain below the trigger inside the modal, so the list opens above it,
+    // bounded by the modal's top edge instead of running past its clipped bottom.
+    expect(listbox.style.getPropertyValue("--radix-select-content-available-height")).toBe("187px");
+    expect(listbox.style.top).toBe("");
+    expect(listbox.style.bottom).not.toBe("");
+  });
+
   it("aligns end-aligned SelectContent to the trigger right edge and flips on narrow left edges", async () => {
     const user = userEvent.setup();
 

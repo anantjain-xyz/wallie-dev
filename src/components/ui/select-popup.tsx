@@ -39,8 +39,22 @@ function portalFixedContainingBlock(container: HTMLElement) {
     return { bottom: window.innerHeight, left: 0, right: window.innerWidth, top: 0 };
   }
 
+  // Fixed descendants are laid out against the padding box and scroll with the container.
   const rect = container.getBoundingClientRect();
-  return { bottom: rect.bottom, left: rect.left, right: rect.right, top: rect.top };
+  const border = (width: string) => Number.parseFloat(width) || 0;
+  return {
+    bottom: rect.bottom - border(style.borderBottomWidth) - container.scrollTop,
+    left: rect.left + border(style.borderLeftWidth) - container.scrollLeft,
+    right: rect.right - border(style.borderRightWidth) - container.scrollLeft,
+    top: rect.top + border(style.borderTopWidth) - container.scrollTop,
+  };
+}
+
+/** A portal target that clips its overflow (a scrolling dialog) bounds the popup like a scroll boundary. */
+function clipsBlockOverflow(container: HTMLElement) {
+  if (container === document.body) return false;
+  const overflowY = getComputedStyle(container).overflowY;
+  return Boolean(overflowY) && overflowY !== "visible";
 }
 
 export function scrollSelectOptionIntoView(listbox: HTMLElement, option: HTMLElement) {
@@ -81,7 +95,9 @@ export function SelectPopup({
     if (!open) return;
     const listbox = ref.current;
     if (!anchor || !listbox || !container) return;
-    const scrollBoundary = anchor.closest<HTMLElement>("[data-select-scroll-boundary]");
+    const scrollBoundary =
+      anchor.closest<HTMLElement>("[data-select-scroll-boundary]") ??
+      (clipsBlockOverflow(container) ? container : null);
 
     function place() {
       if (!anchor || !listbox || !container) return;
