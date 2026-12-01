@@ -2044,7 +2044,7 @@ export function FactoryDefinitionEditor({
               ) : null}
             </div>
           </StickyDefinitionBar>
-          <div className="mt-3 min-w-0 space-y-3 empty:hidden md:mt-0">
+          <div className="mt-3 min-w-0 space-y-3 empty:hidden">
             {conflict ? (
               <div className="space-y-2 rounded-[6px] border border-warning/20 bg-warning-soft p-4">
                 <p className="type-secondary text-foreground">

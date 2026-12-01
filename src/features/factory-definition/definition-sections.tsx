@@ -258,7 +258,7 @@ export function StickyDefinitionBar({ children }: { children: ReactNode }) {
     const measure = () => {
       root.style.scrollPaddingBlockStart =
         getComputedStyle(element).position === "sticky"
-          ? `calc(var(--shell-scroll-padding) + ${Math.ceil(element.getBoundingClientRect().height)}px)`
+          ? `calc(var(--shell-scroll-padding) + ${Math.ceil(element.getBoundingClientRect().height) + 12}px)`
           : "";
     };
     measure();
@@ -273,10 +273,7 @@ export function StickyDefinitionBar({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <div
-      className="min-w-0 md:sticky md:top-[var(--shell-scroll-padding)] md:z-10 md:-mx-2 md:bg-canvas md:px-2 md:py-3"
-      ref={bar}
-    >
+    <div className="min-w-0 md:sticky md:top-[var(--shell-scroll-padding)] md:z-10" ref={bar}>
       {children}
     </div>
   );
