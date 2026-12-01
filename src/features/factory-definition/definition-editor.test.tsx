@@ -1138,7 +1138,10 @@ it("round-trips source edits with scorer pins and publishes the exact saved draf
   expect(confirmation.getByText("8".repeat(64))).toBeVisible();
   expect(confirmation.getByText(/Existing sessions keep their pinned configuration/)).toBeVisible();
   expect(requests).toHaveLength(3);
-  fireEvent.click(confirmation.getByRole("button", { name: "Publish draft" }));
+  const publish = confirmation.getByRole("button", { name: "Publish draft" });
+  expect(publish).toHaveClass("ui-button-primary");
+  expect(publish).not.toHaveClass("ui-button-danger");
+  fireEvent.click(publish);
   await screen.findByText("Draft published for new sessions.");
   expect(requests[3]).toEqual({
     path: `${endpoint}/settings`,

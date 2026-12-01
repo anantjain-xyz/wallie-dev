@@ -180,6 +180,7 @@ export function PublishReview({
       <DestructiveConfirmationDialog
         actionDisabled={!ready || !matches}
         actionLabel={shadow ? "Publish in shadow mode" : "Publish draft"}
+        actionTone="primary"
         description={effect}
         errorMessage={error?.message}
         onConfirm={() => {
