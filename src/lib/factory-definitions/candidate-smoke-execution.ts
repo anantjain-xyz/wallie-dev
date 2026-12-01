@@ -13,6 +13,7 @@ import {
 import { renderStagePrompt } from "@/lib/prompt-templates";
 import { createUtilitySandbox, stopSandboxById } from "@/lib/sandbox";
 import { observeUntilAbort } from "@/lib/sandbox/lifecycle";
+import { prepareUtilitySandboxNode } from "@/lib/sandbox/setup";
 import type { SandboxConnection, SandboxHandle, SandboxImplementation } from "@/lib/sandbox/types";
 import type { Database } from "@/lib/supabase/database.types";
 import {
@@ -50,6 +51,8 @@ if (ordinal === 1) {
 export type CandidateSmokeUtility = {
   sandbox: Pick<SandboxHandle, "exec">;
   cwd: string;
+  /** Provisions the provider's Node runtime when the bare image lacks it. */
+  prepare?: (signal: AbortSignal) => Promise<void>;
   close: () => Promise<void>;
 };
 
@@ -211,6 +214,10 @@ export async function runCandidateSmokeExecution(input: {
     }
 
     try {
+      // Bare provider images (E2B's base template) ship an older Node. A failed
+      // bootstrap is not fatal here: the version check below reports the result.
+      const prepare = utility.prepare;
+      if (prepare) await observeUntilAbort(signal, () => prepare(signal)).catch(() => undefined);
       const nodeAvailable = await executeFixedCommand(utility, ["-e", nodeCheck], signal);
       if ([unsupportedNodeExit, 126, 127].includes(nodeAvailable)) {
         return { status: "unsupported", reason: "node_unavailable" };
@@ -301,6 +308,7 @@ export async function acquireCandidateSmokeUtility(input: {
     return {
       sandbox,
       cwd: "/tmp",
+      prepare: (signal) => prepareUtilitySandboxNode(sandbox, connection.provider, signal),
       close: async () => {
         try {
           await stopSandboxById(sandbox.id, { connection, throwOnError: true });
