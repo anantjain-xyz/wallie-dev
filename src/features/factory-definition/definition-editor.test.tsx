@@ -1586,7 +1586,10 @@ it("confirms the exact reviewed draft and smoke receipt before activating routin
     `/w/acme/settings/factory-definition?draft=${reviewedRoutingDraft.id}&test=${id(41)}#candidate-tests`,
   );
   expect(requests).toHaveLength(0);
-  fireEvent.click(dialog.getByRole("button", { name: "Activate routing for new sessions" }));
+  const confirm = dialog.getByRole("button", { name: "Activate routing for new sessions" });
+  expect(confirm).toHaveClass("ui-button-primary");
+  expect(confirm).not.toHaveClass("ui-button-danger");
+  fireEvent.click(confirm);
   await screen.findByText("Reviewed routing activated for new sessions.");
   expect(screen.getByText("Routing active for new sessions")).toBeVisible();
   expect(requests).toEqual([
@@ -1620,6 +1623,8 @@ it("enrolls the exact reviewed class at the confirmed share and links to its out
   expect(dialog.getByRole("radio", { name: "All new sessions" })).toBeChecked();
   fireEvent.click(dialog.getByRole("radio", { name: "Canary rollout" }));
   const confirm = dialog.getByRole("button", { name: "Start routing canary" });
+  expect(confirm).toHaveClass("ui-button-primary");
+  expect(confirm).not.toHaveClass("ui-button-danger");
   expect(confirm).toBeDisabled();
 
   const taskClass = dialog.getByRole("combobox", { name: "Canary task class" });

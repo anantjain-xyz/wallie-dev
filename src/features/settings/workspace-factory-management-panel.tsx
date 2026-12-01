@@ -139,6 +139,7 @@ export function WorkspaceFactoryManagementPanel({
           </p>
           <DestructiveConfirmationDialog
             actionLabel={statusLabel}
+            actionTone={archived ? "primary" : "danger"}
             cancelLabel={archived ? "Keep archived" : "Keep active"}
             description={
               archived

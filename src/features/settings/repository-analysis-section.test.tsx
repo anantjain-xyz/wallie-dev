@@ -85,6 +85,9 @@ it("keeps the original repository's draft accessible after a conflict and resume
     within(screen.getByRole("alertdialog", { name: "Change the setup repository?" }));
   fireEvent.click(row("acme/repo-b").getByRole("button", { name: "Edit repository profile" }));
   expect(dialog().getByText(/unsaved repository edits will be lost/i)).toBeVisible();
+  expect(dialog().getByRole("button", { name: "Change repository" })).toHaveClass(
+    "ui-button-danger",
+  );
   fireEvent.click(dialog().getByRole("button", { name: "Change repository" }));
   expect(await screen.findByText(/Setup changed elsewhere/)).toBeVisible();
   expect(draft).toHaveValue(saved.buildCommand);
