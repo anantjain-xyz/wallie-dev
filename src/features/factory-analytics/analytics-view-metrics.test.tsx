@@ -95,7 +95,7 @@ it("keeps controls and evidence anchors without rendering empty comparison table
   details.open = true;
   expect(screen.getByRole("button", { name: "Throughput breakdown" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Deployment environment" })).toBeVisible();
-  expect(screen.getByRole("link", { name: "Work flow evidence" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Phase time evidence" })).toHaveAttribute(
     "href",
     "?metric=flow",
   );
@@ -121,4 +121,143 @@ it("keeps a covered comparison period visible without interpreting partial empty
   );
   expect(table.getByText("Incomplete coverage")).toBeVisible();
   expect(table.getByText("0", { exact: true })).toBeVisible();
+});
+
+function phasePeriod({
+  freshness = "ready",
+  covered = false,
+  active = 3_600,
+  unknown = 32_400,
+  open = true,
+}: {
+  freshness?: "ready" | "building";
+  covered?: boolean;
+  active?: number;
+  unknown?: number;
+  open?: boolean;
+} = {}): AnalyticsPeriodData {
+  const cell = (seconds: number, segments: number) => ({ seconds, segments, sessions: 0 });
+  return {
+    ...blank,
+    flow: {
+      status: "ready",
+      data: {
+        window: { ...blank.window, deploymentEnvironment: null },
+        metricRevisions: { workflow_flow: 1, request_to_merge: 1, request_to_deployment: 1 },
+        coverage: {
+          lifecycleFrom: "2026-11-19T19:45:41.000Z",
+          pullRequestsFrom: null,
+          deploymentsFrom: null,
+          lifecycleWindowCovered: covered,
+          deploymentProviderCompleteness: "unknown",
+          openRequests: {
+            queued: open ? 1 : 0,
+            active: open ? 1 : 0,
+            blocked: 0,
+            review: 0,
+            delivery: 0,
+            unknown: 0,
+          },
+          unplacedSessions: 1,
+        },
+        freshness: {
+          status: freshness,
+          lastSuccessAt: "2026-11-29T03:53:10.000Z",
+          sourceSnapshotAt: "2026-11-29T03:53:10.000Z",
+          evaluatedAt: "2026-11-30T23:46:18.000Z",
+        },
+        flow: {
+          queued: cell(0, 0),
+          active: cell(active, active > 0 ? 1 : 0),
+          blocked: cell(0, 0),
+          review: cell(0, 0),
+          delivery: cell(0, 0),
+          unknown: cell(unknown, unknown > 0 ? 9 : 0),
+        },
+        merge: { total: 0, measured: 0, censored: 0, unknown: 0, distribution: null },
+        deployment: { total: 0, measured: 0, censored: 0, unknown: 0, distribution: null },
+      },
+    },
+  };
+}
+
+it("leads phase time with the largest share and keeps the audit trail folded", () => {
+  const { query } = recoverAnalyticsFilters({});
+  render(
+    <AnalyticsMetrics
+      periods={{ primary: phasePeriod(), comparison: null }}
+      href={() => "#evidence"}
+      query={query}
+      bucketLabels={new Map()}
+      dimensionFilter={null}
+      environmentFilter={null}
+    />,
+  );
+
+  expect(screen.getByRole("heading", { name: "Phase time" })).toBeVisible();
+  expect(screen.getByText("Unknown phase is 9 h, 90% of recorded time.")).toBeVisible();
+  expect(screen.getByText("History is partial, and 2 phases are still open.")).toBeVisible();
+  expect(
+    screen.getByRole("link", {
+      name: "Unknown phase, Current period, evidence, 9 h · 90% · 9 segments",
+    }),
+  ).toBeVisible();
+  expect(
+    screen.getByRole("link", { name: "Blocked, Current period, evidence, None recorded" }),
+  ).toBeVisible();
+  const measured = screen.getByText("How this is measured").closest("details");
+  expect(measured).not.toHaveAttribute("open");
+  expect(measured).toHaveTextContent("Revision 1");
+  expect(measured).toHaveTextContent("1 session has no request date");
+  expect(
+    screen.getByText("Unknown phase is 9 h, 90% of recorded time.").closest("details"),
+  ).toBeNull();
+});
+
+it("names that share on the outcome summary and keeps a stale snapshot in view", () => {
+  const { query } = recoverAnalyticsFilters({});
+  const period = phasePeriod({ freshness: "building" });
+  render(<AnalyticsHighlights period={period} retryHref={retryHref} />);
+  expect(screen.getByRole("link", { name: "Phase time" })).toHaveAttribute("href", "#work-flow");
+  expect(screen.getByText("9 h")).toBeVisible();
+  expect(screen.getByText(/Unknown phase · 90% of recorded time/)).toBeVisible();
+  cleanup();
+
+  render(
+    <AnalyticsMetrics
+      periods={{ primary: period, comparison: null }}
+      href={() => "#evidence"}
+      query={query}
+      bucketLabels={new Map()}
+      dimensionFilter={null}
+      environmentFilter={null}
+    />,
+  );
+  expect(
+    screen
+      .getAllByText(/Updating · snapshot may be stale/)
+      .some((node) => !node.closest("details")),
+  ).toBe(true);
+});
+
+it("reports a fully covered phase with no recorded time as zero", () => {
+  const { query } = recoverAnalyticsFilters({});
+  render(
+    <AnalyticsMetrics
+      periods={{
+        primary: phasePeriod({ covered: true, active: 0, unknown: 0, open: false }),
+        comparison: null,
+      }}
+      href={() => "#evidence"}
+      query={query}
+      bucketLabels={new Map()}
+      dimensionFilter={null}
+      environmentFilter={null}
+    />,
+  );
+  expect(
+    screen.getByRole("link", { name: "Active, Current period, evidence, 0 s · 0 segments" }),
+  ).toBeVisible();
+  expect(screen.queryByText("None recorded")).not.toBeInTheDocument();
+  expect(screen.queryByText(/of recorded time\./)).not.toBeInTheDocument();
 });

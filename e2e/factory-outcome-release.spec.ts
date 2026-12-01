@@ -192,12 +192,12 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
       ["delivery", "Delivery"],
       ["unknown", "Unknown phase"],
     ] as const) {
-      await expect(analyticsValue(page, "Work flow", label)).toContainText(
+      await expect(analyticsValue(page, "Phase time", label)).toContainText(
         duration(fixture.expected.phaseSeconds[key]),
       );
     }
-    await expect(analyticsValue(page, "Work flow", "Active")).toContainText("3 segments");
-    await expect(analyticsValue(page, "Work flow", "Queued", "Previous period")).toContainText(
+    await expect(analyticsValue(page, "Phase time", "Active")).toContainText("3 segments");
+    await expect(analyticsValue(page, "Phase time", "Queued", "Previous period")).toContainText(
       "30 min",
     );
     await expect(analyticsValue(page, "Time to delivery", "Request to merge Minimum")).toHaveText(
@@ -264,10 +264,10 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
     );
     await screenshot(page, info, "02-outcome-analytics-light");
 
-    await analyticsValue(page, "Work flow", "Queued", "Previous period").press("Enter");
+    await analyticsValue(page, "Phase time", "Queued", "Previous period").press("Enter");
     await expect(evidence.getByRole("link", { name: "Session #72", exact: true })).toBeVisible();
     await expect(evidence.getByRole("link", { name: "Session #71", exact: true })).toHaveCount(0);
-    await analyticsValue(page, "Work flow", "Active").press("Enter");
+    await analyticsValue(page, "Phase time", "Active").press("Enter");
     const intervals = evidence.getByText("Lifecycle observations", { exact: true });
     await expect(intervals).toHaveCount(3);
     for (const interval of await intervals.all()) await interval.click({ timeout: 10_000 });
@@ -615,7 +615,7 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
     );
     expect(await (await page.request.get(json.href)).body()).toEqual(json.bytes);
     expect(await (await page.request.get(csv.href)).body()).toEqual(csv.bytes);
-    await expect(analyticsValue(page, "Work flow", "Delivery")).toContainText(
+    await expect(analyticsValue(page, "Phase time", "Delivery")).toContainText(
       duration(fixture.expected.correctedDeliveryPhaseSeconds),
     );
     await analyticsValue(page, "Time to delivery", "Request to deployment Median").press("Enter");

@@ -19,7 +19,7 @@ export const dimensionLabels = {
 } satisfies Record<AnalyticsQuery["dimension"], string>;
 
 export const evidenceTitles = {
-  flow: "Work flow",
+  flow: "Phase time",
   merge: "Request to merge",
   deployment: "Request to deployment",
   "delivery-cost": "Delivery cost",
@@ -115,6 +115,7 @@ export type MetricGroup = {
   label: string;
   rows: MetricRow[];
   scale?: "percent";
+  bars?: boolean;
 };
 
 const pointClass =
@@ -142,6 +143,7 @@ export function MetricPanel({
   compare: boolean;
 }) {
   const headingId = `${id}-title`;
+  const comparesWithBars = groups.some((group) => group.bars !== false);
   return (
     <section
       aria-labelledby={headingId}
@@ -149,19 +151,24 @@ export function MetricPanel({
       id={id}
       tabIndex={-1}
     >
-      <header className="space-y-2 border-b border-border px-4 py-4 sm:px-6">
+      <header className="space-y-3 border-b border-border px-4 py-4 sm:px-6">
         <h2 className="type-section-title scroll-mt-4" id={headingId}>
           {title}
         </h2>
-        <details className="type-secondary max-w-3xl text-muted">
-          <summary className="w-fit cursor-pointer rounded-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-            Metric definition
-          </summary>
-          <p className="mt-1">{definition} Bars compare values within a group.</p>
-        </details>
         {filters}
         {summary}
-        {metadata}
+        <details className="type-secondary max-w-3xl text-muted">
+          <summary className="w-fit cursor-pointer rounded-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+            How this is measured
+          </summary>
+          <div className="mt-2 space-y-2">
+            <p>
+              {definition}
+              {comparesWithBars ? " Bars compare values within a group." : ""}
+            </p>
+            {metadata}
+          </div>
+        </details>
       </header>
       <div className="overflow-x-auto">
         <table className="type-secondary w-full table-fixed text-left">
@@ -210,6 +217,7 @@ export function MetricPanel({
                       {row.label}
                     </th>
                     <TablePoint
+                      bars={group.bars !== false}
                       href={href}
                       point={row.primary}
                       scale={scale}
@@ -218,6 +226,7 @@ export function MetricPanel({
                     />
                     {row.comparison && (
                       <TablePoint
+                        bars={group.bars !== false}
                         href={href}
                         point={row.comparison}
                         scale={scale}
@@ -242,12 +251,14 @@ function TablePoint({
   period,
   href,
   scale,
+  bars = true,
 }: {
   point: MetricPoint;
   row: string;
   period: keyof typeof periodLabels;
   href: AnalyticsHref;
   scale: number;
+  bars?: boolean;
 }) {
   return (
     <td className="break-words px-2 py-2 tabular-nums sm:px-6">
@@ -259,7 +270,7 @@ function TablePoint({
       >
         {point.label}
       </Link>
-      {point.value !== null && (
+      {bars && point.value !== null && (
         <div
           aria-hidden="true"
           className="bg-accent-soft mb-1 h-1.5 max-w-28 overflow-hidden rounded-sm"
