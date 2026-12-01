@@ -35,7 +35,7 @@ export async function loadWorkflowDirectoryCardNotes(
         workspaceId: scope.workspaceId,
         factoryId: scope.factoryId,
         workflowId: workflow.workflowId,
-      }),
+      }).catch(() => null),
     ),
   );
   const graphs = snapshots.flatMap((snapshot) => (snapshot?.graph ? [snapshot.graph] : []));
@@ -45,8 +45,8 @@ export async function loadWorkflowDirectoryCardNotes(
     { id: "product-delivery", version: 1 },
     null,
     graphs,
-  );
-  const runtimeMessages = (choices.productDeliveryPublishBlockers ?? []).map(
+  ).catch(() => null);
+  const runtimeMessages = (choices?.productDeliveryPublishBlockers ?? []).map(
     ({ message }) => message,
   );
   const graphByWorkflow = new Map(
@@ -60,7 +60,7 @@ export async function loadWorkflowDirectoryCardNotes(
       graphMessages:
         workflow.draftRevision === null
           ? []
-          : graph
+          : graph && choices
             ? productDeliveryGraphBlockers(graph, choices).map(({ message }) => message)
             : ["Open the draft to review what is blocking publish."],
     });

@@ -261,14 +261,15 @@ export async function mutateWorkflowAuthoring(
 ) {
   if (command.action === "delete") {
     const current = await readWorkflowAuthoring(reader, scope);
-    if (!current) return { ok: false, status: 404, error: "Workflow draft not found." } as const;
-    if (current.activationId || current.publishedDraftId) {
+    if (current?.activationId || current?.publishedDraftId) {
       return {
         ok: false,
         status: 409,
         error: "A published workflow cannot be deleted.",
       } as const;
     }
+    // A hidden read is not proof the draft is gone. The discard RPC replays the
+    // same request and rejects a workflow the caller can no longer manage.
     const { data, error } = await createAdmin().rpc("discard_factory_workflow_authoring", {
       p_workspace_id: scope.workspaceId,
       p_factory_id: scope.factoryId,

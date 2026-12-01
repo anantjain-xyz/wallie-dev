@@ -159,7 +159,7 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
     directoryScope,
     directory.baseDefinition,
     directory.workflows,
-  );
+  ).catch(() => new Map<string, { runtimeMessages: string[]; graphMessages: string[] }>());
   const empty = !directory.workflows.length && !directory.cursorUnavailable && !q && !after;
   const showSearch = directory.workflows.length > 1 || Boolean(q) || Boolean(after);
   const stageSummary = defaultStageNames.length

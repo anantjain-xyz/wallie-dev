@@ -54,7 +54,9 @@ export function DeleteWorkflowDraftButton({
       );
     } catch (failure) {
       if (isFactoryWriteRejection(failure) && failure.status === 404) {
-        // A retry after the workflow is already gone is the successful end state.
+        // The discard RPC reports 404 only after it has established the workflow
+        // is already unavailable. Permission and archived-factory failures use
+        // other statuses and stay on this screen.
       } else {
         setError(
           isFactoryWriteRejection(failure)
