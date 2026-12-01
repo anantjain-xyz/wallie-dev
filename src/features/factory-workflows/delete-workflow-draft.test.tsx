@@ -52,9 +52,9 @@ it("deletes an unpublished workflow and refreshes the directory", async () => {
   expect(push).not.toHaveBeenCalled();
 });
 
-it("leaves the directory when the editor deletes its draft", async () => {
+it("leaves the directory when the discard RPC says the workflow is already gone", async () => {
   const fetch = vi.fn<typeof globalThis.fetch>(async () =>
-    Response.json({ error: "Workflow draft not found." }, { status: 404 }),
+    Response.json({ error: "Workflow is unavailable." }, { status: 404 }),
   );
   vi.stubGlobal("fetch", fetch);
   const user = userEvent.setup();
@@ -72,4 +72,28 @@ it("leaves the directory when the editor deletes its draft", async () => {
   await user.click(screen.getByRole("button", { name: "Delete draft" }));
 
   expect(push).toHaveBeenCalledWith("/w/acme/workflows?factory=factory");
+});
+
+it("keeps the dialog open when factory access fails before discard", async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+    Response.json({ error: "Factory not found." }, { status: 404 }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  const user = userEvent.setup();
+  render(
+    <OverlayProvider>
+      <DeleteWorkflowDraftButton
+        displayName="Product delivery workflow"
+        doneHref="/w/acme/workflows?factory=factory"
+        endpoint="/api/workflows/workflow"
+      />
+    </OverlayProvider>,
+  );
+
+  await user.click(screen.getByRole("button", { name: "Delete draft: Product delivery workflow" }));
+  await user.click(screen.getByRole("button", { name: "Delete draft" }));
+
+  expect(await screen.findByText("Couldn’t delete this workflow. Try again.")).toBeInTheDocument();
+  expect(push).not.toHaveBeenCalled();
+  expect(refresh).not.toHaveBeenCalled();
 });

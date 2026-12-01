@@ -53,10 +53,13 @@ export function DeleteWorkflowDraftButton({
         factoryEditorPost({ action: "delete", requestId: requestId.current }),
       );
     } catch (failure) {
-      if (isFactoryWriteRejection(failure) && failure.status === 404) {
-        // The discard RPC reports 404 only after it has established the workflow
-        // is already unavailable. Permission and archived-factory failures use
-        // other statuses and stay on this screen.
+      if (
+        isFactoryWriteRejection(failure) &&
+        failure.status === 404 &&
+        failure.message === "Workflow is unavailable."
+      ) {
+        // This message comes from the discard RPC after the workflow is already
+        // gone. Factory and workspace access failures also use 404 and stay here.
       } else {
         setError(
           isFactoryWriteRejection(failure)
