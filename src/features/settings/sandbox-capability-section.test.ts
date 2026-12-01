@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { SandboxCapabilitySection } from "@/features/settings/sandbox-capability-section";
-import { dateFormatter } from "@/features/settings/settings-ui";
 import type { SandboxCapabilityCheckState } from "@/lib/sandbox-capabilities/contracts";
 
 function renderSection(check: SandboxCapabilityCheckState) {
@@ -75,9 +74,10 @@ describe("SandboxCapabilitySection capability tiles", () => {
     expect(markup).toContain("bg-danger-soft");
   });
 
-  it("formats the check timestamp with the shared settings dateFormatter", () => {
+  it("renders the check time as a full timestamp, not just a date", () => {
     const markup = renderSection(baseCheck);
 
-    expect(markup).toContain(dateFormatter.format(new Date(baseCheck.checkedAt)));
+    expect(markup).toContain('dateTime="2026-05-16T18:00:00.000Z"');
+    expect(markup).toContain("2026-05-16 18:00 UTC");
   });
 });
