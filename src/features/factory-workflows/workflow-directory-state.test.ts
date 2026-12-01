@@ -78,8 +78,22 @@ describe("workflow card publish blockers", () => {
       }),
     ).toEqual([
       "Select an execution grant instead of Use session creator.",
-      "The draft still needs agents, prompts, or execution profiles.",
+      "Open the draft to resolve its publishing blockers.",
     ]);
+  });
+
+  it("uses the same summary for scope and grant blockers", () => {
+    expect(
+      workflowCardPublishBlockers({
+        published: false,
+        draftSaved: true,
+        graphMessages: [
+          "Match the scope approval to the specification stage’s approvers.",
+          "Choose a declared execution grant for work.implementation.",
+          "Choose a declared execution grant for work.review.",
+        ],
+      }),
+    ).toEqual(["Open the draft to resolve its publishing blockers."]);
   });
 });
 

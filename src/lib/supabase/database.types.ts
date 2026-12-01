@@ -12927,17 +12927,6 @@ export type Database = {
         Args: { p_lease_id: string; p_queue_id: string }
         Returns: string
       }
-      discard_factory_workflow_authoring: {
-        Args: {
-          p_actor_user_id: string
-          p_factory_id: string
-          p_request_fingerprint: string
-          p_request_id: string
-          p_workflow_id: string
-          p_workspace_id: string
-        }
-        Returns: Json
-      }
       delete_factory_context_source: {
         Args: {
           p_actor_user_id: string
@@ -12992,6 +12981,17 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: number
+      }
+      discard_factory_workflow_authoring: {
+        Args: {
+          p_actor_user_id: string
+          p_factory_id: string
+          p_request_fingerprint: string
+          p_request_id: string
+          p_workflow_id: string
+          p_workspace_id: string
+        }
+        Returns: Json
       }
       disconnect_connector_installation: {
         Args: {

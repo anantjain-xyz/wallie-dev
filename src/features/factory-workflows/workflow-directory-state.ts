@@ -58,7 +58,7 @@ export function workflowCardPublishBlockers({
   if (published) return [];
   const graph =
     graphMessages.length > 2
-      ? ["The draft still needs agents, prompts, or execution profiles."]
+      ? ["Open the draft to resolve its publishing blockers."]
       : graphMessages;
   return [
     ...new Set([
