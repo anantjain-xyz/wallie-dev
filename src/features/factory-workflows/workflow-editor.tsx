@@ -73,6 +73,7 @@ import { productDeliveryDraft, productDeliveryGraphBlockers } from "./product-de
 import { TemplateSetup } from "./template-setup";
 
 const panel = "min-w-0 rounded-lg border border-border bg-sheet p-4";
+const panelSummary = "min-h-8 cursor-pointer py-1 text-sm font-medium";
 const nodeButton =
   "min-w-0 scroll-m-2 rounded-md border border-border-strong bg-sheet text-left hover:border-border-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:shadow-[inset_2px_0_0_var(--accent)]";
 
@@ -1313,9 +1314,7 @@ export function WorkflowEditor({
           </section>
 
           <details className={panel}>
-            <summary className="min-h-8 cursor-pointer py-1 text-sm font-medium">
-              Entry step and transitions
-            </summary>
+            <summary className={panelSummary}>Entry step and transitions</summary>
             <section className="mt-3 space-y-3" aria-label="Workflow transitions">
               <fieldset className="max-w-md" disabled={readOnly || !!action}>
                 <WorkflowOptions
@@ -1385,7 +1384,7 @@ export function WorkflowEditor({
           </details>
 
           <details className={panel}>
-            <summary className="cursor-pointer font-medium">Workflow policies</summary>
+            <summary className={panelSummary}>Workflow policies</summary>
             <fieldset className="mt-4" disabled={readOnly || !!action}>
               <PolicyFields {...editorProps} choices={choices} />
             </fieldset>
@@ -1394,7 +1393,7 @@ export function WorkflowEditor({
       ) : null}
       {snapshot.recentDrafts.length ? (
         <details className={panel}>
-          <summary className="cursor-pointer text-sm font-medium">Recent drafts</summary>
+          <summary className={panelSummary}>Recent drafts</summary>
           <ol className="mt-3 flex flex-wrap gap-2">
             {snapshot.recentDrafts.map(({ id, revision }) => (
               <li key={id}>
