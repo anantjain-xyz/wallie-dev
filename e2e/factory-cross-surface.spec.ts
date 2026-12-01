@@ -195,7 +195,7 @@ test("one exact factory session survives browser, API and MCP handoffs", async (
         await page.getByLabel("Prompt", { exact: true }).fill(prompt);
         await page.getByRole("textbox", { name: "Title (optional)", exact: true }).fill(title);
         await page
-          .getByRole("checkbox", { name: "Draft a specification first", exact: true })
+          .getByRole("checkbox", { name: "Draft a specification in the first stage", exact: true })
           .check();
         const response = postResponse(page, "/api/sessions");
         await page.getByRole("button", { name: "Start session", exact: true }).click();

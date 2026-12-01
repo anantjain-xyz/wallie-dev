@@ -299,7 +299,7 @@ and the exact run, artifact, or source identity when applicable.
 
 ## Collaborative specifications
 
-The session form offers **Draft a specification first** when the active factory
+The session form offers **Draft a specification in the first stage** when the active factory
 definition selects a named agent. Wallie pins that role to the session’s first
 admitted stage. Its artifacts are versioned in the Review Workbench. A
 specification run publishes against the unchanged source checkpoint.
