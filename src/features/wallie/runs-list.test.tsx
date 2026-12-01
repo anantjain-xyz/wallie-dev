@@ -11,6 +11,7 @@ import {
   parseRunsListQuery,
   runCatalogActivityWarning,
   runCatalogCostLabel,
+  runCatalogRowDetail,
   runListReturn,
   runsListPageHref,
 } from "@/features/wallie/runs-list-state";
@@ -117,15 +118,27 @@ describe("Runs list", () => {
       name: "Improve sign-in reliability — Build, attempt 2",
     });
     expect(latest).toHaveAttribute("href", `/w/acme/runs/${RUN_ID}`);
+    expect(latest.className).not.toMatch(/\bunderline\b/);
+    expect(screen.getAllByRole("link", { name: "Session #42" })[0]?.className).not.toMatch(
+      /\bunderline\b/,
+    );
+    expect(screen.queryByText("Outcome")).not.toBeInTheDocument();
     expect(latest.closest("li")?.querySelectorAll("a")).toHaveLength(2);
     expect(
       screen
         .getByRole("link", { name: "Improve sign-in reliability — Build, attempt 1" })
         .getAttribute("href"),
     ).toBe(`/w/acme/runs/${earlier.id}`);
-    expect(screen.getAllByRole("link", { name: "Session #42" })[0]?.getAttribute("href")).toBe(
-      run.sessionRunHref,
-    );
+    const sessionLink = screen.getAllByRole("link", { name: "Session #42" })[0];
+    expect(sessionLink?.getAttribute("href")).toBe(run.sessionRunHref);
+    const identity = sessionLink?.parentElement;
+    expect(identity).toHaveClass("whitespace-nowrap");
+    expect(identity).toHaveTextContent("#42");
+    expect(identity).toHaveTextContent("Build");
+    expect(identity).toHaveTextContent("Attempt 2");
+    expect(identity).not.toHaveTextContent("Release lab");
+    expect(identity?.querySelector(".truncate")).toHaveTextContent("Build");
+    expect(identity?.parentElement).toHaveTextContent("Release lab");
     expect(screen.getByText("2 runs on this page")).toBeTruthy();
     expect(screen.getAllByText(/Release lab/)).toHaveLength(2);
     expect(screen.getByText("$0.125 measured")).toBeVisible();
@@ -505,6 +518,90 @@ describe("Runs list", () => {
     expect(screen.queryByText(/private details/)).toBeNull();
   });
 
+  it("keeps one follow-up under the status and leaves capture notes off the row", () => {
+    const recovery = {
+      metadataAvailable: true,
+      queue: {
+        state: "superseded" as const,
+        status: "error" as const,
+        attemptCount: 4,
+        scheduledAt: null,
+      },
+      publication: null,
+      sourceRecoveryRequired: false,
+      retryCheckpointAvailable: false,
+      activity: { state: "unknown" as const, observedAt: now, thresholdMs: 900_000 },
+      worker: {
+        state: "unobserved" as const,
+        deadlineAt: null,
+        dispatchedAt: null,
+        executionStartedAt: null,
+      },
+    };
+    const incomplete = { ...run.transcript, captureEnded: false, captureInterrupted: true };
+    render(
+      <RunsList
+        initialNow={now}
+        data={{
+          workspaceId: WORKSPACE_ID,
+          workspaceSlug: "acme",
+          query: {},
+          state: {
+            kind: "ready",
+            page: {
+              runs: [
+                {
+                  ...run,
+                  id: "d0000000-0000-4000-8000-000000000011",
+                  status: "canceled",
+                  stageOrdinal: 4,
+                  transcript: incomplete,
+                },
+                {
+                  ...run,
+                  id: "d0000000-0000-4000-8000-000000000012",
+                  status: "error",
+                  stageOrdinal: 3,
+                  newerRunId: RUN_ID,
+                  failure: parseRunFailure(
+                    '{"version":1,"code":"unknown","category":"unknown","text":"secret"}',
+                  ),
+                  transcript: incomplete,
+                  recovery,
+                },
+                {
+                  ...run,
+                  id: "d0000000-0000-4000-8000-000000000013",
+                  status: "error",
+                  interrupted: true,
+                  stageOrdinal: 1,
+                  failure: parseRunFailure(
+                    '{"version":1,"code":"timeout","category":"timeout","text":"secret"}',
+                  ),
+                  transcript: incomplete,
+                  recovery: { ...recovery, sourceRecoveryRequired: true },
+                },
+              ],
+              nextCursor: null,
+            },
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByText("Run error")).toHaveClass("text-foreground");
+    const superseded = screen.getByText("Newer attempt exists");
+    expect(superseded).not.toHaveClass("text-warning");
+    expect(screen.getByText("Source recovery needed")).toHaveClass("text-warning");
+    expect(screen.queryByText("Timeout")).not.toBeInTheDocument();
+    expect(screen.queryByText("Capture incomplete")).not.toBeInTheDocument();
+    expect(screen.queryByText("Capture interrupted")).not.toBeInTheDocument();
+    const failed = screen.getByText("Run error").closest("li");
+    expect(failed?.textContent?.indexOf("Failed")).toBeLessThan(
+      failed?.textContent?.indexOf("Improve sign-in reliability") ?? -1,
+    );
+  });
+
   it("shows a useful first-run empty state and a sessions return", () => {
     render(
       <RunsList
@@ -608,6 +705,61 @@ describe("Runs list state", () => {
         transcript: { ...run.transcript, captureEnded: false },
       }),
     ).toBeNull();
+  });
+
+  it("keeps a single row follow-up and prefers an action over a newer attempt", () => {
+    const superseded = {
+      ...run,
+      status: "error" as const,
+      newerRunId: RUN_ID,
+      failure: parseRunFailure(
+        '{"version":1,"code":"unknown","category":"unknown","text":"secret"}',
+      ),
+      recovery: {
+        metadataAvailable: true,
+        queue: {
+          state: "superseded" as const,
+          status: "error" as const,
+          attemptCount: 2,
+          scheduledAt: null,
+        },
+        publication: null,
+        sourceRecoveryRequired: false,
+        retryCheckpointAvailable: false,
+        activity: { state: "unknown" as const, observedAt: now, thresholdMs: 900_000 },
+        worker: {
+          state: "unobserved" as const,
+          deadlineAt: null,
+          dispatchedAt: null,
+          executionStartedAt: null,
+        },
+      },
+    };
+    expect(runCatalogRowDetail(superseded)).toMatchObject({
+      cause: "Run error",
+      action: null,
+      superseded: true,
+    });
+    expect(
+      runCatalogRowDetail({
+        ...superseded,
+        interrupted: true,
+        failure: parseRunFailure(
+          '{"version":1,"code":"timeout","category":"timeout","text":"secret"}',
+        ),
+        recovery: { ...superseded.recovery, sourceRecoveryRequired: true },
+      }),
+    ).toMatchObject({
+      cause: null,
+      action: "Source recovery needed",
+      superseded: false,
+    });
+    expect(runCatalogRowDetail(run)).toEqual({
+      cause: null,
+      action: null,
+      retryAt: null,
+      superseded: false,
+    });
   });
 
   it("distinguishes measured zero, estimates and unavailable cost", () => {

@@ -11,9 +11,8 @@ import type { RunsListData } from "@/features/wallie/runs-list-data";
 import { RunsListFilters, RunsListRefresh } from "@/features/wallie/runs-list-filters";
 import {
   RUN_PROVIDER_LABELS,
-  runCatalogActivityWarning,
   runCatalogCostLabel,
-  runCatalogRecoveryLabel,
+  runCatalogRowDetail,
   runFromListHref,
   runsListHasFilters,
   runsListPageHref,
@@ -117,8 +116,8 @@ export function RunsList({
         <>
           <div className="ui-sheet">
             <div aria-hidden="true" className={cn(styles.columns, styles.columnLabels)}>
+              <span>Status</span>
               <span>Work</span>
-              <span>Outcome</span>
               <span>Harness</span>
               <span className="text-end">Created</span>
             </div>
@@ -172,48 +171,18 @@ function RunListRow({
   href: string;
   initialNow: string;
 }) {
-  const recovery = runCatalogRecoveryLabel(run);
-  const retryAt =
-    run.recovery?.queue.state === "retry_scheduled" ? run.recovery.queue.scheduledAt : null;
   const attemptLabel = run.stageOrdinal === null ? null : `Attempt ${run.stageOrdinal}`;
-  const activityWarning = runCatalogActivityWarning(run);
+  const detail = runCatalogRowDetail(run);
   const cost = runCatalogCostLabel(run);
+  const hasDetail = Boolean(detail.cause || detail.action || detail.superseded);
   return (
     <li
       className={cn(
         styles.columns,
-        "min-w-0 py-3 first:rounded-t-md last:rounded-b-md focus-within:bg-control-hover hover:bg-control-hover",
+        "group min-w-0 py-3 first:rounded-t-md last:rounded-b-md focus-within:bg-control-hover hover:bg-control-hover",
       )}
     >
-      <div className={cn(styles.work, "min-w-0 max-lg:col-span-2")}>
-        <Link
-          aria-label={`${run.sessionTitle} — ${run.stageName ?? "Session"}, ${attemptLabel?.toLowerCase() ?? `created ${formatUtcTimestamp(run.createdAt)}`}`}
-          className="type-body inline-flex items-center rounded-sm font-semibold text-foreground underline decoration-border-control underline-offset-4 [overflow-wrap:anywhere] hover:text-accent hover:decoration-current"
-          href={href}
-          prefetch={false}
-        >
-          {run.sessionTitle}
-        </Link>
-        <div className={cn(styles.session, "mt-1 text-xs text-muted [overflow-wrap:anywhere]")}>
-          <Link
-            aria-label={`Session #${run.sessionNumber}`}
-            className={cn(
-              styles.sessionLink,
-              "rounded-sm underline underline-offset-2 hover:text-foreground",
-            )}
-            href={run.sessionRunHref}
-          >
-            #{run.sessionNumber}
-          </Link>
-          <span className={styles.stage}>
-            <span className={styles.separator}>{" · "}</span>
-            {run.stageName ?? "Session run"}
-            {attemptLabel ? ` · ${attemptLabel}` : null}
-            {factoryName ? ` · ${factoryName}` : null}
-          </span>
-        </div>
-      </div>
-      <div className="min-w-0 [overflow-wrap:anywhere] max-lg:col-span-2">
+      <div className={styles.status}>
         <Status
           compact
           label={
@@ -221,23 +190,65 @@ function RunListRow({
           }
           value={agentRunStatusValue(run.status)}
         />
-        {run.status === "error" ? (
-          <p className="mt-1.5 text-xs text-foreground">
-            {run.failure?.categoryLabel ?? "Cause not recorded"}
+        {hasDetail ? (
+          <p className={styles.detail}>
+            {detail.cause ? <span className="text-foreground">{detail.cause}</span> : null}
+            {detail.cause && (detail.action || detail.superseded) ? <span>{" · "}</span> : null}
+            {detail.action ? (
+              <span className="font-medium text-warning">
+                {detail.action}
+                {detail.retryAt ? (
+                  <>
+                    {" · "}
+                    <TimeDisplay initialNow={initialNow} value={detail.retryAt} />
+                  </>
+                ) : null}
+              </span>
+            ) : null}
+            {detail.superseded ? <span>Newer attempt exists</span> : null}
           </p>
         ) : null}
-        {recovery ? (
-          <p className="mt-1 text-xs font-medium text-warning">
-            {recovery}
-            {retryAt ? (
+      </div>
+      <div className={cn(styles.work, "min-w-0")}>
+        <Link
+          aria-label={`${run.sessionTitle} — ${run.stageName ?? "Session"}, ${attemptLabel?.toLowerCase() ?? `created ${formatUtcTimestamp(run.createdAt)}`}`}
+          className="type-body rounded-sm font-semibold text-foreground [overflow-wrap:anywhere] group-hover:text-accent"
+          href={href}
+          prefetch={false}
+        >
+          {run.sessionTitle}
+        </Link>
+        <div className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-1 text-xs text-muted">
+          <span className="inline-flex min-w-0 max-w-full items-baseline gap-x-1 whitespace-nowrap">
+            <Link
+              aria-label={`Session #${run.sessionNumber}`}
+              className="shrink-0 rounded-sm hover:text-foreground"
+              href={run.sessionRunHref}
+            >
+              #{run.sessionNumber}
+            </Link>
+            <span aria-hidden="true" className="shrink-0">
+              ·
+            </span>
+            <span className="min-w-0 truncate">{run.stageName ?? "Session run"}</span>
+            {attemptLabel ? (
               <>
-                {" "}
-                · <TimeDisplay initialNow={initialNow} value={retryAt} />
+                <span aria-hidden="true" className="shrink-0">
+                  ·
+                </span>
+                <span className="shrink-0">{attemptLabel}</span>
               </>
             ) : null}
-          </p>
-        ) : null}
-        {activityWarning ? <p className="mt-1 text-xs text-muted">{activityWarning}</p> : null}
+          </span>
+          {factoryName ? (
+            <span className="inline-flex min-w-0 max-w-full items-baseline gap-x-1">
+              <span aria-hidden="true" className="shrink-0">
+                ·
+              </span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{factoryName}</span>
+            </span>
+          ) : null}
+        </div>
       </div>
       <div className="type-secondary flex min-w-0 flex-wrap items-baseline gap-x-2 [overflow-wrap:anywhere] lg:block">
         <span className="sr-only">Harness: </span>

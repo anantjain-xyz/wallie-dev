@@ -83,6 +83,8 @@ export function runCatalogActivityWarning(run: WorkspaceRunCatalogItem) {
   return isWallieRunTerminalStatus(run.status) ? "No transcript entries." : null;
 }
 
+const supersededRecoveryLabel = "Newer attempt exists";
+
 export function runCatalogRecoveryLabel(run: WorkspaceRunCatalogItem): string | null {
   const recovery = run.recovery;
   if (!recovery) return null;
@@ -93,11 +95,30 @@ export function runCatalogRecoveryLabel(run: WorkspaceRunCatalogItem): string | 
       : "Publishing saved output";
   }
   if (recovery.queue.state === "retry_scheduled") return "Retry scheduled";
-  if (run.newerRunId || recovery.queue.state === "superseded") return "Newer attempt exists";
+  if (run.newerRunId || recovery.queue.state === "superseded") return supersededRecoveryLabel;
   if (run.status !== "started" && run.status !== "running") return null;
   if (recovery.worker.state === "deadline_expired") return "Worker deadline exceeded";
   if (recovery.activity.state === "stale") return "No recent activity";
   return null;
+}
+
+/** One line under the status. A cause stays with its recovery action; a newer attempt is the note only when there is no action. Capture stays on the run page. */
+export function runCatalogRowDetail(run: WorkspaceRunCatalogItem) {
+  const label = runCatalogRecoveryLabel(run);
+  const action = label === supersededRecoveryLabel ? null : label;
+  const cause =
+    run.status === "error" && !run.interrupted
+      ? (run.failure?.categoryLabel ?? "Cause not recorded")
+      : null;
+  return {
+    cause,
+    action,
+    retryAt:
+      action === "Retry scheduled" && run.recovery?.queue.state === "retry_scheduled"
+        ? run.recovery.queue.scheduledAt
+        : null,
+    superseded: action === null && label === supersededRecoveryLabel,
+  };
 }
 
 export function runCatalogCostLabel(run: WorkspaceRunCatalogItem) {
