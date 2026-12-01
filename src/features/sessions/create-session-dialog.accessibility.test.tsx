@@ -632,7 +632,9 @@ describe("CreateSessionDialog accessibility", () => {
       if (available) {
         expect(screen.getByText("Repository").parentElement).toHaveTextContent("acme/pinned");
         expect(screen.queryByRole("combobox", { name: "Repository" })).not.toBeInTheDocument();
-        const specification = screen.getByRole("checkbox", { name: "Draft a specification first" });
+        const specification = screen.getByRole("checkbox", {
+          name: "Draft a specification in the first stage",
+        });
         expect(specification).not.toBeChecked();
         await user.click(specification);
         await user.click(start);
@@ -645,7 +647,9 @@ describe("CreateSessionDialog accessibility", () => {
           }),
         );
       } else {
-        expect(screen.queryByRole("checkbox", { name: "Draft a specification first" })).toBeNull();
+        expect(
+          screen.queryByRole("checkbox", { name: "Draft a specification in the first stage" }),
+        ).toBeNull();
         expect(
           screen.getByText("This factory needs a writable repository to start a session."),
         ).toBeVisible();
@@ -1474,7 +1478,9 @@ describe("CreateSessionDialog accessibility", () => {
       </OverlayProvider>,
     );
 
-    const checkbox = await screen.findByRole("checkbox", { name: "Draft a specification first" });
+    const checkbox = await screen.findByRole("checkbox", {
+      name: "Draft a specification in the first stage",
+    });
     await user.click(checkbox);
     await user.type(screen.getByLabelText("Prompt"), "Scope the work");
     clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue({

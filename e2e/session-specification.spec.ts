@@ -474,7 +474,9 @@ test(journeyTitle, async ({ browser, page, baseURL }, testInfo) => {
     await page.getByRole("button", { name: "New session", exact: true }).click();
     await page.getByLabel("Prompt", { exact: true }).fill(userPrompt);
     await page.getByRole("textbox", { name: "Title (optional)", exact: true }).fill(title);
-    await page.getByRole("checkbox", { name: "Draft a specification first", exact: true }).check();
+    await page
+      .getByRole("checkbox", { name: "Draft a specification in the first stage", exact: true })
+      .check();
     const creation = page.waitForResponse(
       (response) =>
         new URL(response.url()).pathname === "/api/sessions" &&

@@ -474,6 +474,9 @@ function CreateSessionDialogBody({
   const selectedStageIds = stageOptions
     .filter((stage) => factoryDefinitionDigest || !excludedStageIdSet.has(stage.id))
     .map((stage) => stage.id);
+  const firstSelectedStageName = stageOptions.find(
+    (stage) => stage.id === selectedStageIds[0],
+  )?.name;
   const hasBlockingAttachments = imageDrafts.some(
     (image) => image.status !== "ready" && image.status !== "local",
   );
@@ -1587,7 +1590,9 @@ function CreateSessionDialogBody({
                   type="checkbox"
                 />
                 <span>
-                  <span id="session-specification-label">Draft a specification first</span>
+                  <span id="session-specification-label">
+                    Draft a specification in the first stage
+                  </span>
                   <span
                     id="session-specification-description"
                     className={
@@ -1601,7 +1606,7 @@ function CreateSessionDialogBody({
                       ? specificationReadiness
                       : overrideChoice
                         ? "Use the routing policy to draft a specification."
-                        : "Review the specification before implementation starts."}
+                        : `${firstSelectedStageName ?? "The first stage"} writes a specification without changing code and can ask you clarifying questions. No stage is added.`}
                   </span>
                 </span>
               </label>
