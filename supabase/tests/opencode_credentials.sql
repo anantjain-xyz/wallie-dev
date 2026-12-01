@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(18);
+select plan(24);
 set local "request.jwt.claim.role" = 'service_role';
 
 select has_table(
@@ -164,6 +164,36 @@ select throws_ok(
   null,
   'workspace agent config rejects provider/model ids with empty segments'
 );
+select lives_ok(
+  $$
+    update public.workspace_agent_config
+    set value_json = '"openrouter/~deepseek/deepseek-flash-latest"'::jsonb
+    where workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001'
+      and key = 'agent_model'
+  $$,
+  'workspace agent config accepts a provider alias marker on the model id'
+);
+select throws_ok(
+  format(
+    $$
+      update public.workspace_agent_config
+      set value_json = %L::jsonb
+      where workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001'
+        and key = 'agent_model'
+    $$,
+    to_jsonb(model)::text
+  ),
+  '23514',
+  null,
+  'workspace agent config rejects a misplaced alias marker: ' || model
+)
+from (values
+  ('~openrouter/deepseek/deepseek-flash-latest'),
+  ('openrouter/deepseek/~deepseek-flash-latest'),
+  ('openrouter/~~deepseek/deepseek-flash-latest'),
+  ('openrouter/~'),
+  ('~deepseek-flash-latest')
+) as misplaced(model);
 
 select * from finish();
 rollback;

@@ -76,8 +76,10 @@ from (values
   ('opencode', 'opencode/model', 'ready', 'the active member has an OpenCode Zen connection'),
   ('opencode', 'opencode-go/model', 'ready', 'OpenCode checks the selected custom provider'),
   ('opencode', 'openrouter/anthropic/model', 'ready', 'OpenCode supports exact nested model IDs'),
+  ('opencode', 'openrouter/~anthropic/model', 'ready', 'an aliased OpenCode model selects the same provider credential'),
   ('opencode', 'unconnected/model', 'missing', 'an unrelated OpenCode provider has no implicit credential'),
   ('opencode', 'opencode-go/', 'missing', 'an invalid OpenCode model cannot select a saved credential'),
+  ('opencode', 'openrouter/anthropic/~model', 'missing', 'a misplaced alias marker cannot select a saved credential'),
   ('unsupported', 'model', 'missing', 'an unknown provider cannot select a saved credential')
 ) as expected_status(provider, model, expected, description);
 select is(pg_temp.readiness('codex', 'gpt-5.5', workspace_id => 'ca530000-0000-4000-8000-000000000001'),

@@ -69,6 +69,9 @@ async function collectOpenCode(runner: OpenCodeRunner, input: AgentRunnerStartIn
   return events;
 }
 
+const bashCalls = (sandbox: FakeSandbox) =>
+  runnerCalls(sandbox).filter(({ cmd }) => cmd === "bash");
+
 async function collectOpenCodeRecords(records: unknown[], exitCode = 0) {
   const sandbox = new FakeSandbox();
   const stream = records.map((record) => JSON.stringify(record)).join("\n");
@@ -1390,6 +1393,134 @@ describe("OpenCodeRunner", () => {
     }
 
     expect(events).toEqual([{ type: "error", message: "bad [REDACTED]" }]);
+  });
+
+  describe("when OpenCode fails before any model step", () => {
+    // Verbatim from `opencode run --format json` 1.19.6 given a model it cannot
+    // resolve: the cause is withheld, stderr is empty, and the exit code is 1.
+    const opaqueFailure = `${JSON.stringify({
+      type: "error",
+      timestamp: 1796105046533,
+      sessionID: "ses_dcfcbf9d3ffe8UhQOWNhmtY88P",
+      error: {
+        name: "UnknownError",
+        data: {
+          message: "Unexpected server error. Check server logs for details.",
+          ref: "err_67071667",
+        },
+      },
+    })}\n`;
+    const configured = "openrouter/deepseek/deepseek-flash-latest";
+    const alias = "openrouter/~deepseek/deepseek-flash-latest";
+    const originalFailure = [
+      { type: "error", message: "Unexpected server error. Check server logs for details." },
+      { type: "error", message: "opencode CLI exited with code 1: (no stderr)" },
+    ];
+
+    async function failBeforeFirstStep(
+      catalog: { stdout: string; exitCode?: number } | "unavailable",
+      model = configured,
+    ) {
+      const sandbox = new FakeSandbox();
+      sandbox.scriptExec("bash", [{ data: opaqueFailure, stream: "stdout" }], { exitCode: 1 });
+      const isCatalog = ({ args }: { args: string[] }) =>
+        args.some((arg) => arg.includes("opencode models "));
+      if (catalog === "unavailable") {
+        const exec = sandbox.exec.bind(sandbox);
+        vi.spyOn(sandbox, "exec").mockImplementation(async (cmd, args, opts) => {
+          if (isCatalog({ args })) throw new Error("sandbox command failed");
+          return exec(cmd, args, opts);
+        });
+      } else {
+        sandbox.scriptExec(isCatalog, [{ data: catalog.stdout, stream: "stdout" }], {
+          exitCode: catalog.exitCode,
+        });
+      }
+      const events = await collectOpenCode(
+        new OpenCodeRunner({
+          model,
+          providerCredentials: { openrouter: { secret: "openrouter-secret-key-1234567890" } },
+        }),
+        { prompt: "p", sandbox, sessionId: "s" },
+      );
+      return { events, sandbox };
+    }
+
+    it("names a model the provider catalog does not list and offers its alias", async () => {
+      const { events, sandbox } = await failBeforeFirstStep({
+        stdout: `${alias}\nopenrouter/deepseek/deepseek-v4-flash\n`,
+      });
+
+      expect(events).toEqual([
+        {
+          type: "error",
+          message: `OpenCode does not recognize model "${configured}". Did you mean "${alias}"?`,
+        },
+      ]);
+      // The catalog is read through the same isolated home and credential as the run.
+      const [run, models] = bashCalls(sandbox);
+      const home = harnessPath(sandbox, "").replace(/\/$/, "");
+      expect(models?.args[1]).toContain(`export HOME='${home}' TMPDIR='${home}'`);
+      expect(models?.args[1]).toMatch(/\nopencode models 'openrouter'$/);
+      expect(models?.opts.env).toEqual(run?.opts.env);
+      expect(models?.opts.cwd).toBe(sandbox.repoPath);
+    });
+
+    it("points at the catalog when no alias matches", async () => {
+      const { events } = await failBeforeFirstStep({
+        stdout: "openrouter/deepseek/deepseek-v4-flash\n",
+      });
+
+      expect(events).toEqual([
+        {
+          type: "error",
+          message: `OpenCode does not recognize model "${configured}". Choose a model that "opencode models openrouter" lists.`,
+        },
+      ]);
+    });
+
+    it.each([
+      ["lists the model", { stdout: `${configured}\n${alias}\n` }],
+      ["is empty", { stdout: "" }],
+      ["fails", { stdout: `${alias}\n`, exitCode: 1 }],
+      ["cannot be read", "unavailable"],
+    ] as const)("keeps the original failure when the catalog %s", async (_label, catalog) => {
+      const { events } = await failBeforeFirstStep(catalog);
+
+      expect(events).toEqual(originalFailure);
+    });
+
+    it("launches an aliased model as one literal argument", async () => {
+      const { events, sandbox } = await failBeforeFirstStep({ stdout: `${alias}\n` }, alias);
+
+      expect(events).toEqual(originalFailure);
+      expect(bashCalls(sandbox)[0]?.args[1]).toContain(`'--model' '${alias}'`);
+    });
+  });
+
+  it("does not consult the model catalog once a model step has run", async () => {
+    const sandbox = new FakeSandbox();
+    sandbox.scriptExec(
+      "bash",
+      [
+        {
+          data:
+            `${JSON.stringify({ type: "step_start", part: { messageID: "m1" } })}\n` +
+            JSON.stringify({ type: "error", message: "provider stopped" }),
+          stream: "stdout",
+        },
+      ],
+      { exitCode: 1 },
+    );
+
+    const events = await collectOpenCode(new OpenCodeRunner({ credential }), {
+      prompt: "p",
+      sandbox,
+      sessionId: "s",
+    });
+
+    expect(events.at(0)).toEqual({ type: "error", message: "provider stopped" });
+    expect(bashCalls(sandbox)).toHaveLength(1);
   });
 
   it("delivers failed-run usage before a deferred JSON error", async () => {

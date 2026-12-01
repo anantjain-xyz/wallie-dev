@@ -143,6 +143,8 @@ const AGENT_MODEL_BODY_PATTERN = /^[a-z0-9](?:[a-z0-9._-]{0,98}[a-z0-9])?$/;
 
 /** Reserved OpenCode Zen provider id. Custom provider credentials must not use this slug. */
 export const OPENCODE_ZEN_PROVIDER_ID = "opencode";
+/** Prefix of an OpenCode model id that names a provider-side moving alias. */
+export const OPENCODE_MODEL_ALIAS_MARKER = "~";
 
 const intInRange = (label: string, min: number, max: number) =>
   z
@@ -221,7 +223,7 @@ const agentModelSchema = z
   .max(100, "Model must be 100 characters or fewer.")
   .refine(
     (model) => modelHasSupportedSyntax(model),
-    "Model may only contain lowercase letters, numbers, dots, dashes, underscores, an OpenCode provider-id/model-id slash, and an optional Claude [1m] suffix.",
+    "Model may only contain lowercase letters, numbers, dots, dashes, underscores, an OpenCode provider-id/model-id slash with an optional ~ alias marker, and an optional Claude [1m] suffix.",
   )
   .refine(
     (model) => modelMatchesAnyProvider(model),
@@ -249,7 +251,9 @@ function modelMatchesAnyProvider(model: string): boolean {
  * `openrouter`). OpenCode splits the reference at the first slash, so the
  * model-id remainder may itself contain slashes (e.g.
  * `openrouter/anthropic/claude-sonnet-4`); every segment just needs the same
- * lowercase slug syntax. Brackets stay Claude-only.
+ * lowercase slug syntax. OpenRouter names its moving aliases `~<author>/<model>`
+ * (e.g. `openrouter/~deepseek/deepseek-flash-latest`), so the model id may open
+ * with that one marker. Brackets stay Claude-only.
  */
 export function parseOpenCodeModelId(
   model: string,
@@ -260,7 +264,10 @@ export function parseOpenCodeModelId(
   const providerId = trimmed.slice(0, slashIndex);
   const modelId = trimmed.slice(slashIndex + 1);
   if (!AGENT_MODEL_BODY_PATTERN.test(providerId)) return null;
-  if (modelId.split("/").some((segment) => !AGENT_MODEL_BODY_PATTERN.test(segment))) {
+  const segments = (
+    modelId.startsWith(OPENCODE_MODEL_ALIAS_MARKER) ? modelId.slice(1) : modelId
+  ).split("/");
+  if (segments.some((segment) => !AGENT_MODEL_BODY_PATTERN.test(segment))) {
     return null;
   }
   return { providerId, modelId };

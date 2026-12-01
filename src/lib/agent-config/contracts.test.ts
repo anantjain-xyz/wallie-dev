@@ -464,6 +464,30 @@ describe("parseOpenCodeModelId", () => {
     expect(parseOpenCodeModelId("OpenRouter/gpt-5")).toBeNull();
     expect(parseOpenCodeModelId("gpt-5.6-sol")).toBeNull();
   });
+
+  it("accepts a provider alias marker only at the start of the model id", () => {
+    const alias = "openrouter/~deepseek/deepseek-flash-latest";
+    expect(parseOpenCodeModelId(alias)).toEqual({
+      providerId: "openrouter",
+      modelId: "~deepseek/deepseek-flash-latest",
+    });
+    expect(parseAgentConfigValue("agent_model", alias)).toEqual({ ok: true, value: alias });
+    expect(modelMatchesProvider("opencode", alias)).toBe(true);
+
+    for (const misplaced of [
+      "~openrouter/deepseek/deepseek-flash-latest",
+      "openrouter/deepseek/~deepseek-flash-latest",
+      "openrouter/~~deepseek/deepseek-flash-latest",
+      "openrouter/~",
+      "openrouter/~/deepseek-flash-latest",
+    ]) {
+      expect(parseOpenCodeModelId(misplaced), misplaced).toBeNull();
+    }
+    // The marker belongs to slashed OpenCode ids; bare ids for other agents stay strict.
+    expect(parseAgentConfigValue("agent_model", "~deepseek-flash-latest").ok).toBe(false);
+    expect(modelMatchesProvider("cursor", "~composer-2")).toBe(false);
+    expect(modelMatchesProvider("codex", alias)).toBe(false);
+  });
 });
 
 describe("parseOpenCodeProviderId", () => {
