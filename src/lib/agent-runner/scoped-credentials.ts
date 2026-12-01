@@ -94,10 +94,14 @@ class ScopedRunnerMaterial {
     } else {
       this.command = this.sandbox.exec(cmd, args, options);
     }
-    const command = await this.command;
+    // A runner may launch a follow-up command once the first has exited.
+    // Cleanup must stop whichever one is current, not trust an earlier exit.
+    const launched = this.command;
+    this.exited = false;
+    const command = await launched;
     void command.exitCode.then(
       () => {
-        this.exited = true;
+        if (this.command === launched) this.exited = true;
       },
       () => undefined,
     );

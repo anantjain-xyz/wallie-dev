@@ -1462,6 +1462,10 @@ describe("OpenCodeRunner", () => {
       const home = harnessPath(sandbox, "").replace(/\/$/, "");
       expect(models?.args[1]).toContain(`export HOME='${home}' TMPDIR='${home}'`);
       expect(models?.args[1]).toMatch(/\nopencode models 'openrouter'$/);
+      // The lookup can read the staged credential, so it passes the same isolation check.
+      expect(models?.args[1]).toMatch(
+        /^set -e\n[\s\S]*Wallie requires an isolated OpenCode MCP configuration\.[\s\S]*\nopencode models /,
+      );
       expect(models?.opts.env).toEqual(run?.opts.env);
       expect(models?.opts.cwd).toBe(sandbox.repoPath);
     });
@@ -1496,6 +1500,57 @@ describe("OpenCodeRunner", () => {
       expect(events).toEqual(originalFailure);
       expect(bashCalls(sandbox)[0]?.args[1]).toContain(`'--model' '${alias}'`);
     });
+  });
+
+  it("does not start OpenCode again after the isolation check refuses the launch", async () => {
+    const sandbox = new FakeSandbox();
+    const refusal = "Wallie requires an isolated OpenCode MCP configuration.";
+    sandbox.scriptExec("bash", [{ data: `${refusal}\n`, stream: "stderr" }], { exitCode: 1 });
+    // A catalog that omits the model must not be able to replace the refusal.
+    sandbox.scriptExec("bash", [{ data: "opencode/other-model\n", stream: "stdout" }]);
+
+    const events = await collectOpenCode(new OpenCodeRunner({ credential }), {
+      prompt: "p",
+      sandbox,
+      sessionId: "s",
+    });
+
+    expect(events).toEqual([
+      { type: "error", message: `opencode CLI exited with code 1: ${refusal}` },
+    ]);
+    expect(bashCalls(sandbox)).toHaveLength(1);
+  });
+
+  it("stops a catalog lookup that is still running when the run is canceled", async () => {
+    const sandbox = new FakeSandbox();
+    sandbox.scriptExec(
+      "bash",
+      [{ data: JSON.stringify({ type: "error", message: "provider stopped" }), stream: "stdout" }],
+      { exitCode: 1 },
+    );
+    const controller = new AbortController();
+    const kill = vi.fn(async () => undefined);
+    const exec = sandbox.exec.bind(sandbox);
+    vi.spyOn(sandbox, "exec").mockImplementation(async (cmd, args, opts) => {
+      if (!args.some((arg) => arg.includes("opencode models "))) return exec(cmd, args, opts);
+      queueMicrotask(() => controller.abort(new Error("run canceled")));
+      return {
+        logs: async function* () {},
+        output: () => new Promise<never>(() => undefined),
+        exitCode: new Promise<never>(() => undefined),
+        kill,
+      };
+    });
+
+    await expect(
+      collectOpenCode(new OpenCodeRunner({ credential }), {
+        prompt: "p",
+        sandbox,
+        sessionId: "s",
+        signal: controller.signal,
+      }),
+    ).rejects.toThrow();
+    expect(kill).toHaveBeenCalledWith("SIGKILL");
   });
 
   it("does not consult the model catalog once a model step has run", async () => {
