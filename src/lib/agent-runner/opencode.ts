@@ -1,7 +1,12 @@
-import { OPENCODE_ZEN_PROVIDER_ID, parseOpenCodeModelId } from "@/lib/agent-config/contracts";
+import {
+  OPENCODE_MODEL_ALIAS_MARKER,
+  OPENCODE_ZEN_PROVIDER_ID,
+  parseOpenCodeModelId,
+} from "@/lib/agent-config/contracts";
 import type { OpenCodeCredential } from "@/lib/opencode/contracts";
 import { WALLIE_GIT_IDENTITY_ENV } from "@/lib/sandbox/commit-author";
 import { redactSecrets, shellQuote } from "@/lib/sandbox/command";
+import type { SandboxExecHandle } from "@/lib/sandbox/types";
 import type { AgentEvent, AgentRunUsage, AgentRunner, AgentRunnerStartInput } from "./types";
 import { McpAdapterError, prepareMcpAdapter } from "./mcp-runtime";
 import { redactRunSensitiveText, redactRunToolText } from "./redact-sensitive-text";
@@ -237,12 +242,16 @@ export class OpenCodeRunner implements AgentRunner {
         shellQuote(`${key}=${value}`),
       ),
     ].join(" ");
-    const launch = mcp
-      ? `exec env -i PATH="$PATH" ${gitAuth} ${Object.entries(isolatedEnvironment)
-          .map(([key, value]) => shellQuote(`${key}=${value}`))
-          .join(" ")} ${cli}`
-      : `export ${gitAuth}\nexport HOME=${shellQuote(root)} TMPDIR=${shellQuote(root)}\n${cli}`;
-    const shellCmd = [
+    const launchCli = (command: string) =>
+      mcp
+        ? `exec env -i PATH="$PATH" ${gitAuth} ${Object.entries(isolatedEnvironment)
+            .map(([key, value]) => shellQuote(`${key}=${value}`))
+            .join(" ")} ${command}`
+        : `export ${gitAuth}\nexport HOME=${shellQuote(root)} TMPDIR=${shellQuote(root)}\n${command}`;
+    const launch = launchCli(cli);
+    // Every OpenCode process that can read the staged credential passes this
+    // check first, including the model catalog lookup after a failed run.
+    const isolation = [
       "set -e",
       "unset OPENCODE_TEST_HOME OPENCODE_TEST_MANAGED_CONFIG_DIR",
       'managed_user="$(id -un 2>/dev/null || printf user)"',
@@ -252,6 +261,9 @@ export class OpenCodeRunner implements AgentRunner {
       "    exit 1",
       "  fi",
       "done",
+    ];
+    const shellCmd = [
+      ...isolation,
       "for instructions in AGENTS.md CLAUDE.md; do",
       '  if [ -f "$instructions" ] && [ ! -L "$instructions" ]; then',
       `    cp -- "$instructions" ${shellQuote(`${configDirectory}/AGENTS.md`)}`,
@@ -265,7 +277,8 @@ export class OpenCodeRunner implements AgentRunner {
       ...(mcp || replay ? {} : { env: environment }),
       signal: input.signal,
     };
-    const shellArgs = mcp ? ["-c", shellCmd] : ["-lc", shellCmd];
+    const shellFlag = mcp ? "-c" : "-lc";
+    const shellArgs = [shellFlag, shellCmd];
     const shell = mcp ? "sh" : "bash";
     const proc = replay
       ? await launchBenchmarkCli({
@@ -394,6 +407,44 @@ export class OpenCodeRunner implements AgentRunner {
 
     const code = await proc.exitCode;
     yield* tools.gaps();
+    // OpenCode reports an unknown model only as an opaque error event with no
+    // stderr. When it reports an error before any model step, the provider
+    // catalog this same installation and credential resolve is read, so the
+    // cause is stated. A launch that never reached OpenCode, such as the
+    // isolation check refusing to start it, reports its own failure instead.
+    // No step ran, so there is no usage to report.
+    if (hadError && !lastStep && !replay) {
+      const deadline = AbortSignal.timeout(MODEL_CATALOG_TIMEOUT_MS);
+      const signal = input.signal ? AbortSignal.any([input.signal, deadline]) : deadline;
+      const catalogArgs = [
+        shellFlag,
+        [...isolation, launchCli(`opencode models ${shellQuote(this.modelProviderId)}`)].join("\n"),
+      ];
+      let listing: string | undefined;
+      let models: SandboxExecHandle | undefined;
+      let settled = false;
+      try {
+        // Scoped credentials are removed by their owner, which must be able to
+        // stop every process that can still read them.
+        models = await (material
+          ? material.exec(shell, catalogArgs, { ...options, signal })
+          : sandbox.exec(shell, catalogArgs, { ...options, signal }));
+        const exit = await beforeAbort(models.exitCode, signal);
+        settled = true;
+        if (exit === 0) listing = (await beforeAbort(models.output(), signal)).stdout;
+      } catch {
+        // The catalog is advisory; the original failure still stands.
+      } finally {
+        // Not every sandbox stops a command when its signal aborts.
+        if (models && !settled) await models.kill("SIGKILL").catch(() => undefined);
+      }
+      input.signal?.throwIfAborted();
+      const unknownModel = listing && describeUnknownOpenCodeModel(this.model, listing);
+      if (unknownModel) {
+        yield { type: "error", message: unknownModel };
+        return;
+      }
+    }
     const finalUsage =
       hasUsage && !usageInvalid
         ? normalizeMeasuredUsage(
@@ -456,6 +507,48 @@ export class OpenCodeRunner implements AgentRunner {
       ...(finalUsage ? { usage: finalUsage } : {}),
     };
   }
+}
+
+const MODEL_CATALOG_TIMEOUT_MS = 30_000;
+
+/** Settle with `work`, or reject as soon as `signal` aborts. */
+async function beforeAbort<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  signal.throwIfAborted();
+  let abort: () => void = () => undefined;
+  const aborted = new Promise<never>((_, reject) => {
+    abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+  });
+  try {
+    return await Promise.race([work, aborted]);
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
+}
+
+/**
+ * Compare a configured model with `opencode models <provider>` output. Returns
+ * a message only when that catalog lists the provider's models and omits this
+ * one; an empty or unreadable catalog proves nothing. Only lines that are
+ * themselves valid model ids are trusted, so sandbox output never reaches the
+ * message as free text.
+ */
+function describeUnknownOpenCodeModel(model: string, listing: string): string | undefined {
+  const parsed = parseOpenCodeModelId(model);
+  if (!parsed) return undefined;
+  const known = new Set(
+    listing
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => parseOpenCodeModelId(line)?.providerId === parsed.providerId),
+  );
+  if (known.size === 0 || known.has(model)) return undefined;
+  const alias = `${parsed.providerId}/${OPENCODE_MODEL_ALIAS_MARKER}${parsed.modelId}`;
+  return `OpenCode does not recognize model "${model}". ${
+    known.has(alias)
+      ? `Did you mean "${alias}"?`
+      : `Choose a model that "opencode models ${parsed.providerId}" lists.`
+  }`;
 }
 
 const MAX_TOOL_INPUT_CHARS = 4096;

@@ -18,6 +18,8 @@ from (values
   ('Connect Vercel before starting Wallie runs.','sandbox_configuration','sandbox configuration'),
   ('No GitHub installation or repository found for workspace. Connect a GitHub repository in workspace settings.','repository_configuration','repository configuration'),
   ('Workspace max_turns must be a positive integer between 1 and 100.','agent_configuration','agent configuration'),
+  ('OpenCode does not recognize model "openrouter/deepseek/deepseek-flash-latest". Did you mean "openrouter/~deepseek/deepseek-flash-latest"?','agent_configuration','unknown agent model'),
+  ('Unexpected server error. Check server logs for details.','unknown','opaque provider error'),
   ('codex CLI exited with code 7: api_key=private-value','agent_exit','agent exit'),
   ('Agent ended without a successful completion event.','agent_incomplete','incomplete result'),
   ('Worker attempt exceeded its 1800000ms deadline.','timeout','worker timeout'),

@@ -75,6 +75,45 @@ describe("scoped agent credential delivery", () => {
     },
   );
 
+  it("stops a follow-up command before removing the credential it can read", async () => {
+    const sandbox = new FakeSandbox();
+    const order: string[] = [];
+    const exec = sandbox.exec.bind(sandbox);
+    vi.spyOn(sandbox, "exec").mockImplementation(async (cmd, args, opts) => {
+      if (cmd === "rm") order.push("rm");
+      if (cmd !== "follow-up") return exec(cmd, args, opts);
+      let exit: (code: number) => void = () => undefined;
+      return {
+        logs: async function* () {},
+        output: async () => ({ stdout: "", stderr: "" }),
+        exitCode: new Promise<number>((resolve) => {
+          exit = resolve;
+        }),
+        kill: async () => {
+          order.push("kill");
+          exit(137);
+        },
+      };
+    });
+
+    await collect(
+      withRunnerCredentials(
+        { sandbox, sessionId: "session-fixture", prompt: "p", scopedCredential: true },
+        async function* (_safety, material) {
+          if (!material) throw new Error("Scoped delivery was not prepared.");
+          await material.writeFile("/tmp/scoped-credential", fixtureCredential);
+          const first = await material.exec("first", [], {});
+          await first.exitCode;
+          // The first command has exited; the follow-up is still running at cleanup.
+          await material.exec("follow-up", [], {});
+          yield { type: "error", message: "The run failed." };
+        },
+      ),
+    );
+
+    expect(order).toEqual(["kill", "rm"]);
+  });
+
   it("unlinks the temporary environment before the credential-bearing process starts", async () => {
     const sandbox = new FakeSandbox(undefined, { passthroughExec: true });
     const directory = await prepareRunnerDirectory("scope-fixture", sandbox);
