@@ -563,6 +563,7 @@ function DeliveryHistory({
                     <div>
                       <DestructiveConfirmationDialog
                         actionLabel="Queue replay"
+                        actionTone="primary"
                         cancelLabel="Don’t replay"
                         description={`${unconfirmedWarning} Check its logs by event ID before replaying. If you replay it, the receiver should ignore duplicates with the same ID.`}
                         errorMessage={feedback?.kind === "error" ? feedback.text : null}

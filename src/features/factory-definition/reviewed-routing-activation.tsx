@@ -88,6 +88,7 @@ export function ReviewedRoutingActivation({
     <DestructiveConfirmationDialog
       actionDisabled={!canActivate}
       actionLabel={canaryMode ? "Start routing canary" : "Activate routing for new sessions"}
+      actionTone="primary"
       description={
         canaryMode
           ? "The candidate share applies only to new sessions in the selected task class. Existing sessions keep their pinned decisions."

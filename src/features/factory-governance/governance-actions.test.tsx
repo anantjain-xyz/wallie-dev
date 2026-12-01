@@ -387,7 +387,10 @@ it.each([
     await waitFor(() => expect(review).toHaveFocus());
     expect(fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
     await user.click(review);
-    await user.click(screen.getByRole("button", { name: "Queue replay" }));
+    const replay = screen.getByRole("button", { name: "Queue replay" });
+    expect(replay).toHaveClass("ui-button-primary");
+    expect(replay).not.toHaveClass("ui-button-danger");
+    await user.click(replay);
     await screen.findByText("Delivery queued.");
     const posts = fetch.mock.calls.filter(([, init]) => init?.method === "POST");
     expect(posts).toHaveLength(1);
@@ -464,6 +467,9 @@ it("describes OAuth registration revocation as workspace-wide and names affected
   const dialog = within(screen.getByRole("alertdialog"));
   expect(dialog.getByText(/workspace registration and disconnects this app/)).toBeVisible();
   expect(dialog.getByText("Affected factories: Release, Operations.")).toBeVisible();
+  expect(dialog.getByRole("button", { name: "Revoke registration" })).toHaveClass(
+    "ui-button-danger",
+  );
 });
 
 it("moves keyboard focus to a new one-time machine token and restores it after dismissal", async () => {

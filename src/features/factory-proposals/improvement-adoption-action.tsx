@@ -46,6 +46,7 @@ export function ImprovementAdoptionAction({
   return (
     <DestructiveConfirmationDialog
       actionLabel="Verify and adopt"
+      actionTone="primary"
       description="Wallie checks that a person approved the pull request and it was merged on GitHub. This changes the configuration for new sessions."
       errorMessage={error}
       onConfirm={() => void adopt()}
