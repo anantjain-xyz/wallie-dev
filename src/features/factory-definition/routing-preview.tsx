@@ -2,7 +2,8 @@ import { useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { EditableCombobox } from "@/components/ui/editable-combobox";
-import { MetadataItem, MetadataList, PageSection } from "@/components/ui/page-shell";
+import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
+import { DefinitionPanel } from "@/features/factory-definition/definition-sections";
 import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
 import type { FactoryEditorDocument } from "@/lib/factory-definitions/editor-contracts";
 import {
@@ -37,7 +38,7 @@ function PreviewDecision({ decision }: { decision: RoutingDecisionEvaluation | n
   if (!decision) {
     return (
       <div className="space-y-1">
-        <h3 className="text-sm font-medium">No routing policy</h3>
+        <h4 className="text-sm font-medium">No routing policy</h4>
         <p className="type-secondary text-muted">
           Add a routing policy to the working definition and save it.
         </p>
@@ -47,9 +48,9 @@ function PreviewDecision({ decision }: { decision: RoutingDecisionEvaluation | n
   const configuration = decision.configuration;
   return (
     <div className="space-y-3">
-      <h3 className="text-sm font-medium">
+      <h4 className="text-sm font-medium">
         {decision.disposition === "selected" ? selectedLabels[decision.source] : "Escalated"}
-      </h3>
+      </h4>
       <p className="type-secondary text-muted">{routingDecisionReasonLabels[decision.reason]}</p>
       {decision.initialReason ? (
         <p className="type-secondary text-muted">
@@ -151,7 +152,7 @@ export function FactoryRoutingPreview({
 
   return (
     <div aria-label="Routing preview" role="region">
-      <PageSection anchorId="routing-preview" title="Routing preview">
+      <DefinitionPanel anchorId="routing-preview" title="Routing preview">
         {!draft ? (
           <p className="type-secondary text-muted">Save a draft to preview routing.</p>
         ) : (
@@ -202,7 +203,7 @@ export function FactoryRoutingPreview({
             </div>
           </div>
         )}
-      </PageSection>
+      </DefinitionPanel>
     </div>
   );
 }

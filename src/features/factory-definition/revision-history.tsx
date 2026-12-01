@@ -130,237 +130,251 @@ export function FactoryRevisionHistory({
       <h2 className="type-section-title" id={headingId} ref={headingRef} tabIndex={-1}>
         Revision history
       </h2>
-      {activations.length ? (
-        <ol className="divide-y divide-border rounded-[6px] border border-border bg-surface">
-          {activations.map((activation) => {
-            const isCurrent = activation.activationNumber === activeActivationNumber;
-            const isSelected =
-              activation.activationNumber === targetActivationNumber &&
-              activation.revisionId === selectedRevisionId;
-            const timestamp = formatUtcTimestamp(activation.createdAt);
-            return (
-              <li key={activation.id}>
-                <button
-                  aria-label={`Activation #${activation.activationNumber}, ${timestamp}${isCurrent ? ", current" : ""}`}
-                  aria-pressed={isSelected}
-                  className={cn(
-                    "flex min-h-11 w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left hover:bg-control-hover disabled:opacity-60",
-                    isSelected && "bg-control-muted",
-                  )}
-                  disabled={controlsDisabled}
-                  onClick={() => onSelect(activation)}
-                  type="button"
-                >
-                  <span className="min-w-0">
-                    <span className="block text-[13px] font-medium text-foreground">
-                      Activation #{activation.activationNumber}
-                    </span>
-                    <time className="block text-xs text-muted" dateTime={activation.createdAt}>
-                      {timestamp}
-                    </time>
-                  </span>
-                  {isCurrent ? <Status compact label="Current" value="approved" /> : null}
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-      ) : (
-        <p className="type-secondary text-muted">
-          {busy ? "Loading activation history…" : "Published revisions will appear here."}
-        </p>
-      )}
-      {nextBeforeActivationNumber !== null && (
-        <button
-          className="ui-button min-h-11"
-          disabled={controlsDisabled}
-          onClick={onLoadMore}
-          type="button"
-        >
-          Load older activations
-        </button>
-      )}
-      {selectedDocument && (
-        <div className="space-y-3 rounded-[6px] border border-border bg-surface p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-[13px] font-medium text-foreground">
-              {selectedIsRevision ? "Selected revision" : "Selected source draft"}
-            </h3>
-            {selectedIsActive && <Status compact label="Current" value="approved" />}
-          </div>
-          <dl className="space-y-2 text-xs">
-            {targetActivationNumber !== undefined ? (
-              <div>
-                <dt className="text-muted">Activation</dt>
-                <dd className="font-mono text-foreground">#{targetActivationNumber}</dd>
-              </div>
-            ) : null}
-            <div>
-              <dt className="text-muted">{selectedIsRevision ? "Revision ID" : "Draft ID"}</dt>
-              <dd className="font-mono text-foreground [overflow-wrap:anywhere]">
-                {selectedDocument.id}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted">Digest</dt>
-              <dd className="font-mono text-foreground [overflow-wrap:anywhere]">
-                {selectedDocument.digest}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted">Created</dt>
-              <dd className="text-foreground">
-                <time dateTime={selectedDocument.createdAt}>
-                  {formatUtcTimestamp(selectedDocument.createdAt)}
-                </time>
-              </dd>
-            </div>
-          </dl>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <Link
-              className={sourceLinkClass}
-              href={
-                selectedIsRevision
-                  ? revisionHref(selectedDocument.id, targetActivationNumber)
-                  : sourceDraftHref(selectedDocument.id)
-              }
-              prefetch={false}
-              rel="noreferrer"
-              target="_blank"
-            >
-              {selectedIsRevision ? "Revision permalink" : "Draft permalink"}
-              <span className="sr-only"> (opens in a new tab)</span>
-            </Link>
-            {selectedDocument.sourceDraftId && (
-              <Link
-                className={sourceLinkClass}
-                href={sourceDraftHref(selectedDocument.sourceDraftId)}
-                prefetch={false}
-                rel="noreferrer"
-                target="_blank"
-              >
-                Open source draft
-                <span className="sr-only"> (opens in a new tab)</span>
-              </Link>
-            )}
-          </div>
-          <details>
-            <summary className="min-h-11 cursor-pointer py-3 text-xs font-medium text-foreground">
-              View saved source
-            </summary>
-            <pre
-              className="max-h-72 overflow-auto whitespace-pre-wrap rounded-[4px] border border-border bg-sheet p-3 font-mono text-xs text-foreground [overflow-wrap:anywhere]"
-              tabIndex={0}
-            >
-              {JSON.stringify(selectedDocument.source, null, 2)}
-            </pre>
-          </details>
-          <RoutingQualificationNotice
-            status={selectedDocument.routingQualification}
-            subject="Selected"
-          />
-        </div>
-      )}
-      {candidateTests}
-      {compareHref ? (
-        <a className={sourceLinkClass} href={compareHref}>
-          {selectedIsRevision ? "Compare this revision" : "Compare this draft"}
-        </a>
-      ) : null}
-      {historicalRevision ? (
-        <div className="space-y-1">
-          <p className="type-secondary text-muted">
-            Rollback changes the definition for new sessions. Existing sessions keep their pinned
-            configuration.
-          </p>
-          {passingTest && testHref ? (
-            <Link
-              className={sourceLinkClass}
-              href={testHref}
-              prefetch={false}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Passing configuration test ·{" "}
-              {formatUtcTimestamp(passingTest.finishedAt ?? passingTest.createdAt)}
-              <span className="sr-only"> (opens in a new tab)</span>
-            </Link>
-          ) : activationBlockReason ? (
+      <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-4">
+          {activations.length ? (
+            <ol className="divide-y divide-border rounded-[6px] border border-border bg-surface">
+              {activations.map((activation) => {
+                const isCurrent = activation.activationNumber === activeActivationNumber;
+                const isSelected =
+                  activation.activationNumber === targetActivationNumber &&
+                  activation.revisionId === selectedRevisionId;
+                const timestamp = formatUtcTimestamp(activation.createdAt);
+                return (
+                  <li key={activation.id}>
+                    <button
+                      aria-label={`Activation #${activation.activationNumber}, ${timestamp}${isCurrent ? ", current" : ""}`}
+                      aria-pressed={isSelected}
+                      className={cn(
+                        "flex min-h-11 w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left hover:bg-control-hover disabled:opacity-60",
+                        isSelected && "bg-control-muted",
+                      )}
+                      disabled={controlsDisabled}
+                      onClick={() => onSelect(activation)}
+                      type="button"
+                    >
+                      <span className="min-w-0">
+                        <span className="block text-[13px] font-medium text-foreground">
+                          Activation #{activation.activationNumber}
+                        </span>
+                        <time className="block text-xs text-muted" dateTime={activation.createdAt}>
+                          {timestamp}
+                        </time>
+                      </span>
+                      {isCurrent ? <Status compact label="Current" value="approved" /> : null}
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          ) : (
             <p className="type-secondary text-muted">
-              {activationBlockReason}{" "}
-              <a className={sourceLinkClass} href="#selected-revision-tests">
-                Go to revision configuration tests
-              </a>
+              {busy ? "Loading activation history…" : "Published revisions will appear here."}
             </p>
-          ) : null}
-        </div>
-      ) : null}
-      <DestructiveConfirmationDialog
-        actionDisabled={!canConfirm || busy}
-        actionLabel="Roll back"
-        description="New sessions will use this revision. Existing sessions keep their pinned configuration."
-        errorMessage={rollbackError}
-        onConfirm={() => void confirmRollback()}
-        onOpenChange={(open) => {
-          setRollbackError(null);
-          setConfirmation(
-            open && allowRollback && activationEligible
-              ? {
-                  revisionId: selectedDocument.id,
-                  revisionDigest: selectedDocument.digest,
-                  expectedActivationNumber: activeActivationNumber,
-                  targetActivationNumber,
-                  testId: passingTest?.id,
-                }
-              : null,
-          );
-        }}
-        open={confirmation !== null}
-        pending={rollbackPending}
-        pendingLabel="Activating…"
-        restoreFocusRef={headingRef}
-        title="Roll back to this revision?"
-        trigger={
-          allowRollback ? (
+          )}
+          {nextBeforeActivationNumber !== null && (
             <button
               className="ui-button min-h-11"
-              disabled={controlsDisabled || !activationEligible}
+              disabled={controlsDisabled}
+              onClick={onLoadMore}
               type="button"
             >
-              Roll back to this revision
+              Load older activations
             </button>
-          ) : undefined
-        }
-      >
-        {confirmation && (
-          <dl className="mt-4 space-y-2 text-xs">
-            <div>
-              <dt className="text-muted">Current activation</dt>
-              <dd className="font-mono text-foreground">
-                #{confirmation.expectedActivationNumber}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted">Restore activation</dt>
-              <dd className="font-mono text-foreground">#{confirmation.targetActivationNumber}</dd>
-            </div>
-            <div>
-              <dt className="text-muted">Selected revision digest</dt>
-              <dd className="font-mono text-foreground [overflow-wrap:anywhere]">
-                {confirmation.revisionDigest}
-              </dd>
-            </div>
-            {confirmation.testId ? (
-              <div>
-                <dt className="text-muted">Passing configuration test</dt>
-                <dd className="font-mono text-foreground [overflow-wrap:anywhere]">
-                  {confirmation.testId}
-                </dd>
+          )}
+        </div>
+        <div className="min-w-0 space-y-4">
+          {activations.length && !selectedDocument ? (
+            <p className="type-secondary text-muted">
+              Select an activation to compare it with the published definition, test it, or roll
+              back to it.
+            </p>
+          ) : null}
+          {selectedDocument && (
+            <div className="space-y-3 rounded-[6px] border border-border bg-surface p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-[13px] font-medium text-foreground">
+                  {selectedIsRevision ? "Selected revision" : "Selected source draft"}
+                </h3>
+                {selectedIsActive && <Status compact label="Current" value="approved" />}
               </div>
-            ) : null}
-          </dl>
-        )}
-      </DestructiveConfirmationDialog>
+              <dl className="space-y-2 text-xs">
+                {targetActivationNumber !== undefined ? (
+                  <div>
+                    <dt className="text-muted">Activation</dt>
+                    <dd className="font-mono text-foreground">#{targetActivationNumber}</dd>
+                  </div>
+                ) : null}
+                <div>
+                  <dt className="text-muted">{selectedIsRevision ? "Revision ID" : "Draft ID"}</dt>
+                  <dd className="font-mono text-foreground [overflow-wrap:anywhere]">
+                    {selectedDocument.id}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-muted">Digest</dt>
+                  <dd className="font-mono text-foreground [overflow-wrap:anywhere]">
+                    {selectedDocument.digest}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-muted">Created</dt>
+                  <dd className="text-foreground">
+                    <time dateTime={selectedDocument.createdAt}>
+                      {formatUtcTimestamp(selectedDocument.createdAt)}
+                    </time>
+                  </dd>
+                </div>
+              </dl>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <Link
+                  className={sourceLinkClass}
+                  href={
+                    selectedIsRevision
+                      ? revisionHref(selectedDocument.id, targetActivationNumber)
+                      : sourceDraftHref(selectedDocument.id)
+                  }
+                  prefetch={false}
+                  rel="noreferrer"
+                  target="_blank"
+                >
+                  {selectedIsRevision ? "Revision permalink" : "Draft permalink"}
+                  <span className="sr-only"> (opens in a new tab)</span>
+                </Link>
+                {selectedDocument.sourceDraftId && (
+                  <Link
+                    className={sourceLinkClass}
+                    href={sourceDraftHref(selectedDocument.sourceDraftId)}
+                    prefetch={false}
+                    rel="noreferrer"
+                    target="_blank"
+                  >
+                    Open source draft
+                    <span className="sr-only"> (opens in a new tab)</span>
+                  </Link>
+                )}
+              </div>
+              <details>
+                <summary className="min-h-11 cursor-pointer py-3 text-xs font-medium text-foreground">
+                  View saved source
+                </summary>
+                <pre
+                  className="max-h-72 overflow-auto whitespace-pre-wrap rounded-[4px] border border-border bg-sheet p-3 font-mono text-xs text-foreground [overflow-wrap:anywhere]"
+                  tabIndex={0}
+                >
+                  {JSON.stringify(selectedDocument.source, null, 2)}
+                </pre>
+              </details>
+              <RoutingQualificationNotice
+                status={selectedDocument.routingQualification}
+                subject="Selected"
+              />
+            </div>
+          )}
+          {candidateTests}
+          {compareHref ? (
+            <a className={sourceLinkClass} href={compareHref}>
+              {selectedIsRevision ? "Compare this revision" : "Compare this draft"}
+            </a>
+          ) : null}
+          {historicalRevision ? (
+            <div className="space-y-1">
+              <p className="type-secondary text-muted">
+                Rollback changes the definition for new sessions. Existing sessions keep their
+                pinned configuration.
+              </p>
+              {passingTest && testHref ? (
+                <Link
+                  className={sourceLinkClass}
+                  href={testHref}
+                  prefetch={false}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Passing configuration test ·{" "}
+                  {formatUtcTimestamp(passingTest.finishedAt ?? passingTest.createdAt)}
+                  <span className="sr-only"> (opens in a new tab)</span>
+                </Link>
+              ) : activationBlockReason ? (
+                <p className="type-secondary text-muted">
+                  {activationBlockReason}{" "}
+                  <a className={sourceLinkClass} href="#selected-revision-tests">
+                    Go to revision configuration tests
+                  </a>
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          <DestructiveConfirmationDialog
+            actionDisabled={!canConfirm || busy}
+            actionLabel="Roll back"
+            description="New sessions will use this revision. Existing sessions keep their pinned configuration."
+            errorMessage={rollbackError}
+            onConfirm={() => void confirmRollback()}
+            onOpenChange={(open) => {
+              setRollbackError(null);
+              setConfirmation(
+                open && allowRollback && activationEligible
+                  ? {
+                      revisionId: selectedDocument.id,
+                      revisionDigest: selectedDocument.digest,
+                      expectedActivationNumber: activeActivationNumber,
+                      targetActivationNumber,
+                      testId: passingTest?.id,
+                    }
+                  : null,
+              );
+            }}
+            open={confirmation !== null}
+            pending={rollbackPending}
+            pendingLabel="Activating…"
+            restoreFocusRef={headingRef}
+            title="Roll back to this revision?"
+            trigger={
+              allowRollback ? (
+                <button
+                  className="ui-button min-h-11"
+                  disabled={controlsDisabled || !activationEligible}
+                  type="button"
+                >
+                  Roll back to this revision
+                </button>
+              ) : undefined
+            }
+          >
+            {confirmation && (
+              <dl className="mt-4 space-y-2 text-xs">
+                <div>
+                  <dt className="text-muted">Current activation</dt>
+                  <dd className="font-mono text-foreground">
+                    #{confirmation.expectedActivationNumber}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-muted">Restore activation</dt>
+                  <dd className="font-mono text-foreground">
+                    #{confirmation.targetActivationNumber}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-muted">Selected revision digest</dt>
+                  <dd className="font-mono text-foreground [overflow-wrap:anywhere]">
+                    {confirmation.revisionDigest}
+                  </dd>
+                </div>
+                {confirmation.testId ? (
+                  <div>
+                    <dt className="text-muted">Passing configuration test</dt>
+                    <dd className="font-mono text-foreground [overflow-wrap:anywhere]">
+                      {confirmation.testId}
+                    </dd>
+                  </div>
+                ) : null}
+              </dl>
+            )}
+          </DestructiveConfirmationDialog>
+        </div>
+      </div>
     </section>
   );
 }

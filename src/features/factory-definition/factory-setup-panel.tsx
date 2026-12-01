@@ -110,9 +110,7 @@ export function FactorySetupPanel({
       {!pipelineAvailable && (published || draft) ? (
         <p className="type-secondary text-warning">
           The selected pipeline is unavailable.
-          {hasPipeline
-            ? " Open Runtime and advanced settings → References and choose another pipeline."
-            : ""}
+          {hasPipeline ? " Choose another pipeline in Stages." : ""}
         </p>
       ) : null}
       {sandboxUnready ? (
@@ -122,7 +120,7 @@ export function FactorySetupPanel({
               <Link className="underline underline-offset-2" href={`${settings}#sandbox`}>
                 Connect {providerLabels[runtimeProvider]}
               </Link>{" "}
-              or choose a connected sandbox in Runtime and advanced settings.
+              or choose a connected sandbox in Runtime.
             </>
           ) : (
             <>

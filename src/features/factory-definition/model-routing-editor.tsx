@@ -397,17 +397,7 @@ export function ModelRoutingEditor({
   }
 
   return (
-    <section
-      aria-labelledby="definition-field-modelRouting"
-      className="min-w-0 space-y-4 border-t border-border pt-6"
-    >
-      <h3
-        className="type-section-title text-foreground"
-        id="definition-field-modelRouting"
-        tabIndex={-1}
-      >
-        Model routing
-      </h3>
+    <div className="min-w-0 space-y-4">
       {!value ? (
         <button
           className="ui-button"
@@ -673,6 +663,6 @@ export function ModelRoutingEditor({
           </button>
         </>
       )}
-    </section>
+    </div>
   );
 }

@@ -258,7 +258,9 @@ it("shows the working draft's routing evidence until a historical revision is se
 it("shows the empty MCP configuration for a definition without bindings", async () => {
   setup();
   expect(await screen.findByRole("heading", { name: "MCP tool manifest" })).toBeVisible();
-  expect(screen.getByText("Empty MCP manifest. Add bindings in JSON source.")).toBeVisible();
+  expect(
+    screen.getByText("Empty MCP manifest. Add a tool binding, then validate or save the draft."),
+  ).toBeVisible();
 });
 
 it("inspects the exact saved MCP revision and operations with its opaque secret binding", async () => {
@@ -2100,4 +2102,136 @@ it.each([
   const panel = within(await screen.findByRole("region", { name: "Routing preview" }));
   fireEvent.click(panel.getByRole("button", { name: "Preview routing" }));
   expect(await panel.findByRole("alert")).toHaveTextContent(message);
+});
+
+const outlineTargets = () =>
+  within(screen.getByRole("navigation", { name: "On this page" }))
+    .getAllByRole("link")
+    .map((link) => link.getAttribute("href"));
+
+it("reads top to bottom in working order, with each panel under the fields that produce it", async () => {
+  setup();
+  expect(await screen.findByRole("button", { name: "Add stage" })).toBeVisible();
+  expect(screen.queryByText("Runtime and advanced settings")).not.toBeInTheDocument();
+
+  const targets = outlineTargets();
+  expect(targets).toEqual([
+    "#definition-section-stages",
+    "#definition-section-repositories",
+    "#definition-section-runtime",
+    "#definition-section-agent",
+    "#definition-section-tools",
+    "#definition-section-policies",
+    "#definition-section-routing",
+    "#definition-section-review",
+    "#definition-section-test",
+    "#definition-section-publish",
+    "#revision-history",
+  ]);
+  const sections = targets.map((target) => window.document.getElementById(target!.slice(1)));
+  for (const [index, section] of sections.entries()) {
+    expect(section).toBeInTheDocument();
+    const next = sections[index + 1];
+    if (next) {
+      expect(
+        section!.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  }
+
+  expect(
+    within(screen.getByRole("region", { name: "Runtime" })).getByRole("heading", {
+      name: "Sandbox capability",
+    }),
+  ).toBeVisible();
+  const tools = within(screen.getByRole("region", { name: "Tools & access" }));
+  expect(tools.getByRole("heading", { name: "MCP tool manifest" })).toBeVisible();
+  expect(
+    await tools.findByRole("heading", { name: "Execution profile for this draft" }),
+  ).toBeVisible();
+  expect(
+    within(screen.getByRole("region", { name: "Model routing" })).getByRole("region", {
+      name: "Routing preview",
+    }),
+  ).toBeVisible();
+  expect(
+    within(screen.getByRole("region", { name: "Review changes" })).getByText(
+      "These definitions have matching settings.",
+    ),
+  ).toBeVisible();
+  expect(
+    within(screen.getByRole("region", { name: "Test" })).getByRole("heading", {
+      name: "Draft configuration tests",
+    }),
+  ).toBeVisible();
+  expect(
+    within(screen.getByRole("region", { name: "Publish" })).getByRole("button", {
+      name: "Review publication",
+    }),
+  ).toBeVisible();
+});
+
+it("flags edited sections and validation issues in the page outline", async () => {
+  setup({
+    previewResponse: Response.json(
+      {
+        error: "Correct the definition.",
+        diagnostics: [{ path: ["agent", "model"], message: "Choose a supported model." }],
+      },
+      { status: 422 },
+    ),
+  });
+  await screen.findByRole("button", { name: "Add stage" });
+  const outline = within(screen.getByRole("navigation", { name: "On this page" }));
+  expect(outline.getByRole("link", { name: "Runtime" })).toBeVisible();
+
+  fireEvent.change(screen.getByLabelText("Model"), { target: { value: "gpt-next" } });
+  expect(outline.getByRole("link", { name: "Runtime Edited" })).toBeVisible();
+  expect(outline.getByRole("link", { name: "Stages" })).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: "Validate and preview" }));
+  expect(await outline.findByRole("link", { name: "Runtime 1 issue" })).toBeVisible();
+  expect(
+    within(screen.getByRole("list", { name: "Validation diagnostics" })).getByRole("link", {
+      name: "Model",
+    }),
+  ).toHaveAttribute("href", "#definition-field-agent-model");
+});
+
+it("keeps the resolved panels and release steps in JSON source", async () => {
+  setup();
+  await screen.findByRole("button", { name: "Add stage" });
+  fireEvent.click(screen.getByRole("button", { name: "JSON source" }));
+  expect(await screen.findByLabelText("Definition JSON")).toBeVisible();
+
+  expect(outlineTargets()).toEqual([
+    "#definition-section-source",
+    "#definition-section-resolved",
+    "#definition-section-review",
+    "#definition-section-test",
+    "#definition-section-publish",
+    "#revision-history",
+  ]);
+  const resolved = within(screen.getByRole("region", { name: "Resolved definition" }));
+  expect(resolved.getByRole("heading", { name: "Sandbox capability" })).toBeVisible();
+  expect(resolved.getByRole("heading", { name: "MCP tool manifest" })).toBeVisible();
+  expect(resolved.getByRole("region", { name: "Routing preview" })).toBeVisible();
+});
+
+it("shows a selected revision's comparison with the history it was picked from", async () => {
+  setup({ selection: { revision: previous.id, activation: 1 } });
+  const comparison = await screen.findByRole("heading", { name: "Selected revision comparison" });
+  expect(screen.getByText(/Viewing activation #1/)).toBeVisible();
+  expect(screen.getByRole("link", { name: "Go to the comparison" })).toHaveAttribute(
+    "href",
+    "#selected-revision-diff",
+  );
+  const history = window.document.getElementById("revision-history");
+  const publish = window.document.getElementById("definition-section-publish");
+  expect(
+    publish!.compareDocumentPosition(history!) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    history!.compareDocumentPosition(comparison) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
 });

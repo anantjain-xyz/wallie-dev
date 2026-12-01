@@ -1355,11 +1355,10 @@ test("Default controls hand off the exact scope, writer and saved candidate", as
       await expect(link).toHaveAttribute("href", `${definitionPath}#definition-runtime`);
       await link.press("Enter");
       await expect(page.getByRole("heading", { name: "Runtime", exact: true })).toBeFocused();
-      const advanced = page.locator("#definition-advanced");
-      await expect(advanced).toHaveAttribute("open", "");
+      const runtimeSection = page.locator("#definition-section-runtime");
       const picker = page.getByRole("combobox", { name: "Sandbox provider", exact: true });
       await expect(picker).toHaveText("Daytona (unavailable)");
-      const back = advanced.getByRole("link", { name: "Sandbox connections" });
+      const back = runtimeSection.getByRole("link", { name: "Sandbox connections" });
       await expect(back).toHaveAttribute("href", `${settingsPath}#sandbox`);
       await back.press("Enter");
       await expect(
@@ -1367,10 +1366,7 @@ test("Default controls hand off the exact scope, writer and saved candidate", as
       ).toBeFocused();
       await page.goto(`${definitionPath}#definition-runtime`);
       await expect(picker).toHaveText("Daytona (unavailable)");
-      await page
-        .getByRole("heading", { name: "Runtime", exact: true })
-        .locator("..")
-        .screenshot({ path: info.outputPath("default-runtime-recovery.png") });
+      await runtimeSection.screenshot({ path: info.outputPath("default-runtime-recovery.png") });
       const listbox = await openDropdownListbox(picker);
       await expect(listbox.getByRole("option", { name: "Daytona (unavailable)" })).toHaveAttribute(
         "aria-disabled",
@@ -1493,8 +1489,7 @@ test("Default controls hand off the exact scope, writer and saved candidate", as
       await expect(review).toBeDisabled();
       expect(testStarts).toEqual([]);
       await page.getByRole("link", { name: "Review saved draft changes" }).press("Enter");
-      await page.getByText(/Compare saved draft/).click();
-      const comparison = page.locator("#publish-review");
+      const comparison = page.locator("#semantic-diff");
       const policies = comparison.getByRole("region", { name: "Staged policy requirements" });
       await expect(
         policies.getByRole("heading", { name: "Staged execution policy" }),
