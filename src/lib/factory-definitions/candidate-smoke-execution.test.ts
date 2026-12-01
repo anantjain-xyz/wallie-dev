@@ -235,8 +235,9 @@ describe("candidate smoke execution", () => {
   it("provisions the runtime before checking Node and tolerates a failed bootstrap", async () => {
     const sandbox = new FakeSandbox();
     try {
+      let callsBeforePrepare: number | undefined;
       const prepare = vi.fn(async () => {
-        expect(sandbox.calls).toHaveLength(0);
+        callsBeforePrepare = sandbox.calls.length;
         throw new Error("bootstrap failed");
       });
       await expect(
@@ -247,6 +248,7 @@ describe("candidate smoke execution", () => {
         }),
       ).resolves.toMatchObject({ status: "passed", evidence: { completedStageCount: 2 } });
       expect(prepare).toHaveBeenCalledOnce();
+      expect(callsBeforePrepare).toBe(0);
     } finally {
       await sandbox.stop();
     }
