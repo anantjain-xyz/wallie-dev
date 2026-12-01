@@ -11,11 +11,15 @@ import { loadDefaultWorkflowStageNames } from "@/features/factories/factory-over
 import { FactorySelector } from "@/features/factories/factory-selector";
 import { loadWorkflowAuthoringScope } from "@/features/factory-workflows/authoring-page-data";
 import { CreateWorkflowDialog } from "@/features/factory-workflows/create-workflow-form";
+import { DeleteWorkflowDraftButton } from "@/features/factory-workflows/delete-workflow-draft";
 import {
+  workflowCardPublishBlockers,
   workflowDirectoryAvailability,
   workflowDirectoryEmptyMessage,
   workflowTemplateLabel,
+  workflowTemplateSummary,
 } from "@/features/factory-workflows/workflow-directory-state";
+import { loadWorkflowDirectoryCardNotes } from "@/lib/factory-workflows/directory-notes";
 import { shouldShowOnboardingResumeCta } from "@/features/onboarding/resume";
 import { isWorkspaceOperator } from "@/features/workspaces/authenticated-context";
 import { loadWorkspaceLayoutContext } from "@/features/workspaces/workspace-layout-data";
@@ -151,6 +155,11 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
   const setupHref = isWorkspaceOperator(currentMember)
     ? workspaceFactoryDefinitionPath(workspaceSlug, { factory: factoryId })
     : undefined;
+  const cardNotes = await loadWorkflowDirectoryCardNotes(
+    directoryScope,
+    directory.baseDefinition,
+    directory.workflows,
+  );
   const empty = !directory.workflows.length && !directory.cursorUnavailable && !q && !after;
   const showSearch = directory.workflows.length > 1 || Boolean(q) || Boolean(after);
   const stageSummary = defaultStageNames.length
@@ -299,6 +308,13 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
                     isDefault,
                     setupRequired,
                   });
+                  const notes = cardNotes.get(workflowId);
+                  const publishBlockers = workflowCardPublishBlockers({
+                    published: publication !== null,
+                    draftSaved: draftRevision !== null,
+                    runtimeMessages: notes?.runtimeMessages,
+                    graphMessages: notes?.graphMessages,
+                  });
                   const statusValue = publication
                     ? availability.canLaunch
                       ? "healthy"
@@ -337,6 +353,9 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
                             ? ` · Saved draft ${draftRevision}`
                             : " · No saved draft yet"}
                         </p>
+                        <p className="type-secondary text-muted">
+                          {workflowTemplateSummary(template)}
+                        </p>
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                           <span
                             className={
@@ -369,6 +388,16 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
                             </Link>
                           ) : null}
                         </div>
+                        {publishBlockers.length ? (
+                          <ul
+                            aria-label={`Before publishing ${displayName}`}
+                            className="type-secondary list-disc space-y-0.5 ps-5 text-muted"
+                          >
+                            {publishBlockers.map((message) => (
+                              <li key={message}>{message}</li>
+                            ))}
+                          </ul>
+                        ) : null}
                       </div>
                       <div className="flex shrink-0 flex-wrap items-center gap-2">
                         {publication && availability.canLaunch ? (
@@ -387,6 +416,12 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
                             New session in {factoryName}
                           </Link>
                         ) : null}
+                        {publication ? null : (
+                          <DeleteWorkflowDraftButton
+                            displayName={displayName}
+                            endpoint={workflowAuthoringApiPath(workspaceId, factoryId, workflowId)}
+                          />
+                        )}
                         <Link
                           className="ui-button"
                           href={editHref}

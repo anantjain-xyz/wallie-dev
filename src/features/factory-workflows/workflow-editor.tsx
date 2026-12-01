@@ -42,6 +42,7 @@ import {
   type WorkflowCommandReceipt,
   workflowDraftNeedsRebase,
 } from "./authoring-client";
+import { DeleteWorkflowDraftButton } from "./delete-workflow-draft";
 import {
   EdgeFields,
   NodeFields,
@@ -925,7 +926,12 @@ export function WorkflowEditor({
               ) : null}
             </div>
           </dl>
-          {!readOnly || historical || unconfirmed || snapshot.draftId || hasConflict ? (
+          {!readOnly ||
+          historical ||
+          unconfirmed ||
+          snapshot.draftId ||
+          hasConflict ||
+          (!live && !historical) ? (
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border px-3 py-2 sm:px-4 sm:py-3">
               {!readOnly ? (
                 <p id="workflow-publish-help" className="max-w-[52ch] text-sm text-muted">
@@ -960,6 +966,13 @@ export function WorkflowEditor({
                   <Link className="ui-button ui-button-primary" href={pageFor()}>
                     Open current draft
                   </Link>
+                ) : null}
+                {!live && !historical ? (
+                  <DeleteWorkflowDraftButton
+                    displayName={initial.displayName}
+                    doneHref={workspaceWorkflowsPath(workspaceSlug, { factory: factoryId })}
+                    endpoint={endpoint}
+                  />
                 ) : null}
                 {!readOnly ? (
                   <>

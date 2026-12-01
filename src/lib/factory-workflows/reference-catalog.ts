@@ -11,6 +11,7 @@ import type { Database } from "@/lib/supabase/database.types";
 import {
   workflowReferencePageSize,
   type ProductDeliveryPublishBlocker,
+  type WorkflowAuthoringGraph,
   type WorkflowBaseDefinition,
   type WorkflowDatedReferenceCursor,
   type WorkflowEditorCatalog,
@@ -503,11 +504,26 @@ export async function loadWorkflowTemplatePrerequisites(
   } as const;
 }
 
+function combinedWorkflowPins(
+  graphs: readonly (WorkflowGraphDefinition | WorkflowAuthoringGraph | null | undefined)[],
+) {
+  const pins = graphs.map((graph) =>
+    workflowEditorReferencePins(graph as WorkflowGraphDefinition | null | undefined),
+  );
+  return {
+    prompts: new Set(pins.flatMap((pin) => [...pin.prompts])),
+    approvers: new Set(pins.flatMap((pin) => [...pin.approvers])),
+    profiles: new Set(pins.flatMap((pin) => [...pin.profiles])),
+    writers: new Set(pins.flatMap((pin) => [...pin.writers])),
+  };
+}
+
 export async function loadWorkflowEditorChoices(
   scope: CatalogScope,
   base: WorkflowBaseDefinition | null,
   template?: WorkflowTemplateRevision | null,
   graph?: WorkflowGraphDefinition | null,
+  extraGraphs?: readonly WorkflowAuthoringGraph[],
 ): Promise<WorkflowEditorCatalog> {
   const definition = loadWorkflowBaseDefinition(scope, base);
   const [prompts, approvers, profiles, baseChoices] = await Promise.all([
@@ -535,7 +551,7 @@ export async function loadWorkflowEditorChoices(
       };
     }),
   ]);
-  const pins = workflowEditorReferencePins(graph);
+  const pins = combinedWorkflowPins([graph, ...(extraGraphs ?? [])]);
   const [promptItems, approverItems, profileItems, writerItems] = await Promise.all([
     hydratePinned(prompts, pins.prompts, (ids) => loadPromptChoices(scope, undefined, ids)),
     hydratePinned(

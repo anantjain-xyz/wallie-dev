@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  workflowCardPublishBlockers,
   workflowDirectoryAvailability,
   workflowDirectoryEmptyMessage,
   workflowTemplateBlocker,
   workflowTemplateLabel,
+  workflowTemplateSummary,
 } from "./workflow-directory-state";
 
 describe("workflow directory availability", () => {
@@ -27,6 +29,57 @@ describe("workflow directory availability", () => {
   it("uses the template’s human label and revision", () => {
     expect(workflowTemplateLabel({ id: "scoped-fix", version: 1 })).toBe("Scoped fix · v1");
     expect(workflowTemplateLabel(null)).toBe("Blank workflow");
+  });
+
+  it("explains what a template does before someone opens it", () => {
+    expect(workflowTemplateSummary({ id: "product-delivery", version: 1 })).toContain(
+      "Approve a specification",
+    );
+    expect(workflowTemplateSummary(null)).toContain("custom sequence");
+  });
+});
+
+describe("workflow card publish blockers", () => {
+  it("keeps a published workflow on its launch status", () => {
+    expect(
+      workflowCardPublishBlockers({
+        published: true,
+        draftSaved: true,
+        runtimeMessages: ["Pin a delivery policy revision with required validation evidence."],
+      }),
+    ).toEqual([]);
+  });
+
+  it("asks for a saved draft and still shows factory setup blockers", () => {
+    expect(
+      workflowCardPublishBlockers({
+        published: false,
+        draftSaved: false,
+        runtimeMessages: ["Configure exactly one specification stage in the factory definition."],
+        graphMessages: ["Choose an agent prompt for triage.route"],
+      }),
+    ).toEqual([
+      "Save a draft before publishing.",
+      "Configure exactly one specification stage in the factory definition.",
+    ]);
+  });
+
+  it("collapses a long list of graph gaps into one next step", () => {
+    expect(
+      workflowCardPublishBlockers({
+        published: false,
+        draftSaved: true,
+        runtimeMessages: ["Select an execution grant instead of Use session creator."],
+        graphMessages: [
+          "Choose an agent prompt for triage.route",
+          "Choose a Codex Foreman execution profile for triage.route",
+          "Choose an agent prompt for work.implementation",
+        ],
+      }),
+    ).toEqual([
+      "Select an execution grant instead of Use session creator.",
+      "The draft still needs agents, prompts, or execution profiles.",
+    ]);
   });
 });
 

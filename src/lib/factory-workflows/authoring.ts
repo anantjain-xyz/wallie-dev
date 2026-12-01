@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { serializeFactoryDefinition } from "@/lib/factory-definitions/serialization";
@@ -20,6 +21,7 @@ import {
   workflowAuthoringGraphSchema,
   workflowAuthoringListSchema,
   workflowAuthoringSnapshotSchema,
+  workflowDeleteReceiptSchema,
   workflowPublishReceiptSchema,
   workflowSaveReceiptSchema,
   type WorkflowAuthoringCommand,
@@ -207,7 +209,15 @@ function sameBase(left: WorkflowBaseDefinition | null, right: WorkflowBaseDefini
   );
 }
 
-function workflowAuthoringFingerprint(command: WorkflowAuthoringCommand) {
+function workflowDeleteFingerprint(requestId: string, workflowId: string) {
+  return createHash("sha256")
+    .update(JSON.stringify({ action: "delete", requestId, workflowId }))
+    .digest("hex");
+}
+
+function workflowAuthoringFingerprint(
+  command: Exclude<WorkflowAuthoringCommand, { action: "delete" }>,
+) {
   if (command.action === "publish") return serializeFactoryDefinition(command).canonicalDigest;
   const graph = workflowAuthoringGraphSchema.safeParse(command.graph);
   return graph.success
@@ -220,6 +230,7 @@ export async function readWorkflowAuthoringReceipt(
   scope: Author,
   command: WorkflowAuthoringCommand,
 ) {
+  if (command.action === "delete") return null;
   const requestFingerprint = workflowAuthoringFingerprint(command);
   if (!requestFingerprint) return null;
   const { data, error } = await admin.rpc("find_factory_workflow_authoring_receipt", {
@@ -248,6 +259,31 @@ export async function mutateWorkflowAuthoring(
   scope: Author,
   command: WorkflowAuthoringCommand,
 ) {
+  if (command.action === "delete") {
+    const current = await readWorkflowAuthoring(reader, scope);
+    if (!current) return { ok: false, status: 404, error: "Workflow draft not found." } as const;
+    if (current.activationId || current.publishedDraftId) {
+      return {
+        ok: false,
+        status: 409,
+        error: "A published workflow cannot be deleted.",
+      } as const;
+    }
+    const { data, error } = await createAdmin().rpc("discard_factory_workflow_authoring", {
+      p_workspace_id: scope.workspaceId,
+      p_factory_id: scope.factoryId,
+      p_actor_user_id: scope.actorUserId,
+      p_workflow_id: scope.workflowId,
+      p_request_id: command.requestId,
+      p_request_fingerprint: workflowDeleteFingerprint(command.requestId, scope.workflowId),
+    });
+    if (error) throw error;
+    return {
+      ok: true,
+      action: "delete",
+      receipt: workflowDeleteReceiptSchema.parse(data),
+    } as const;
+  }
   // The same signed-in, scoped read covers exact historical selection and current manager authority.
   const snapshot = await readWorkflowAuthoring(
     reader,
