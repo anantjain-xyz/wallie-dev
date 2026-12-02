@@ -166,6 +166,38 @@ describe("page realtime recovery", () => {
     expect(run.refresh).toHaveBeenCalledTimes(3);
   });
 
+  it("re-reads only the invalidated source and keeps the page's outage poll on schedule", async () => {
+    const { recovery, source } = setup();
+    const session = source("session");
+    const transcript = source("transcript");
+    session.status("SUBSCRIBED");
+    transcript.status("SUBSCRIBED");
+    await vi.advanceTimersByTimeAsync(200);
+    recovery.invalidate("transcript");
+    recovery.invalidate("transcript");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(transcript.refresh).toHaveBeenCalledTimes(2);
+    expect(session.refresh).toHaveBeenCalledTimes(1);
+
+    // A page-wide request made in the same window still covers every source.
+    recovery.invalidate("transcript");
+    recovery.invalidate();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(transcript.refresh).toHaveBeenCalledTimes(3);
+    expect(session.refresh).toHaveBeenCalledTimes(2);
+
+    session.status("CHANNEL_ERROR");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(session.refresh).toHaveBeenCalledTimes(3);
+    for (let second = 0; second < 9; second++) {
+      recovery.invalidate("transcript");
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    expect(session.refresh).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(session.refresh).toHaveBeenCalledTimes(4);
+  });
+
   it("recreates only unexpectedly closed sources using capped backoff", async () => {
     const { source } = setup();
     const run = source("run");

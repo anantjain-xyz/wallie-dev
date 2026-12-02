@@ -1,7 +1,6 @@
 import { STATUS_DEFINITIONS, agentRunStatusValue } from "@/components/ui/status";
 import { timestampMs } from "@/components/shared/time-format";
 import type { WallieRun, WallieRunMessage } from "@/features/wallie/types";
-import { summarizeToolUse } from "@/features/wallie/run-message-body";
 
 export type WallieRealtimeConnectionState =
   | "connecting"
@@ -138,49 +137,6 @@ export function currentOperationLabel(input: { run: WallieRun; stalled: boolean 
   return latest ? previewMessage(latest) : status;
 }
 
-export type ActivityMessageGroup = {
-  id: string;
-  messages: WallieRunMessage[];
-  summary: string | null;
-};
-
-/** Group adjacent exploration only, preserving chronology and the first event's identity. */
-export function groupActivityMessages(messages: WallieRunMessage[]): ActivityMessageGroup[] {
-  const groups: ActivityMessageGroup[] = [];
-  let pending: WallieRunMessage[] = [];
-  let counts = { read: 0, search: 0, list: 0 };
-  const flush = () => {
-    if (!pending.length) return;
-    groups.push({
-      id: pending[0].id,
-      messages: pending,
-      summary: Object.entries(counts)
-        .filter(([, count]) => count > 0)
-        .map(
-          ([name, count]) => `${count} ${name}${count === 1 ? "" : name === "search" ? "es" : "s"}`,
-        )
-        .join(", "),
-    });
-    pending = [];
-    counts = { read: 0, search: 0, list: 0 };
-  };
-  for (const message of messages) {
-    const category =
-      message.kind === "tool_call"
-        ? summarizeToolUse(message.tool, message.messageMd).category
-        : null;
-    if (category) {
-      pending.push(message);
-      counts[category] += 1;
-    } else {
-      flush();
-      groups.push({ id: message.id, messages: [message], summary: null });
-    }
-  }
-  flush();
-  return groups;
-}
-
 export function connectionStateCopy(state: WallieRealtimeConnectionState) {
   switch (state) {
     case "connecting":
@@ -198,14 +154,6 @@ export function connectionStateCopy(state: WallieRealtimeConnectionState) {
     case "recovered":
       return "Live updates restored";
   }
-}
-
-export function messagesLoadingCopy() {
-  return "Loading run messages…";
-}
-
-export function messagesEmptyCopy() {
-  return "No messages recorded for this run.";
 }
 
 export function messagesFailedCopy() {

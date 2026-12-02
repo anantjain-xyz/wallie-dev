@@ -1,7 +1,16 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  memo,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 
 import { formatUtcTimestamp } from "@/components/shared/time-format";
 import { LiveConnectionNotice } from "@/features/wallie/live-connection-notice";
@@ -21,13 +30,40 @@ import { cn } from "@/lib/utils";
 import styles from "./run-record.module.css";
 
 type TranscriptState = RunTranscriptPage;
+/**
+ * Where the transcript sits. The activity itself reads the same everywhere:
+ * "sheet" draws its own surface, "record" fills a section of the exact run page,
+ * and "card" sits inside a session run card that already shows the run's status
+ * and connection.
+ */
+type Placement = "sheet" | "record" | "card";
 type Props = {
   workspaceId: string;
   runId: string;
   initialPage: RunTranscriptPage;
-  inRunRecord?: boolean;
+  placement?: Placement;
   trialEndpoint?: string;
 };
+
+const FRAME: Record<Placement, string> = {
+  sheet: "ui-sheet p-4 sm:p-6",
+  record: "p-4 sm:p-5",
+  card: "",
+};
+const HEADING: Record<Placement, string> = {
+  sheet: "type-heading text-foreground",
+  record: "type-section-title",
+  card: "text-sm font-semibold text-foreground",
+};
+
+function TranscriptHeading({ id, placement }: { id: string; placement: Placement }) {
+  const Heading = placement === "card" ? "h3" : "h2";
+  return (
+    <Heading id={id} className={HEADING[placement]}>
+      Transcript
+    </Heading>
+  );
+}
 
 const FORWARD_PAGES_PER_REFRESH = 3;
 const GAP_LABELS = {
@@ -54,8 +90,88 @@ export function RunTranscriptLive(props: Props) {
   return <TranscriptPanel key={key} {...props} />;
 }
 
-function TranscriptPanel({ workspaceId, runId, initialPage, inRunRecord, trialEndpoint }: Props) {
+/**
+ * The same transcript for a session run card, read when the card opens rather
+ * than with the page. Memoized because an active card re-renders every second.
+ */
+export const SessionRunTranscript = memo(function SessionRunTranscript({
+  workspaceId,
+  runId,
+}: {
+  workspaceId: string;
+  runId: string;
+}) {
+  const headingId = useId();
+  const [attempt, retry] = useReducer((count: number) => count + 1, 0);
+  const [result, setResult] = useState<{
+    key: string;
+    page: RunTranscriptPage | "failed" | "unavailable";
+  } | null>(null);
+  const key = `${workspaceId}:${runId}:${attempt}`;
+  const page = result?.key === key ? result.page : "loading";
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
+    void (async () => {
+      let next: RunTranscriptPage | "failed" | "unavailable" = "failed";
+      try {
+        const response = await fetch(`/api/workspaces/${workspaceId}/runs/${runId}/transcript`, {
+          signal,
+          cache: "no-store",
+        });
+        if ([401, 403, 404, 410].includes(response.status)) next = "unavailable";
+        else if (response.ok) {
+          const body: RunTranscriptPage = await response.json();
+          next = body.runId === runId ? body : "unavailable";
+        }
+      } catch {
+        // A failed read offers a retry below.
+      }
+      if (!controller.signal.aborted) setResult({ key, page: next });
+    })();
+    return () => controller.abort();
+  }, [key, runId, workspaceId]);
+
+  if (typeof page !== "string")
+    return (
+      <RunTranscriptLive
+        initialPage={page}
+        placement="card"
+        runId={runId}
+        workspaceId={workspaceId}
+      />
+    );
+  return (
+    <section className="min-w-0" aria-labelledby={headingId}>
+      <TranscriptHeading id={headingId} placement="card" />
+      <p className="mt-2 type-body text-muted" role="status">
+        {page === "loading"
+          ? "Loading transcript…"
+          : page === "unavailable"
+            ? "This transcript is no longer available here."
+            : "Couldn’t load the transcript."}
+      </p>
+      {page === "failed" ? (
+        <button className="ui-button mt-2" onClick={retry} type="button">
+          Reload transcript
+        </button>
+      ) : null}
+    </section>
+  );
+});
+
+function TranscriptPanel({
+  workspaceId,
+  runId,
+  initialPage,
+  placement = "sheet",
+  trialEndpoint,
+}: Props) {
   const router = useRouter();
+  const headingId = useId();
+  const sourceKey = `transcript:${runId}`;
+  const inCard = placement === "card";
   const supabaseConfig = useSupabasePublicConfig();
   const { connection, recovery } = useRealtimeRecovery();
   const [state, setState] = useState(initialPage);
@@ -161,9 +277,11 @@ function TranscriptPanel({ workspaceId, runId, initialPage, inRunRecord, trialEn
     const { status } = metadata.current;
     if (attemptCount !== metadata.current.attemptCount || runStatus !== status) {
       metadata.current = { attemptCount, status: runStatus };
-      router.refresh();
+      // A session run card already follows its run live; only a page rendered
+      // from this run's status needs to be read again.
+      if (!inCard) router.refresh();
     }
-  }, [router]);
+  }, [inCard, router]);
 
   const clearAccess = useCallback(() => {
     accessLost.current = true;
@@ -188,14 +306,14 @@ function TranscriptPanel({ workspaceId, runId, initialPage, inRunRecord, trialEn
             // bounded tail as well as the forward boundary without skipping pages.
             const head = await read(signal);
             apply(head, "head");
-            if (head.newerCursor !== page.newerCursor) recovery.invalidate();
+            if (head.newerCursor !== page.newerCursor) recovery.invalidate(sourceKey);
             else syncMetadata();
             return;
           }
           if (page.newerCursor === cursor) throw new Error("Transcript cursor did not advance.");
           cursor = page.newerCursor;
         }
-        recovery.invalidate();
+        recovery.invalidate(sourceKey);
       } catch (error) {
         if (error instanceof TranscriptAccessError) {
           clearAccess();
@@ -211,13 +329,13 @@ function TranscriptPanel({ workspaceId, runId, initialPage, inRunRecord, trialEn
         }
       }
     },
-    [apply, clearAccess, read, recovery, syncMetadata],
+    [apply, clearAccess, read, recovery, sourceKey, syncMetadata],
   );
 
   useEffect(() => {
     if (unavailable || !needsLive) return;
     return recovery.register({
-      key: `transcript:${runId}`,
+      key: sourceKey,
       role: "history",
       required: true,
       refresh,
@@ -235,14 +353,14 @@ function TranscriptPanel({ workspaceId, runId, initialPage, inRunRecord, trialEn
               },
               // Ordered appends update the run in the same transaction.
               () => {
-                if (isCurrent()) recovery.invalidate();
+                if (isCurrent()) recovery.invalidate(sourceKey);
               },
             ),
           onStatus,
           isCurrent,
         ),
     });
-  }, [getSupabase, needsLive, recovery, refresh, runId, unavailable]);
+  }, [getSupabase, needsLive, recovery, refresh, runId, sourceKey, unavailable]);
 
   useEffect(() => () => olderRequest.current?.abort(), []);
 
@@ -261,7 +379,7 @@ function TranscriptPanel({ workspaceId, runId, initialPage, inRunRecord, trialEn
       } catch (error) {
         if (!(error instanceof TranscriptSourceChanged)) throw error;
         // Leave refresh ownership with the existing live flight when subscribed.
-        if (needsLive) recovery.invalidate();
+        if (needsLive) recovery.invalidate(sourceKey);
         else apply(await read(signal), "replace");
       }
     } catch (error) {
@@ -279,7 +397,7 @@ function TranscriptPanel({ workspaceId, runId, initialPage, inRunRecord, trialEn
     return (
       <p
         role="alert"
-        className={cn("type-body text-muted", inRunRecord && "p-4 sm:p-5")}
+        className={cn("type-body text-muted", placement === "record" && "p-4 sm:p-5")}
         ref={unavailableMessage}
         tabIndex={-1}
       >
@@ -290,18 +408,11 @@ function TranscriptPanel({ workspaceId, runId, initialPage, inRunRecord, trialEn
     );
 
   return (
-    <section
-      className={cn("min-w-0 p-4", inRunRecord ? "sm:p-5" : "ui-sheet sm:p-6")}
-      aria-labelledby="run-transcript-heading"
-      ref={panel}
-    >
-      <h2
-        id="run-transcript-heading"
-        className={inRunRecord ? "type-section-title" : "type-heading text-foreground"}
-      >
-        Transcript
-      </h2>
-      {needsLive ? <LiveConnectionNotice state={connection} onRetry={recovery.retry} /> : null}
+    <section className={cn("min-w-0", FRAME[placement])} aria-labelledby={headingId} ref={panel}>
+      <TranscriptHeading id={headingId} placement={placement} />
+      {needsLive && !inCard ? (
+        <LiveConnectionNotice state={connection} onRetry={recovery.retry} />
+      ) : null}
       <TranscriptCoverage state={state} />
       {!state.expiredAt && (state.hasOlder || earlierVisited) ? (
         <button
@@ -329,14 +440,11 @@ function TranscriptPanel({ workspaceId, runId, initialPage, inRunRecord, trialEn
           This transcript expired under the workspace retention policy.
         </p>
       ) : state.entries.length ? (
-        <ol
-          aria-label="Run activity"
-          className={cn("mt-3 divide-y divide-border", inRunRecord && styles.trace)}
-        >
+        <TranscriptList label="Run activity">
           {state.entries.map((entry) => (
-            <TranscriptLine entry={entry} inRunRecord={inRunRecord} key={entry.id} />
+            <TranscriptLine entry={entry} key={entry.id} />
           ))}
-        </ol>
+        </TranscriptList>
       ) : (
         <p className="mt-3 type-body text-muted">
           {isWallieRunTerminalStatus(state.runStatus)
@@ -398,37 +506,65 @@ function TranscriptCoverage({ state }: { state: TranscriptState }) {
   );
 }
 
-function TranscriptLine({
-  entry,
-  inRunRecord,
-}: {
-  entry: RunTranscriptEntry;
-  inRunRecord?: boolean;
-}) {
+function TranscriptLine({ entry }: { entry: RunTranscriptEntry }) {
   const { label, text } = describeEntry(entry);
   return (
-    <li className={cn("min-w-0", inRunRecord ? "py-2.5" : "py-3")}>
+    <TranscriptRow
+      causationSequence={entry.causationSequence}
+      code={entry.kind === "tool_call"}
+      createdAt={entry.createdAt}
+      label={label}
+      sequence={entry.sequence}
+      text={text}
+      truncated={entry.truncated}
+    />
+  );
+}
+
+/** The one list every recorded run line is drawn in. */
+export function TranscriptList({ children, label }: { children: ReactNode; label: string }) {
+  return (
+    <ol aria-label={label} className={cn("mt-3 divide-y divide-border", styles.trace)}>
+      {children}
+    </ol>
+  );
+}
+
+export function TranscriptRow({
+  causationSequence = null,
+  code = false,
+  createdAt,
+  label,
+  sequence,
+  text,
+  truncated = false,
+}: {
+  causationSequence?: number | null;
+  code?: boolean;
+  createdAt: string;
+  label: string;
+  sequence?: number;
+  text?: string;
+  truncated?: boolean;
+}) {
+  return (
+    <li className="min-w-0 py-2.5">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className={cn("type-label text-foreground", inRunRecord && "font-semibold")}>
-          {label}
-        </span>
-        <span className="type-annotation text-muted">#{entry.sequence}</span>
-        {entry.causationSequence !== null ? (
-          <span className="type-annotation text-muted">From #{entry.causationSequence}</span>
+        <span className="type-label font-semibold text-foreground">{label}</span>
+        {sequence !== undefined ? (
+          <span className="type-annotation text-muted">#{sequence}</span>
         ) : null}
-        <time className="type-annotation text-muted" dateTime={entry.createdAt}>
-          {formatUtcTimestamp(entry.createdAt)}
+        {causationSequence !== null ? (
+          <span className="type-annotation text-muted">From #{causationSequence}</span>
+        ) : null}
+        <time className="type-annotation text-muted" dateTime={createdAt}>
+          {formatUtcTimestamp(createdAt)}
         </time>
-        {entry.truncated ? <span className="type-annotation text-warning">Shortened</span> : null}
+        {truncated ? <span className="type-annotation text-warning">Shortened</span> : null}
       </div>
       {text ? (
-        <p
-          className={cn(
-            "type-body mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]",
-            inRunRecord ? "max-w-[70ch] text-foreground" : "text-muted",
-          )}
-        >
-          {inRunRecord && entry.kind === "tool_call" ? (
+        <p className="type-body mt-1 max-w-[70ch] whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
+          {code ? (
             <code className="type-code" translate="no">
               {text}
             </code>

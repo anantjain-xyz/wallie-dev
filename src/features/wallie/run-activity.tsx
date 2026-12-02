@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, type ReactNode, useMemo, useState } from "react";
+import { memo, type ReactNode, useId, useMemo, useState } from "react";
 
 import { useSessionRunFocus } from "@/features/sessions/detail/session-activity-presentation";
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
@@ -13,15 +13,16 @@ import {
   connectionStateCopy,
   isConnectionInterrupted,
   runStatusLabel,
-  groupActivityMessages,
   isRunActivityStalled,
   lastActivityTimestamp,
-  messagesEmptyCopy,
   messagesFailedCopy,
-  messagesLoadingCopy,
   type WallieRealtimeConnectionState,
 } from "@/features/wallie/activity-summary";
-import { formatToolPayload, summarizeToolUse } from "@/features/wallie/run-message-body";
+import {
+  SessionRunTranscript,
+  TranscriptList,
+  TranscriptRow,
+} from "@/features/wallie/run-transcript-live";
 import type { WallieRun, WallieRunMessage, WallieRunUsage } from "@/features/wallie/types";
 import { LiveConnectionNotice } from "./live-connection-notice";
 import { cn } from "@/lib/utils";
@@ -102,6 +103,8 @@ export type WallieRunCardProps = {
   retryUnavailableReason?: string | null;
   run: WallieRun;
   stallTimeoutMs: number;
+  /** Omit only for fixture runs that no workspace can serve a transcript for. */
+  workspaceId?: string;
 };
 
 export const WallieRunCard = memo(function WallieRunCard({
@@ -128,6 +131,7 @@ export const WallieRunCard = memo(function WallieRunCard({
   retryUnavailableReason,
   run,
   stallTimeoutMs,
+  workspaceId,
 }: WallieRunCardProps) {
   const focused = useSessionRunFocus();
   const prominent = isPrimary && focused;
@@ -231,9 +235,9 @@ export const WallieRunCard = memo(function WallieRunCard({
       />
       {prominent ? (
         isExpanded ? (
-          "Hide full log"
+          "Hide transcript"
         ) : (
-          "View full log"
+          "View transcript"
         )
       ) : (
         <>
@@ -361,7 +365,7 @@ export const WallieRunCard = memo(function WallieRunCard({
               ) : (
                 <p className="text-sm text-foreground">
                   {latest
-                    ? "Open the full log for activity details."
+                    ? "Open the transcript for activity details."
                     : "Activity will appear here as the run progresses."}
                 </p>
               )}
@@ -434,18 +438,11 @@ export const WallieRunCard = memo(function WallieRunCard({
               !prominent && "sm:ml-6",
             )}
           >
-            <RunMessageTimeline messages={run.messages} renderNow={renderNow} />
+            {workspaceId ? <SessionRunTranscript runId={run.id} workspaceId={workspaceId} /> : null}
+            <WallieNotes messages={run.messages} />
             {messagesLoadFailed ? (
               <p className="text-sm text-danger" role="status">
                 {messagesFailedCopy()}
-              </p>
-            ) : !messagesLoaded ? (
-              <p className="text-sm text-muted" role="status">
-                <ShimmerText>{messagesLoadingCopy()}</ShimmerText>
-              </p>
-            ) : run.messages.length === 0 ? (
-              <p className="text-sm text-muted">
-                {run.isActive ? "No activity recorded yet." : messagesEmptyCopy()}
               </p>
             ) : null}
             <details className="min-w-0 border-t border-border/40 pt-2 type-annotation text-muted">
@@ -563,101 +560,44 @@ function ActivityText({ text }: { text: string }) {
   );
 }
 
-const ActivityMessage = memo(function ActivityMessage({
-  message,
-  renderNow,
-}: {
-  message: WallieRunMessage;
-  renderNow: string;
-}) {
-  const [open, setOpen] = useState(false);
-  if (["text", "progress", "completion"].includes(message.kind)) {
-    return (
-      <div className="py-2 text-sm">
-        <ActivityText text={message.messageMd} />
-      </div>
-    );
-  }
-  if (message.kind === "error") {
-    return (
-      <details className="min-w-0 text-sm">
-        <summary className="cursor-pointer py-2 text-muted focus-visible:outline-accent">
-          Activity error details
-        </summary>
-        <p className="whitespace-pre-wrap break-words py-2 text-sm [overflow-wrap:anywhere]">
-          {sanitizeRunFailureDiagnostic(
-            message.messageMd.replace(/^\*\*Error:\*\*\s*/, ""),
-            VERCEL_SANDBOX_FAILURE_DIAGNOSTIC_MAX_LENGTH,
-          )}
-        </p>
-      </details>
-    );
-  }
-  if (message.kind !== "tool_call" && message.kind !== "tool_result") return null;
-
-  const summary =
-    message.kind === "tool_call"
-      ? summarizeToolUse(message.tool, message.messageMd)
-      : { title: `${message.tool} result`, target: message.outcome };
-
-  return (
-    <details className="min-w-0 text-sm" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer rounded-[4px] py-2 text-muted hover:text-foreground focus-visible:outline-accent">
-        <span className="text-foreground">{summary.title}</span>{" "}
-        <span className="ml-2 break-words [overflow-wrap:anywhere]">
-          {compactActivityText(summary.target, 100)}
-        </span>
-      </summary>
-      {open ? (
-        <div className="min-w-0 pb-2 pl-4">
-          <div className="mb-2 flex flex-wrap gap-3 type-annotation text-muted">
-            <span>Tool: {message.tool} · Recorded payload</span>
-            <TimeDisplay initialNow={renderNow} value={message.createdAt} />
-          </div>
-          <pre
-            aria-label="Tool payload"
-            className="artifact-pre max-h-80 overflow-auto"
-            tabIndex={0}
-          >
-            <code className="artifact-code-block">{formatToolPayload(message.messageMd)}</code>
-          </pre>
-        </div>
-      ) : null}
-    </details>
-  );
-});
-
-export function RunMessageTimeline({
-  messages,
-  renderNow,
-}: {
-  messages: WallieRunMessage[];
-  renderNow: string;
-}) {
-  const groups = useMemo(
-    () => groupActivityMessages(messages.filter((message) => message.kind !== "run_failure")),
+/**
+ * What Wallie itself recorded about the run, outside the agent's ordered
+ * transcript: checkpoint and cleanup notes, and failure diagnostics.
+ */
+function WallieNotes({ messages }: { messages: WallieRunMessage[] }) {
+  const headingId = useId();
+  const notes = useMemo(
+    () =>
+      messages.filter(
+        (message) =>
+          message.sequence === undefined &&
+          ["progress", "completion", "error"].includes(message.kind),
+      ),
     [messages],
   );
+  if (!notes.length) return null;
   return (
-    <ol aria-label="Run activity" className="min-w-0">
-      {groups.map((group) => (
-        <li key={group.id} className="min-w-0">
-          {group.summary ? (
-            <details className="min-w-0 text-sm">
-              <summary className="cursor-pointer rounded-[4px] py-2 focus-visible:outline-accent">
-                Exploration <span className="ml-2 text-muted">{group.summary}</span>
-              </summary>
-              <div className="ml-2 min-w-0 border-l border-border/40 pl-3">
-                {group.messages.map((message) => (
-                  <ActivityMessage key={message.id} message={message} renderNow={renderNow} />
-                ))}
-              </div>
-            </details>
-          ) : (
-            <ActivityMessage message={group.messages[0]} renderNow={renderNow} />
-          )}
-        </li>
-      ))}
-    </ol>
+    <section aria-labelledby={headingId} className="min-w-0">
+      <h3 className="text-sm font-semibold text-foreground" id={headingId}>
+        Wallie notes
+      </h3>
+      <TranscriptList label="Wallie notes">
+        {notes.map((note) => (
+          <TranscriptRow
+            createdAt={note.createdAt}
+            key={note.id}
+            label={note.kind === "error" ? "Error" : "Note"}
+            text={
+              note.kind === "error"
+                ? sanitizeRunFailureDiagnostic(
+                    note.messageMd.replace(/^\*\*Error:\*\*\s*/, ""),
+                    VERCEL_SANDBOX_FAILURE_DIAGNOSTIC_MAX_LENGTH,
+                  )
+                : note.messageMd
+            }
+          />
+        ))}
+      </TranscriptList>
+    </section>
   );
 }

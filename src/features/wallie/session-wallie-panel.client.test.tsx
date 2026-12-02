@@ -28,6 +28,14 @@ vi.mock("@/lib/supabase/deferred-browser", async (importOriginal) => ({
   loadSupabaseBrowserClient: deferredClient.load,
 }));
 
+// The transcript has its own tests; here it only needs to open for the right run.
+vi.mock("@/features/wallie/run-transcript-live", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/wallie/run-transcript-live")>()),
+  SessionRunTranscript: ({ runId, workspaceId }: { runId: string; workspaceId: string }) => (
+    <div data-testid="run-transcript" data-transcript={`${workspaceId}/${runId}`} />
+  ),
+}));
+
 vi.mock("@/lib/supabase/realtime-subscription", () => ({
   subscribeAuthenticatedChannel: (
     client: { removeChannel: (channel: unknown) => void },
@@ -132,6 +140,16 @@ function data(
 }
 
 type ChangeCallback = (payload: { eventType: string; new: unknown }) => void;
+
+function workerNote(runId: string, text: string, kind = "worker_progress") {
+  return {
+    agent_run_id: runId,
+    created_at: "2026-07-18T13:00:00.000Z",
+    id: `note:${runId}:${text}`,
+    kind,
+    message_md: text,
+  };
+}
 
 function activityEvent(
   runId: string,
@@ -591,18 +609,19 @@ describe("SessionWalliePanel run history lifecycle", () => {
     expect(screen.getByText(/^Timeout: The run exceeded/)).toBeTruthy();
     expect(screen.getByText(/Check the activity and timeout settings/)).toBeTruthy();
     expect(fake.messageQueries).toEqual([]);
-    const toggle = screen.getByRole("button", { name: "View full log", expanded: false });
+    const toggle = screen.getByRole("button", { name: "View transcript", expanded: false });
     fireEvent.click(toggle);
-    expect(screen.getByRole("button", { name: "Hide full log", expanded: true })).toBe(toggle);
-    await screen.findByText("Activity error details");
+    expect(screen.getByRole("button", { name: "Hide transcript", expanded: true })).toBe(toggle);
+    expect(screen.getByTestId("run-transcript").dataset.transcript).toBe("workspace-1/run-1");
+    const notes = within(await screen.findByRole("list", { name: "Wallie notes" }));
     expect(screen.getByText(/^Timeout: The run exceeded/)).toBeTruthy();
-    expect(screen.getByText("Activity error details").closest("details")?.open).toBe(false);
-    expect(screen.getByText(/Unit tests failed\./).textContent).toContain("[redacted]");
+    expect(notes.getByText(/Unit tests failed\./).textContent).toContain("[redacted]");
     expect(document.body.textContent).not.toContain("private-test-key");
 
     fireEvent.click(toggle);
     expect(screen.getByText(/^Timeout: The run exceeded/)).toBeTruthy();
-    expect(screen.queryByText("Activity error details")).toBeNull();
+    expect(screen.queryByRole("list", { name: "Wallie notes" })).toBeNull();
+    expect(screen.queryByTestId("run-transcript")).toBeNull();
     expect(screen.queryByText("Failure cause wasn’t recorded")).toBeNull();
   });
 
@@ -649,7 +668,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
 
   it("renders and opens existing activity while the browser client is loading", async () => {
     const fake = fakeSupabase({
-      "run-1": [activityEvent("run-1", 1, "progress", { text: "Loaded after the browser client" })],
+      "run-1": [workerNote("run-1", "Loaded after the browser client")],
     });
     let finish!: (client: SupabaseClient<Database>) => void;
     deferredClient.load.mockReturnValue(new Promise((resolve) => (finish = resolve)));
@@ -657,7 +676,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
 
     expect(view.container.querySelectorAll("[data-run-id]")).toHaveLength(1);
     fireEvent.click(view.container.querySelector('[data-run-id="run-1"] button[aria-expanded]')!);
-    expect(screen.getByText("Loading run messages…")).toBeTruthy();
+    expect(screen.getByTestId("run-transcript")).toBeTruthy();
     await act(async () => idleCallback?.());
     expect(fake.supabase.channel).not.toHaveBeenCalled();
     expect(fake.supabase.from).not.toHaveBeenCalled();
@@ -707,7 +726,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
 
   it("lets an expanded run retry when the browser client cannot load", async () => {
     const fake = fakeSupabase({
-      "run-1": [activityEvent("run-1", 1, "progress", { text: "Loaded on retry" })],
+      "run-1": [workerNote("run-1", "Loaded on retry")],
     });
     deferredClient.load.mockRejectedValue(new Error("SDK chunk unavailable"));
     const view = panel(data([run(1)]));
@@ -891,7 +910,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
     const initialRuns = Array.from({ length: 20 }, (_, index) => run(index + 1));
     const olderRuns = Array.from({ length: 20 }, (_, index) => run(index + 21));
     const fake = fakeSupabase({
-      "run-1": [activityEvent("run-1", 1, "progress", { text: "Cached message" })],
+      "run-1": [workerNote("run-1", "Cached message")],
     });
     vi.stubGlobal(
       "fetch",
@@ -935,6 +954,9 @@ describe("SessionWalliePanel run history lifecycle", () => {
     fireEvent.click(screen.getByRole("button", { name: "Load older runs" }));
     await waitFor(() => expect(view.container.querySelectorAll("[data-run-id]")).toHaveLength(40));
     expect(fake.activeChannels.size).toBeLessThanOrEqual(3);
+    // Agent activity is read for the summary run's live status only; an older
+    // run's activity is its transcript.
+    expect(new Set(fake.messageQueries)).toEqual(new Set(["run-1"]));
   });
 
   it("reconciles every subscribe/reconnect without duplicating run ids", async () => {
@@ -1449,7 +1471,13 @@ describe("SessionWalliePanel run history lifecycle", () => {
 
 describe("SessionWalliePanel activity states", () => {
   it("uses only the exact capture attempt, preserves sequence order, and clears expired activity on refresh", async () => {
-    const current = run(1, { captureAttemptCount: 2 });
+    const current = run(1, {
+      captureAttemptCount: 2,
+      finishedAt: null,
+      isActive: true,
+      isTerminal: false,
+      status: "running",
+    });
     const firstEvent = {
       ...activityEvent(
         current.id,
@@ -1488,14 +1516,9 @@ describe("SessionWalliePanel activity states", () => {
       vi.fn(async () => new Response(JSON.stringify({ nextCursor: null, runs: [current] }))),
     );
     panel(data([current]), fake.supabase);
-    fireEvent.click(screen.getByRole("button", { name: "View full log", expanded: false }));
-    const activity = within(screen.getByRole("list", { name: "Run activity" }));
-    await activity.findByText("First canonical event");
-    expect(activity.getAllByRole("listitem").map((entry) => entry.textContent)).toEqual([
-      "Worker prepared the sandbox",
-      "First canonical event",
-      "Second canonical event",
-    ]);
+    // The latest update follows sequence, not the clock: event 2 was stamped earlier.
+    await screen.findByText("Second canonical event");
+    expect(screen.queryByText("First canonical event")).toBeNull();
 
     await act(async () => idleCallback?.());
     await subscribeChannels(fake);
@@ -1512,17 +1535,24 @@ describe("SessionWalliePanel activity states", () => {
         new: { ...secondEvent, sequence: 3, payload: { text: "Live canonical event" } },
       });
     });
-    expect(activity.queryByText("Other capture attempt")).toBeNull();
-    expect(activity.getAllByText("Second canonical event")).toHaveLength(1);
-    expect(activity.getByText("Live canonical event")).toBeTruthy();
+    expect(screen.getByText("Live canonical event")).toBeTruthy();
+    expect(screen.queryByText("Other capture attempt")).toBeNull();
+    expect(screen.queryByText("Second canonical event")).toBeNull();
 
     rows[current.id] = [diagnostic, obsolete];
     await act(async () => channel?.statusCallback?.("CHANNEL_ERROR"));
     await act(async () => channel?.statusCallback?.("SUBSCRIBED"));
     await settleRecovery();
-    expect(activity.getAllByRole("listitem").map((entry) => entry.textContent)).toEqual([
-      "Worker prepared the sandbox",
-    ]);
+    expect(screen.getByText("Worker prepared the sandbox")).toBeTruthy();
+    expect(screen.queryByText("Live canonical event")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "View transcript", expanded: false }));
+    const notes = within(screen.getByRole("list", { name: "Wallie notes" })).getAllByRole(
+      "listitem",
+    );
+    expect(notes).toHaveLength(1);
+    expect(notes[0].textContent).toContain("Worker prepared the sandbox");
+    expect(screen.queryByText("Legacy projection")).toBeNull();
   });
 
   it("announces disconnect and restore while preserving run history", async () => {
@@ -1662,7 +1692,7 @@ describe("SessionWalliePanel activity states", () => {
 
     expect(screen.getByText("Queued")).not.toBeNull();
     expect(screen.getByText("Attempt 3")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "View full log", expanded: false }));
+    fireEvent.click(screen.getByRole("button", { name: "View transcript", expanded: false }));
     expect(screen.getByText("Attempt 3")).not.toBeNull();
   });
 
@@ -2073,18 +2103,10 @@ describe("live update recovery regression", () => {
       finishedAt: "2026-07-18T13:02:00.000Z",
       updatedAt: "2026-07-18T13:02:00.000Z",
     };
-    messages[active.id] = [
-      activityEvent(
-        active.id,
-        1,
-        "terminal",
-        { status: "completed", summary: "Saved during the outage" },
-        persisted.updatedAt,
-      ),
-    ];
+    messages[active.id] = [workerNote(active.id, "Saved during the outage", "worker_completion")];
     await act(async () => vi.advanceTimersByTimeAsync(10_000));
     expect(screen.getByText("Completed")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "View full log", expanded: false }));
+    fireEvent.click(screen.getByRole("button", { name: "View transcript", expanded: false }));
     expect(screen.getByText("Saved during the outage")).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });

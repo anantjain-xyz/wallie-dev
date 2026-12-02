@@ -4,14 +4,11 @@ import {
   connectionStateCopy,
   currentOperationLabel,
   formatMessageSourceLabel,
-  groupActivityMessages,
   isRunActivityStalled,
   lastActivityTimestamp,
-  messagesEmptyCopy,
   messagesFailedCopy,
-  messagesLoadingCopy,
 } from "@/features/wallie/activity-summary";
-import type { WallieRun, WallieRunMessage } from "@/features/wallie/types";
+import type { WallieRun } from "@/features/wallie/types";
 
 function run(overrides: Partial<WallieRun> = {}): WallieRun {
   return {
@@ -52,36 +49,6 @@ function run(overrides: Partial<WallieRun> = {}): WallieRun {
 }
 
 describe("activity-summary helpers", () => {
-  it("groups only adjacent exploration and keeps stable event IDs as the group grows", () => {
-    const tool = (id: string, name: string): WallieRunMessage => ({
-      id,
-      kind: "tool_call",
-      tool: name,
-      createdAt: "2026-07-18T12:00:00.000Z",
-      messageMd: "{}",
-    });
-    const read = tool("read", "read_file");
-    expect(groupActivityMessages([read])[0].id).toBe("read");
-    const groups = groupActivityMessages([
-      read,
-      tool("search-1", "grep"),
-      tool("search-2", "grep"),
-      tool("shell", "bash"),
-      tool("list", "list"),
-    ]);
-    expect(groups.map(({ id, summary }) => ({ id, summary }))).toEqual([
-      { id: "read", summary: "1 read, 2 searches" },
-      { id: "shell", summary: null },
-      { id: "list", summary: "1 list" },
-    ]);
-    expect(groups.flatMap((group) => group.messages.map((message) => message.id))).toEqual([
-      "read",
-      "search-1",
-      "search-2",
-      "shell",
-      "list",
-    ]);
-  });
   it("detects stalled active runs at the workspace stall threshold", () => {
     const nowMs = Date.parse("2026-07-18T12:15:00.000Z");
     expect(
@@ -125,8 +92,6 @@ describe("activity-summary helpers", () => {
     expect(formatMessageSourceLabel("progress")).toBe("Progress");
     expect(formatMessageSourceLabel("error")).toBe("Error");
     expect(formatMessageSourceLabel("tool_call")).toBe("Tool use");
-    expect(messagesLoadingCopy()).toBe("Loading run messages…");
-    expect(messagesEmptyCopy()).toContain("No messages");
     expect(messagesFailedCopy()).toContain("Close and reopen");
     expect(connectionStateCopy("reconnecting")).toContain("Reconnecting");
     expect(connectionStateCopy("recovered")).toContain("restored");
