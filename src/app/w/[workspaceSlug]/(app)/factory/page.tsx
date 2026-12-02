@@ -49,6 +49,7 @@ async function FactoryOverviewPage({
     <FactoryOverviewView
       canManageDefinition={canManageDefinition}
       data={data}
+      factories={factories}
       factory={factory}
       factorySelector={<FactorySelector factories={factories} selectedValue={factory.id} />}
       workspaceSlug={workspaceSlug}

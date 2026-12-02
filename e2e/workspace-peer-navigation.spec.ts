@@ -15,7 +15,6 @@ const destinations = [
   { title: "Runs", path: runs, group: "Runs", oldLink: "Sessions" },
   {
     title: "Overview",
-    heading: "Default",
     path: factoryOverview,
     group: "Factory",
     oldLink: "Settings",

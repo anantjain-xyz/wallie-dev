@@ -22,6 +22,7 @@ type TableOverrides = Record<
 
 function makeSupabaseMock(counts: Record<string, number> = {}, overrides: TableOverrides = {}) {
   const queriedTables: string[] = [];
+  const filters: [table: string, method: string, ...args: unknown[]][] = [];
   const makeBuilder = (table: string) => {
     const result =
       table in overrides
@@ -37,13 +38,19 @@ function makeSupabaseMock(counts: Record<string, number> = {}, overrides: TableO
               ? { count: counts[table], data: null, error: null }
               : { data: null, error: null };
 
+    const filter =
+      (method: string) =>
+      (...args: unknown[]) => {
+        filters.push([table, method, ...args]);
+        return builder;
+      };
     const builder: Record<string, unknown> = {
       select: () => builder,
-      eq: () => builder,
-      neq: () => builder,
-      is: () => builder,
-      not: () => builder,
-      match: () => builder,
+      eq: filter("eq"),
+      neq: filter("neq"),
+      is: filter("is"),
+      not: filter("not"),
+      match: filter("match"),
       order: () => builder,
       limit: () => builder,
       maybeSingle: () => Promise.resolve(result),
@@ -61,6 +68,7 @@ function makeSupabaseMock(counts: Record<string, number> = {}, overrides: TableO
   };
 
   return {
+    filters,
     queriedTables,
     supabase: supabase as unknown as Parameters<typeof loadFactoryOverviewData>[0],
   };
@@ -213,6 +221,38 @@ describe("loadFactoryOverviewData", () => {
           draftRevision: 1,
           publication: null,
         },
+        {
+          workflowId: "22222222-2222-4222-8222-222222222222",
+          displayName: "Dependency upgrades",
+          createdAt: "2026-11-25T00:00:00Z",
+          template: null,
+          draftRevision: 2,
+          publication: { number: 1, intake: "definition_changed" },
+        },
+        {
+          workflowId: "33333333-3333-4333-8333-333333333333",
+          displayName: "Incident follow-up",
+          createdAt: "2026-11-25T00:00:00Z",
+          template: null,
+          draftRevision: 1,
+          publication: { number: 1, intake: "eligible" },
+        },
+        {
+          workflowId: "44444444-4444-4444-8444-444444444444",
+          displayName: "Docs refresh",
+          createdAt: "2026-11-25T00:00:00Z",
+          template: null,
+          draftRevision: 1,
+          publication: { number: 2, intake: "unavailable" },
+        },
+        {
+          workflowId: "55555555-5555-4555-8555-555555555555",
+          displayName: "Release notes",
+          createdAt: "2026-11-25T00:00:00Z",
+          template: null,
+          draftRevision: 1,
+          publication: null,
+        },
       ],
       nextAfterId: undefined,
     });
@@ -233,15 +273,19 @@ describe("loadFactoryOverviewData", () => {
 
     expect(data.release).toEqual({ kind: "unpublished" });
     expect(data.workflows).toEqual({
-      total: 1,
-      publishedCount: 0,
+      total: 5,
+      publishedCount: 3,
       hasMore: false,
-      items: [
+      blocked: [
         {
-          workflowId: "11111111-1111-4111-8111-111111111111",
-          displayName: "Product delivery workflow",
-          publishedNumber: null,
-          intake: null,
+          workflowId: "22222222-2222-4222-8222-222222222222",
+          displayName: "Dependency upgrades",
+          reason: "definition_changed",
+        },
+        {
+          workflowId: "44444444-4444-4444-8444-444444444444",
+          displayName: "Docs refresh",
+          reason: "unavailable",
         },
       ],
     });
@@ -254,5 +298,98 @@ describe("loadFactoryOverviewData", () => {
     expect(data.memory).toEqual({ approvedCount: 1, pendingReviewCount: 1 });
     expect(data.activeGrantsCount).toBe(2);
     expect(queriedTables).toContain("factory_definition_drafts");
+  });
+
+  it("reads the draft saved before the first release while nothing is published", async () => {
+    const { filters, supabase } = makeSupabaseMock(
+      { factory_agents: 0, factory_scorers: 0 },
+      { factory_definition_drafts: { data: { id: "draft-1" } } },
+    );
+
+    const data = await loadFactoryOverviewData(supabase, {
+      workspaceId: "ws-1",
+      factory,
+      canManageDefinition: true,
+    });
+
+    expect(data.release).toEqual({ kind: "unpublished" });
+    expect(data.hasDraft).toBe(true);
+    expect(filters).toContainEqual([
+      "factory_definition_drafts",
+      "is",
+      "base_activation_number",
+      null,
+    ]);
+    expect(
+      filters.filter(([table, method]) => table === "factory_definition_drafts" && method === "eq"),
+    ).toEqual([]);
+  });
+
+  it("only counts a draft saved on top of the live release as waiting", async () => {
+    const { filters, supabase } = makeSupabaseMock(
+      { factory_agents: 0, factory_scorers: 0 },
+      {
+        factory_definition_activations: {
+          data: { activation_number: 4, revision_id: "rev-4" },
+          error: null,
+        },
+        factory_definition_drafts: { data: { id: "draft-5" } },
+      },
+    );
+
+    const data = await loadFactoryOverviewData(supabase, {
+      workspaceId: "ws-1",
+      factory,
+      canManageDefinition: true,
+    });
+
+    expect(data.hasDraft).toBe(true);
+    expect(filters).toContainEqual([
+      "factory_definition_drafts",
+      "eq",
+      "base_activation_number",
+      4,
+    ]);
+    expect(filters).not.toContainEqual([
+      "factory_definition_drafts",
+      "is",
+      "base_activation_number",
+      null,
+    ]);
+  });
+
+  it("cannot say whether a draft is waiting when the release cannot be read", async () => {
+    const { queriedTables, supabase } = makeSupabaseMock(
+      { factory_agents: 0, factory_scorers: 0 },
+      {
+        factory_definition_activations: { data: null, error: { message: "boom" } },
+        factory_definition_drafts: { data: { id: "draft-1" } },
+      },
+    );
+
+    const data = await loadFactoryOverviewData(supabase, {
+      workspaceId: "ws-1",
+      factory,
+      canManageDefinition: true,
+    });
+
+    expect(data.release).toEqual({ kind: "unavailable" });
+    expect(data.hasDraft).toBeNull();
+    expect(queriedTables).not.toContain("factory_definition_drafts");
+  });
+
+  it("keeps a failed draft lookup apart from a lookup that found no draft", async () => {
+    const { supabase: failed } = makeSupabaseMock(
+      { factory_agents: 0, factory_scorers: 0 },
+      { factory_definition_drafts: { data: null, error: { message: "boom" } } },
+    );
+    const { supabase: empty } = makeSupabaseMock(
+      { factory_agents: 0, factory_scorers: 0 },
+      { factory_definition_drafts: { data: null } },
+    );
+    const options = { workspaceId: "ws-1", factory, canManageDefinition: true };
+
+    expect((await loadFactoryOverviewData(failed, options)).hasDraft).toBeNull();
+    expect((await loadFactoryOverviewData(empty, options)).hasDraft).toBe(false);
   });
 });

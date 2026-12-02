@@ -1,7 +1,14 @@
-import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
 
-import type { FactoryOverviewData } from "@/features/factories/factory-overview-data";
+import { cleanup, render as renderDom, screen, within } from "@testing-library/react";
+import "@testing-library/jest-dom/vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type {
+  FactoryOverviewData,
+  FactoryOverviewPublishedRelease,
+} from "@/features/factories/factory-overview-data";
 import { FactoryOverviewView } from "@/features/factories/factory-overview-view";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 
@@ -23,14 +30,7 @@ const unpublishedData: FactoryOverviewData = {
     total: 1,
     publishedCount: 0,
     hasMore: false,
-    items: [
-      {
-        workflowId: "11111111-1111-4111-8111-111111111111",
-        displayName: "Product delivery workflow",
-        publishedNumber: null,
-        intake: null,
-      },
-    ],
+    blocked: [],
   },
   automations: { total: 0, publishedCount: 0, hasMore: false },
   contextCount: 0,
@@ -38,39 +38,37 @@ const unpublishedData: FactoryOverviewData = {
   activeGrantsCount: 0,
 };
 
+const publishedRelease: FactoryOverviewPublishedRelease = {
+  activationNumber: 4,
+  digest: "a".repeat(64),
+  repositoryName: "acme/core-app",
+  sandboxProvider: "e2b",
+  agentProvider: "claude-code",
+  agentModel: "claude-sonnet-4-5",
+  stageNames: ["Plan", "Build", "Verify"],
+  pinnedImplementationAgent: true,
+  pinnedContextCount: 2,
+  pinnedScorersCount: 1,
+  pinnedSkillsCount: 1,
+  pinnedMcpCount: 1,
+  hasExecutionGrant: true,
+};
+
 const publishedData: FactoryOverviewData = {
-  release: {
-    kind: "published",
-    release: {
-      activationNumber: 4,
-      digest: "a".repeat(64),
-      repositoryName: "acme/core-app",
-      sandboxProvider: "e2b",
-      agentProvider: "claude-code",
-      agentModel: "claude-sonnet-4-5",
-      stageNames: ["Plan", "Build", "Verify"],
-      pinnedImplementationAgent: true,
-      pinnedContextCount: 2,
-      pinnedScorersCount: 1,
-      pinnedSkillsCount: 1,
-      pinnedMcpCount: 1,
-      hasExecutionGrant: true,
-    },
-  },
+  release: { kind: "published", release: publishedRelease },
   hasDraft: false,
   defaultStageNames: ["Plan", "Build", "Verify"],
   agentsCount: 2,
   scorersCount: 2,
   workflows: {
-    total: 1,
-    publishedCount: 1,
+    total: 3,
+    publishedCount: 2,
     hasMore: false,
-    items: [
+    blocked: [
       {
-        workflowId: "11111111-1111-4111-8111-111111111111",
-        displayName: "Product delivery workflow",
-        publishedNumber: 1,
-        intake: "eligible",
+        workflowId: "22222222-2222-4222-8222-222222222222",
+        displayName: "Dependency upgrades",
+        reason: "definition_changed",
       },
     ],
   },
@@ -80,31 +78,217 @@ const publishedData: FactoryOverviewData = {
   activeGrantsCount: 1,
 };
 
-describe("FactoryOverviewView", () => {
-  it("guides operators through Day-1 setup when no runtime release is published", () => {
-    const markup = renderToStaticMarkup(
-      <FactoryOverviewView
-        canManageDefinition={true}
-        data={unpublishedData}
-        factory={activeFactory}
-        workspaceSlug="tandem"
-      />,
-    );
+function render(
+  data: FactoryOverviewData,
+  {
+    canManageDefinition = true,
+    factory = activeFactory,
+  }: { canManageDefinition?: boolean; factory?: FactorySelectionOption } = {},
+) {
+  return renderToStaticMarkup(
+    <FactoryOverviewView
+      canManageDefinition={canManageDefinition}
+      data={data}
+      factory={factory}
+      workspaceSlug="tandem"
+    />,
+  );
+}
 
-    expect(markup).toContain("Getting started");
-    expect(markup).toContain("Configure &amp; publish runtime");
-    expect(markup).toContain(`/w/tandem/settings/factory-definition?factory=${activeFactory.id}`);
-    expect(markup).toContain("Plan → Build");
-    expect(markup).toContain("Product delivery workflow");
-    expect(markup).toContain("How a session runs here");
-    expect(markup).toContain("1. Trigger");
-    expect(markup).toContain("2. Execution flow");
-    expect(markup).toContain("3. Building blocks");
-    expect(markup).toContain("4. Foundation");
+const runtimePath = `/w/tandem/settings/factory-definition?factory=${activeFactory.id}`;
+
+function primaryButtons(markup: string) {
+  return [...markup.matchAll(/class="ui-button-primary[^"]*"[^>]*>([^<]+)</gu)].map(
+    ([, label]) => label,
+  );
+}
+
+function headings(markup: string, level: number) {
+  return [...markup.matchAll(new RegExp(`<h${level}[^>]*>(.*?)</h${level}>`, "gu"))].map(
+    ([, inner]) => (inner ?? "").replace(/<[^>]+>/gu, ""),
+  );
+}
+
+afterEach(() => cleanup());
+
+describe("FactoryOverviewView", () => {
+  it("titles the page Overview and names the factory in the description", () => {
+    const markup = render(publishedData);
+
+    expect(headings(markup, 1)).toEqual(["Overview"]);
+    expect(markup).toContain("What is live in Core App, what is set up, and what to do next.");
+    expect(markup).not.toContain("Factory overview");
   });
 
-  it("summarizes the published release, workflows, and building blocks without setup alert", () => {
-    const markup = renderToStaticMarkup(
+  it("guides operators through the three setup steps when no runtime release is published", () => {
+    const markup = render(unpublishedData);
+
+    expect(headings(markup, 2)).toEqual([
+      "Set up this factory",
+      "Execution",
+      "Building blocks",
+      "Environment",
+    ]);
+    expect(headings(markup, 3)).toEqual([
+      "Step 1: Configure the runtime",
+      "Step 2: Test and publish",
+      "Step 3: Start a session",
+    ]);
+    expect(markup).toContain("Not published");
+    expect(markup).toContain("Stages start as Plan → Build.");
+    expect(markup).toContain("Needs a saved draft.");
+    expect(markup).toContain("Needs a published release.");
+    expect(primaryButtons(markup)).toEqual(["Configure runtime"]);
+    expect(markup).toContain(`href="${runtimePath}"`);
+    expect(markup).not.toContain("Live release");
+    expect(markup).not.toContain("New session</a>");
+    expect(markup).toContain(
+      "1 custom workflow, not published yet. Until the first release, sessions run the default stages, Plan → Build.",
+    );
+    expect(markup).toContain("None yet, so sessions start manually.");
+  });
+
+  it("moves the one primary button to Test and publish once a draft is saved", () => {
+    const markup = render({ ...unpublishedData, hasDraft: true });
+
+    expect(markup).toContain("Draft saved");
+    expect(markup).not.toContain("Needs a saved draft.");
+    expect(primaryButtons(markup)).toEqual(["Test and publish"]);
+    expect(markup).toContain(`href="${runtimePath}#candidate-tests"`);
+    expect(markup).toContain("A draft is saved; nothing is published yet.");
+  });
+
+  it("offers a neutral link when it could not check for a saved draft", () => {
+    const markup = render({ ...unpublishedData, hasDraft: null });
+
+    expect(primaryButtons(markup)).toEqual([]);
+    expect(markup).toContain("Couldn’t check for a saved draft.");
+    expect(markup).toContain(`class="ui-button shrink-0" href="${runtimePath}"`);
+    expect(markup).toContain("Open Runtime &amp; Releases");
+    expect(markup).not.toContain("Configure runtime</a>");
+    expect(markup).not.toContain("Draft saved");
+    expect(markup).not.toContain("No draft saved");
+
+    const live = render({ ...publishedData, hasDraft: null });
+    expect(live).toContain("Release #4 is live. Couldn’t check for a saved draft.");
+    expect(live).not.toContain("A saved draft is waiting.");
+  });
+
+  it("summarizes the live release with New session as the one primary action", () => {
+    const markup = render(publishedData);
+
+    expect(markup).not.toContain("Set up this factory");
+    expect(headings(markup, 2)).toEqual([
+      "Live release",
+      "Execution",
+      "Building blocks",
+      "Environment",
+    ]);
+    expect(markup).toContain("Release #4");
+    expect(markup).toContain(">Live<");
+    expect(primaryButtons(markup)).toEqual(["New session"]);
+    expect(markup).toContain(`href="/w/tandem/sessions?factory=${activeFactory.id}&amp;create=1"`);
+    expect(markup).toContain(`href="${runtimePath}#definition-field-stages"`);
+    expect(markup).toContain("Edit stages");
+    expect(markup).toContain("acme/core-app");
+    expect(markup).toContain("E2B");
+    expect(markup).toContain("Claude Code · claude-sonnet-4-5");
+    expect(markup).toContain("Plan → Build → Verify");
+    expect(markup).toContain("Service execution grant");
+    expect(markup).toContain("1 skill · 1 MCP tool");
+    expect(markup).toContain("The default stages plus 3 custom workflows: 2 published, 1 draft.");
+    expect(markup).toContain("1 published automation and 1 draft.");
+    expect(markup).not.toContain("1 active rule");
+    expect(markup).toContain("2 agents. The live release pins a custom agent.");
+    expect(markup).toContain("3 sources. The live release pins 2.");
+    expect(markup).toContain("2 approved notes.");
+    expect(markup).toContain("1 awaiting review");
+    expect(markup).toContain("2 scorers. The live release pins 1.");
+    expect(markup).toContain("Release #4 is live.");
+    expect(markup).toContain("1 active execution grant.");
+    expect(markup).not.toContain("A saved draft is waiting.");
+  });
+
+  it("only says what sessions run when the release state supports it", () => {
+    const empty = { total: 0, publishedCount: 0, hasMore: false, blocked: [] };
+    const unavailable = render({
+      ...publishedData,
+      release: { kind: "unavailable" },
+      defaultStageNames: [],
+      workflows: empty,
+      activeGrantsCount: 0,
+    });
+    expect(unavailable).toContain("No custom workflows yet.");
+    expect(unavailable).not.toContain("Sessions run the default stages");
+    expect(unavailable).toContain("Who sessions run as. No active execution grants.");
+    expect(unavailable).not.toContain("the person who starts them");
+
+    const live = render({ ...publishedData, workflows: empty });
+    expect(live).toContain(
+      "Sessions run the default stages, Plan → Build → Verify. No custom workflows yet.",
+    );
+  });
+
+  it("takes who sessions run as from the live release, not the active grant count", () => {
+    const pinned = render({ ...publishedData, activeGrantsCount: 0 });
+    expect(pinned).toContain("No active execution grants. The live release pins a grant.");
+    expect(pinned).not.toContain("the person who starts them");
+
+    const unpinned = render({
+      ...publishedData,
+      release: {
+        kind: "published",
+        release: { ...publishedRelease, hasExecutionGrant: false },
+      },
+      activeGrantsCount: 0,
+    });
+    expect(unpinned).toContain(
+      "No execution grants yet, so sessions run as the person who starts them.",
+    );
+  });
+
+  it("does not say no automation is published when only the first page was read", () => {
+    const markup = render({
+      ...publishedData,
+      automations: { total: 50, publishedCount: 0, hasMore: true },
+    });
+
+    expect(markup).toContain(
+      "At least 50 draft automations. Open Automations to see which are published.",
+    );
+    expect(markup).not.toContain("None published");
+  });
+
+  it("shows context documents the live release still pins after their sources are removed", () => {
+    const markup = render({ ...publishedData, contextCount: 0 });
+
+    expect(markup).toContain("No active sources. The live release still pins 2.");
+    expect(markup).not.toContain("No sources yet.");
+  });
+
+  it("explains which published workflow can no longer start sessions and links to it", () => {
+    const markup = render(publishedData);
+
+    expect(markup).toContain(
+      `href="/w/tandem/workflows/22222222-2222-4222-8222-222222222222?factory=${activeFactory.id}"`,
+    );
+    expect(markup).toContain(
+      "can’t start sessions because the factory definition changed. Publish it again.",
+    );
+    expect(markup).toContain("1 can’t start sessions");
+  });
+
+  it("says when a saved draft is waiting on top of the live release", () => {
+    const markup = render({ ...publishedData, hasDraft: true });
+
+    expect(markup).toContain("A saved draft is waiting.");
+    expect(markup).toContain("Review it in Runtime &amp; Releases");
+    expect(markup).toContain("Release #4 is live. A saved draft is waiting.");
+    expect(primaryButtons(markup)).toEqual(["New session"]);
+  });
+
+  it("lists the rows in sub-navigation order, each linking to its tab for this factory", () => {
+    renderDom(
       <FactoryOverviewView
         canManageDefinition={true}
         data={publishedData}
@@ -112,80 +296,174 @@ describe("FactoryOverviewView", () => {
         workspaceSlug="tandem"
       />,
     );
+    const rowLinks = (section: string, names: string[]) =>
+      names.map((name) => {
+        const link = within(screen.getByRole("region", { name: section })).getByRole("link", {
+          name,
+        });
+        return [name, link.getAttribute("href")];
+      });
 
-    expect(markup).not.toContain("Getting started");
-    expect(markup).toContain("Release #4");
-    expect(markup).toContain("acme/core-app");
-    expect(markup).toContain("E2B");
-    expect(markup).toContain("Claude Code · claude-sonnet-4-5");
-    expect(markup).toContain("Plan → Build → Verify");
-    expect(markup).toContain("Published v1");
-    expect(markup).toContain("2 approved · 1 awaiting review");
-    expect(markup).toContain("1 published rule");
-    expect(markup).not.toContain("1 active rule");
-    expect(markup).toContain("1 active grant");
+    expect([
+      ...rowLinks("Execution", ["Workflows", "Automations"]),
+      ...rowLinks("Building blocks", ["Agents", "Context", "Memory", "Scorers"]),
+      ...rowLinks("Environment", ["Runtime & Releases", "Access"]),
+    ]).toEqual([
+      ["Workflows", `/w/tandem/workflows?factory=${activeFactory.id}`],
+      ["Automations", `/w/tandem/settings/automations?factory=${activeFactory.id}`],
+      ["Agents", `/w/tandem/agents?factory=${activeFactory.id}`],
+      ["Context", `/w/tandem/context?factory=${activeFactory.id}`],
+      ["Memory", `/w/tandem/memory?factory=${activeFactory.id}`],
+      ["Scorers", `/w/tandem/scorers?factory=${activeFactory.id}`],
+      ["Runtime & Releases", runtimePath],
+      ["Access", `/w/tandem/governance?factory=${activeFactory.id}`],
+    ]);
+    // Every link in the three sections is a row link, in that order, except the
+    // workflow named on the Workflows row.
+    const sectionLinks = ["Execution", "Building blocks", "Environment"].flatMap((section) =>
+      within(screen.getByRole("region", { name: section }))
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    );
+    expect(sectionLinks).toEqual([
+      "Workflows",
+      "Dependency upgrades",
+      "Automations",
+      "Agents",
+      "Context",
+      "Memory",
+      "Scorers",
+      "Runtime & Releases",
+      "Access",
+    ]);
   });
 
-  it("renders unavailable release, workflow, and automation states instead of empty or setup states", () => {
-    const markup = renderToStaticMarkup(
+  it("keeps a row's plain text under its link and lifts only links inside the text", () => {
+    renderDom(
       <FactoryOverviewView
         canManageDefinition={true}
-        data={{
-          ...unpublishedData,
-          release: { kind: "unavailable" },
-          defaultStageNames: [],
-          workflows: null,
-          automations: null,
-        }}
+        data={publishedData}
         factory={activeFactory}
         workspaceSlug="tandem"
       />,
     );
+    const execution = within(screen.getByRole("region", { name: "Execution" }));
 
-    expect(markup).not.toContain("Getting started");
+    expect(execution.getByRole("link", { name: "Dependency upgrades" })).toHaveClass("relative");
+    expect(
+      execution.getByText("The default stages plus 3 custom workflows: 2 published, 1 draft."),
+    ).not.toHaveClass("relative");
+  });
+
+  it("renders unavailable release, workflow, and automation states instead of empty or setup states", () => {
+    const markup = render({
+      ...unpublishedData,
+      release: { kind: "unavailable" },
+      defaultStageNames: [],
+      workflows: null,
+      automations: null,
+    });
+
+    expect(markup).not.toContain("Set up this factory");
     expect(markup).not.toContain("Not published");
     expect(markup).not.toContain("No custom workflows yet.");
-    expect(markup).not.toContain("Manual launch");
-    expect(markup).toContain("Release status unavailable");
-    expect(markup).toContain("Inspect Runtime &amp; Releases");
+    expect(markup).not.toContain("sessions start manually");
+    expect(markup).toContain("Live release");
     expect(markup).toContain("Status unavailable");
-    expect(markup).toContain("Workflow status unavailable");
-    expect(markup).toContain("Automations unavailable");
-    expect(markup).toContain(
-      "Couldn’t load custom workflows. Open Workflows or refresh this page to try again.",
-    );
+    expect(markup).toContain("Couldn’t load or verify the live release for this factory.");
+    expect(markup).toContain("Open Runtime &amp; Releases");
+    expect(primaryButtons(markup)).toEqual([]);
+    expect(markup).toContain("Couldn’t load custom workflows. Open Workflows to try again.");
+    expect(markup).toContain("Couldn’t load automations. Open Automations to try again.");
+    expect(markup).toContain("Couldn’t load the live release.");
   });
 
   it("respects read-only membership without exposing manager-only links", () => {
     const readerFactory: FactorySelectionOption = { ...activeFactory, canManage: false };
-    const markup = renderToStaticMarkup(
-      <FactoryOverviewView
-        canManageDefinition={false}
-        data={{
-          ...unpublishedData,
-          workflows: null,
-          automations: null,
-          contextCount: null,
-          memory: null,
-          activeGrantsCount: null,
-        }}
-        factory={readerFactory}
-        workspaceSlug="tandem"
-      />,
+    const markup = render(
+      {
+        ...unpublishedData,
+        workflows: null,
+        automations: null,
+        contextCount: null,
+        memory: null,
+        activeGrantsCount: null,
+      },
+      { canManageDefinition: false, factory: readerFactory },
     );
 
+    expect(markup).toContain("Waiting on a workspace owner or admin.");
+    expect(primaryButtons(markup)).toEqual([]);
+    expect(headings(markup, 2)).toEqual(["Set up this factory", "Building blocks"]);
     expect(markup).toContain(
-      "Ask a workspace owner or admin to publish one in Runtime &amp; Releases.",
+      "Workflows, automations, context, memory and access are managed by factory managers.",
     );
-    expect(markup).toContain("Custom workflows require factory manager access.");
     expect(markup).toContain(`/w/tandem/agents?factory=${activeFactory.id}`);
     expect(markup).toContain(`/w/tandem/scorers?factory=${activeFactory.id}`);
     expect(markup).not.toContain(`/w/tandem/workflows?factory=${activeFactory.id}`);
     expect(markup).not.toContain(`/w/tandem/context?factory=${activeFactory.id}`);
     expect(markup).not.toContain(`/w/tandem/memory?factory=${activeFactory.id}`);
     expect(markup).not.toContain(`/w/tandem/governance?factory=${activeFactory.id}`);
-    expect(markup).not.toContain(
-      `/w/tandem/settings/factory-definition?factory=${activeFactory.id}`,
+    expect(markup).not.toContain("/w/tandem/settings/factory-definition");
+    expect(markup).not.toContain("Edit stages");
+  });
+
+  it("shows the same rows as the sub-navigation for someone who manages another factory", () => {
+    const readerFactory: FactorySelectionOption = { ...activeFactory, canManage: false };
+    const managedFactory: FactorySelectionOption = {
+      ...activeFactory,
+      id: "11111111-2222-4333-8444-555555555555",
+      name: "Docs",
+      isDefault: false,
+      canManage: true,
+    };
+    const markup = renderToStaticMarkup(
+      <FactoryOverviewView
+        canManageDefinition={false}
+        data={{
+          ...publishedData,
+          workflows: null,
+          automations: null,
+          contextCount: null,
+          memory: null,
+          activeGrantsCount: null,
+        }}
+        factories={[readerFactory, managedFactory]}
+        factory={readerFactory}
+        workspaceSlug="tandem"
+      />,
     );
+
+    expect(headings(markup, 2)).toEqual([
+      "Live release",
+      "Execution",
+      "Building blocks",
+      "Environment",
+    ]);
+    expect(markup).toContain(`/w/tandem/workflows?factory=${activeFactory.id}`);
+    expect(markup).not.toContain(managedFactory.id);
+    expect(markup.match(/Needs factory manager access to this factory\./gu)).toHaveLength(5);
+    expect(markup).not.toContain("Couldn’t load");
+    expect(markup).not.toContain("are managed by factory managers");
+  });
+
+  it("gives members New session but no Edit stages link once a release is live", () => {
+    const readerFactory: FactorySelectionOption = { ...activeFactory, canManage: false };
+    const markup = render(
+      {
+        ...publishedData,
+        workflows: null,
+        automations: null,
+        contextCount: null,
+        memory: null,
+        activeGrantsCount: null,
+      },
+      { canManageDefinition: false, factory: readerFactory },
+    );
+
+    expect(primaryButtons(markup)).toEqual(["New session"]);
+    expect(markup).not.toContain("Edit stages");
+    expect(markup).not.toContain("/w/tandem/settings/factory-definition");
+    expect(headings(markup, 2)).toEqual(["Live release", "Building blocks"]);
   });
 });

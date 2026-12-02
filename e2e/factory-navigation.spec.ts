@@ -500,7 +500,13 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     );
     await factoryGroup.click();
     await expect(
-      page.getByRole("heading", { name: visibleFactory.name, exact: true, level: 1 }),
+      page.getByRole("heading", { name: "Overview", exact: true, level: 1 }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        `What is live in ${visibleFactory.name}, what is set up, and what to do next.`,
+        { exact: true },
+      ),
     ).toBeVisible();
     expect(new URL(page.url()).searchParams.get("factory")).toBe(visibleFactory.id);
     const factoryViews = page.getByRole("navigation", { name: "Factory views" });

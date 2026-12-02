@@ -16,11 +16,11 @@ import type { Database } from "@/lib/supabase/database.types";
 
 type Client = SupabaseClient<Database>;
 
-export type FactoryOverviewWorkflowPreview = {
+/** A published workflow that can no longer start sessions, and why. */
+export type FactoryOverviewBlockedWorkflow = {
   workflowId: string;
   displayName: string;
-  publishedNumber: number | null;
-  intake: "eligible" | "definition_changed" | "unavailable" | null;
+  reason: "definition_changed" | "unavailable";
 };
 
 export type FactoryOverviewPublishedRelease = {
@@ -46,7 +46,13 @@ export type FactoryOverviewReleaseState =
 
 export type FactoryOverviewData = {
   release: FactoryOverviewReleaseState;
-  hasDraft: boolean;
+  /**
+   * A draft saved on top of what is live: based on the current release, or on
+   * nothing while no release is published. `null` when the lookup failed, so
+   * the page cannot say either way. Always false for people who cannot manage
+   * the definition (it is not read for them).
+   */
+  hasDraft: boolean | null;
   defaultStageNames: string[];
   agentsCount: number | null;
   scorersCount: number | null;
@@ -54,7 +60,8 @@ export type FactoryOverviewData = {
     total: number;
     publishedCount: number;
     hasMore: boolean;
-    items: FactoryOverviewWorkflowPreview[];
+    /** Published workflows on the loaded page that can no longer start sessions. */
+    blocked: FactoryOverviewBlockedWorkflow[];
   } | null;
   automations: {
     total: number;
@@ -104,10 +111,14 @@ export async function loadFactoryOverviewData(
 ): Promise<FactoryOverviewData> {
   const factoryId = factory.id;
   const owner = { workspace_id: workspaceId, factory_id: factoryId };
+  // One request, awaited twice: the draft lookup needs the live release number.
+  const activationPromise = Promise.resolve(
+    selectCurrentFactoryActivation(supabase, workspaceId, factoryId),
+  );
 
   const [
     activationResult,
-    draftResult,
+    hasDraft,
     agentsCountResult,
     scorersCountResult,
     workflowsResult,
@@ -117,16 +128,25 @@ export async function loadFactoryOverviewData(
     memoryPendingResult,
     grantsCountResult,
   ] = await Promise.all([
-    selectCurrentFactoryActivation(supabase, workspaceId, factoryId),
+    activationPromise,
+    // Runtime & Releases shows the newest draft based on the live release (or
+    // on nothing before the first release); match it so a draft that was since
+    // published does not read as waiting.
     canManageDefinition
-      ? supabase
-          .from("factory_definition_drafts")
-          .select("id")
-          .match(owner)
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle()
-      : Promise.resolve({ data: null, error: null }),
+      ? activationPromise.then(async (activation) => {
+          if (activation.error) return null;
+          const drafts = supabase.from("factory_definition_drafts").select("id").match(owner);
+          const draft = await (
+            activation.data
+              ? drafts.eq("base_activation_number", activation.data.activation_number)
+              : drafts.is("base_activation_number", null)
+          )
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          return draft.error ? null : Boolean(draft.data);
+        })
+      : Promise.resolve<boolean | null>(false),
     supabase.from("factory_agents").select("id", { count: "exact", head: true }).match(owner),
     supabase.from("factory_scorers").select("id", { count: "exact", head: true }).match(owner),
     factory.canManage
@@ -232,12 +252,11 @@ export async function loadFactoryOverviewData(
         publishedCount: workflowsResult.workflows.filter(({ publication }) => Boolean(publication))
           .length,
         hasMore: Boolean(workflowsResult.nextAfterId),
-        items: workflowsResult.workflows.slice(0, 4).map((workflow) => ({
-          workflowId: workflow.workflowId,
-          displayName: workflow.displayName,
-          publishedNumber: workflow.publication?.number ?? null,
-          intake: workflow.publication?.intake ?? null,
-        })),
+        blocked: workflowsResult.workflows.flatMap(({ displayName, publication, workflowId }) =>
+          publication && publication.intake !== "eligible"
+            ? [{ workflowId, displayName, reason: publication.intake }]
+            : [],
+        ),
       }
     : null;
 
@@ -261,7 +280,7 @@ export async function loadFactoryOverviewData(
 
   return {
     release,
-    hasDraft: Boolean(!draftResult.error && draftResult.data),
+    hasDraft,
     defaultStageNames,
     agentsCount: agentsCountResult.error ? null : (agentsCountResult.count ?? 0),
     scorersCount: scorersCountResult.error ? null : (scorersCountResult.count ?? 0),
