@@ -774,6 +774,10 @@ function ContextSourceSteps({
                     .
                   </p>
                 )
+              ) : accessLost ? (
+                <BlockedNote href={`#${SYNC_STEP}`} linkLabel="Fix the grant in step 1">
+                  Needs repository access.
+                </BlockedNote>
               ) : !revision ? (
                 <BlockedNote href={`#${SYNC_STEP}`} linkLabel="Sync the source in step 1">
                   Needs a saved revision.
@@ -781,10 +785,6 @@ function ContextSourceSteps({
               ) : revision.content_purged_at ? (
                 <BlockedNote href={`#${REVISIONS_STEP}`} linkLabel="Select a retained revision">
                   This revision’s saved text was removed.
-                </BlockedNote>
-              ) : accessLost ? (
-                <BlockedNote href={`#${SYNC_STEP}`} linkLabel="Fix the grant in step 1">
-                  Needs repository access.
                 </BlockedNote>
               ) : (
                 <BlockedNote href={`#${SYNC_STEP}`} linkLabel="Check step 1">

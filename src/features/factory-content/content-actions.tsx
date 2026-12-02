@@ -317,7 +317,10 @@ export function ContextRegistration({
             </p>
           </div>
           <div className="min-w-0 space-y-1.5">
-            <label className="type-label block" htmlFor={`${repositoryHelpId}-path`}>
+            <label
+              className="type-label block text-[13px] font-medium text-foreground"
+              htmlFor={`${repositoryHelpId}-path`}
+            >
               File path in repository
             </label>
             <input
