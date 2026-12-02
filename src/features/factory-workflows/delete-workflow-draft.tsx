@@ -25,10 +25,13 @@ const deleteReceipt = z.object({
 });
 
 export function DeleteWorkflowDraftButton({
+  className = "ui-button",
   displayName,
   doneHref,
   endpoint,
 }: {
+  /** The trigger's classes; a directory row passes a quiet style. */
+  className?: string;
   displayName: string;
   doneHref?: string;
   endpoint: string;
@@ -92,7 +95,7 @@ export function DeleteWorkflowDraftButton({
       }}
     >
       <AlertDialogTrigger asChild>
-        <button aria-label={`Delete draft: ${displayName}`} className="ui-button" type="button">
+        <button aria-label={`Delete draft: ${displayName}`} className={className} type="button">
           Delete draft
         </button>
       </AlertDialogTrigger>

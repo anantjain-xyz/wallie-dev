@@ -94,8 +94,9 @@ it("keeps the current step and its references until the new ID is unique", () =>
       }}
     />,
   );
-  fireEvent.click(screen.getByText("Advanced step settings"));
+  expect(screen.queryByText("Advanced step settings")).toBeNull();
   const id = screen.getByRole("textbox", { name: "Step ID" });
+  expect(screen.getByRole("textbox", { name: "Transition ID" })).toBeVisible();
   const target = screen.getByRole("combobox", { name: "To step" });
   fireEvent.change(id, { target: { value: "checkpoint" } });
   expect(id).toHaveValue("checkpoint");
@@ -349,4 +350,40 @@ it("sets graph-wide limits with a loop and keeps them when a Route step is added
   expect(screen.getByLabelText("Minimum confidence")).toBeInTheDocument();
   expect(visits).toHaveValue(41);
   expect(traversals).toHaveValue(7);
+});
+
+it("groups Access & limits into the grant, workflow limits and delegation limits", () => {
+  function Limits() {
+    const [graph, edit] = useState<WorkflowGraphDraft>({
+      ...initialGraph,
+      grants: [primaryGrant],
+      delegationPolicy: defaultDelegationPolicy,
+    });
+    return (
+      <PolicyFields
+        graph={graph}
+        edit={edit}
+        diagnostics={[]}
+        choices={{ ...choices, grantRepository: "acme/core-app" }}
+        grantsHref="/w/acme/governance#execution-grants"
+      />
+    );
+  }
+  render(<Limits />);
+  expect(
+    screen.getAllByRole("heading", { level: 3 }).map(({ textContent }) => textContent),
+  ).toEqual(["Execution grant", "Workflow limits", "Delegation limits"]);
+  expect(
+    screen.getByRole("checkbox", { name: `Use approved factory grant · Version 1` }),
+  ).toBeChecked();
+  expect(screen.getByText(/Primary repository: acme\/core-app\./)).toBeVisible();
+  expect(screen.getByRole("link", { name: "Review execution grants in Access" })).toHaveAttribute(
+    "href",
+    "/w/acme/governance#execution-grants",
+  );
+  expect(screen.getByText(/No workflow limits yet/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Remove delegation limits" }));
+  expect(screen.getByText("No delegation limits set.")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Set delegation limits" }));
+  expect(screen.getByRole("spinbutton", { name: "Maximum delegated children" })).toBeVisible();
 });

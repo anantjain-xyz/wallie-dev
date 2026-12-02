@@ -6,7 +6,6 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/dialog";
-import { SelectField } from "@/components/ui/select";
 import {
   factoryEditorPost,
   fetchFactoryEditor,
@@ -20,8 +19,8 @@ import { workflowTemplates } from "@/lib/factory-workflows/workflow-templates";
 import { workspaceWorkflowDetailPath } from "@/lib/routes";
 
 import {
+  workflowStartingPoints,
   workflowTemplateBlocker,
-  workflowTemplateSummary,
   type WorkflowTemplatePrerequisites,
 } from "./workflow-directory-state";
 
@@ -33,9 +32,12 @@ export function CreateWorkflowDialog({
   factoryName,
   workspaceSlug,
   prerequisites,
+  primary = false,
   setupHref,
 }: {
   endpoint: string;
+  /** Primary only while the factory has a runtime release and no custom workflows. */
+  primary?: boolean;
   factoryId: string;
   factoryName: string;
   workspaceSlug: string;
@@ -149,7 +151,7 @@ export function CreateWorkflowDialog({
       }}
     >
       <DialogTrigger asChild>
-        <button className="ui-button ui-button-primary" type="button">
+        <button className={primary ? "ui-button ui-button-primary" : "ui-button"} type="button">
           New workflow
         </button>
       </DialogTrigger>
@@ -202,21 +204,32 @@ export function CreateWorkflowDialog({
                 </p>
               ) : null}
             </div>
-            <SelectField
-              aria-describedby={helpId}
-              label="Start from"
-              options={workflowTemplates.map(({ id, label, version }) => ({
-                label: `${label} · v${version}`,
-                value: id,
-              }))}
-              emptyOption={{ label: "Blank workflow", value: "" }}
-              value={templateId}
-              onValueChange={setTemplateId}
-              disabled={pending || unconfirmed}
-              wrap
-            />
+            <fieldset aria-describedby={helpId} className="min-w-0 space-y-1.5">
+              <legend className="type-label mb-1.5">Start from</legend>
+              <div className="ui-input divide-y divide-border p-0">
+                {workflowStartingPoints(prerequisites).map(({ id, label, summary }) => (
+                  <label
+                    key={id || "blank"}
+                    className="flex min-h-11 cursor-pointer items-start gap-3 px-3 py-2.5 has-[:checked]:bg-accent-soft has-[:disabled]:cursor-not-allowed"
+                  >
+                    <input
+                      checked={templateId === id}
+                      className="mt-1 size-4 shrink-0 accent-accent"
+                      disabled={pending || unconfirmed}
+                      name="template"
+                      onChange={() => setTemplateId(id)}
+                      type="radio"
+                      value={id}
+                    />
+                    <span className="min-w-0 space-y-0.5">
+                      <span className="block text-[13px] font-medium text-foreground">{label}</span>
+                      <span className="type-secondary block text-muted">{summary}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             <div id={helpId} className="type-secondary space-y-1 text-muted" aria-live="polite">
-              {template ? <p>{workflowTemplateSummary(template)}</p> : null}
               {prerequisite ? (
                 <>
                   <p className="text-warning">{prerequisite}</p>

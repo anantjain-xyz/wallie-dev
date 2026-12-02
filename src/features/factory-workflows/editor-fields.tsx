@@ -80,6 +80,16 @@ export function workflowFieldId(path: Path) {
   return "workflow-field-" + ownerPath(path).map(String).join("-");
 }
 
+function fieldIssues(id: string, diagnostics: readonly EditorDiagnostic[]) {
+  return [
+    ...new Set(
+      diagnostics
+        .filter(({ path: value }) => workflowFieldId(value) === id)
+        .map(({ message }) => message),
+    ),
+  ];
+}
+
 function Field({
   path,
   label,
@@ -100,13 +110,7 @@ function Field({
   }) => ReactNode;
 }) {
   const id = workflowFieldId(path);
-  const issues = [
-    ...new Set(
-      diagnostics
-        .filter(({ path: value }) => workflowFieldId(value) === id)
-        .map(({ message }) => message),
-    ),
-  ];
+  const issues = fieldIssues(id, diagnostics);
   const descriptionId = description ? `${id}-description` : undefined;
   const errorId = issues.length ? `${id}-error` : undefined;
   const attributes = {
@@ -269,17 +273,19 @@ function TextField({
   value,
   change,
   onBlur,
+  mono = false,
   ...field
 }: FieldProps & {
   value: string;
   change: (value: string) => void;
   onBlur?: () => void;
+  mono?: boolean;
 }) {
   return (
     <Field {...field}>
       {(attributes) => (
         <input
-          className="ui-input w-full"
+          className={mono ? "ui-input w-full font-mono" : "ui-input w-full"}
           {...attributes}
           autoComplete="off"
           spellCheck={false}
@@ -316,6 +322,7 @@ function UniqueIdField({
   return (
     <TextField
       {...field}
+      mono
       diagnostics={diagnostics}
       value={attempted ?? value}
       onBlur={() => setRejected(null)}
@@ -443,23 +450,45 @@ function MultipleOptions({
 function ToggleField({
   value,
   change,
-  ...field
+  path,
+  label,
+  diagnostics,
+  description,
 }: FieldProps & {
   value: boolean;
   change: (value: boolean) => void;
 }) {
+  const id = workflowFieldId(path);
+  const issues = fieldIssues(id, diagnostics);
+  const descriptionId = description ? `${id}-description` : undefined;
+  const errorId = issues.length ? `${id}-error` : undefined;
   return (
-    <Field {...field}>
-      {(attributes) => (
+    <div className="grid min-w-0 content-start gap-1.5">
+      <label className="flex min-h-9 w-fit items-center gap-2 text-[13px]" htmlFor={id}>
         <input
-          className="size-4 accent-accent"
-          {...attributes}
+          className="size-4 shrink-0 accent-accent"
+          id={id}
+          aria-invalid={issues.length ? true : undefined}
+          aria-describedby={[descriptionId, errorId].filter(Boolean).join(" ") || undefined}
           type="checkbox"
           checked={value}
           onChange={(event) => change(event.currentTarget.checked)}
         />
-      )}
-    </Field>
+        <span className="min-w-0 wrap-anywhere">{label}</span>
+      </label>
+      {description ? (
+        <p className="type-secondary text-muted" id={descriptionId}>
+          {description}
+        </p>
+      ) : null}
+      {errorId ? (
+        <div className="text-sm text-danger" id={errorId}>
+          {issues.map((message) => (
+            <p key={message}>{message}</p>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -1011,6 +1040,19 @@ export function NodeFields({
           if (kind) update(makeNode(node.id, kind));
         }}
       />
+      <UniqueIdField
+        key={`step-id-${index}`}
+        label="Step ID"
+        path={[...path, "id"]}
+        diagnostics={diagnostics}
+        value={node.id}
+        change={(id) => {
+          const next = setEditorNode(graph, index, { ...node, id });
+          if (next === graph) return false;
+          edit(next);
+          return true;
+        }}
+      />
       {node.kind === "deterministic" ? (
         <WorkflowOptions
           label="Operation"
@@ -1107,23 +1149,6 @@ export function NodeFields({
           joinId={node.id}
         />
       ) : null}
-      <details key={index} className="text-sm sm:col-span-2">
-        <summary className="cursor-pointer">Advanced step settings</summary>
-        <div className="mt-2">
-          <UniqueIdField
-            label="Step ID"
-            path={[...path, "id"]}
-            diagnostics={diagnostics}
-            value={node.id}
-            change={(id) => {
-              const next = setEditorNode(graph, index, { ...node, id });
-              if (next === graph) return false;
-              edit(next);
-              return true;
-            }}
-          />
-        </div>
-      </details>
       {node.kind === "route" ? (
         <RouteFields {...{ graph, edit, diagnostics, choices }} id={node.id} />
       ) : null}
@@ -1169,6 +1194,19 @@ export function EdgeFields({
           if (kind) update(makeEdge(edge, kind));
         }}
       />
+      <UniqueIdField
+        key={`transition-id-${index}`}
+        label="Transition ID"
+        path={[...path, "id"]}
+        diagnostics={diagnostics}
+        value={edge.id}
+        change={(id) => {
+          const next = updateEditorEdge(graph, index, { ...edge, id });
+          if (next === graph) return false;
+          edit(next);
+          return true;
+        }}
+      />
       <WorkflowOptions
         label="From step"
         path={[...path, "from"]}
@@ -1205,23 +1243,6 @@ export function EdgeFields({
           change={(required) => update({ ...edge, required })}
         />
       ) : null}
-      <details key={index} className="text-sm sm:col-span-2">
-        <summary className="cursor-pointer">Advanced transition settings</summary>
-        <div className="mt-2">
-          <UniqueIdField
-            label="Transition ID"
-            path={[...path, "id"]}
-            diagnostics={diagnostics}
-            value={edge.id}
-            change={(id) => {
-              const next = updateEditorEdge(graph, index, { ...edge, id });
-              if (next === graph) return false;
-              edit(next);
-              return true;
-            }}
-          />
-        </div>
-      </details>
     </div>
   );
 }
@@ -1236,127 +1257,164 @@ const delegationLimits = [
   ["maxCostUsdPerAttempt", "Spend per attempt (USD)", 0.01],
 ] as const;
 
+const groupTitle = "text-sm font-semibold text-foreground";
+const limitGrid = "grid gap-4 sm:grid-cols-2 lg:grid-cols-3";
+
+/** Access & limits: the execution grant, workflow limits and delegation limits, each under a rule. */
 export function PolicyFields({
   graph,
   edit,
   diagnostics,
   choices,
-}: Fields & { choices: WorkflowEditorChoices }) {
+  grantsHref,
+}: Fields & { choices: WorkflowEditorChoices; grantsHref?: string }) {
   const policy = graph.routePolicy;
   const delegation = graph.delegationPolicy;
   const grant = choices.grant;
   const withoutObsoleteGrants = removeObsoleteEditorGrants(graph, grant);
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      {grant ? (
-        <ToggleField
-          label={`Use approved factory grant · Version ${grant.version}`}
-          description={
-            choices.grantRepository ? `Primary repository: ${choices.grantRepository}.` : undefined
-          }
-          path={["grants"]}
-          diagnostics={diagnostics}
-          value={graph.grants.some(
-            ({ id, version }) => id === grant.id && version === grant.version,
-          )}
-          change={(enabled) => {
-            const others = graph.grants.filter(({ id }) => id !== grant.id);
-            edit({
-              ...graph,
-              grants: enabled ? [grant, ...others] : others,
-              nodes: enabled
-                ? graph.nodes
-                : graph.nodes.map((node) =>
-                    "grantId" in node && node.grantId === grant.id
-                      ? { ...node, grantId: undefined }
-                      : node,
-                  ),
-            });
-          }}
-        />
-      ) : null}
-      {withoutObsoleteGrants !== graph ? (
-        <div className="grid content-start gap-1.5">
+    <div className="min-w-0 space-y-5">
+      <div className="space-y-3">
+        <h3 className={groupTitle}>Execution grant</h3>
+        {grant ? (
+          <ToggleField
+            label={`Use approved factory grant · Version ${grant.version}`}
+            path={["grants"]}
+            diagnostics={diagnostics}
+            value={graph.grants.some(
+              ({ id, version }) => id === grant.id && version === grant.version,
+            )}
+            change={(enabled) => {
+              const others = graph.grants.filter(({ id }) => id !== grant.id);
+              edit({
+                ...graph,
+                grants: enabled ? [grant, ...others] : others,
+                nodes: enabled
+                  ? graph.nodes
+                  : graph.nodes.map((node) =>
+                      "grantId" in node && node.grantId === grant.id
+                        ? { ...node, grantId: undefined }
+                        : node,
+                    ),
+              });
+            }}
+          />
+        ) : (
+          <p className="type-secondary text-muted">The release has no approved factory grant.</p>
+        )}
+        {(grant && choices.grantRepository) || grantsHref ? (
+          <p className="type-secondary text-muted">
+            {grant && choices.grantRepository
+              ? `Primary repository: ${choices.grantRepository}. `
+              : null}
+            {grantsHref ? (
+              <a className="text-accent underline underline-offset-2" href={grantsHref}>
+                Review execution grants in Access
+              </a>
+            ) : null}
+          </p>
+        ) : null}
+        {withoutObsoleteGrants !== graph ? (
+          <div className="grid content-start gap-1.5">
+            <button
+              type="button"
+              className="ui-button w-fit"
+              aria-describedby="workflow-obsolete-grant-removal"
+              onClick={() => edit(withoutObsoleteGrants)}
+            >
+              Remove obsolete factory grants
+            </button>
+            <p id="workflow-obsolete-grant-removal" className="text-sm text-muted">
+              Steps using those grants will use the workflow default.
+            </p>
+          </div>
+        ) : null}
+      </div>
+      <div className="space-y-3 border-t border-border pt-5">
+        <h3 className={groupTitle}>Workflow limits</h3>
+        {policy ? (
+          <div className={limitGrid}>
+            <NumberField
+              label="Maximum workflow visits"
+              path={["routePolicy", "maxNodeVisits"]}
+              diagnostics={diagnostics}
+              value={policy.maxNodeVisits}
+              min={1}
+              max={1024}
+              change={(maxNodeVisits) =>
+                edit({ ...graph, routePolicy: { ...policy, maxNodeVisits } })
+              }
+            />
+            <NumberField
+              label="Maximum total loop traversals"
+              path={["routePolicy", "maxLoopTraversals"]}
+              diagnostics={diagnostics}
+              value={policy.maxLoopTraversals}
+              max={1024}
+              change={(maxLoopTraversals) =>
+                edit({ ...graph, routePolicy: { ...policy, maxLoopTraversals } })
+              }
+            />
+          </div>
+        ) : graph.edges.some(({ kind }) => kind === "loop") ? (
           <button
+            id={workflowFieldId(["routePolicy"])}
             type="button"
             className="ui-button w-fit"
-            aria-describedby="workflow-obsolete-grant-removal"
-            onClick={() => edit(withoutObsoleteGrants)}
+            onClick={() => edit({ ...graph, routePolicy: defaultRoutePolicy })}
           >
-            Remove obsolete factory grants
+            Set workflow limits
           </button>
-          <p id="workflow-obsolete-grant-removal" className="text-sm text-muted">
-            Steps using those grants will use the workflow default.
+        ) : (
+          <p className="type-secondary text-muted">
+            No workflow limits yet. They apply once the workflow has a Route step or a Loop
+            transition.
           </p>
+        )}
+      </div>
+      <div className="space-y-3 border-t border-border pt-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className={groupTitle}>Delegation limits</h3>
+          {delegation ? (
+            <button
+              type="button"
+              className="ui-button"
+              onClick={() => edit({ ...graph, delegationPolicy: undefined })}
+            >
+              Remove delegation limits
+            </button>
+          ) : null}
         </div>
-      ) : null}
-      {policy ? (
-        <>
-          <NumberField
-            label="Maximum workflow visits"
-            path={["routePolicy", "maxNodeVisits"]}
-            diagnostics={diagnostics}
-            value={policy.maxNodeVisits}
-            min={1}
-            max={1024}
-            change={(maxNodeVisits) =>
-              edit({ ...graph, routePolicy: { ...policy, maxNodeVisits } })
-            }
-          />
-          <NumberField
-            label="Maximum total loop traversals"
-            path={["routePolicy", "maxLoopTraversals"]}
-            diagnostics={diagnostics}
-            value={policy.maxLoopTraversals}
-            max={1024}
-            change={(maxLoopTraversals) =>
-              edit({ ...graph, routePolicy: { ...policy, maxLoopTraversals } })
-            }
-          />
-        </>
-      ) : graph.edges.some(({ kind }) => kind === "loop") ? (
-        <button
-          id={workflowFieldId(["routePolicy"])}
-          type="button"
-          className="ui-button w-fit"
-          onClick={() => edit({ ...graph, routePolicy: defaultRoutePolicy })}
-        >
-          Set workflow limits
-        </button>
-      ) : null}
-      {delegation ? (
-        delegationLimits.map(([key, label, step]) => (
-          <NumberField
-            key={key}
-            label={label}
-            path={["delegationPolicy", key]}
-            diagnostics={diagnostics}
-            value={delegation[key]}
-            min={step}
-            step={step}
-            change={(limit) =>
-              edit({ ...graph, delegationPolicy: { ...delegation, [key]: limit } })
-            }
-          />
-        ))
-      ) : (
-        <button
-          type="button"
-          className="ui-button w-fit"
-          onClick={() => edit({ ...graph, delegationPolicy: defaultDelegationPolicy })}
-        >
-          Set delegation limits
-        </button>
-      )}
-      {delegation ? (
-        <button
-          type="button"
-          className="ui-button w-fit"
-          onClick={() => edit({ ...graph, delegationPolicy: undefined })}
-        >
-          Remove delegation limits
-        </button>
-      ) : null}
+        {delegation ? (
+          <div className={limitGrid}>
+            {delegationLimits.map(([key, label, step]) => (
+              <NumberField
+                key={key}
+                label={label}
+                path={["delegationPolicy", key]}
+                diagnostics={diagnostics}
+                value={delegation[key]}
+                min={step}
+                step={step}
+                change={(limit) =>
+                  edit({ ...graph, delegationPolicy: { ...delegation, [key]: limit } })
+                }
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="type-secondary text-muted">No delegation limits set.</p>
+            <button
+              type="button"
+              className="ui-button w-fit"
+              onClick={() => edit({ ...graph, delegationPolicy: defaultDelegationPolicy })}
+            >
+              Set delegation limits
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

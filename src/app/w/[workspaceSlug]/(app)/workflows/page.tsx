@@ -5,7 +5,8 @@ import { Suspense } from "react";
 
 import { sessionLaunchHref } from "@/components/app-shell/shell-navigation";
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
-import { PageContainer, PageHeader, PageSection } from "@/components/ui/page-shell";
+import { ContentSection, ListRow, ListSheet } from "@/components/ui/page-sections";
+import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
 import { loadDefaultWorkflowStageNames } from "@/features/factories/factory-overview-data";
 import { FactorySelector } from "@/features/factories/factory-selector";
@@ -16,7 +17,9 @@ import {
   workflowCardPublishBlockers,
   workflowDirectoryAvailability,
   workflowDirectoryEmptyMessage,
-  workflowTemplateLabel,
+  workflowNextStep,
+  workflowStartingPoints,
+  workflowStatusLabel,
   workflowTemplateSummary,
 } from "@/features/factory-workflows/workflow-directory-state";
 import { loadWorkflowDirectoryCardNotes } from "@/lib/factory-workflows/directory-notes";
@@ -30,6 +33,7 @@ import {
   parseWorkflowDirectoryQuery,
 } from "@/lib/factory-workflows/directory";
 import { loadWorkflowTemplatePrerequisites } from "@/lib/factory-workflows/reference-catalog";
+import { workflowTemplates } from "@/lib/factory-workflows/workflow-templates";
 import {
   workflowAuthoringApiPath,
   workspaceFactoryDefinitionPath,
@@ -96,6 +100,7 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
     return (
       <PageContainer className="pt-5 sm:pt-10">
         <PageHeader title="Workflows" actions={selector} actionsRightOnDesktop />
+
         <section className="ui-sheet space-y-3 p-5" aria-labelledby="workflow-scope">
           <h2 id="workflow-scope" className="type-section-title">
             Factory unavailable
@@ -162,6 +167,7 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
   ).catch(() => new Map<string, { runtimeMessages: string[]; graphMessages: string[] }>());
   const empty = !directory.workflows.length && !directory.cursorUnavailable && !q && !after;
   const showSearch = directory.workflows.length > 1 || Boolean(q) || Boolean(after);
+  const released = Boolean(directory.baseDefinition);
   const stageSummary = defaultStageNames.length
     ? defaultStageNames.join(" → ")
     : "Stages not configured";
@@ -173,234 +179,210 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
       factoryName={factoryName}
       workspaceSlug={workspaceSlug}
       prerequisites={prerequisites}
+      primary={released && empty}
       setupHref={setupHref}
     />
   );
+  const search = showSearch ? (
+    <Form
+      action={workspaceWorkflowsPath(workspaceSlug)}
+      className="flex flex-wrap items-center gap-2"
+      role="search"
+      aria-label="Factory workflows"
+    >
+      <input type="hidden" name="factory" value={factoryId} />
+      <label className="sr-only" htmlFor="workflow-search">
+        Search workflows by name
+      </label>
+      <input
+        key={q ?? ""}
+        id="workflow-search"
+        name="q"
+        type="search"
+        className="ui-input w-auto min-w-0 flex-1 sm:max-w-sm"
+        maxLength={120}
+        placeholder="Search workflows by name"
+        defaultValue={q}
+      />
+      <button type="submit" className="ui-button">
+        Search
+      </button>
+      {q ? (
+        <Link className="ui-button" href={clearHref}>
+          Clear search
+        </Link>
+      ) : null}
+    </Form>
+  ) : null;
+  const pagination =
+    (after && !directory.cursorUnavailable) || directory.nextAfterId ? (
+      <nav aria-label="Workflow pagination" className="flex flex-wrap gap-2">
+        {after && !directory.cursorUnavailable ? (
+          <Link className="ui-button" href={firstHref}>
+            First page
+          </Link>
+        ) : null}
+        {directory.nextAfterId ? (
+          <Link
+            className="ui-button"
+            href={workspaceWorkflowsPath(workspaceSlug, {
+              factory: factoryId,
+              q: q || undefined,
+              after: directory.nextAfterId,
+            })}
+          >
+            Next workflows
+          </Link>
+        ) : null}
+      </nav>
+    ) : null;
 
   return (
-    <PageContainer className="pt-5 sm:pt-10">
-      <PageHeader
-        title="Workflows"
-        description="Define how sessions execute in this factory — start with the default linear workflow, or publish custom multi-step workflows."
-        actions={
-          <>
-            {selector}
-            {!empty ? newWorkflow : null}
-          </>
-        }
-        actionsRightOnDesktop
-      />
-      <div className="grid min-w-0 gap-8">
-        {!directory.baseDefinition ? (
-          <section
-            aria-labelledby="workflows-runtime-required"
-            className="ui-sheet space-y-2.5 border-s-[3px] border-s-warning p-4 sm:p-5"
-          >
-            <h2 className="type-section-title" id="workflows-runtime-required">
-              Publish a factory runtime release first
-            </h2>
-            <p className="type-secondary max-w-[68ch] text-muted">
-              {setupHref
-                ? "Workflows run on top of your factory’s published runtime (repository, sandbox, and model defaults). Publish a release in Runtime & Releases to activate sessions and edit custom workflows."
-                : "Workflows run on top of a published factory runtime release. Ask a workspace owner or admin to publish one in Runtime & Releases."}
-            </p>
-            {setupHref ? (
-              <div className="pt-1">
-                <Link className="ui-button-primary" href={setupHref} prefetch={false}>
-                  Open Runtime &amp; Releases
-                </Link>
-              </div>
-            ) : null}
-          </section>
-        ) : null}
-
-        <PageSection
-          tagline="Used when starting a session without picking a custom workflow."
+    <PageContainer>
+      <PageHeader title="Workflows" />
+      <div className="min-w-0 space-y-10">
+        <ContentSection
+          description="Every session runs these stages in order unless a custom workflow is picked in New session."
+          headingId="default-workflow-heading"
+          id="default-workflow"
           title="Default workflow"
         >
-          <div className="ui-sheet flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-semibold text-foreground">Default linear workflow</h3>
+          <ListSheet>
+            <ListRow
+              name="Default linear workflow"
+              status={
                 <Status
-                  value={directory.baseDefinition ? "healthy" : "not_started"}
-                  label={directory.baseDefinition ? "Published" : "Not published"}
+                  value={released ? "healthy" : "not_started"}
+                  label={released ? "Published" : "Not published"}
                 />
-              </div>
-              <p className="type-secondary text-muted">
-                {stageSummary} · Runs stages in order with human approval between stages.
-              </p>
-            </div>
-            {setupHref ? (
-              <Link
-                className="ui-button shrink-0"
-                href={`${setupHref}#definition-field-stages`}
-                prefetch={false}
-              >
-                Edit stages
-              </Link>
-            ) : null}
-          </div>
-        </PageSection>
+              }
+              details={
+                released
+                  ? [
+                      <span className="text-foreground" key="stages">
+                        {stageSummary} · Each stage waits for approval before the next starts.
+                      </span>,
+                      "Stages are edited in Runtime & Releases.",
+                    ]
+                  : [
+                      <span className="text-foreground" key="blocked">
+                        Sessions can’t start until this factory publishes its first runtime release.
+                      </span>,
+                      setupHref
+                        ? "A release sets the repository, the sandbox and the stages. It is published in Runtime & Releases."
+                        : "A release sets the repository, the sandbox and the stages. Ask a workspace owner or admin to publish one in Runtime & Releases.",
+                    ]
+              }
+              trailing={
+                !setupHref ? undefined : released ? (
+                  <Link
+                    className="ui-button"
+                    href={`${setupHref}#definition-field-stages`}
+                    prefetch={false}
+                  >
+                    Edit stages
+                  </Link>
+                ) : (
+                  <Link className="ui-button ui-button-primary" href={setupHref} prefetch={false}>
+                    Open Runtime &amp; Releases
+                  </Link>
+                )
+              }
+            />
+          </ListSheet>
+        </ContentSection>
 
-        <PageSection
-          tagline="Multi-step and branching workflows published on top of this factory’s runtime."
+        <ContentSection
+          actions={newWorkflow}
+          description="Workflows with routing, parallel branches and review. A published workflow can be picked in New session."
+          headingId="custom-workflows-heading"
+          id="custom-workflows"
           title="Custom workflows"
         >
-          <section
-            className="ui-sheet grid min-w-0 gap-4 p-4 sm:p-5"
-            aria-label="Workflow directory"
-          >
-            {showSearch ? (
-              <Form
-                action={workspaceWorkflowsPath(workspaceSlug)}
-                className="grid max-w-xl gap-2"
-                role="search"
-                aria-label="Factory workflows"
-              >
-                <input type="hidden" name="factory" value={factoryId} />
-                <label className="type-label" htmlFor="workflow-search">
-                  Search workflows by name
-                </label>
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    key={q ?? ""}
-                    id="workflow-search"
-                    name="q"
-                    type="search"
-                    className="ui-input w-auto min-w-0 flex-1"
-                    maxLength={120}
-                    defaultValue={q}
-                  />
-                  <button type="submit" className="ui-button">
-                    Search
-                  </button>
-                  {q ? (
-                    <Link className="ui-button" href={clearHref}>
-                      Clear search
-                    </Link>
-                  ) : null}
-                </div>
-              </Form>
-            ) : null}
-            {directory.cursorUnavailable ? (
-              <p className="type-secondary text-muted">
-                This page of results is no longer available.{" "}
-                <Link href={firstHref} className="underline underline-offset-4">
-                  First page
-                </Link>
-              </p>
-            ) : directory.workflows.length ? (
-              <ul className="divide-y divide-border rounded-md border border-border">
-                {directory.workflows.map((workflow) => {
-                  const {
-                    workflowId,
-                    displayName,
-                    createdAt,
-                    publication,
-                    draftRevision,
-                    template,
-                  } = workflow;
-                  const editHref = workspaceWorkflowDetailPath(workspaceSlug, workflowId, {
-                    factory: factoryId,
-                  });
-                  const availability = workflowDirectoryAvailability(publication?.intake, {
-                    isDefault,
-                    setupRequired,
-                  });
-                  const notes = cardNotes.get(workflowId);
-                  const publishBlockers = workflowCardPublishBlockers({
+          {directory.workflows.length && !directory.cursorUnavailable ? (
+            <ListSheet footer={pagination} header={search} label="Workflow directory">
+              {directory.workflows.map((workflow) => {
+                const { workflowId, displayName, createdAt, publication, draftRevision, template } =
+                  workflow;
+                const editHref = workspaceWorkflowDetailPath(workspaceSlug, workflowId, {
+                  factory: factoryId,
+                });
+                const availability = workflowDirectoryAvailability(publication?.intake, {
+                  isDefault,
+                  setupRequired,
+                });
+                const notes = cardNotes.get(workflowId);
+                const next = workflowNextStep({
+                  publication,
+                  draftRevision,
+                  template,
+                  availability,
+                  released,
+                  publishBlockers: workflowCardPublishBlockers({
                     published: publication !== null,
                     draftSaved: draftRevision !== null,
                     runtimeMessages: notes?.runtimeMessages,
                     graphMessages: notes?.graphMessages,
-                  });
-                  const statusValue = publication
-                    ? availability.canLaunch
-                      ? "healthy"
-                      : "needs_attention"
-                    : "not_started";
-                  const statusLabel = publication
-                    ? `Published v${publication.number}`
-                    : draftRevision === null
-                      ? "Draft · Unsaved"
-                      : `Draft ${draftRevision}`;
-                  return (
-                    <li
-                      key={workflowId}
-                      id={`workflow-${workflowId}`}
-                      className="flex min-w-0 scroll-mt-20 flex-col gap-4 px-4 py-4 lg:flex-row lg:items-center lg:justify-between"
-                    >
-                      <div className="min-w-0 space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="font-semibold text-foreground wrap-anywhere">
-                            <Link
-                              href={editHref}
-                              className="rounded-sm underline underline-offset-4 hover:text-accent"
-                              aria-describedby={`workflow-meta-${workflowId}`}
-                            >
-                              {displayName}
-                            </Link>
-                          </h3>
-                          <Status value={statusValue} label={statusLabel} />
-                        </div>
-                        <p id={`workflow-meta-${workflowId}`} className="type-secondary text-muted">
-                          {workflowTemplateLabel(template)} · Created{" "}
-                          <time dateTime={createdAt}>
-                            {createdDate.format(new Date(createdAt))}
-                          </time>
-                          {draftRevision !== null
-                            ? ` · Saved draft ${draftRevision}`
-                            : " · No saved draft yet"}
-                        </p>
-                        <p className="type-secondary text-muted">
-                          {workflowTemplateSummary(template)}
-                        </p>
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                          <span
-                            className={
-                              availability.canLaunch
-                                ? "type-secondary text-success"
-                                : "type-secondary text-muted"
-                            }
-                          >
-                            <span className="sr-only">New sessions: </span>
-                            {availability.message}
-                          </span>
-                          {publication ? (
+                  }),
+                });
+                const canLaunch = publication !== null && availability.canLaunch;
+                return (
+                  <ListRow
+                    key={workflowId}
+                    id={`workflow-${workflowId}`}
+                    href={editHref}
+                    name={displayName}
+                    status={
+                      <Status
+                        value={
+                          publication ? (canLaunch ? "healthy" : "needs_attention") : "not_started"
+                        }
+                        label={workflowStatusLabel(publication, draftRevision)}
+                      />
+                    }
+                    details={[
+                      <span
+                        className={next.tone === "warning" ? "text-warning" : "text-foreground"}
+                        key="next"
+                      >
+                        <span className="sr-only">Next step: </span>
+                        {next.text}
+                        {publication ? (
+                          <>
+                            {" "}
                             <Link
                               href={workspaceWorkflowDetailPath(workspaceSlug, workflowId, {
                                 factory: factoryId,
                                 draft: publication.draftId,
                               })}
-                              className="type-secondary text-accent underline underline-offset-4"
+                              className="text-accent underline underline-offset-2"
                               aria-label={`View published version: ${displayName}, version ${publication.number}`}
                             >
                               View published version
                             </Link>
-                          ) : null}
-                          {publication?.intake === "eligible" && isDefault && setupRequired ? (
+                          </>
+                        ) : null}
+                        {publication?.intake === "eligible" && isDefault && setupRequired ? (
+                          <>
+                            {" "}
                             <Link
-                              className="type-secondary text-accent underline underline-offset-4"
+                              className="text-accent underline underline-offset-2"
                               href={workspaceOnboardingPath(workspaceSlug)}
                             >
                               Resume workspace setup
                             </Link>
-                          ) : null}
-                        </div>
-                        {publishBlockers.length ? (
-                          <ul
-                            aria-label={`Before publishing ${displayName}`}
-                            className="type-secondary list-disc space-y-0.5 ps-5 text-muted"
-                          >
-                            {publishBlockers.map((message) => (
-                              <li key={message}>{message}</li>
-                            ))}
-                          </ul>
+                          </>
                         ) : null}
-                      </div>
-                      <div className="flex shrink-0 flex-wrap items-center gap-2">
-                        {publication && availability.canLaunch ? (
+                      </span>,
+                      `${template ? workflowTemplates.find(({ id }) => id === template.id)?.label : "Blank workflow"} · ${workflowTemplateSummary(template)}`,
+                      <span className="type-annotation" key="meta">
+                        {template ? `Template v${template.version} · ` : null}Created{" "}
+                        <time dateTime={createdAt}>{createdDate.format(new Date(createdAt))}</time>
+                      </span>,
+                    ]}
+                    trailing={
+                      <>
+                        {canLaunch ? (
                           <Link
                             className="ui-button"
                             href={sessionLaunchHref(
@@ -410,61 +392,91 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
                               publication.activationId,
                             )}
                             aria-label={`New session in ${factoryName}: ${displayName}`}
-                            aria-describedby={`workflow-meta-${workflowId}`}
                             prefetch={false}
                           >
                             New session in {factoryName}
                           </Link>
-                        ) : null}
+                        ) : (
+                          <Link
+                            className="ui-button"
+                            href={editHref}
+                            aria-label={`Edit draft: ${displayName}`}
+                          >
+                            Edit draft
+                          </Link>
+                        )}
                         {publication ? null : (
                           <DeleteWorkflowDraftButton
+                            className="ui-button border-transparent text-muted"
                             displayName={displayName}
                             endpoint={workflowAuthoringApiPath(workspaceId, factoryId, workflowId)}
                           />
                         )}
-                        <Link
-                          className="ui-button"
-                          href={editHref}
-                          aria-label={`Edit draft: ${displayName}`}
-                        >
-                          Edit draft
-                        </Link>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <div className="space-y-3">
-                <p className="type-secondary text-muted">
-                  {workflowDirectoryEmptyMessage({ q, after })}
-                </p>
-                {empty ? newWorkflow : null}
+                      </>
+                    }
+                  />
+                );
+              })}
+            </ListSheet>
+          ) : (
+            <section
+              aria-label="Workflow directory"
+              className="ui-sheet min-w-0 divide-y divide-border"
+            >
+              {search ? <div className="px-4 py-4 sm:px-5">{search}</div> : null}
+              <div className="space-y-1 p-4 sm:p-5">
+                {directory.cursorUnavailable ? (
+                  <p className="type-secondary text-muted">
+                    This page of results is no longer available.{" "}
+                    <Link href={firstHref} className="underline underline-offset-4">
+                      First page
+                    </Link>
+                  </p>
+                ) : (
+                  <>
+                    <p className="font-medium text-foreground">
+                      {workflowDirectoryEmptyMessage({ q, after })}
+                    </p>
+                    {empty ? (
+                      <p className="type-secondary max-w-[65ch] text-muted">
+                        Sessions use the default workflow until you publish a custom one. New
+                        workflow asks for a name and one of these starting points.
+                      </p>
+                    ) : null}
+                  </>
+                )}
               </div>
-            )}
-            {(after && !directory.cursorUnavailable) || directory.nextAfterId ? (
-              <nav aria-label="Workflow pagination" className="flex flex-wrap gap-2">
-                {after && !directory.cursorUnavailable ? (
-                  <Link className="ui-button" href={firstHref}>
-                    First page
-                  </Link>
-                ) : null}
-                {directory.nextAfterId ? (
-                  <Link
-                    className="ui-button"
-                    href={workspaceWorkflowsPath(workspaceSlug, {
-                      factory: factoryId,
-                      q: q || undefined,
-                      after: directory.nextAfterId,
-                    })}
-                  >
-                    Next workflows
-                  </Link>
-                ) : null}
-              </nav>
-            ) : null}
-          </section>
-        </PageSection>
+              {empty ? (
+                <ul aria-label="Starting points" className="divide-y divide-border">
+                  {workflowStartingPoints(prerequisites).map(({ id, label, summary, note }) => (
+                    <li
+                      className="grid gap-x-6 gap-y-0.5 px-4 py-3 sm:grid-cols-[180px_minmax(0,1fr)] sm:px-5"
+                      key={id || "blank"}
+                    >
+                      <span className="text-[13px] font-medium text-foreground">{label}</span>
+                      <span className="type-secondary text-muted">
+                        {summary}
+                        {note ? (
+                          <>
+                            {" "}
+                            <span className={note.tone === "warning" ? "text-warning" : undefined}>
+                              {note.text}
+                            </span>
+                          </>
+                        ) : null}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {pagination ? (
+                <div className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
+                  {pagination}
+                </div>
+              ) : null}
+            </section>
+          )}
+        </ContentSection>
       </div>
     </PageContainer>
   );

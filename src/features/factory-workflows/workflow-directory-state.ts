@@ -104,3 +104,101 @@ export function workflowDirectoryAvailability(
   }
   return { canLaunch: true, message: "Available in New session." };
 }
+
+/** The four starting points a new workflow can use, in the order New workflow lists them. */
+export function workflowStartingPoints(prerequisites: WorkflowTemplatePrerequisites) {
+  const blank = {
+    id: "" as const,
+    label: "Blank workflow",
+    summary: workflowTemplateSummary(null),
+  };
+  return [
+    ...workflowTemplates.map(({ id, label }) => ({
+      id,
+      label,
+      summary: workflowTemplateSummaries[id],
+    })),
+    blank,
+  ].map((point) => ({ ...point, note: startingPointNote(prerequisites, point.id) }));
+}
+
+function startingPointNote(
+  prerequisites: WorkflowTemplatePrerequisites,
+  templateId: WorkflowTemplateRevision["id"] | "",
+): { tone: "muted" | "warning"; text: string } | null {
+  if (prerequisites.state === "no-definition") {
+    return templateId === "product-delivery"
+      ? { tone: "muted", text: "You can draft it before the first release." }
+      : { tone: "warning", text: "Opens for editing after the first release." };
+  }
+  if (!templateId || !workflowTemplateBlocker(prerequisites, templateId)) return null;
+  return prerequisites.state === "missing-references"
+    ? {
+        tone: "warning",
+        text: "Needs a named agent, repository, credential and execution grant in the release.",
+      }
+    : { tone: "warning", text: "Needs a delivery policy that requires validation evidence." };
+}
+
+type DirectoryPublication = { draftRevision: number; number: number } | null;
+
+/** The one status pill on a directory row. */
+export function workflowStatusLabel(
+  publication: DirectoryPublication,
+  draftRevision: number | null,
+) {
+  if (publication) return `Published v${publication.number}`;
+  return draftRevision === null ? "Not saved yet" : `Draft ${draftRevision}`;
+}
+
+/** The row's next-step sentence: what a workflow can do now, or what to finish first. */
+export function workflowNextStep({
+  publication,
+  draftRevision,
+  template,
+  availability,
+  publishBlockers,
+  released = true,
+}: {
+  publication: DirectoryPublication;
+  draftRevision: number | null;
+  template: WorkflowTemplateRevision | null;
+  availability: { canLaunch: boolean; message: string };
+  publishBlockers: readonly string[];
+  /** False before the factory's first runtime release, when only Product delivery can be edited. */
+  released?: boolean;
+}): { tone: "default" | "warning"; text: string } {
+  if (publication) {
+    if (!availability.canLaunch) {
+      const reason = availability.message;
+      return {
+        tone: "warning",
+        text: `Can’t start sessions: ${reason.charAt(0).toLowerCase()}${reason.slice(1)}`,
+      };
+    }
+    const newer =
+      draftRevision !== null && draftRevision > publication.draftRevision
+        ? ` Draft ${draftRevision} is saved but not published yet.`
+        : "";
+    return { tone: "default", text: `${availability.message}${newer}` };
+  }
+  if (!released && template?.id !== "product-delivery") {
+    return { tone: "warning", text: "Opens for editing after the first release." };
+  }
+  if (draftRevision === null) {
+    return {
+      tone: "default",
+      text: !template
+        ? "Open the draft, add its steps and save it. Then it can be published."
+        : template.id === "product-delivery"
+          ? "Open the draft, check its steps and save it. Then it can be published."
+          : "Open the draft, choose the template roles and save it. Then it can be published.",
+    };
+  }
+  const blockers = publishBlockers.filter(
+    (message) => message !== "Save a draft before publishing.",
+  );
+  return blockers.length
+    ? { tone: "default", text: `Before publishing: ${blockers.join(" ")}` }
+    : { tone: "default", text: `Draft ${draftRevision} is saved. Open it to publish.` };
+}
