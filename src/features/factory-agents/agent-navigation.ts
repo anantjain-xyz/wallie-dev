@@ -40,6 +40,15 @@ export function agentPromptPath(
   return `${workspaceAgentDetailPath(workspaceSlug, agentId, query)}#prompt-revision`;
 }
 
+/** The agent page at step 2, where a saved revision is pinned. */
+export function agentPutIntoUsePath(
+  workspaceSlug: string,
+  agentId: string,
+  query: Parameters<typeof workspaceAgentDetailPath>[2],
+) {
+  return `${workspaceAgentDetailPath(workspaceSlug, agentId, query)}#put-into-use`;
+}
+
 export function agentRevisionRunsPath(
   workspaceSlug: string,
   factory: string,

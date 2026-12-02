@@ -86,6 +86,7 @@ const detail = {
   agent,
   bindings,
   hasPublishedDefinition: true,
+  releaseNumber: 4,
   publishedPrompt,
   latest,
   selected: latest,
@@ -101,9 +102,17 @@ beforeEach(() => {
   loaders.loadAgentPageScope.mockResolvedValue({ scope, factories: [factory] });
   loaders.loadAgentDetail.mockResolvedValue(detail);
   loaders.loadAgentsList.mockResolvedValue({
-    agents: [agent],
+    agents: [
+      {
+        ...agent,
+        latestRevision: { number: 2, createdAt: "2026-11-15T00:00:00Z", empty: false },
+        pinnedRevisionNumber: 1,
+      },
+    ],
     implementationAgentId: agent.id,
     nextAfterId: agent.id,
+    releaseNumber: 4,
+    usesFactoryDefault: false,
   });
 });
 afterEach(cleanup);
@@ -131,7 +140,9 @@ it("names both directory roles and preserves the scoped search through paginatio
     directory.getByRole("searchbox", { name: "Search agents by name or identifier" }),
   ).toHaveValue("Release");
   expect(directory.getByText("Factory default")).toBeVisible();
-  expect(directory.getByText("Used by published definition")).toBeVisible();
+  expect(directory.getByText("In release #4 · Revision 1")).toBeVisible();
+  expect(directory.getByText("Revision 2 not pinned")).toBeVisible();
+  expect(directory.getByRole("listitem")).toHaveTextContent("Revision 2 · Nov 15, 2026");
   expect(directory.getByRole("link", { name: agent.name })).toHaveAttribute(
     "href",
     `/w/release/agents/${agent.id}?factory=${factory.id}&q=Release&after=${after}`,
@@ -162,8 +173,11 @@ it.each([false, true])(
     if (populated) {
       expect(screen.getByRole("link", { name: agent.name })).toBeVisible();
       expect(newAgent.closest("header")).not.toBeNull();
+      expect(newAgent).not.toHaveClass("ui-button-primary");
+      expect(screen.queryByRole("search")).not.toBeInTheDocument();
     } else {
-      expect(screen.getByText("No agents in this factory yet.")).toBeVisible();
+      expect(screen.getByText("No agents in this factory yet")).toBeVisible();
+      expect(newAgent).toHaveClass("ui-button-primary");
       expect(within(screen.getByRole("region", { name: "Factory agents" })).getByRole("link")).toBe(
         newAgent,
       );
@@ -249,17 +263,19 @@ it("recovers locally from an inaccessible factory and from a stale or wrong-scop
 
 it("shows readers the published and viewed revisions without implying readiness or exposing the grant ID", async () => {
   const { container } = render(await readDetail());
-  expect(
-    screen.getByText("Published prompt: Revision 1 · Viewing revision 2 (saved only)"),
-  ).toBeVisible();
-  expect(screen.getByText("Published for new sessions · Revision 1")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "In use" })).toBeVisible();
+  expect(screen.queryByRole("heading", { name: /Put it into use/ })).not.toBeInTheDocument();
+  expect(screen.getByText("Revision 2 is saved but not in the release")).toBeVisible();
+  expect(screen.getByText("New sessions still run revision 1 from Release #4.")).toBeVisible();
+  expect(screen.getByText("Release #4 · what revision 1 runs with in new sessions")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Prompt revision 2" })).toBeVisible();
+  expect(screen.getByText("Saved Nov 15, 2026 · not in the release")).toBeVisible();
   expect(screen.getByText(/Readiness isn’t checked here.*workspace owner or admin/)).toBeVisible();
   expect(screen.getByText(/Known configuration issue: The configured model/)).toBeVisible();
   expect(screen.getByText("Grant details unavailable · v3")).toBeVisible();
   expect(container).not.toHaveTextContent(grantId);
-  expect(
-    screen.queryByRole("link", { name: "Select this prompt in Runtime & Releases" }),
-  ).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: /Pin (this )?revision/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Pin revision/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Check execution readiness" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Save prompt revision" })).not.toBeInTheDocument();
   const back = screen.getByRole("link", { name: "Back to agents" });
@@ -271,7 +287,9 @@ it("shows readers the published and viewed revisions without implying readiness 
   expect(screen.getByRole("link", { name: "Revision 1" }).getAttribute("href")).toContain(
     `revision=${publishedPrompt.id}#prompt-revision`,
   );
-  expect(screen.getByText("Latest saved")).toBeVisible();
+  expect(screen.getByText("Latest")).toBeVisible();
+  expect(screen.getByText("In release #4")).toBeVisible();
+  expect(screen.getByText("Default fallback")).toBeVisible();
   expect(screen.getByText("Nov 15, 2026")).toBeVisible();
   const runs = new URL(
     screen.getByRole("link", { name: "View runs for this revision" }).getAttribute("href")!,
@@ -320,14 +338,25 @@ it("links operators to the exact definition and prompt and shows permitted refer
   expect(
     screen.getByRole("link", { name: "Check execution readiness" }).getAttribute("href"),
   ).toContain(`revision=${definitionId}#execution-profile`);
+  const pin = screen.getByRole("link", { name: "Pin revision 2 in Runtime & Releases" });
+  expect(pin.getAttribute("href")).toContain(`implementationAgent=${latest.id}`);
+  expect(pin.getAttribute("href")).toMatch(/#definition-section-agent$/);
+  expect(pin).toHaveClass("ui-button-primary");
+  // The selected revision is the one in the release, so the history offers no second pin.
   expect(
-    screen
-      .getByRole("link", { name: "Select this prompt in Runtime & Releases" })
-      .getAttribute("href"),
-  ).toContain(`implementationAgent=${publishedPrompt.id}`);
+    screen.queryByRole("link", { name: "Pin this revision in Runtime & Releases" }),
+  ).not.toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "Implementation prompt" })).toHaveValue(
     latest.prompt_md,
   );
+  expect(screen.getByRole("heading", { name: "Prompt" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Put it into use" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Revision history" })).toBeVisible();
+  expect(
+    screen.getByRole("link", { name: "Revision 1 · Release #4" }).getAttribute("href"),
+  ).toContain(`revision=${publishedPrompt.id}#prompt-revision`);
+  expect(screen.queryByRole("link", { name: "Create a prompt revision" })).not.toBeInTheDocument();
+  expect(document.querySelectorAll(".ui-button-primary")).toHaveLength(1);
 });
 
 it("distinguishes the legacy default from an agent outside an existing published definition", async () => {
@@ -338,7 +367,8 @@ it("distinguishes the legacy default from an agent outside an existing published
     hasPublishedDefinition: false,
   });
   const legacy = render(await readDetail());
-  expect(screen.getByText("No factory definition published")).toBeVisible();
+  expect(screen.getByText("No release has been published yet.")).toBeVisible();
+  expect(screen.getByText("Settings appear here once a release pins this agent.")).toBeVisible();
   expect(screen.getByText(/For runs without a pinned prompt.*Revision 1/)).toBeVisible();
   legacy.unmount();
 
@@ -348,9 +378,57 @@ it("distinguishes the legacy default from an agent outside an existing published
     publishedPrompt: null,
   });
   render(await readDetail());
-  expect(screen.getByText("This agent is not selected in the published definition")).toBeVisible();
+  expect(screen.getByText("Release #4 uses another agent.")).toBeVisible();
+  expect(
+    screen.getByText("Release #4 does not pin this agent, so it has no release settings."),
+  ).toBeVisible();
   expect(screen.queryByText(/For runs without a pinned prompt/)).not.toBeInTheDocument();
 });
+it("offers to pin an older revision that is neither the latest nor in the release", async () => {
+  loaders.loadAgentPageScope.mockResolvedValue({
+    scope: { ...scope, canEditPrompt: true, canEditDefinition: true },
+  });
+  loaders.loadAgentDetail.mockResolvedValue({
+    ...detail,
+    bindings: null,
+    publishedPrompt: null,
+    selected: publishedPrompt,
+  });
+  render(await readDetail());
+  expect(
+    screen
+      .getByRole("link", { name: "Pin this revision in Runtime & Releases" })
+      .getAttribute("href"),
+  ).toContain(`implementationAgent=${publishedPrompt.id}`);
+  expect(screen.getByText("Not pinned · Release #4")).toBeVisible();
+});
+
+it("points a new factory at the seeded agent's empty prompt", async () => {
+  loaders.loadAgentPageScope.mockResolvedValue({
+    scope: { ...scope, canEditPrompt: true, canEditDefinition: true },
+    factories: [factory],
+  });
+  loaders.loadAgentsList.mockResolvedValue({
+    agents: [
+      {
+        ...agent,
+        latestRevision: { number: 1, createdAt: "2026-11-15T00:00:00Z", empty: true },
+        pinnedRevisionNumber: null,
+      },
+    ],
+    nextAfterId: null,
+    releaseNumber: null,
+    usesFactoryDefault: false,
+  });
+  render(await readDirectory({ factory: factory.id }));
+  const write = screen.getByRole("link", { name: "Write its prompt" });
+  expect(write).toHaveClass("ui-button-primary");
+  expect(write.getAttribute("href")).toMatch(/#new-prompt-revision$/);
+  expect(screen.getByText(/New sessions use it until a release pins another agent/)).toBeVisible();
+  expect(screen.getByRole("link", { name: "New agent" })).not.toHaveClass("ui-button-primary");
+  expect(screen.queryByRole("search")).not.toBeInTheDocument();
+});
+
 vi.mock("@/components/app-shell/workspace-factory-page.server", () => ({
   scopeFactoryIndex: (Page: unknown) => Page,
   WorkspaceResourceScope: () => null,

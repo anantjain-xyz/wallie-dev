@@ -1,7 +1,9 @@
 import Link from "next/link";
 
 import { ExecutionProfileFields } from "@/components/shared/execution-profile-fields";
-import { MetadataItem, MetadataList, PageSection } from "@/components/ui/page-shell";
+import { SectionPanel } from "@/components/ui/page-sections";
+import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
+import { releaseLabel } from "@/lib/factory-definitions/release-labels";
 
 import type { PublishedAgentBindings } from "./agent-pages-data";
 
@@ -17,53 +19,39 @@ function RepositoryNames({ repositories }: { repositories: { id: string; name: s
   );
 }
 
+/**
+ * The read-only "Release settings" panel under step 2: what the release gives
+ * this agent to run with. Sits after the step's sheet, inside the same section.
+ */
 export function AgentBindings({
   bindings,
   archived,
-  canEditDefinition,
   grantHref,
-  hasPublishedDefinition,
-  isDefault,
   publishedPromptNumber,
-  publishedPromptHref,
   readinessHref,
+  releaseNumber,
   usesFactoryDefault,
 }: {
   bindings: PublishedAgentBindings | null;
   archived: boolean;
-  canEditDefinition: boolean;
   grantHref: string | null;
-  hasPublishedDefinition: boolean;
-  isDefault: boolean;
   publishedPromptNumber: number | undefined;
-  publishedPromptHref: string | null;
   readinessHref: string | null;
+  releaseNumber: number | null;
   usesFactoryDefault: boolean;
 }) {
+  const release = releaseNumber === null ? null : releaseLabel(releaseNumber);
   if (!bindings)
     return (
-      <PageSection anchorId="published-bindings" title="Published bindings">
-        <div className="ui-sheet space-y-2 p-4 sm:p-5">
-          <p className="font-semibold text-foreground">
-            {hasPublishedDefinition
-              ? "This agent is not selected in the published definition"
-              : "No factory definition published"}
-          </p>
-          {!hasPublishedDefinition && isDefault && (
-            <p className="type-secondary text-muted">
-              For runs without a pinned prompt, this factory uses Revision 1 of its default agent,
-              even if a newer prompt is saved.
-            </p>
-          )}
+      <SectionPanel anchorId="published-bindings" readOnly title="Release settings">
+        <div className="ui-sheet min-w-0 p-4 sm:p-5">
           <p className="type-secondary text-muted">
-            {archived
-              ? "This archived factory keeps prompt history but cannot publish changes."
-              : canEditDefinition
-                ? "Select a saved prompt below, then publish the definition in Runtime & Releases."
-                : "Ask a workspace owner or admin to select a prompt and publish the definition in Runtime & Releases."}
+            {release
+              ? `${release} does not pin this agent, so it has no release settings.`
+              : "Settings appear here once a release pins this agent."}
           </p>
         </div>
-      </PageSection>
+      </SectionPanel>
     );
 
   const { grant, profile, repositories, skills, tools } = bindings;
@@ -73,12 +61,13 @@ export function AgentBindings({
   const grantIssue = grant?.status
     ? `The execution grant is ${grant.status.toLowerCase()}.`
     : grantVersionChanged
-      ? "The current execution grant version differs from the published binding."
+      ? "The current execution grant version differs from the release."
       : null;
+  const revision = publishedPromptNumber
+    ? `revision ${publishedPromptNumber}${usesFactoryDefault ? " (factory default)" : ""}`
+    : "the pinned revision";
   return (
-    <PageSection
-      anchorId="published-bindings"
-      title="Published bindings"
+    <SectionPanel
       actions={
         readinessHref ? (
           <Link className="ui-button" href={readinessHref}>
@@ -86,16 +75,13 @@ export function AgentBindings({
           </Link>
         ) : undefined
       }
+      anchorId="published-bindings"
+      readOnly
+      tagline={`${release ?? "Release"} · what ${revision} runs with in new sessions`}
+      title="Release settings"
     >
       <div className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">
         <div className="space-y-2 border-b border-border pb-4">
-          <p className="font-semibold text-foreground">
-            {archived ? "Last published binding" : "Published for new sessions"}
-            {publishedPromptNumber
-              ? ` · Revision ${publishedPromptNumber}`
-              : " · Prompt revision unavailable"}
-            {usesFactoryDefault && " (factory default)"}
-          </p>
           <p className="type-secondary text-muted">
             {archived
               ? "This factory is archived. Readiness not checked on this page."
@@ -110,19 +96,6 @@ export function AgentBindings({
           ))}
         </div>
         <MetadataList>
-          {publishedPromptHref && (
-            <MetadataItem
-              label="Implementation prompt"
-              value={
-                <Link
-                  className="underline underline-offset-4 hover:text-accent"
-                  href={publishedPromptHref}
-                >
-                  View published prompt
-                </Link>
-              }
-            />
-          )}
           <ExecutionProfileFields profile={profile} />
           <MetadataItem
             label="Credential authority"
@@ -207,6 +180,6 @@ export function AgentBindings({
           />
         </MetadataList>
       </div>
-    </PageSection>
+    </SectionPanel>
   );
 }

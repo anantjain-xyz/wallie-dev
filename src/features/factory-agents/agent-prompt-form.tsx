@@ -1,10 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { z } from "zod";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { ContentSection, PinnedStatus } from "@/components/ui/page-sections";
+import { PinnedBar } from "@/components/ui/page-sections-client";
 import { useToast } from "@/components/ui/toast";
 import {
   factoryEditorPost,
@@ -18,9 +21,13 @@ import {
   createFactoryAgentSchema,
   saveFactoryAgentPromptSchema,
 } from "@/lib/factory-agents/contracts";
+import { releaseLabel } from "@/lib/factory-definitions/release-labels";
 
 import { useDirectoryDraftStatus } from "./agent-directory-draft";
-import { agentPromptPath } from "./agent-navigation";
+import { agentPutIntoUsePath } from "./agent-navigation";
+import { AgentUseStatus, type AgentReleaseState } from "./agent-use-status";
+
+const PROMPT_LIMIT = 20_000;
 
 const revisionSchema = z.object({
   id: z.string().uuid(),
@@ -60,18 +67,32 @@ export function AgentPromptForm({
   workspaceSlug,
   factoryId,
   form,
+  latestHref = null,
   listQuery,
+  release,
+  releaseSettings,
 }: {
   workspaceId: string;
   workspaceSlug: string;
   factoryId: string;
   form: PromptForm;
+  /** Opens the latest saved revision in the history (agent page only). */
+  latestHref?: string | null;
   listQuery?: { q?: string; after?: string };
+  /** Where the agent stands in the release; adds step 2 "Put it into use". */
+  release?: AgentReleaseState;
+  /** The read-only "Release settings" panel, shown under step 2. */
+  releaseSettings?: ReactNode;
 }) {
   const router = useRouter();
   const { pushToast } = useToast();
   const identifierId = useId();
   const baseHelpId = useId();
+  const countId = useId();
+  const promptId = useId();
+  const permanentId = useId();
+  const stepOneHeadingId = useId();
+  const stepTwoHeadingId = useId();
   const [message, setMessage] = useState<FlashMessage | null>(null);
   const [name, setName] = useState("");
   const [editedIdentifier, setEditedIdentifier] = useState<string | null>(null);
@@ -178,7 +199,7 @@ export function AgentPromptForm({
     setEditedIdentifier(null);
     pushToast({ title, tone: "success" });
     router.push(
-      agentPromptPath(workspaceSlug, revision.agent_id, {
+      agentPutIntoUsePath(workspaceSlug, revision.agent_id, {
         factory: factoryId,
         ...listQuery,
         revision: revision.id,
@@ -255,7 +276,7 @@ export function AgentPromptForm({
         revision,
         create
           ? `Agent created. Prompt revision ${revision.revision_number} saved.`
-          : `Prompt revision ${revision.revision_number} saved. The published prompt hasn’t changed.`,
+          : `Prompt revision ${revision.revision_number} saved. The release hasn’t changed.`,
       );
     },
   });
@@ -319,6 +340,7 @@ export function AgentPromptForm({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (conflict || needsReview || unconfirmed) return;
+    if (form.kind === "revise" && prompt === (latest?.prompt ?? "")) return;
     const result =
       form.kind === "create"
         ? createFactoryAgentSchema.safeParse({ name, slug, promptMd: prompt })
@@ -341,170 +363,317 @@ export function AgentPromptForm({
     void action.run(result.data);
   }
 
-  return (
-    <form className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5" onSubmit={submit}>
-      <InlineActionMessage message={message} />
-      {unconfirmed ? (
-        <div className="flex flex-wrap gap-2">
-          <button
-            className="ui-button"
-            type="button"
-            disabled={busy}
-            onClick={() => void check.run(unconfirmed)}
-          >
-            <ActionButtonLabel
-              idle="Check saved prompt"
-              pending={check.isBusy}
-              pendingLabel="Checking prompt…"
-            />
-          </button>
-          {checked ? (
-            <button
-              className="ui-button"
-              type="button"
-              disabled={busy}
-              onClick={() => setUnconfirmed(null)}
-            >
-              Back to edits
-            </button>
-          ) : null}
-        </div>
+  const characters = [...prompt].length;
+  const characterCount = (
+    <p
+      className={
+        characters > PROMPT_LIMIT
+          ? "type-annotation text-end font-medium text-danger"
+          : "type-annotation text-end text-muted"
+      }
+      id={countId}
+    >
+      {characters.toLocaleString("en")} of {PROMPT_LIMIT.toLocaleString("en")} characters
+    </p>
+  );
+  const textarea = (
+    <textarea
+      aria-describedby={create ? countId : `${baseHelpId} ${countId}`}
+      className="ui-textarea w-full font-mono text-[13px] leading-relaxed"
+      id={promptId}
+      name="prompt"
+      onChange={(event) => {
+        const text = event.target.value;
+        setDraft(
+          text === (latest?.prompt ?? "") && !conflict && !needsReview
+            ? null
+            : { prompt: text, basedOn },
+        );
+      }}
+      placeholder="Write the instructions this agent follows on every run."
+      rows={18}
+      value={prompt}
+    />
+  );
+  const recovery = unconfirmed ? (
+    <div className="flex flex-wrap gap-2">
+      <button
+        className="ui-button"
+        type="button"
+        disabled={busy}
+        onClick={() => void check.run(unconfirmed)}
+      >
+        <ActionButtonLabel
+          idle="Check saved prompt"
+          pending={check.isBusy}
+          pendingLabel="Checking prompt…"
+        />
+      </button>
+      {checked ? (
+        <button
+          className="ui-button"
+          type="button"
+          disabled={busy}
+          onClick={() => setUnconfirmed(null)}
+        >
+          Back to edits
+        </button>
       ) : null}
-      <fieldset aria-busy={busy} className="min-w-0 space-y-4" disabled={busy || !!unconfirmed}>
-        <legend className="sr-only">{create ? "Agent details" : "Prompt details"}</legend>
-        {!create && (
-          <p className="type-secondary text-muted" id={baseHelpId}>
-            <span className="font-semibold text-foreground">Based on revision {basedOn}.</span>{" "}
-            Saving won’t put this prompt into use. A workspace owner or admin can select it in
-            Pipeline and publish the factory definition.
-          </p>
-        )}
-        {(conflict || needsReview) && (
-          <div className="space-y-3 border-b border-border pb-4">
-            {needsReview && latest ? (
-              <>
-                <p className="font-semibold text-foreground">
-                  Latest saved prompt · Revision {latest.revision}
-                </p>
-                {latest.prompt ? (
-                  <pre
-                    className="max-h-56 overflow-auto whitespace-pre-wrap text-sm [overflow-wrap:anywhere]"
-                    tabIndex={0}
-                  >
-                    {latest.prompt}
-                  </pre>
-                ) : (
-                  <p className="type-secondary text-muted">Empty prompt.</p>
-                )}
-                <p className="type-secondary text-muted">
-                  Compare it with your draft below. Your text won’t change when you update the base.
-                </p>
-                <button
-                  className="ui-button"
-                  onClick={() => {
-                    setDraft({ prompt, basedOn: latest.revision });
-                    setConflict(false);
-                    setMessage({
-                      kind: "success",
-                      text: "Your edits are still here. Review and save them as a new prompt revision.",
-                    });
-                  }}
-                  type="button"
-                >
-                  Keep my edits and use revision {latest.revision} as the base
-                </button>
-              </>
-            ) : (
-              <button className="ui-button" onClick={() => void review.run()} type="button">
-                <ActionButtonLabel
-                  idle="Load latest revision"
-                  pending={review.isBusy}
-                  pendingLabel="Loading latest revision…"
+    </div>
+  ) : null;
+
+  if (form.kind === "create")
+    return (
+      <form className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5" onSubmit={submit}>
+        <InlineActionMessage message={message} />
+        {recovery}
+        <fieldset aria-busy={busy} className="min-w-0 space-y-4" disabled={busy || !!unconfirmed}>
+          <legend className="sr-only">Agent details</legend>
+          <div className="space-y-1.5">
+            <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+              <label className="block min-w-0 space-y-1.5">
+                <span className="type-label text-foreground">Agent name</span>
+                <input
+                  aria-describedby={permanentId}
+                  autoComplete="off"
+                  className="ui-input"
+                  name="name"
+                  maxLength={120}
+                  onChange={(event) => setName(event.target.value)}
+                  required
+                  value={name}
                 />
-              </button>
-            )}
-          </div>
-        )}
-        {create && (
-          <label className="block min-w-0 space-y-1.5">
-            <span className="type-label text-foreground">Agent name</span>
-            <input
-              autoComplete="off"
-              className="ui-input"
-              name="name"
-              maxLength={120}
-              onChange={(event) => setName(event.target.value)}
-              required
-              value={name}
-            />
-          </label>
-        )}
-        <label className="block min-w-0 space-y-1.5">
-          <span className="type-label text-foreground">Implementation prompt</span>
-          <textarea
-            aria-describedby={create ? undefined : baseHelpId}
-            className="ui-textarea font-sans leading-relaxed"
-            name="prompt"
-            onChange={(event) => {
-              const text = event.target.value;
-              setDraft(
-                text === (latest?.prompt ?? "") && !conflict && !needsReview
-                  ? null
-                  : { prompt: text, basedOn },
-              );
-            }}
-            rows={6}
-            value={prompt}
-          />
-        </label>
-        {create && (
-          <details className="space-y-2">
-            <summary className="type-label cursor-pointer">Advanced</summary>
-            <div className="min-w-0 max-w-sm space-y-1.5">
-              <label className="block type-label text-foreground" htmlFor={identifierId}>
-                Identifier
               </label>
-              <input
-                aria-describedby={`${identifierId}-help`}
-                autoComplete="off"
-                className="ui-input"
-                id={identifierId}
-                name="slug"
-                maxLength={60}
-                onChange={(event) => setEditedIdentifier(event.target.value || null)}
-                onInvalid={(event) =>
-                  event.currentTarget.closest("details")?.setAttribute("open", "")
-                }
-                pattern="[a-z0-9]+(-[a-z0-9]+)*"
-                required
-                spellCheck={false}
-                value={slug}
-              />
-              <p className="type-annotation text-muted" id={`${identifierId}-help`}>
-                Generated from the agent’s name. You can change it before creating the agent.
-              </p>
+              <div className="min-w-0 space-y-1.5">
+                <label className="block type-label text-foreground" htmlFor={identifierId}>
+                  Identifier
+                </label>
+                <input
+                  aria-describedby={`${identifierId}-help ${permanentId}`}
+                  autoComplete="off"
+                  className="ui-input font-mono"
+                  id={identifierId}
+                  name="slug"
+                  maxLength={60}
+                  onChange={(event) => setEditedIdentifier(event.target.value || null)}
+                  pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                  required
+                  spellCheck={false}
+                  value={slug}
+                />
+                <p className="type-annotation text-muted" id={`${identifierId}-help`}>
+                  Suggested from the name. Lowercase letters, numbers, and hyphens.
+                </p>
+              </div>
             </div>
-          </details>
-        )}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-          {create ? (
-            <p className="type-secondary max-w-[54ch] text-muted">
-              Creates an agent and saves its first prompt. It won’t change which prompt runs.
+            <p className="type-secondary text-muted" id={permanentId}>
+              The name and identifier cannot be changed after the agent is created.
             </p>
+          </div>
+          <label className="block min-w-0 space-y-1.5">
+            <span className="type-label text-foreground">Implementation prompt</span>
+            {textarea}
+          </label>
+          {characterCount}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+            <p className="type-secondary max-w-[54ch] text-muted">
+              Creates the agent and saves revision 1. Nothing runs it until a release or a workflow
+              step pins it.
+            </p>
+            <button className="ui-button ui-button-primary" disabled={!name.trim()} type="submit">
+              <ActionButtonLabel
+                idle="Create agent"
+                pending={action.isBusy}
+                pendingLabel="Creating…"
+              />
+            </button>
+          </div>
+        </fieldset>
+      </form>
+    );
+
+  const canSave =
+    !busy && !unconfirmed && !conflict && !needsReview && prompt !== (latest?.prompt ?? "");
+  const unsaved = Boolean(draft) && prompt !== (latest?.prompt ?? "");
+  const latestRevision = latest?.revision ?? form.revision;
+  const pinnedRevision = release?.inRelease?.revision ?? null;
+  const latestRevisionHref = latestRevision === form.revision ? latestHref : null;
+  const latestEmpty = (latest?.prompt ?? "") === "";
+  return (
+    <form className="min-w-0 space-y-10" onSubmit={submit}>
+      <PinnedBar>
+        <PinnedStatus
+          actions={
+            <button
+              className={canSave ? "ui-button ui-button-primary" : "ui-button"}
+              disabled={!canSave}
+              type="submit"
+            >
+              <ActionButtonLabel
+                idle="Save prompt revision"
+                pending={action.isBusy}
+                pendingLabel="Saving…"
+              />
+            </button>
+          }
+          actionsLabel="Prompt actions"
+          items={[
+            {
+              label: "In release",
+              tone: release?.inRelease ? "default" : "muted",
+              value: release?.inRelease ? (
+                <PinnedLink href={release.inRelease.href}>
+                  {pinnedRevision === null ? "Revision unavailable" : `Revision ${pinnedRevision}`}
+                  {release.releaseNumber === null
+                    ? null
+                    : ` · ${releaseLabel(release.releaseNumber)}`}
+                </PinnedLink>
+              ) : release?.releaseNumber == null ? (
+                "None yet"
+              ) : (
+                `Not pinned · ${releaseLabel(release.releaseNumber)}`
+              ),
+            },
+            {
+              label: "Latest saved",
+              value: (
+                <>
+                  <PinnedLink href={latestRevisionHref}>
+                    Revision {latestRevision}
+                    {latestEmpty && latestRevision === 1 ? " (empty)" : null}
+                  </PinnedLink>
+                  {release?.releaseNumber != null &&
+                  pinnedRevision !== latestRevision &&
+                  !(latestEmpty && latestRevision === 1) ? (
+                    <a
+                      className="type-annotation shrink-0 rounded-full bg-accent-soft px-1.5 py-px font-medium text-accent"
+                      href="#put-into-use"
+                    >
+                      Not pinned
+                    </a>
+                  ) : null}
+                </>
+              ),
+            },
+            {
+              label: "Working copy",
+              tone: unsaved ? "warning" : "muted",
+              value: (
+                <span role="status">
+                  {unsaved ? `Unsaved edits, based on revision ${basedOn}` : "No unsaved edits"}
+                </span>
+              ),
+            },
+          ]}
+        >
+          {message || recovery ? (
+            <>
+              <InlineActionMessage message={message} />
+              {recovery}
+            </>
           ) : null}
-          <button
-            className="ui-button ui-button-primary"
-            disabled={conflict || needsReview}
-            type="submit"
-          >
-            <ActionButtonLabel
-              idle={create ? "Create agent" : "Save prompt revision"}
-              pending={action.isBusy}
-              pendingLabel={create ? "Creating…" : "Saving…"}
-            />
-          </button>
-        </div>
-      </fieldset>
+        </PinnedStatus>
+      </PinnedBar>
+      <ContentSection
+        description="The instructions this agent follows on every run. Template variables stay literal."
+        headingId={stepOneHeadingId}
+        id="new-prompt-revision"
+        number={1}
+        title="Prompt"
+      >
+        <fieldset
+          aria-busy={busy}
+          className="ui-sheet min-w-0 space-y-3 p-4 sm:p-5"
+          disabled={busy || !!unconfirmed}
+        >
+          <legend className="sr-only">Prompt details</legend>
+          {(conflict || needsReview) && (
+            <div className="space-y-3 border-b border-border pb-4">
+              {needsReview && latest ? (
+                <>
+                  <p className="font-semibold text-foreground">
+                    Latest saved prompt · Revision {latest.revision}
+                  </p>
+                  {latest.prompt ? (
+                    <pre
+                      className="max-h-56 overflow-auto whitespace-pre-wrap font-mono text-[13px] [overflow-wrap:anywhere]"
+                      tabIndex={0}
+                    >
+                      {latest.prompt}
+                    </pre>
+                  ) : (
+                    <p className="type-secondary text-muted">Empty prompt.</p>
+                  )}
+                  <p className="type-secondary text-muted">
+                    Compare it with your draft below. Your text won’t change when you update the
+                    base.
+                  </p>
+                  <button
+                    className="ui-button"
+                    onClick={() => {
+                      setDraft({ prompt, basedOn: latest.revision });
+                      setConflict(false);
+                      setMessage({
+                        kind: "success",
+                        text: "Your edits are still here. Review and save them as a new prompt revision.",
+                      });
+                    }}
+                    type="button"
+                  >
+                    Keep my edits and use revision {latest.revision} as the base
+                  </button>
+                </>
+              ) : (
+                <button className="ui-button" onClick={() => void review.run()} type="button">
+                  <ActionButtonLabel
+                    idle="Load latest revision"
+                    pending={review.isBusy}
+                    pendingLabel="Loading latest revision…"
+                  />
+                </button>
+              )}
+            </div>
+          )}
+          <div className="min-w-0 space-y-1.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+              <label className="type-label text-foreground" htmlFor={promptId}>
+                Implementation prompt
+              </label>
+              <span className="type-annotation text-muted" id={baseHelpId}>
+                Editing from revision {basedOn}
+              </span>
+            </div>
+            {textarea}
+          </div>
+          {characterCount}
+        </fieldset>
+      </ContentSection>
+      {release ? (
+        <ContentSection
+          description="A saved revision changes nothing until a release pins it and is published."
+          headingId={stepTwoHeadingId}
+          id="put-into-use"
+          number={2}
+          title="Put it into use"
+        >
+          <AgentUseStatus
+            editing={{ unsavedRevision: unsaved ? basedOn + 1 : null }}
+            latest={{ revision: latestRevision, empty: latestEmpty }}
+            state={release}
+          />
+          {releaseSettings}
+        </ContentSection>
+      ) : null}
     </form>
+  );
+}
+
+function PinnedLink({ children, href }: { children: ReactNode; href: string | null }) {
+  return href ? (
+    <Link className="text-accent underline underline-offset-2" href={href}>
+      {children}
+    </Link>
+  ) : (
+    <span>{children}</span>
   );
 }

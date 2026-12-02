@@ -108,6 +108,39 @@ export async function listFactoryAgentPromptRevisions(
   };
 }
 
+/**
+ * The newest saved prompt revision of each listed agent, in one grouped query
+ * (one embedded row per agent). Agents without a revision are left out.
+ */
+export async function listLatestFactoryAgentPromptRevisions(
+  client: Client,
+  { workspaceId, factoryId, agentIds }: AgentScope & { agentIds: readonly string[] },
+) {
+  if (!agentIds.length) return new Map<string, LatestAgentPromptRevision>();
+  const revisions = "factory_agent_prompt_revisions";
+  const { data, error } = await client
+    .from("factory_agents")
+    .select(`id, ${revisions}(id, revision_number, prompt_sha256, created_at)`)
+    .eq("workspace_id", workspaceId)
+    .eq("factory_id", factoryId)
+    .in("id", [...agentIds])
+    .order("revision_number", { ascending: false, referencedTable: revisions })
+    .limit(1, { referencedTable: revisions });
+  if (error) throw error;
+  return new Map(
+    data.flatMap(({ id, factory_agent_prompt_revisions: [latest] }) =>
+      latest ? [[id, latest] as const] : [],
+    ),
+  );
+}
+
+export type LatestAgentPromptRevision = {
+  id: string;
+  revision_number: number;
+  prompt_sha256: string;
+  created_at: string;
+};
+
 export async function createFactoryAgent(
   client: Client,
   input: ActorScope & z.output<typeof createFactoryAgentSchema>,

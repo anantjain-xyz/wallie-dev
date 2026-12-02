@@ -64,7 +64,7 @@ it("keeps a conflicted draft, shows the latest text, and retries only from the r
     />,
   );
 
-  expect(screen.getByText("Based on revision 2.")).toBeVisible();
+  expect(screen.getByText("Editing from revision 2")).toBeVisible();
   const textarea = screen.getByRole("textbox", { name: "Implementation prompt" });
   const save = screen.getByRole("button", { name: "Save prompt revision" });
   fireEvent.change(textarea, { target: { value: "My draft\n  with formatting" } });
@@ -90,7 +90,7 @@ it("keeps a conflicted draft, shows the latest text, and retries only from the r
   fireEvent.click(save);
   await waitFor(() =>
     expect(push).toHaveBeenCalledWith(
-      `/w/release/agents/${agentId}?factory=${scope.factoryId}&q=release&revision=${revisionId}#prompt-revision`,
+      `/w/release/agents/${agentId}?factory=${scope.factoryId}&q=release&revision=${revisionId}#put-into-use`,
     ),
   );
   const revisions = `${api}/${agentId}/prompt-revisions`;
@@ -110,7 +110,7 @@ it("keeps a conflicted draft, shows the latest text, and retries only from the r
     });
   }
   expect(pushToast).toHaveBeenCalledWith({
-    title: "Prompt revision 4 saved. The published prompt hasn’t changed.",
+    title: "Prompt revision 4 saved. The release hasn’t changed.",
     tone: "success",
   });
 });
@@ -194,8 +194,12 @@ it("suggests an editable identifier and retries a generated collision without ch
   vi.stubGlobal("fetch", fetch);
   render(<AgentPromptForm {...scope} form={{ kind: "create" }} />);
   fireEvent.change(screen.getByLabelText("Agent name"), { target: { value: "Rélease Review" } });
-  fireEvent.click(screen.getByText("Advanced", { exact: true }));
+  expect(screen.queryByText("Advanced", { exact: true })).not.toBeInTheDocument();
+  expect(
+    screen.getByText("The name and identifier cannot be changed after the agent is created."),
+  ).toBeVisible();
   const identifier = screen.getByLabelText("Identifier");
+  expect(identifier).toBeVisible();
   expect(identifier).toHaveValue("release-review");
   fireEvent.change(identifier, { target: { value: "weekly-review" } });
   fireEvent.change(screen.getByLabelText("Agent name"), { target: { value: "Rélease Review v2" } });
@@ -227,4 +231,110 @@ it("suggests an editable identifier and retries a generated collision without ch
       ],
     ],
   );
+});
+
+it("enables saving only once the text differs from the latest revision and counts characters", () => {
+  render(
+    <AgentPromptForm
+      {...scope}
+      form={{ kind: "revise", agentId, revision: 2, prompt: "Starting prompt" }}
+    />,
+  );
+  const textarea = screen.getByRole("textbox", { name: "Implementation prompt" });
+  const save = screen.getByRole("button", { name: "Save prompt revision" });
+  expect(save).toBeDisabled();
+  expect(save).not.toHaveClass("ui-button-primary");
+  expect(screen.getByText("15 of 20,000 characters")).toBeVisible();
+  expect(screen.getByRole("status")).toHaveTextContent("No unsaved edits");
+  expect(textarea).toHaveAttribute("rows", "18");
+
+  fireEvent.change(textarea, { target: { value: "Starting prompt, edited" } });
+  expect(save).toBeEnabled();
+  expect(save).toHaveClass("ui-button-primary");
+  expect(screen.getByText("23 of 20,000 characters")).toBeVisible();
+  expect(screen.getByRole("status")).toHaveTextContent("Unsaved edits, based on revision 2");
+
+  fireEvent.change(textarea, { target: { value: "Starting prompt" } });
+  expect(save).toBeDisabled();
+  expect(screen.getByRole("status")).toHaveTextContent("No unsaved edits");
+});
+
+it("follows the state in step 2: pin the latest revision, wait for a save, or nothing to do", () => {
+  const release = {
+    releaseNumber: 4,
+    inRelease: { revision: 1, href: "/w/release/agents/x?revision=one#prompt-revision" },
+    pinHref:
+      "/w/release/settings/factory-definition?implementationAgent=two#definition-section-agent",
+    canPin: true,
+    archived: false,
+    isDefault: false,
+    workflowsHref: "/w/release/workflows",
+  };
+  const view = render(
+    <AgentPromptForm
+      {...scope}
+      form={{ kind: "revise", agentId, revision: 2, prompt: "Starting prompt" }}
+      release={release}
+    />,
+  );
+  expect(screen.getByRole("heading", { name: "Put it into use" })).toBeVisible();
+  expect(screen.getByText("Revision 2 is saved but not in the release")).toBeVisible();
+  const pin = screen.getByRole("link", { name: "Pin revision 2 in Runtime & Releases" });
+  expect(pin).toHaveAttribute("href", release.pinHref);
+  expect(pin).toHaveClass("ui-button-primary");
+  expect(screen.getByRole("link", { name: "Revision 1 · Release #4" })).toHaveAttribute(
+    "href",
+    release.inRelease.href,
+  );
+  expect(screen.getByRole("link", { name: "Not pinned" })).toHaveAttribute("href", "#put-into-use");
+  expect(screen.getByRole("link", { name: "Open Workflows" })).toHaveAttribute(
+    "href",
+    release.workflowsHref,
+  );
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Implementation prompt" }), {
+    target: { value: "Edited" },
+  });
+  expect(screen.getByText("Save your edits first")).toBeVisible();
+  expect(screen.queryByRole("link", { name: /Pin revision/ })).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Pin revision 3 in Runtime & Releases" }),
+  ).toBeDisabled();
+  expect(document.querySelectorAll(".ui-button-primary")).toHaveLength(1);
+  view.unmount();
+
+  render(
+    <AgentPromptForm
+      {...scope}
+      form={{ kind: "revise", agentId, revision: 2, prompt: "Starting prompt" }}
+      release={{ ...release, inRelease: { revision: 2, href: null } }}
+    />,
+  );
+  expect(screen.getByText("New sessions run revision 2")).toBeVisible();
+  expect(screen.queryByRole("link", { name: /Pin revision/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Not pinned" })).not.toBeInTheDocument();
+  expect(document.querySelectorAll(".ui-button-primary")).toHaveLength(0);
+});
+
+it("asks for an owner or admin instead of offering the pin to a prompt manager", () => {
+  render(
+    <AgentPromptForm
+      {...scope}
+      form={{ kind: "revise", agentId, revision: 2, prompt: "Starting prompt" }}
+      release={{
+        releaseNumber: null,
+        inRelease: null,
+        pinHref: null,
+        canPin: false,
+        archived: false,
+        isDefault: true,
+        workflowsHref: "/w/release/workflows",
+      }}
+    />,
+  );
+  expect(screen.getByText("No unsaved edits")).toBeVisible();
+  expect(screen.getByText("None yet")).toBeVisible();
+  expect(screen.getByText("Ask a workspace owner or admin to pin revision 2.")).toBeVisible();
+  expect(screen.getByText(/For runs without a pinned prompt.*Revision 1/)).toBeVisible();
+  expect(screen.queryByRole("link", { name: /Pin revision/ })).not.toBeInTheDocument();
 });

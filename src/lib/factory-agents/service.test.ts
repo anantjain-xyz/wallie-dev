@@ -8,6 +8,7 @@ import {
   createFactoryAgent,
   listFactoryAgentPromptRevisions,
   listFactoryAgents,
+  listLatestFactoryAgentPromptRevisions,
   saveFactoryAgentPromptRevision,
   searchFactoryAgentDirectory,
 } from "./service";
@@ -26,6 +27,45 @@ function fixture(fetch: typeof globalThis.fetch) {
 }
 
 describe("named factory agent requests", () => {
+  it("reads each listed agent's newest revision in one scoped, grouped query", async () => {
+    const requests: URL[] = [];
+    const client = fixture(async (input) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      requests.push(url);
+      expect(url.pathname).toBe("/rest/v1/factory_agents");
+      expect(url.searchParams.get("workspace_id")).toBe(`eq.${workspaceId}`);
+      expect(url.searchParams.get("factory_id")).toBe(`eq.${factoryId}`);
+      expect(url.searchParams.get("id")).toBe(`in.(${agentId},${actorUserId})`);
+      expect(url.searchParams.get("factory_agent_prompt_revisions.order")).toBe(
+        "revision_number.desc",
+      );
+      expect(url.searchParams.get("factory_agent_prompt_revisions.limit")).toBe("1");
+      expect(url.searchParams.get("select")).not.toContain("prompt_md");
+      const latest = {
+        id: revisionId,
+        revision_number: 3,
+        prompt_sha256: "a".repeat(64),
+        created_at: "2026-11-28T00:00:00Z",
+      };
+      return Response.json([
+        { id: agentId, factory_agent_prompt_revisions: [latest] },
+        { id: actorUserId, factory_agent_prompt_revisions: [] },
+      ]);
+    });
+    const latest = await listLatestFactoryAgentPromptRevisions(client, {
+      workspaceId,
+      factoryId,
+      agentIds: [agentId, actorUserId],
+    });
+    expect(requests).toHaveLength(1);
+    expect([...latest.keys()]).toEqual([agentId]);
+    expect(latest.get(agentId)?.revision_number).toBe(3);
+    expect(
+      await listLatestFactoryAgentPromptRevisions(client, { workspaceId, factoryId, agentIds: [] }),
+    ).toEqual(new Map());
+    expect(requests).toHaveLength(1);
+  });
+
   it("uses exact factory scope and bounds the agent list", async () => {
     const client = fixture(async (input) => {
       const url = new URL(input instanceof Request ? input.url : input);
