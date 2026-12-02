@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { GovernanceScope } from "@/features/factory-governance/governance-data";
 import { selectCurrentFactoryActivation } from "@/lib/factory-definitions/storage";
 import { readVerifiedFactoryDefinition } from "@/lib/factory-definitions/stored-definition";
+import { FACTORY_MEMORY_CONTEXT_LIMIT } from "@/lib/factory-memory/contracts";
 import type { Tables } from "@/lib/supabase/database.types";
 
 const limit = 20;
@@ -267,16 +268,264 @@ async function loadMemoryEligibility(
   if (current?.error || workspace?.error) throw new Error("Could not load memory eligibility.");
   const revisions = new Map(current?.data.map((revision) => [revision.id, revision]));
 
-  return (memory: FactoryMemory): MemoryEligibility => {
+  function eligibility(memory: FactoryMemory): MemoryEligibility {
     if (memory.forgotten_at) return "forgotten";
     if (factory.status === "archived") return "archived";
-    if (workspace?.data.deletion_requested_at) return "workspace-deleting";
+    if (workspace?.data?.deletion_requested_at) return "workspace-deleting";
     const revisionId = memory.current_revision_id ?? memory.pending_revision_id;
     if (!revisionId) return "no-approval";
     const revision = revisions.get(revisionId);
     if (revision?.expires_at && Date.parse(revision.expires_at) <= now) return "expired";
     if (!revision?.factory_memory_revision_bodies.length) return "note-unavailable";
     return memory.current_revision_id ? "eligible" : "awaiting-review";
+  }
+  function expiresAt(memory: FactoryMemory) {
+    const revisionId = memory.current_revision_id ?? memory.pending_revision_id;
+    return (revisionId && revisions.get(revisionId)?.expires_at) || null;
+  }
+  return { eligibility, expiresAt };
+}
+
+/** A note's place in the order new sessions read notes in. */
+export type MemoryReadEntry = Pick<Tables<"factory_memories">, "id" | "created_at">;
+
+function timestampKey(value: string) {
+  // Postgres keeps microseconds; Date.parse keeps milliseconds.
+  const fraction = /\.(\d+)/.exec(value)?.[1] ?? "";
+  return Date.parse(value) * 1_000 + Number(fraction.padEnd(6, "0").slice(3, 6));
+}
+
+/** True when new sessions would read `a` before `b`: newer note first, then lower id. */
+export function readsBefore(a: MemoryReadEntry, b: MemoryReadEntry) {
+  const difference = timestampKey(a.created_at) - timestampKey(b.created_at);
+  return difference > 0 || (difference === 0 && a.id < b.id);
+}
+
+const readBatch = 24;
+
+/**
+ * The notes a new session reads now, in order. Mirrors `read_factory_memory_context`
+ * (supabase/migrations/20261119160223_factory_memory_revisions.sql), which runs use:
+ * an active factory in a workspace not scheduled for deletion; notes not forgotten
+ * whose current revision is unexpired, has its note text and carries an `approved`
+ * current approval; newest note first (created_at desc, id asc); at most
+ * FACTORY_MEMORY_CONTEXT_LIMIT. Reads only rows a factory manager can already select.
+ */
+async function loadMemoryReadSet(scope: GovernanceScope, now: number) {
+  const { supabase, workspaceId, factory } = scope;
+  if (factory.status !== "active") return [];
+  const owner = { workspace_id: workspaceId, factory_id: factory.id };
+  const workspace = await supabase
+    .from("workspaces")
+    .select("deletion_requested_at")
+    .eq("id", workspaceId)
+    .single();
+  if (workspace.error) throw new Error("Could not load the notes new sessions read.");
+  if (workspace.data.deletion_requested_at) return [];
+  const read: MemoryReadEntry[] = [];
+  // Each batch continues after the last row scanned, not at an offset, so a note that
+  // changes between requests can't shift a row into the next batch and be counted twice.
+  let cursor: MemoryReadEntry | undefined;
+  while (read.length < FACTORY_MEMORY_CONTEXT_LIMIT) {
+    const candidates = supabase
+      .from("factory_memories")
+      .select("id, created_at, current_revision_id, current_approval_id")
+      .match(owner)
+      .is("forgotten_at", null)
+      .not("current_revision_id", "is", null)
+      .order("created_at", { ascending: false })
+      .order("id")
+      .limit(readBatch);
+    if (cursor) {
+      candidates.or(
+        `created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.gt.${cursor.id})`,
+      );
+    }
+    const batch = await candidates;
+    if (batch.error) throw new Error("Could not load the notes new sessions read.");
+    const revisionIds = batch.data.flatMap(({ current_revision_id: id }) => (id ? [id] : []));
+    const approvalIds = batch.data.flatMap(({ current_approval_id: id }) => (id ? [id] : []));
+    const [revisions, approvals] = await Promise.all([
+      revisionIds.length
+        ? supabase
+            .from("factory_memory_revisions")
+            .select("id, expires_at, factory_memory_revision_bodies(revision_id)")
+            .match(owner)
+            .in("id", revisionIds)
+        : null,
+      approvalIds.length
+        ? supabase
+            .from("factory_memory_review_events")
+            .select("id, revision_id, action")
+            .match(owner)
+            .in("id", approvalIds)
+        : null,
+    ]);
+    if (revisions?.error || approvals?.error) {
+      throw new Error("Could not load the notes new sessions read.");
+    }
+    const revisionById = new Map(revisions?.data.map((row) => [row.id, row]));
+    const approvalById = new Map(approvals?.data.map((row) => [row.id, row]));
+    for (const memory of batch.data) {
+      if (read.length >= FACTORY_MEMORY_CONTEXT_LIMIT) break;
+      const revision = memory.current_revision_id && revisionById.get(memory.current_revision_id);
+      const approval = memory.current_approval_id && approvalById.get(memory.current_approval_id);
+      if (
+        revision &&
+        (!revision.expires_at || Date.parse(revision.expires_at) > now) &&
+        revision.factory_memory_revision_bodies.length &&
+        approval &&
+        approval.action === "approved" &&
+        approval.revision_id === revision.id
+      ) {
+        read.push({ id: memory.id, created_at: memory.created_at });
+      }
+    }
+    if (batch.data.length < readBatch) break;
+    cursor = batch.data.at(-1);
+  }
+  return read;
+}
+
+/**
+ * The read set, or null when it couldn't be worked out. Placement is extra
+ * information: a failure must not keep managers from the queue, a decision or Forget.
+ */
+async function loadMemoryReadSetIfAvailable(scope: GovernanceScope, now: number) {
+  try {
+    return await loadMemoryReadSet(scope, now);
+  } catch {
+    console.error("[factory-memory] could not work out which notes new sessions read");
+    return null;
+  }
+}
+
+async function loadActorNames(scope: GovernanceScope, actorIds: string[]) {
+  const actors = actorIds.length
+    ? await scope.supabase
+        .from("workspace_members")
+        .select("id, full_name, is_active")
+        .eq("workspace_id", scope.workspaceId)
+        .eq("kind", "human")
+        .in("id", actorIds)
+    : null;
+  return Object.fromEntries(
+    (actors?.data ?? []).map(({ id, full_name, is_active }) => [
+      id,
+      is_active ? full_name?.trim() || null : "Former member",
+    ]),
+  ) as Record<string, string | null>;
+}
+
+const memoryListColumns =
+  "id, title, created_at, source_session_id, source_artifact_id, source_artifact_version, current_revision_id, current_approval_id, pending_revision_id, forgotten_at";
+
+type MemoryListRow = Pick<
+  Tables<"factory_memories">,
+  | "id"
+  | "title"
+  | "created_at"
+  | "source_session_id"
+  | "source_artifact_id"
+  | "source_artifact_version"
+  | "current_revision_id"
+  | "current_approval_id"
+  | "pending_revision_id"
+  | "forgotten_at"
+>;
+
+/** The decision a row's supporting line reports: who imported, edited, approved or rejected it. */
+export type MemoryRowDecision = {
+  action: string;
+  actorName: string | null;
+  createdAt: string;
+};
+
+/** Source session, stage and latest decision for each row, without reading any note text. */
+async function loadMemoryRowFacts(scope: GovernanceScope, rows: MemoryListRow[]) {
+  const { supabase, workspaceId, factory } = scope;
+  const owner = { workspace_id: workspaceId, factory_id: factory.id };
+  const unique = (values: string[]) => [...new Set(values)];
+  const sessionIds = unique(rows.map(({ source_session_id }) => source_session_id));
+  const artifactIds = unique(rows.map(({ source_artifact_id }) => source_artifact_id));
+  const pendingIds = rows.flatMap(({ pending_revision_id: id }) => (id ? [id] : []));
+  const approvalIds = rows.flatMap(({ current_approval_id: id }) => (id ? [id] : []));
+  const rejectedIds = rows.flatMap(
+    ({ id, current_revision_id, pending_revision_id, forgotten_at }) =>
+      !current_revision_id && !pending_revision_id && !forgotten_at ? [id] : [],
+  );
+  const events = () =>
+    supabase
+      .from("factory_memory_review_events")
+      .select("id, memory_id, revision_id, action, actor_member_id, created_at")
+      .match(owner);
+  const [sessions, artifacts, imports, approvals, rejections] = await Promise.all([
+    sessionIds.length
+      ? supabase.from("sessions").select("id, number").match(owner).in("id", sessionIds)
+      : null,
+    artifactIds.length
+      ? supabase
+          .from("session_artifacts")
+          .select("id, session_id, version, stage_slug")
+          .eq("workspace_id", workspaceId)
+          .in("id", artifactIds)
+      : null,
+    pendingIds.length
+      ? events().in("revision_id", pendingIds).in("action", ["proposed", "corrected"])
+      : null,
+    approvalIds.length ? events().in("id", approvalIds) : null,
+    rejectedIds.length
+      ? events()
+          .in("memory_id", rejectedIds)
+          .eq("action", "rejected")
+          .order("created_at", { ascending: false })
+      : null,
+  ]);
+  if (sessions?.error || artifacts?.error || imports?.error || approvals?.error) {
+    throw new Error("Could not load factory memory details.");
+  }
+  if (rejections?.error) throw new Error("Could not load factory memory details.");
+  const decisions = [...(imports?.data ?? []), ...(approvals?.data ?? [])];
+  const rejected = rejections?.data ?? [];
+  const actorNames = await loadActorNames(
+    scope,
+    unique([...decisions, ...rejected].map(({ actor_member_id }) => actor_member_id)),
+  );
+  const decision = (
+    event: { action: string; actor_member_id: string; created_at: string } | undefined,
+  ): MemoryRowDecision | null =>
+    event
+      ? {
+          action: event.action,
+          actorName: actorNames[event.actor_member_id] ?? null,
+          createdAt: event.created_at,
+        }
+      : null;
+  return (row: MemoryListRow) => {
+    const artifact = artifacts?.data.find(
+      (candidate) =>
+        candidate.id === row.source_artifact_id &&
+        candidate.session_id === row.source_session_id &&
+        candidate.version === row.source_artifact_version,
+    );
+    return {
+      sourceSessionNumber:
+        sessions?.data.find(({ id }) => id === row.source_session_id)?.number ?? null,
+      sourceStage: artifact?.stage_slug ?? null,
+      decision: row.forgotten_at
+        ? null
+        : row.pending_revision_id
+          ? decision(
+              decisions.find(
+                ({ revision_id, action }) =>
+                  revision_id === row.pending_revision_id &&
+                  (action === "proposed" || action === "corrected"),
+              ),
+            )
+          : row.current_approval_id
+            ? decision(decisions.find(({ id }) => id === row.current_approval_id))
+            : decision(rejected.find(({ memory_id }) => memory_id === row.id)),
+    };
   };
 }
 
@@ -288,14 +537,16 @@ async function loadMemoryList(
   const { supabase, workspaceId, factory } = scope;
   const owner = { workspace_id: workspaceId, factory_id: factory.id };
   const memories = () => supabase.from("factory_memories");
+  // The library: every note not awaiting review, newest first, searched and paged.
   const list = memories()
-    .select("id, title, current_revision_id, pending_revision_id, forgotten_at")
+    .select(memoryListColumns)
     .match(owner)
+    .is("pending_revision_id", null)
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .limit(limit + 1);
   if (query.q) list.filter("title", "imatch", query.q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  const [page, proposal] = await Promise.all([
+  const [page, queue, proposal, readSet] = await Promise.all([
     (async () => {
       if (query.after) {
         const { data: cursor, error } = await memories()
@@ -313,6 +564,14 @@ async function loadMemoryList(
       }
       return list;
     })(),
+    // The review queue: every note awaiting review, oldest first, with the exact total.
+    memories()
+      .select(memoryListColumns, { count: "exact" })
+      .match(owner)
+      .not("pending_revision_id", "is", null)
+      .order("created_at")
+      .order("id")
+      .limit(limit),
     query.proposal && query.version && factory.status === "active"
       ? supabase.rpc("has_factory_run_memory_proposal", {
           p_workspace_id: workspaceId,
@@ -321,11 +580,25 @@ async function loadMemoryList(
           p_artifact_version: query.version,
         })
       : null,
+    loadMemoryReadSetIfAvailable(scope, now),
   ]);
   const { data, error } = page;
-  if (error) throw new Error("Could not load factory memory.");
+  if (error || queue.error) throw new Error("Could not load factory memory.");
   const items = data.slice(0, limit);
-  const getEligibility = await loadMemoryEligibility(scope, items, now);
+  const visible = [...queue.data, ...items];
+  const [states, facts] = await Promise.all([
+    loadMemoryEligibility(scope, visible, now),
+    loadMemoryRowFacts(scope, visible),
+  ]);
+  const readIds = readSet && new Set(readSet.map(({ id }) => id));
+  const decorate = (memory: MemoryListRow) => ({
+    ...memory,
+    ...facts(memory),
+    eligibility: states.eligibility(memory),
+    expiresAt: states.expiresAt(memory),
+    /** Whether new sessions read the note; null when that couldn't be checked. */
+    read: readIds ? readIds.has(memory.id) : null,
+  });
   const proposalAvailability: ProposalAvailability =
     factory.status === "archived"
       ? "archived"
@@ -337,11 +610,28 @@ async function loadMemoryList(
           ? "available"
           : "unavailable";
   return {
-    items: items.map((memory) => ({ ...memory, eligibility: getEligibility(memory) })),
+    queue: queue.data.map(decorate),
+    /** Every note awaiting review, or null when the total is unknown. */
+    queueTotal: queue.count,
+    items: items.map(decorate),
     nextMemory: data.length > limit ? items.at(-1)?.id : undefined,
     proposalAvailability,
+    /** Notes new sessions read now; null when that couldn't be checked. */
+    readCount: readSet ? readSet.length : null,
+    readLimit: FACTORY_MEMORY_CONTEXT_LIMIT,
   };
 }
+
+/** Where this note stands in what new sessions read, or null when no session reads notes. */
+export type MemoryReadPlaces = {
+  /** Notes new sessions read now. */
+  count: number;
+  limit: number;
+  /** Whether new sessions read this note now. */
+  isRead: boolean;
+  /** Notes read now that new sessions would read before this one. */
+  ahead: number;
+};
 
 async function loadMemoryDetail(
   scope: GovernanceScope,
@@ -368,7 +658,7 @@ async function loadMemoryDetail(
   const historyQuery = revisions()
     .order("revision_number", { ascending: false })
     .limit(limit + 1);
-  const [history, selectedRevision, requestedDecision, session, sourceArtifact, getEligibility] =
+  const [history, selectedRevision, requestedDecision, session, sourceArtifact, states, readSet] =
     await Promise.all([
       query.before ? historyQuery.lt("revision_number", query.before) : historyQuery,
       selected
@@ -392,13 +682,17 @@ async function loadMemoryDetail(
         .eq("version", memory.source_artifact_version)
         .maybeSingle(),
       loadMemoryEligibility(scope, [memory], now),
+      memory.forgotten_at ? null : loadMemoryReadSetIfAvailable(scope, now),
     ]);
   if (history.error || selectedRevision.error || requestedDecision?.error) {
     throw new Error("Could not load memory revision history.");
   }
   const revision = selectedRevision.data;
   const historyItems = history.data.slice(0, limit);
-  const [body, decisions] = await Promise.all([
+  const revisionIds = [
+    ...new Set([...historyItems.map(({ id }) => id), ...(revision ? [revision.id] : [])]),
+  ];
+  const [body, decisions, imported] = await Promise.all([
     revision && !memory.forgotten_at
       ? supabase
           .from("factory_memory_revision_bodies")
@@ -407,48 +701,54 @@ async function loadMemoryDetail(
           .eq("revision_id", revision.id)
           .maybeSingle()
       : null,
-    revision
+    // Every decision on the revisions shown, plus forgetting: at most two per revision.
+    revisionIds.length
       ? events()
-          .or(`revision_id.eq.${revision.id},revision_id.is.null`)
+          .or(`revision_id.in.(${revisionIds.join(",")}),revision_id.is.null`)
           .order("created_at", { ascending: false })
           .order("id")
-          .limit(20)
+          .limit(revisionIds.length * 2 + 1)
       : null,
+    // Who imported the note, whichever history page is shown.
+    events().eq("action", "proposed").order("created_at").order("id").limit(1).maybeSingle(),
   ]);
   if (body?.error || decisions?.error)
     throw new Error("Could not load the selected memory revision.");
-  const actorIds = [
+  // The note and its actions don't depend on who imported it: without that
+  // event the page shows the import date alone.
+  if (imported.error) console.error("[factory-memory] could not load who imported the note");
+  const actorNames = await loadActorNames(scope, [
     ...new Set([
       ...(decisions?.data ?? []).map(({ actor_member_id }) => actor_member_id),
       ...(requestedDecision?.data ? [requestedDecision.data.actor_member_id] : []),
+      ...(imported.data ? [imported.data.actor_member_id] : []),
     ]),
-  ];
-  const actors = actorIds.length
-    ? await supabase
-        .from("workspace_members")
-        .select("id, full_name, is_active")
-        .eq("workspace_id", workspaceId)
-        .eq("kind", "human")
-        .in("id", actorIds)
-    : null;
-  const actorNames = Object.fromEntries(
-    (actors?.data ?? []).map(({ id, full_name, is_active }) => [
-      id,
-      is_active ? full_name?.trim() || null : "Former member",
-    ]),
-  );
+  ]);
+  const readPlaces: MemoryReadPlaces | null =
+    readSet && factory.status === "active"
+      ? {
+          count: readSet.length,
+          limit: FACTORY_MEMORY_CONTEXT_LIMIT,
+          isRead: readSet.some(({ id }) => id === memory.id),
+          ahead: readSet.filter((entry) => entry.id !== memory.id && readsBefore(entry, memory))
+            .length,
+        }
+      : null;
   return {
     memory,
-    eligibility: getEligibility(memory),
+    eligibility: states.eligibility(memory),
     revision,
     history: historyItems,
     nextRevision: history.data.length > limit ? historyItems.at(-1)?.revision_number : undefined,
     decisions: decisions?.data ?? [],
     requestedDecision: requestedDecision?.data ?? null,
+    /** The event that imported the note, loaded apart from the history page. */
+    imported: imported.data ?? null,
     actorNames,
     body: body?.data?.body_md ?? null,
     sourceSessionNumber: session.data?.number ?? null,
     sourceArtifactStage: sourceArtifact.data?.stage_slug ?? null,
+    readPlaces,
   };
 }
 
