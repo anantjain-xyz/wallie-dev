@@ -289,7 +289,7 @@ function readDefinition(
 function errorText(error: unknown) {
   if (!isFactoryWriteRejection(error)) return "Couldn’t load the definition data. Try again.";
   if (error.status === 409)
-    return "The saved draft or published definition changed. Reload the definition before trying again.";
+    return "The saved draft or release changed. Reload the definition before trying again.";
   if (error.status === 403) return "A workspace owner or admin can change this definition.";
   if (error.status === 422) return error.message;
   if (error.status === 404) return "This definition record is unavailable.";
@@ -476,7 +476,7 @@ export function FactoryDefinitionEditor({
     requestedRestoreFrom !== undefined &&
     requestedRestoreFrom !== activationNumber;
   const restoreConflict = restoreHeadChanged
-    ? "The rollback link is stale. Return to the proposal to review the current activation."
+    ? "The rollback link is stale. Return to the proposal to review the current release."
     : null;
   const draftTests = useCandidateTests({
     api,
@@ -551,7 +551,7 @@ export function FactoryDefinitionEditor({
       ? "Saved draft"
       : selected
         ? "Selected revision"
-        : "Published definition";
+        : "Current release";
   const credentialScope = credentialScopeFrom(capabilityTarget);
   const workingTarget = snapshot?.draft ?? snapshot?.published;
   const canUseCredentialBinding =
@@ -999,7 +999,7 @@ export function FactoryDefinitionEditor({
   async function save() {
     if (!edit || !snapshot || locked) return;
     const submitted = edit;
-    const savedText = "Draft saved. The published definition hasn’t changed.";
+    const savedText = "Draft saved. The release hasn’t changed.";
     await runWrite({
       operation: "save",
       async commit() {
@@ -1055,7 +1055,7 @@ export function FactoryDefinitionEditor({
           return null;
         return latest?.id === saved.id && sameBase
           ? { text: savedText, currentDraftId: saved.id }
-          : "Draft saved. The current draft or published definition has changed since then.";
+          : "Draft saved. The current draft or release has changed since then.";
       }
       if (
         !latest ||
@@ -1075,7 +1075,7 @@ export function FactoryDefinitionEditor({
           : source.success && sameDefinitionValue(source.data, latest.source)
       )
         ? {
-            text: "The saved draft matches what you submitted. The published definition hasn’t changed.",
+            text: "The saved draft matches what you submitted. The release hasn’t changed.",
             currentDraftId: latest.id,
           }
         : null;
@@ -1223,7 +1223,7 @@ export function FactoryDefinitionEditor({
         setFeedback({ kind: "success", text: status }, true);
       },
       verify: verifyActivation,
-      acknowledged: `${acknowledged} Check the activation to see what’s current.`,
+      acknowledged: `${acknowledged} Check the release history to see what’s current.`,
     });
 
     async function verifyActivation(current: EditorWorkspace, receipt?: ActivationReceipt) {
@@ -1263,8 +1263,7 @@ export function FactoryDefinitionEditor({
         (operation !== "rollback" && exact.sourceDraftId !== document.id)
       )
         return null;
-      if (receipt)
-        return isCurrent ? success : `${acknowledged} A newer activation is now current.`;
+      if (receipt) return isCurrent ? success : `${acknowledged} A newer release is now current.`;
       const evidence = exact.activationEvidence;
       if (!evidence || (expectedMode && evidence.routingMode !== expectedMode)) return null;
       if (
@@ -1296,8 +1295,8 @@ export function FactoryDefinitionEditor({
               : "The selected routing was activated"
             : "This draft was published";
       const shadow = expectedMode === "shadow" ? " Routing started in shadow mode." : "";
-      const newer = isCurrent ? "" : " A newer activation is now current.";
-      return `${recorded} at activation #${activationNumber}.${shadow}${newer}`;
+      const newer = isCurrent ? "" : " A newer release is now current.";
+      return `${recorded} as release #${activationNumber}.${shadow}${newer}`;
     }
   }
 
@@ -1775,8 +1774,8 @@ export function FactoryDefinitionEditor({
                   ? "Selected draft"
                   : "Saved draft"
                 : selected
-                  ? `Selected revision${selectedActivationNumber ? ` · Activation #${selectedActivationNumber}` : ""}`
-                  : "Published definition"}{" "}
+                  ? `Selected revision${selectedActivationNumber ? ` · Release #${selectedActivationNumber}` : ""}`
+                  : "Current release"}{" "}
               · <code>{capabilityTarget.digest.slice(0, 12)}</code> · Grant v
               {capabilityTarget.bundle.executionGrant.version}
             </>
@@ -1838,13 +1837,13 @@ export function FactoryDefinitionEditor({
           tagline={
             <span className="flex flex-wrap gap-x-4 gap-y-1">
               <span>
-                {selectedActivationNumber ? `Activation #${selectedActivationNumber} · ` : ""}
+                {selectedActivationNumber ? `Release #${selectedActivationNumber} · ` : ""}
                 <code>{selected.digest.slice(0, 12)}</code>
               </span>
               <span>
                 {snapshot.published
-                  ? `Current activation #${snapshot.activationNumber}`
-                  : "Not published"}
+                  ? `Current release #${snapshot.activationNumber}`
+                  : "No release"}
               </span>
             </span>
           }
@@ -1878,7 +1877,7 @@ export function FactoryDefinitionEditor({
               <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
                 <dl className="flex min-w-0 flex-wrap items-baseline gap-x-5 gap-y-1 text-[13px]">
                   <div className="flex min-w-0 items-baseline gap-1.5">
-                    <dt className="text-muted">Published definition</dt>
+                    <dt className="text-muted">Release</dt>
                     <dd className="font-medium">
                       {snapshot.published ? (
                         <Link
@@ -1895,7 +1894,7 @@ export function FactoryDefinitionEditor({
                           #{snapshot.activationNumber} · {snapshot.published.digest.slice(0, 12)}
                         </Link>
                       ) : (
-                        "Not published"
+                        "No release"
                       )}
                     </dd>
                   </div>
@@ -2118,7 +2117,7 @@ export function FactoryDefinitionEditor({
               <p className="type-secondary rounded-[6px] border border-border bg-control-muted px-3 py-2 text-foreground">
                 Viewing{" "}
                 {selected.kind === "revision"
-                  ? `activation #${selectedActivationNumber ?? "?"}`
+                  ? `release #${selectedActivationNumber ?? "?"}`
                   : "a historical draft"}{" "}
                 · <code>{selected.digest.slice(0, 12)}</code>.{" "}
                 {preview
@@ -2166,9 +2165,9 @@ export function FactoryDefinitionEditor({
                 })}
                 contextHref={workspaceContextPath(workspaceSlug, { factory: factoryId })}
                 contextProposal={contextProposal}
-                governanceHref={workspaceGovernancePath(workspaceSlug, {
+                governanceHref={`${workspaceGovernancePath(workspaceSlug, {
                   factory: factoryId,
-                })}
+                })}#execution-grants`}
                 disabled={busy}
                 enabledSandboxProviders={
                   snapshot.sandboxProviders?.map(({ provider }) => provider) ??
@@ -2267,11 +2266,11 @@ export function FactoryDefinitionEditor({
               <DefinitionSection
                 description={
                   validatedEdit && draft
-                    ? "Your validated edit and the saved draft, each compared with the published definition."
+                    ? "Your validated edit and the saved draft, each compared with the current release."
                     : validatedEdit
-                      ? "The published definition compared with the validated edit."
+                      ? "The current release compared with the validated edit."
                       : draft
-                        ? "The published definition compared with the saved draft."
+                        ? "The current release compared with the saved draft."
                         : undefined
                 }
                 headingId="definition-review-heading"
@@ -2323,7 +2322,7 @@ export function FactoryDefinitionEditor({
                   {validatedEdit || draft ? null : (
                     <p className="type-secondary text-muted">
                       {snapshot.published
-                        ? "Validate an edit to compare it with the published definition."
+                        ? "Validate an edit to compare it with the current release."
                         : "Validate an edit to review what it would publish."}
                     </p>
                   )}
@@ -2471,7 +2470,7 @@ export function FactoryDefinitionEditor({
                     (!revisionTests.eligible
                       ? (revisionTests.panel.error ??
                         revisionTests.panel.eligibility?.reason ??
-                        "This revision needs a passing configuration test for the current activation.")
+                        "This revision needs a passing configuration test for the current release.")
                       : null)
                   }
                   candidateTests={
@@ -2614,7 +2613,7 @@ export function FactoryDefinitionEditor({
             <p className="type-secondary text-muted" role="status">
               {snapshot?.published?.sourceDraftId === requestedDraft
                 ? "This saved draft is already published."
-                : "The linked draft is no longer current for this activation. Reload Default factory configuration before reviewing another draft."}
+                : "The linked draft is no longer current for this release. Reload Default factory configuration before reviewing another draft."}
             </p>
             <Link className="ui-button" href={`${settingsHref}#factory-configuration`}>
               Back to Default factory settings

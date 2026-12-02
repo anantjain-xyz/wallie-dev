@@ -102,7 +102,7 @@ function CohortTitle({
   activationNumber: number;
   href?: string;
 }) {
-  const revision = `Activation #${activationNumber}`;
+  const revision = `Release #${activationNumber}`;
   return (
     <>
       {name}

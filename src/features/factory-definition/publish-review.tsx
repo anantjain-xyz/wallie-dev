@@ -175,7 +175,7 @@ export function PublishReview({
         <a className="text-accent underline underline-offset-2" href="#saved-draft-diff">
           {changes}
         </a>{" "}
-        compared with the published definition.
+        compared with the current release.
       </p>
       <DestructiveConfirmationDialog
         actionDisabled={!ready || !matches}
@@ -236,8 +236,8 @@ export function PublishReview({
               <dt className="text-muted">Compared with</dt>
               <dd>
                 {confirmation.activationNumber
-                  ? `Published activation #${confirmation.activationNumber}`
-                  : "No published definition"}{" "}
+                  ? `Release #${confirmation.activationNumber}`
+                  : "No release"}{" "}
                 · {changes}
               </dd>
             </div>

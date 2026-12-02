@@ -91,14 +91,14 @@ export function FactorySetupPanel({
                 ? "Unavailable"
                 : "Not created"
               : published
-                ? `Published #${snapshot.activationNumber}`
-                : "Not published"}
+                ? `Release #${snapshot.activationNumber}`
+                : "No release"}
           </dd>
         </div>
       </dl>
       {published && blockers.includes("repository_unavailable") ? (
         <p className="type-secondary text-warning">
-          The published repository is no longer available to this factory. Choose a connected
+          The release’s repository is no longer available to this factory. Choose a connected
           repository, then save, test, and publish a draft.
         </p>
       ) : draft && !scopedRepo(draft.bundle.repositoryId) ? (
@@ -130,7 +130,7 @@ export function FactorySetupPanel({
         </p>
       ) : published && blockers.includes("sandbox_unavailable") ? (
         <p className="type-secondary text-warning">
-          The published sandbox is unavailable. Reconnect it or save, test, and publish a draft with
+          The release’s sandbox is unavailable. Reconnect it or save, test, and publish a draft with
           a connected sandbox.
         </p>
       ) : null}

@@ -120,7 +120,7 @@ export function ReviewedRoutingActivation({
         <div className="mt-4 space-y-3 text-xs">
           <dl className="grid gap-2">
             <div>
-              <dt className="text-muted">Expected activation</dt>
+              <dt className="text-muted">Expected release</dt>
               <dd className="font-mono">#{target.activationNumber}</dd>
             </div>
             <div>

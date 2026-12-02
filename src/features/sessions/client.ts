@@ -75,8 +75,8 @@ function sessionCreationErrorCopy(
       return "This factory is archived.";
     case "factory_definition_required":
       return (
-        "This factory needs a published definition before it can start sessions." +
-        (setupHref ? "" : " Ask a workspace admin to publish it.")
+        "This factory needs a release before it can start sessions." +
+        (setupHref ? "" : " Ask a workspace admin to publish one.")
       );
     case "factory_repository_unavailable":
       return "This factory needs a writable repository to start a session.";

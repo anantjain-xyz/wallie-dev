@@ -124,11 +124,11 @@ it("shows assigned arms, support, retry-inclusive usage and links to exact revis
     region.getByText("Needs at least 5 sessions per group. 4 sessions outside this task class."),
   ).toBeVisible();
   expect(region.getByText("Comparable")).toBeVisible();
-  expect(region.getByRole("link", { name: "Activation #7" })).toHaveAttribute(
+  expect(region.getByRole("link", { name: "Release #7" })).toHaveAttribute(
     "href",
     `/w/acme/settings/factory-definition?factory=${id(9)}&revision=${report.canary.baselineRevisionId}&activation=7#revision-history`,
   );
-  expect(region.getByRole("link", { name: "Activation #8" })).toHaveAttribute(
+  expect(region.getByRole("link", { name: "Release #8" })).toHaveAttribute(
     "href",
     `/w/acme/settings/factory-definition?factory=${id(9)}&revision=${report.canary.candidateRevisionId}&activation=8#revision-history`,
   );

@@ -52,7 +52,7 @@ export function RoutingQualificationNotice({
       {baseline ? (
         <div className="mt-2">
           <p className="font-medium text-foreground">
-            Baseline activation #{baseline.activationNumber}
+            Baseline release #{baseline.activationNumber}
           </p>
           <QualificationReasons reasons={new Set(baseline.reasons)} />
         </div>

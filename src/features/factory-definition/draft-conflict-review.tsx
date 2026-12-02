@@ -79,8 +79,8 @@ export function DraftConflictReview({
           Review draft changes
         </h2>
         <p className="type-secondary text-foreground">
-          The saved draft or activation changed. Your unsaved edits are still here. Applying
-          reviewed edits updates this editor only. Save separately when you’re ready.
+          The saved draft or release changed. Your unsaved edits are still here. Applying reviewed
+          edits updates this editor only. Save separately when you’re ready.
         </p>
       </div>
       {!latest ? (

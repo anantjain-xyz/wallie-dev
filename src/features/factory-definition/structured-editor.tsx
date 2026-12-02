@@ -224,7 +224,7 @@ export function StructuredFactoryDefinitionEditor({
   const grant = findReference(grantOptions, grantKey);
   const promptChoices = (namedReferences?.options.implementationAgent ?? []).map((option) =>
     option.id === publishedAgentRevision
-      ? { ...option, label: `${option.label} · Published` }
+      ? { ...option, label: `${option.label} · In release` }
       : option,
   );
   const currentAgentId = value.implementationAgent

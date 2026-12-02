@@ -103,7 +103,7 @@ it("links immutable source and invalidates an open confirmation when the selecti
     wrapper: PortalRootProvider,
   });
 
-  expect(screen.getByRole("button", { name: /Activation #1/ })).toHaveAttribute(
+  expect(screen.getByRole("button", { name: /Release #1/ })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
@@ -119,7 +119,7 @@ it("links immutable source and invalidates an open confirmation when the selecti
 
   fireEvent.click(screen.getByRole("button", { name: "Roll back to this revision" }));
   const dialog = await screen.findByRole("alertdialog", { name: "Roll back to this revision?" });
-  expect(within(dialog).getByText("Current activation")).toBeVisible();
+  expect(within(dialog).getByText("Current release")).toBeVisible();
   expect(within(dialog).getByText("#2")).toBeVisible();
   expect(within(dialog).getByText("Selected revision digest")).toBeVisible();
   expect(within(dialog).getByText(savedRevision.digest)).toBeVisible();

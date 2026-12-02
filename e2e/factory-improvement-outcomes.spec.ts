@@ -242,7 +242,7 @@ test("compares exact admitted revisions and restores the baseline through Settin
     await expect(page.getByText(/rollback link is stale.*return to the proposal/i)).toBeVisible();
     await expect(
       page.getByRole("button", {
-        name: new RegExp(`^Activation #${baselinePin.activationNumber},`),
+        name: new RegExp(`^Release #${baselinePin.activationNumber},`),
       }),
     ).toHaveAttribute("aria-pressed", "true");
     await expect(
