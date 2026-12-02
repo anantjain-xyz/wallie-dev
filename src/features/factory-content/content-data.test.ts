@@ -42,17 +42,34 @@ function mockScope(read: (table: string, search: URLSearchParams) => Response) {
 
 type Row = Record<string, unknown>;
 
-/** A tiny PostgREST stand-in: eq, in, is.null, not.is.null, order, offset and limit. */
+/** `(created_at.lt.T,and(created_at.eq.T,id.lt.I))`: the keyset cursors the loaders send. */
+const keysetCursor = /^\(created_at\.lt\.(.+),and\(created_at\.eq\.\1,id\.(lt|gt)\.(.+)\)\)$/;
+
+/**
+ * A tiny PostgREST stand-in: eq, in, is.null, not.is.null, imatch, keyset `or`, order,
+ * offset and limit. Timestamps in fixtures share one format, so they compare as strings.
+ */
 function serve(rows: Row[], query: URLSearchParams) {
   let result = rows.filter((row) =>
     [...query].every(([column, rule]) => {
-      if (["select", "order", "limit", "offset", "or"].includes(column)) return true;
+      if (["select", "order", "limit", "offset"].includes(column)) return true;
+      if (column === "or") {
+        const match = keysetCursor.exec(rule);
+        if (!match) throw new Error(`Unsupported filter or=${rule}`);
+        const [, createdAt, direction, id] = match;
+        const created = String(row.created_at);
+        const sameTime = created === createdAt;
+        return (
+          created < createdAt ||
+          (sameTime && (direction === "lt" ? String(row.id) < id : String(row.id) > id))
+        );
+      }
       const value = row[column];
       if (rule === "is.null") return value === null || value === undefined;
       if (rule === "not.is.null") return value !== null && value !== undefined;
       if (rule.startsWith("eq.")) return String(value) === rule.slice(3);
       if (rule.startsWith("in.(")) return rule.slice(4, -1).split(",").includes(String(value));
-      if (rule.startsWith("imatch.")) return true;
+      if (rule.startsWith("imatch.")) return new RegExp(rule.slice(7), "i").test(String(value));
       throw new Error(`Unsupported filter ${column}=${rule}`);
     }),
   );
@@ -118,7 +135,11 @@ function approvalRow(n: number, values: Row = {}): Row {
   };
 }
 
-function fakeDatabase(tables: Record<string, Row[]>, deletionRequestedAt: string | null = null) {
+function fakeDatabase(
+  tables: Record<string, Row[]>,
+  deletionRequestedAt: string | null = null,
+  afterServe?: (table: string, query: URLSearchParams) => void,
+) {
   const requests: { table: string; query: URLSearchParams }[] = [];
   const mock = mockScope((table, query) => {
     requests.push({ table, query });
@@ -128,18 +149,26 @@ function fakeDatabase(tables: Record<string, Row[]>, deletionRequestedAt: string
     }
     if (table === "factory_memory_revision_bodies") throw new Error("Note text must not load.");
     if (!(table in tables)) throw new Error(`Unexpected query for ${table}`);
-    return serve(tables[table], query);
+    const response = serve(tables[table], query);
+    afterServe?.(table, query);
+    return response;
   });
   return { ...mock, requests };
 }
 
 it("loads the review queue and the searched, paged library as separate queries", async () => {
-  const cursor = memoryRow(1, { id: cursorId, created_at: createdAt });
-  const library = Array.from({ length: 21 }, (_, n) =>
-    memoryRow(n + 2, { current_revision_id: null, current_approval_id: null }),
+  // Even notes match the search; the cursor sits at note 12.
+  const library = Array.from({ length: 20 }, (_, index) =>
+    memoryRow(index + 1, {
+      title: index % 2 ? `[Build] * (100%) ${index + 1}` : `Build 100 ${index + 1}`,
+      current_revision_id: null,
+      current_approval_id: null,
+    }),
   );
+  const cursor = library[11];
   const queue = [3, 4].map((n) =>
     memoryRow(40 + n, {
+      title: `Pending ${n}`,
       created_at: day(n),
       current_revision_id: null,
       current_approval_id: null,
@@ -147,14 +176,14 @@ it("loads the review queue and the searched, paged library as separate queries",
     }),
   );
   const { scope, requests } = fakeDatabase({
-    factory_memories: [cursor, ...library, ...queue],
+    factory_memories: [...library, ...queue],
     factory_memory_revisions: [],
     factory_memory_review_events: [],
     sessions: [],
     session_artifacts: [],
     workspace_members: [],
   });
-  const parsed = parseMemoryQuery({ after: cursorId, q: "  [Build] * (100%)  " });
+  const parsed = parseMemoryQuery({ after: cursor.id, q: "  [Build] * (100%)  " });
   if (!parsed.success) throw parsed.error;
   const { list } = await loadMemoryPage(scope, parsed.data);
   const memories = requests.filter(({ table }) => table === "factory_memories");
@@ -163,10 +192,15 @@ it("loads the review queue and the searched, paged library as separate queries",
   )!;
   expect(libraryQuery.query.get("order")).toBe("created_at.desc,id.desc");
   expect(libraryQuery.query.get("or")).toBe(
-    `(created_at.lt.${createdAt},and(created_at.eq.${createdAt},id.lt.${cursorId}))`,
+    `(created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id}))`,
   );
   expect(libraryQuery.query.get("title")).toBe(String.raw`imatch.\[Build\] \* \(100%\)`);
   expect(libraryQuery.query.get("limit")).toBe("21");
+  // Only literal title matches older than the cursor, newest first.
+  expect(list?.items.map(({ title }) => title)).toEqual(
+    [10, 8, 6, 4, 2].map((n) => `[Build] * (100%) ${n}`),
+  );
+  expect(list?.nextMemory).toBeUndefined();
   const queueQuery = memories.find(
     ({ query }) => query.get("pending_revision_id") === "not.is.null",
   )!;
@@ -175,11 +209,28 @@ it("loads the review queue and the searched, paged library as separate queries",
   expect(queueQuery.query.get("limit")).toBe("20");
   expect(queueQuery.query.has("title")).toBe(false);
   expect(queueQuery.query.has("or")).toBe(false);
-  expect(list?.items).toHaveLength(20);
-  expect(list?.nextMemory).toBe(list?.items.at(-1)?.id);
   expect(list?.queue.map(({ id }) => id)).toEqual([id(143), id(144)]);
   expect(list?.queueTotal).toBe(2);
   expect(list?.readLimit).toBe(8);
+});
+
+it("pages the library 20 at a time with a cursor to the next page", async () => {
+  const library = Array.from({ length: 21 }, (_, index) =>
+    memoryRow(index + 1, { current_revision_id: null, current_approval_id: null }),
+  );
+  const { scope } = fakeDatabase({
+    factory_memories: library,
+    factory_memory_revisions: [],
+    factory_memory_review_events: [],
+    sessions: [],
+    session_artifacts: [],
+    workspace_members: [],
+  });
+  const { list } = await loadMemoryPage(scope, {});
+  expect(list?.items.map(({ title }) => title)).toEqual(
+    Array.from({ length: 20 }, (_, index) => `Note ${21 - index}`),
+  );
+  expect(list?.nextMemory).toBe(id(102));
 });
 
 it("marks exactly the notes a new session reads, using the run's rule and limit", async () => {
@@ -279,12 +330,44 @@ it("keeps reading in batches until the limit is reached or the notes run out", a
   });
   const { list } = await loadMemoryPage(scope, { q: "nothing" });
   expect(list?.readCount).toBe(6);
-  const offsets = requests
-    .filter(
-      ({ table, query }) => table === "factory_memories" && query.get("forgotten_at") === "is.null",
-    )
-    .map(({ query }) => query.get("offset") ?? "0");
-  expect(offsets).toEqual(["0", "24"]);
+  const batches = requests.filter(
+    ({ table, query }) => table === "factory_memories" && query.get("forgotten_at") === "is.null",
+  );
+  expect(batches.map(({ query }) => query.get("limit"))).toEqual(["24", "24"]);
+  expect(batches.some(({ query }) => query.has("offset"))).toBe(false);
+  // The second batch continues after the 24th note scanned (note 7), in the same order.
+  expect(batches[0].query.has("or")).toBe(false);
+  expect(batches[1].query.get("or")).toBe(
+    `(created_at.lt.${day(7)},and(created_at.eq.${day(7)},id.gt.${id(107)}))`,
+  );
+});
+
+it("counts each read note once when a note is added between batches", async () => {
+  const memories = Array.from({ length: 30 }, (_, index) => memoryRow(index + 1));
+  // Notes 8 to 30 are expired, so the first batch (notes 30 to 7) reads only note 7.
+  const revisions = memories.map((_, index) =>
+    revisionRow(index + 1, index < 7 ? {} : { expires_at: day(1) }),
+  );
+  let added = false;
+  const tables = {
+    factory_memories: memories,
+    factory_memory_revisions: revisions,
+    factory_memory_review_events: memories.map((_, index) => approvalRow(index + 1)),
+    sessions: [],
+    session_artifacts: [],
+    workspace_members: [],
+  };
+  const { scope } = fakeDatabase(tables, null, (table, query) => {
+    if (added || table !== "factory_memories" || query.get("forgotten_at") !== "is.null") return;
+    // A newer note arrives after the first batch, moving every row down one place.
+    added = true;
+    memories.push(memoryRow(31, { created_at: "2026-12-01T09:00:00+00:00" }));
+    revisions.push(revisionRow(31, { expires_at: day(1) }));
+  });
+  const { list } = await loadMemoryPage(scope, {});
+  // Notes 7 to 1 are read. Paging by offset would have read note 7 twice and reported 8.
+  expect(list?.readCount).toBe(7);
+  expect(added).toBe(true);
 });
 
 it("reads no notes while the workspace is scheduled for deletion", async () => {

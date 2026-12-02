@@ -311,8 +311,11 @@ async function loadMemoryReadSet(scope: GovernanceScope, now: number) {
   if (workspace.error) throw new Error("Could not load the notes new sessions read.");
   if (workspace.data.deletion_requested_at) return [];
   const read: MemoryReadEntry[] = [];
-  for (let offset = 0; read.length < FACTORY_MEMORY_CONTEXT_LIMIT; offset += readBatch) {
-    const batch = await supabase
+  // Each batch continues after the last row scanned, not at an offset, so a note that
+  // changes between requests can't shift a row into the next batch and be counted twice.
+  let cursor: MemoryReadEntry | undefined;
+  while (read.length < FACTORY_MEMORY_CONTEXT_LIMIT) {
+    const candidates = supabase
       .from("factory_memories")
       .select("id, created_at, current_revision_id, current_approval_id")
       .match(owner)
@@ -320,7 +323,13 @@ async function loadMemoryReadSet(scope: GovernanceScope, now: number) {
       .not("current_revision_id", "is", null)
       .order("created_at", { ascending: false })
       .order("id")
-      .range(offset, offset + readBatch - 1);
+      .limit(readBatch);
+    if (cursor) {
+      candidates.or(
+        `created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.gt.${cursor.id})`,
+      );
+    }
+    const batch = await candidates;
     if (batch.error) throw new Error("Could not load the notes new sessions read.");
     const revisionIds = batch.data.flatMap(({ current_revision_id: id }) => (id ? [id] : []));
     const approvalIds = batch.data.flatMap(({ current_approval_id: id }) => (id ? [id] : []));
@@ -361,6 +370,7 @@ async function loadMemoryReadSet(scope: GovernanceScope, now: number) {
       }
     }
     if (batch.data.length < readBatch) break;
+    cursor = batch.data.at(-1);
   }
   return read;
 }
