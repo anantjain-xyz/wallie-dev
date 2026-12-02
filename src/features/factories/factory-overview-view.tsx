@@ -120,7 +120,7 @@ export function FactoryOverviewView({
         ...blocked.map((workflow) => (
           <>
             <Link
-              className="font-medium text-foreground underline underline-offset-4"
+              className="relative font-medium text-foreground underline underline-offset-4"
               href={workspaceWorkflowDetailPath(workspaceSlug, workflow.workflowId, factoryQuery)}
               prefetch={false}
             >

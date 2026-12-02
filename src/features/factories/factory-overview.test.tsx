@@ -1,5 +1,9 @@
+// @vitest-environment jsdom
+
+import { cleanup, render as renderDom, screen, within } from "@testing-library/react";
+import "@testing-library/jest-dom/vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { FactoryOverviewData } from "@/features/factories/factory-overview-data";
 import { FactoryOverviewView } from "@/features/factories/factory-overview-view";
@@ -102,6 +106,8 @@ function headings(markup: string, level: number) {
     ([, inner]) => (inner ?? "").replace(/<[^>]+>/gu, ""),
   );
 }
+
+afterEach(() => cleanup());
 
 describe("FactoryOverviewView", () => {
   it("titles the page Overview and names the factory in the description", () => {
@@ -207,21 +213,72 @@ describe("FactoryOverviewView", () => {
   });
 
   it("lists the rows in sub-navigation order, each linking to its tab for this factory", () => {
-    const markup = render(publishedData);
-    const rowLinks = [
-      ...markup.matchAll(/<a class="w-fit[^"]*" href="([^"]+)">([^<]+)<\/a>/gu),
-    ].map(([, href, label]) => [label, href]);
+    renderDom(
+      <FactoryOverviewView
+        canManageDefinition={true}
+        data={publishedData}
+        factory={activeFactory}
+        workspaceSlug="tandem"
+      />,
+    );
+    const rowLinks = (section: string, names: string[]) =>
+      names.map((name) => {
+        const link = within(screen.getByRole("region", { name: section })).getByRole("link", {
+          name,
+          exact: true,
+        });
+        return [name, link.getAttribute("href")];
+      });
 
-    expect(rowLinks).toEqual([
+    expect([
+      ...rowLinks("Execution", ["Workflows", "Automations"]),
+      ...rowLinks("Building blocks", ["Agents", "Context", "Memory", "Scorers"]),
+      ...rowLinks("Environment", ["Runtime & Releases", "Access"]),
+    ]).toEqual([
       ["Workflows", `/w/tandem/workflows?factory=${activeFactory.id}`],
       ["Automations", `/w/tandem/settings/automations?factory=${activeFactory.id}`],
       ["Agents", `/w/tandem/agents?factory=${activeFactory.id}`],
       ["Context", `/w/tandem/context?factory=${activeFactory.id}`],
       ["Memory", `/w/tandem/memory?factory=${activeFactory.id}`],
       ["Scorers", `/w/tandem/scorers?factory=${activeFactory.id}`],
-      ["Runtime &amp; Releases", runtimePath],
+      ["Runtime & Releases", runtimePath],
       ["Access", `/w/tandem/governance?factory=${activeFactory.id}`],
     ]);
+    // Every link in the three sections is a row link, in that order, except the
+    // workflow named on the Workflows row.
+    const sectionLinks = ["Execution", "Building blocks", "Environment"].flatMap((section) =>
+      within(screen.getByRole("region", { name: section }))
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    );
+    expect(sectionLinks).toEqual([
+      "Workflows",
+      "Dependency upgrades",
+      "Automations",
+      "Agents",
+      "Context",
+      "Memory",
+      "Scorers",
+      "Runtime & Releases",
+      "Access",
+    ]);
+  });
+
+  it("keeps a row's plain text under its link and lifts only links inside the text", () => {
+    renderDom(
+      <FactoryOverviewView
+        canManageDefinition={true}
+        data={publishedData}
+        factory={activeFactory}
+        workspaceSlug="tandem"
+      />,
+    );
+    const execution = within(screen.getByRole("region", { name: "Execution" }));
+
+    expect(execution.getByRole("link", { name: "Dependency upgrades" })).toHaveClass("relative");
+    expect(
+      execution.getByText("The default stages plus 3 custom workflows: 2 published, 1 draft."),
+    ).not.toHaveClass("relative");
   });
 
   it("renders unavailable release, workflow, and automation states instead of empty or setup states", () => {

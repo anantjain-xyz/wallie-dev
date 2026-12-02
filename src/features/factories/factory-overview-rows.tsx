@@ -30,8 +30,9 @@ export function OverviewLinkRow({
       </Link>
       <div className="min-w-0 space-y-1">
         {details.map((line, index) => (
-          // A line can hold its own link; `relative` lifts it above the row's link.
-          <p className="type-secondary relative text-muted wrap-anywhere" key={index}>
+          // Plain text stays under the row link's overlay, so it opens the tab too.
+          // A link inside a line must be `relative` to sit above that overlay.
+          <p className="type-secondary text-muted wrap-anywhere" key={index}>
             {line}
           </p>
         ))}
