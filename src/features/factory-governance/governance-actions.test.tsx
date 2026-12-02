@@ -211,7 +211,7 @@ it.each([true, false])(
       "Machine token: Release job",
     );
     expect(dialog.getByText(/may miss some dependencies/)).toBeVisible();
-    expect(Boolean(dialog.queryByText(/published definition uses this version/))).toBe(pinned);
+    expect(Boolean(dialog.queryByText(/current release uses this version/))).toBe(pinned);
     expect(dialog.getByText(/won’t unblock queued attempts pinned to this version/)).toBeVisible();
     expect(dialog.getByRole("button", { name: "Keep grant" })).toHaveFocus();
     await userEvent.type(
@@ -420,7 +420,7 @@ it("keeps a known failed retry direct and hides retries if the backing authority
       <GovernanceEventSubscriptions data={subscriptions(false)} endpoint="/mock-subscriptions" />
     </OverlayProvider>,
   );
-  expect(screen.getByText(/Delivery credential: Release job · Machine token/)).toBeVisible();
+  expect(screen.getByText(/Credential: Release job \(machine token\)/)).toBeVisible();
   expect(screen.getByText(/Create a replacement with an eligible/)).toBeVisible();
   expect(
     screen.queryByRole("button", { name: /Retry delivery|Review replay/ }),
@@ -501,7 +501,7 @@ it("moves keyboard focus to a new one-time machine token and restores it after d
   await userEvent.click(screen.getByRole("checkbox", { name: "Read sessions" }));
   await userEvent.click(screen.getByRole("button", { name: "Create machine token" }));
   expect(await screen.findByRole("button", { name: "Copy token" })).toHaveFocus();
-  await userEvent.click(screen.getByRole("button", { name: "Close token" }));
+  await userEvent.click(screen.getByRole("button", { name: "Done" }));
   expect(screen.getByRole("textbox", { name: "Token name" })).toHaveFocus();
   expect(screen.queryByText(fixture)).not.toBeInTheDocument();
 });

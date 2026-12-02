@@ -190,9 +190,7 @@ test("factory setup opens on request and keeps exact scope and drafts", async ({
     );
     await createPrincipal.click();
     expect((await principalCreated).status()).toBe(201);
-    await expect(
-      page.getByRole("heading", { name: "Service principal", exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Details", exact: true })).toBeVisible();
 
     const reader = await browser.newPage();
     try {

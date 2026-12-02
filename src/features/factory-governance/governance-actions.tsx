@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useId, useState, useTransition, type FormEvent } from "react";
+import { useId, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { z } from "zod";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
@@ -90,12 +90,12 @@ function ScopeChoices({
   const [filter, setFilter] = useState("");
   const matched = choices.filter(({ label }) => matchesGovernanceSearch(label, filter));
   return (
-    <details className="min-w-0 rounded-md border border-border px-3 py-2">
-      <summary className="cursor-pointer type-label text-foreground">
+    <fieldset className="min-w-0 rounded-md border border-border px-3 py-2">
+      <legend className="type-label px-1 text-foreground">
         {label} · {selected.length ? `${selected.length} selected` : "None"}
-      </summary>
+      </legend>
       {choices.length > 8 && (
-        <label className="mt-2 block space-y-1">
+        <label className="mt-1 block space-y-1">
           <span className="type-secondary text-muted">Filter {label.toLowerCase()}</span>
           <input
             className="ui-input"
@@ -105,7 +105,7 @@ function ScopeChoices({
           />
         </label>
       )}
-      <div className="mt-2 max-h-60 space-y-2 overflow-auto py-1">
+      <div className="mt-1 max-h-60 space-y-2 overflow-auto py-1">
         {choices.length ? (
           choices.map(({ id, label }) => (
             <label
@@ -139,16 +139,19 @@ function ScopeChoices({
           </p>
         )}
       </div>
-    </details>
+    </fieldset>
   );
 }
 
 export function CreateServicePrincipal({
   scope,
   factoryName,
+  primary = false,
 }: {
   scope: Scope;
   factoryName: string;
+  /** Primary only while the factory has no service principal. */
+  primary?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -227,7 +230,11 @@ export function CreateServicePrincipal({
   return (
     <Dialog open={open} onOpenChange={(next) => !action.isBusy && !navigating && setOpen(next)}>
       <DialogTrigger asChild>
-        <button className="ui-button ui-button-primary" disabled={navigating} type="button">
+        <button
+          className={primary ? "ui-button ui-button-primary" : "ui-button"}
+          disabled={navigating}
+          type="button"
+        >
           New service principal
         </button>
       </DialogTrigger>
@@ -306,6 +313,15 @@ export function CreateServicePrincipal({
   );
 }
 
+function GrantFormGroup({ children, title }: { children: ReactNode; title: string }) {
+  return (
+    <section className="min-w-0 space-y-3">
+      <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
 export function ApproveGrant({
   scope,
   principals,
@@ -346,7 +362,7 @@ export function ApproveGrant({
       if (!receipt.success) throw new Error(approvalUnavailable);
       pushToast({
         title: "Grant approved",
-        description: "The published definition is unchanged.",
+        description: "The current release is unchanged.",
         tone: "success",
       });
       router.push(
@@ -463,103 +479,113 @@ export function ApproveGrant({
     choices.find((choice) => choice.id === id)?.label ?? "Not selected";
 
   return (
-    <form className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5" onSubmit={submit}>
+    <form className="min-w-0 space-y-5" onSubmit={submit}>
       <InlineActionMessage message={feedback} />
-      <fieldset className="min-w-0 space-y-4" disabled={action.isBusy}>
+      <fieldset className="min-w-0 space-y-5" disabled={action.isBusy}>
         <legend className="sr-only">Execution grant scope</legend>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <ChoiceField
-            choices={principals}
-            label="Service principal"
-            name="principal"
-            onChange={setPrincipal}
-            value={principal}
-          />
-          <ChoiceField
-            choices={repositories}
-            label="Writable repository"
-            name="writable"
-            onChange={(id) => {
-              setWritable(id);
-              setReadOnly((current) => current.filter((entry) => entry !== id));
-            }}
-            value={writable}
-          />
-          <div>
+        <GrantFormGroup title="Who and where">
+          <div className="grid gap-4 sm:grid-cols-2">
             <ChoiceField
-              choices={policies}
-              label="Execution policy"
-              name="policy"
-              onChange={setPolicy}
-              value={policy}
+              choices={principals}
+              label="Service principal"
+              name="principal"
+              onChange={setPrincipal}
+              value={principal}
             />
-            <PolicyLimits policy={selectedPolicy} />
-          </div>
-          <div>
             <ChoiceField
-              choices={members}
-              label="Budget payer"
-              name="payer"
-              onChange={setPayer}
-              value={payer}
-            />
-            <p className="type-secondary mt-1 text-muted">
-              The active workspace member accountable for execution budget usage under this grant.
-            </p>
-          </div>
-          <div className="min-w-0 space-y-1.5">
-            <label className="block type-label text-foreground" htmlFor={`${expiryHint}-field`}>
-              Expires at
-            </label>
-            <input
-              aria-describedby={expiryHint}
-              className="ui-input"
-              id={`${expiryHint}-field`}
-              name="expiresAt"
-              onChange={(event) => {
-                const value = event.currentTarget.value;
-                setExpiresAt(value);
-                const date = new Date(value);
-                setExpiryPreview(
-                  Number.isFinite(date.getTime())
-                    ? new Intl.DateTimeFormat(undefined, {
-                        dateStyle: "medium",
-                        timeStyle: "long",
-                      }).format(date)
-                    : "",
-                );
+              choices={repositories}
+              label="Writable repository"
+              name="writable"
+              onChange={(id) => {
+                setWritable(id);
+                setReadOnly((current) => current.filter((entry) => entry !== id));
               }}
-              required
-              type="datetime-local"
-              value={expiresAt}
+              value={writable}
             />
-            <p className="type-secondary text-muted" id={expiryHint}>
-              Uses your local time zone.
-            </p>
           </div>
-        </div>
-        <ScopeChoices
-          choices={repositories}
-          excluded={writable}
-          label="Read-only repositories"
-          name="readonly"
-          onChange={setReadOnly}
-          selected={readOnly}
-        />
-        <ScopeChoices
-          choices={tools}
-          label="Allowed tool operations"
-          name="tools"
-          onChange={setOperations}
-          selected={operations}
-        />
-        <ScopeChoices
-          choices={commandChoices}
-          label="Machine command scopes"
-          name="commands"
-          onChange={setCommands}
-          selected={commands}
-        />
+          <ScopeChoices
+            choices={repositories}
+            excluded={writable}
+            label="Read-only repositories"
+            name="readonly"
+            onChange={setReadOnly}
+            selected={readOnly}
+          />
+        </GrantFormGroup>
+        <GrantFormGroup title="What it may use">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <ScopeChoices
+              choices={tools}
+              label="Allowed tool operations"
+              name="tools"
+              onChange={setOperations}
+              selected={operations}
+            />
+            <ScopeChoices
+              choices={commandChoices}
+              label="Machine command scopes"
+              name="commands"
+              onChange={setCommands}
+              selected={commands}
+            />
+          </div>
+        </GrantFormGroup>
+        <GrantFormGroup title="Limits and expiry">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <ChoiceField
+                choices={policies}
+                label="Execution policy"
+                name="policy"
+                onChange={setPolicy}
+                value={policy}
+              />
+              <PolicyLimits policy={selectedPolicy} />
+            </div>
+            <div>
+              <ChoiceField
+                choices={members}
+                label="Budget payer"
+                name="payer"
+                onChange={setPayer}
+                value={payer}
+              />
+              <p className="type-secondary mt-1 text-muted">
+                The active workspace member accountable for execution budget usage under this grant.
+              </p>
+            </div>
+            <div className="min-w-0 space-y-1.5">
+              <label className="block type-label text-foreground" htmlFor={`${expiryHint}-field`}>
+                Expires at
+              </label>
+              <input
+                aria-describedby={expiryHint}
+                className="ui-input"
+                id={`${expiryHint}-field`}
+                name="expiresAt"
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  setExpiresAt(value);
+                  const date = new Date(value);
+                  setExpiryPreview(
+                    Number.isFinite(date.getTime())
+                      ? new Intl.DateTimeFormat(undefined, {
+                          dateStyle: "medium",
+                          timeStyle: "long",
+                        }).format(date)
+                      : "",
+                  );
+                }}
+                required
+                type="datetime-local"
+                value={expiresAt}
+              />
+              <p className="type-secondary text-muted" id={expiryHint}>
+                Uses your local time zone.
+              </p>
+            </div>
+          </div>
+        </GrantFormGroup>
         <div className="space-y-2 border-t border-border pt-4">
           <h3 className="type-label text-foreground">Review grant permissions</h3>
           <GrantScopeSummary
@@ -579,7 +605,7 @@ export function ApproveGrant({
             </p>
           )}
           <p className="type-secondary text-muted">
-            This grants the selected permissions. It doesn’t change the published definition.
+            This grants the selected permissions. It doesn’t change the current release.
           </p>
         </div>
         <button className="ui-button ui-button-primary" type="submit">
@@ -702,8 +728,8 @@ export function RevokeGrant({
       <div className="mt-3 space-y-2 type-secondary text-muted [overflow-wrap:anywhere]">
         {pinned && (
           <p className="font-medium text-foreground">
-            The published definition uses this version. Publish a definition with an active grant to
-            start new sessions.
+            The current release uses this version. Publish a release with an active grant to start
+            new sessions.
           </p>
         )}
         <p>Publishing a replacement won’t unblock queued attempts pinned to this version.</p>

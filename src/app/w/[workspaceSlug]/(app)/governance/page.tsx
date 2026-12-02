@@ -5,20 +5,28 @@ import { z } from "zod";
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
 import { BackLink } from "@/components/ui/back-link";
 import {
-  MetadataItem,
-  MetadataList,
-  PageContainer,
-  PageHeader,
-  PageSection,
-} from "@/components/ui/page-shell";
+  BlockedNote,
+  ContentSection,
+  EmptyState,
+  PAGE_WIDTH_WITH_NAV,
+  SectionPanel,
+} from "@/components/ui/page-sections";
+import { OnThisPage, type OnThisPageGroup } from "@/components/ui/page-sections-client";
+import { MetadataItem, MetadataList, PageContainer, PageHeader } from "@/components/ui/page-shell";
+import { Status } from "@/components/ui/status";
 import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { FactorySelector } from "@/features/factories/factory-selector";
 import { FactoryUnavailable } from "@/features/factories/factory-unavailable";
+import { AccessFormSection } from "@/features/factory-governance/access-section";
 import {
   ApproveGrant,
   CreateServicePrincipal,
 } from "@/features/factory-governance/governance-actions";
-import { GrantMachineTokens } from "@/features/factory-governance/governance-machine-tokens";
+import {
+  GrantMachineTokens,
+  MachineTokensBlocked,
+  MachineTokensSection,
+} from "@/features/factory-governance/governance-machine-tokens";
 import { GovernanceEventSubscriptions } from "@/features/factory-governance/governance-event-subscriptions";
 import {
   GovernanceAudit,
@@ -35,11 +43,18 @@ import {
   governanceSourceQuery,
 } from "@/features/factory-governance/governance-resource-link";
 import {
-  CredentialCard,
-  GrantCard,
-  PrincipalCard,
+  CredentialDetails,
+  CredentialRows,
+  GrantAction,
+  GrantPermissions,
+  GrantRows,
+  GrantUsedBy,
+  PrincipalDetails,
+  PrincipalRows,
+  credentialName,
+  grantState,
 } from "@/features/factory-governance/governance-resources";
-import { principalName } from "@/features/factory-governance/governance-names";
+import { grantName } from "@/features/factory-governance/governance-names";
 import { CopyGovernanceId } from "@/features/factory-governance/governance-fields";
 import { loadGovernanceSubscriptions } from "@/features/factory-governance/governance-subscriptions-data";
 import { FactoryAuditCursorError } from "@/lib/factories/audit";
@@ -114,20 +129,374 @@ function Unavailable({
   );
 }
 
-function GrantApproval({ children, open }: { children: ReactNode; open?: boolean }) {
+type Subscriptions = Awaited<ReturnType<typeof loadGovernanceSubscriptions>> | null;
+
+function actionScopeOf(scope: GovernanceScope) {
+  return {
+    factoryId: scope.factory.id,
+    workspaceId: scope.workspaceId,
+    workspaceSlug: scope.workspaceSlug,
+  };
+}
+
+function Sheet({ children }: { children: ReactNode }) {
+  return <div className="ui-sheet min-w-0 p-4 sm:p-5">{children}</div>;
+}
+
+function SheetLine({ children }: { children: ReactNode }) {
+  return <p className="type-secondary p-4 text-muted sm:p-5">{children}</p>;
+}
+
+function ApprovalForm({ data, scope }: { data: GovernanceData; scope: GovernanceScope }) {
+  const { principalList } = data;
   return (
-    <details className="mt-4" open={open || undefined}>
-      <summary className="type-secondary w-fit cursor-pointer rounded-sm py-2.5 focus-visible:outline-2 focus-visible:outline-accent">
-        Approve an execution grant
-      </summary>
-      <div className="mt-2 scroll-mt-24" id="approve-grant" tabIndex={-1}>
-        {children}
-      </div>
-    </details>
+    <ApproveGrant
+      key={principalList.selected?.id ?? scope.factory.id}
+      isOperator={scope.isOperator}
+      members={data.memberOptions
+        .filter(({ active }) => active)
+        .map(({ id, choiceLabel }) => ({ id, label: choiceLabel }))}
+      policies={data.policyOptions}
+      principals={data.principalOptions}
+      repositories={data.repositoryOptions}
+      scope={actionScopeOf(scope)}
+      selectedPrincipal={principalList.selected?.id}
+      tools={data.toolOptions}
+    />
   );
 }
 
-function GovernanceResources({
+/** Event subscriptions that depend on this exact grant version, for the revoke check. */
+function grantSubscriptionDependencies(
+  subscriptions: Subscriptions,
+  grant: { id: string; version: number },
+) {
+  return (
+    subscriptions?.subscriptions
+      .filter(
+        (subscription) =>
+          subscription.authorized &&
+          subscription.status !== "revoked" &&
+          subscription.grantId === grant.id &&
+          subscription.grantVersion === grant.version,
+      )
+      .map(({ name }) => `Event subscription: ${name}`) ?? []
+  );
+}
+
+function eventDependenciesUnavailable(subscriptions: Subscriptions) {
+  return (
+    !subscriptions ||
+    subscriptions.subscriptions.some(
+      ({ authorized, status, grantId, grantVersion }) =>
+        authorized && status !== "revoked" && (!grantId || grantVersion === undefined),
+    )
+  );
+}
+
+function AccessOverview({
+  data,
+  filters: query,
+  oauthClientsHref,
+  oauthConnectionsHref,
+  scope,
+  subscriptions,
+}: {
+  data: GovernanceData;
+  filters: Filters;
+  oauthClientsHref: string;
+  oauthConnectionsHref: string;
+  scope: GovernanceScope;
+  subscriptions: Subscriptions;
+}) {
+  const { factory, workspaceSlug } = scope;
+  const { bindings, canApprove, grantList, nextBinding, principalList, tokenList } = data;
+  const filterHref = (
+    key: "afterBinding" | "afterGrant" | "afterPrincipal" | "afterToken",
+    value?: string,
+  ) => workspaceGovernancePath(workspaceSlug, { factory: factory.id, ...query, [key]: value });
+  const hasPrincipal = data.principalOptions.length > 0 || principalList.entries.length > 0;
+  const hasGrants = grantList.entries.length > 0 || Boolean(query.afterGrant);
+  // Read apart from the grant page, so a later page's grant can still issue tokens.
+  const issuableGrants = data.issuableGrants
+    .filter((grant) => grantState(data, grant).current && grant.command_scopes.length > 0)
+    .map((grant) => ({ ...grant, label: grantName(data, grant) }));
+  const tokenGrants = [
+    ...grantList.entries,
+    ...data.evidence.grants.filter(({ id }) => !grantList.entries.some((grant) => grant.id === id)),
+  ].map((grant) => ({
+    ...grant,
+    href: workspaceGovernancePath(workspaceSlug, { factory: factory.id, grant: grant.id }),
+    label: grantName(data, grant),
+  }));
+  const knownClients = [
+    ...new Set(
+      Object.values(data.evidence.dependencies).flatMap(
+        (dependency) =>
+          dependency?.entries
+            .filter((entry) => entry.startsWith("OAuth client: "))
+            .map((entry) => entry.slice("OAuth client: ".length)) ?? [],
+      ),
+    ),
+  ];
+  const newPrincipal = canApprove ? (
+    <CreateServicePrincipal
+      factoryName={factory.name}
+      key={factory.id}
+      primary={!hasPrincipal}
+      scope={actionScopeOf(scope)}
+    />
+  ) : null;
+
+  return (
+    <div className="min-w-0 space-y-10">
+      <ContentSection
+        actions={principalList.entries.length || query.afterPrincipal ? newPrincipal : null}
+        className="scroll-mt-24"
+        description="The named identity this factory acts as. Grants, tokens and credentials belong to one."
+        headingId="service-principals-heading"
+        id="service-principals"
+        title="Service principals"
+      >
+        {principalList.entries.length ? (
+          <div className="ui-sheet min-w-0 divide-y divide-border">
+            <PrincipalRows data={data} grantsPaged={Boolean(query.afterGrant)} scope={scope} />
+            <ResourcePages
+              href={`${filterHref("afterPrincipal")}#service-principals`}
+              next={
+                principalList.next &&
+                `${filterHref("afterPrincipal", principalList.next)}#service-principals`
+              }
+              previous={Boolean(query.afterPrincipal)}
+            />
+          </div>
+        ) : query.afterPrincipal ? (
+          <div className="ui-sheet min-w-0 divide-y divide-border">
+            <SheetLine>No service principals on this page.</SheetLine>
+            <ResourcePages href={`${filterHref("afterPrincipal")}#service-principals`} previous />
+          </div>
+        ) : (
+          <EmptyState
+            action={newPrincipal}
+            description="Start here. A service principal has no access until you approve a grant for it."
+            title="No service principals yet"
+          />
+        )}
+      </ContentSection>
+
+      <AccessFormSection
+        actionLabel="Approve grant"
+        after={
+          <SectionPanel
+            anchorId="credential-ownership"
+            readOnly
+            tagline="Attached in Runtime & Releases"
+            title="Service credentials"
+          >
+            <div className="ui-sheet min-w-0 divide-y divide-border">
+              {bindings.length ? (
+                <CredentialRows data={data} scope={scope} />
+              ) : (
+                <SheetLine>
+                  {query.afterBinding
+                    ? "No more credential bindings."
+                    : "None attached. Select an approved grant in Runtime & Releases to attach one."}
+                </SheetLine>
+              )}
+              <ResourcePages
+                href={`${filterHref("afterBinding")}#credential-ownership`}
+                next={
+                  nextBinding && `${filterHref("afterBinding", nextBinding)}#credential-ownership`
+                }
+                previous={Boolean(query.afterBinding)}
+              />
+            </div>
+          </SectionPanel>
+        }
+        description="What a service principal may write, read and run, and until when. Runtime & Releases and Context each need an approved grant."
+        form={canApprove && hasPrincipal ? <ApprovalForm data={data} scope={scope} /> : null}
+        formId="approve-grant"
+        formLabel="Approve an execution grant"
+        id="execution-grants"
+        initiallyOpen={!hasGrants && hasPrincipal}
+        primary={!hasGrants && hasPrincipal}
+        title="Execution grants"
+      >
+        {!hasPrincipal ? (
+          <div className="min-w-0 p-4 sm:p-5">
+            <BlockedNote href="#service-principals" linkLabel="Go to Service principals">
+              Needs a service principal first. Until a grant is approved and in a release, sessions
+              use their creator’s credentials.
+            </BlockedNote>
+          </div>
+        ) : grantList.entries.length ? (
+          <GrantRows
+            data={data}
+            scope={scope}
+            subscriptionUses={(grant) => grantSubscriptionDependencies(subscriptions, grant)}
+          />
+        ) : (
+          <SheetLine>
+            {query.afterGrant
+              ? "No more execution grants."
+              : "No execution grants yet. Until a grant is approved and in a release, sessions use their creator’s credentials."}
+          </SheetLine>
+        )}
+        <ResourcePages
+          href={`${filterHref("afterGrant")}#execution-grants`}
+          next={grantList.next && `${filterHref("afterGrant", grantList.next)}#execution-grants`}
+          previous={Boolean(query.afterGrant)}
+        />
+      </AccessFormSection>
+
+      <MachineTokensSection
+        asOf={data.asOf}
+        blocked={<MachineTokensBlocked />}
+        collapseHistory
+        factoryActive={canApprove}
+        factoryId={factory.id}
+        footer={
+          query.afterToken || tokenList.next ? (
+            <ResourceLinks
+              href={`${filterHref("afterToken")}#machine-tokens`}
+              next={tokenList.next && `${filterHref("afterToken", tokenList.next)}#machine-tokens`}
+              previous={Boolean(query.afterToken)}
+            />
+          ) : undefined
+        }
+        grants={tokenGrants}
+        issuableGrants={issuableGrants}
+        paged={Boolean(query.afterToken)}
+        showGrant
+        tokens={tokenList.entries}
+        unavailable={data.tokensUnavailable}
+        workspaceId={scope.workspaceId}
+      />
+
+      <ContentSection
+        className="scroll-mt-24"
+        description="OAuth apps that members authorize to act for them. Clients are registered once for the whole workspace."
+        headingId="access-app-connections-heading"
+        id="access-app-connections"
+        title="App connections"
+      >
+        <div className="ui-sheet flex min-w-0 flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+          {issuableGrants.length || knownClients.length ? (
+            <p className="type-secondary min-w-0 flex-1 basis-[18rem] text-muted [overflow-wrap:anywhere]">
+              {knownClients.length
+                ? `Known app clients on these grants: ${knownClients.join(", ")}.`
+                : "Register a client with a grant above, then members can connect it."}
+            </p>
+          ) : (
+            <BlockedNote
+              className="min-w-0 flex-1 basis-[18rem]"
+              href="#execution-grants"
+              linkLabel="Go to Execution grants"
+            >
+              A client can cover this factory once a grant here allows a machine command.
+            </BlockedNote>
+          )}
+          <nav aria-label="OAuth settings" className="flex flex-wrap gap-2">
+            {scope.isOperator ? (
+              <Link className="ui-button scroll-mt-24" href={oauthClientsHref} id="oauth-clients">
+                Manage workspace OAuth clients
+              </Link>
+            ) : null}
+            <Link
+              className="ui-button scroll-mt-24"
+              href={oauthConnectionsHref}
+              id="connected-clients"
+            >
+              {scope.isOperator
+                ? "Manage workspace app connections"
+                : "Manage your app connections"}
+            </Link>
+          </nav>
+        </div>
+      </ContentSection>
+
+      <GovernanceEventSubscriptions
+        key={factory.id}
+        data={subscriptions}
+        endpoint={`/api/workspaces/${scope.workspaceId}/factories/${factory.id}/event-subscriptions`}
+      />
+    </div>
+  );
+}
+
+/**
+ * `SectionNavLayout` with a 220px list column, so "Event subscriptions" fits
+ * beside its "1 to verify" badge.
+ */
+function AccessNavLayout({ children, nav }: { children: ReactNode; nav: ReactNode }) {
+  return (
+    <div className="grid min-w-0 gap-x-8 gap-y-4 lg:grid-cols-[220px_minmax(0,1fr)]">
+      {nav}
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
+/** Paging links as the last row of a sheet; nothing when there is one page. */
+function ResourcePages(props: { href: string; next?: string | null; previous: boolean }) {
+  if (!props.previous && !props.next) return null;
+  return (
+    <div className="min-w-0 px-4 pb-3 sm:px-5">
+      <GovernanceResourcePages {...props} />
+    </div>
+  );
+}
+
+function ResourceLinks(props: { href: string; next?: string | null; previous: boolean }) {
+  return <GovernanceResourcePages {...props} />;
+}
+
+function onThisPageGroups(data: GovernanceData, subscriptions: Subscriptions): OnThisPageGroup[] {
+  const states = data.grantList.entries.map((grant) => grantState(data, grant));
+  const blocked = states.filter((state) => state.blocked).length;
+  const expiring = states.filter((state) => state.expiring && !state.blocked).length;
+  const toVerify =
+    subscriptions?.subscriptions.filter(
+      ({ authorized, status }) => authorized && status === "pending",
+    ).length ?? 0;
+  return [
+    {
+      label: "Authority",
+      items: [
+        { id: "service-principals", label: "Service principals" },
+        {
+          id: "execution-grants",
+          label: "Execution grants",
+          badge: blocked
+            ? { tone: "issue", text: `${blocked} blocked` }
+            : expiring
+              ? { tone: "warning", text: `${expiring} expiring` }
+              : undefined,
+        },
+      ],
+    },
+    {
+      label: "Calls in",
+      items: [
+        { id: "machine-tokens", label: "Machine tokens" },
+        { id: "access-app-connections", label: "App connections" },
+      ],
+    },
+    {
+      label: "Calls out",
+      items: [
+        {
+          id: "event-subscriptions",
+          label: "Event subscriptions",
+          badge: toVerify ? { tone: "warning", text: `${toVerify} to verify` } : undefined,
+        },
+      ],
+    },
+    { label: "Record", items: [{ id: "governance-audit", label: "Access audit" }] },
+  ];
+}
+
+function RecordDetails({
   data,
   filters: query,
   scope,
@@ -137,304 +506,266 @@ function GovernanceResources({
   data: GovernanceData;
   filters: Filters;
   scope: GovernanceScope;
-  source?: FactoryAuditSource;
-  subscriptions: Awaited<ReturnType<typeof loadGovernanceSubscriptions>> | null;
+  source: FactoryAuditSource;
+  subscriptions: Subscriptions;
 }) {
   const { factory, workspaceSlug } = scope;
-  const { bindings, canApprove, grantList, memberOptions, nextBinding, principalList } = data;
-  const actionScope = { factoryId: factory.id, workspaceId: scope.workspaceId, workspaceSlug };
-  const selectedBinding = bindings.find(({ id }) => id === data.selectedBindingId);
-  const selectedActor =
-    source?.kind === "actor" ? memberOptions.find(({ id }) => id === source.id) : null;
-  const eventDependenciesUnavailable =
-    !subscriptions ||
-    subscriptions.subscriptions.some(
-      ({ authorized, status, grantId, grantVersion }) =>
-        authorized && status !== "revoked" && (!grantId || grantVersion === undefined),
-    );
-  const grantDependencies = (grant: NonNullable<typeof grantList.selected>) =>
-    subscriptions?.subscriptions
-      .filter(
-        (subscription) =>
-          subscription.authorized &&
-          subscription.status !== "revoked" &&
-          subscription.grantId === grant.id &&
-          subscription.grantVersion === grant.version,
-      )
-      .map(({ name }) => `Event subscription: ${name}`);
-  const filterHref = (key: "afterBinding" | "afterGrant" | "afterPrincipal", value?: string) =>
-    workspaceGovernancePath(workspaceSlug, { factory: factory.id, ...query, [key]: value });
-  const approve = (
-    <ApproveGrant
-      key={principalList.selected?.id ?? factory.id}
-      isOperator={scope.isOperator}
-      members={memberOptions
-        .filter(({ active }) => active)
-        .map(({ id, choiceLabel }) => ({ id, label: choiceLabel }))}
-      policies={data.policyOptions}
-      principals={data.principalOptions}
-      repositories={data.repositoryOptions}
-      scope={actionScope}
-      selectedPrincipal={principalList.selected?.id}
-      tools={data.toolOptions}
-    />
-  );
-
-  if (source) {
-    switch (source.kind) {
-      case "principal":
+  const { canApprove, grantList, principalList } = data;
+  switch (source.kind) {
+    case "principal": {
+      const principal = principalList.selected;
+      if (!principal)
         return (
-          <>
-            <PageSection title="Service principal">
-              {principalList.selected ? (
-                <div className="ui-sheet">
-                  <PrincipalCard
-                    data={data}
-                    focused
-                    principal={principalList.selected}
-                    scope={scope}
-                  />
-                </div>
-              ) : (
-                <p className="type-secondary text-muted">This service principal is unavailable.</p>
-              )}
-            </PageSection>
-            {principalList.selected && canApprove && <GrantApproval>{approve}</GrantApproval>}
-          </>
+          <DetailsSection id="service-principal">
+            <Sheet>
+              <p className="type-secondary text-muted">This service principal is unavailable.</p>
+            </Sheet>
+          </DetailsSection>
         );
-      case "grant":
-        return (
-          <>
-            <PageSection title="Execution grant">
-              {grantList.selected ? (
-                <div className="ui-sheet">
-                  <GrantCard
-                    data={data}
-                    eventDependencies={grantDependencies(grantList.selected)}
-                    eventDependenciesUnavailable={eventDependenciesUnavailable}
-                    focused
-                    grant={grantList.selected}
-                    scope={scope}
-                  />
-                </div>
-              ) : (
-                <p className="type-secondary text-muted">This execution grant is unavailable.</p>
-              )}
-            </PageSection>
-            {grantList.selected && (
-              <PageSection
-                anchorId="machine-tokens"
-                className="scroll-mt-24"
-                title="Machine tokens"
-              >
-                <GrantMachineTokens
-                  key={`${source.id}:${grantList.selected.version}:${query.afterToken ?? ""}`}
-                  asOf={data.asOf}
-                  factoryActive={canApprove}
-                  paged={Boolean(query.afterToken)}
-                  factoryId={factory.id}
-                  grant={{
-                    id: grantList.selected.id,
-                    version: grantList.selected.version,
-                    command_scopes: grantList.selected.command_scopes,
-                    expires_at: grantList.selected.expires_at,
-                    revoked_at: grantList.selected.revoked_at,
-                  }}
-                  tokens={data.tokenList.entries}
-                  workspaceId={scope.workspaceId}
-                />
-                <GovernanceResourcePages
-                  href={`${workspaceGovernancePath(workspaceSlug, {
-                    factory: factory.id,
-                    grant: source.id,
-                  })}#machine-tokens`}
-                  next={
-                    data.tokenList.next &&
-                    `${workspaceGovernancePath(workspaceSlug, {
-                      factory: factory.id,
-                      grant: source.id,
-                      afterToken: data.tokenList.next,
-                    })}#machine-tokens`
-                  }
-                  previous={Boolean(query.afterToken)}
-                />
-              </PageSection>
-            )}
-          </>
-        );
-      case "binding":
-        return (
-          <PageSection
-            anchorId="credential-ownership"
-            className="scroll-mt-24"
-            title="Service credential bindings"
-          >
-            {selectedBinding ? (
-              <div className="ui-sheet">
-                <CredentialCard credential={selectedBinding} data={data} focused scope={scope} />
-              </div>
-            ) : (
-              <p className="type-secondary text-muted">This credential binding is unavailable.</p>
-            )}
-          </PageSection>
-        );
-      case "actor":
-        return (
-          <PageSection title="Actor details">
-            <div className="ui-sheet p-4 sm:p-5">
-              <MetadataList>
-                <MetadataItem
-                  label="Workspace member"
-                  value={selectedActor?.label ?? "Workspace member unavailable"}
-                />
-                <MetadataItem
-                  label="Member ID"
-                  monospace
-                  value={<CopyGovernanceId label="Member ID" value={source.id} />}
-                />
-              </MetadataList>
-            </div>
-          </PageSection>
-        );
-      case "mcp-binding": {
-        const binding = data.evidence.mcpBindings.find(({ id }) => id === source.id);
-        const revision = data.evidence.toolRevisions.find(
-          ({ id }) => id === binding?.tool_revision_id,
-        );
-        const agent = data.evidence.agents.find(({ id }) => id === binding?.factory_agent_id);
-        return (
-          <PageSection title="MCP credential binding">
-            <div className="ui-sheet p-4 sm:p-5">
-              {binding || data.audit.events.length || query.beforeAudit ? (
-                <MetadataList>
-                  <MetadataItem
-                    label="Agent"
-                    value={agent?.name ?? "Historical agent unavailable"}
-                  />
-                  <MetadataItem
-                    label="MCP server revision"
-                    value={
-                      revision
-                        ? `${revision.factory_mcp_servers.name} · v${revision.revision_number}`
-                        : "Historical tool revision unavailable"
-                    }
-                  />
-                  {revision && (
-                    <MetadataItem
-                      label="Operations in this revision"
-                      value={revision.operation_names.join(", ") || "None"}
-                    />
-                  )}
-                  <MetadataItem
-                    label="Binding ID"
-                    monospace
-                    value={<CopyGovernanceId label="Binding ID" value={source.id} />}
-                  />
-                </MetadataList>
-              ) : (
-                <p className="type-secondary text-muted">
-                  This MCP credential binding is unavailable.
-                </p>
-              )}
-            </div>
-          </PageSection>
-        );
-      }
-      case "event":
-        return null;
+      const approved = grantList.entries.some(
+        (grant) => grant.service_principal_id === principal.id && grantState(data, grant).current,
+      );
+      return (
+        <AccessFormSection
+          actionLabel="Approve grant"
+          form={canApprove ? <ApprovalForm data={data} scope={scope} /> : null}
+          formId="approve-grant"
+          formLabel="Approve an execution grant"
+          formPosition="end"
+          id="service-principal"
+          primary={!approved}
+          title="Details"
+        >
+          <PrincipalDetails data={data} principal={principal} scope={scope} />
+        </AccessFormSection>
+      );
     }
-  }
-
-  const newPrincipal = canApprove ? (
-    <CreateServicePrincipal factoryName={factory.name} key={factory.id} scope={actionScope} />
-  ) : null;
-  return (
-    <>
-      <PageSection anchorId="execution-grants" className="scroll-mt-24" title="Execution grants">
-        {grantList.entries.length ? (
-          <div className="ui-sheet divide-y divide-border">
-            {grantList.entries.map((grant) => (
-              <GrantCard data={data} grant={grant} key={grant.id} scope={scope} />
-            ))}
-          </div>
-        ) : (
-          <p className="type-secondary text-muted">
-            {query.afterGrant ? "No more execution grants." : "No execution grants yet."}
-          </p>
-        )}
-        <GovernanceResourcePages
-          href={`${filterHref("afterGrant")}#execution-grants`}
-          next={grantList.next && `${filterHref("afterGrant", grantList.next)}#execution-grants`}
-          previous={Boolean(query.afterGrant)}
-        />
-        {canApprove && (
-          <GrantApproval open={!grantList.entries.length && !query.afterGrant}>
-            {approve}
-          </GrantApproval>
-        )}
-      </PageSection>
-      <PageSection
-        actions={principalList.entries.length ? newPrincipal : null}
-        anchorId="service-principals"
-        className="scroll-mt-24"
-        title="Service principals"
-      >
-        {principalList.entries.length ? (
-          <div className="ui-sheet divide-y divide-border">
-            {principalList.entries.map((principal) => (
-              <PrincipalCard data={data} key={principal.id} principal={principal} scope={scope} />
-            ))}
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <p className="type-secondary text-muted">
-              {query.afterPrincipal
-                ? "No service principals on this page."
-                : "No service principals yet."}
-            </p>
-            {!query.afterPrincipal ? newPrincipal : null}
-          </div>
-        )}
-        <GovernanceResourcePages
-          href={`${filterHref("afterPrincipal")}#service-principals`}
-          next={
-            principalList.next &&
-            `${filterHref("afterPrincipal", principalList.next)}#service-principals`
-          }
-          previous={Boolean(query.afterPrincipal)}
-        />
-      </PageSection>
-      <PageSection
-        anchorId="credential-ownership"
-        className="scroll-mt-24"
-        title="Service credential bindings"
-      >
-        {bindings.length ? (
-          <div className="ui-sheet divide-y divide-border">
-            {bindings.map((credential) => (
-              <CredentialCard
-                credential={credential}
+    case "grant": {
+      const grant = grantList.selected;
+      if (!grant)
+        return (
+          <DetailsSection id="execution-grants" title="Permissions">
+            <Sheet>
+              <p className="type-secondary text-muted">This execution grant is unavailable.</p>
+            </Sheet>
+          </DetailsSection>
+        );
+      const state = grantState(data, grant);
+      const eventDependencies = grantSubscriptionDependencies(subscriptions, grant);
+      const unavailable = eventDependenciesUnavailable(subscriptions);
+      return (
+        <>
+          <ContentSection
+            actions={
+              <GrantAction
                 data={data}
-                key={credential.id}
+                eventDependencies={eventDependencies}
+                eventDependenciesUnavailable={unavailable}
+                grant={grant}
                 scope={scope}
               />
-            ))}
+            }
+            className="scroll-mt-24"
+            description={<Status label={state.status.label} value={state.status.value} />}
+            headingId="execution-grants-heading"
+            id="execution-grants"
+            title="Permissions"
+          >
+            <div className="ui-sheet min-w-0">
+              <GrantPermissions data={data} grant={grant} scope={scope} />
+            </div>
+            <GrantUsedBy
+              data={data}
+              eventDependencies={eventDependencies}
+              eventDependenciesUnavailable={unavailable}
+              grant={grant}
+              scope={scope}
+            />
+          </ContentSection>
+          {canApprove ? (
+            <GrantMachineTokens
+              key={`${source.id}:${grant.version}:${query.afterToken ?? ""}`}
+              asOf={data.asOf}
+              factoryActive={canApprove}
+              factoryId={factory.id}
+              footer={
+                query.afterToken || data.tokenList.next ? (
+                  <ResourceLinks
+                    href={`${workspaceGovernancePath(workspaceSlug, {
+                      factory: factory.id,
+                      grant: source.id,
+                    })}#machine-tokens`}
+                    next={
+                      data.tokenList.next &&
+                      `${workspaceGovernancePath(workspaceSlug, {
+                        factory: factory.id,
+                        grant: source.id,
+                        afterToken: data.tokenList.next,
+                      })}#machine-tokens`
+                    }
+                    previous={Boolean(query.afterToken)}
+                  />
+                ) : undefined
+              }
+              grant={grant}
+              paged={Boolean(query.afterToken)}
+              tokens={data.tokenList.entries}
+              workspaceId={scope.workspaceId}
+            />
+          ) : null}
+        </>
+      );
+    }
+    case "binding": {
+      const binding = data.bindings.find(({ id }) => id === data.selectedBindingId);
+      return (
+        <DetailsSection id="credential-ownership">
+          <div className="ui-sheet min-w-0">
+            {binding ? (
+              <CredentialDetails credential={binding} data={data} scope={scope} />
+            ) : (
+              <SheetLine>This credential binding is unavailable.</SheetLine>
+            )}
           </div>
-        ) : (
-          <p className="type-secondary text-muted">
-            {query.afterBinding
-              ? "No more credential bindings."
-              : "No service credentials attached yet."}
-          </p>
-        )}
-        <GovernanceResourcePages
-          href={`${filterHref("afterBinding")}#credential-ownership`}
-          next={nextBinding && `${filterHref("afterBinding", nextBinding)}#credential-ownership`}
-          previous={Boolean(query.afterBinding)}
-        />
-      </PageSection>
-    </>
+        </DetailsSection>
+      );
+    }
+    case "actor": {
+      const actor = data.memberOptions.find(({ id }) => id === source.id);
+      return (
+        <DetailsSection id="actor-details">
+          <Sheet>
+            <MetadataList>
+              <MetadataItem
+                label="Workspace member"
+                value={actor?.label ?? "Workspace member unavailable"}
+              />
+              <MetadataItem
+                label="Member ID"
+                monospace
+                value={<CopyGovernanceId label="Member ID" value={source.id} />}
+              />
+            </MetadataList>
+          </Sheet>
+        </DetailsSection>
+      );
+    }
+    case "mcp-binding": {
+      const { agent, binding, revision } = mcpBindingRecord(data, source.id);
+      return (
+        <DetailsSection id="mcp-binding-details">
+          <Sheet>
+            {binding || data.audit.events.length || query.beforeAudit ? (
+              <MetadataList>
+                <MetadataItem label="Agent" value={agent?.name ?? "Historical agent unavailable"} />
+                <MetadataItem
+                  label="MCP server revision"
+                  value={
+                    revision
+                      ? `${revision.factory_mcp_servers.name} · v${revision.revision_number}`
+                      : "Historical tool revision unavailable"
+                  }
+                />
+                {revision && (
+                  <MetadataItem
+                    label="Operations in this revision"
+                    value={revision.operation_names.join(", ") || "None"}
+                  />
+                )}
+                <MetadataItem
+                  label="Binding ID"
+                  monospace
+                  value={<CopyGovernanceId label="Binding ID" value={source.id} />}
+                />
+              </MetadataList>
+            ) : (
+              <p className="type-secondary text-muted">
+                This MCP credential binding is unavailable.
+              </p>
+            )}
+          </Sheet>
+        </DetailsSection>
+      );
+    }
+    case "event":
+      return null;
+  }
+}
+
+function DetailsSection({
+  children,
+  id,
+  title = "Details",
+}: {
+  children: ReactNode;
+  id: string;
+  title?: string;
+}) {
+  return (
+    <ContentSection className="scroll-mt-24" headingId={`${id}-heading`} id={id} title={title}>
+      {children}
+    </ContentSection>
   );
+}
+
+function mcpBindingRecord(data: GovernanceData, id: string) {
+  const binding = data.evidence.mcpBindings.find((row) => row.id === id);
+  const revision = data.evidence.toolRevisions.find((row) => row.id === binding?.tool_revision_id);
+  const agent = data.evidence.agents.find((row) => row.id === binding?.factory_agent_id);
+  return { agent, binding, revision };
+}
+
+/** The detail view's title and the line beneath it. */
+function recordHeading(
+  data: GovernanceData,
+  source: FactoryAuditSource,
+  factoryName: string,
+): { title: string; description: string } {
+  switch (source.kind) {
+    case "event": {
+      const event = data.audit.events[0];
+      return {
+        title: event ? governanceAuditEventLabel(event.action) : "Audit event",
+        description: `Audit event · ${factoryName}`,
+      };
+    }
+    case "principal":
+      return {
+        title: data.principalList.selected?.name ?? "Service principal",
+        description: `Service principal · ${factoryName}`,
+      };
+    case "grant": {
+      const grant = data.grantList.selected;
+      return {
+        title: grant ? grantName(data, grant) : "Execution grant",
+        description: grant
+          ? `Execution grant v${grant.version} · ${factoryName}`
+          : `Execution grant · ${factoryName}`,
+      };
+    }
+    case "binding": {
+      const binding = data.bindings.find(({ id }) => id === data.selectedBindingId);
+      return {
+        title: binding ? credentialName(data, binding) : "Service credential",
+        description: `Service credential · ${factoryName}`,
+      };
+    }
+    case "actor":
+      return {
+        title: data.memberOptions.find(({ id }) => id === source.id)?.label ?? "Workspace member",
+        description: `Workspace member · ${factoryName}`,
+      };
+    case "mcp-binding": {
+      const { agent, revision } = mcpBindingRecord(data, source.id);
+      return {
+        title:
+          agent && revision
+            ? `${agent.name} · ${revision.factory_mcp_servers.name}`
+            : "MCP credential binding",
+        description: `MCP credential binding · ${factoryName}`,
+      };
+    }
+  }
 }
 
 async function GovernancePage({
@@ -573,134 +904,81 @@ async function GovernancePage({
     ? `${workspaceSettingsPath(workspaceSlug, { category: "workspace", afterOAuthGrant })}#workspace-oauth-connections`
     : `${workspaceSettingsPath(workspaceSlug, { category: "personal", afterOAuthGrant })}#connected-clients`;
 
-  const selectedPrincipal = data.principalList.selected;
-  const selectedGrant = data.grantList.selected;
-  const selectedBinding = data.bindings.find(({ id }) => id === data.selectedBindingId);
-  const selectedEvent = source.data?.kind === "event" ? data.audit.events[0] : undefined;
-  const title = selectedEvent
-    ? governanceAuditEventLabel(selectedEvent.action)
-    : source.data?.kind === "principal" && selectedPrincipal
-      ? selectedPrincipal.name
-      : source.data?.kind === "grant" && selectedGrant
-        ? (principalName(data, selectedGrant.service_principal_id) ?? "Execution grant")
-        : source.data?.kind === "binding" && selectedBinding
-          ? (data.evidence.agents.find(({ id }) => id === selectedBinding.agentId)?.name ??
-            "Service credential binding")
-          : "Access";
+  const heading = source.data ? recordHeading(data, source.data, factory.name) : null;
+  const audit = (
+    <GovernanceAudit
+      cursor={beforeAudit}
+      data={data}
+      scope={scope}
+      source={source.data}
+      titleUsesEvent={source.data?.kind === "event" && data.audit.events.length > 0}
+    />
+  );
+
+  if (!heading) {
+    return (
+      <PageContainer className={PAGE_WIDTH_WITH_NAV}>
+        <PageHeader
+          actions={
+            <>
+              {factorySelector}
+              <Link
+                className="ui-button"
+                href={`${workspaceSettingsPath(workspaceSlug, {
+                  category: "workspace",
+                  manageFactory: factory.id,
+                })}#factory-management`}
+              >
+                Factory members
+              </Link>
+            </>
+          }
+          actionsRightOnDesktop
+          className="mb-8 sm:mb-10"
+          description="What this factory may do on its own, and how outside systems reach it."
+          title="Access"
+        />
+        <AccessNavLayout nav={<OnThisPage groups={onThisPageGroups(data, subscriptions)} />}>
+          <div className="min-w-0 space-y-10">
+            <AccessOverview
+              data={data}
+              filters={parsed.data}
+              oauthClientsHref={oauthClientsHref}
+              oauthConnectionsHref={oauthConnectionsHref}
+              scope={scope}
+              subscriptions={subscriptions}
+            />
+            {audit}
+          </div>
+        </AccessNavLayout>
+      </PageContainer>
+    );
+  }
 
   return (
-    <PageContainer className="pt-5 sm:pt-10">
+    <PageContainer>
       <PageHeader
-        actions={
-          <>
-            {factorySelector}
-            {!source.data && (
-              <details className="min-w-0 open:basis-full">
-                <summary className="type-secondary w-fit cursor-pointer rounded-sm py-2.5 focus-visible:outline-2 focus-visible:outline-accent">
-                  Jump to a section
-                </summary>
-                <nav
-                  aria-label="Access sections"
-                  className="type-secondary flex max-w-sm flex-wrap gap-x-4 gap-y-2 border-t border-border pt-2"
-                >
-                  <a
-                    className="text-accent underline underline-offset-4"
-                    href="#service-principals"
-                  >
-                    Service principals
-                  </a>
-                  <a
-                    className="text-accent underline underline-offset-4"
-                    href="#credential-ownership"
-                  >
-                    Credential bindings
-                  </a>
-                  <a
-                    className="text-accent underline underline-offset-4"
-                    href="#event-subscriptions"
-                  >
-                    Event subscriptions
-                  </a>
-                  <a className="text-accent underline underline-offset-4" href="#governance-audit">
-                    Access audit
-                  </a>
-                  <a
-                    className="text-accent underline underline-offset-4"
-                    href="#access-app-connections"
-                  >
-                    App connections
-                  </a>
-                </nav>
-              </details>
-            )}
-          </>
-        }
+        actions={factorySelector}
         actionsRightOnDesktop
-        className="mb-6 sm:mb-7"
+        className="mb-8 sm:mb-10"
+        description={heading.description}
         eyebrow={
-          source.data ? (
-            <BackLink className="hover:text-foreground" href={overviewHref}>
-              Back to access
-            </BackLink>
-          ) : undefined
+          <BackLink className="hover:text-foreground" href={overviewHref}>
+            Back to access
+          </BackLink>
         }
         eyebrowAsPlain
-        description={
-          source.data
-            ? `Factory: ${factory.name}`
-            : "Execution grants, service principals, credential bindings, event subscriptions, and audit log for this factory."
-        }
-        title={title}
+        title={heading.title}
       />
-      <div className="space-y-8">
-        <GovernanceResources
+      <div className="min-w-0 space-y-10">
+        <RecordDetails
           data={data}
           filters={parsed.data}
           scope={scope}
-          source={source.data}
+          source={source.data!}
           subscriptions={subscriptions}
         />
-        {!source.data && (
-          <GovernanceEventSubscriptions
-            key={factory.id}
-            data={subscriptions}
-            endpoint={`/api/workspaces/${scope.workspaceId}/factories/${factory.id}/event-subscriptions`}
-          />
-        )}
-        <GovernanceAudit
-          cursor={beforeAudit}
-          data={data}
-          scope={scope}
-          source={source.data}
-          titleUsesEvent={Boolean(selectedEvent)}
-        />
-        {!source.data && (
-          <nav
-            aria-label="OAuth settings"
-            className="flex scroll-mt-24 flex-wrap gap-2 border-t border-border pt-4"
-            id="access-app-connections"
-          >
-            <h2 className="type-section-title mb-1 basis-full">App connections</h2>
-            {scope.isOperator ? (
-              <Link
-                className="ui-button min-h-9 scroll-mt-24"
-                href={oauthClientsHref}
-                id="oauth-clients"
-              >
-                Manage workspace OAuth clients
-              </Link>
-            ) : null}
-            <Link
-              className="ui-button min-h-9 scroll-mt-24"
-              href={oauthConnectionsHref}
-              id="connected-clients"
-            >
-              {scope.isOperator
-                ? "Manage workspace app connections"
-                : "Manage your app connections"}
-            </Link>
-          </nav>
-        )}
+        {audit}
       </div>
     </PageContainer>
   );
@@ -720,18 +998,29 @@ export default scopeFactoryIndex(GovernancePage, {
     const grant = data.grantList.selected;
     if (kind === "event" ? data.audit.events.length !== 1 : !grant) return null;
     return (
-      <PageContainer className="pt-5 sm:pt-10">
+      <PageContainer>
         <PageHeader
-          title="Access"
-          eyebrow={factory.name}
+          className="mb-8 sm:mb-10"
           description="Retained record · read-only"
+          eyebrow={factory.name}
+          title="Access"
         />
         {grant ? (
-          <PageSection anchorId="execution-grants" title="Execution grant">
-            <div className="ui-sheet">
-              <GrantCard data={data} focused grant={grant} scope={scope} />
+          <ContentSection
+            description={
+              <Status
+                label={grantState(data, grant).status.label}
+                value={grantState(data, grant).status.value}
+              />
+            }
+            headingId="execution-grants-heading"
+            id="execution-grants"
+            title="Permissions"
+          >
+            <div className="ui-sheet min-w-0">
+              <GrantPermissions data={data} grant={grant} scope={scope} />
             </div>
-          </PageSection>
+          </ContentSection>
         ) : (
           <GovernanceAudit data={data} scope={scope} source={source} />
         )}

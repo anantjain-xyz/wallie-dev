@@ -127,6 +127,7 @@ it("resolves off-page principals with factory scope independently of the picker 
     github_repository_id: fixtureId(2101),
     read_context_repository_ids: [],
     tool_ids: [],
+    command_scopes: [],
     execution_policy_revision_id: fixtureId(2102),
     version: 2,
     revoked_at: null,
@@ -257,3 +258,117 @@ it.each([
     });
   },
 );
+
+it("reads the factory's machine tokens on the main page and one grant's on the grant view", async () => {
+  const tokenRequests: URL[] = [];
+  const supabase = createClient<Database>("https://governance.example.test", "viewer-fixture", {
+    auth: { persistSession: false },
+    global: {
+      fetch: async (input) => {
+        const url = new URL(String(input));
+        if (url.pathname.endsWith("/factory_machine_tokens") && url.searchParams.has("limit")) {
+          tokenRequests.push(url);
+        }
+        return url.pathname.endsWith("/maybeSingle") ? Response.json(null) : Response.json([]);
+      },
+    },
+  });
+  const governance = governanceScope(supabase);
+
+  await loadGovernance(governance, {});
+  expect(tokenRequests).toHaveLength(1);
+  expect(tokenRequests[0]?.searchParams.get("factory_id")).toBe(`eq.${factoryId}`);
+  expect(tokenRequests[0]?.searchParams.has("execution_grant_id")).toBe(false);
+  expect(tokenRequests[0]?.searchParams.get("select")).toContain("execution_grant_id");
+
+  tokenRequests.length = 0;
+  const grantId = fixtureId(2004);
+  await loadGovernance(governance, { source: { kind: "grant", id: grantId } }).catch(() => null);
+  expect(tokenRequests).toHaveLength(1);
+  expect(tokenRequests[0]?.searchParams.get("execution_grant_id")).toBe(`eq.${grantId}`);
+
+  tokenRequests.length = 0;
+  await loadGovernance(governance, { source: { kind: "principal", id: fixtureId(2007) } }).catch(
+    () => null,
+  );
+  expect(tokenRequests).toHaveLength(0);
+});
+
+it("keeps the main page when only the token list fails, and fails a grant view as before", async () => {
+  const supabase = createClient<Database>("https://governance.example.test", "viewer-fixture", {
+    auth: { persistSession: false },
+    global: {
+      fetch: async (input) => {
+        const url = new URL(String(input));
+        if (url.pathname.endsWith("/factory_machine_tokens") && url.searchParams.has("limit")) {
+          return Response.json({ message: "Synthetic token read failed" }, { status: 500 });
+        }
+        return Response.json([]);
+      },
+    },
+  });
+  const governance = governanceScope(supabase);
+
+  const data = await loadGovernance(governance, {});
+  expect(data.tokensUnavailable).toBe(true);
+  expect(data.tokenList.entries).toEqual([]);
+  expect(data.canApprove).toBe(true);
+
+  await expect(
+    loadGovernance(governance, { source: { kind: "grant", id: fixtureId(2004) } }),
+  ).rejects.toMatchObject({ message: "Synthetic token read failed" });
+});
+
+it("reads every grant that can issue tokens apart from the grant page, on the main page only", async () => {
+  const issuableReads: URL[] = [];
+  const grant = (n: number, command_scopes: string[]) => ({
+    id: fixtureId(n),
+    service_principal_id: fixtureId(25),
+    github_repository_id: fixtureId(2101),
+    read_context_repository_ids: [],
+    tool_ids: [],
+    command_scopes,
+    execution_policy_revision_id: fixtureId(2102),
+    version: 1,
+    revoked_at: null,
+    expires_at: "2099-01-01T00:00:00Z",
+  });
+  const supabase = createClient<Database>("https://governance.example.test", "viewer-fixture", {
+    auth: { persistSession: false },
+    global: {
+      fetch: async (input, init) => {
+        const url = new URL(String(input));
+        if (
+          url.pathname.endsWith("/factory_execution_grants") &&
+          url.searchParams.get("revoked_at") === "is.null"
+        ) {
+          issuableReads.push(url);
+          expect(new Headers(init?.headers).get("authorization")).toBe("Bearer viewer-fixture");
+          return Response.json([grant(2201, ["sessions:read"]), grant(2202, [])]);
+        }
+        return Response.json([]);
+      },
+    },
+  });
+  const governance = governanceScope(supabase);
+
+  const data = await loadGovernance(governance, { afterGrant: fixtureId(2300) });
+  expect(issuableReads).toHaveLength(1);
+  const [read] = issuableReads;
+  expect(read?.searchParams.get("workspace_id")).toBe(`eq.${workspaceId}`);
+  expect(read?.searchParams.get("factory_id")).toBe(`eq.${factoryId}`);
+  expect(read?.searchParams.get("expires_at")).toMatch(/^gt\./);
+  expect(read?.searchParams.has("id")).toBe(false);
+  expect(read?.searchParams.get("select")).not.toMatch(/secret|hash|credential/);
+  expect(data.grantList.entries).toEqual([]);
+  expect(data.issuableGrants.map(({ id }) => id)).toEqual([fixtureId(2201)]);
+
+  issuableReads.length = 0;
+  await loadGovernance(governance, { source: { kind: "grant", id: fixtureId(2201) } }).catch(
+    () => null,
+  );
+  await loadGovernance(governance, { source: { kind: "principal", id: fixtureId(25) } }).catch(
+    () => null,
+  );
+  expect(issuableReads).toHaveLength(0);
+});
