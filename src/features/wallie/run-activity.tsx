@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { memo, type ReactNode, useId, useMemo, useState } from "react";
 
 import { useSessionRunFocus } from "@/features/sessions/detail/session-activity-presentation";
@@ -18,11 +19,7 @@ import {
   messagesFailedCopy,
   type WallieRealtimeConnectionState,
 } from "@/features/wallie/activity-summary";
-import {
-  SessionRunTranscript,
-  TranscriptList,
-  TranscriptRow,
-} from "@/features/wallie/run-transcript-live";
+import { TranscriptList, TranscriptRow } from "@/features/wallie/run-transcript-row";
 import type { WallieRun, WallieRunMessage, WallieRunUsage } from "@/features/wallie/types";
 import { LiveConnectionNotice } from "./live-connection-notice";
 import { cn } from "@/lib/utils";
@@ -30,6 +27,24 @@ import {
   sanitizeRunFailureDiagnostic,
   VERCEL_SANDBOX_FAILURE_DIAGNOSTIC_MAX_LENGTH,
 } from "@/lib/pipeline/failure-diagnostic";
+
+// Read with the card's first opening, so pages that only list runs don't ship it.
+const SessionRunTranscript = dynamic(
+  () =>
+    import("@/features/wallie/run-transcript-live").then(
+      ({ SessionRunTranscript }) => SessionRunTranscript,
+    ),
+  {
+    loading: () => (
+      <section aria-label="Transcript" className="min-w-0">
+        <h3 className="text-sm font-semibold text-foreground">Transcript</h3>
+        <p className="mt-2 type-body text-muted" role="status">
+          Loading transcript…
+        </p>
+      </section>
+    ),
+  },
+);
 
 function formatStageRunLabel(run: WallieRun) {
   if (run.stageName) return `${run.stageName} run`;

@@ -1,0 +1,62 @@
+import type { ReactNode } from "react";
+
+import { formatUtcTimestamp } from "@/components/shared/time-format";
+import { cn } from "@/lib/utils";
+
+import styles from "./run-record.module.css";
+
+/** The one list every recorded run line is drawn in. */
+export function TranscriptList({ children, label }: { children: ReactNode; label: string }) {
+  return (
+    <ol aria-label={label} className={cn("mt-3 divide-y divide-border", styles.trace)}>
+      {children}
+    </ol>
+  );
+}
+
+export function TranscriptRow({
+  causationSequence = null,
+  code = false,
+  createdAt,
+  label,
+  sequence,
+  text,
+  truncated = false,
+}: {
+  causationSequence?: number | null;
+  code?: boolean;
+  createdAt: string;
+  label: string;
+  sequence?: number;
+  text?: string;
+  truncated?: boolean;
+}) {
+  return (
+    <li className="min-w-0 py-2.5">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="type-label font-semibold text-foreground">{label}</span>
+        {sequence !== undefined ? (
+          <span className="type-annotation text-muted">#{sequence}</span>
+        ) : null}
+        {causationSequence !== null ? (
+          <span className="type-annotation text-muted">From #{causationSequence}</span>
+        ) : null}
+        <time className="type-annotation text-muted" dateTime={createdAt}>
+          {formatUtcTimestamp(createdAt)}
+        </time>
+        {truncated ? <span className="type-annotation text-warning">Shortened</span> : null}
+      </div>
+      {text ? (
+        <p className="type-body mt-1 max-w-[70ch] whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
+          {code ? (
+            <code className="type-code" translate="no">
+              {text}
+            </code>
+          ) : (
+            text
+          )}
+        </p>
+      ) : null}
+    </li>
+  );
+}
