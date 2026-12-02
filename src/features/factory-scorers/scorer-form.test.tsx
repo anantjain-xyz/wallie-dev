@@ -38,7 +38,7 @@ afterEach(() => {
   push.mockReset();
 });
 
-it("validates numeric thresholds locally and publishes the exact valid rubric", async () => {
+it("validates numeric thresholds locally and creates the exact valid rubric", async () => {
   const fetch = vi.fn(async (_url: string, init: RequestInit) => {
     const { definition } = JSON.parse(String(init.body));
     return Response.json(
@@ -90,7 +90,7 @@ it("validates numeric thresholds locally and publishes the exact valid rubric", 
     "Rubric settings are valid. No runs were evaluated.",
   );
   expect(fetch).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Publish scorer" }));
+  fireEvent.click(screen.getByRole("button", { name: "Create scorer" }));
   await waitFor(() =>
     expect(push).toHaveBeenCalledWith(
       `${scorerHref}&revision=${revisionId}&published=${revisionId}`,
@@ -114,7 +114,7 @@ it("validates numeric thresholds locally and publishes the exact valid rubric", 
   });
 });
 
-it("keeps a stale rubric draft and requires a reload before another publish", async () => {
+it("keeps a stale rubric draft and requires a reload before another save", async () => {
   const fetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
     Response.json(
       { error: "The scorer changed. Reload before publishing.", code: "stale_revision" },
@@ -136,9 +136,9 @@ it("keeps a stale rubric draft and requires a reload before another publish", as
   );
   const rubric = screen.getByRole("textbox", { name: "Rubric" });
   fireEvent.change(rubric, { target: { value: "Preserve my edits." } });
-  const publish = screen.getByRole("button", { name: "Publish revision" });
+  const publish = screen.getByRole("button", { name: "Save revision" });
   fireEvent.click(publish);
-  expect(await screen.findByRole("alert")).toHaveTextContent("Another revision was published.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Another revision was saved.");
   expect(rubric).toHaveValue("Preserve my edits.");
   expect(publish).toBeDisabled();
   expect(screen.getByRole("link", { name: "Reload latest revision" })).toHaveAttribute(
@@ -164,7 +164,7 @@ it("keeps a stale rubric draft and requires a reload before another publish", as
   expect(push).not.toHaveBeenCalled();
 });
 
-it("checks the exact publication after a malformed receipt and keeps the submitted rubric", async () => {
+it("checks the exact saved revision after a malformed receipt and keeps the submitted rubric", async () => {
   const text = "Verify the next illustration caption.";
   const fetch = vi
     .fn<typeof globalThis.fetch>()
@@ -189,13 +189,11 @@ it("checks the exact publication after a malformed receipt and keeps the submitt
   );
   const rubric = screen.getByRole("textbox", { name: "Rubric" });
   fireEvent.change(rubric, { target: { value: text } });
-  const publish = screen.getByRole("button", { name: "Publish revision" });
+  const publish = screen.getByRole("button", { name: "Save revision" });
   fireEvent.click(publish);
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Couldn’t confirm the published revision",
-  );
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t confirm the saved revision");
   expect(publish).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: "Check published rubric" }));
+  fireEvent.click(screen.getByRole("button", { name: "Check saved rubric" }));
   expect(await screen.findByRole("link", { name: /View matching revision/ })).toHaveAttribute(
     "href",
     `${scorerHref}&revision=${revisionId}`,
@@ -222,7 +220,7 @@ it("does not retry an unconfirmed rubric with a server-generated identifier", as
     target: { value: original.rubric },
   });
   fireEvent.click(screen.getByRole("checkbox", { name: "Code diff" }));
-  const publish = screen.getByRole("button", { name: "Publish scorer" });
+  const publish = screen.getByRole("button", { name: "Create scorer" });
   fireEvent.click(publish);
   const recovery = await screen.findByRole("link", { name: /Find scorer in this factory/ });
   expect(recovery).toHaveAttribute("href", `/w/acme/scorers?factory=${factoryId}&q=Sketch+check`);
@@ -302,7 +300,7 @@ it("reopens Advanced and keeps a custom identifier after a collision", async () 
   const slug = screen.getByLabelText("Identifier");
   fireEvent.change(slug, { target: { value: "my-scorer" } });
   fireEvent.click(advanced);
-  fireEvent.click(screen.getByRole("button", { name: "Publish scorer" }));
+  fireEvent.click(screen.getByRole("button", { name: "Create scorer" }));
   await waitFor(() => expect(slug).toHaveFocus());
   expect(slug).toHaveValue("my-scorer");
   expect(slug).toHaveAccessibleDescription(/already in use/);

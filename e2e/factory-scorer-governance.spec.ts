@@ -66,7 +66,7 @@ test("a factory operator disputes a verdict, creates a calibration set, and requ
       .fill(
         "Score the retained artifact against the reconciliation behavior after reviewer calibration.",
       );
-    await page.getByRole("button", { name: "Publish revision", exact: true }).click();
+    await page.getByRole("button", { name: "Save revision", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Revision 3", exact: true })).toBeVisible();
     const revision = z.uuid().parse(new URL(page.url()).searchParams.get("revision"));
 

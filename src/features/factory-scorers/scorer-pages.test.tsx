@@ -86,13 +86,11 @@ it("shows the exact historical rubric and links that revision for binding withou
   expect(container.querySelector("pre")?.textContent).toBe(historical.rubric);
   expect(screen.getByText("Read-only revision")).toBeVisible();
   expect(screen.getByText("Historical")).toBeVisible();
-  expect(screen.getByText("Latest published")).toBeVisible();
-  expect(screen.getAllByText("Active in factory")).toHaveLength(2);
+  expect(screen.getByText("Latest")).toBeVisible();
+  expect(screen.getAllByText("In release")).toHaveLength(2);
   expect(screen.queryByRole("textbox", { name: "Rubric" })).not.toBeInTheDocument();
   expect(
-    screen
-      .getByRole("link", { name: "Select revision 1 in Runtime & Releases" })
-      .getAttribute("href"),
+    screen.getByRole("link", { name: "Pin revision 1 in Runtime & Releases" }).getAttribute("href"),
   ).toContain(`scorerRevision=${historicalId}`);
 });
 
@@ -131,7 +129,7 @@ it("keeps a dirty draft and its original revision when history paging discovers 
     expect(screen.getByRole("heading", { name: "Revision 2" })).toBeVisible();
     expect(screen.getByRole("textbox", { name: "Rubric" })).toBe(rubric);
     expect(rubric).toHaveValue("Unpublished rule");
-    expect(screen.getByRole("button", { name: "Publish revision" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save revision" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Copy edits" })).toBeVisible();
   }
 });
@@ -149,7 +147,7 @@ it("gives a read-only member no authoring or binding controls even on the latest
   expect(screen.getByRole("heading", { name: "Revision 2" })).toBeVisible();
   expect(screen.queryByRole("textbox", { name: "Rubric" })).not.toBeInTheDocument();
   expect(
-    screen.queryByRole("link", { name: /Select revision .* in Runtime & Releases/ }),
+    screen.queryByRole("link", { name: /Pin revision .* in Runtime & Releases/ }),
   ).not.toBeInTheDocument();
 });
 

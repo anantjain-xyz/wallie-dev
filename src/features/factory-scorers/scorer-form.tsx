@@ -176,12 +176,12 @@ export function ScorerForm({
           setUnconfirmed(command);
           setChecked(false);
           throw new Error(
-            "Couldn’t confirm the published revision. Check the scorer before publishing again.",
+            "Couldn’t confirm the saved revision. Check the scorer before saving again.",
           );
         }
         if (!create && failure.code === "stale_revision") {
           setConflict(true);
-          throw new Error("Another revision was published.");
+          throw new Error("Another revision was saved.");
         } else if (
           create &&
           failure.code === "identifier_in_use" &&
@@ -194,19 +194,17 @@ export function ScorerForm({
           });
         }
         if (failure.status === 403)
-          throw new Error(
-            "You need permission to manage this factory to publish scorer revisions.",
-          );
+          throw new Error("You need permission to manage this factory to save scorer revisions.");
         if (failure.code === "identifier_in_use")
           throw new Error("A scorer with this identifier already exists in this factory.");
         if (failure.status === 400 || failure.status === 422)
-          throw new Error("Check the rubric’s evidence and scoring rules before publishing.");
+          throw new Error("Check the rubric’s evidence and scoring rules before saving.");
         throw new Error(
-          "Couldn’t publish the rubric. Check the scorer and factory before trying again.",
+          "Couldn’t save the rubric. Check the scorer and factory before trying again.",
         );
       }
     },
-    errorText: create ? "Could not publish the scorer." : "Could not publish the rubric revision.",
+    errorText: create ? "Could not create the scorer." : "Could not save the rubric revision.",
     setFlashMessage: setMessage,
     onSuccess({ revision }) {
       if (dirty) dirty.current = false;
@@ -388,7 +386,7 @@ export function ScorerForm({
         ? Object.keys(nextErrors).length > 1
           ? { kind: "error", text: "Fix the highlighted fields." }
           : null
-        : { kind: "error", text: "Review the draft rubric before publishing." },
+        : { kind: "error", text: "Review the rubric before saving." },
     );
     return null;
   }
@@ -430,8 +428,8 @@ export function ScorerForm({
         <div className="space-y-2 rounded-md border border-border p-3">
           {requiresReload ? (
             <p className="type-secondary">
-              Another revision was published. Reloading discards these edits. Copy them first to
-              compare with the latest revision.
+              Another revision was saved. Reloading discards these edits. Copy them first to compare
+              with the latest revision.
             </p>
           ) : null}
           <div className="flex flex-wrap gap-2">
@@ -625,9 +623,9 @@ export function ScorerForm({
           </details>
         ) : null}
         <p className="type-secondary break-words text-muted">
-          Publishes this rubric in{" "}
-          <strong className="font-medium text-foreground">{factoryLabel}</strong>. The revision used
-          for new sessions won’t change.
+          Saves a revision in{" "}
+          <strong className="font-medium text-foreground">{factoryLabel}</strong>. It grades nothing
+          until a release pins it.
         </p>
         <div className="flex flex-wrap items-start justify-between gap-3 border-t border-border pt-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -660,9 +658,9 @@ export function ScorerForm({
             </button>
             <button className="ui-button ui-button-primary" disabled={requiresReload} type="submit">
               <ActionButtonLabel
-                idle={create ? "Publish scorer" : "Publish revision"}
+                idle={create ? "Create scorer" : "Save revision"}
                 pending={action.isBusy}
-                pendingLabel="Publishing…"
+                pendingLabel="Saving…"
               />
             </button>
           </div>
@@ -679,7 +677,7 @@ export function ScorerForm({
             <>
               <p className="type-secondary text-muted">
                 Wallie chooses the identifier when you leave it blank. Check this factory’s scorers
-                before publishing again.
+                before saving again.
               </p>
               <a
                 className="ui-button"
@@ -702,7 +700,7 @@ export function ScorerForm({
                 onClick={() => void check.run(unconfirmed)}
               >
                 <ActionButtonLabel
-                  idle="Check published rubric"
+                  idle="Check saved rubric"
                   pending={check.isBusy}
                   pendingLabel="Checking rubric…"
                 />

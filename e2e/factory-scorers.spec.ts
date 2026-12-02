@@ -77,8 +77,8 @@ test("an operator authors, binds, and revisits exact scorer revisions", async ({
       (response) => response.url().endsWith(createApi) && response.request().method() === "POST",
     );
     try {
-      await page.getByRole("button", { name: "Publish scorer", exact: true }).click();
-      await expect(page.getByRole("button", { name: /Publishing/ })).toBeDisabled();
+      await page.getByRole("button", { name: "Create scorer", exact: true }).click();
+      await expect(page.getByRole("button", { name: /Saving/ })).toBeDisabled();
       await capture(page, info, "02-scorer-publishing");
     } finally {
       releaseCreate();
@@ -90,7 +90,9 @@ test("an operator authors, binds, and revisits exact scorer revisions", async ({
     await expect(
       page
         .getByRole("status")
-        .filter({ hasText: "Revision 1 published. The active factory binding is unchanged." }),
+        .filter({
+          hasText: "Revision 1 saved. Nothing is scored with it until a release pins it.",
+        }),
     ).toBeVisible();
     const detail = page.url();
     const concurrent = await page.context().newPage();
@@ -99,10 +101,10 @@ test("an operator authors, binds, and revisits exact scorer revisions", async ({
       const editableRubric = concurrent.getByRole("textbox", { name: "Rubric", exact: true });
       await editableRubric.fill(pendingRubric);
       await page.getByRole("textbox", { name: "Rubric", exact: true }).fill(secondRubric);
-      await page.getByRole("button", { name: "Publish revision", exact: true }).click();
+      await page.getByRole("button", { name: "Save revision", exact: true }).click();
       await expect(page.getByRole("link", { name: /Revision 2/ })).toBeVisible();
 
-      await concurrent.getByRole("button", { name: "Publish revision", exact: true }).click();
+      await concurrent.getByRole("button", { name: "Save revision", exact: true }).click();
       await expect(concurrent.getByRole("link", { name: "Reload latest revision" })).toBeVisible();
       await expect(editableRubric).toHaveValue(pendingRubric);
       await capture(concurrent, info, "03-scorer-revision-conflict");
@@ -121,9 +123,7 @@ test("an operator authors, binds, and revisits exact scorer revisions", async ({
 
     await page.getByRole("link", { name: /Revision 1/ }).click();
     await expect(page.getByText(firstRubric, { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Publish revision", exact: true })).toHaveCount(
-      0,
-    );
+    await expect(page.getByRole("button", { name: "Save revision", exact: true })).toHaveCount(0);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: "Switch to dark mode" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -131,7 +131,7 @@ test("an operator authors, binds, and revisits exact scorer revisions", async ({
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page
-      .getByRole("link", { name: "Select revision 1 in Runtime & Releases", exact: true })
+      .getByRole("link", { name: "Pin revision 1 in Runtime & Releases", exact: true })
       .click();
     await expect(
       page.getByRole("button", { name: "Remove Invoice verification · Revision 1" }),

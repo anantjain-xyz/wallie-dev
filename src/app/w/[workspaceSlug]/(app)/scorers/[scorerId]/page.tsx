@@ -101,10 +101,10 @@ export default async function ScorerDetailPage({
               </ScorerDraftLink>
               <div className="flex flex-wrap gap-2">
                 {entry.id === latest.id ? (
-                  <Status compact label="Latest published" value="approved" />
+                  <Status compact label="Latest" value="not_started" />
                 ) : null}
                 {activePins.includes(entry.id) ? (
-                  <Status compact label="Active in factory" value="approved" />
+                  <Status compact label="In release" value="approved" />
                 ) : null}
               </div>
             </li>
@@ -178,18 +178,21 @@ export default async function ScorerDetailPage({
         <div className="space-y-8">
           {published ? (
             <p className="ui-sheet type-secondary px-4 py-3 sm:px-5" role="status">
-              Revision {selected.revision_number} published. The active factory binding is
-              unchanged.
+              Revision {selected.revision_number} saved. Nothing is scored with it until a release
+              pins it.
             </p>
           ) : null}
           <PageSection
             statusBadge={
               <div className="flex flex-wrap items-center gap-2">
                 <Status
-                  label={historical ? "Historical" : "Latest published"}
-                  value={historical ? "archived" : "approved"}
+                  label={historical ? "Historical" : "Latest"}
+                  value={historical ? "archived" : "not_started"}
                 />
-                {active ? <Status label="Active in factory" value="approved" /> : null}
+                <Status
+                  label={active ? "In release" : "Not in release"}
+                  value={active ? "approved" : "not_started"}
+                />
               </div>
             }
             tagline={historical ? "Read-only revision" : undefined}
@@ -205,16 +208,16 @@ export default async function ScorerDetailPage({
                       scorerRevision: selected.id,
                     })}
                   >
-                    Select revision {selected.revision_number} in Runtime &amp; Releases
+                    Pin revision {selected.revision_number} in Runtime &amp; Releases
                   </ScorerDraftLink>
                 </div>
               ) : null}
               <p className="type-secondary mt-3 text-muted">
-                {active ? "Selected in the published definition." : "Published but not selected."}
+                {active ? "In release." : "Not in release."}
                 {!active && factory.status === "active"
                   ? canBind
-                    ? " To use this revision for new sessions, select it in Runtime & Releases and publish the factory definition."
-                    : " Ask a workspace owner or admin to select this revision in Runtime & Releases and publish the factory definition."
+                    ? " To use this revision for new sessions, pin it in Runtime & Releases and publish a release."
+                    : " Ask a workspace owner or admin to pin this revision in Runtime & Releases and publish a release."
                   : null}
               </p>
             </ScorerDefinitionView>

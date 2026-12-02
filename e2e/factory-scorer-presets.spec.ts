@@ -79,7 +79,7 @@ test("an operator copies, edits, and publishes a scorer preset", async ({
     await expect(
       page.getByText("Rubric settings are valid. No runs were evaluated."),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Publish scorer", exact: true }).click();
+    await page.getByRole("button", { name: "Create scorer", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Invoice regression coverage" })).toBeVisible();
     await expect(page.getByRole("code").filter({ hasText: customRubric })).toBeVisible();
 
