@@ -412,7 +412,10 @@ test("Inbox still opens the exact review and Runs remains a separate attempt rou
   ).toBeVisible();
   await expect(inbox).toHaveAttribute("href", inboxHref);
 
-  const runs = rail.getByRole("link", { name: "Runs", exact: true });
+  await rail.getByRole("link", { name: "Insights", exact: true }).click();
+  const runs = page
+    .getByRole("navigation", { name: "Insights views" })
+    .getByRole("link", { name: "Runs", exact: true });
   const runsHref = `${boardPath}/runs?factory=${firstReviewFactoryId}`;
   await expect(runs).toHaveAttribute("href", runsHref);
   await runs.click();

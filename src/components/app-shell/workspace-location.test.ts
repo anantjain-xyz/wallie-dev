@@ -48,8 +48,8 @@ describe("workspace location contract", () => {
   it.each([
     ["", "sessions", "Board", false],
     ["/sessions/112", "sessions", "List", true],
-    ["/runs", "runs", undefined, false],
-    ["/runs/run", "runs", undefined, true],
+    ["/runs", "insights", "Runs", false],
+    ["/runs/run", "insights", "Runs", true],
     ["/analytics", "insights", "Analytics", false],
     ["/improvements/proposal", "insights", "Failures", true],
     ["/benchmarks/suite/comparisons/comparison/trials/trial", "insights", "Benchmarks", true],

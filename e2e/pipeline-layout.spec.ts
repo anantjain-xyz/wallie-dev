@@ -245,7 +245,7 @@ for (const width of [320, 390, 768]) {
     await expect(drawer).toBeVisible();
     for (const [name, href] of [
       ["Sessions", "/w/proof"],
-      ["Runs", "/w/proof/runs"],
+      ["Insights", "/w/proof/analytics"],
       ["Settings", "/w/proof/settings"],
     ]) {
       const destination = drawer.getByRole("link", { name, exact: true });

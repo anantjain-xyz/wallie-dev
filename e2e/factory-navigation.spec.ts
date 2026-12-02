@@ -576,8 +576,12 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     await capture(page, info, "04-restricted-factory-unavailable");
 
     await page.goto(`${sessionsPath}?factory=${visibleFactory.id}`);
-    const runsEntry = page
+    await page
       .getByRole("navigation", { name: "Workspace navigation", exact: true })
+      .getByRole("link", { name: "Insights", exact: true })
+      .press("Enter");
+    const runsEntry = page
+      .getByRole("navigation", { name: "Insights views", exact: true })
       .getByRole("link", { name: "Runs", exact: true });
     const scopedRuns = `${runsPath}?factory=${visibleFactory.id}`;
     await expect(runsEntry).toHaveAttribute("href", scopedRuns);

@@ -11,8 +11,9 @@ const definition = `${settings}/factory-definition`;
 
 const factoryOverview = `${workspace}/factory`;
 
+const runsPage = { title: "Runs", path: runs, oldLink: "Sessions" } as const;
+
 const destinations = [
-  { title: "Runs", path: runs, group: "Runs", oldLink: "Sessions" },
   {
     title: "Overview",
     path: factoryOverview,
@@ -23,7 +24,10 @@ const destinations = [
   { title: "Automations", path: automations, group: "Factory", oldLink: "Back to Settings" },
 ] as const;
 
-async function expectPeerHeader(page: Page, destination: (typeof destinations)[number]) {
+async function expectPeerHeader(
+  page: Page,
+  destination: (typeof destinations)[number] | typeof runsPage,
+) {
   await expect(page).toHaveURL((url) => url.pathname === destination.path);
   const heading =
     "heading" in destination
@@ -45,7 +49,7 @@ for (const width of [1440, 390]) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await signIn(page, sessions);
 
-    for (const destination of destinations) {
+    for (const destination of [runsPage, ...destinations]) {
       await page.goto(destination.path);
       await expectPeerHeader(page, destination);
     }
@@ -120,6 +124,10 @@ test("Settings and Sessions launches keep scoped recovery and exact run returns"
   await page.goto(`${sessions}?factory=all`);
   await page
     .getByRole("navigation", { name: "Workspace navigation" })
+    .getByRole("link", { name: "Insights", exact: true })
+    .click();
+  await page
+    .getByRole("navigation", { name: "Insights views" })
     .getByRole("link", { name: "Runs", exact: true })
     .click();
   await expect(page).toHaveURL(`${runs}?factory=all`);
@@ -192,6 +200,11 @@ test("unavailable selections still offer scoped recovery", async ({ page }) => {
   await expect(
     page
       .getByRole("navigation", { name: "Workspace navigation" })
+      .getByRole("link", { name: "Insights", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(
+    page
+      .getByRole("navigation", { name: "Insights views" })
       .getByRole("link", { name: "Runs", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   const backToRuns = main.getByRole("link", { name: "Back to filtered runs", exact: true });

@@ -174,14 +174,14 @@ describe("workspace scope route wiring", () => {
   });
 
   it("keeps the real Runs route and feeds only valid catalog fields into its strict parser", async () => {
-    const { sidebar } = getGroupedWorkspaceNavigation({
+    const { tabs } = getGroupedWorkspaceNavigation({
       canManageDefinition: true,
       factories: [platform, mobile],
-      pathname: "/w/tandem/sessions",
+      pathname: "/w/tandem/analytics",
       scope: { kind: "factory", factory: mobile },
       workspaceSlug: slug,
     });
-    const runs = sidebar.find(({ id }) => id === "runs");
+    const runs = tabs.find(({ label }) => label === "Runs");
     expect(runs?.href).toBe(`/w/tandem/runs?factory=${mobile.id}`);
     const address = new URL(runs!.href, "https://example.test");
     address.searchParams.set("status", "success");
