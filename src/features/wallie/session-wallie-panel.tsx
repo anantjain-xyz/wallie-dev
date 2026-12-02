@@ -273,6 +273,15 @@ function SessionWalliePanelContent({
       : hasActiveRun
         ? "A run is already queued or running. Wait for it to finish before retrying."
         : null);
+  // Each run card shows this beside a failed or stopped attempt that offers no retry. It is never
+  // a page-level notice: an active or completed attempt has no retry to explain. Archived
+  // sessions say so once, above the runs.
+  const retryUnavailableNote =
+    session.archivedAt || !retryUnavailableReason
+      ? null
+      : sessionRunBlock?.code === "session_not_runnable"
+        ? `${retryUnavailableReason} Historical attempts are read-only.`
+        : retryUnavailableReason;
   const displayRuns = useMemo(
     () =>
       runs.map((run) => ({
@@ -704,17 +713,22 @@ function SessionWalliePanelContent({
   const retryConfiguration = initialData.factoryPinned
     ? "Uses the session’s pinned factory configuration."
     : "Execution uses code mode if a repository is linked when the attempt starts, otherwise project mode.";
-  const retryDescription = (run: WallieRun) =>
-    (presentation?.currentStage.name
-      ? `Queues another attempt for ${presentation.currentStage.name}.`
-      : "Queues another attempt.") +
-    " Earlier attempts stay in history. Completed stages won’t rerun." +
-    (presentation?.currentStage.phaseStatus === "awaiting_review"
-      ? " The current review closes when the retry starts. The new artifact will need review."
-      : "") +
-    runBlockingReasons(run)
-      .map((reason) => ` ${reason.message}`)
-      .join("");
+  const retryDescription = (run: WallieRun) => {
+    // A disabled Retry explains what blocks it instead of describing an action it can't take.
+    const blockers = runBlockingReasons(run);
+    if (blockers.length > 0) {
+      return `Retry is unavailable. ${blockers.map((reason) => reason.message).join(" ")}`;
+    }
+    return (
+      (presentation?.currentStage.name
+        ? `Queues another attempt for ${presentation.currentStage.name}.`
+        : "Queues another attempt.") +
+      " Earlier attempts stay in history. Completed stages won’t rerun." +
+      (presentation?.currentStage.phaseStatus === "awaiting_review"
+        ? " The current review closes when the retry starts. The new artifact will need review."
+        : "")
+    );
+  };
 
   const handleRetryRun = useCallback(
     async (runId: string) => {
@@ -1005,15 +1019,6 @@ function SessionWalliePanelContent({
         </div>
       ) : null}
 
-      {!isArchived && retryUnavailableReason ? (
-        <p className="text-sm leading-5 text-muted" role="status">
-          {retryUnavailableReason}
-          {sessionRunBlock?.code === "session_not_runnable"
-            ? " Historical attempts are read-only."
-            : ""}
-        </p>
-      ) : null}
-
       {runs.length === 0 && !sessionRunBlock && blockingReasons.length > 0 ? (
         <details
           className="rounded-[6px] border border-border bg-control-muted p-4 text-sm leading-6 text-muted"
@@ -1071,6 +1076,7 @@ function SessionWalliePanelContent({
               retryStageName={presentation?.currentStage.name}
               retryDescription={retryDescription(summaryRun)}
               retryConfiguration={retryConfiguration}
+              retryUnavailableReason={retryUnavailableNote}
               run={summaryRun}
               stallTimeoutMs={initialData.stallTimeoutMs}
             />
@@ -1127,6 +1133,7 @@ function SessionWalliePanelContent({
                   retryStageName={presentation?.currentStage.name}
                   retryDescription={retryDescription(run)}
                   retryConfiguration={retryConfiguration}
+                  retryUnavailableReason={retryUnavailableNote}
                   run={run}
                   stallTimeoutMs={initialData.stallTimeoutMs}
                 />

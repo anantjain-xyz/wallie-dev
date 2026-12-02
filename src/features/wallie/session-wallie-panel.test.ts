@@ -275,6 +275,47 @@ describe("SessionWalliePanel", () => {
     expect(html).not.toContain("animate-spin");
   });
 
+  it("opens a new session on its first run without retry or usage caveats", () => {
+    const html = renderPanel(
+      data({
+        runs: [
+          run({
+            finishedAt: null,
+            isActive: true,
+            isTerminal: false,
+            canCancel: true,
+            messages: [],
+            status: "started",
+            usage: { ...run().usage, finalized: false },
+          }),
+        ],
+      }),
+      null,
+      true,
+      {
+        currentStage: { id: "stage-product", name: "Product", phaseStatus: "in_progress" },
+        stopControl: undefined,
+      },
+    );
+
+    expect(html).toContain("Starting");
+    expect(html).toContain("Activity will appear here as the run progresses.");
+    expect(html).not.toContain("before retrying");
+    expect(html).not.toContain("Usage not reported");
+    expect(html).not.toContain("Last activity");
+  });
+
+  it("leaves a completed session’s successful history without a retry notice", () => {
+    const html = renderPanel(data(), null, false, {
+      currentStage: { id: "stage-product", name: "Product", phaseStatus: "approved" },
+      stopControl: undefined,
+    });
+
+    expect(html).toContain("Product run");
+    expect(html).not.toContain("nothing left to run");
+    expect(html).not.toContain("Historical attempts are read-only");
+  });
+
   it("places only older records under Run history", () => {
     const html = renderPanel(
       data({

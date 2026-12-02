@@ -338,6 +338,136 @@ describe("concise run activity", () => {
     expect(screen.queryByText(/0 in|0 out|\$0\.000000/)).toBeNull();
   });
 
+  it("reports nothing as missing while a run is only starting", () => {
+    const props = cardProps();
+    render(<WallieRunCard {...props} run={{ ...props.run, status: "started", messages: [] }} />);
+
+    expect(screen.getByText("Starting")).toBeTruthy();
+    expect(screen.getByText("Activity will appear here as the run progresses.")).toBeTruthy();
+    // Usage is finalized after the run; its creation time is not activity.
+    expect(screen.queryByText("Usage not reported")).toBeNull();
+    expect(screen.queryByText(/Last activity/)).toBeNull();
+  });
+
+  it("names the last activity once there is some, or once it has gone quiet", () => {
+    const props = cardProps();
+    const view = render(<WallieRunCard {...props} />);
+    expect(screen.getByText(/Last activity/)).toBeTruthy();
+
+    view.rerender(
+      <WallieRunCard
+        {...props}
+        nowMs={Date.parse(now) + 1_000_000}
+        run={{ ...props.run, messages: [] }}
+      />,
+    );
+    expect(screen.getByText("No recent activity")).toBeTruthy();
+    expect(screen.getByText(/Last activity/)).toBeTruthy();
+  });
+
+  it("says what a queued run is waiting for", () => {
+    const props = cardProps();
+    render(
+      <WallieRunCard
+        {...props}
+        run={{ ...props.run, status: "queued", startedAt: null, messages: [] }}
+      />,
+    );
+
+    expect(screen.getByText(/Queued for/)).toBeTruthy();
+    expect(
+      screen.getByText("Waiting to start. Activity will appear here once the run begins."),
+    ).toBeTruthy();
+    expect(screen.queryByText("Usage not reported")).toBeNull();
+    expect(screen.queryByText(/Last activity/)).toBeNull();
+  });
+
+  it("states how long a finished run ran, and only when it ran", () => {
+    const props = cardProps();
+    const finished = {
+      ...props.run,
+      status: "canceled" as const,
+      isActive: false,
+      isTerminal: true,
+      canCancel: false,
+      finishedAt: "2026-09-06T12:04:50.000Z",
+    };
+    const view = render(<WallieRunCard {...props} run={finished} />);
+    expect(screen.getByText(/Ran for/)).toBeTruthy();
+    expect(screen.queryByText(/Elapsed/)).toBeNull();
+    // A finished run that never reported usage still says so.
+    expect(screen.getByText("Usage not reported")).toBeTruthy();
+
+    view.rerender(<WallieRunCard {...props} run={{ ...finished, startedAt: null }} />);
+    expect(screen.queryByText(/Ran for|Elapsed|Queued for/)).toBeNull();
+  });
+
+  it("gives the failure cause before the retry explanation", () => {
+    const props = cardProps();
+    const failed = {
+      ...props.run,
+      status: "error" as const,
+      isActive: false,
+      isTerminal: true,
+      canCancel: false,
+      canRetry: true,
+      finishedAt: now,
+      failure: parseRunFailure(
+        JSON.stringify({ version: 1, category: "timeout", code: "timeout" }),
+      ),
+    };
+    render(<WallieRunCard {...props} retryDescription="Queues another attempt." run={failed} />);
+
+    const cause = screen.getByText(/^Timeout:/);
+    const retry = screen.getByRole("button", { name: "Retry run" });
+    const explanation = document.getElementById(retry.getAttribute("aria-describedby")!)!;
+    expect(explanation.textContent).toBe("Queues another attempt.");
+    expect(
+      cause.compareDocumentPosition(explanation) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("explains a missing retry on the failed or stopped run it belongs to, and nowhere else", () => {
+    const props = cardProps();
+    const reason = "A run is already queued or running. Wait for it to finish before retrying.";
+    const view = render(<WallieRunCard {...props} retryUnavailableReason={reason} />);
+    // The running attempt is the reason; it has no retry of its own to explain.
+    expect(screen.queryByText(reason)).toBeNull();
+
+    const ended = { ...props.run, isActive: false, isTerminal: true, canCancel: false };
+    view.rerender(
+      <WallieRunCard
+        {...props}
+        retryUnavailableReason={reason}
+        run={{ ...ended, status: "success", finishedAt: now }}
+      />,
+    );
+    expect(screen.queryByText(reason)).toBeNull();
+
+    for (const status of ["error", "canceled"] as const) {
+      view.rerender(
+        <WallieRunCard
+          {...props}
+          retryUnavailableReason={reason}
+          run={{ ...ended, status, finishedAt: now }}
+        />,
+      );
+      expect(screen.getByText(reason)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /Retry/ })).toBeNull();
+    }
+
+    // History rows stay compact until opened.
+    view.rerender(
+      <WallieRunCard
+        {...props}
+        isPrimary={false}
+        retryUnavailableReason={reason}
+        run={{ ...ended, status: "error", finishedAt: now }}
+      />,
+    );
+    expect(screen.queryByText(reason)).toBeNull();
+  });
+
   it("labels measured and estimated usage provenance", () => {
     expect(
       formatWallieRunUsage({
