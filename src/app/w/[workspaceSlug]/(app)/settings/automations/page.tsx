@@ -745,6 +745,8 @@ export default async function AutomationSettingsPage({
                         </>
                       ) : automation.archivedAt ? (
                         "Archived"
+                      ) : automation.publishedRevisionId ? (
+                        "Couldn’t load the published revision"
                       ) : (
                         "Not published"
                       ),

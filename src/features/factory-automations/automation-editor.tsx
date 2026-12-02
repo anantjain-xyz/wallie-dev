@@ -138,7 +138,8 @@ export function AutomationEditor({
   const [editedSteps, setEditedSteps] = useState({ trigger: false, target: false });
   const baseline = useRef<Record<string, string> | null>(null);
 
-  // What the form held when it last matched the saved draft; "Edited" badges compare against it.
+  // What the form held when it last matched the saved draft. Used only when the fields don't
+  // yet make a complete definition to compare with the saved one.
   useEffect(() => {
     if (form.current) baseline.current = serializeForm(form.current);
   }, [fields.reset, snapshot?.draftRevisionId]);
@@ -148,22 +149,39 @@ export function AutomationEditor({
     navigation.setDirty(value);
   }
 
-  function changed() {
-    setDirty(true);
-    if (feedback?.kind !== "conflict") setFeedback(null);
+  /** Marks each step whose fields differ from the saved draft, for the "Edited" badges. */
+  function measureEdited(
+    saved: FactoryAutomationDefinition | undefined,
+    initial: FactoryAutomationDefinition | undefined,
+  ) {
     // Selects update their hidden inputs on the next render; compare after it.
     setTimeout(() => {
-      const current = form.current ? serializeForm(form.current) : null;
-      const saved = baseline.current;
-      if (!current || !saved) return;
-      const names = new Set([...Object.keys(current), ...Object.keys(saved)]);
+      const element = form.current;
+      if (!element) return;
       const next = { trigger: false, target: false };
-      for (const name of names) {
-        if (current[name] !== saved[name])
-          next[name === "assignment" ? "target" : "trigger"] = true;
+      const draft = readAutomationDraft(element, setup, initial);
+      if (saved && draft.success) {
+        next.trigger = !sameSettings(draft.data, saved, triggerSettings);
+        next.target = !sameSettings(draft.data, saved, targetSettings);
+      } else {
+        const current = serializeForm(element);
+        const previous = baseline.current ?? {};
+        for (const name of new Set([...Object.keys(current), ...Object.keys(previous)])) {
+          if (current[name] !== previous[name])
+            next[name === "assignment" ? "target" : "trigger"] = true;
+        }
+        const field = draft.success ? undefined : draft.error.issues[0]?.path[0];
+        if (field !== undefined)
+          next[targetSettings.includes(String(field)) ? "target" : "trigger"] = true;
       }
       setEditedSteps(next);
     }, 0);
+  }
+
+  function changed() {
+    setDirty(true);
+    if (feedback?.kind !== "conflict") setFeedback(null);
+    measureEdited(snapshot?.revision.definition, fields.initial);
   }
 
   function rulePath(automation: string, revision?: string) {
@@ -301,6 +319,7 @@ export function AutomationEditor({
     setFields(({ reset }) => ({ initial: definition, reset: reset + 1 }));
     setDirty(hasChanges);
     setRebaseOptions(null);
+    measureEdited(latest.revision.definition, definition);
     setFeedback({
       kind: "success",
       message: hasChanges
@@ -388,7 +407,8 @@ export function AutomationEditor({
     snapshot && hasUnpublishedDraft && published && published.id === snapshot.publishedRevisionId
       ? automationSettingChanges(published.definition, snapshot.revision.definition, setup)
       : null;
-  const isSchedule = (fields.initial?.trigger.kind ?? "schedule") === "schedule";
+  const isSchedule =
+    ((snapshot?.revision.definition ?? fields.initial)?.trigger.kind ?? "schedule") === "schedule";
 
   const groups: OnThisPageGroup[] = [
     {
@@ -540,6 +560,8 @@ export function AutomationEditor({
                     />
                   ) : null}
                 </>
+              ) : snapshot?.publishedRevisionId ? (
+                "Couldn’t load the published revision"
               ) : (
                 "Not published"
               ),
@@ -692,7 +714,11 @@ export function AutomationEditor({
             targetBlocked={!canSave}
             targetNotice={setupNotice}
             schedulePanel={
-              snapshot && isSchedule ? schedulePreview : <AutomationSchedulePreviewPending />
+              snapshot && isSchedule && schedulePreview ? (
+                schedulePreview
+              ) : (
+                <AutomationSchedulePreviewPending />
+              )
             }
             assignmentPanel={
               snapshot && savedNames ? (
@@ -738,6 +764,25 @@ export function AutomationEditor({
 }
 
 const FORM_ID = "automation-editor-form";
+
+const triggerSettings = ["name", "trigger", "filters"];
+const targetSettings = [
+  "target",
+  "executionGrant",
+  "servicePrincipalId",
+  "budgetPayerMemberId",
+  "credentialBindingId",
+];
+
+function sameSettings(
+  a: FactoryAutomationDefinition,
+  b: FactoryAutomationDefinition,
+  keys: readonly string[],
+) {
+  const pick = (definition: FactoryAutomationDefinition) =>
+    keys.map((key) => definition[key as keyof FactoryAutomationDefinition]);
+  return JSON.stringify(pick(a)) === JSON.stringify(pick(b));
+}
 
 /** Every named form value, so "Edited" can say which step changed. */
 function serializeForm(form: HTMLFormElement) {

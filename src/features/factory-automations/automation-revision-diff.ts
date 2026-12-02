@@ -115,7 +115,8 @@ export function automationSettingChanges(
       `Version ${published.executionGrant.version}`,
       `Version ${draft.executionGrant.version}`,
     );
-  } else if (
+  }
+  if (
     published.executionGrant.id !== draft.executionGrant.id ||
     published.servicePrincipalId !== draft.servicePrincipalId ||
     published.budgetPayerMemberId !== draft.budgetPayerMemberId ||

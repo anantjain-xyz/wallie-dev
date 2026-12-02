@@ -80,3 +80,21 @@ it("compares schedules in words and reports a trigger change once", () => {
     { label: "Trigger", before: "GitHub pull request", after: "Schedule" },
   ]);
 });
+
+it("reports changed execution access alongside a new grant version", () => {
+  expect(
+    automationSettingChanges(
+      definition(),
+      definition({ executionGrant: { id: id("003"), version: 2 }, credentialBindingId: id("007") }),
+    ),
+  ).toEqual([
+    { label: "Execution grant", before: "Version 1", after: "Version 2" },
+    { label: "Execution access", before: null, after: null },
+  ]);
+  expect(
+    automationSettingChanges(
+      definition(),
+      definition({ executionGrant: { id: id("003"), version: 2 } }),
+    ),
+  ).toEqual([{ label: "Execution grant", before: "Version 1", after: "Version 2" }]);
+});
