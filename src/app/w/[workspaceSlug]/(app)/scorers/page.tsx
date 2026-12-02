@@ -358,7 +358,11 @@ async function ScorersPage({
             scorers.map((scorer) => {
               const pinned = release?.pinned.get(scorer.id) ?? null;
               const latest = scorer.latestRevision;
-              const waiting = latest && latest.id !== pinned?.id ? latest : null;
+              // Only a revision newer than the pinned one waits; the two reads can race.
+              const waiting =
+                latest && (!pinned || latest.revision_number > pinned.revision_number)
+                  ? latest
+                  : null;
               return (
                 <ListRow
                   details={[

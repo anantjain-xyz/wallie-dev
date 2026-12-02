@@ -515,6 +515,21 @@ it("keeps the list when the release cannot be read and hides pins from members w
   expect(screen.queryByText(/in release|not pinned/i)).toBeNull();
 });
 
+it("never offers a revision older than the one in the release", async () => {
+  mocks.searchFactoryScorers.mockResolvedValue({
+    scorers: [directoryRow(scorerId, "Release quality", "release-quality", [historicalId, 1])],
+    nextAfterId: null,
+  });
+  mocks.loadScorerReleaseState.mockResolvedValue({
+    activationNumber: 8,
+    pinned: new Map([[scorerId, { id: latestId, revision_number: 2 }]]),
+  });
+  render(await readDirectory());
+  expect(screen.getByText("In release #8 · Revision 2")).toBeVisible();
+  expect(screen.queryByText(/not pinned/)).toBeNull();
+  expect(screen.queryByRole("link", { name: /^Pin revision/ })).toBeNull();
+});
+
 it("says when a search or page has no scorers", async () => {
   mocks.searchFactoryScorers.mockResolvedValue({ scorers: [], nextAfterId: null });
   render(await readDirectory({ q: "missing" }));
