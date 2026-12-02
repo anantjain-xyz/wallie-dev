@@ -144,6 +144,32 @@ it("keeps Done unavailable until every pending copy settles", async () => {
   expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
 });
 
+it("says a value was copied only while that value is the one shown", async () => {
+  vi.stubGlobal("navigator", { clipboard: { writeText: () => Promise.resolve() } });
+  const secret = (value: string) => (
+    <OneTimeSecret
+      copiedText="Copied."
+      copyFailedText="Select the value and copy it manually."
+      copyLabel="Copy value"
+      label="Secret"
+      onDone={vi.fn()}
+      sentence="Copy this value now."
+      value={value}
+    />
+  );
+  const { rerender } = render(secret("synthetic-first-value"));
+  fireEvent.click(screen.getByRole("button", { name: "Copy value" }));
+  expect(await screen.findByText("Copied.")).toBeVisible();
+
+  // The holder swaps in another value, as the token panel does on a factory switch.
+  rerender(secret("synthetic-second-value"));
+  expect(screen.getByText("synthetic-second-value")).toBeVisible();
+  expect(screen.queryByText("Copied.")).toBeNull();
+
+  rerender(secret("synthetic-first-value"));
+  expect(screen.getByText("Copied.")).toBeVisible();
+});
+
 const token = (n: number, overrides: Record<string, unknown> = {}) => ({
   id: id(n),
   name: `Token ${n}`,

@@ -31,7 +31,9 @@ export function OneTimeSecret({
   value: string;
 }) {
   const copyButton = useRef<HTMLButtonElement>(null);
-  const [feedback, setFeedback] = useState<FlashMessage | null>(null);
+  // Copy feedback belongs to the value that was copied: a holder that swaps in another
+  // value (the next factory's token) must not say that one was copied too.
+  const [feedback, setFeedback] = useState<{ value: string; message: FlashMessage } | null>(null);
   // Done waits for every pending copy, so a failed copy still leaves the value on screen.
   const [copying, setCopying] = useState(false);
   const pendingCopies = useRef(0);
@@ -45,9 +47,9 @@ export function OneTimeSecret({
     setCopying(true);
     try {
       await navigator.clipboard.writeText(value);
-      setFeedback({ kind: "success", text: copiedText });
+      setFeedback({ value, message: { kind: "success", text: copiedText } });
     } catch {
-      setFeedback({ kind: "error", text: copyFailedText });
+      setFeedback({ value, message: { kind: "error", text: copyFailedText } });
     } finally {
       pendingCopies.current -= 1;
       if (pendingCopies.current === 0) setCopying(false);
@@ -62,7 +64,7 @@ export function OneTimeSecret({
       <code className="block rounded-md border border-border bg-background p-3 text-sm text-foreground select-all [overflow-wrap:anywhere]">
         {value}
       </code>
-      <InlineActionMessage message={feedback} />
+      <InlineActionMessage message={feedback?.value === value ? feedback.message : null} />
       <div className="flex flex-wrap gap-2">
         <button
           className="ui-button ui-button-primary"
