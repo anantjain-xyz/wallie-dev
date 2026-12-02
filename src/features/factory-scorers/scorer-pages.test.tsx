@@ -4,6 +4,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { PortalRootProvider } from "@/components/ui/portal-root";
 import ScorerDetailPage from "@/app/w/[workspaceSlug]/(app)/scorers/[scorerId]/page";
 import ScorersPage from "@/app/w/[workspaceSlug]/(app)/scorers/page";
 import type { FactoryScorerDefinition } from "@/lib/factory-scorers/contracts";
@@ -26,6 +27,30 @@ vi.mock("@/components/app-shell/workspace-factory-page.server", () => ({
   WorkspaceResourceScope: () => null,
 }));
 
+// Calls `onNavigate` on click, as Next does, so draft guards can intercept navigation.
+vi.mock("next/link", () => ({
+  default: ({
+    children,
+    href,
+    onNavigate,
+    ...props
+  }: {
+    children: React.ReactNode;
+    href: string;
+    onNavigate?: (event: { preventDefault: () => void }) => void;
+  } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
+    <a
+      href={href}
+      {...props}
+      onClick={(event) => {
+        onNavigate?.({ preventDefault: () => event.preventDefault() });
+        event.preventDefault();
+      }}
+    >
+      {children}
+    </a>
+  ),
+}));
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("Not found");
@@ -269,6 +294,24 @@ it("keeps a dirty draft and its original revision when history paging discovers 
     expect(screen.getByRole("button", { name: "Save revision" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Copy edits" })).toBeVisible();
   }
+});
+
+it("resets the rubric editor when its edits are discarded to open another revision", async () => {
+  render(<PortalRootProvider>{await readDetail()}</PortalRootProvider>);
+  const rubric = screen.getByRole("textbox", { name: "Rubric" });
+  fireEvent.change(rubric, { target: { value: "Edited rule." } });
+  expect(bar().getByRole("link", { name: "Unsaved edits" })).toBeVisible();
+
+  fireEvent.click(
+    within(screen.getByRole("list", { name: "Revisions" })).getByRole("link", {
+      name: "Revision 1",
+    }),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Discard changes" }));
+
+  expect(rubric).toHaveValue(current.rubric);
+  expect(bar().getByText("No unsaved edits")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Save revision" })).toBeDisabled();
 });
 
 it("gives a read-only member the latest rubric as text and no authoring or pin controls", async () => {

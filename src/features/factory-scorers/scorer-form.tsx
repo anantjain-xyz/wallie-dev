@@ -315,6 +315,18 @@ export function ScorerForm({
 
   useEffect(() => () => markDirty?.(false), [markDirty]);
 
+  const resetDraft = guard?.resetDraft;
+  useEffect(() => {
+    if (!resetDraft) return;
+    resetDraft.current = () => {
+      setDraftValues({ values: initial, changed: false });
+      setErrors({});
+    };
+    return () => {
+      resetDraft.current = null;
+    };
+  }, [initial, resetDraft]);
+
   useEffect(() => {
     if (action.isBusy || !focusField.current) return;
     const input = document.getElementById(`${id}-${focusField.current}`);

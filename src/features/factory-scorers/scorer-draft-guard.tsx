@@ -22,6 +22,11 @@ const DraftGuard = createContext<{
   guard: (action: () => void, trigger?: HTMLElement) => void;
   /** Record whether the draft has unsaved edits; keeps `dirty` and `edited` in step. */
   markDirty: (dirty: boolean) => void;
+  /**
+   * Set by the form: puts the editor back to its saved values. Runs when edits are
+   * discarded, because a link on the same page leaves the form mounted.
+   */
+  resetDraft: React.RefObject<(() => void) | null>;
   setBusy: (busy: boolean) => void;
 } | null>(null);
 
@@ -31,6 +36,7 @@ export function ScorerDraftGuard({ children }: { children: ReactNode }) {
   const [pending, setPending] = useState<(() => void) | null>(null);
   const [busy, setBusy] = useState(false);
   const [edited, setEdited] = useState(false);
+  const resetDraft = useRef<(() => void) | null>(null);
   const markDirty = useCallback((value: boolean) => {
     dirty.current = value;
     setEdited(value);
@@ -56,7 +62,7 @@ export function ScorerDraftGuard({ children }: { children: ReactNode }) {
   }
 
   return (
-    <DraftGuard.Provider value={{ busy, dirty, edited, guard, markDirty, setBusy }}>
+    <DraftGuard.Provider value={{ busy, dirty, edited, guard, markDirty, resetDraft, setBusy }}>
       {children}
       <AlertDialog open={pending !== null} onOpenChange={(open) => !open && setPending(null)}>
         <AlertDialogContent
@@ -69,7 +75,14 @@ export function ScorerDraftGuard({ children }: { children: ReactNode }) {
         >
           <div className="flex flex-wrap justify-end gap-2">
             <AlertDialogCancel className="ui-button">Keep editing</AlertDialogCancel>
-            <AlertDialogAction className="ui-button ui-button-danger" onClick={() => pending?.()}>
+            <AlertDialogAction
+              className="ui-button ui-button-danger"
+              onClick={() => {
+                resetDraft.current?.();
+                markDirty(false);
+                pending?.();
+              }}
+            >
               Discard changes
             </AlertDialogAction>
           </div>
