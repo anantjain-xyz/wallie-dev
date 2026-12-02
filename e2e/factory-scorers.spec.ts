@@ -50,7 +50,6 @@ test("an operator authors, binds, and revisits exact scorer revisions", async ({
     await create.focus();
     await page.keyboard.press("Enter");
     await page.getByLabel("Scorer name", { exact: true }).fill("Invoice verification");
-    await page.getByText("Advanced", { exact: true }).click();
     await page.getByLabel("Identifier", { exact: true }).fill("invoice-verification");
     await page.getByLabel("Rubric", { exact: true }).fill(firstRubric);
     await page.getByRole("checkbox", { name: "Validation report", exact: true }).check();

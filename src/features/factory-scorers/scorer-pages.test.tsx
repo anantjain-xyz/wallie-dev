@@ -28,7 +28,9 @@ vi.mock("next/navigation", () => ({
     mocks.redirect(href);
     throw new Error("Redirected");
   },
-  useRouter: () => ({ push: vi.fn() }),
+  usePathname: () => "/w/acme/scorers",
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 const workspaceId = "9f300000-0000-4000-8000-000000000001";
@@ -58,9 +60,11 @@ const current: FactoryScorerDefinition = {
 };
 const latest = { id: latestId, revision_number: 2, definition: current };
 const previous = { id: historicalId, revision_number: 1, definition: historical };
+const factoryOption = { id: factoryId, name: "Release", status: "active", isDefault: true };
 const ownerScope = {
   workspaceId,
-  factory: { id: factoryId, name: "Release", status: "active" },
+  factories: [factoryOption],
+  factory: factoryOption,
   canEdit: true,
   canBind: true,
 };
@@ -282,6 +286,42 @@ it("gives a read-only member the latest rubric as text and no authoring or pin c
   expect(
     within(document.getElementById("scorer-trends")!).queryByRole("link", { name: /Pin/ }),
   ).not.toBeInTheDocument();
+});
+
+it("builds New scorer as five steps with the presets open and the chosen one marked", async () => {
+  render(
+    await ScorersPage({
+      params: Promise.resolve({ workspaceSlug: "acme" }),
+      searchParams: Promise.resolve({ factory: factoryId, preset: "verification-v1", q: "x" }),
+    }),
+  );
+  expect(
+    screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
+  ).toEqual(["1Start from", "2Name", "3Evidence and scoring", "4Rubric", "5Save"]);
+  const options = within(screen.getByRole("list", { name: "Start from" }));
+  expect(options.getAllByRole("link").map((link) => link.textContent)).toEqual([
+    "Blank",
+    "Correctness",
+    "Verification",
+    "Scope",
+    "Redundant tests and scaffolding",
+  ]);
+  expect(options.getByRole("link", { name: "Verification" })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  expect(options.getByRole("link", { name: "Blank" })).toHaveAttribute(
+    "href",
+    `/w/acme/scorers?factory=${factoryId}&q=x&preset=blank#new-scorer`,
+  );
+  expect(screen.getByLabelText("Identifier")).toBeVisible();
+  expect(screen.queryByText("Advanced")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Create scorer" })).toHaveClass("ui-button-primary");
+  expect(document.querySelectorAll(".ui-button-primary")).toHaveLength(1);
+  expect(screen.getByRole("heading", { name: "New scorer", level: 1 })).toHaveAttribute(
+    "id",
+    "new-scorer",
+  );
 });
 
 it("redirects an exact revision link only after finding its owner in the selected factory", async () => {

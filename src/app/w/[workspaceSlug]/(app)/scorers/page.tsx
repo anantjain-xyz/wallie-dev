@@ -4,12 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
-import {
-  PAGE_HEADER_TITLE_CLASS,
-  PageContainer,
-  PageHeader,
-  PageSection,
-} from "@/components/ui/page-shell";
+import { PAGE_HEADER_TITLE_CLASS, PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { FactoryAuthoringFocus } from "@/features/factories/factory-authoring-focus";
 import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { ScorerDraftGuard, ScorerDraftLink } from "@/features/factory-scorers/scorer-draft-guard";
@@ -21,13 +16,16 @@ import {
   loadScorerPageScope,
   readScorerRevisionOwner,
 } from "@/features/factory-scorers/scorer-pages-data";
+import { evidencePhrase } from "@/features/factory-scorers/scorer-verdict-rules";
 import {
   factoryScorerPresetKey,
   factoryScorerPresets,
   readFactoryScorerPreset,
+  type FactoryScorerPreset,
 } from "@/lib/factory-scorers/presets";
 import { searchFactoryScorers } from "@/lib/factory-scorers/service";
 import { workspaceScorerDetailPath, workspaceScorersPath } from "@/lib/routes";
+import { cn } from "@/lib/utils";
 
 const uuid = z
   .string()
@@ -107,16 +105,80 @@ async function ScorersPage({
   const selector = <ScorerFactorySelector factories={factories} selectedValue={factory.id} />;
 
   if (canEdit && (preset || query.preset === "blank")) {
+    const options = [
+      {
+        key: "blank",
+        name: "Blank",
+        description: "Write the rubric and choose the evidence yourself.",
+        facts: null,
+      },
+      ...Object.values(factoryScorerPresets).map((option) => ({
+        key: factoryScorerPresetKey(option),
+        name: option.name,
+        description: option.description,
+        facts: presetFacts(option),
+      })),
+    ];
+    const chosen = presetKey ?? "blank";
+    const startFrom = (
+      <ul
+        aria-label="Start from"
+        className="ui-sheet min-w-0 divide-y divide-border"
+        id="scorer-presets"
+      >
+        {options.map((option) => {
+          const selected = option.key === chosen;
+          const OptionLink = selected ? Link : ScorerDraftLink;
+          return (
+            <li
+              className={cn(
+                "flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 sm:px-5",
+                selected && "bg-accent-soft/40",
+              )}
+              key={option.key}
+            >
+              <div className="flex min-w-0 items-start gap-3">
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "mt-1.5 size-3.5 shrink-0 rounded-full border",
+                    selected ? "border-[4px] border-accent" : "border-border-strong",
+                  )}
+                />
+                <div className="min-w-0 space-y-0.5">
+                  <OptionLink
+                    aria-current={selected ? "true" : undefined}
+                    className="font-medium text-foreground underline-offset-4 hover:text-accent hover:underline"
+                    href={`${workspaceScorersPath(workspaceSlug, { ...draftQuery, preset: option.key })}#new-scorer`}
+                  >
+                    {option.name}
+                  </OptionLink>
+                  <p className="type-secondary max-w-[65ch] text-muted">{option.description}</p>
+                  {option.facts ? (
+                    <p className="type-annotation text-muted">{option.facts}</p>
+                  ) : null}
+                </div>
+              </div>
+              {selected ? (
+                <span className="type-annotation shrink-0 rounded-full bg-accent-soft px-1.5 py-px font-medium text-accent">
+                  Selected
+                </span>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    );
     return (
       <ScorerDraftGuard>
-        <PageContainer className="max-w-[900px] pt-5 sm:pt-10">
+        <PageContainer className="pt-5 sm:pt-10">
           <PageHeader
             actions={selector}
             actionsRightOnDesktop
             eyebrow={
               <ScorerDraftLink
                 back
-                className="underline underline-offset-4"
+                className="hover:text-foreground"
                 href={`${workspaceScorersPath(workspaceSlug, draftQuery)}#new-scorer`}
               >
                 Back to scorers
@@ -135,65 +197,15 @@ async function ScorersPage({
             titleAsChild
           />
           <FactoryAuthoringFocus key={presetKey ?? "blank"} target="new-scorer" />
-          <PageSection
-            tagline={
-              preset ? `Editing a copy of ${preset.name} · Version ${preset.version}` : undefined
-            }
-            title="Draft rubric"
-          >
-            <details className="ui-sheet mb-4 px-4 py-3 sm:px-5" key={presetKey ?? "blank"}>
-              <summary className="type-label cursor-pointer text-foreground" id="scorer-presets">
-                Scorer presets
-              </summary>
-              <div className="mt-3 space-y-3">
-                <p className="type-secondary text-muted">Presets are editable copies.</p>
-                <ul aria-labelledby="scorer-presets" className="grid gap-2 sm:grid-cols-2">
-                  {Object.values(factoryScorerPresets).map((option) => {
-                    const key = factoryScorerPresetKey(option);
-                    const selected = presetKey === key;
-                    const PresetLink = selected ? Link : ScorerDraftLink;
-                    return (
-                      <li
-                        className={`min-w-0 rounded-md border p-3 ${selected ? "border-accent/60 bg-accent/5" : "border-border"}`}
-                        key={key}
-                      >
-                        <PresetLink
-                          aria-current={selected ? "true" : undefined}
-                          className="type-secondary font-medium text-foreground underline-offset-4 hover:text-accent hover:underline"
-                          href={`${workspaceScorersPath(workspaceSlug, { ...draftQuery, preset: key })}#new-scorer`}
-                        >
-                          {option.name}
-                        </PresetLink>
-                        <p className="type-annotation mt-1 text-muted">{option.description}</p>
-                        <p className="type-annotation mt-1 break-words text-foreground">
-                          Requires{" "}
-                          {option.definition.requiredEvidence
-                            .map((kind) => scorerEvidenceLabels[kind])
-                            .join(", ")}
-                        </p>
-                      </li>
-                    );
-                  })}
-                </ul>
-                {preset ? (
-                  <ScorerDraftLink
-                    className="type-secondary inline-block underline underline-offset-4"
-                    href={`${workspaceScorersPath(workspaceSlug, { ...draftQuery, preset: "blank" })}#new-scorer`}
-                  >
-                    Start with a blank draft
-                  </ScorerDraftLink>
-                ) : null}
-              </div>
-            </details>
-            <ScorerForm
-              draft={{ kind: "create", preset }}
-              factoryId={factory.id}
-              factoryLabel={factoryLabel}
-              key={`${factory.id}:${presetKey ?? "blank"}`}
-              workspaceId={workspaceId}
-              workspaceSlug={workspaceSlug}
-            />
-          </PageSection>
+          <ScorerForm
+            draft={{ kind: "create", preset }}
+            factoryId={factory.id}
+            factoryLabel={factoryLabel}
+            key={`${factory.id}:${presetKey ?? "blank"}`}
+            startFrom={startFrom}
+            workspaceId={workspaceId}
+            workspaceSlug={workspaceSlug}
+          />
         </PageContainer>
       </ScorerDraftGuard>
     );
@@ -352,4 +364,9 @@ async function ScorersPage({
       </div>
     </PageContainer>
   );
+}
+
+function presetFacts(preset: FactoryScorerPreset) {
+  const { requiredEvidence, scoring } = preset.definition;
+  return `Reads ${evidencePhrase(requiredEvidence)} · ${scoring.kind === "boolean" ? "Boolean" : "Numeric"}`;
 }
