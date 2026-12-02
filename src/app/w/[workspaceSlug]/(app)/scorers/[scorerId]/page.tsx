@@ -94,7 +94,12 @@ export default async function ScorerDetailPage({
   const selectedInRelease = activePins.includes(selected.id);
   const pinHref = (revisionId: string) =>
     workspaceFactoryDefinitionPath(workspaceSlug, { ...factoryQuery, scorerRevision: revisionId });
-  const saved = query.published === latest.id;
+  // The revision a save just created. Another manager may have saved a newer one since,
+  // so it is found by id in the history page, which opens on the latest revisions.
+  const saved =
+    typeof query.published === "string"
+      ? (revisions.find(({ id }) => id === query.published) ?? null)
+      : null;
   const factoryLabel = scorerFactoryLabel(factory, factories ?? [factory]);
   const trendQuery = parseScorerTrendQuery(query);
   const revisionFilters = { ...factoryQuery, from: trendQuery?.from, to: trendQuery?.to };
@@ -232,11 +237,23 @@ export default async function ScorerDetailPage({
               saved ? (
                 <p className="type-secondary text-muted" role="status">
                   <span className="font-medium text-foreground">
-                    Revision {latest.revision_number} saved.
+                    Revision {saved.revision_number} saved.
                   </span>{" "}
-                  {inRelease && inRelease.id !== latest.id
-                    ? `Runs are still scored with revision ${inRelease.revision_number} until a release pins revision ${latest.revision_number}.`
-                    : "Nothing is scored until a release pins it."}
+                  {!inRelease
+                    ? "Nothing is scored until a release pins it."
+                    : inRelease.id === saved.id
+                      ? "It is in the release."
+                      : inRelease.revision_number < saved.revision_number
+                        ? `Runs are still scored with revision ${inRelease.revision_number} until a release pins revision ${saved.revision_number}.`
+                        : `Runs are scored with revision ${inRelease.revision_number}.`}
+                  {saved.id === latest.id ? null : (
+                    <>
+                      {` Revision ${latest.revision_number} has been saved since. `}
+                      <ScorerDraftLink className={linkClass} href={revisionHref(saved.id)}>
+                        Show revision {saved.revision_number}
+                      </ScorerDraftLink>
+                    </>
+                  )}
                 </p>
               ) : undefined
             }

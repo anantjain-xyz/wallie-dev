@@ -314,6 +314,45 @@ it("resets the rubric editor when its edits are discarded to open another revisi
   expect(screen.getByRole("button", { name: "Save revision" })).toBeDisabled();
 });
 
+it("ties the saved notice to the saved revision, whatever is latest or pinned now", async () => {
+  const newer = {
+    id: "9f300000-0000-4000-8000-000000000006",
+    revision_number: 3,
+    definition: current,
+  };
+  const page = {
+    scorer,
+    latest,
+    selected: latest,
+    inRelease: { id: latestId, revision_number: 2 },
+    activationNumber: 5,
+    activePins: [latestId],
+    revisions: [latest, previous],
+    nextBeforeRevisionNumber: null,
+  };
+  mocks.loadScorerDetail.mockResolvedValueOnce(page);
+  render(await readDetail(undefined, undefined, latestId));
+  expect(savedNotice()).toHaveTextContent("Revision 2 saved. It is in the release.");
+  expect(savedNotice()).not.toHaveTextContent("Nothing is scored");
+
+  cleanup();
+  mocks.loadScorerDetail.mockResolvedValueOnce({
+    ...page,
+    latest: newer,
+    inRelease: { id: historicalId, revision_number: 1 },
+    activePins: [historicalId],
+    revisions: [newer, latest, previous],
+  });
+  render(await readDetail(undefined, undefined, latestId));
+  expect(savedNotice()).toHaveTextContent(
+    "Revision 2 saved. Runs are still scored with revision 1 until a release pins revision 2. Revision 3 has been saved since.",
+  );
+  const show = within(savedNotice()!).getByRole("link", { name: "Show revision 2" });
+  expect(
+    new URL(show.getAttribute("href")!, "https://wallie.test").searchParams.get("revision"),
+  ).toBe(latestId);
+});
+
 it("gives a read-only member the latest rubric as text and no authoring or pin controls", async () => {
   mocks.loadScorerPageScope.mockResolvedValue({ ...ownerScope, canEdit: false, canBind: false });
   mocks.loadScorerDetail.mockResolvedValue({
