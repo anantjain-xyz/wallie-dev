@@ -59,3 +59,47 @@ it("shows the saved workflow and a scoped editor link if navigation has not comp
   await user.keyboard("{Enter}");
   expect(await screen.findByRole("textbox", { name: "Workflow name" })).toHaveValue("");
 });
+
+it("lists every starting point in the dialog and sends the chosen template", async () => {
+  const endpoint = "/api/workspaces/workspace/factories/factory/workflows";
+  const fetch = vi.fn<typeof globalThis.fetch>(async (_url, options) =>
+    Response.json({ workflow: JSON.parse(String(options?.body)) }, { status: 201 }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  const user = userEvent.setup();
+  render(
+    <OverlayProvider>
+      <CreateWorkflowDialog
+        endpoint={endpoint}
+        factoryId="factory"
+        factoryName="Release factory"
+        workspaceSlug="release"
+        primary
+        prerequisites={{
+          state: "configured",
+          canDraftProductScope: true,
+          hasRequiredEvidence: true,
+        }}
+      />
+    </OverlayProvider>,
+  );
+  const trigger = screen.getByRole("button", { name: "New workflow" });
+  expect(trigger).toHaveClass("ui-button-primary");
+  await user.click(trigger);
+  const start = screen.getByRole("group", { name: "Start from" });
+  expect(
+    within(start)
+      .getAllByRole("radio")
+      .map((radio) => radio.getAttribute("value")),
+  ).toEqual(["product-delivery", "scoped-fix", "incident-analysis", ""]);
+  expect(within(start).getByRole("radio", { name: /Blank workflow/ })).toBeChecked();
+  expect(within(start).getByText(/Route an existing analysis/)).toBeVisible();
+  await user.type(screen.getByRole("textbox", { name: "Workflow name" }), "Hotfix lane");
+  await user.click(within(start).getByRole("radio", { name: /Scoped fix/ }));
+  await user.click(screen.getByRole("button", { name: "Create workflow" }));
+  await screen.findByRole("dialog", { name: "Workflow created" });
+  expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toMatchObject({
+    displayName: "Hotfix lane",
+    template: { id: "scoped-fix", version: 1 },
+  });
+});

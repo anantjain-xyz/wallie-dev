@@ -136,7 +136,7 @@ test("factory setup opens on request and keeps exact scope and drafts", async ({
     await createWorkflow.click();
     expect((await workflowCreated).status()).toBe(201);
     await expect(page.getByRole("heading", { name: "Fixture graph", ...name })).toBeVisible();
-    await page.getByRole("link", { name: "All workflows" }).click();
+    await page.getByRole("link", { name: "Back to workflows" }).click();
     await expect(newWorkflow).toHaveCount(1);
     await page.getByRole("link", { name: "Edit draft: Fixture graph", ...name }).click();
     await expect(page.getByRole("heading", { name: "Fixture graph", ...name })).toBeVisible();
