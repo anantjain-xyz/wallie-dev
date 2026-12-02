@@ -28,6 +28,7 @@ import { ScorerOnThisPage, ScorerPinnedBar } from "@/features/factory-scorers/sc
 import {
   loadScorerDetail,
   loadScorerPageScope,
+  readSavedScorerRevision,
 } from "@/features/factory-scorers/scorer-pages-data";
 import { ScorerTrends } from "@/features/factory-scorers/scorer-trends";
 import {
@@ -95,12 +96,16 @@ export default async function ScorerDetailPage({
   const selectedInRelease = activePins.includes(selected.id);
   const pinHref = (revisionId: string) =>
     workspaceFactoryDefinitionPath(workspaceSlug, { ...factoryQuery, scorerRevision: revisionId });
-  // The revision a save just created. Another manager may have saved a newer one since,
-  // so it is found by id in the history page, which opens on the latest revisions.
-  const saved =
-    typeof query.published === "string"
-      ? (revisions.find(({ id }) => id === query.published) ?? null)
-      : null;
+  // The revision a save just created. Other managers may have saved newer ones since, so it
+  // is found by id: in the history page when it is there, otherwise read on its own.
+  const published = uuid.safeParse(query.published);
+  const saved = published.success
+    ? (revisions.find(({ id }) => id === published.data) ??
+      (await readSavedScorerRevision(scope, {
+        scorerId: scorer.id,
+        revisionId: published.data,
+      })))
+    : null;
   const factoryLabel = scorerFactoryLabel(factory, factories ?? [factory]);
   const trendQuery = parseScorerTrendQuery(query);
   const revisionFilters = { ...factoryQuery, from: trendQuery?.from, to: trendQuery?.to };

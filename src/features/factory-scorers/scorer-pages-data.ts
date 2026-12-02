@@ -125,6 +125,24 @@ export async function loadScorerReleaseState(scope: Scope, scorerIds: readonly s
   }
 }
 
+/**
+ * The revision a save just created, for the notice that follows it. Read by id, so the
+ * notice does not depend on the history page; null when it is not this scorer's revision
+ * or cannot be read, and the page then opens without the notice.
+ */
+export async function readSavedScorerRevision(
+  { supabase, workspaceId, factory }: Scope,
+  { scorerId, revisionId }: { scorerId: string; revisionId: string },
+): Promise<PinnedScorerRevision | null> {
+  const [row] = await listFactoryScorerRevisionsByIds(supabase, {
+    workspaceId,
+    factoryId: factory.id,
+    revisionIds: [revisionId],
+    scorerIds: [scorerId],
+  }).catch(() => []);
+  return row ? { id: row.id, revision_number: row.revision_number } : null;
+}
+
 export async function loadScorerDetail(
   scope: Scope,
   { scorerId, revisionId, before }: { scorerId: string; revisionId?: string; before?: number },

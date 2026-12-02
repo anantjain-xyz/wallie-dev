@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
 
+import { factoryScorerNumericValueSchema } from "@/lib/factory-scorers/contracts";
+
 import { scorerMeasureSentences, scorerVerdictRules } from "./scorer-verdict-rules";
 
 it("states numeric verdicts in the direction of the better score", () => {
@@ -90,5 +92,47 @@ it("asks for a fix instead of stating rules the save would reject", () => {
     "Score of 8 or above",
     "Score of 2 or below",
     "Score between 2 and 8",
+  ]);
+});
+
+it("asks for numbers the save accepts when one is beyond its limit", () => {
+  const numeric = (
+    passThreshold: number,
+    failThreshold: number,
+    min: number | null,
+    max: number | null,
+  ) =>
+    scorerVerdictRules({
+      requiredEvidence: ["code_diff"],
+      scoring: {
+        kind: "numeric",
+        direction: "higher_is_better",
+        min,
+        max,
+        passThreshold,
+        failThreshold,
+      },
+    })
+      .slice(0, 3)
+      .map(({ value }) => value);
+  const limit = 1_000_000_000;
+  // The preview's limit is the save's.
+  expect(factoryScorerNumericValueSchema.safeParse(limit).success).toBe(true);
+  expect(factoryScorerNumericValueSchema.safeParse(limit + 1).success).toBe(false);
+  expect(factoryScorerNumericValueSchema.safeParse(-limit - 1).success).toBe(false);
+
+  const range = "Set a minimum and maximum from -1,000,000,000 to 1,000,000,000";
+  expect(numeric(1_500_000_000, 0, 0, 2_000_000_000)).toEqual([range, range, range]);
+  expect(numeric(0, -5, -limit - 1, 10)).toEqual([range, range, range]);
+  // Before a range is set, a threshold can still be beyond what any range may hold.
+  expect(numeric(limit + 1, 2, null, null)).toEqual([
+    "Set a pass threshold from -1,000,000,000 to 1,000,000,000",
+    "Score of 2 or below",
+    "Set both thresholds from -1,000,000,000 to 1,000,000,000",
+  ]);
+  expect(numeric(limit, -limit, -limit, limit)).toEqual([
+    "Score of 1000000000 or above",
+    "Score of -1000000000 or below",
+    "Score between -1000000000 and 1000000000",
   ]);
 });

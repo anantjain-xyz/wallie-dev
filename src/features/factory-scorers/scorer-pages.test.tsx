@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   loadScorerPageScope: vi.fn(),
   loadScorerDetail: vi.fn(),
   loadScorerReleaseState: vi.fn(),
+  readSavedScorerRevision: vi.fn(),
   readScorerRevisionOwner: vi.fn(),
   redirect: vi.fn(),
   searchFactoryScorers: vi.fn(),
@@ -351,6 +352,47 @@ it("ties the saved notice to the saved revision, whatever is latest or pinned no
   expect(
     new URL(show.getAttribute("href")!, "https://wallie.test").searchParams.get("revision"),
   ).toBe(latestId);
+});
+
+it("names the saved revision when newer saves have pushed it off the history page", async () => {
+  const newer = {
+    id: "9f300000-0000-4000-8000-000000000006",
+    revision_number: 3,
+    definition: current,
+  };
+  mocks.loadScorerDetail.mockResolvedValue({
+    scorer,
+    latest: newer,
+    selected: newer,
+    inRelease: null,
+    activationNumber: 5,
+    activePins: [],
+    revisions: [newer],
+    nextBeforeRevisionNumber: 3,
+  });
+  mocks.readSavedScorerRevision.mockResolvedValue({ id: latestId, revision_number: 2 });
+  render(await readDetail(undefined, undefined, latestId.toUpperCase()));
+  expect(mocks.readSavedScorerRevision).toHaveBeenCalledWith(ownerScope, {
+    scorerId,
+    revisionId: latestId,
+  });
+  expect(savedNotice()).toHaveTextContent(
+    "Revision 2 saved. Nothing is scored until a release pins it. Revision 3 has been saved since.",
+  );
+  expect(within(savedNotice()!).getByRole("link", { name: "Show revision 2" })).toBeVisible();
+
+  // Not this scorer's revision, or not an id at all: no notice, and nothing read for the latter.
+  cleanup();
+  mocks.readSavedScorerRevision.mockClear();
+  mocks.readSavedScorerRevision.mockResolvedValue(null);
+  render(await readDetail(undefined, undefined, historicalId));
+  expect(mocks.readSavedScorerRevision).toHaveBeenCalledOnce();
+  expect(bar().queryByText(/saved\./)).toBeNull();
+  cleanup();
+  mocks.readSavedScorerRevision.mockClear();
+  render(await readDetail(undefined, undefined, "not-an-id"));
+  expect(mocks.readSavedScorerRevision).not.toHaveBeenCalled();
+  expect(bar().queryByText(/saved\./)).toBeNull();
 });
 
 const unreadRelease = {

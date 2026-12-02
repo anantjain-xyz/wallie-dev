@@ -44,6 +44,12 @@ function score(value: number | null) {
   return value === null || !Number.isFinite(value) ? null : String(value);
 }
 
+/** Every number of a numeric scale is within ± this, as `factoryScorerNumericValueSchema` requires. */
+const NUMERIC_LIMIT = 1_000_000_000;
+const [lowest, highest] = [-NUMERIC_LIMIT, NUMERIC_LIMIT].map((limit) =>
+  limit.toLocaleString("en-US"),
+);
+
 export function scorerVerdictRules({ requiredEvidence, scoring }: VerdictRuleInput): VerdictRule[] {
   const skipped = requiredEvidence.length
     ? `${sentence(evidencePhrase(requiredEvidence, "or"))} missing or withheld`
@@ -69,21 +75,32 @@ export function scorerVerdictRules({ requiredEvidence, scoring }: VerdictRuleInp
     { term: "Skipped", value: skipped },
   ];
   // The same checks as the save, in its order, so the preview never states rules it would reject.
+  const allowed = (value: string | null) =>
+    value === null || Math.abs(Number(value)) <= NUMERIC_LIMIT;
+  if (!allowed(min) || !allowed(max)) {
+    const fix = `Set a minimum and maximum from ${lowest} to ${highest}`;
+    return numericRules(fix, fix, fix);
+  }
   const ranged = min !== null && max !== null;
   if (ranged && Number(min) >= Number(max)) {
     const fix = "Set a maximum above the minimum";
     return numericRules(fix, fix, fix);
   }
   const outside = (value: string | null) =>
-    ranged && value !== null && (Number(value) < Number(min) || Number(value) > Number(max));
+    !allowed(value) ||
+    (ranged && value !== null && (Number(value) < Number(min) || Number(value) > Number(max)));
   const passOutside = outside(pass);
   const failOutside = outside(fail);
   if (passOutside || failOutside) {
-    const inRange = (label: string) => `Set a ${label} threshold from ${min} to ${max}`;
+    // Without a range yet, a threshold can only be beyond what any range may hold.
+    const [from, to] = ranged ? [min, max] : [lowest, highest];
+    const inRange = (label: string) => `Set a ${label} threshold from ${from} to ${to}`;
     return numericRules(
       passOutside ? inRange("pass") : `Score of ${pass} or ${passSide}`,
       failOutside ? inRange("fail") : `Score of ${fail} or ${failSide}`,
-      "Set both thresholds within the score range",
+      ranged
+        ? "Set both thresholds within the score range"
+        : `Set both thresholds from ${from} to ${to}`,
     );
   }
   if (
