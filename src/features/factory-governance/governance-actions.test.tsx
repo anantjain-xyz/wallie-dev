@@ -420,7 +420,7 @@ it("keeps a known failed retry direct and hides retries if the backing authority
       <GovernanceEventSubscriptions data={subscriptions(false)} endpoint="/mock-subscriptions" />
     </OverlayProvider>,
   );
-  expect(screen.getByText(/Machine token: Release job/)).toBeVisible();
+  expect(screen.getByText(/Credential: Release job \(machine token\)/)).toBeVisible();
   expect(screen.getByText(/Create a replacement with an eligible/)).toBeVisible();
   expect(
     screen.queryByRole("button", { name: /Retry delivery|Review replay/ }),

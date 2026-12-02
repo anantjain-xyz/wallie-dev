@@ -9,7 +9,6 @@ import {
   ContentSection,
   EmptyState,
   PAGE_WIDTH_WITH_NAV,
-  SectionNavLayout,
   SectionPanel,
 } from "@/components/ui/page-sections";
 import { OnThisPage, type OnThisPageGroup } from "@/components/ui/page-sections-client";
@@ -416,6 +415,19 @@ function AccessOverview({
         data={subscriptions}
         endpoint={`/api/workspaces/${scope.workspaceId}/factories/${factory.id}/event-subscriptions`}
       />
+    </div>
+  );
+}
+
+/**
+ * `SectionNavLayout` with a 220px list column, so "Event subscriptions" fits
+ * beside its "1 to verify" badge.
+ */
+function AccessNavLayout({ children, nav }: { children: ReactNode; nav: ReactNode }) {
+  return (
+    <div className="grid min-w-0 gap-x-8 gap-y-4 lg:grid-cols-[220px_minmax(0,1fr)]">
+      {nav}
+      <div className="min-w-0">{children}</div>
     </div>
   );
 }
@@ -921,7 +933,7 @@ async function GovernancePage({
           description="What this factory may do on its own, and how outside systems reach it."
           title="Access"
         />
-        <SectionNavLayout nav={<OnThisPage groups={onThisPageGroups(data, subscriptions)} />}>
+        <AccessNavLayout nav={<OnThisPage groups={onThisPageGroups(data, subscriptions)} />}>
           <div className="min-w-0 space-y-10">
             <AccessOverview
               data={data}
@@ -933,7 +945,7 @@ async function GovernancePage({
             />
             {audit}
           </div>
-        </SectionNavLayout>
+        </AccessNavLayout>
       </PageContainer>
     );
   }

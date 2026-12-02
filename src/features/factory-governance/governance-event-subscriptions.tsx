@@ -337,16 +337,16 @@ function SubscriptionRow({
   return (
     <li className="min-w-0 space-y-3 px-4 py-4 sm:px-5">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2">
-        <div className="min-w-0 space-y-1">
+        <div className="min-w-0 flex-1 basis-[18rem] space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-semibold text-foreground [overflow-wrap:anywhere]">{name}</h3>
             <Status compact label={statusLabel} value={subscriptionStatuses[statusLabel]} />
           </div>
           <p className="type-secondary text-muted [overflow-wrap:anywhere]">{endpoint_url}</p>
           <p className="type-secondary text-muted [overflow-wrap:anywhere]">
-            {event_types.map((event) => factoryOutboundEventLabels[event]).join(", ")} ·{" "}
-            {credentialKindLabel(subscription.credential_kind)}:{" "}
-            {subscription.credentialLabel ?? "Name unavailable"}
+            {event_types.map((event) => factoryOutboundEventLabels[event]).join(", ")} · Credential:{" "}
+            {subscription.credentialLabel ?? "Name unavailable"} (
+            {credentialKindLabel(subscription.credential_kind).toLowerCase()})
           </p>
           {status === "pending" && authorized ? (
             <p className="type-secondary text-muted">
@@ -361,7 +361,7 @@ function SubscriptionRow({
             </p>
           ) : null}
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {status === "pending" && authorized ? (
             <button
               className="ui-button"

@@ -142,14 +142,15 @@ function AuditEventRow({
   return (
     <li className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-4 py-3 sm:px-5">
       <p className="min-w-0 flex-1 basis-[16rem] text-sm">
-        <GovernanceResourceLink
-          archived={scope.factory.status === "archived"}
-          factoryId={scope.factory.id}
-          source={{ kind: "event", id: event.id }}
-          workspaceSlug={scope.workspaceSlug}
+        <Link
+          className="font-semibold text-foreground underline underline-offset-4 wrap-anywhere hover:text-accent"
+          href={workspaceGovernancePath(scope.workspaceSlug, {
+            factory: scope.factory.id,
+            event: event.id,
+          })}
         >
           {governanceAuditEventLabel(event.action)}
-        </GovernanceResourceLink>{" "}
+        </Link>{" "}
         <span className="text-muted [overflow-wrap:anywhere]">· {facts.join(" · ")}</span>
       </p>
       <p className="type-secondary shrink-0 text-muted">

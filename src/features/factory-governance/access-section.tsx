@@ -68,7 +68,7 @@ export function AccessFormSection({
   useEffect(() => {
     if (!open || !focusOnOpen.current || !panel.current) return;
     focusOnOpen.current = false;
-    panel.current.scrollIntoView({ block: "start" });
+    panel.current.scrollIntoView?.({ block: "start" });
     panel.current.focus({ preventScroll: true });
   }, [open]);
 

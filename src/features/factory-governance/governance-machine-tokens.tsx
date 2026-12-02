@@ -13,7 +13,7 @@ import { requestAccess } from "./access-request";
 import { AccessFormSection } from "./access-section";
 import { GovernanceSelect } from "./governance-fields";
 import { OneTimeSecret } from "./one-time-secret";
-import { GovernanceTime } from "@/features/factory-governance/governance-resource-link";
+import { GovernanceDate } from "@/features/factory-governance/governance-resource-link";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
@@ -296,7 +296,7 @@ function TokenRow({
   const grantLabel = grant?.label ?? "Execution grant unavailable";
   return (
     <li className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-4 sm:px-5">
-      <div className="min-w-0 space-y-1">
+      <div className="min-w-0 flex-1 basis-[18rem] space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-semibold text-foreground wrap-anywhere">{token.name}</span>
           <Status compact label={status} value={tokenStatuses[status]} />
@@ -307,7 +307,7 @@ function TokenRow({
             <>
               {" · "}
               {grant?.href ? (
-                <Link className="underline underline-offset-4 hover:text-accent" href={grant.href}>
+                <Link className="hover:text-accent hover:underline" href={grant.href}>
                   {grantLabel}
                 </Link>
               ) : (
@@ -320,7 +320,7 @@ function TokenRow({
         <p className="type-secondary text-muted wrap-anywhere">
           {token.last_used_at ? (
             <>
-              Last used <GovernanceTime value={token.last_used_at} />
+              Last used <GovernanceDate value={token.last_used_at} />
               {token.last_used_scope ? ` for ${factoryCommandLabels[token.last_used_scope]}` : ""}
             </>
           ) : (
@@ -329,21 +329,23 @@ function TokenRow({
           {" · "}
           {token.revoked_at ? (
             <>
-              Revoked <GovernanceTime value={token.revoked_at} />
+              Revoked <GovernanceDate value={token.revoked_at} />
             </>
           ) : token.expires_at ? (
             <>
-              Expires <GovernanceTime value={token.expires_at} />
+              Expires <GovernanceDate value={token.expires_at} />
+            </>
+          ) : grant?.expires_at ? (
+            <>
+              Expires with its grant on <GovernanceDate value={grant.expires_at} />
             </>
           ) : (
             "Expires with its grant"
           )}
-          {" · Created "}
-          <GovernanceTime value={token.created_at} />
         </p>
       </div>
       {!token.revoked_at && grantId ? (
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <RevokeMachineToken
             endpoint={tokenEndpoint(workspaceId, factoryId, grantId)}
             token={token}

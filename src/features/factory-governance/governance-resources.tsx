@@ -344,7 +344,7 @@ export function GrantUsedBy({
       : null,
     eventDependenciesUnavailable ? "Couldn’t check some event subscription dependencies." : null,
   ].filter(Boolean);
-  const unused = !authority && entries.length === 0;
+  const unused = !authority && entries.length === 0 && Boolean(dependencyPreview);
 
   return (
     <SectionPanel
@@ -386,7 +386,9 @@ export function GrantUsedBy({
           </ul>
         ) : !dependencyPreview ? (
           <p className="type-secondary text-muted">
-            Dependencies aren’t checked for a revoked or expired grant.
+            {state.current
+              ? "Dependency details weren’t checked for this grant."
+              : "Dependencies aren’t checked for a revoked or expired grant."}
           </p>
         ) : unused ? (
           <p className="type-secondary text-muted">Nothing uses this grant yet.</p>
