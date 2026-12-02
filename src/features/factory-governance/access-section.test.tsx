@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { AccessFormSection } from "./access-section";
+import { OneTimeSecret } from "./one-time-secret";
 import { GovernanceEventSubscriptions } from "./governance-event-subscriptions";
 import { MachineTokensBlocked, MachineTokensSection } from "./governance-machine-tokens";
 
@@ -65,6 +66,58 @@ it("opens the form when the page is reached through its anchor", () => {
   expect(screen.getByText("Grant form")).toBeVisible();
 });
 
+it("keeps the form closed after Cancel when a refresh passes a new form element", async () => {
+  window.location.hash = "#approve-grant";
+  const section = (label: string) => (
+    <AccessFormSection
+      actionLabel="Approve grant"
+      form={<p>{label}</p>}
+      formId="approve-grant"
+      id="execution-grants"
+      title="Execution grants"
+    />
+  );
+  const { rerender } = render(section("Grant form"));
+  expect(screen.getByText("Grant form")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  rerender(section("Refreshed grant form"));
+  expect(screen.getByText("Refreshed grant form")).not.toBeVisible();
+  expect(screen.getByRole("button", { name: "Approve grant" })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+});
+
+it("keeps Done unavailable until a pending copy settles", async () => {
+  let fail: (error: Error) => void = () => undefined;
+  vi.stubGlobal("navigator", {
+    clipboard: {
+      writeText: () =>
+        new Promise<void>((_, reject) => {
+          fail = reject;
+        }),
+    },
+  });
+  const onDone = vi.fn();
+  render(
+    <OneTimeSecret
+      copiedText="Copied."
+      copyFailedText="Select the value and copy it manually."
+      copyLabel="Copy value"
+      label="Secret"
+      onDone={onDone}
+      sentence="Copy this value now."
+      value="synthetic-value-not-a-credential"
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Copy value" }));
+  expect(screen.getByRole("button", { name: "Done" })).toBeDisabled();
+  await act(async () => fail(new Error("denied")));
+  expect(screen.getByText("Select the value and copy it manually.")).toBeVisible();
+  expect(screen.getByText("synthetic-value-not-a-credential")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
+});
+
 const token = (n: number, overrides: Record<string, unknown> = {}) => ({
   id: id(n),
   name: `Token ${n}`,
@@ -110,7 +163,7 @@ it("lists the factory's tokens with their grant and collapses revoked ones", () 
     within(list).getAllByRole("link", { name: "Release runner · acme/core-app" })[0],
   ).toBeVisible();
   expect(within(list).getByText("Token 60")).toBeVisible();
-  expect(within(list).getByText("1 revoked or expired token")).toBeVisible();
+  expect(within(list).getByText("1 inactive token")).toBeVisible();
   expect(within(list).getByText("Token 61")).not.toBeVisible();
   expect(screen.getByRole("button", { name: "New machine token" })).not.toHaveClass(
     "ui-button-primary",
@@ -196,4 +249,129 @@ it("shows a new signing secret once with Copy and Done, then returns to the form
   expect(screen.queryByRole("region", { name: "Signing secret" })).not.toBeInTheDocument();
   expect(screen.queryByText("synthetic-secret-not-a-credential")).not.toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "Name" })).toHaveFocus();
+});
+
+function tokenSection(factoryId: string, issuableGrants: (typeof grant)[] = [grant]) {
+  return (
+    <OverlayProvider>
+      <MachineTokensSection
+        asOf={asOf}
+        blocked={<MachineTokensBlocked />}
+        collapseHistory
+        factoryActive
+        factoryId={factoryId}
+        grants={[grant]}
+        issuableGrants={issuableGrants}
+        paged={false}
+        showGrant
+        tokens={[]}
+        workspaceId={id(2)}
+      />
+    </OverlayProvider>
+  );
+}
+
+async function submitToken() {
+  fireEvent.click(screen.getByRole("combobox", { name: "Execution grant" }));
+  fireEvent.click(await screen.findByRole("option", { name: /^Release runner/ }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Token name" }), {
+    target: { value: "Release job" },
+  });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Read sessions" }));
+  fireEvent.click(screen.getByRole("button", { name: "Create machine token" }));
+}
+
+it("keeps a new machine token on screen until Done when no grant can issue another", async () => {
+  const value = "synthetic-token-not-a-credential";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ credential: value })),
+  );
+  const { rerender } = render(tokenSection(id(1)));
+  fireEvent.click(screen.getByRole("button", { name: "New machine token" }));
+  await submitToken();
+  const region = await screen.findByRole("region", { name: "Machine token" });
+  expect(within(region).getByText(value)).toBeVisible();
+  // The refresh after creating finds no grant that can issue tokens.
+  rerender(tokenSection(id(1), []));
+  expect(screen.getByText(value)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Create machine token" })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Done" }));
+  expect(screen.queryByText(value)).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Go to Execution grants" })).toBeVisible();
+});
+
+it("shows a new machine token only on the factory it was created for", async () => {
+  const value = "synthetic-token-not-a-credential";
+  let respond: (response: Response) => void = () => undefined;
+  const fetch = vi.fn(
+    (_url: string) =>
+      new Promise<Response>((resolve) => {
+        respond = resolve;
+      }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  const { rerender } = render(tokenSection(id(1)));
+  fireEvent.click(screen.getByRole("button", { name: "New machine token" }));
+  await submitToken();
+  expect(fetch.mock.calls[0]?.[0]).toContain(`/factories/${id(1)}/`);
+  // The manager switches factories before the request for the first one completes.
+  rerender(tokenSection(id(3)));
+  await act(async () => respond(Response.json({ credential: value })));
+  expect(screen.queryByText(value)).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Machine token" })).not.toBeInTheDocument();
+  rerender(tokenSection(id(1)));
+  expect(screen.getByText(value)).toBeVisible();
+});
+
+const authorization = {
+  credential_id: id(60),
+  credential_kind: "machine_token" as const,
+  credential_name: "Release job",
+  service_principal_id: id(20),
+  scopeLabel: "Release runner · Grant v2",
+};
+
+it("shows a signing secret that arrives after Cancel and keeps it when nothing can create another", async () => {
+  const value = "synthetic-secret-not-a-credential";
+  let respond: (response: Response) => void = () => undefined;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          respond = resolve;
+        }),
+    ),
+  );
+  const subscriptions = (authorizations: (typeof authorization)[]) => (
+    <OverlayProvider>
+      <GovernanceEventSubscriptions
+        data={{ authorizations, subscriptions: [] }}
+        endpoint="/mock-subscriptions"
+      />
+    </OverlayProvider>
+  );
+  const { container, rerender } = render(subscriptions([authorization]));
+  fireEvent.click(screen.getByRole("combobox", { name: "Delivery credential" }));
+  fireEvent.click(await screen.findByRole("option", { name: /^Release job ·/ }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    target: { value: "Receiver" },
+  });
+  fireEvent.change(screen.getByRole("textbox", { name: "Public HTTPS endpoint" }), {
+    target: { value: "https://receiver.example.test" },
+  });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Review approved" }));
+  fireEvent.submit(container.querySelector("form")!);
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await act(async () => respond(Response.json({ signingSecret: value })));
+  const region = screen.getByRole("region", { name: "Signing secret" });
+  expect(within(region).getByText(value)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+  // The refresh after creating finds no credential that can create another subscription.
+  rerender(subscriptions([]));
+  expect(screen.getByText(value)).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Done" }));
+  expect(screen.queryByText(value)).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Go to Machine tokens" })).toBeVisible();
 });

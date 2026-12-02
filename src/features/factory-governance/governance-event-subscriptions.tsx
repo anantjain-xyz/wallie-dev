@@ -94,6 +94,10 @@ export function GovernanceEventSubscriptions({
   endpoint: string;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
+  // The new subscription's signing secret lives here, not in the form, so it
+  // stays on screen until Done even if a refresh leaves nothing to create with.
+  const [issued, setIssued] = useState<{ endpoint: string; value: string } | null>(null);
+  const signingSecret = issued?.endpoint === endpoint ? issued.value : null;
   const subscriptions = data?.subscriptions ?? [];
   const canCreate = Boolean(data?.authorizations.length);
 
@@ -102,14 +106,38 @@ export function GovernanceEventSubscriptions({
       actionLabel="Add subscription"
       description="Signed webhooks Wallie sends when sessions, runs and reviews change."
       form={
-        data && canCreate ? (
-          <EventSubscriptionForm
-            key={endpoint}
-            authorizations={data.authorizations}
-            endpoint={endpoint}
-          />
+        signingSecret || (data && canCreate) ? (
+          <div className="min-w-0 space-y-4">
+            {signingSecret ? (
+              <OneTimeSecret
+                copiedText="Signing secret copied."
+                copyFailedText="Select and copy the signing secret manually."
+                copyLabel="Copy secret"
+                label="Signing secret"
+                onDone={() => setIssued(null)}
+                sentence="Subscription created. Save this signing secret in your receiver now. Wallie won’t show it again after you select Done."
+                value={signingSecret}
+              >
+                <p className="type-secondary text-muted">
+                  Then return the challenge in the endpoint’s{" "}
+                  <code translate="no">Wallie-Verification</code> response header and select Verify
+                  endpoint on the subscription.
+                </p>
+              </OneTimeSecret>
+            ) : null}
+            {data && canCreate ? (
+              <EventSubscriptionForm
+                key={endpoint}
+                authorizations={data.authorizations}
+                endpoint={endpoint}
+                onCreated={setIssued}
+                secretShown={Boolean(signingSecret)}
+              />
+            ) : null}
+          </div>
         ) : null
       }
+      holdOpen={Boolean(signingSecret)}
       id="event-subscriptions"
       initiallyOpen={!subscriptions.length}
       primary={!subscriptions.length}
@@ -154,17 +182,21 @@ export function GovernanceEventSubscriptions({
 function EventSubscriptionForm({
   authorizations,
   endpoint,
+  onCreated,
+  secretShown,
 }: {
   authorizations: SubscriptionSettings["authorizations"];
   endpoint: string;
+  onCreated: (secret: { endpoint: string; value: string }) => void;
+  /** The section is showing a new subscription's signing secret above this form. */
+  secretShown: boolean;
 }) {
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
   const name = useRef<HTMLInputElement>(null);
-  const dismissed = useRef(false);
+  const shown = useRef(secretShown);
   const [authority, setAuthority] = useState("");
   const [feedback, setFeedback] = useState<FlashMessage | null>(null);
-  const [signingSecret, setSigningSecret] = useState<string | null>(null);
   const unavailable =
     "Couldn’t confirm subscription creation. Reload Access and check the subscriptions before trying again.";
   const action = useApiAction<{ signingSecret?: unknown }, [FactoryEventSubscriptionCommand]>({
@@ -172,20 +204,18 @@ function EventSubscriptionForm({
     errorText: unavailable,
     onSuccess: ({ signingSecret }) => {
       if (typeof signingSecret !== "string" || !signingSecret) throw new Error(unavailable);
-      setSigningSecret(signingSecret);
       setAuthority("");
       form.current?.reset();
+      onCreated({ endpoint, value: signingSecret });
       router.refresh();
     },
     setFlashMessage: setFeedback,
   });
 
   useEffect(() => {
-    if (!signingSecret && dismissed.current) {
-      dismissed.current = false;
-      name.current?.focus();
-    }
-  }, [signingSecret]);
+    if (shown.current && !secretShown) name.current?.focus();
+    shown.current = secretShown;
+  }, [secretShown]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -212,83 +242,54 @@ function EventSubscriptionForm({
     void action.run(command.data);
   }
 
-  const secret = signingSecret ? (
-    <OneTimeSecret
-      copiedText="Signing secret copied."
-      copyFailedText="Select and copy the signing secret manually."
-      copyLabel="Copy secret"
-      label="Signing secret"
-      onDone={() => {
-        dismissed.current = true;
-        setSigningSecret(null);
-        setFeedback(null);
-      }}
-      sentence="Subscription created. Save this signing secret in your receiver now. Wallie won’t show it again after you select Done."
-      value={signingSecret}
-    >
-      <p className="type-secondary text-muted">
-        Then return the challenge in the endpoint’s <code translate="no">Wallie-Verification</code>{" "}
-        response header and select Verify endpoint on the subscription.
-      </p>
-    </OneTimeSecret>
-  ) : null;
-
   return (
-    <div className="min-w-0 space-y-4">
-      {secret}
-      <form
-        className="min-w-0 space-y-4"
-        hidden={Boolean(signingSecret)}
-        onSubmit={submit}
-        ref={form}
-      >
-        <InlineActionMessage message={feedback} />
-        <fieldset className="space-y-4" disabled={action.isBusy || Boolean(signingSecret)}>
-          <legend className="sr-only">Add an event subscription</legend>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block min-w-0 space-y-1.5">
-              <span className="type-label text-foreground">Name</span>
-              <input className="ui-input" maxLength={120} name="name" ref={name} required />
+    <form className="min-w-0 space-y-4" hidden={secretShown} onSubmit={submit} ref={form}>
+      <InlineActionMessage message={secretShown ? null : feedback} />
+      <fieldset className="space-y-4" disabled={action.isBusy || secretShown}>
+        <legend className="sr-only">Add an event subscription</legend>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block min-w-0 space-y-1.5">
+            <span className="type-label text-foreground">Name</span>
+            <input className="ui-input" maxLength={120} name="name" ref={name} required />
+          </label>
+          <label className="block min-w-0 space-y-1.5">
+            <span className="type-label text-foreground">Public HTTPS endpoint</span>
+            <input className="ui-input" maxLength={2048} name="destination" required type="url" />
+          </label>
+        </div>
+        <GovernanceSelect
+          choices={authorizations.map((authorization) => ({
+            id: `${authorization.credential_kind}:${authorization.credential_id}`,
+            label: `${authorization.credential_name} · ${credentialKindLabel(authorization.credential_kind)} · ${authorization.scopeLabel}`,
+          }))}
+          emptyOption={{ disabled: true, label: "Choose a credential", value: "" }}
+          label="Delivery credential"
+          labelClassName="type-label text-foreground"
+          name="authority"
+          onValueChange={setAuthority}
+          required
+          search
+          value={authority}
+          wrap
+        />
+        <fieldset className="grid min-w-0 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          <legend className="type-label mb-2 text-foreground">Events</legend>
+          {Object.entries(factoryOutboundEventLabels).map(([value, label]) => (
+            <label className="flex items-start gap-2 text-sm text-foreground" key={value}>
+              <input className="mt-0.5" name="eventType" type="checkbox" value={value} />
+              {label}
             </label>
-            <label className="block min-w-0 space-y-1.5">
-              <span className="type-label text-foreground">Public HTTPS endpoint</span>
-              <input className="ui-input" maxLength={2048} name="destination" required type="url" />
-            </label>
-          </div>
-          <GovernanceSelect
-            choices={authorizations.map((authorization) => ({
-              id: `${authorization.credential_kind}:${authorization.credential_id}`,
-              label: `${authorization.credential_name} · ${credentialKindLabel(authorization.credential_kind)} · ${authorization.scopeLabel}`,
-            }))}
-            emptyOption={{ disabled: true, label: "Choose a credential", value: "" }}
-            label="Delivery credential"
-            labelClassName="type-label text-foreground"
-            name="authority"
-            onValueChange={setAuthority}
-            required
-            search
-            value={authority}
-            wrap
-          />
-          <fieldset className="grid min-w-0 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-            <legend className="type-label mb-2 text-foreground">Events</legend>
-            {Object.entries(factoryOutboundEventLabels).map(([value, label]) => (
-              <label className="flex items-start gap-2 text-sm text-foreground" key={value}>
-                <input className="mt-0.5" name="eventType" type="checkbox" value={value} />
-                {label}
-              </label>
-            ))}
-          </fieldset>
-          <button className="ui-button ui-button-primary" type="submit">
-            <ActionButtonLabel
-              idle="Create subscription"
-              pending={action.isBusy}
-              pendingLabel="Creating…"
-            />
-          </button>
+          ))}
         </fieldset>
-      </form>
-    </div>
+        <button className="ui-button ui-button-primary" type="submit">
+          <ActionButtonLabel
+            idle="Create subscription"
+            pending={action.isBusy}
+            pendingLabel="Creating…"
+          />
+        </button>
+      </fieldset>
+    </form>
   );
 }
 

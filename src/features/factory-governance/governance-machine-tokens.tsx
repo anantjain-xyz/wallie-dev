@@ -45,44 +45,56 @@ function tokenEndpoint(workspaceId: string, factoryId: string, grantId: string) 
   return `/api/workspaces/${workspaceId}/factories/${factoryId}/execution-grants/${grantId}/machine-tokens`;
 }
 
+/** A new token's one-time value, tied to the factory whose token it is. */
+type IssuedToken = { factoryId: string; value: string };
+
 function CreateMachineToken({
   factoryId,
   grants,
+  onCreated,
+  secretShown,
   workspaceId,
 }: {
   factoryId: string;
   /** Grants that may issue tokens: active, with at least one machine command. */
   grants: (Grant & { label?: string })[];
+  onCreated: (token: IssuedToken) => void;
+  /** The section is showing a new token's value in place of this form. */
+  secretShown: boolean;
   workspaceId: string;
 }) {
   const router = useRouter();
   const [feedback, setFeedback] = useState<FlashMessage | null>(null);
-  const [credential, setCredential] = useState<string | null>(null);
   const [grantId, setGrantId] = useState(grants.length === 1 ? (grants[0]?.id ?? "") : "");
   const name = useRef<HTMLInputElement>(null);
-  const dismissed = useRef(false);
+  const form = useRef<HTMLFormElement>(null);
+  const shown = useRef(secretShown);
   const expiryHelp = useId();
   const grant = grants.find(({ id }) => id === grantId);
   const unavailable =
     "Couldn’t confirm token creation. Refresh the grant and check its tokens before trying again.";
-  const action = useApiAction<{ credential?: unknown }, [FactoryMachineTokenCommand, string]>({
-    call: (command, id) =>
-      requestAccess(tokenEndpoint(workspaceId, factoryId, id), unavailable, command),
+  const action = useApiAction<
+    { credential?: unknown },
+    [FactoryMachineTokenCommand, string, string]
+  >({
+    // The factory travels with the request, so a token that arrives after a
+    // factory switch is still shown only on the factory it belongs to.
+    call: (command, id, factory) =>
+      requestAccess(tokenEndpoint(workspaceId, factory, id), unavailable, command),
     errorText: unavailable,
-    onSuccess: ({ credential }) => {
+    onSuccess: ({ credential }, [, , factory]) => {
       if (typeof credential !== "string" || !credential) throw new Error(unavailable);
-      setCredential(credential);
+      form.current?.reset();
+      onCreated({ factoryId: factory, value: credential });
       router.refresh();
     },
     setFlashMessage: setFeedback,
   });
 
   useEffect(() => {
-    if (!credential && dismissed.current) {
-      dismissed.current = false;
-      name.current?.focus();
-    }
-  }, [credential]);
+    if (shown.current && !secretShown) name.current?.focus();
+    shown.current = secretShown;
+  }, [secretShown]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -109,31 +121,13 @@ function CreateMachineToken({
       return;
     }
     setFeedback(null);
-    void action.run(request.data, grant.id);
-  }
-
-  if (credential) {
-    return (
-      <OneTimeSecret
-        copiedText="Token copied."
-        copyFailedText="Select the token text and copy it manually."
-        copyLabel="Copy token"
-        label="Machine token"
-        onDone={() => {
-          dismissed.current = true;
-          setCredential(null);
-          setFeedback(null);
-        }}
-        sentence="Copy this machine token now. Wallie won’t show it again after you select Done."
-        value={credential}
-      />
-    );
+    void action.run(request.data, grant.id, factoryId);
   }
 
   return (
-    <form className="min-w-0 space-y-4" onSubmit={submit}>
-      <InlineActionMessage message={feedback} />
-      <fieldset className="min-w-0 space-y-4" disabled={action.isBusy}>
+    <form className="min-w-0 space-y-4" hidden={secretShown} onSubmit={submit} ref={form}>
+      <InlineActionMessage message={secretShown ? null : feedback} />
+      <fieldset className="min-w-0 space-y-4" disabled={action.isBusy || secretShown}>
         <legend className="sr-only">New machine token</legend>
         {grants.length > 1 || (grants[0] && grants[0].label) ? (
           <GovernanceSelect
@@ -384,12 +378,13 @@ export function MachineTokensSection({
   paged,
   showGrant,
   tokens,
+  unavailable = false,
   workspaceId,
 }: {
   asOf: number;
   /** One line saying what the section needs, shown when no grant can issue tokens. */
   blocked?: ReactNode;
-  /** Put revoked and expired tokens in one collapsed row at the end. */
+  /** Put inactive tokens (revoked, expired, or on an unavailable grant) in one collapsed row at the end. */
   collapseHistory?: boolean;
   factoryActive: boolean;
   factoryId: string;
@@ -401,9 +396,15 @@ export function MachineTokensSection({
   paged: boolean;
   showGrant: boolean;
   tokens: Token[];
+  /** The token list couldn't be read; the form still works. */
+  unavailable?: boolean;
   workspaceId: string;
 }) {
   const issuable = issuableGrants.filter((grant) => canIssue(grant, factoryActive, asOf));
+  // The new token's value lives here, not in the form, so it stays on screen
+  // until Done even if a refresh leaves no grant that can issue another one.
+  const [issued, setIssued] = useState<IssuedToken | null>(null);
+  const secret = issued?.factoryId === factoryId ? issued.value : null;
   const grantOf = (token: Token) =>
     grants.find(({ id }) => id === token.execution_grant_id) ??
     (grants.length === 1 && !token.execution_grant_id ? grants[0] : undefined);
@@ -431,24 +432,50 @@ export function MachineTokensSection({
       actionLabel="New machine token"
       description={machineTokensDescription}
       form={
-        issuable.length ? (
-          <CreateMachineToken factoryId={factoryId} grants={issuable} workspaceId={workspaceId} />
+        secret || issuable.length ? (
+          <div className="min-w-0 space-y-4">
+            {secret ? (
+              <OneTimeSecret
+                copiedText="Token copied."
+                copyFailedText="Select the token text and copy it manually."
+                copyLabel="Copy token"
+                label="Machine token"
+                onDone={() => setIssued(null)}
+                sentence="Copy this machine token now. Wallie won’t show it again after you select Done."
+                value={secret}
+              />
+            ) : null}
+            {issuable.length ? (
+              <CreateMachineToken
+                factoryId={factoryId}
+                grants={issuable}
+                onCreated={setIssued}
+                secretShown={Boolean(secret)}
+                workspaceId={workspaceId}
+              />
+            ) : null}
+          </div>
         ) : null
       }
+      holdOpen={Boolean(secret)}
       id="machine-tokens"
       initiallyOpen={initiallyOpen && issuable.length > 0}
-      primary={!tokens.length && !paged}
+      primary={!tokens.length && !paged && !unavailable}
       title="Machine tokens"
     >
       {!issuable.length && blocked ? <div className="min-w-0 p-4 sm:p-5">{blocked}</div> : null}
-      {tokens.length ? (
+      {unavailable ? (
+        <p className="type-secondary p-4 text-muted sm:p-5">
+          Couldn’t load machine tokens. Reload this page to try again.
+        </p>
+      ) : tokens.length ? (
         <ul aria-label="Machine tokens" className="divide-y divide-border">
           {current.map(row)}
           {history.length ? (
             <li>
               <details>
                 <summary className="type-secondary w-fit cursor-pointer px-4 py-3 text-muted sm:px-5">
-                  {history.length} revoked or expired {history.length === 1 ? "token" : "tokens"}
+                  {history.length} inactive {history.length === 1 ? "token" : "tokens"}
                   {paged || footer ? " on this page" : ""}
                 </summary>
                 <ul className="divide-y divide-border border-t border-border">

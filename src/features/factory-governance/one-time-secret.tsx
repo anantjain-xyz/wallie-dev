@@ -32,17 +32,22 @@ export function OneTimeSecret({
 }) {
   const copyButton = useRef<HTMLButtonElement>(null);
   const [feedback, setFeedback] = useState<FlashMessage | null>(null);
+  // Done waits for a pending copy, so a failed copy still leaves the value on screen.
+  const [copying, setCopying] = useState(false);
 
   useEffect(() => {
     copyButton.current?.focus();
   }, []);
 
   async function copy() {
+    setCopying(true);
     try {
       await navigator.clipboard.writeText(value);
       setFeedback({ kind: "success", text: copiedText });
     } catch {
       setFeedback({ kind: "error", text: copyFailedText });
+    } finally {
+      setCopying(false);
     }
   }
 
@@ -64,7 +69,7 @@ export function OneTimeSecret({
         >
           {copyLabel}
         </button>
-        <button className="ui-button" onClick={onDone} type="button">
+        <button className="ui-button" disabled={copying} onClick={onDone} type="button">
           Done
         </button>
       </div>
