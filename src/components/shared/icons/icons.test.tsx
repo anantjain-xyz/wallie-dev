@@ -8,6 +8,8 @@ import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import { ChevronsUpDownIcon } from "@/components/shared/icons/chevrons-up-down-icon";
 import { FactoryIcon } from "@/components/shared/icons/factory-icon";
 import { GitHubIcon } from "@/components/shared/icons/github-icon";
+import { ImageIcon } from "@/components/shared/icons/image-icon";
+import { LinearIcon } from "@/components/shared/icons/linear-icon";
 import { SlidersIcon } from "@/components/shared/icons/sliders-icon";
 import { XIcon } from "@/components/shared/icons/x-icon";
 
@@ -20,6 +22,8 @@ const decorativeIcons = {
   "stroke icon": <ChevronDownIcon />,
   "switcher chevron icon": <ChevronsUpDownIcon />,
   "factory icon": <FactoryIcon />,
+  "image icon": <ImageIcon />,
+  "Linear icon": <LinearIcon />,
   "sliders icon": <SlidersIcon />,
 };
 

@@ -579,6 +579,37 @@
     border-color: var(--accent);
   }
 
+  /* A composer frames a borderless textarea and the actions attached to it as
+     one field, so it carries the control edge instead of the textarea. */
+  .ui-composer {
+    @apply border-border-control rounded-[6px] border bg-sheet transition-[border-color,box-shadow] duration-150;
+  }
+
+  .ui-composer > textarea {
+    @apply block w-full resize-y rounded-[5px] border-0 bg-transparent px-3 py-3 text-foreground outline-none;
+  }
+
+  .ui-composer > textarea::placeholder {
+    color: var(--muted);
+  }
+
+  .ui-composer-action {
+    @apply inline-flex min-h-9 items-center gap-1.5 rounded-[5px] px-2 text-xs font-medium text-muted transition-[color,background-color] duration-150;
+  }
+
+  .ui-composer-action:hover {
+    @apply bg-control-hover text-foreground;
+  }
+
+  .ui-composer-action:active:not(:disabled) {
+    @apply bg-control-muted;
+  }
+
+  .ui-composer-action:disabled,
+  .ui-composer-action[aria-disabled="true"] {
+    @apply cursor-not-allowed bg-transparent text-muted opacity-60;
+  }
+
   .ui-button,
   .ui-button-primary,
   .ui-button-danger {
@@ -1491,6 +1522,29 @@
     outline: 2px solid CanvasText;
     outline-offset: 2px;
     box-shadow: none;
+  }
+}
+
+/* A composer shows the text-entry indicator on its own frame, not on the
+   borderless textarea inside it. */
+.ui-composer:has(> textarea:focus-visible) {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.ui-composer > textarea:focus-visible {
+  box-shadow: none;
+}
+
+@media (forced-colors: active) {
+  .ui-composer:has(> textarea:focus-visible) {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+
+  .ui-composer > textarea:focus-visible {
+    outline: none;
   }
 }
 
