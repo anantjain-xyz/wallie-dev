@@ -375,6 +375,19 @@ async function loadMemoryReadSet(scope: GovernanceScope, now: number) {
   return read;
 }
 
+/**
+ * The read set, or null when it couldn't be worked out. Placement is extra
+ * information: a failure must not keep managers from the queue, a decision or Forget.
+ */
+async function loadMemoryReadSetIfAvailable(scope: GovernanceScope, now: number) {
+  try {
+    return await loadMemoryReadSet(scope, now);
+  } catch {
+    console.error("[factory-memory] could not work out which notes new sessions read");
+    return null;
+  }
+}
+
 async function loadActorNames(scope: GovernanceScope, actorIds: string[]) {
   const actors = actorIds.length
     ? await scope.supabase
@@ -555,7 +568,7 @@ async function loadMemoryList(
           p_artifact_version: query.version,
         })
       : null,
-    loadMemoryReadSet(scope, now),
+    loadMemoryReadSetIfAvailable(scope, now),
   ]);
   const { data, error } = page;
   if (error || queue.error) throw new Error("Could not load factory memory.");
@@ -565,13 +578,14 @@ async function loadMemoryList(
     loadMemoryEligibility(scope, visible, now),
     loadMemoryRowFacts(scope, visible),
   ]);
-  const readIds = new Set(readSet.map(({ id }) => id));
+  const readIds = readSet && new Set(readSet.map(({ id }) => id));
   const decorate = (memory: MemoryListRow) => ({
     ...memory,
     ...facts(memory),
     eligibility: states.eligibility(memory),
     expiresAt: states.expiresAt(memory),
-    read: readIds.has(memory.id),
+    /** Whether new sessions read the note; null when that couldn't be checked. */
+    read: readIds ? readIds.has(memory.id) : null,
   });
   const proposalAvailability: ProposalAvailability =
     factory.status === "archived"
@@ -590,7 +604,8 @@ async function loadMemoryList(
     items: items.map(decorate),
     nextMemory: data.length > limit ? items.at(-1)?.id : undefined,
     proposalAvailability,
-    readCount: readSet.length,
+    /** Notes new sessions read now; null when that couldn't be checked. */
+    readCount: readSet ? readSet.length : null,
     readLimit: FACTORY_MEMORY_CONTEXT_LIMIT,
   };
 }
@@ -655,7 +670,7 @@ async function loadMemoryDetail(
         .eq("version", memory.source_artifact_version)
         .maybeSingle(),
       loadMemoryEligibility(scope, [memory], now),
-      memory.forgotten_at ? null : loadMemoryReadSet(scope, now),
+      memory.forgotten_at ? null : loadMemoryReadSetIfAvailable(scope, now),
     ]);
   if (history.error || selectedRevision.error || requestedDecision?.error) {
     throw new Error("Could not load memory revision history.");

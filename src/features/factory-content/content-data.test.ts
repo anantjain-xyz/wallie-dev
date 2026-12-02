@@ -1,14 +1,14 @@
 import { createClient } from "@supabase/supabase-js";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import type { Database } from "@/lib/supabase/database.types";
 
 import { loadMemoryPage, parseMemoryQuery } from "./content-data";
 
 const id = (n: number) => `58100000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const [workspaceId, factoryId, actorId, memoryId, revisionId, decisionId, cursorId] = [
-  1, 2, 3, 4, 5, 6, 7,
-].map(id);
+const [workspaceId, factoryId, actorId, memoryId, revisionId, decisionId] = [1, 2, 3, 4, 5, 6].map(
+  id,
+);
 const actorUserId = id(8);
 const createdAt = "2024-01-02T12:30:00.000123+00:00";
 
@@ -139,6 +139,7 @@ function fakeDatabase(
   tables: Record<string, Row[]>,
   deletionRequestedAt: string | null = null,
   afterServe?: (table: string, query: URLSearchParams) => void,
+  fail?: (table: string, query: URLSearchParams) => boolean,
 ) {
   const requests: { table: string; query: URLSearchParams }[] = [];
   const mock = mockScope((table, query) => {
@@ -149,6 +150,7 @@ function fakeDatabase(
     }
     if (table === "factory_memory_revision_bodies") throw new Error("Note text must not load.");
     if (!(table in tables)) throw new Error(`Unexpected query for ${table}`);
+    if (fail?.(table, query)) return Response.json({ message: "unavailable" }, { status: 503 });
     const response = serve(tables[table], query);
     afterServe?.(table, query);
     return response;
@@ -368,6 +370,34 @@ it("counts each read note once when a note is added between batches", async () =
   // Notes 7 to 1 are read. Paging by offset would have read note 7 twice and reported 8.
   expect(list?.readCount).toBe(7);
   expect(added).toBe(true);
+});
+
+it("still loads the queue and library when the read set can't be worked out", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const pendingNote = memoryRow(1, {
+    current_revision_id: null,
+    current_approval_id: null,
+    pending_revision_id: id(201),
+  });
+  const { scope } = fakeDatabase(
+    {
+      factory_memories: [pendingNote, memoryRow(2)],
+      factory_memory_revisions: [revisionRow(1), revisionRow(2)],
+      factory_memory_review_events: [approvalRow(2)],
+      sessions: [],
+      session_artifacts: [],
+      workspace_members: [],
+    },
+    null,
+    undefined,
+    (table, query) => table === "factory_memories" && query.get("forgotten_at") === "is.null",
+  );
+  const { list } = await loadMemoryPage(scope, {});
+  expect(list?.queue.map(({ id }) => id)).toEqual([id(101)]);
+  expect(list?.items.map(({ id, read }) => [id, read])).toEqual([[id(102), null]]);
+  expect(list?.readCount).toBeNull();
+  expect(error).toHaveBeenCalledOnce();
+  error.mockRestore();
 });
 
 it("reads no notes while the workspace is scheduled for deletion", async () => {

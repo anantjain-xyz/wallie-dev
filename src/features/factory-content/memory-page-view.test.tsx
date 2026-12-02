@@ -407,14 +407,17 @@ describe("decision", () => {
   };
 
   it.each([
-    [{ count: 3, limit: 8, isRead: false, ahead: 1 }, /It takes one of the 8 places; 3 are in use/],
+    [
+      { count: 3, limit: 8, isRead: false, ahead: 1 },
+      /would read it from their next run. Right now 3 of 8 places are in use/,
+    ],
     [
       { count: 8, limit: 8, isRead: false, ahead: 4 },
-      /so the oldest note read now stops being read/,
+      /Right now all 8 places are in use, so the oldest note read now would stop being read/,
     ],
     [
       { count: 8, limit: 8, isRead: false, ahead: 8 },
-      /won’t read it yet.*8 newer notes are read now/,
+      /wouldn’t read it yet. Right now 8 newer approved notes fill all 8 places/,
     ],
   ])("states what approving changes for %j", (readPlaces, effect) => {
     showDetail({ ...pending, readPlaces }, { memory: detail.memory.id });
@@ -444,6 +447,17 @@ describe("decision", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect([approve.disabled, reject.disabled]).toEqual([false, false]);
     expect(decision.queryByText(/Save or cancel your edit first/)).toBeNull();
+  });
+
+  it("keeps the decision and Forget when the read set couldn't be worked out", () => {
+    showDetail({ ...pending, readPlaces: null }, { memory: detail.memory.id });
+    const approve = screen.getByRole<HTMLButtonElement>("button", { name: "Approve revision" });
+    expect(approve.disabled).toBe(false);
+    expect(approve).toHaveAccessibleDescription(
+      "If you approve: new sessions read it while it is among the 8 newest approved notes.",
+    );
+    expect(screen.queryByText("New sessions")).toBeNull();
+    expect(screen.getByRole("button", { name: "Forget memory" })).toBeTruthy();
   });
 
   it("is absent when nothing awaits review", () => {
@@ -533,4 +547,33 @@ it("keeps the history page when opening a revision or a decision receipt", () =>
     expect(href.searchParams.get("before")).toBe("3");
     expect(href.searchParams.get("q")).toBe(listQuery.q);
   }
+});
+
+it("keeps the queue and library usable when the read set couldn't be worked out", () => {
+  showList({
+    readCount: null,
+    queue: [pendingRow("20", "Pending")],
+    queueTotal: 1,
+    items: [
+      row("30", "Approved note", { read: null }),
+      row("31", "Expired note", {
+        read: null,
+        eligibility: "expired",
+        expiresAt: "2026-11-20T00:00:00Z",
+      }),
+    ],
+  });
+  expectOnlyPrimary("Review Pending");
+  expect(
+    screen.getByText("Couldn’t check which notes new sessions read. Reload to try again."),
+  ).toBeTruthy();
+  expect(screen.queryByRole("region", { name: /Read by new sessions/ })).toBeNull();
+  expect(screen.queryByRole("region", { name: /^Not read/ })).toBeNull();
+  const group = screen.getByRole("region", { name: "Approved and rejected · 2" });
+  const line = within(group).getByRole("link", { name: "Approved note" }).closest("li")!;
+  expect(line.querySelector("p")?.textContent).toMatch(
+    /^Session #12 · Build · approved by Maya Chen on .+ · no expiry$/,
+  );
+  expect(group.textContent).not.toMatch(/not read/i);
+  expect(within(group).getByText(/Set a new expiry to use it again/)).toBeTruthy();
 });

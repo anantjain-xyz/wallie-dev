@@ -23,6 +23,7 @@ import type {
   MemoryRowDecision,
 } from "@/features/factory-content/content-data";
 import type { GovernanceScope } from "@/features/factory-governance/governance-data";
+import { FACTORY_MEMORY_CONTEXT_LIMIT } from "@/lib/factory-memory/contracts";
 import {
   workspaceMemoryPath,
   workspaceRunDetailPath,
@@ -182,7 +183,8 @@ function libraryLine(item: MemoryListItem, list: MemoryList) {
   if (item.eligibility === "note-unavailable")
     return "The note text is missing. Edit the note to restore it.";
   const source = sourceFacts(item);
-  if (item.read)
+  // Read, or not known (the read set couldn't be worked out): state only the facts.
+  if (item.read !== false)
     return joinFacts([
       ...source,
       approved,
@@ -199,7 +201,7 @@ function libraryLine(item: MemoryListItem, list: MemoryList) {
     approved,
     item.eligibility === "workspace-deleting"
       ? "not read while the workspace is scheduled for deletion"
-      : list.readCount >= list.readLimit
+      : list.readCount !== null && list.readCount >= list.readLimit
         ? `not read: ${list.readLimit} newer approved notes are read first`
         : "not read",
   ]);
@@ -338,13 +340,14 @@ export function MemoryPageView({
           ? "The note text is missing. Add it and save the revision for review with Edit note."
           : undefined;
     const places = detail.readPlaces;
+    // Places are counted when the page loads; other decisions can change them later.
     const approveEffect = !places
-      ? "new sessions can read this note."
+      ? `new sessions read it while it is among the ${FACTORY_MEMORY_CONTEXT_LIMIT} newest approved notes.`
       : places.ahead >= places.limit
-        ? `new sessions won’t read it yet. They read the ${places.limit} newest approved notes, and ${places.ahead} newer notes are read now.`
+        ? `new sessions wouldn’t read it yet. Right now ${places.ahead} newer approved notes fill all ${places.limit} places.`
         : places.count >= places.limit
-          ? `new sessions read this note from their next run. It takes one of the ${places.limit} places, so the oldest note read now stops being read.`
-          : `new sessions read this note from their next run. It takes one of the ${places.limit} places; ${places.count} ${places.count === 1 ? "is" : "are"} in use.`;
+          ? `new sessions would read it from their next run. Right now all ${places.limit} places are in use, so the oldest note read now would stop being read.`
+          : `new sessions would read it from their next run. Right now ${places.count} of ${places.limit} places are in use.`;
     const withdrawn = Boolean(
       detail.revision?.supersedes_revision_id &&
       detail.decisions.some(
@@ -698,8 +701,9 @@ export function MemoryPageView({
     );
     const firstRun = !list.queue.length && !list.items.length && !query.q && !query.after;
     const live = list.items.filter(({ forgotten_at }) => !forgotten_at);
-    const read = live.filter((item) => item.read);
-    const notRead = live.filter((item) => !item.read);
+    const read = live.filter((item) => item.read === true);
+    const notRead = live.filter((item) => item.read === false);
+    const unchecked = live.filter((item) => item.read === null);
     const forgotten = list.items.filter(({ forgotten_at }) => forgotten_at);
     // Group sizes are exact only while the whole library fits on this page.
     const groupLabel = (label: string, size: number) =>
@@ -866,6 +870,18 @@ export function MemoryPageView({
               >
                 {list.items.length ? (
                   <>
+                    {list.readCount === null ? (
+                      <li className="px-4 py-3 sm:px-5">
+                        <p className="type-secondary text-warning">
+                          Couldn’t check which notes new sessions read. Reload to try again.
+                        </p>
+                      </li>
+                    ) : null}
+                    {unchecked.length ? (
+                      <ListGroup label={groupLabel("Approved and rejected", unchecked.length)}>
+                        {unchecked.map(libraryRow)}
+                      </ListGroup>
+                    ) : null}
                     {read.length ? (
                       <ListGroup
                         label={`Read by new sessions · ${list.readCount} of ${list.readLimit}`}
