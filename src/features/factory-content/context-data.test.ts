@@ -1,9 +1,14 @@
 import { createClient } from "@supabase/supabase-js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { Database } from "@/lib/supabase/database.types";
 
 import { loadContextPage, parseContextQuery } from "./content-data";
+
+const verified = vi.hoisted(() => ({ definition: null as unknown }));
+vi.mock("@/lib/factory-definitions/stored-definition", () => ({
+  readVerifiedFactoryDefinition: () => verified.definition,
+}));
 
 const id = (n: number) => `57800000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const [
@@ -28,7 +33,7 @@ const source = {
   status: "synced",
 };
 
-function setup({ detail = false, missingGrantVersion = false } = {}) {
+function setup({ detail = false, missingGrantVersion = false, release = false } = {}) {
   const reads: URL[] = [];
   const supabase = createClient<Database>("http://fixture.test", "viewer", {
     global: {
@@ -37,7 +42,9 @@ function setup({ detail = false, missingGrantVersion = false } = {}) {
         reads.push(url);
         switch (url.pathname.split("/").at(-1)) {
           case "factory_definition_activations":
-            return Response.json([]);
+            return Response.json(release ? [{ activation_number: 4, revision_id: id(20) }] : []);
+          case "factory_definition_revisions":
+            return Response.json([{ definition_json: {}, canonical_digest: "digest" }]);
           case "factory_context_sources":
             return Response.json(
               detail
@@ -52,7 +59,11 @@ function setup({ detail = false, missingGrantVersion = false } = {}) {
                   ],
             );
           case "factory_context_source_revisions":
-            return Response.json([]);
+            return Response.json(
+              url.searchParams.get("id") === `eq.${id(21)}`
+                ? [{ id: id(21), source_id: sourceId, upstream_revision: "c".repeat(40) }]
+                : [],
+            );
           case "list_factory_context_repository_options":
             return Response.json([
               {
@@ -150,5 +161,29 @@ describe("Context read scope", () => {
       true,
     );
     expect(parseContextQuery({ revision: requested }).success).toBe(false);
+  });
+
+  it("names the release and reads the revision it pins, even beyond the first history page", async () => {
+    verified.definition = {
+      contextDocuments: [{ sourceId, revisionId: id(21) }],
+      executionGrant: { id: grantId, version: 3 },
+    };
+    try {
+      const { scope, reads } = setup({ detail: true, release: true });
+      const data = await loadContextPage(scope, { source: sourceId });
+      expect(data.releaseNumber).toBe(4);
+      expect(data.sourceGrant?.published).toBe(true);
+      expect(data.pinnedRevision).toMatchObject({ id: id(21), source_id: sourceId });
+      const pinnedRead = reads.find(
+        ({ pathname, searchParams }) =>
+          pathname.endsWith("/factory_context_source_revisions") &&
+          searchParams.get("id") === `eq.${id(21)}`,
+      );
+      expect(pinnedRead?.searchParams.get("workspace_id")).toBe(`eq.${workspaceId}`);
+      expect(pinnedRead?.searchParams.get("factory_id")).toBe(`eq.${factoryId}`);
+      expect(pinnedRead?.searchParams.get("source_id")).toBe(`eq.${sourceId}`);
+    } finally {
+      verified.definition = null;
+    }
   });
 });

@@ -159,7 +159,7 @@ function useContentCommand(
             case "synced":
               setMessage({
                 kind: "success",
-                text: "Source synced. Published pins are unchanged.",
+                text: "Source synced.",
               });
               break;
             case "stale":
@@ -223,12 +223,17 @@ function useContentCommand(
 export function ContextRegistration({
   scope,
   options,
+  onCancel,
 }: {
   scope: Scope;
   options: ContextRepositoryOption[];
+  /** Shows a Cancel button that closes the form (when the form can be folded away). */
+  onCancel?: () => void;
 }) {
   const action = useContentCommand(scope, "context-sources");
   const [repository, setRepository] = useState("");
+  const repositoryHelpId = useId();
+  const accessHref = `${workspaceGovernancePath(scope.workspaceSlug, { factory: scope.factoryId })}#execution-grants`;
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -254,7 +259,7 @@ export function ContextRegistration({
   }
 
   return (
-    <form className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5" onSubmit={submit}>
+    <form className="min-w-0 space-y-4" onSubmit={submit}>
       <InlineActionMessage message={action.message} />
       {action.contextRecovery?.code === "registration_conflict" &&
         action.contextRecovery.existingSourceId && (
@@ -270,108 +275,139 @@ export function ContextRegistration({
         )}
       {(action.contextRecovery?.code === "registration_access_unavailable" ||
         options.some(({ grant }) => !grant)) && (
-        <Link
-          className="ui-button"
-          href={workspaceGovernancePath(scope.workspaceSlug, { factory: scope.factoryId })}
-        >
+        <Link className="ui-button" href={accessHref}>
           Review repository grants
         </Link>
       )}
       <fieldset className="min-w-0 space-y-4" aria-busy={action.isBusy} disabled={action.isBusy}>
         <legend className="sr-only">Source details</legend>
-        <SelectField
-          emptyOption={{ disabled: true, label: "Choose a repository", value: "" }}
-          label="Repository and grant"
-          labelClassName="type-label"
-          name="repository"
-          onValueChange={(value) => {
-            if (value === repository) return;
-            setRepository(value);
-            action.clearFeedback();
-          }}
-          options={options.map((option) => {
-            const { repository_full_name, grant_version, grant } = option;
-            const name = grant
-              ? `${grant.principalName} · Grant v${grant_version} · Expires ${grantExpiry.format(new Date(grant.expiresAt))}`
-              : `Grant unavailable · v${grant_version}`;
-            return {
-              label: `${repository_full_name} · ${name}${grant?.published ? " · Used by published definition" : ""}`,
-              value: contextOptionValue(option),
-            };
-          })}
-          required
-          value={repository}
-          wrap
-        />
-        <label className="block space-y-1.5">
-          <span className="type-label">File path in repository</span>
-          <input
-            className="ui-input w-full"
-            name="path"
-            onChange={action.clearFeedback}
-            placeholder="docs/architecture.md"
-            maxLength={512}
-            required
-          />
-        </label>
-        <p className="type-secondary text-muted" id="context-add-effect">
-          Adding the source doesn’t sync it. Sync it from its detail page.
-        </p>
-        <button
-          aria-describedby="context-add-effect"
-          className="ui-button ui-button-primary"
-          type="submit"
-        >
-          <ActionButtonLabel idle="Add source" pending={action.isBusy} pendingLabel="Adding…" />
-        </button>
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="min-w-0 space-y-1.5">
+            <SelectField
+              aria-describedby={repositoryHelpId}
+              emptyOption={{ disabled: true, label: "Choose a repository", value: "" }}
+              label="Repository and grant"
+              labelClassName="type-label"
+              name="repository"
+              onValueChange={(value) => {
+                if (value === repository) return;
+                setRepository(value);
+                action.clearFeedback();
+              }}
+              options={options.map((option) => {
+                const { repository_full_name, grant_version, grant } = option;
+                const name = grant
+                  ? `${grant.principalName} · Grant v${grant_version} · Expires ${grantExpiry.format(new Date(grant.expiresAt))}`
+                  : `Grant unavailable · v${grant_version}`;
+                return {
+                  label: `${repository_full_name} · ${name}${grant?.published ? " · Used by release" : ""}`,
+                  value: contextOptionValue(option),
+                };
+              })}
+              required
+              value={repository}
+              wrap
+            />
+            <p className="type-annotation text-muted" id={repositoryHelpId}>
+              Repositories an execution grant lists as read-only. A pin works only when the release
+              runs with the same grant.{" "}
+              <Link className="text-accent underline underline-offset-2" href={accessHref}>
+                Manage grants in Access
+              </Link>
+            </p>
+          </div>
+          <div className="min-w-0 space-y-1.5">
+            <label className="type-label block" htmlFor={`${repositoryHelpId}-path`}>
+              File path in repository
+            </label>
+            <input
+              aria-describedby={`${repositoryHelpId}-path-help`}
+              className="ui-input w-full"
+              id={`${repositoryHelpId}-path`}
+              name="path"
+              onChange={action.clearFeedback}
+              placeholder="docs/architecture.md"
+              maxLength={512}
+              required
+            />
+            <p className="type-annotation text-muted" id={`${repositoryHelpId}-path-help`}>
+              Markdown or plain text on the default branch, up to 128 KiB.
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <button
+            aria-describedby="context-add-effect"
+            className="ui-button ui-button-primary"
+            type="submit"
+          >
+            <ActionButtonLabel idle="Add source" pending={action.isBusy} pendingLabel="Adding…" />
+          </button>
+          {onCancel ? (
+            <button className="ui-button" onClick={onCancel} type="button">
+              Cancel
+            </button>
+          ) : null}
+          <p className="type-secondary text-muted" id="context-add-effect">
+            Opens the source so you can sync its first revision.
+          </p>
+        </div>
       </fieldset>
     </form>
   );
 }
 
-export function ContextSourceActions({
+export function ContextSyncAction({
   scope,
   sourceId,
-  filePath,
-  repository,
-  isPinned,
   canSync,
-  primarySync = true,
+  primary = false,
+  placement,
+  currentRevisionId,
+  pinnedRevisionId,
 }: {
   scope: Scope;
   sourceId: string;
-  filePath: string;
-  repository?: string;
-  isPinned: boolean;
   canSync: boolean;
-  primarySync?: boolean;
+  primary?: boolean;
+  /** `page` on the source page (step 1), `row` on a list row. */
+  placement: "page" | "row";
+  currentRevisionId: string | null;
+  /** The revision the release pins, when known. */
+  pinnedRevisionId?: string;
 }) {
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
   const action = useContentCommand(scope, "context-sources");
   const recovery = action.contextRecovery?.code;
   const needsRefresh = recovery === "sync_in_progress" || recovery === "sync_result_unavailable";
+  // After a sync the page refreshes, so the current revision named here is the one the sync saved.
+  const message: FlashMessage | null =
+    action.message?.kind === "success" && currentRevisionId !== pinnedRevisionId
+      ? {
+          kind: "success",
+          text:
+            placement === "page"
+              ? "Source synced. Pin the current revision in step 3 to use it in new sessions."
+              : "Source synced. Pin the current revision to use it in new sessions.",
+        }
+      : action.message;
   return (
-    <div className="space-y-3">
-      <InlineActionMessage message={action.confirm ? null : action.message} />
-      {canSync && !needsRefresh && (
-        <p className="type-secondary text-muted" id="context-sync-effect">
-          Sync can save a revision. Published pins stay the same.
-        </p>
-      )}
+    <div
+      className={
+        placement === "row"
+          ? "flex min-w-0 flex-col items-start gap-2 sm:items-end"
+          : "flex min-w-0 flex-col items-start gap-2"
+      }
+    >
       <div className="flex flex-wrap gap-2">
         <button
-          aria-describedby={canSync && !needsRefresh ? "context-sync-effect" : undefined}
-          className={primarySync ? "ui-button ui-button-primary" : "ui-button"}
+          className={primary ? "ui-button ui-button-primary" : "ui-button"}
           disabled={!canSync || action.isBusy || needsRefresh || refreshing}
           onClick={() => void action.run({ action: "sync", sourceId })}
           type="button"
         >
-          <ActionButtonLabel
-            idle="Sync source"
-            pending={action.isBusy && !action.confirm}
-            pendingLabel="Syncing…"
-          />
+          <ActionButtonLabel idle="Sync source" pending={action.isBusy} pendingLabel="Syncing…" />
         </button>
         {(needsRefresh || refreshing) && (
           <button
@@ -392,36 +428,55 @@ export function ContextSourceActions({
             />
           </button>
         )}
-        <DestructiveConfirmationDialog
-          actionLabel="Remove source"
-          cancelLabel="Keep source"
-          description={
-            <>
-              {repository ? (
-                <>
-                  Repository: <span className="[overflow-wrap:anywhere]">{repository}</span>.{" "}
-                </>
-              ) : null}
-              Wallie removes the saved source text, not the repository file.{" "}
-              {isPinned ? "The published pin and past run records stay" : "Past run records stay"},
-              but future runs can’t read this source.
-            </>
-          }
-          errorMessage={action.confirmationError}
-          onConfirm={() => void action.run({ action: "remove", sourceId })}
-          onOpenChange={action.setConfirm}
-          open={action.confirm}
-          pending={action.isBusy}
-          pendingLabel="Removing…"
-          title={<span className="[overflow-wrap:anywhere]">Remove {filePath}?</span>}
-          trigger={
-            <button className="ui-button" disabled={action.isBusy} type="button">
-              Remove source
-            </button>
-          }
-        />
       </div>
+      <InlineActionMessage className="max-w-[65ch]" message={message} />
     </div>
+  );
+}
+
+export function ContextRemoveAction({
+  scope,
+  sourceId,
+  filePath,
+  repository,
+  isPinned,
+}: {
+  scope: Scope;
+  sourceId: string;
+  filePath: string;
+  repository?: string;
+  isPinned: boolean;
+}) {
+  const action = useContentCommand(scope, "context-sources");
+  return (
+    <DestructiveConfirmationDialog
+      actionLabel="Remove source"
+      cancelLabel="Keep source"
+      description={
+        <>
+          {repository ? (
+            <>
+              Repository: <span className="[overflow-wrap:anywhere]">{repository}</span>.{" "}
+            </>
+          ) : null}
+          Wallie removes the saved source text, not the repository file.{" "}
+          {isPinned ? "The release’s pin and past run records stay" : "Past run records stay"}, but
+          future runs can’t read this source.
+        </>
+      }
+      errorMessage={action.confirmationError}
+      onConfirm={() => void action.run({ action: "remove", sourceId })}
+      onOpenChange={action.setConfirm}
+      open={action.confirm}
+      pending={action.isBusy}
+      pendingLabel="Removing…"
+      title={<span className="[overflow-wrap:anywhere]">Remove {filePath}?</span>}
+      trigger={
+        <button className="ui-button" disabled={action.isBusy} type="button">
+          Remove source
+        </button>
+      }
+    />
   );
 }
 
