@@ -117,7 +117,7 @@ export async function loadFactoryOverviewData(
 
   const [
     activationResult,
-    draftResult,
+    hasDraft,
     agentsCountResult,
     scorersCountResult,
     workflowsResult,
@@ -132,10 +132,10 @@ export async function loadFactoryOverviewData(
     // on nothing before the first release); match it so a draft that was since
     // published does not read as waiting.
     canManageDefinition
-      ? activationPromise.then((activation) => {
-          if (activation.error) return { data: null, error: activation.error };
+      ? activationPromise.then(async (activation) => {
+          if (activation.error) return false;
           const drafts = supabase.from("factory_definition_drafts").select("id").match(owner);
-          return (
+          const draft = await (
             activation.data
               ? drafts.eq("base_activation_number", activation.data.activation_number)
               : drafts.is("base_activation_number", null)
@@ -143,8 +143,9 @@ export async function loadFactoryOverviewData(
             .order("created_at", { ascending: false })
             .limit(1)
             .maybeSingle();
+          return Boolean(!draft.error && draft.data);
         })
-      : Promise.resolve({ data: null, error: null }),
+      : Promise.resolve(false),
     supabase.from("factory_agents").select("id", { count: "exact", head: true }).match(owner),
     supabase.from("factory_scorers").select("id", { count: "exact", head: true }).match(owner),
     factory.canManage
@@ -278,7 +279,7 @@ export async function loadFactoryOverviewData(
 
   return {
     release,
-    hasDraft: Boolean(!draftResult.error && draftResult.data),
+    hasDraft,
     defaultStageNames,
     agentsCount: agentsCountResult.error ? null : (agentsCountResult.count ?? 0),
     scorersCount: scorersCountResult.error ? null : (scorersCountResult.count ?? 0),
