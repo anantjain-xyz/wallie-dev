@@ -643,6 +643,7 @@ export function MemoryPageView({
                                 memory: detail.memory.id,
                                 revision: revision.id,
                                 decision: decision.id,
+                                before: query.before,
                               })}
                             >
                               {decisionLabel(decision.action)}

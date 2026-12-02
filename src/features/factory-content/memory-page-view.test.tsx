@@ -101,7 +101,8 @@ it("keeps an exact historical receipt read-only and returns to the filtered list
   expect(screen.getByRole("link", { name: "Revision 1" }).getAttribute("aria-current")).toBe(
     "true",
   );
-  expect(screen.getAllByText("Maya Chen").length).toBeGreaterThan(0);
+  const receipt = within(screen.getByRole("heading", { name: "Selected decision" }).parentElement!);
+  expect(receipt.getByText("Recorded by").nextElementSibling?.textContent).toBe("Maya Chen");
   expect(screen.queryByText(event.actor_member_id)).toBeNull();
   expect(screen.getByRole("link", { name: "Session #12 · Attempt 2" })).toBeTruthy();
   const readLink = (name: string) =>
@@ -502,4 +503,17 @@ it("names the importer even when the first revision is on another history page",
   );
   const imported = screen.getByText("Imported").nextElementSibling!;
   expect(imported.textContent).toMatch(/ by Jordan Lee$/);
+});
+
+it("keeps the history page when opening a revision or a decision receipt", () => {
+  showDetail({ revision: live, body: "Live" }, { ...activeQuery, before: 3 });
+  const historySection = within(screen.getByRole("region", { name: "History" }));
+  for (const name of ["Revision 1", "Approved"]) {
+    const href = new URL(
+      historySection.getByRole("link", { name }).getAttribute("href")!,
+      "https://wallie.example.test",
+    );
+    expect(href.searchParams.get("before")).toBe("3");
+    expect(href.searchParams.get("q")).toBe(listQuery.q);
+  }
 });
