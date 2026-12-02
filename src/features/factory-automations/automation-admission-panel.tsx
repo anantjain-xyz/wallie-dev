@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
@@ -9,6 +9,7 @@ import { Status } from "@/components/ui/status";
 import { automationAdmissionControlSchema } from "@/lib/factory-automations/admission-control-contracts";
 
 import { automationStatuses } from "./automation-labels";
+import type { AutomationScheduleEvidence } from "./automation-schedule-preview";
 
 const responseSchema = z.object({ control: automationAdmissionControlSchema });
 type Control = z.infer<typeof automationAdmissionControlSchema>;
@@ -25,6 +26,7 @@ export function AutomationAdmissionPanel({
   scheduleTimeZone,
   catchUp,
   lastResume,
+  schedule,
 }: {
   initial: Control | null;
   endpoint: string;
@@ -33,12 +35,34 @@ export function AutomationAdmissionPanel({
   scheduleTimeZone?: string;
   catchUp?: { through: string; occurrenceAt: string | null } | null;
   lastResume?: { through: string; occurrenceAt: string | null } | null;
+  /**
+   * Schedule evidence still loading. The control renders without waiting for it;
+   * the catch-up and last-resume lines fill in when it arrives.
+   */
+  schedule?: Promise<AutomationScheduleEvidence> | null;
 }) {
   const router = useRouter();
   const [control, setControl] = useState(initial);
   const [feedback, setFeedback] = useState("");
   const [pending, setPending] = useState(false);
   const busy = useRef(false);
+  const [evidence, setEvidence] = useState<{
+    catchUp: ScheduleEvent;
+    lastResume: ScheduleEvent;
+  } | null>(null);
+
+  // The control never waits for schedule evidence; its lines fill in when it arrives.
+  useEffect(() => {
+    if (!schedule) return;
+    let current = true;
+    void schedule.then((preview) => {
+      if (current && preview?.available)
+        setEvidence({ catchUp: preview.catchUp, lastResume: preview.lastResume });
+    });
+    return () => {
+      current = false;
+    };
+  }, [schedule]);
   const latest = newerControl(control, initial);
   if (latest !== control) setControl(latest);
 
@@ -88,12 +112,6 @@ export function AutomationAdmissionPanel({
   const revisionLabel = publishedRevision
     ? `Published revision ${publishedRevision}`
     : "Published revision";
-  const format = (date: string) =>
-    new Intl.DateTimeFormat("en-US", {
-      dateStyle: "medium",
-      timeStyle: "short",
-      timeZone: scheduleTimeZone,
-    }).format(new Date(date));
   if (!control)
     return (
       <p className="ui-sheet p-4 text-sm text-danger sm:p-5" role="alert">
@@ -122,21 +140,13 @@ export function AutomationAdmissionPanel({
                   : "Existing sessions keep running when you pause."}
               </span>
             </p>
-            {control.paused && scheduleTimeZone ? (
-              <p>
-                {catchUp
-                  ? catchUp.occurrenceAt
-                    ? `As of ${format(catchUp.through)} (${scheduleTimeZone}), resuming would queue one missed event for ${format(catchUp.occurrenceAt)}.`
-                    : `As of ${format(catchUp.through)} (${scheduleTimeZone}), resuming wouldn’t queue a missed event.`
-                  : "Resuming can queue one missed event from the schedule."}
-              </p>
-            ) : null}
-            {lastResume && scheduleTimeZone ? (
-              <p>
-                {lastResume.occurrenceAt
-                  ? `Last resumed ${format(lastResume.through)} (${scheduleTimeZone}) and queued one missed event for ${format(lastResume.occurrenceAt)}.`
-                  : `Last resumed ${format(lastResume.through)} (${scheduleTimeZone}). No missed event was queued.`}
-              </p>
+            {scheduleTimeZone ? (
+              <ScheduleLines
+                catchUp={evidence ? evidence.catchUp : catchUp}
+                lastResume={evidence ? evidence.lastResume : lastResume}
+                paused={control.paused}
+                timeZone={scheduleTimeZone}
+              />
             ) : null}
           </div>
         </div>
@@ -160,5 +170,46 @@ export function AutomationAdmissionPanel({
         </p>
       ) : null}
     </div>
+  );
+}
+
+type ScheduleEvent = { through: string; occurrenceAt: string | null } | null | undefined;
+
+function ScheduleLines({
+  catchUp,
+  lastResume,
+  paused,
+  timeZone,
+}: {
+  catchUp?: ScheduleEvent;
+  lastResume?: ScheduleEvent;
+  paused: boolean;
+  timeZone: string;
+}) {
+  const format = (date: string) =>
+    new Intl.DateTimeFormat("en-US", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone,
+    }).format(new Date(date));
+  return (
+    <>
+      {paused ? (
+        <p>
+          {catchUp
+            ? catchUp.occurrenceAt
+              ? `As of ${format(catchUp.through)} (${timeZone}), resuming would queue one missed event for ${format(catchUp.occurrenceAt)}.`
+              : `As of ${format(catchUp.through)} (${timeZone}), resuming wouldn’t queue a missed event.`
+            : "Resuming can queue one missed event from the schedule."}
+        </p>
+      ) : null}
+      {lastResume ? (
+        <p>
+          {lastResume.occurrenceAt
+            ? `Last resumed ${format(lastResume.through)} (${timeZone}) and queued one missed event for ${format(lastResume.occurrenceAt)}.`
+            : `Last resumed ${format(lastResume.through)} (${timeZone}). No missed event was queued.`}
+        </p>
+      ) : null}
+    </>
   );
 }

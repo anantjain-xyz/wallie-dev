@@ -192,22 +192,6 @@ function AutomationListRow({
   );
 }
 
-async function AdmissionWithSchedule({
-  schedule,
-  ...props
-}: ComponentProps<typeof AutomationAdmissionPanel> & {
-  schedule: Promise<AutomationScheduleEvidence> | null;
-}) {
-  const preview = await schedule;
-  return (
-    <AutomationAdmissionPanel
-      {...props}
-      catchUp={preview?.available ? preview.catchUp : null}
-      lastResume={preview?.available ? preview.lastResume : null}
-    />
-  );
-}
-
 async function SavedSchedule({
   schedule,
   ...props
@@ -537,17 +521,15 @@ export default async function AutomationSettingsPage({
         id="automation-status"
         title="Status"
       >
-        <Suspense fallback={loadingSheet("Loading automation status…")}>
-          <AdmissionWithSchedule
-            key={automation.automationId}
-            activeRevision={activeRevision}
-            publishedRevision={published?.revision.revision}
-            initial={control}
-            schedule={liveSchedule}
-            scheduleTimeZone={liveTrigger?.kind === "schedule" ? liveTrigger.timeZone : undefined}
-            endpoint={`${factoryAutomationApiPath(workspaceId, factoryId, automation.automationId)}/admission-control`}
-          />
-        </Suspense>
+        <AutomationAdmissionPanel
+          key={automation.automationId}
+          activeRevision={activeRevision}
+          publishedRevision={published?.revision.revision}
+          initial={control}
+          schedule={liveSchedule}
+          scheduleTimeZone={liveTrigger?.kind === "schedule" ? liveTrigger.timeZone : undefined}
+          endpoint={`${factoryAutomationApiPath(workspaceId, factoryId, automation.automationId)}/admission-control`}
+        />
       </ContentSection>
     ) : null;
   const historySection = automation?.publishedRevisionId ? (
