@@ -1358,6 +1358,32 @@ describe("processPipelineJob (generic stage runner)", () => {
     expect(insertedArtifacts).toEqual([]);
   });
 
+  it("reports a failed post-validation recapture as a validation-stage diagnostic", async () => {
+    const { SourceCaptureError } = await import("./source-checkpoint");
+    const { admin, rpc, insertedArtifacts } = buildAdminMock({ session: baseSession() });
+    const deadlineAt = new Date(Date.now() + 30 * 60_000).toISOString();
+    mocked.validateCheckpoint.mockRejectedValueOnce(
+      new SourceCaptureError("Could not preserve the source checkpoint.", {
+        kind: "script",
+        step: "final-status",
+        exitCode: 41,
+      }),
+    );
+    await expect(processPipelineJob({ admin, job: baseJob(), deadlineAt })).resolves.toMatchObject({
+      result: "error",
+    });
+    expect(rpc).toHaveBeenCalledWith(
+      expect.stringMatching(/^fail_/),
+      expect.objectContaining({
+        p_error: expect.stringMatching(
+          / Diagnostic: stage=validation failure=script step=final-status exit=41\.$/,
+        ),
+      }),
+    );
+    expect(mocked.prepareSourceDelivery).not.toHaveBeenCalled();
+    expect(insertedArtifacts).toEqual([]);
+  });
+
   it("offers the exact failed handoff for Retry even when the earlier backup succeeded", async () => {
     vi.useFakeTimers();
     try {
@@ -5534,9 +5560,16 @@ describe("processPipelineJob (generic stage runner)", () => {
     expect((await processPipelineJob({ admin, job: baseJob() })).result).toBe("error");
     expect(insertedArtifacts).toEqual([]);
     expect(runRows[0].source_recovery_required).toBe(true);
+    // The diagnostic names the failing stage and error class, never its message.
     expect(rpc).toHaveBeenCalledWith(
       "fail_stalled_session_job_attempt",
-      expect.objectContaining({ p_retry: false }),
+      expect.objectContaining({
+        p_retry: false,
+        p_error:
+          "Source checkpoint could not be recorded. No artifact was published. " +
+          "The sandbox is retained until its provider expiry for recovery. " +
+          "Diagnostic: stage=prepare failure=unexpected error=Error.",
+      }),
     );
     expect((await mocked.createSessionSandbox.mock.results[0].value).stop).not.toHaveBeenCalled();
   });
@@ -5734,6 +5767,33 @@ describe("processPipelineJob (generic stage runner)", () => {
       expect((await mocked.createSessionSandbox.mock.results[0].value).stop).not.toHaveBeenCalled();
     },
   );
+
+  it("reports where an untyped capture failed without its sandbox output", async () => {
+    const { SourceCaptureError } = await import("./source-checkpoint");
+    mocked.captureSourceCheckpoint.mockRejectedValueOnce(
+      new SourceCaptureError("Could not preserve the source checkpoint.", {
+        kind: "script",
+        step: "index-refresh",
+        exitCode: 128,
+      }),
+    );
+    const { admin, insertedArtifacts, runRows, rpc } = buildAdminMock({ session: baseSession() });
+    expect((await processPipelineJob({ admin, job: baseJob() })).result).toBe("error");
+    expect(insertedArtifacts).toEqual([]);
+    expect(mocked.prepareSourceDelivery).not.toHaveBeenCalled();
+    expect(runRows[0].source_recovery_required).toBe(true);
+    expect(rpc).toHaveBeenCalledWith(
+      "fail_stalled_session_job_attempt",
+      expect.objectContaining({
+        p_retry: false,
+        p_error:
+          "Source checkpoint could not be recorded. No artifact was published. " +
+          "The sandbox is retained until its provider expiry for recovery. " +
+          "Diagnostic: stage=capture failure=script step=index-refresh exit=128.",
+      }),
+    );
+    expect((await mocked.createSessionSandbox.mock.results[0].value).stop).not.toHaveBeenCalled();
+  });
 
   it("retains filter-transformed source with an actionable diagnostic instead of publishing", async () => {
     const { UnsupportedSourceTransformError } = await import("./source-checkpoint");

@@ -7,18 +7,52 @@ import type { Database, Tables } from "@/lib/supabase/database.types";
 import type { AgentRunUsage } from "@/lib/agent-runner/types";
 import { uploadWorkspaceObject } from "@/lib/workspaces/resource-operations";
 
-import { SOURCE_CHECKPOINT_BUCKET, type SourceCheckpoint } from "./source-checkpoint";
+import {
+  errorClassName,
+  SOURCE_CHECKPOINT_BUCKET,
+  SourceCaptureError,
+  type SourceCaptureFailure,
+  type SourceCaptureStep,
+  type SourceCheckpoint,
+} from "./source-checkpoint";
 import { restoreAndPushSourceInSandbox } from "./source-delivery-sandbox";
 import { ensureSourcePullRequest } from "./source-pull-request";
 
 type AdminClient = SupabaseClient<Database>;
 export type SourceDelivery = Tables<"session_source_deliveries">;
 
+/** The part of the attempt that was preserving source when it failed. */
+export type SourcePreservationStage = "capture" | "validation" | "prepare";
+
+/**
+ * A secret-free description of an untyped preservation failure: fixed codes,
+ * an exit status, and an error class name or SQLSTATE. Never a message.
+ */
+export type SourcePreservationDiagnostic = {
+  stage: SourcePreservationStage;
+  failure: SourceCaptureFailure["kind"] | "record" | "unexpected";
+  step?: SourceCaptureStep | "unknown";
+  exitCode?: number;
+  errorName?: string;
+};
+
+const SAFE_DIAGNOSTIC_NAME = /^(?:[A-Za-z][A-Za-z0-9_]{0,63}|[0-9A-Z]{5})$/;
+
+function formatDiagnostic(diagnostic: SourcePreservationDiagnostic): string {
+  const fields = [`stage=${diagnostic.stage}`, `failure=${diagnostic.failure}`];
+  if (diagnostic.step) fields.push(`step=${diagnostic.step}`);
+  if (Number.isSafeInteger(diagnostic.exitCode)) fields.push(`exit=${diagnostic.exitCode}`);
+  if (diagnostic.errorName && SAFE_DIAGNOSTIC_NAME.test(diagnostic.errorName))
+    fields.push(`error=${diagnostic.errorName}`);
+  return ` Diagnostic: ${fields.join(" ")}.`;
+}
+
 /** No raw source or transport error is safe to include in logs or run history. */
 export class SourcePreservationError extends Error {
   constructor(
     durable = false,
     reason?: "lfs" | "gitlink" | "unsafe-runtime" | "content-transform",
+    readonly diagnostic?: SourcePreservationDiagnostic,
   ) {
     super(
       (reason === "unsafe-runtime"
@@ -33,10 +67,31 @@ export class SourcePreservationError extends Error {
         "No artifact was published. " +
         (durable
           ? "The durable checkpoint is retained for recovery."
-          : "The sandbox is retained until its provider expiry for recovery."),
+          : "The sandbox is retained until its provider expiry for recovery.") +
+        (diagnostic ? formatDiagnostic(diagnostic) : ""),
     );
     this.name = "SourcePreservationError";
   }
+}
+
+/** Reduce a preservation failure to its stage, fixed failure codes and error class. */
+export function sourcePreservationDiagnostic(
+  stage: SourcePreservationStage,
+  error: unknown,
+): SourcePreservationDiagnostic {
+  if (error instanceof SourceCaptureError) {
+    const { kind, ...detail } = error.failure;
+    return { stage, failure: kind, ...detail };
+  }
+  if (error instanceof SourcePreservationError && error.diagnostic) return error.diagnostic;
+  return { stage, failure: "unexpected", errorName: errorClassName(error) };
+}
+
+/** PostgREST reports SQLSTATE or PGRST codes; its message and details may echo inputs. */
+function databaseErrorCode(error: { code?: unknown }): string | undefined {
+  return typeof error.code === "string" && /^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/.test(error.code)
+    ? error.code
+    : undefined;
 }
 
 export async function prepareSourceDelivery(input: {
@@ -112,7 +167,12 @@ export async function prepareSourceDelivery(input: {
       })
     : input.admin.rpc("prepare_session_source_delivery", sourceArgs);
   const { data, error } = await (input.signal ? request.abortSignal(input.signal) : request);
-  if (error) throw new SourcePreservationError(checkpoint.kind === "unchanged");
+  if (error)
+    throw new SourcePreservationError(checkpoint.kind === "unchanged", undefined, {
+      stage: "prepare",
+      failure: "record",
+      errorName: databaseErrorCode(error),
+    });
   if (data === true && checkpoint.kind === "bundle") input.onDurable();
   input.signal?.throwIfAborted();
   return data === true;

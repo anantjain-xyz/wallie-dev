@@ -10,9 +10,12 @@ vi.mock("@/features/github/sandbox-token", () => ({ mintSandboxRepositoryToken: 
 vi.mock("./source-delivery-sandbox", () => ({ restoreAndPushSourceInSandbox: mocked.push }));
 vi.mock("./source-pull-request", () => ({ ensureSourcePullRequest: mocked.pr }));
 
+import { SourceCaptureError } from "./source-checkpoint";
 import {
   drainSourceDeliveries,
   prepareSourceDelivery,
+  SourcePreservationError,
+  sourcePreservationDiagnostic,
   type SourceDelivery,
 } from "./source-delivery";
 
@@ -67,7 +70,13 @@ function makeAdmin(
     )
       return query({
         data: !input.prepareError,
-        error: input.prepareError ? { message: "payload private synthetic source" } : null,
+        error: input.prepareError
+          ? {
+              code: "40001",
+              message: "payload private synthetic source",
+              details: "payload private synthetic detail",
+            }
+          : null,
       });
     if (name === "claim_session_source_delivery") {
       if (row.status !== "pending") return query({ data: null, error: null });
@@ -370,7 +379,10 @@ it.each([false, true])(
       workspaceId: "workspace",
     });
     await expect(preparing).rejects.toThrow("No artifact was published");
-    await expect(preparing).rejects.not.toThrow("private synthetic source");
+    await expect(preparing).rejects.toThrow(
+      "Diagnostic: stage=prepare failure=record error=40001.",
+    );
+    await expect(preparing).rejects.not.toThrow("private synthetic");
     await expect(preparing).rejects.not.toThrow("Private original artifact");
     expect(durable).not.toHaveBeenCalled();
     expect(mocked.push).not.toHaveBeenCalled();
@@ -575,4 +587,68 @@ it("refuses a reused repository name whose GitHub numeric identity has changed",
   expect(mocked.pr).not.toHaveBeenCalled();
   expect(row.bundle_base64).toBe(bytes.toString("base64"));
   expect(row.status).toBe("pending");
+});
+
+it.each([
+  [
+    "names the capture step and exit status",
+    "capture" as const,
+    new SourceCaptureError("Could not preserve the source checkpoint.", {
+      kind: "script",
+      step: "index-refresh",
+      exitCode: 128,
+    }),
+    "Diagnostic: stage=capture failure=script step=index-refresh exit=128.",
+  ],
+  [
+    "names a lost sandbox call by its error class",
+    "capture" as const,
+    new SourceCaptureError("Could not preserve the source checkpoint.", {
+      kind: "transport",
+      errorName: "TimeoutError",
+    }),
+    "Diagnostic: stage=capture failure=transport error=TimeoutError.",
+  ],
+  [
+    "keeps only the class of an unexpected error",
+    "validation" as const,
+    new TypeError("payload private synthetic message"),
+    "Diagnostic: stage=validation failure=unexpected error=TypeError.",
+  ],
+  [
+    "drops a free-form error name",
+    "validation" as const,
+    Object.assign(new Error("payload private synthetic message"), {
+      name: "payload private synthetic name",
+    }),
+    "Diagnostic: stage=validation failure=unexpected.",
+  ],
+  [
+    "keeps the database code from a failed source record",
+    "prepare" as const,
+    new SourcePreservationError(false, undefined, {
+      stage: "prepare",
+      failure: "record",
+      errorName: "PGRST116",
+    }),
+    "Diagnostic: stage=prepare failure=record error=PGRST116.",
+  ],
+])("%s in a preservation failure", (_, stage, cause, diagnostic) => {
+  const error = new SourcePreservationError(
+    false,
+    undefined,
+    sourcePreservationDiagnostic(stage, cause),
+  );
+  expect(error.message).toBe(
+    "Source checkpoint could not be recorded. No artifact was published. " +
+      `The sandbox is retained until its provider expiry for recovery. ${diagnostic}`,
+  );
+  expect(error.message).not.toContain("payload private synthetic");
+});
+
+it("leaves typed preservation reasons unchanged", () => {
+  expect(new SourcePreservationError(true, "lfs").message).toBe(
+    "Changed Git LFS files require external payload storage and cannot be checkpointed. " +
+      "No artifact was published. The durable checkpoint is retained for recovery.",
+  );
 });

@@ -144,7 +144,12 @@ import {
   publishSessionCheckpoint,
   CheckpointPublicationPendingError,
 } from "./checkpoint-publication";
-import { prepareSourceDelivery, SourcePreservationError } from "./source-delivery";
+import {
+  prepareSourceDelivery,
+  SourcePreservationError,
+  sourcePreservationDiagnostic,
+  type SourcePreservationStage,
+} from "./source-delivery";
 import { checkoutPinnedGitInput } from "./git-input";
 import { materializeFactoryRepositoryContext } from "./repository-context";
 import { persistRetryCheckpoint, restoreRetryInput, saveRetryCheckpoint } from "./retry-checkpoint";
@@ -1403,6 +1408,7 @@ async function runStage(input: {
     // Once the agent has produced reviewable work, deletion is safe only after
     // the source is durable. A dual-store outage leaves the provider TTL as the
     // recovery window, and the reaper honors this explicit retention marker.
+    let preservationStage: SourcePreservationStage = "capture";
     try {
       // Specification output is Markdown only. Bind publication to the
       // previously pinned input, never to the sandbox's post-run source.
@@ -1421,6 +1427,7 @@ async function runStage(input: {
             captureSignal,
           );
       handoffSource = source;
+      preservationStage = "validation";
       const checkpoint: SourceCheckpoint = validationProfile
         ? await validateCheckpoint({
             ...(pinned
@@ -1483,6 +1490,7 @@ async function runStage(input: {
           console.warn("Could not save the optional factory memory proposal.", { runId });
         });
       }
+      preservationStage = "prepare";
       const prepared = await untilAbort(
         () =>
           prepareSourceDelivery({
@@ -1519,8 +1527,7 @@ async function runStage(input: {
         signal?.aborted
       )
         throw error;
-      throw new SourcePreservationError(
-        !retainSource,
+      const reason =
         error instanceof UnsafeRuntimeCheckpointError
           ? "unsafe-runtime"
           : error instanceof UnsupportedLfsCheckpointError
@@ -1529,7 +1536,13 @@ async function runStage(input: {
               ? "gitlink"
               : error instanceof UnsupportedSourceTransformError
                 ? "content-transform"
-                : undefined,
+                : undefined;
+      // Typed reasons already explain themselves. Otherwise name where it
+      // failed with fixed codes only; the original error may echo payloads.
+      throw new SourcePreservationError(
+        !retainSource,
+        reason,
+        reason ? undefined : sourcePreservationDiagnostic(preservationStage, error),
       );
     }
     if (scopedCleanupFailed) throw new ScopedCredentialCleanupError();
