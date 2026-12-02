@@ -10,7 +10,11 @@ import {
   type saveFactoryScorerRevisionSchema,
   scorerRevisionSchema,
 } from "./authoring-contracts";
-import { factoryScorerDefinitionSchema, type FactoryScorerDefinition } from "./contracts";
+import {
+  defaultFactoryScorerIdentifier,
+  factoryScorerDefinitionSchema,
+  type FactoryScorerDefinition,
+} from "./contracts";
 
 type Client = SupabaseClient<Database>;
 type FactoryScope = { workspaceId: string; factoryId: string };
@@ -173,15 +177,7 @@ export async function createFactoryScorer(
   client: Client,
   input: ActorScope & z.output<typeof createFactoryScorerSchema>,
 ) {
-  const base =
-    input.name
-      .normalize("NFKD")
-      .replace(/\p{M}/gu, "")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+/, "")
-      .slice(0, 60)
-      .replace(/-+$/, "") || "scorer";
+  const base = defaultFactoryScorerIdentifier(input.name);
   for (let attempt = 0; ; attempt++) {
     const slug =
       input.slug ??

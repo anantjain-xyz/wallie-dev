@@ -99,3 +99,21 @@ export const factoryScorerEvidenceReferenceSchema = z
   .readonly();
 
 export type FactoryScorerEvidenceReference = z.infer<typeof factoryScorerEvidenceReferenceSchema>;
+
+/**
+ * The identifier a scorer gets when it is created with a blank one: its name folded to
+ * lowercase ASCII words joined by hyphens. Shared by the server and the form's preview;
+ * the server alone handles collisions.
+ */
+export function defaultFactoryScorerIdentifier(name: string) {
+  return (
+    name
+      .normalize("NFKD")
+      .replace(/\p{M}/gu, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+/, "")
+      .slice(0, 60)
+      .replace(/-+$/, "") || "scorer"
+  );
+}

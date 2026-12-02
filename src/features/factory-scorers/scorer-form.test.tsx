@@ -339,3 +339,19 @@ it("focuses and keeps a custom identifier after a collision", async () => {
   expect(slug).toHaveAccessibleDescription(/already in use/);
   expect(push).not.toHaveBeenCalled();
 });
+
+it("previews the identifier the server generates from the name", () => {
+  render(<ScorerForm {...props} draft={{ kind: "create" }} />);
+  const name = screen.getByLabelText("Scorer name");
+  const slug = screen.getByLabelText("Identifier");
+  for (const [value, expected] of [
+    ["Café review", "cafe-review"],
+    [`${"a".repeat(59)} b`, "a".repeat(59)],
+    ["¿¡", "scorer"],
+  ] as const) {
+    fireEvent.change(name, { target: { value } });
+    expect(slug).toHaveAttribute("placeholder", expected);
+  }
+  fireEvent.change(name, { target: { value: "  " } });
+  expect(slug).not.toHaveAttribute("placeholder");
+});

@@ -30,6 +30,7 @@ import {
   scorerRevisionMutationResponseSchema,
 } from "@/lib/factory-scorers/authoring-contracts";
 import {
+  defaultFactoryScorerIdentifier,
   factoryScorerEvidenceKindSchema,
   type FactoryScorerDefinition,
   type FactoryScorerEvidenceKind,
@@ -903,11 +904,5 @@ function rubricRows(rubric: string) {
 }
 
 function slugPlaceholder(name: string) {
-  return (
-    name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 60) || undefined
-  );
+  return name.trim() ? defaultFactoryScorerIdentifier(name) : undefined;
 }
