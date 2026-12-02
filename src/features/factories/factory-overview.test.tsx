@@ -152,7 +152,7 @@ describe("FactoryOverviewView", () => {
     expect(markup).toContain("Draft saved");
     expect(markup).not.toContain("Needs a saved draft.");
     expect(primaryButtons(markup)).toEqual(["Test and publish"]);
-    expect(markup).toContain(`href="${runtimePath}#definition-section-test"`);
+    expect(markup).toContain(`href="${runtimePath}#candidate-tests"`);
     expect(markup).toContain("A draft is saved; nothing is published yet.");
   });
 

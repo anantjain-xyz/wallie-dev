@@ -33,9 +33,12 @@ const groupDescriptions: Record<string, string> = {
   environment: "Where sessions run and what they are allowed to do.",
 };
 
-/** Runtime & Releases anchors: the stages field and the Test step. */
+/**
+ * Runtime & Releases anchors: the stages field, and the saved draft's tests in
+ * the Test step. The editor scrolls to these once its data has loaded.
+ */
 const STAGES_ANCHOR = "#definition-field-stages";
-const TEST_ANCHOR = "#definition-section-test";
+const TEST_ANCHOR = "#candidate-tests";
 
 function plural(count: number, singular: string, pluralForm = `${singular}s`) {
   return `${count} ${count === 1 ? singular : pluralForm}`;
