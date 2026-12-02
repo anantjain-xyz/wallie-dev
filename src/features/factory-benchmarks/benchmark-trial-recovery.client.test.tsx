@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { RunTranscriptPage } from "@/features/wallie/run-transcript-contracts";
@@ -68,7 +68,10 @@ describe("trial-local evidence controls", () => {
       endpoint,
       expect.objectContaining({ cache: "no-store" }),
     );
-    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Transcript" }));
+    // Focus moves in an effect, which can run after the transcript is on the page.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("group", { name: "Transcript" })),
+    );
   });
 
   it("does not render an API response belonging to another attempt", async () => {
@@ -88,7 +91,7 @@ describe("trial-local evidence controls", () => {
     retry.focus();
     fireEvent.click(retry);
     const message = await screen.findByText(/This attempt’s transcript isn’t available/);
-    expect(message).toBe(document.activeElement);
+    await waitFor(() => expect(message).toBe(document.activeElement));
     expect(screen.queryByRole("button", { name: "Retry transcript" })).toBeNull();
     expect(screen.queryByText("Recovered trial activity")).toBeNull();
   });
