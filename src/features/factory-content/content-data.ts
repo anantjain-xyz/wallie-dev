@@ -77,7 +77,11 @@ async function loadPublishedContext({ supabase, workspaceId, factory }: Governan
     ? readVerifiedFactoryDefinition(stored.data.definition_json, stored.data.canonical_digest)
     : null;
   if (stored.error || !verified) return undefined;
-  return { documents: verified.contextDocuments ?? [], grant: verified.executionGrant };
+  return {
+    documents: verified.contextDocuments ?? [],
+    grant: verified.executionGrant,
+    releaseNumber: activation.data.activation_number,
+  };
 }
 
 type FactoryMemory = Pick<
@@ -149,7 +153,11 @@ export async function loadContextPage(
   const grantIds = [
     ...new Set(source ? [source.grant_id] : options.map(({ grant_id }) => grant_id)),
   ];
-  const [repos, access, history, current, grants] = await Promise.all([
+  // The release's pin may be older than the first page of history; read it so the pin step can name it.
+  const pinnedRevisionId = source
+    ? published?.documents.find(({ sourceId }) => sourceId === source.id)?.revisionId
+    : undefined;
+  const [repos, access, history, current, grants, pinned] = await Promise.all([
     repositoryIds.length
       ? supabase
           .from("github_repositories")
@@ -187,6 +195,7 @@ export async function loadContextPage(
           .match(owner)
           .in("id", grantIds)
       : null,
+    pinnedRevisionId ? revisions().eq("id", pinnedRevisionId).maybeSingle() : null,
   ]);
   if (history?.error || current?.error) throw new Error("Could not load context revision history.");
   const repositoryNames = Object.fromEntries(
@@ -215,6 +224,9 @@ export async function loadContextPage(
     repositoryNames,
     sourceGrant: source ? grantName(source.grant_id, source.grant_version) : null,
     publishedDocuments: published === undefined ? undefined : (published?.documents ?? []),
+    releaseNumber: published?.releaseNumber ?? null,
+    // Only the pin's commit and date come from this read; without it the page still links the pin.
+    pinnedRevision: pinned?.error ? null : (pinned?.data ?? null),
     access: Object.fromEntries(
       (access?.data ?? []).map(({ source_id, status }) => [source_id, status]),
     ),
