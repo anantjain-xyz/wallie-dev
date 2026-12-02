@@ -202,7 +202,7 @@ test("Governance manages receiver metadata and shows the signing secret only onc
       path: testInfo.outputPath("01-event-subscriptions.png"),
     });
 
-    await secretRegion.getByRole("button", { name: "Dismiss secret" }).click();
+    await secretRegion.getByRole("button", { name: "Done" }).click();
     await expect(secretRegion).toHaveCount(0);
     await page.reload();
     await expect(secretRegion).toHaveCount(0);

@@ -772,7 +772,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     await expect(
       main.getByRole("heading", { name: "Release runner", level: 1, exact: true }),
     ).toBeVisible();
-    await main.locator("summary").getByText("Approve an execution grant", { exact: true }).click();
+    await main.getByRole("button", { name: "Approve grant", exact: true }).click();
     await selectDropdownOption(
       page.getByRole("combobox", { name: "Service principal", exact: true }),
       principal.id,
@@ -967,7 +967,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
 
     const liveGrantHref = `${governancePath}?factory=${visibleFactory.id}&grant=${liveGrant.id}`;
     await page.goto(liveGrantHref);
-    await expect(main.getByRole("heading", { name: "Execution grant", exact: true })).toBeVisible();
+    await expect(main.getByRole("heading", { name: "Permissions", exact: true })).toBeVisible();
     await expect(main.getByRole("button", { name: /Revoke grant/ })).toHaveCount(0);
     await expect(main.getByRole("heading", { name: "Machine tokens", exact: true })).toHaveCount(0);
     await page.goto(`${governancePath}?factory=${visibleFactory.id}`);
@@ -1001,9 +1001,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     );
     await page.goto(liveGrantHref);
     await expect(main.getByRole("heading", { name: "Factory unavailable" })).toBeVisible();
-    await expect(main.getByRole("heading", { name: "Execution grant", exact: true })).toHaveCount(
-      0,
-    );
+    await expect(main.getByRole("heading", { name: "Permissions", exact: true })).toHaveCount(0);
 
     await signInViaMagicLink(page, sessionsPath, { baseURL: app, email: ownerEmail });
     await page.goto(`${governancePath}?factory=${restrictedFactory.id}&event=${event.id}`);

@@ -211,7 +211,7 @@ test("Governance shows a scoped machine token once and keeps only revocable meta
     const secret = tokens.locator("code");
     await expect(secret).toBeVisible();
     expect((await secret.textContent())?.startsWith("wallie_mt_")).toBe(true);
-    const listed = tokens.getByRole("article").filter({ hasText: "Release status reader" });
+    const listed = tokens.getByRole("listitem").filter({ hasText: "Release status reader" });
     await expect(listed).toBeVisible();
     await expect(audit.getByRole("link", { name: "Machine token issued" })).toHaveCount(1);
     await page.evaluate(() => window.scrollTo(0, 0));
@@ -221,14 +221,14 @@ test("Governance shows a scoped machine token once and keeps only revocable meta
       maskColor: "#687083",
       path: testInfo.outputPath("02-machine-token-one-time-display-redacted.png"),
     });
-    await tokens.getByRole("button", { name: "Close token" }).click();
+    await tokens.getByRole("button", { name: "Done" }).click();
     await expect(tokens.locator("code")).toHaveCount(0);
 
     await page.reload();
     await expect(listed.getByText("Read sessions", { exact: true })).toBeVisible();
     await expect(listed.getByText("Cancel session work", { exact: true })).toHaveCount(0);
     await expect(listed).not.toContainText("wallie_mt_");
-    await expect(listed.getByText("Never", { exact: true })).toBeVisible();
+    await expect(listed.getByText(/Never used/)).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
     expect(
