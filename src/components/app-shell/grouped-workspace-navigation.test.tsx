@@ -27,11 +27,10 @@ const nav = (partial: Partial<Parameters<typeof getGroupedWorkspaceNavigation>[0
   });
 
 describe("grouped workspace navigation", () => {
-  it("has six destinations, lands Factory on Overview, and leaves Settings global", () => {
+  it("has five destinations, lands Factory on Overview, and leaves Settings global", () => {
     expect(nav().sidebar.map(({ label }) => label)).toEqual([
       "Inbox",
       "Sessions",
-      "Runs",
       "Insights",
       "Factory",
       "Settings",
@@ -39,7 +38,6 @@ describe("grouped workspace navigation", () => {
     expect(nav().sidebar.map(({ href }) => href)).toEqual([
       "/w/tandem/inbox?factory=mobile",
       "/w/tandem?factory=mobile",
-      "/w/tandem/runs?factory=mobile",
       "/w/tandem/analytics?factory=mobile",
       "/w/tandem/factory?factory=mobile",
       "/w/tandem/settings",
@@ -51,17 +49,37 @@ describe("grouped workspace navigation", () => {
     ["/runs", { kind: "unavailable" }, "?factory=unavailable"],
     ["/runs/run-id", { kind: "factory", factory: mobile }, "?factory=mobile"],
     ["/runs/run-id", { kind: "resource-pending" }, ""],
-  ] as const)("selects direct Runs at %s with %j and no sub-navigation", (path, scope, query) => {
+  ] as const)("places Runs at %s with %j under Insights as its last tab", (path, scope, query) => {
     const runs = nav({ pathname: `/w/tandem${path}`, scope });
     expect(runs.activeItem).toEqual({
       active: true,
       href: `/w/tandem/runs${query}`,
-      id: "runs",
-      label: "Runs",
+      id: "insights",
+      label: "Insights",
     });
-    expect(runs.tabs).toEqual([]);
+    expect(runs.tabs).toEqual(
+      [
+        ["Analytics", "analytics"],
+        ["Failures", "failure-groups"],
+        ["Benchmarks", "benchmarks"],
+        ["Runs", "runs"],
+      ].map(([label, route]) => ({
+        active: label === "Runs",
+        href: `/w/tandem/${route}${query}`,
+        label,
+      })),
+    );
     expect(runs.sections).toEqual([]);
     expect(runs.groups).toEqual([]);
+  });
+
+  it("offers Runs across factories from an Insights view that still needs a factory", () => {
+    const { tabs } = nav({ pathname: "/w/tandem/analytics", scope: { kind: "pick" } });
+    expect(tabs.at(-1)).toEqual({
+      active: false,
+      href: "/w/tandem/runs?factory=all",
+      label: "Runs",
+    });
   });
 
   it("preserves current Insights tabs on their existing URLs", () => {

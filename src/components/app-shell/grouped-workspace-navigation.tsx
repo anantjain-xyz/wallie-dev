@@ -11,7 +11,6 @@ import { parseSessionBrowseReturn } from "@/lib/sessions/browse-return";
 const destinations = [
   { id: "inbox", label: "Inbox", entry: "inbox" },
   { id: "sessions", label: "Sessions", entry: "sessions" },
-  { id: "runs", label: "Runs", entry: "runs" },
   { id: "insights", label: "Insights", entry: "analytics" },
   { id: "factory", label: "Factory", entry: "factory" },
   { id: "settings", label: "Settings", entry: "settings" },
@@ -95,6 +94,7 @@ export function getGroupedWorkspaceNavigation({
       tab("analytics", "Analytics"),
       tab("failures", "Failures"),
       tab("benchmarks", "Benchmarks"),
+      tab("runs", "Runs"),
     ];
     if (location?.tab === "Failures") {
       sections = [routeTab("failures", "Failure groups"), routeTab("improvements", "Improvements")];

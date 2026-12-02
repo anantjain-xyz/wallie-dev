@@ -1087,7 +1087,7 @@ describe("ShellHeader", () => {
     expect(html).not.toContain(">Pipeline</");
     expect(html).not.toContain(">Overview</");
     expect(html).toContain('href="/w/acme-corp"');
-    expect(html).toContain('href="/w/acme-corp/runs"');
+    expect(html).not.toContain('href="/w/acme-corp/runs"');
     expect(html).toContain('href="/w/acme-corp/settings"');
     expect(html).not.toContain("Factory definition");
   });
@@ -1098,8 +1098,8 @@ describe("ShellHeader", () => {
     ["/w/acme-corp/inbox", "Inbox"],
     ["/w/acme-corp/analytics", "Insights"],
     ["/w/acme-corp/settings/profile", "Settings"],
-    ["/w/acme-corp/runs", "Runs"],
-    ["/w/acme-corp/runs/run-id", "Runs"],
+    ["/w/acme-corp/runs", "Insights"],
+    ["/w/acme-corp/runs/run-id", "Insights"],
   ])("names the drawer trigger after the current destination at %s", (pathname, label) => {
     mocked.pathname = pathname;
 
@@ -1159,7 +1159,6 @@ describe("ShellHeader", () => {
     const nav = within(screen.getByRole("navigation", { name: "Workspace navigation" }));
     for (const [name, href] of [
       ["Sessions", "/w/acme-corp?factory=all"],
-      ["Runs", "/w/acme-corp/runs?factory=all"],
       ["Inbox", "/w/acme-corp/inbox?factory=all"],
       ["Settings", "/w/acme-corp/settings"],
       ["Insights", "/w/acme-corp/analytics?factory=all"],
@@ -1168,12 +1167,12 @@ describe("ShellHeader", () => {
   });
 
   it.each([
-    ["inbox", "Inbox", ""],
-    ["inbox", "Inbox", "factory=all"],
-    ["runs", "Runs", "factory=all"],
+    ["inbox", "Inbox", "", "analytics"],
+    ["inbox", "Inbox", "factory=all", "analytics"],
+    ["runs", "Insights", "factory=all", "runs"],
   ])(
     "keeps the effective aggregate scope from %s in rail and drawer",
-    async (path, label, search) => {
+    async (path, label, search, insights) => {
       mocked.pathname = `/w/acme-corp/${path}`;
       mocked.searchParams = new URLSearchParams(search);
       mountShell();
@@ -1191,7 +1190,7 @@ describe("ShellHeader", () => {
       expect(within(drawer).queryByRole("link", { name: "Overview" })).toBeNull();
       expect(within(drawer).getByRole("link", { name: "Insights" })).toHaveAttribute(
         "href",
-        "/w/acme-corp/analytics?factory=all",
+        `/w/acme-corp/${insights}?factory=all`,
       );
     },
   );
@@ -1203,7 +1202,7 @@ describe("ShellHeader", () => {
     expect(screen.queryByRole("button", { name: "Collapse sidebar" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Expand sidebar" })).toBeNull();
     expect(document.querySelector("[data-shell-rail]")).not.toHaveAttribute("data-collapsed");
-    expect(screen.getByRole("link", { name: "Runs" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Insights" })).toBeVisible();
   });
 
   it("prefetches desktop navigation links on mouse/pen hover or focus and skips touch pointers", () => {

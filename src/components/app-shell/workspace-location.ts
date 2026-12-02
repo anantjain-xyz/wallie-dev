@@ -27,13 +27,7 @@ import {
 } from "@/lib/routes";
 import { SESSION_SEARCH_RESUME_PARAM } from "@/lib/workspace-list-return-path";
 
-export type WorkspaceDestination =
-  | "inbox"
-  | "sessions"
-  | "runs"
-  | "insights"
-  | "factory"
-  | "settings";
+export type WorkspaceDestination = "inbox" | "sessions" | "insights" | "factory" | "settings";
 
 type FactoryAccess = "managed" | "active" | "active-managed";
 
@@ -55,12 +49,6 @@ const routes = {
     path: workspaceSessionsPath,
     mode: "aggregate",
     tab: "List",
-    details: true,
-  },
-  runs: {
-    destination: "runs",
-    path: workspaceRunsPath,
-    mode: "aggregate",
     details: true,
   },
   analytics: {
@@ -88,6 +76,13 @@ const routes = {
     path: workspaceBenchmarksPath,
     mode: "single",
     tab: "Benchmarks",
+    details: true,
+  },
+  runs: {
+    destination: "insights",
+    path: workspaceRunsPath,
+    mode: "aggregate",
+    tab: "Runs",
     details: true,
   },
   factory: {
