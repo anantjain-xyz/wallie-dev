@@ -150,6 +150,8 @@ export function ScorerForm({
   const create = draft.kind === "create";
   const [initial, setInitial] = useState(() => initialValues(current));
   const [{ values, changed }, setDraftValues] = useState({ values: initial, changed: false });
+  const [conflict, setConflict] = useState(false);
+  const [message, setMessage] = useState<FlashMessage | null>(null);
   if (
     current !== draft &&
     current.kind === "revise" &&
@@ -161,6 +163,11 @@ export function ScorerForm({
     setDraft(current);
     setInitial(next);
     setDraftValues({ values: next, changed: false });
+    // The newer revision is now the base, so the conflict it caused is resolved.
+    if (conflict) {
+      setConflict(false);
+      setMessage(null);
+    }
   }
   const stale =
     current.kind === "revise" &&
@@ -168,8 +175,6 @@ export function ScorerForm({
     current.expectedRevisionNumber !== draft.expectedRevisionNumber;
   const [errors, setErrors] = useState<Errors>({});
   const focusField = useRef<keyof DraftValues | null>(null);
-  const [message, setMessage] = useState<FlashMessage | null>(null);
-  const [conflict, setConflict] = useState(false);
   const [unconfirmed, setUnconfirmed] = useState<ScorerCommand | null>(null);
   const [checked, setChecked] = useState(false);
   const [verifiedHref, setVerifiedHref] = useState<string | null>(null);

@@ -161,6 +161,40 @@ it("keeps a stale rubric draft and requires a reload before another save", async
   expect(push).not.toHaveBeenCalled();
 });
 
+it("allows saving again once the form takes up the revision that caused a conflict", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json(
+        { error: "The scorer changed. Reload before saving.", code: "stale_revision" },
+        { status: 409 },
+      ),
+    ),
+  );
+  const form = (expectedRevisionNumber: number, definition: FactoryScorerDefinition) => (
+    <PortalRootProvider>
+      <ScorerDraftGuard>
+        <ScorerForm
+          {...props}
+          draft={{ kind: "revise", scorerId, expectedRevisionNumber, definition }}
+        />
+      </ScorerDraftGuard>
+    </PortalRootProvider>
+  );
+  const { rerender } = render(form(1, original));
+  const rubric = screen.getByRole("textbox", { name: "Rubric" });
+  fireEvent.change(rubric, { target: { value: "Edited." } });
+  fireEvent.click(screen.getByRole("button", { name: "Save revision" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Another revision was saved.");
+
+  fireEvent.change(rubric, { target: { value: original.rubric } });
+  rerender(form(2, { ...original, rubric: "Saved by someone else." }));
+  expect(rubric).toHaveValue("Saved by someone else.");
+  fireEvent.change(rubric, { target: { value: "Edited from revision 2." } });
+  expect(screen.getByRole("button", { name: "Save revision" })).toBeEnabled();
+  expect(screen.queryByRole("link", { name: "Reload latest revision" })).toBeNull();
+});
+
 it("checks the exact saved revision after a malformed receipt and keeps the submitted rubric", async () => {
   const text = "Verify the next illustration caption.";
   const fetch = vi
