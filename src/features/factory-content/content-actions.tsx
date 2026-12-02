@@ -577,17 +577,25 @@ export function MemoryProposalForm({
   );
 }
 
-type MemoryEditing = { editing: boolean; setEditing: (editing: boolean) => void };
+type MemoryEditing = {
+  editing: boolean;
+  setEditing: (editing: boolean) => void;
+  /** An Approve or Reject request is in flight. */
+  deciding: boolean;
+  setDeciding: (deciding: boolean) => void;
+};
 const MemoryEditingContext = createContext<MemoryEditing | null>(null);
 
 /**
- * Shares whether the note's edit form is open between `MemoryNoteEditor` and
- * `MemoryReviewActions`, so a decision can't discard an open edit.
+ * Shares the note's edit state between `MemoryNoteEditor` and
+ * `MemoryReviewActions`: a decision can't discard an open edit, and an edit
+ * can't start while a decision is being sent.
  */
 export function MemoryEditScope({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const [deciding, setDeciding] = useState(false);
   return (
-    <MemoryEditingContext value={{ editing: open, setEditing: setOpen }}>
+    <MemoryEditingContext value={{ editing: open, setEditing: setOpen, deciding, setDeciding }}>
       {children}
     </MemoryEditingContext>
   );
@@ -614,7 +622,8 @@ export function MemoryReviewActions({
   listQuery: MemoryListQuery;
 }) {
   const action = useContentCommand(scope, "memories", listQuery);
-  const editing = useContext(MemoryEditingContext)?.editing ?? false;
+  const shared = useContext(MemoryEditingContext);
+  const editing = shared?.editing ?? false;
   const pendingDecision =
     action.pendingCommand?.action === "review" ? action.pendingCommand.decision : undefined;
   const expected = {
@@ -622,6 +631,19 @@ export function MemoryReviewActions({
     expectedCurrentRevisionId: memory.current_revision_id,
     expectedPendingRevisionId: memory.pending_revision_id,
   };
+  // A second click in the same frame returns at once without sending anything,
+  // so the count keeps the first request's hold in place until it settles.
+  const sending = useRef(0);
+  async function decide(decision: "approve" | "reject") {
+    sending.current += 1;
+    shared?.setDeciding(true);
+    try {
+      await action.run({ action: "review", ...expected, decision });
+    } finally {
+      sending.current -= 1;
+      if (sending.current === 0) shared?.setDeciding(false);
+    }
+  }
   return (
     <div className="min-w-0 space-y-4 p-4 sm:p-5">
       <InlineActionMessage message={action.message} />
@@ -655,7 +677,7 @@ export function MemoryReviewActions({
             editing ? "memory-review-editing memory-review-effect" : "memory-review-effect"
           }
           disabled={action.isBusy || editing || Boolean(approvalBlockedReason)}
-          onClick={() => void action.run({ action: "review", ...expected, decision: "approve" })}
+          onClick={() => void decide("approve")}
           type="button"
         >
           <ActionButtonLabel
@@ -670,7 +692,7 @@ export function MemoryReviewActions({
             editing ? "memory-review-editing memory-reject-effect" : "memory-reject-effect"
           }
           disabled={action.isBusy || editing}
-          onClick={() => void action.run({ action: "review", ...expected, decision: "reject" })}
+          onClick={() => void decide("reject")}
           type="button"
         >
           <ActionButtonLabel
@@ -727,6 +749,10 @@ export function MemoryNoteEditor({
   const shared = useContext(MemoryEditingContext);
   const editing = shared?.editing ?? localEditing;
   const setEditing = shared?.setEditing ?? setLocalEditing;
+  const deciding = shared?.deciding ?? false;
+  // A view that can't be edited (a decision receipt) shows the stored note. An
+  // edit opened before it stays mounted, so its text is there on the way back.
+  const formOpen = editing && canEdit;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const focusAfterToggle = useRef(false);
@@ -785,9 +811,9 @@ export function MemoryNoteEditor({
       <div className="grid min-w-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]">
         <div className="min-w-0 space-y-4 p-4 sm:p-5">
           <InlineActionMessage message={action.confirm ? null : action.message} />
-          <div hidden={editing}>{note}</div>
-          {canEdit && (
-            <form hidden={!editing} onSubmit={submit}>
+          <div hidden={formOpen}>{note}</div>
+          {(canEdit || editing) && (
+            <form hidden={!formOpen} onSubmit={submit}>
               <fieldset
                 className="min-w-0 space-y-4"
                 aria-busy={action.isBusy}
@@ -844,7 +870,7 @@ export function MemoryNoteEditor({
           {!editing && (
             <button
               className={primaryEdit ? "ui-button ui-button-primary" : "ui-button"}
-              disabled={action.isBusy}
+              disabled={action.isBusy || deciding}
               onClick={() => toggle(true)}
               ref={editButtonRef}
               type="button"
@@ -870,7 +896,7 @@ export function MemoryNoteEditor({
               )
             }
             trigger={
-              <button className="ui-button" disabled={action.isBusy} type="button">
+              <button className="ui-button" disabled={action.isBusy || deciding} type="button">
                 Forget memory
               </button>
             }

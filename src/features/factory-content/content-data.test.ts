@@ -558,3 +558,46 @@ it("loads the exact revision and decision, then batches actor names using the vi
   expect(detail?.actorNames[actorIds[2]]).toBeUndefined();
   expect(calls.filter((table) => table === "workspace_members")).toHaveLength(1);
 });
+
+it("still loads a note when only the importer lookup fails", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const { scope } = mockScope((table, query) => {
+    switch (table) {
+      case "factory_memories":
+        return Response.json([
+          {
+            id: memoryId,
+            current_revision_id: null,
+            pending_revision_id: null,
+            source_session_id: id(40),
+            source_artifact_id: id(41),
+            source_artifact_version: 3,
+          },
+        ]);
+      case "factory_memory_revisions":
+        return Response.json([{ id: revisionId }]);
+      case "factory_memory_revision_bodies":
+        return Response.json([{ body_md: "The original release checklist." }]);
+      case "factory_memory_review_events":
+        return query.has("action")
+          ? Response.json({ message: "unavailable" }, { status: 503 })
+          : Response.json([]);
+      case "workspaces":
+        return Response.json({ deletion_requested_at: null });
+      case "sessions":
+        return Response.json([{ number: 12 }]);
+      case "session_artifacts":
+        return Response.json([{ stage_slug: "build" }]);
+      default:
+        throw new Error(`Unexpected query for ${table}`);
+    }
+  });
+  const { detail } = await loadMemoryPage(scope, { memory: memoryId, revision: revisionId });
+  expect(detail).toMatchObject({
+    revision: { id: revisionId },
+    body: "The original release checklist.",
+    imported: null,
+  });
+  expect(error).toHaveBeenCalledWith("[factory-memory] could not load who imported the note");
+  error.mockRestore();
+});

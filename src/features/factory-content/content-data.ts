@@ -700,8 +700,11 @@ async function loadMemoryDetail(
     // Who imported the note, whichever history page is shown.
     events().eq("action", "proposed").order("created_at").order("id").limit(1).maybeSingle(),
   ]);
-  if (body?.error || decisions?.error || imported.error)
+  if (body?.error || decisions?.error)
     throw new Error("Could not load the selected memory revision.");
+  // The note and its actions don't depend on who imported it: without that
+  // event the page shows the import date alone.
+  if (imported.error) console.error("[factory-memory] could not load who imported the note");
   const actorNames = await loadActorNames(scope, [
     ...new Set([
       ...(decisions?.data ?? []).map(({ actor_member_id }) => actor_member_id),

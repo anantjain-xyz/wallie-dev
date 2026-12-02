@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 
-import { MemoryNoteEditor, MemoryReviewActions } from "./content-actions";
+import { MemoryEditScope, MemoryNoteEditor, MemoryReviewActions } from "./content-actions";
 
 const mocks = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), pushToast: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => mocks }));
@@ -318,6 +318,90 @@ it("opens the edit form in place of the note and keeps unsaved text after Cancel
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(screen.getByRole("button", { name: "Edit note" })).toHaveFocus();
   fireEvent.click(screen.getByRole("button", { name: "Edit note" }));
+  expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Memory note" }).value).toBe(
+    "Unsaved draft",
+  );
+});
+
+it("holds Edit note and Forget while a decision is being sent", async () => {
+  const pendingMemory = { ...memory, current_revision_id: null, pending_revision_id: pending };
+  let finish: (response: Response) => void = () => {};
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve;
+        }),
+    ),
+  );
+  render(
+    <OverlayProvider>
+      <MemoryEditScope>
+        <MemoryNoteEditor
+          scope={scope}
+          memory={pendingMemory}
+          body="Original checklist"
+          expiresAt={null}
+          note={<p>Read-only checklist</p>}
+          details={null}
+          canEdit
+          listQuery={{}}
+        />
+        <MemoryReviewActions
+          scope={scope}
+          memory={pendingMemory}
+          approveEffect="new sessions read this note."
+          rejectEffect="it is never read."
+          listQuery={{}}
+        />
+      </MemoryEditScope>
+    </OverlayProvider>,
+  );
+  // Two clicks in one frame send one request; the second must not end the hold.
+  const approve = screen.getByRole("button", { name: "Approve revision" });
+  act(() => {
+    approve.click();
+    approve.click();
+  });
+  await act(async () => {});
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(screen.getByRole("button", { name: "Edit note" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Forget memory" })).toBeDisabled();
+  finish(Response.json({ error: "Another reviewer changed this note." }, { status: 409 }));
+  await screen.findByRole("alert");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Edit note" })).toBeEnabled());
+  expect(screen.getByRole("button", { name: "Forget memory" })).toBeEnabled();
+});
+
+it("shows the stored note on a view that can't be edited and keeps an open edit for the way back", () => {
+  const editor = (canEdit: boolean) => (
+    <OverlayProvider>
+      <MemoryEditScope>
+        <MemoryNoteEditor
+          scope={scope}
+          memory={memory}
+          body="Original checklist"
+          expiresAt={null}
+          note={<p>Read-only checklist</p>}
+          details={null}
+          canEdit={canEdit}
+          listQuery={{}}
+        />
+      </MemoryEditScope>
+    </OverlayProvider>
+  );
+  const { rerender } = render(editor(true));
+  fireEvent.click(screen.getByRole("button", { name: "Edit note" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Memory note" }), {
+    target: { value: "Unsaved draft" },
+  });
+  // A decision receipt for the same revision is read-only.
+  rerender(editor(false));
+  expect(screen.getByText("Read-only checklist")).toBeVisible();
+  expect(screen.queryByRole("textbox", { name: "Memory note" })).toBeNull();
+  expect(screen.queryByRole("button")).toBeNull();
+  rerender(editor(true));
   expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Memory note" }).value).toBe(
     "Unsaved draft",
   );
