@@ -86,6 +86,9 @@ export function scorerVerdictRules({ requiredEvidence, scoring }: VerdictRuleInp
     const fix = "Set a maximum above the minimum";
     return numericRules(fix, fix, fix);
   }
+  // A threshold that is still empty is asked for, whatever else needs fixing.
+  const passRule = pass !== null ? `Score of ${pass} or ${passSide}` : "Set the pass threshold";
+  const failRule = fail !== null ? `Score of ${fail} or ${failSide}` : "Set the fail threshold";
   const outside = (value: string | null) =>
     !allowed(value) ||
     (ranged && value !== null && (Number(value) < Number(min) || Number(value) > Number(max)));
@@ -96,8 +99,8 @@ export function scorerVerdictRules({ requiredEvidence, scoring }: VerdictRuleInp
     const [from, to] = ranged ? [min, max] : [lowest, highest];
     const inRange = (label: string) => `Set a ${label} threshold from ${from} to ${to}`;
     return numericRules(
-      passOutside ? inRange("pass") : `Score of ${pass} or ${passSide}`,
-      failOutside ? inRange("fail") : `Score of ${fail} or ${failSide}`,
+      passOutside ? inRange("pass") : passRule,
+      failOutside ? inRange("fail") : failRule,
       ranged
         ? "Set both thresholds within the score range"
         : `Set both thresholds from ${from} to ${to}`,
@@ -109,12 +112,12 @@ export function scorerVerdictRules({ requiredEvidence, scoring }: VerdictRuleInp
     (higher ? Number(fail) >= Number(pass) : Number(fail) <= Number(pass))
   ) {
     const fix = `Set a fail threshold ${failSide} ${pass}`;
-    return numericRules(`Score of ${pass} or ${passSide}`, fix, fix);
+    return numericRules(passRule, fix, fix);
   }
   const [low, high] = higher ? [fail, pass] : [pass, fail];
   return numericRules(
-    pass !== null ? `Score of ${pass} or ${passSide}` : "Set the pass threshold",
-    fail !== null ? `Score of ${fail} or ${failSide}` : "Set the fail threshold",
+    passRule,
+    failRule,
     low !== null && high !== null ? `Score between ${low} and ${high}` : "Set both thresholds",
   );
 }

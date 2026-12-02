@@ -97,8 +97,8 @@ it("asks for a fix instead of stating rules the save would reject", () => {
 
 it("asks for numbers the save accepts when one is beyond its limit", () => {
   const numeric = (
-    passThreshold: number,
-    failThreshold: number,
+    passThreshold: number | null,
+    failThreshold: number | null,
     min: number | null,
     max: number | null,
   ) =>
@@ -129,6 +129,17 @@ it("asks for numbers the save accepts when one is beyond its limit", () => {
     "Set a pass threshold from -1,000,000,000 to 1,000,000,000",
     "Score of 2 or below",
     "Set both thresholds from -1,000,000,000 to 1,000,000,000",
+  ]);
+  // A threshold that is still empty is asked for, not stated as "null".
+  expect(numeric(limit + 1, null, null, null)).toEqual([
+    "Set a pass threshold from -1,000,000,000 to 1,000,000,000",
+    "Set the fail threshold",
+    "Set both thresholds from -1,000,000,000 to 1,000,000,000",
+  ]);
+  expect(numeric(null, 12, 0, 10)).toEqual([
+    "Set the pass threshold",
+    "Set a fail threshold from 0 to 10",
+    "Set both thresholds within the score range",
   ]);
   expect(numeric(limit, -limit, -limit, limit)).toEqual([
     "Score of 1000000000 or above",
