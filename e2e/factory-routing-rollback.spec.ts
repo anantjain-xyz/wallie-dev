@@ -498,7 +498,7 @@ test("qualifies an exact benchmark candidate and rolls back its canary while an 
       await inspectRetainedAlert();
       await expect(
         page.locator("#routing-canary").getByRole("link", {
-          name: `Activation #${baseline.activationNumber}`,
+          name: `Release #${baseline.activationNumber}`,
           exact: true,
         }),
       ).toHaveAttribute("href", rollbackHref);

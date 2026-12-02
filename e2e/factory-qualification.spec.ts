@@ -432,7 +432,7 @@ async function editAndSave(
   await input.fill(JSON.stringify(next, null, 2));
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(
-    page.getByText("Draft saved. The published definition hasn’t changed.", { exact: true }),
+    page.getByText("Draft saved. The release hasn’t changed.", { exact: true }),
   ).toBeVisible();
   return stages[0]!;
 }
@@ -992,9 +992,7 @@ test("Default Pipeline cutover preserves setup, shared drafts, publication and m
         animations: "disabled",
       });
       await page.getByRole("button", { name: "Save draft", exact: true }).click();
-      await expect(
-        page.getByText("Draft saved. The published definition hasn’t changed."),
-      ).toBeVisible();
+      await expect(page.getByText("Draft saved. The release hasn’t changed.")).toBeVisible();
       const saved = await getSettings();
       expect(saved.draft?.id).not.toBe(previous.draft?.id);
       expect(saved.pipeline.id).toBe(pipeline.id);
@@ -1019,9 +1017,7 @@ test("Default Pipeline cutover preserves setup, shared drafts, publication and m
 
       await name.fill("Release pipeline");
       await page.getByRole("button", { name: "Save draft", exact: true }).click();
-      await expect(
-        page.getByText("Draft saved. The published definition hasn’t changed."),
-      ).toBeVisible();
+      await expect(page.getByText("Draft saved. The release hasn’t changed.")).toBeVisible();
       const renamed = await getSettings();
       expect(renamed.draft?.digest).toBe(saved.draft?.digest);
       expect(renamed.draft?.id).not.toBe(saved.draft?.id);
@@ -1078,9 +1074,7 @@ test("Default Pipeline cutover preserves setup, shared drafts, publication and m
       await name.fill("Private draft pipeline");
       await page.getByRole("textbox", { name: "Stage name" }).first().fill("Private draft stage");
       await page.getByRole("button", { name: "Save draft", exact: true }).click();
-      await expect(
-        page.getByText("Draft saved. The published definition hasn’t changed."),
-      ).toBeVisible();
+      await expect(page.getByText("Draft saved. The release hasn’t changed.")).toBeVisible();
       await memberPage.reload();
       await expect(readView).toHaveCount(1);
       await expect(readView).toContainText("Published pipeline");
@@ -1108,9 +1102,7 @@ test("Default Pipeline cutover preserves setup, shared drafts, publication and m
       await page.getByRole("button", { name: "Add stage", exact: true }).click();
       await page.getByRole("textbox", { name: "Stage prompt" }).fill("Review {{session.title}}.");
       await page.getByRole("button", { name: "Save draft", exact: true }).click();
-      await expect(
-        page.getByText("Draft saved. The published definition hasn’t changed."),
-      ).toBeVisible();
+      await expect(page.getByText("Draft saved. The release hasn’t changed.")).toBeVisible();
       const state = factoryEditorSnapshotResponseSchema.parse(
         await (await page.request.get(`${otherApi}/editor`)).json(),
       ).snapshot;
@@ -1306,9 +1298,7 @@ test("Default controls hand off the exact scope, writer and saved candidate", as
     await test.step("Runtime from the sibling connector scope opens Default and replaces a disabled provider", async () => {
       await page.goto(definitionPath);
       await page.getByRole("button", { name: "Save draft", exact: true }).click();
-      await expect(
-        page.getByText("Draft saved. The published definition hasn’t changed."),
-      ).toBeVisible();
+      await expect(page.getByText("Draft saved. The release hasn’t changed.")).toBeVisible();
       const initial = await readEditor();
       expect(initial.sandboxProviders?.map(({ provider }) => provider)).not.toContain("daytona");
       const stored = serializeFactoryDefinition({
@@ -1378,9 +1368,7 @@ test("Default controls hand off the exact scope, writer and saved candidate", as
       await expect(listbox.getByRole("option", { name: "Vercel Sandbox" })).toBeVisible();
       await listbox.getByRole("option", { name: "E2B", exact: true }).click();
       await page.getByRole("button", { name: "Save draft", exact: true }).click();
-      await expect(
-        page.getByText("Draft saved. The published definition hasn’t changed."),
-      ).toBeVisible();
+      await expect(page.getByText("Draft saved. The release hasn’t changed.")).toBeVisible();
       savedDraft = (await readEditor()).draft!;
       expect(savedDraft.bundle.sandboxProvider).toBe("e2b");
       expect(await liveProvider()).toEqual(before);
@@ -1760,7 +1748,7 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
     ]);
     expect(capabilityRead.ok()).toBe(true);
     await expect(
-      page.getByText("Draft saved. The published definition hasn’t changed.", { exact: true }),
+      page.getByText("Draft saved. The release hasn’t changed.", { exact: true }),
     ).toBeVisible();
     await expect(promptInput).toContainText("Implementation reviewer · Revision 1");
     await page.evaluate(() => window.scrollTo(0, 0));
@@ -2244,7 +2232,7 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
     expect(await blocked.text()).toMatch(/grant/i);
 
     await page.goto(editor);
-    await page.getByRole("button", { name: /Activation #1,/ }).click();
+    await page.getByRole("button", { name: /Release #1,/ }).click();
     await expect(effectiveProfile.getByText(firstModel, { exact: true })).toBeVisible();
     const rollback = page.getByRole("button", { name: "Roll back to this revision" });
     await expect(rollback).toBeDisabled();

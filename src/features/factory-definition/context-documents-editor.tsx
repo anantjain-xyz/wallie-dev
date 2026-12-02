@@ -159,8 +159,8 @@ export function ContextDocumentsEditor({
         <p className="type-secondary text-muted">No external context documents pinned.</p>
       )}
       <p className="type-secondary max-w-[65ch] text-muted">
-        Pin one exact revision per source. New sessions use the published pins; syncing a source
-        does not update them.
+        Pin one exact revision per source. New sessions use the pins in the current release; syncing
+        a source does not update them.
       </p>
       <ReferencePicker
         id="definition-field-contextDocuments"

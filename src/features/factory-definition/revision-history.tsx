@@ -143,7 +143,7 @@ export function FactoryRevisionHistory({
                 return (
                   <li key={activation.id}>
                     <button
-                      aria-label={`Activation #${activation.activationNumber}, ${timestamp}${isCurrent ? ", current" : ""}`}
+                      aria-label={`Release #${activation.activationNumber}, ${timestamp}${isCurrent ? ", current" : ""}`}
                       aria-pressed={isSelected}
                       className={cn(
                         "flex min-h-11 w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left hover:bg-control-hover disabled:opacity-60",
@@ -155,7 +155,7 @@ export function FactoryRevisionHistory({
                     >
                       <span className="min-w-0">
                         <span className="block text-[13px] font-medium text-foreground">
-                          Activation #{activation.activationNumber}
+                          Release #{activation.activationNumber}
                         </span>
                         <time className="block text-xs text-muted" dateTime={activation.createdAt}>
                           {timestamp}
@@ -169,7 +169,7 @@ export function FactoryRevisionHistory({
             </ol>
           ) : (
             <p className="type-secondary text-muted">
-              {busy ? "Loading activation history…" : "Published revisions will appear here."}
+              {busy ? "Loading release history…" : "Releases will appear here."}
             </p>
           )}
           {nextBeforeActivationNumber !== null && (
@@ -179,15 +179,14 @@ export function FactoryRevisionHistory({
               onClick={onLoadMore}
               type="button"
             >
-              Load older activations
+              Load older releases
             </button>
           )}
         </div>
         <div className="min-w-0 space-y-4">
           {activations.length && !selectedDocument ? (
             <p className="type-secondary text-muted">
-              Select an activation to compare it with the published definition, test it, or roll
-              back to it.
+              Select a release to compare it with the current release, test it, or roll back to it.
             </p>
           ) : null}
           {selectedDocument && (
@@ -201,7 +200,7 @@ export function FactoryRevisionHistory({
               <dl className="space-y-2 text-xs">
                 {targetActivationNumber !== undefined ? (
                   <div>
-                    <dt className="text-muted">Activation</dt>
+                    <dt className="text-muted">Release</dt>
                     <dd className="font-mono text-foreground">#{targetActivationNumber}</dd>
                   </div>
                 ) : null}
@@ -327,7 +326,7 @@ export function FactoryRevisionHistory({
             }}
             open={confirmation !== null}
             pending={rollbackPending}
-            pendingLabel="Activating…"
+            pendingLabel="Rolling back…"
             restoreFocusRef={headingRef}
             title="Roll back to this revision?"
             trigger={
@@ -345,13 +344,13 @@ export function FactoryRevisionHistory({
             {confirmation && (
               <dl className="mt-4 space-y-2 text-xs">
                 <div>
-                  <dt className="text-muted">Current activation</dt>
+                  <dt className="text-muted">Current release</dt>
                   <dd className="font-mono text-foreground">
                     #{confirmation.expectedActivationNumber}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-muted">Restore activation</dt>
+                  <dt className="text-muted">Restore release</dt>
                   <dd className="font-mono text-foreground">
                     #{confirmation.targetActivationNumber}
                   </dd>

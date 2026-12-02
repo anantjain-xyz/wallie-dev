@@ -250,7 +250,7 @@ it("shows the working draft's routing evidence until a historical revision is se
     expect.stringContaining(`/comparisons/${id(77)}`),
   );
 
-  fireEvent.click(screen.getByRole("button", { name: /Activation #1/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Release #1/ }));
   await screen.findByRole("button", { name: "Roll back to this revision" });
   expect(screen.queryByRole("heading", evidenceHeading)).toBeNull();
 });
@@ -261,6 +261,14 @@ it("shows the empty MCP configuration for a definition without bindings", async 
   expect(
     screen.getByText("Empty MCP manifest. Add a tool binding, then validate or save the draft."),
   ).toBeVisible();
+});
+
+it("links execution grant review to the Access section that lists grants", async () => {
+  setup();
+  const link = await screen.findByRole("link", { name: "Review execution grants (new tab)" });
+  expect(link.getAttribute("href")).toMatch(
+    /^\/w\/acme\/governance(\?factory=[^#]+)?#execution-grants$/,
+  );
 });
 
 it("inspects the exact saved MCP revision and operations with its opaque secret binding", async () => {
@@ -812,7 +820,7 @@ it("keeps the draft acknowledgement when its read fails and preserves newer JSON
   const updated = JSON.stringify({ ...source, operatingRulesMd: "Newer unsaved text" });
   fireEvent.change(text, { target: { value: updated } });
   fireEvent.click(screen.getByRole("button", { name: "Check change status" }));
-  await screen.findByText("Draft saved. The published definition hasn’t changed.");
+  await screen.findByText("Draft saved. The release hasn’t changed.");
   expect(text).toHaveValue(updated);
   expect(screen.getByText("Unsaved edits")).toBeVisible();
   expect(
@@ -847,8 +855,8 @@ it.each(["acknowledged", "transport"] as const)(
     fireEvent.click(await screen.findByRole("button", { name: "Check change status" }));
     await screen.findByText(
       kind === "transport"
-        ? "The saved draft matches what you submitted. The published definition hasn’t changed."
-        : "Draft saved. The published definition hasn’t changed.",
+        ? "The saved draft matches what you submitted. The release hasn’t changed."
+        : "Draft saved. The release hasn’t changed.",
     );
     expect(model).toHaveValue("gpt-5.6");
     expect(screen.queryByText("Unsaved edits")).not.toBeInTheDocument();
@@ -872,9 +880,7 @@ it("opens the current draft when an acknowledged save has already been supersede
   const model = await screen.findByRole("textbox", { name: "Model" });
   fireEvent.change(model, { target: { value: "gpt-5.6" } });
   fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
-  await screen.findByText(
-    "Draft saved. The current draft or published definition has changed since then.",
-  );
+  await screen.findByText("Draft saved. The current draft or release has changed since then.");
   expect(exactRead).toHaveBeenCalledExactlyOnceWith(id(8));
   expect(model).toHaveValue("gpt-5.4");
   expect(screen.queryByText("Unsaved edits")).not.toBeInTheDocument();
@@ -914,11 +920,9 @@ it.each(["snapshot", "history"] as const)(
     fireEvent.click(review);
     const dialog = within(await screen.findByRole("alertdialog", { name: "Publish this draft?" }));
     fireEvent.click(dialog.getByRole("button", { name: "Publish draft" }));
-    await screen.findByText("Draft published. A newer activation is now current.");
-    expect(screen.getByRole("button", { name: /Activation #4, .*current/ })).toBeVisible();
-    expect(screen.getByRole("button", { name: /Activation #3/ })).not.toHaveAccessibleName(
-      /current/,
-    );
+    await screen.findByText("Draft published. A newer release is now current.");
+    expect(screen.getByRole("button", { name: /Release #4, .*current/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /Release #3/ })).not.toHaveAccessibleName(/current/);
     expect([snapshots, histories]).toEqual(older === "snapshot" ? [2, 1] : [1, 2]);
     expect(requests.filter(({ body }) => body.action === "publish")).toHaveLength(1);
   },
@@ -937,7 +941,7 @@ it.each(["publish", "rollback"] as const)(
         canary: null,
       },
     });
-    fireEvent.click(await screen.findByRole("button", { name: /Activation #1/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Release #1/ }));
     expect(await screen.findByRole("button", { name: "Roll back to this revision" })).toBeVisible();
     const review = await screen.findByRole("button", { name: "Review publication" });
     await waitFor(() => expect(review).toBeEnabled());
@@ -951,7 +955,7 @@ it.each(["publish", "rollback"] as const)(
     fireEvent.click(screen.getByRole("button", { name: "Check change status" }));
     await screen.findByText(
       type === "publish"
-        ? "This draft was published at activation #3."
+        ? "This draft was published as release #3."
         : /The exact result is still unconfirmed/i,
     );
     expect(requests.filter(({ body }) => body.action === "publish")).toHaveLength(1);
@@ -973,7 +977,7 @@ it("keeps a write unconfirmed but allows review when only exact activation evide
       return Promise.resolve(Response.json({ error: "Evidence unavailable." }, { status: 503 }));
     },
   });
-  fireEvent.click(await screen.findByRole("button", { name: /Activation #1/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /Release #1/ }));
   const publish = await screen.findByRole("button", { name: "Review publication" });
   await waitFor(() => expect(publish).toBeEnabled());
   fireEvent.click(publish);
@@ -982,7 +986,7 @@ it("keeps a write unconfirmed but allows review when only exact activation evide
   fireEvent.click(await screen.findByRole("button", { name: "Check change status" }));
   await screen.findByText(/The exact result is still unconfirmed/);
   expect(readEvidence).toHaveBeenCalledExactlyOnceWith("3");
-  expect(screen.getByRole("button", { name: /Activation #3, .*current/ })).toBeVisible();
+  expect(screen.getByRole("button", { name: /Release #3, .*current/ })).toBeVisible();
   expect(
     screen.queryByRole("button", { name: "Roll back to this revision" }),
   ).not.toBeInTheDocument();
@@ -1042,7 +1046,7 @@ it("shows credential rotation status and saves only the selected binding referen
     credentialBindingId: bindingId,
   });
   fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
-  await screen.findByText("Draft saved. The published definition hasn’t changed.");
+  await screen.findByText("Draft saved. The release hasn’t changed.");
   expect(requests).toHaveLength(1);
   expect(requests[0]?.body).toMatchObject({
     action: "draft",
@@ -1104,7 +1108,7 @@ it("round-trips source edits with scorer pins and publishes the exact saved draf
   });
 
   fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
-  await screen.findByText("Draft saved. The published definition hasn’t changed.");
+  await screen.findByText("Draft saved. The release hasn’t changed.");
   expect(requests[1]).toMatchObject({
     path: endpoint,
     body: {
@@ -1201,7 +1205,7 @@ it("preserves both operators' edits when they change different fields", async ()
   fireEvent.change(model, { target: { value: "gpt-5.6" } });
   const remote = updateDraft({ operatingRulesMd: "Externally updated." });
   fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
-  await screen.findByText(/The saved draft or published definition changed/);
+  await screen.findByText(/The saved draft or release changed/);
   expect(requests[0]?.body).toMatchObject({
     expectedActivationNumber: 2,
     expectedDraftId: draft.id,
@@ -1223,7 +1227,7 @@ it("preserves both operators' edits when they change different fields", async ()
     "Externally updated.",
   );
   fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
-  await screen.findByText("Draft saved. The published definition hasn’t changed.");
+  await screen.findByText("Draft saved. The release hasn’t changed.");
   expect(requests[1]?.body).toMatchObject({
     expectedActivationNumber: 2,
     expectedDraftId: remote.id,
@@ -1257,7 +1261,7 @@ it.each([
   fireEvent.click(apply);
   expect(requests).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
-  await screen.findByText("Draft saved. The published definition hasn’t changed.");
+  await screen.findByText("Draft saved. The release hasn’t changed.");
   expect(requests[1]?.body).toMatchObject({
     expectedDraftId: remote.id,
     source: { value: { agent: { model: modelValue }, operatingRulesMd: "Local operating rules." } },
@@ -1371,7 +1375,7 @@ it("restores edits after client navigation and reviews against the newly loaded 
 
 it("activates an immutable selected revision using the displayed activation guard", async () => {
   const { requests } = setup();
-  fireEvent.click(await screen.findByRole("button", { name: /Activation #1/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /Release #1/ }));
   const rollback = await screen.findByRole("button", { name: "Roll back to this revision" });
   await waitFor(() => expect(rollback).toBeEnabled());
   fireEvent.click(rollback);
@@ -1408,7 +1412,7 @@ it.each([1, 2])(
         return undefined;
       },
     });
-    fireEvent.click(await screen.findByRole("button", { name: /Activation #1/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Release #1/ }));
     const rollback = await screen.findByRole("button", { name: "Roll back to this revision" });
     await waitFor(() => expect(rollback).toBeEnabled());
     fireEvent.click(rollback);
@@ -1419,12 +1423,12 @@ it.each([1, 2])(
     fireEvent.click(await screen.findByRole("button", { name: "Check change status" }));
     await screen.findByText(
       target === 1
-        ? "The selected revision was restored at activation #3."
+        ? "The selected revision was restored as release #3."
         : /The exact result is still unconfirmed/i,
     );
     if (target === 1) {
       fireEvent.click(screen.getByRole("button", { name: "Reload definition" }));
-      await screen.findByRole("button", { name: /Activation #4, .*current/ });
+      await screen.findByRole("button", { name: /Release #4, .*current/ });
     }
     expect(requests.filter(({ body }) => body.action === "rollback")).toHaveLength(1);
   },
@@ -1453,7 +1457,7 @@ it("keeps the manually selected activation when an earlier URL response arrives 
       return linkedResponse.promise;
     },
   });
-  const manual = await screen.findByRole("button", { name: /^Activation #1,/ });
+  const manual = await screen.findByRole("button", { name: /^Release #1,/ });
   expect(linkedRequest).toHaveBeenCalledExactlyOnceWith("2", expect.any(AbortSignal));
   fireEvent.click(manual);
   await waitFor(() => expect(manual).toHaveAttribute("aria-pressed", "true"));
@@ -1465,7 +1469,7 @@ it("keeps the manually selected activation when an earlier URL response arrives 
 
   expect(linkedRequest.mock.calls[0]?.[1]?.aborted).toBe(true);
   expect(manual).toHaveAttribute("aria-pressed", "true");
-  expect(screen.getByRole("button", { name: /^Activation #2,/ })).toHaveAttribute(
+  expect(screen.getByRole("button", { name: /^Release #2,/ })).toHaveAttribute(
     "aria-pressed",
     "false",
   );
@@ -1481,11 +1485,11 @@ it("keeps a newer URL activation when an earlier manual response arrives late", 
       return manualResponse.promise;
     },
   });
-  const manual = await screen.findByRole("button", { name: /^Activation #1,/ });
+  const manual = await screen.findByRole("button", { name: /^Release #1,/ });
   fireEvent.click(manual);
   expect(manualRequest).toHaveBeenCalledExactlyOnceWith("1", expect.any(AbortSignal));
   editor.rerender(editorView({ revision: published.id, activation: 2 }));
-  const linked = screen.getByRole("button", { name: /^Activation #2,/ });
+  const linked = screen.getByRole("button", { name: /^Release #2,/ });
   await waitFor(() => expect(linked).toHaveAttribute("aria-pressed", "true"));
 
   await act(async () => {
@@ -1504,7 +1508,7 @@ it("reports an error from the current manual activation read", async () => {
       return Promise.resolve(Response.json({ error: "Revision unavailable." }, { status: 404 }));
     },
   });
-  const manual = await screen.findByRole("button", { name: /^Activation #1,/ });
+  const manual = await screen.findByRole("button", { name: /^Release #1,/ });
   fireEvent.click(manual);
   expect(await screen.findByText("This definition record is unavailable.")).toBeVisible();
   expect(manual).toHaveAttribute("aria-pressed", "false");
@@ -1556,7 +1560,7 @@ it("identifies the exact baseline activation when only its qualification is stal
   expect(
     await screen.findByText("Published routing needs new qualification evidence"),
   ).toBeVisible();
-  expect(screen.getByText("Baseline activation #1")).toBeVisible();
+  expect(screen.getByText("Baseline release #1")).toBeVisible();
   expect(screen.getByText("The benchmark suite has a newer revision.")).toBeVisible();
 });
 
@@ -1700,16 +1704,14 @@ it("blocks another activation from a stale routing review", async () => {
   advanceActivation(false);
   const confirm = dialog.getByRole("button", { name: "Activate routing for new sessions" });
   fireEvent.click(confirm);
-  expect(await dialog.findByRole("alert")).toHaveTextContent(
-    "The saved draft or published definition changed.",
-  );
+  expect(await dialog.findByRole("alert")).toHaveTextContent("The saved draft or release changed.");
   expect(confirm).toBeDisabled();
   expect(requests).toHaveLength(1);
 });
 
 it("explains a newer activation and preserves unsaved input when the reviewer reloads", async () => {
   const { advanceActivation, requests } = setup();
-  fireEvent.click(await screen.findByRole("button", { name: /Activation #1/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /Release #1/ }));
   const draftTests = within(screen.getByRole("region", { name: "Draft configuration tests" }));
   const revisionTests = within(
     await screen.findByRole("region", { name: "Revision configuration tests" }),
@@ -1749,7 +1751,7 @@ it("checks readiness for the selected revision's provider and refreshes it with 
   await screen.findByRole("button", { name: "Run sandbox check" });
   await waitFor(() => expect(runCheck()).toBeEnabled());
 
-  fireEvent.click(screen.getByRole("button", { name: /Activation #1/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Release #1/ }));
   expect(
     await screen.findByText("Connect a sandbox provider before running a capability check."),
   ).toBeVisible();
@@ -1770,7 +1772,7 @@ it("loads the execution profile for the selected saved definition and refreshes 
   expect(profile.getByText("Run a capability check for the primary repository.")).toBeVisible();
   expect(executionProfileReads).toEqual([`${endpoint}/execution-profile?draftId=${draft.id}`]);
 
-  fireEvent.click(screen.getByRole("button", { name: /Activation #1/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Release #1/ }));
   expect(await profile.findByText("E2B", { exact: true })).toBeVisible();
   expect(executionProfileReads).toContain(
     `${endpoint}/execution-profile?revisionId=${previous.id}`,
@@ -1895,7 +1897,7 @@ it("retries an unavailable exact capability target without falling back to the c
 
 it("does not offer tests or publication when the linked draft's activation is stale", async () => {
   const { reads, requests } = setup({ selection: { draft: draft.id, reviewActivation: 1 } });
-  await screen.findByText(/The linked draft is no longer current for this activation/);
+  await screen.findByText(/The linked draft is no longer current for this release/);
   expect(screen.queryByRole("button", { name: "Run configuration test" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Review publication" })).toBeNull();
   expect(reads.filter((read) => read.includes("candidate-tests"))).toEqual([]);
@@ -2229,7 +2231,7 @@ it("keeps the resolved panels and release steps in JSON source", async () => {
 it("shows a selected revision's comparison with the history it was picked from", async () => {
   setup({ selection: { revision: previous.id, activation: 1 } });
   const comparison = await screen.findByRole("heading", { name: "Selected revision comparison" });
-  expect(screen.getByText(/Viewing activation #1/)).toBeVisible();
+  expect(screen.getByText(/Viewing release #1/)).toBeVisible();
   expect(screen.getByRole("link", { name: "Go to the comparison" })).toHaveAttribute(
     "href",
     "#selected-revision-diff",

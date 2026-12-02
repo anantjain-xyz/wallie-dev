@@ -153,13 +153,13 @@ export async function ImprovementOutcomes({
               <th scope="col" className="type-label px-2 py-2 align-top sm:px-5">
                 Baseline
                 <span className="type-annotation block font-normal text-muted">
-                  Activation #{baseline.activationNumber}
+                  Release #{baseline.activationNumber}
                 </span>
               </th>
               <th scope="col" className="type-label px-2 py-2 align-top sm:px-5">
                 Adopted
                 <span className="type-annotation block font-normal text-muted">
-                  Activation #{candidate.activationNumber}
+                  Release #{candidate.activationNumber}
                 </span>
               </th>
             </tr>
@@ -188,7 +188,7 @@ export async function ImprovementOutcomes({
             <div className="space-y-1 border-t border-border pt-3">
               <Status compact value="complete" label="Baseline restored" />
               <p className="type-secondary">
-                Activation #{restore.receipt.activationNumber} restored baseline activation #
+                Release #{restore.receipt.activationNumber} restored baseline release #
                 {restore.receipt.targetActivationNumber} for new sessions.
               </p>
               <ImprovementTime instant={restore.receipt.createdAt} />
@@ -203,7 +203,7 @@ export async function ImprovementOutcomes({
                 ? "Rollback is unavailable for an archived factory."
                 : !scope.workspaceOperator
                   ? "A workspace owner or admin can review rollback."
-                  : "The adopted activation is no longer current. Review the active factory definition before restoring a baseline."}
+                  : "The adopted release is no longer current. Review the current release before restoring a baseline."}
             </p>
           )}
         </div>

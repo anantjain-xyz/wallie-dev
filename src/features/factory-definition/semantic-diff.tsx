@@ -89,7 +89,7 @@ function FieldChanges({
 export function FactorySemanticDiff({
   before,
   after,
-  beforeLabel = "Published",
+  beforeLabel = "Release",
   afterLabel = "Candidate",
   references,
   repositories,

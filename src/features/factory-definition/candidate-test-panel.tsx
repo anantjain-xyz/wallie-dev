@@ -296,8 +296,8 @@ export function CandidateTestPanel({
                     </div>
                     <p className="text-muted">
                       {test.baseActivationNumber === 0
-                        ? "Before first activation"
-                        : `Based on activation #${test.baseActivationNumber}`}
+                        ? "Before first release"
+                        : `Based on release #${test.baseActivationNumber}`}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-x-3">
