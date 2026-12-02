@@ -8,6 +8,7 @@ import {
 } from "@/features/workspaces/authenticated-context";
 import {
   listFactoryAgentPromptRevisions,
+  listLatestFactoryAgentPromptRevisions,
   searchFactoryAgentDirectory,
 } from "@/lib/factory-agents/service";
 import { resolveFactoryExecutionProfile } from "@/lib/factory-definitions/execution-profile";
@@ -97,8 +98,11 @@ async function loadPublishedDefinition({ supabase, workspaceId, factory }: Scope
     revision.canonical_digest,
   );
   if (!definition) throw new Error("The saved factory definition is invalid.");
-  return { definition, revisionId: revision.id };
+  return { definition, revisionId: revision.id, releaseNumber: activation.activation_number };
 }
+
+/** SHA-256 of the empty string: a saved revision whose prompt is empty. */
+const EMPTY_PROMPT_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
 export async function loadAgentsList(
   scope: Scope,
@@ -114,12 +118,54 @@ export async function loadAgentsList(
     }),
     loadPublishedDefinition(scope),
   ]);
+  const binding = published?.definition.implementationAgent;
+  const usesFactoryDefault = Boolean(published && !binding);
+  const pinnedAgentId =
+    binding?.agentId ??
+    (usesFactoryDefault ? page.agents.find((agent) => agent.is_default)?.id : undefined);
+  const [latest, pinned] = await Promise.all([
+    listLatestFactoryAgentPromptRevisions(scope.supabase, {
+      workspaceId: scope.workspaceId,
+      factoryId: scope.factory.id,
+      agentIds: page.agents.map(({ id }) => id),
+    }),
+    binding && page.agents.some(({ id }) => id === binding.agentId)
+      ? scope.supabase
+          .from("factory_agent_prompt_revisions")
+          .select("revision_number")
+          .eq("workspace_id", scope.workspaceId)
+          .eq("factory_id", scope.factory.id)
+          .eq("agent_id", binding.agentId)
+          .eq("id", binding.promptRevisionId)
+          .maybeSingle()
+      : null,
+  ]);
+  if (pinned?.error) throw pinned.error;
+  // Without an explicit binding, new sessions run revision 1 of the factory default agent.
+  const pinnedRevisionNumber = binding ? (pinned?.data?.revision_number ?? null) : 1;
   return {
     ...page,
-    implementationAgentId: published?.definition.implementationAgent?.agentId ?? null,
-    usesFactoryDefault: Boolean(published && !published.definition.implementationAgent),
+    agents: page.agents.map((agent) => {
+      const revision = latest.get(agent.id);
+      return {
+        ...agent,
+        latestRevision: revision
+          ? {
+              number: revision.revision_number,
+              createdAt: revision.created_at,
+              empty: revision.prompt_sha256 === EMPTY_PROMPT_SHA256,
+            }
+          : null,
+        pinnedRevisionNumber: agent.id === pinnedAgentId ? pinnedRevisionNumber : null,
+      };
+    }),
+    releaseNumber: published?.releaseNumber ?? null,
+    implementationAgentId: binding?.agentId ?? null,
+    usesFactoryDefault,
   };
 }
+
+export type AgentDirectoryRow = Awaited<ReturnType<typeof loadAgentsList>>["agents"][number];
 
 export async function loadAgentDetail(
   scope: Scope,
@@ -185,6 +231,7 @@ export async function loadAgentDetail(
     latest: (first ?? page).revisions[0] ?? null,
     selected: requested?.data ?? (!before ? publishedPrompt : null) ?? page.revisions[0] ?? null,
     hasPublishedDefinition: Boolean(published),
+    releaseNumber: published?.releaseNumber ?? null,
     usesFactoryDefault,
     publishedPrompt,
     bindings,

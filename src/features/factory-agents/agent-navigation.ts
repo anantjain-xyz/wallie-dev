@@ -4,7 +4,11 @@ import {
   resolveFactorySelection,
   type FactorySelectionOption,
 } from "@/features/factories/factory-selection";
-import { workspaceAgentDetailPath, workspaceRunsPath } from "@/lib/routes";
+import {
+  workspaceAgentDetailPath,
+  workspaceFactoryDefinitionPath,
+  workspaceRunsPath,
+} from "@/lib/routes";
 
 export const agentIdParam = z
   .string()
@@ -38,6 +42,23 @@ export function agentPromptPath(
   query: Parameters<typeof workspaceAgentDetailPath>[2],
 ) {
   return `${workspaceAgentDetailPath(workspaceSlug, agentId, query)}#prompt-revision`;
+}
+
+/** The agent page at step 2, where a saved revision is pinned. */
+export function agentPutIntoUsePath(
+  workspaceSlug: string,
+  agentId: string,
+  query: Parameters<typeof workspaceAgentDetailPath>[2],
+) {
+  return `${workspaceAgentDetailPath(workspaceSlug, agentId, query)}#put-into-use`;
+}
+
+/** Runtime & Releases at "Agent & skills" with this prompt revision selected. */
+export function agentPinPath(workspaceSlug: string, factory: string, promptRevisionId: string) {
+  return `${workspaceFactoryDefinitionPath(workspaceSlug, {
+    factory,
+    implementationAgent: promptRevisionId,
+  })}#definition-section-agent`;
 }
 
 export function agentRevisionRunsPath(

@@ -1694,7 +1694,6 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
     await expect(page.getByRole("heading", { name: "Agents", exact: true })).toBeVisible();
     await page.getByRole("link", { name: "New agent", exact: true }).click();
     await page.getByLabel("Agent name", { exact: true }).fill("Implementation reviewer");
-    await page.getByText("Advanced", { exact: true }).click();
     await page.getByLabel("Identifier", { exact: true }).fill("implementation-reviewer");
     const agentPrompt = page.getByRole("textbox", { name: "Implementation prompt", exact: true });
     await agentPrompt.fill("Review the assigned stage. {{session.prompt}} stays literal.");
@@ -1712,8 +1711,9 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
       page.getByRole("heading", { name: "Prompt revision 1", exact: true }),
     ).toBeVisible();
     await expect(page.locator("pre")).toContainText(firstAgentPrompt.prompt_md);
+    await expect(page).toHaveURL(/#put-into-use$/);
     await page
-      .getByRole("link", { name: "Select this prompt in Runtime & Releases", exact: true })
+      .getByRole("link", { name: "Pin revision 1 in Runtime & Releases", exact: true })
       .click();
     const promptInput = page.getByRole("combobox", {
       name: "Implementation agent prompt revision",
@@ -1918,7 +1918,7 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
     ).toHaveCount(0);
     await page.getByRole("link", { name: "Private research agent", exact: true }).click();
     await page
-      .getByRole("link", { name: "Select this prompt in Runtime & Releases", exact: true })
+      .getByRole("link", { name: "Pin revision 1 in Runtime & Releases", exact: true })
       .click();
     await expect(promptInput).toContainText("Private research agent · Revision 1", {
       timeout: 30_000,
@@ -1991,12 +1991,12 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
     ).toBeVisible();
     await expect(page.locator("pre")).toContainText(secondAgentPrompt.prompt_md);
     await expect(published.getByText(firstModel, { exact: true })).toBeVisible();
-    await expect(published.getByRole("link", { name: "View published prompt" })).toHaveAttribute(
+    await expect(page.getByRole("link", { name: /^Revision 1 · Release #\d+$/ })).toHaveAttribute(
       "href",
       `${agentPage}&revision=${firstAgentPrompt.id}#prompt-revision`,
     );
     await page
-      .getByRole("link", { name: "Select this prompt in Runtime & Releases", exact: true })
+      .getByRole("link", { name: "Pin revision 2 in Runtime & Releases", exact: true })
       .click();
     await expect(promptInput).toContainText("Implementation reviewer · Revision 2");
     const grantOption = (
@@ -2107,9 +2107,7 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
       await expect(readerBindings.getByText(`${skillName} · v1`, { exact: true })).toBeVisible();
       await expect(readerBindings).toContainText("release-evidence · v1 · read_release");
       await expect(readerBindings).not.toContainText("inspect_fixture");
-      await expect(
-        readerPage.getByRole("link", { name: "Select this prompt in Runtime & Releases" }),
-      ).toHaveCount(0);
+      await expect(readerPage.getByRole("link", { name: /Pin (this )?revision/ })).toHaveCount(0);
       await expect(readerPage.getByRole("link", { name: "Check execution readiness" })).toHaveCount(
         0,
       );
@@ -2143,9 +2141,8 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
 
     await page.goto(agentPage);
     await expect(published.getByText(secondModel, { exact: true })).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: "Select this prompt in Runtime & Releases" }),
-    ).toBeVisible();
+    await expect(page.getByText("New sessions run revision 2", { exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Pin (this )?revision/ })).toHaveCount(0);
     await page.screenshot({
       path: testInfo.outputPath("10-agent-detail-desktop-light.png"),
       fullPage: true,
