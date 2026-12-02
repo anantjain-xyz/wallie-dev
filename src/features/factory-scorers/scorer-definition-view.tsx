@@ -1,62 +1,72 @@
 import type { ReactNode } from "react";
 
+import { SectionPanel } from "@/components/ui/page-sections";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
-import { scorerEvidenceLabels } from "@/features/factory-scorers/scorer-evidence-labels";
+import { Status } from "@/components/ui/status";
+import { inReleaseLabel } from "@/lib/factory-definitions/release-labels";
 import type { FactoryScorerDefinition } from "@/lib/factory-scorers/contracts";
 
-export function ScorerDefinitionView({
-  definition,
-  history,
-  children,
-}: {
-  definition: FactoryScorerDefinition;
-  history: ReactNode;
-  children: ReactNode;
-}) {
-  const { rubric, scoring, requiredEvidence } = definition;
-  const higherIsBetter = scoring.kind === "numeric" && scoring.direction === "higher_is_better";
+import { scorerVerdictRules, type VerdictRuleInput } from "./scorer-verdict-rules";
+
+/**
+ * The read-only "Verdict rules" panel: what the scoring fields above resolve to.
+ * Goes after a section's sheet, inside the same section.
+ */
+export function ScorerVerdictRules({ input }: { input: VerdictRuleInput }) {
   return (
-    <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,0.5fr)]">
-      <div className="ui-sheet min-w-0 space-y-3 p-4 sm:p-5">
-        <h3 className="type-section-title text-foreground">Rubric</h3>
-        <pre className="max-w-[65ch] font-sans text-sm leading-relaxed whitespace-pre-wrap text-foreground wrap-anywhere">
-          {rubric}
-        </pre>
-        {children}
+    <SectionPanel readOnly tagline="What the fields above resolve to" title="Verdict rules">
+      <div className="ui-sheet min-w-0 p-4 sm:p-5">
+        <MetadataList>
+          {scorerVerdictRules(input).map(({ term, value }) => (
+            <MetadataItem key={term} label={term} value={value} />
+          ))}
+        </MetadataList>
       </div>
-      <div className="min-w-0 space-y-5">
-        <section className="ui-sheet min-w-0 space-y-2 p-4" aria-labelledby="scoring-rules">
-          <h3 className="font-medium text-foreground" id="scoring-rules">
-            Scoring rules
-          </h3>
-          <MetadataList className="sm:grid-cols-1">
-            <MetadataItem
-              label="Required evidence"
-              value={requiredEvidence.map((kind) => scorerEvidenceLabels[kind]).join(", ")}
-            />
-            <MetadataItem
-              label="Score scale"
-              value={scoring.kind === "boolean" ? "Boolean" : "Numeric"}
-            />
-            {scoring.kind === "boolean" ? (
-              <MetadataItem label="Passing value" value={scoring.passValue ? "True" : "False"} />
-            ) : (
-              <>
-                <MetadataItem label="Score range" value={`${scoring.min} to ${scoring.max}`} />
-                <MetadataItem
-                  label="Pass threshold"
-                  value={`${higherIsBetter ? "At least" : "At most"} ${scoring.passThreshold}`}
-                />
-                <MetadataItem
-                  label="Fail threshold"
-                  value={`${higherIsBetter ? "At most" : "At least"} ${scoring.failThreshold}`}
-                />
-              </>
-            )}
-          </MetadataList>
-        </section>
-        {history}
-      </div>
+    </SectionPanel>
+  );
+}
+
+/** The `Latest` and `In release` / `Not in release` pills for one revision. */
+export function ScorerRevisionPills({
+  activationNumber,
+  inRelease,
+  latest,
+  showNotInRelease = true,
+}: {
+  activationNumber?: number | null;
+  inRelease: boolean;
+  latest: boolean;
+  /** Off in lists, where only the revisions that are Latest or In release carry a pill. */
+  showNotInRelease?: boolean;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {latest ? <Status compact label="Latest" value="not_started" /> : null}
+      {inRelease || showNotInRelease ? (
+        <Status
+          compact
+          label={inRelease ? inReleaseLabel(activationNumber) : "Not in release"}
+          value={inRelease ? "approved" : "not_started"}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/** A saved revision as text: its rubric, then anything passed as children. */
+export function ScorerRevisionText({
+  children,
+  definition,
+}: {
+  children?: ReactNode;
+  definition: FactoryScorerDefinition;
+}) {
+  return (
+    <div className="min-w-0 space-y-3">
+      <pre className="max-w-[72ch] font-sans text-sm leading-relaxed whitespace-pre-wrap text-foreground wrap-anywhere">
+        {definition.rubric}
+      </pre>
+      {children}
     </div>
   );
 }

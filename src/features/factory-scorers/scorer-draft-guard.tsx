@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
 
 import {
@@ -15,8 +15,13 @@ import { BackLink } from "@/components/ui/back-link";
 
 const DraftGuard = createContext<{
   busy: boolean;
+  /** Read by navigation guards at the moment they fire. */
   dirty: React.RefObject<boolean>;
+  /** The same fact as state, for what shows unsaved edits (pinned bar, "Edited" badge). */
+  edited: boolean;
   guard: (action: () => void, trigger?: HTMLElement) => void;
+  /** Record whether the draft has unsaved edits; keeps `dirty` and `edited` in step. */
+  markDirty: (dirty: boolean) => void;
   setBusy: (busy: boolean) => void;
 } | null>(null);
 
@@ -25,6 +30,11 @@ export function ScorerDraftGuard({ children }: { children: ReactNode }) {
   const trigger = useRef<HTMLElement | null>(null);
   const [pending, setPending] = useState<(() => void) | null>(null);
   const [busy, setBusy] = useState(false);
+  const [edited, setEdited] = useState(false);
+  const markDirty = useCallback((value: boolean) => {
+    dirty.current = value;
+    setEdited(value);
+  }, []);
 
   useEffect(() => {
     function beforeUnload(event: BeforeUnloadEvent) {
@@ -46,7 +56,7 @@ export function ScorerDraftGuard({ children }: { children: ReactNode }) {
   }
 
   return (
-    <DraftGuard.Provider value={{ busy, dirty, guard, setBusy }}>
+    <DraftGuard.Provider value={{ busy, dirty, edited, guard, markDirty, setBusy }}>
       {children}
       <AlertDialog open={pending !== null} onOpenChange={(open) => !open && setPending(null)}>
         <AlertDialogContent

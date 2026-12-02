@@ -112,7 +112,8 @@ function shell({
   );
 }
 
-const header = () => within(screen.getByRole("banner"));
+// Section headers inside the page also report as banners in jsdom; find the shell's own header.
+const header = () => within(document.querySelector<HTMLElement>("[data-shell-header]")!);
 const navigation = () => within(screen.getByRole("navigation", { name: "Workspace navigation" }));
 
 function AgentDraft() {

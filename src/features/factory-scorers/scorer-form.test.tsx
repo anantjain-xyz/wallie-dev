@@ -56,7 +56,8 @@ it("validates numeric thresholds locally and creates the exact valid rubric", as
   });
   vi.stubGlobal("fetch", fetch);
   render(<ScorerForm {...props} draft={{ kind: "create" }} />);
-  fireEvent.click(screen.getByText("Advanced"));
+  expect(screen.getByRole("heading", { name: "Name" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Save" })).toBeVisible();
   for (const [name, value] of [
     ["Scorer name", "Change quality"],
     ["Identifier", "change-quality"],
@@ -91,11 +92,7 @@ it("validates numeric thresholds locally and creates the exact valid rubric", as
   );
   expect(fetch).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Create scorer" }));
-  await waitFor(() =>
-    expect(push).toHaveBeenCalledWith(
-      `${scorerHref}&revision=${revisionId}&published=${revisionId}`,
-    ),
-  );
+  await waitFor(() => expect(push).toHaveBeenCalledWith(`${scorerHref}&published=${revisionId}`));
   expect(fetch.mock.calls[0]?.[0]).toBe(api);
   expect(JSON.parse(String(fetch.mock.calls[0]?.[1].body))).toEqual({
     name: "Change quality",
@@ -285,7 +282,7 @@ it("preserves both scales and confirms restore or a factory switch only for a di
   });
 });
 
-it("reopens Advanced and keeps a custom identifier after a collision", async () => {
+it("focuses and keeps a custom identifier after a collision", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async () =>
@@ -295,11 +292,9 @@ it("reopens Advanced and keeps a custom identifier after a collision", async () 
   render(
     <ScorerForm {...props} draft={{ kind: "create", preset: factoryScorerPresets.correctness }} />,
   );
-  const advanced = screen.getByText("Advanced");
-  fireEvent.click(advanced);
   const slug = screen.getByLabelText("Identifier");
   fireEvent.change(slug, { target: { value: "my-scorer" } });
-  fireEvent.click(advanced);
+  fireEvent.click(screen.getByLabelText("Scorer name"));
   fireEvent.click(screen.getByRole("button", { name: "Create scorer" }));
   await waitFor(() => expect(slug).toHaveFocus());
   expect(slug).toHaveValue("my-scorer");

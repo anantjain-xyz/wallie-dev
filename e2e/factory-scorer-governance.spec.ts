@@ -68,7 +68,7 @@ test("a factory operator disputes a verdict, creates a calibration set, and requ
       );
     await page.getByRole("button", { name: "Save revision", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Revision 3", exact: true })).toBeVisible();
-    const revision = z.uuid().parse(new URL(page.url()).searchParams.get("revision"));
+    const revision = z.uuid().parse(new URL(page.url()).searchParams.get("published"));
 
     await page.goto(run);
     await page.getByRole("link", { name: "Review evaluation", exact: true }).click();

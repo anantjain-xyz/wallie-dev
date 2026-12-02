@@ -81,7 +81,9 @@ test("an operator copies, edits, and publishes a scorer preset", async ({
     ).toBeVisible();
     await page.getByRole("button", { name: "Create scorer", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Invoice regression coverage" })).toBeVisible();
-    await expect(page.getByRole("code").filter({ hasText: customRubric })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Rubric", exact: true })).toHaveValue(
+      customRubric,
+    );
 
     await page.goto(scorers);
     await page.getByRole("link", { name: "New scorer" }).click();

@@ -4,7 +4,12 @@ import { describe, expect, it, vi } from "vitest";
 import type { Database } from "@/lib/supabase/database.types";
 
 import { createFactoryScorerSchema } from "./authoring-contracts";
-import { createFactoryScorer, readFactoryScorerRevision, searchFactoryScorers } from "./service";
+import {
+  createFactoryScorer,
+  listFactoryScorerRevisionsByIds,
+  readFactoryScorerRevision,
+  searchFactoryScorers,
+} from "./service";
 
 const workspaceId = "60210000-0000-4000-8000-000000000001";
 const factoryId = "60210000-0000-4000-8000-000000000002";
@@ -80,7 +85,9 @@ it("searches the whole selected factory before pagination and reads only the lat
         id: revisionId,
         name: "Invoice* A",
         slug: "invoice-a",
-        factory_scorer_revisions: [{ definition: revision.definition }],
+        factory_scorer_revisions: [
+          { id: revisionId, revision_number: 3, definition: revision.definition },
+        ],
       },
       { id: factoryId, name: "Invoice* B", slug: "invoice-b", factory_scorer_revisions: [] },
     ]);
@@ -99,10 +106,40 @@ it("searches the whole selected factory before pagination and reads only the lat
         id: revisionId,
         name: "Invoice* A",
         slug: "invoice-a",
+        latestRevision: { id: revisionId, revision_number: 3 },
         requirements: { evidence: ["code_diff"], scale: "boolean" },
       },
     ],
   });
+});
+
+it("reads pinned revisions only for the listed scorers in the selected factory", async () => {
+  const client = fixture(async (input) => {
+    const query = new URL(input instanceof Request ? input.url : input).searchParams;
+    expect(query.get("workspace_id")).toBe(`eq.${workspaceId}`);
+    expect(query.get("factory_id")).toBe(`eq.${factoryId}`);
+    expect(query.get("id")).toBe(`in.(${revisionId})`);
+    expect(query.get("scorer_id")).toBe(`in.(${scorerId})`);
+    return Response.json([{ id: revisionId, scorer_id: scorerId, revision_number: 2 }]);
+  });
+  await expect(
+    listFactoryScorerRevisionsByIds(client, {
+      workspaceId,
+      factoryId,
+      revisionIds: [revisionId],
+      scorerIds: [scorerId],
+    }),
+  ).resolves.toEqual([{ id: revisionId, scorer_id: scorerId, revision_number: 2 }]);
+  const unused = vi.fn();
+  await expect(
+    listFactoryScorerRevisionsByIds(fixture(unused), {
+      workspaceId,
+      factoryId,
+      revisionIds: [],
+      scorerIds: [scorerId],
+    }),
+  ).resolves.toEqual([]);
+  expect(unused).not.toHaveBeenCalled();
 });
 
 it("generates a distinct identifier on a collision without retrying a custom identifier", async () => {

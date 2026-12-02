@@ -13,9 +13,8 @@ import {
 import { z } from "zod";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
-import { PageSection } from "@/components/ui/page-shell";
+import { ContentSection } from "@/components/ui/page-sections";
 import { SelectField } from "@/components/ui/select";
-import { Status } from "@/components/ui/status";
 import {
   factoryEditorPost,
   fetchFactoryEditor,
@@ -37,7 +36,9 @@ import {
 } from "@/lib/factory-scorers/contracts";
 import type { FactoryScorerPreset } from "@/lib/factory-scorers/presets";
 import { workspaceScorerDetailPath, workspaceScorersPath } from "@/lib/routes";
+import { cn } from "@/lib/utils";
 
+import { ScorerRevisionPills, ScorerVerdictRules } from "./scorer-definition-view";
 import { useScorerDraftGuard } from "./scorer-draft-guard";
 import { scorerEvidenceLabels } from "./scorer-evidence-labels";
 
@@ -119,28 +120,52 @@ function Field({
 }
 
 export function ScorerForm({
-  draft,
+  draft: current,
   factoryId,
   factoryLabel,
-  historical = false,
+  release,
+  startFrom,
   workspaceId,
   workspaceSlug,
 }: {
+  /** For a revision: always the latest saved revision, which edits start from. */
   draft: ScorerDraft;
   factoryId: string;
   factoryLabel: string;
-  historical?: boolean;
+  /** Whether the latest revision is in the release, for its pills. */
+  release?: { inRelease: boolean; activationNumber: number | null };
+  /** New scorer only: the contents of step 1, "Start from". */
+  startFrom?: ReactNode;
   workspaceId: string;
   workspaceSlug: string;
 }) {
   const router = useRouter();
   const guard = useScorerDraftGuard();
-  const dirty = guard?.dirty;
+  const markDirty = guard?.markDirty;
   const setBusy = guard?.setBusy;
   const id = useId();
+  // The revision these edits started from. A newer one replaces it while there are no edits;
+  // with edits it is kept, and saving waits for a reload.
+  const [draft, setDraft] = useState(current);
   const create = draft.kind === "create";
-  const [initial] = useState(() => initialValues(draft));
+  const [initial, setInitial] = useState(() => initialValues(current));
   const [{ values, changed }, setDraftValues] = useState({ values: initial, changed: false });
+  if (
+    current !== draft &&
+    current.kind === "revise" &&
+    draft.kind === "revise" &&
+    current.expectedRevisionNumber !== draft.expectedRevisionNumber &&
+    !changed
+  ) {
+    const next = initialValues(current);
+    setDraft(current);
+    setInitial(next);
+    setDraftValues({ values: next, changed: false });
+  }
+  const stale =
+    current.kind === "revise" &&
+    draft.kind === "revise" &&
+    current.expectedRevisionNumber !== draft.expectedRevisionNumber;
   const [errors, setErrors] = useState<Errors>({});
   const focusField = useRef<keyof DraftValues | null>(null);
   const [message, setMessage] = useState<FlashMessage | null>(null);
@@ -148,7 +173,7 @@ export function ScorerForm({
   const [unconfirmed, setUnconfirmed] = useState<ScorerCommand | null>(null);
   const [checked, setChecked] = useState(false);
   const [verifiedHref, setVerifiedHref] = useState<string | null>(null);
-  const requiresReload = historical || conflict;
+  const requiresReload = stale || conflict;
   const scorers = `/api/workspaces/${workspaceId}/factories/${factoryId}/scorers`;
   const endpoint = create ? scorers : `${scorers}/${draft.scorerId}/revisions`;
   const action = useApiAction<
@@ -207,11 +232,12 @@ export function ScorerForm({
     errorText: create ? "Could not create the scorer." : "Could not save the rubric revision.",
     setFlashMessage: setMessage,
     onSuccess({ revision }) {
-      if (dirty) dirty.current = false;
+      markDirty?.(false);
+      // The saved values become the resting state until the page brings the new revision.
+      setDraftValues((previous) => ({ ...previous, changed: false }));
       router.push(
         workspaceScorerDetailPath(workspaceSlug, revision.scorer_id, {
           factory: factoryId,
-          revision: revision.id,
           published: revision.id,
         }),
       );
@@ -287,19 +313,12 @@ export function ScorerForm({
     return () => setBusy?.(false);
   }, [busy, setBusy]);
 
-  useEffect(
-    () => () => {
-      if (dirty) dirty.current = false;
-    },
-    [dirty],
-  );
+  useEffect(() => () => markDirty?.(false), [markDirty]);
 
   useEffect(() => {
     if (action.isBusy || !focusField.current) return;
     const input = document.getElementById(`${id}-${focusField.current}`);
     focusField.current = null;
-    const disclosure = input?.closest("details");
-    if (disclosure) disclosure.open = true;
     input?.focus();
   }, [action.isBusy, errors, id]);
 
@@ -311,7 +330,7 @@ export function ScorerForm({
         return field !== "requiredEvidence" && next[field] !== initial[field];
       });
     setDraftValues({ values: next, changed: hasEdits });
-    if (dirty) dirty.current = hasEdits;
+    markDirty?.(hasEdits);
     setErrors({});
     if (!conflict) setMessage(null);
   }
@@ -372,11 +391,11 @@ export function ScorerForm({
     }
     const order = [
       "name",
-      "rubric",
+      "slug",
       "requiredEvidence",
       "scale",
       ...numericFields.map(({ name }) => name),
-      "slug",
+      "rubric",
     ] as const;
     const first = order.find((field) => nextErrors[field] !== undefined);
     focusField.current = first ?? null;
@@ -414,164 +433,243 @@ export function ScorerForm({
   const reloadHref = !create
     ? workspaceScorerDetailPath(workspaceSlug, draft.scorerId, { factory: factoryId })
     : "";
+  const locked = busy || !!unconfirmed;
+  const revisionNumber = draft.kind === "revise" ? draft.expectedRevisionNumber : 1;
+  const numericValue = (field: NumericField) =>
+    values[field].trim() === "" ? null : Number(values[field]);
+  const rules = (
+    <ScorerVerdictRules
+      input={{
+        requiredEvidence: values.requiredEvidence,
+        scoring:
+          values.scale === "boolean"
+            ? { kind: "boolean", passValue: values.passValue === "true" }
+            : {
+                kind: "numeric",
+                direction:
+                  values.direction === "lower_is_better" ? "lower_is_better" : "higher_is_better",
+                passThreshold: numericValue("passThreshold"),
+                failThreshold: numericValue("failThreshold"),
+              },
+      }}
+    />
+  );
 
-  if (historical && !changed) return null;
-
-  const form = (
-    <form
-      autoComplete="off"
-      className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5"
-      noValidate
-      onSubmit={submit}
-    >
-      {requiresReload || unconfirmed ? (
-        <div className="space-y-2 rounded-md border border-border p-3">
+  const recovery =
+    requiresReload || unconfirmed ? (
+      <div className="space-y-2 rounded-md border border-border p-3">
+        {requiresReload ? (
+          <p className="type-secondary">
+            Another revision was saved. Reloading discards these edits. Copy them first to compare
+            with the latest revision.
+          </p>
+        ) : null}
+        <div className="flex flex-wrap gap-2">
+          <button
+            className="ui-button"
+            type="button"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(JSON.stringify(values, null, 2));
+                setMessage({
+                  kind: "success",
+                  text: "Rubric edits copied, including both score scales.",
+                });
+              } catch {
+                setMessage({
+                  kind: "error",
+                  text: "Couldn’t copy your rubric edits. Copy the fields manually before leaving.",
+                });
+              }
+            }}
+          >
+            Copy edits
+          </button>
           {requiresReload ? (
-            <p className="type-secondary">
-              Another revision was saved. Reloading discards these edits. Copy them first to compare
-              with the latest revision.
-            </p>
+            <a
+              className="ui-button"
+              href={reloadHref}
+              onClick={(event) => {
+                if (
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey ||
+                  !guard?.dirty.current
+                )
+                  return;
+                event.preventDefault();
+                guard.guard(() => {
+                  guard.markDirty(false);
+                  window.location.assign(reloadHref);
+                }, event.currentTarget);
+              }}
+            >
+              Reload latest revision
+            </a>
           ) : null}
-          <div className="flex flex-wrap gap-2">
+        </div>
+      </div>
+    ) : null;
+
+  const unconfirmedRecovery = unconfirmed ? (
+    <div className="space-y-2">
+      {verifiedHref ? (
+        <a className="ui-button" href={verifiedHref} target="_blank" rel="noreferrer">
+          View matching revision <span className="sr-only">(opens in a new tab)</span>
+        </a>
+      ) : "name" in unconfirmed && !unconfirmed.slug ? (
+        <>
+          <p className="type-secondary text-muted">
+            Wallie chooses the identifier when you leave it blank. Check this factory’s scorers
+            before saving again.
+          </p>
+          <a
+            className="ui-button"
+            href={workspaceScorersPath(workspaceSlug, {
+              factory: factoryId,
+              q: unconfirmed.name,
+            })}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Find scorer in this factory <span className="sr-only">(opens in a new tab)</span>
+          </a>
+        </>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <button
+            className="ui-button"
+            type="button"
+            disabled={busy}
+            onClick={() => void check.run(unconfirmed)}
+          >
+            <ActionButtonLabel
+              idle="Check saved rubric"
+              pending={check.isBusy}
+              pendingLabel="Checking rubric…"
+            />
+          </button>
+          {checked && !requiresReload ? (
             <button
               className="ui-button"
               type="button"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(JSON.stringify(values, null, 2));
-                  setMessage({
-                    kind: "success",
-                    text: "Rubric edits copied, including both score scales.",
-                  });
-                } catch {
-                  setMessage({
-                    kind: "error",
-                    text: "Couldn’t copy your rubric edits. Copy the fields manually before leaving.",
-                  });
-                }
-              }}
+              disabled={busy}
+              onClick={() => setUnconfirmed(null)}
             >
-              Copy edits
+              Back to edits
             </button>
-            {requiresReload ? (
-              <a
-                className="ui-button"
-                href={reloadHref}
-                onClick={(event) => {
-                  if (
-                    event.metaKey ||
-                    event.ctrlKey ||
-                    event.shiftKey ||
-                    event.altKey ||
-                    !guard?.dirty.current
-                  )
-                    return;
-                  event.preventDefault();
-                  guard.guard(() => {
-                    guard.dirty.current = false;
-                    window.location.assign(reloadHref);
-                  }, event.currentTarget);
-                }}
-              >
-                Reload latest revision
-              </a>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-      <fieldset aria-busy={busy} className="min-w-0 space-y-4" disabled={busy || !!unconfirmed}>
-        <legend className="sr-only">Draft rubric</legend>
-        {create ? (
-          <Field id={`${id}-name`} label="Scorer name" error={errors.name}>
-            <input
-              {...inputProps("name")}
-              className="ui-input"
-              maxLength={120}
-              required
-              value={values.name}
-              onChange={(event) => update({ ...values, name: event.currentTarget.value })}
-            />
-          </Field>
-        ) : null}
-        <Field id={`${id}-rubric`} label="Rubric" error={errors.rubric}>
-          <textarea
-            {...inputProps("rubric")}
-            className="ui-textarea max-w-[70ch] font-sans leading-relaxed"
-            required
-            rows={6}
-            value={values.rubric}
-            onChange={(event) => update({ ...values, rubric: event.currentTarget.value })}
-          />
-        </Field>
-        <fieldset aria-describedby={`${id}-evidence-hint`} className="min-w-0 space-y-2">
-          <legend className="type-label text-foreground">Required evidence</legend>
-          <p className="type-annotation text-muted" id={`${id}-evidence-hint`}>
-            Choose at least one kind of evidence. The scorer skips runs when required evidence is
-            missing or withheld.
-          </p>
-          {errors.requiredEvidence ? (
-            <p className="type-annotation text-danger" id={`${id}-requiredEvidence-error`}>
-              {errors.requiredEvidence}
-            </p>
           ) : null}
-          <div className="flex flex-wrap gap-x-4 gap-y-2">
-            {factoryScorerEvidenceKindSchema.options.map((kind, index) => (
-              <label className="flex min-w-0 items-center gap-2 text-sm text-foreground" key={kind}>
-                <input
-                  {...inputProps("requiredEvidence", `${id}-evidence-hint`)}
-                  id={index === 0 ? `${id}-requiredEvidence` : undefined}
-                  className="accent-accent"
-                  checked={values.requiredEvidence.includes(kind)}
-                  onChange={(event) => {
-                    const selected = event.currentTarget.checked;
-                    update({
-                      ...values,
-                      requiredEvidence: [
-                        ...new Set([
-                          ...initial.requiredEvidence,
-                          ...factoryScorerEvidenceKindSchema.options,
-                        ]),
-                      ].filter((option) =>
-                        option === kind ? selected : values.requiredEvidence.includes(option),
-                      ),
-                    });
-                  }}
-                  type="checkbox"
-                  value={kind}
-                />
-                {scorerEvidenceLabels[kind]}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <div className="grid gap-4 sm:grid-cols-2">
+        </div>
+      )}
+    </div>
+  ) : null;
+
+  const nameFields = (
+    <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+      <Field id={`${id}-name`} label="Scorer name" error={errors.name}>
+        <input
+          {...inputProps("name")}
+          className="ui-input w-full"
+          maxLength={120}
+          required
+          value={values.name}
+          onChange={(event) => update({ ...values, name: event.currentTarget.value })}
+        />
+      </Field>
+      <Field id={`${id}-slug`} label="Identifier" error={errors.slug}>
+        <input
+          {...inputProps("slug", `${id}-slug-hint`)}
+          className="ui-input w-full font-mono"
+          maxLength={60}
+          placeholder={slugPlaceholder(values.name)}
+          spellCheck={false}
+          value={values.slug}
+          onChange={(event) => update({ ...values, slug: event.currentTarget.value })}
+        />
+        <p className="type-annotation text-muted" id={`${id}-slug-hint`}>
+          Leave blank to generate one from the name. Use lowercase letters, numbers, and hyphens.
+        </p>
+      </Field>
+    </div>
+  );
+
+  const scoringFields = (
+    <div className="min-w-0 space-y-5">
+      <fieldset aria-describedby={`${id}-evidence-hint`} className="min-w-0 space-y-2">
+        <legend className="type-label text-foreground">Required evidence</legend>
+        <p className="type-annotation text-muted" id={`${id}-evidence-hint`}>
+          Choose at least one. The scorer skips runs when required evidence is missing or withheld.
+        </p>
+        {errors.requiredEvidence ? (
+          <p className="type-annotation text-danger" id={`${id}-requiredEvidence-error`}>
+            {errors.requiredEvidence}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap gap-x-4 gap-y-2">
+          {factoryScorerEvidenceKindSchema.options.map((kind, index) => (
+            <label className="flex min-w-0 items-center gap-2 text-sm text-foreground" key={kind}>
+              <input
+                {...inputProps("requiredEvidence", `${id}-evidence-hint`)}
+                id={index === 0 ? `${id}-requiredEvidence` : undefined}
+                className="accent-accent"
+                checked={values.requiredEvidence.includes(kind)}
+                onChange={(event) => {
+                  const selected = event.currentTarget.checked;
+                  update({
+                    ...values,
+                    requiredEvidence: [
+                      ...new Set([
+                        ...initial.requiredEvidence,
+                        ...factoryScorerEvidenceKindSchema.options,
+                      ]),
+                    ].filter((option) =>
+                      option === kind ? selected : values.requiredEvidence.includes(option),
+                    ),
+                  });
+                }}
+                type="checkbox"
+                value={kind}
+              />
+              {scorerEvidenceLabels[kind]}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div
+        className={cn(
+          "grid min-w-0 gap-4 sm:grid-cols-2",
+          values.scale === "numeric" ? "lg:grid-cols-6" : "max-w-xl",
+        )}
+      >
+        <SelectField
+          label="Score scale"
+          labelClassName="type-label text-foreground"
+          name="scale"
+          onValueChange={(scale) =>
+            update({ ...values, scale: scale === "numeric" ? "numeric" : "boolean" })
+          }
+          options={[
+            { label: "Boolean", value: "boolean" },
+            { label: "Numeric", value: "numeric" },
+          ]}
+          value={values.scale}
+        />
+        {values.scale === "boolean" ? (
           <SelectField
-            label="Score scale"
+            key="passValue"
+            label="Passing value"
             labelClassName="type-label text-foreground"
-            name="scale"
-            onValueChange={(scale) =>
-              update({ ...values, scale: scale === "numeric" ? "numeric" : "boolean" })
-            }
+            name="passValue"
+            onValueChange={(passValue) => update({ ...values, passValue })}
             options={[
-              { label: "Boolean", value: "boolean" },
-              { label: "Numeric", value: "numeric" },
+              { label: "True", value: "true" },
+              { label: "False", value: "false" },
             ]}
-            value={values.scale}
+            value={values.passValue}
           />
-          {values.scale === "boolean" ? (
-            <SelectField
-              key="passValue"
-              label="Passing value"
-              labelClassName="type-label text-foreground"
-              name="passValue"
-              onValueChange={(passValue) => update({ ...values, passValue })}
-              options={[
-                { label: "True", value: "true" },
-                { label: "False", value: "false" },
-              ]}
-              value={values.passValue}
-            />
-          ) : (
+        ) : (
+          <>
             <SelectField
               key="direction"
               label="Better score"
@@ -584,15 +682,11 @@ export function ScorerForm({
               ]}
               value={values.direction}
             />
-          )}
-        </div>
-        {values.scale === "numeric" ? (
-          <div className="grid gap-4 sm:grid-cols-2">
             {numericFields.map(({ label, name }) => (
               <Field key={name} id={`${id}-${name}`} label={label} error={errors[name]}>
                 <input
                   {...inputProps(name)}
-                  className="ui-input"
+                  className="ui-input w-full"
                   required
                   step="any"
                   type="number"
@@ -601,135 +695,200 @@ export function ScorerForm({
                 />
               </Field>
             ))}
-          </div>
-        ) : null}
-        {create ? (
-          <details className="space-y-2">
-            <summary className="type-label cursor-pointer">Advanced</summary>
-            <Field id={`${id}-slug`} label="Identifier" error={errors.slug}>
-              <p className="type-annotation text-muted" id={`${id}-slug-hint`}>
-                Leave blank to generate a unique identifier from the name. Custom identifiers use
-                lowercase letters, numbers, and hyphens.
-              </p>
-              <input
-                {...inputProps("slug", `${id}-slug-hint`)}
-                className="ui-input"
-                maxLength={60}
-                spellCheck={false}
-                value={values.slug}
-                onChange={(event) => update({ ...values, slug: event.currentTarget.value })}
-              />
-            </Field>
-          </details>
-        ) : null}
-        <p className="type-secondary break-words text-muted">
-          Saves a revision in{" "}
-          <strong className="font-medium text-foreground">{factoryLabel}</strong>. It grades nothing
-          until a release pins it.
-        </p>
-        <div className="flex flex-wrap items-start justify-between gap-3 border-t border-border pt-3">
-          <div className="flex flex-wrap items-center gap-2">
-            {create && draft.preset ? (
-              <button
-                className="ui-button"
-                type="button"
-                onClick={(event) => {
-                  const restore = () => update(initial);
-                  if (guard) guard.guard(restore, event.currentTarget);
-                  else restore();
-                }}
-              >
-                Reset to preset
-              </button>
-            ) : null}
-            <button
-              className="ui-button"
-              disabled={requiresReload}
-              onClick={() => {
-                if (parseDraft())
-                  setMessage({
-                    kind: "success",
-                    text: "Rubric settings are valid. No runs were evaluated.",
-                  });
-              }}
-              type="button"
-            >
-              Check rubric
-            </button>
-            <button className="ui-button ui-button-primary" disabled={requiresReload} type="submit">
-              <ActionButtonLabel
-                idle={create ? "Create scorer" : "Save revision"}
-                pending={action.isBusy}
-                pendingLabel="Saving…"
-              />
-            </button>
-          </div>
-          <InlineActionMessage className="min-w-0 max-w-[44ch]" message={message} />
-        </div>
-      </fieldset>
-      {unconfirmed ? (
-        <div className="space-y-2">
-          {verifiedHref ? (
-            <a className="ui-button" href={verifiedHref} target="_blank" rel="noreferrer">
-              View matching revision <span className="sr-only">(opens in a new tab)</span>
-            </a>
-          ) : "name" in unconfirmed && !unconfirmed.slug ? (
-            <>
-              <p className="type-secondary text-muted">
-                Wallie chooses the identifier when you leave it blank. Check this factory’s scorers
-                before saving again.
-              </p>
-              <a
-                className="ui-button"
-                href={workspaceScorersPath(workspaceSlug, {
-                  factory: factoryId,
-                  q: unconfirmed.name,
-                })}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Find scorer in this factory <span className="sr-only">(opens in a new tab)</span>
-              </a>
-            </>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              <button
-                className="ui-button"
-                type="button"
-                disabled={busy}
-                onClick={() => void check.run(unconfirmed)}
-              >
-                <ActionButtonLabel
-                  idle="Check saved rubric"
-                  pending={check.isBusy}
-                  pendingLabel="Checking rubric…"
-                />
-              </button>
-              {checked && !requiresReload ? (
-                <button
-                  className="ui-button"
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setUnconfirmed(null)}
-                >
-                  Back to edits
-                </button>
-              ) : null}
-            </div>
-          )}
-        </div>
-      ) : null}
-    </form>
+          </>
+        )}
+      </div>
+    </div>
   );
-  return create ? (
-    form
-  ) : (
-    <PageSection
-      anchorId="draft-rubric"
-      statusBadge={<Status label="Draft" value="not_started" />}
-      title="Draft rubric"
+
+  const rubricField = (
+    <Field id={`${id}-rubric`} label="Rubric" error={errors.rubric}>
+      <textarea
+        {...inputProps("rubric")}
+        className="ui-textarea w-full max-w-[80ch] font-sans leading-relaxed [field-sizing:content]"
+        required
+        rows={rubricRows(values.rubric)}
+        value={values.rubric}
+        onChange={(event) => update({ ...values, rubric: event.currentTarget.value })}
+      />
+    </Field>
+  );
+
+  const actions = (
+    <div className="flex flex-wrap items-center gap-2">
+      {create && draft.preset ? (
+        <button
+          className="ui-button"
+          type="button"
+          onClick={(event) => {
+            const restore = () => update(initial);
+            if (guard) guard.guard(restore, event.currentTarget);
+            else restore();
+          }}
+        >
+          Reset to preset
+        </button>
+      ) : null}
+      <button
+        className="ui-button"
+        disabled={requiresReload}
+        onClick={() => {
+          if (parseDraft())
+            setMessage({
+              kind: "success",
+              text: "Rubric settings are valid. No runs were evaluated.",
+            });
+        }}
+        type="button"
+      >
+        Check rubric
+      </button>
+      <button
+        className={cn("ui-button", (create || changed) && "ui-button-primary")}
+        disabled={requiresReload || (!create && !changed)}
+        type="submit"
+      >
+        <ActionButtonLabel
+          idle={create ? "Create scorer" : "Save revision"}
+          pending={action.isBusy}
+          pendingLabel="Saving…"
+        />
+      </button>
+    </div>
+  );
+  const feedback = <InlineActionMessage className="min-w-0 max-w-[44ch]" message={message} />;
+
+  if (create) {
+    return (
+      <form autoComplete="off" className="min-w-0 space-y-12" noValidate onSubmit={submit}>
+        {startFrom ? (
+          <ContentSection
+            description="A preset fills in the steps below. It is a copy: change anything."
+            headingId="scorer-start-from-heading"
+            id="scorer-start-from"
+            number={1}
+            title="Start from"
+          >
+            {startFrom}
+          </ContentSection>
+        ) : null}
+        <fieldset aria-busy={busy} className="min-w-0 space-y-12" disabled={locked}>
+          <legend className="sr-only">New scorer</legend>
+          <ContentSection
+            description="What the scorer is called in results and in a release."
+            headingId="scorer-name-heading"
+            id="scorer-name"
+            number={startFrom ? 2 : 1}
+            title="Name"
+          >
+            <div className="ui-sheet min-w-0 p-4 sm:p-5">{nameFields}</div>
+          </ContentSection>
+          <ContentSection
+            description="What the judge reads from each run, and how its answer becomes a verdict."
+            headingId="scorer-evidence-scoring-heading"
+            id="scorer-evidence-scoring"
+            number={startFrom ? 3 : 2}
+            title="Evidence and scoring"
+          >
+            <div className="ui-sheet min-w-0 p-4 sm:p-5">{scoringFields}</div>
+            {rules}
+          </ContentSection>
+          <ContentSection
+            description="The judge’s instructions. They should agree with the evidence and scale above."
+            headingId="scorer-rubric-heading"
+            id="scorer-rubric"
+            number={startFrom ? 4 : 3}
+            title="Rubric"
+          >
+            <div className="ui-sheet min-w-0 p-4 sm:p-5">{rubricField}</div>
+          </ContentSection>
+        </fieldset>
+        <ContentSection
+          description="Creating the scorer saves its first revision."
+          headingId="scorer-save-heading"
+          id="scorer-save"
+          number={startFrom ? 5 : 4}
+          title="Save"
+        >
+          <div className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">
+            <fieldset
+              aria-busy={busy}
+              className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-3"
+              disabled={locked}
+            >
+              <legend className="sr-only">Save</legend>
+              <p className="type-secondary max-w-[52ch] break-words text-muted">
+                Saves revision 1 in{" "}
+                <strong className="font-medium text-foreground">{factoryLabel}</strong>. It grades
+                nothing until a release pins it; the next screen has the link.
+              </p>
+              {actions}
+            </fieldset>
+            {feedback}
+            {unconfirmedRecovery}
+          </div>
+        </ContentSection>
+      </form>
+    );
+  }
+
+  return (
+    <ContentSection
+      description={`Edits start from revision ${revisionNumber}${stale ? "" : ", the latest"}. Saving creates revision ${revisionNumber + 1}; it grades nothing until a release pins it.`}
+      headingId="draft-rubric-heading"
+      id="draft-rubric"
+      title="Rubric"
     >
-      {form}
-    </PageSection>
+      <form
+        autoComplete="off"
+        className="ui-sheet min-w-0 space-y-5 p-4 sm:p-5"
+        noValidate
+        onSubmit={submit}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-foreground">Revision {revisionNumber}</h3>
+          {release && !stale ? (
+            <ScorerRevisionPills
+              activationNumber={release.activationNumber}
+              inRelease={release.inRelease}
+              latest
+            />
+          ) : null}
+        </div>
+        {recovery}
+        <fieldset aria-busy={busy} className="min-w-0 space-y-5" disabled={locked}>
+          <legend className="sr-only">Rubric revision</legend>
+          {scoringFields}
+          {rubricField}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+            <p className="type-secondary text-muted">
+              {changed ? "Unsaved edits." : "No unsaved edits."}
+            </p>
+            {actions}
+          </div>
+          {feedback}
+        </fieldset>
+        {unconfirmedRecovery}
+      </form>
+      {rules}
+    </ContentSection>
+  );
+}
+
+/** Tall enough to show the whole rubric where `field-sizing` is unsupported. */
+function rubricRows(rubric: string) {
+  const lines = rubric
+    .split("\n")
+    .reduce((total, line) => total + Math.max(1, Math.ceil(line.length / 90)), 0);
+  return Math.min(40, Math.max(8, lines + 1));
+}
+
+function slugPlaceholder(name: string) {
+  return (
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60) || undefined
   );
 }

@@ -88,11 +88,9 @@ test("an operator authors, binds, and revisits exact scorer revisions", async ({
       page.getByRole("heading", { name: "Invoice verification", exact: true }),
     ).toBeVisible();
     await expect(
-      page
-        .getByRole("status")
-        .filter({
-          hasText: "Revision 1 saved. Nothing is scored with it until a release pins it.",
-        }),
+      page.getByRole("status").filter({
+        hasText: "Revision 1 saved. Nothing is scored until a release pins it.",
+      }),
     ).toBeVisible();
     const detail = page.url();
     const concurrent = await page.context().newPage();
@@ -102,7 +100,9 @@ test("an operator authors, binds, and revisits exact scorer revisions", async ({
       await editableRubric.fill(pendingRubric);
       await page.getByRole("textbox", { name: "Rubric", exact: true }).fill(secondRubric);
       await page.getByRole("button", { name: "Save revision", exact: true }).click();
-      await expect(page.getByRole("link", { name: /Revision 2/ })).toBeVisible();
+      await expect(
+        page.locator("#revision-history").getByRole("link", { name: "Revision 2", exact: true }),
+      ).toBeVisible();
 
       await concurrent.getByRole("button", { name: "Save revision", exact: true }).click();
       await expect(concurrent.getByRole("link", { name: "Reload latest revision" })).toBeVisible();
@@ -121,16 +121,21 @@ test("an operator authors, binds, and revisits exact scorer revisions", async ({
       await concurrent.close();
     }
 
-    await page.getByRole("link", { name: /Revision 1/ }).click();
-    await expect(page.getByText(firstRubric, { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Save revision", exact: true })).toHaveCount(0);
+    const revisionHistory = page.locator("#revision-history");
+    await revisionHistory.getByRole("link", { name: "Revision 1", exact: true }).click();
+    await expect(revisionHistory.getByRole("heading", { name: "Revision 1" })).toBeVisible();
+    await expect(revisionHistory.getByText(firstRubric, { exact: true })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Rubric", exact: true })).toHaveValue(
+      secondRubric,
+    );
+    await expect(page.getByRole("button", { name: "Save revision", exact: true })).toBeDisabled();
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: "Switch to dark mode" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await capture(page, info, "04-scorer-historical-mobile-dark");
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page
+    await revisionHistory
       .getByRole("link", { name: "Pin revision 1 in Runtime & Releases", exact: true })
       .click();
     await expect(
