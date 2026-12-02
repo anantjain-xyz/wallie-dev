@@ -2,7 +2,17 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useId, useState, useTransition, type FormEvent, type Ref } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useTransition,
+  type FormEvent,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { z } from "zod";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
@@ -135,8 +145,19 @@ function useContentCommand(
             return unconfirmed(command);
         }
         if (command.action === "review") {
+          // The reviewer returns to the queue, which is one note shorter.
+          router.push(
+            workspaceMemoryPath(scope.workspaceSlug, {
+              factory: scope.factoryId,
+              ...memoryListQuery,
+            }),
+          );
           pushToast({
             title: command.decision === "approve" ? "Revision approved" : "Revision rejected",
+            description:
+              command.decision === "approve"
+                ? "The note moved to the Library."
+                : "The note moved to the Library as Rejected.",
             tone: "success",
           });
         } else if (command.action === "forget") {
@@ -187,7 +208,7 @@ function useContentCommand(
               });
           }
         }
-        router.refresh();
+        if (command.action !== "review") router.refresh();
       }
       setConfirm(false);
     },
@@ -519,13 +540,24 @@ export function MemoryProposalForm({
       <InlineActionMessage message={action.message} />
       <fieldset className="min-w-0 space-y-4" aria-busy={action.isBusy} disabled={action.isBusy}>
         <legend className="sr-only">Memory proposal details</legend>
-        <label className="block space-y-1.5">
-          <span className="type-label">Memory title</span>
-          <input className="ui-input w-full" name="title" required maxLength={120} />
-        </label>
+        <div className="space-y-1.5">
+          <label className="block space-y-1.5">
+            <span className="type-label">Memory title</span>
+            <input
+              aria-describedby="memory-title-help"
+              className="ui-input w-full"
+              name="title"
+              required
+              maxLength={120}
+            />
+          </label>
+          <p className="type-secondary text-muted" id="memory-title-help">
+            The title can’t be changed later.
+          </p>
+        </div>
         <ExpiryField />
         <p className="type-secondary text-muted" id="memory-import-effect">
-          Creates a pending revision. Future runs can’t use it until it’s approved.
+          Creates a note awaiting review. New sessions can’t read it until you approve it.
         </p>
         <button
           aria-describedby="memory-import-effect"
@@ -543,28 +575,138 @@ export function MemoryProposalForm({
   );
 }
 
-export function MemoryRevisionActions({
+export function MemoryReviewActions({
   scope,
   memory,
-  title,
-  body,
-  expiresAt,
-  canReview,
+  approveEffect,
+  rejectEffect,
+  withdrawnNote,
   approvalBlockedReason,
   listQuery,
 }: {
   scope: Scope;
   memory: MemoryIdentity;
-  title?: string | null;
-  body: string | null;
-  expiresAt: string | null;
-  canReview: boolean;
+  /** What approving changes for new sessions. */
+  approveEffect: string;
+  /** What rejecting changes. */
+  rejectEffect: string;
+  /** Set when this edit withdrew an earlier approval. */
+  withdrawnNote?: string;
   approvalBlockedReason?: string;
   listQuery: MemoryListQuery;
 }) {
   const action = useContentCommand(scope, "memories", listQuery);
   const pendingDecision =
     action.pendingCommand?.action === "review" ? action.pendingCommand.decision : undefined;
+  const expected = {
+    memoryId: memory.id,
+    expectedCurrentRevisionId: memory.current_revision_id,
+    expectedPendingRevisionId: memory.pending_revision_id,
+  };
+  return (
+    <div className="min-w-0 space-y-4 p-4 sm:p-5">
+      <InlineActionMessage message={action.message} />
+      {withdrawnNote ? <p className="type-secondary max-w-[65ch]">{withdrawnNote}</p> : null}
+      {approvalBlockedReason ? (
+        <p className="type-secondary max-w-[65ch] text-warning" id="memory-review-effect">
+          {approvalBlockedReason}
+        </p>
+      ) : (
+        <p className="type-secondary max-w-[65ch] text-muted" id="memory-review-effect">
+          <span className="font-medium text-foreground">If you approve:</span> {approveEffect}
+        </p>
+      )}
+      <p className="type-secondary max-w-[65ch] text-muted" id="memory-reject-effect">
+        <span className="font-medium text-foreground">If you reject:</span> {rejectEffect}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <button
+          className={
+            approvalBlockedReason
+              ? "ui-button min-h-11 sm:min-h-9"
+              : "ui-button ui-button-primary min-h-11 sm:min-h-9"
+          }
+          aria-describedby="memory-review-effect"
+          disabled={action.isBusy || Boolean(approvalBlockedReason)}
+          onClick={() => void action.run({ action: "review", ...expected, decision: "approve" })}
+          type="button"
+        >
+          <ActionButtonLabel
+            idle="Approve revision"
+            pending={pendingDecision === "approve"}
+            pendingLabel="Approving…"
+          />
+        </button>
+        <button
+          className="ui-button min-h-11 sm:min-h-9"
+          aria-describedby="memory-reject-effect"
+          disabled={action.isBusy}
+          onClick={() => void action.run({ action: "review", ...expected, decision: "reject" })}
+          type="button"
+        >
+          <ActionButtonLabel
+            idle="Reject revision"
+            pending={pendingDecision === "reject"}
+            pendingLabel="Rejecting…"
+          />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The note's own sheet body: the note (or, in edit mode, the text-and-expiry
+ * form in its place) beside `details`, then the note's actions with Forget last.
+ * The form stays mounted while closed, so unsaved edits survive a cancel.
+ */
+export function MemoryNoteEditor({
+  scope,
+  memory,
+  title,
+  body,
+  expiresAt,
+  note,
+  details,
+  canEdit,
+  primaryEdit = false,
+  primarySave = true,
+  emptyNotice,
+  listQuery,
+}: {
+  scope: Scope;
+  memory: MemoryIdentity;
+  title?: string | null;
+  /** The text the form starts from; null starts an empty note. */
+  body: string | null;
+  expiresAt: string | null;
+  /** The read-only note. */
+  note: ReactNode;
+  /** The column of facts beside the note. */
+  details: ReactNode;
+  canEdit: boolean;
+  /** Edit note is the view's next step (approval is blocked until the note is edited). */
+  primaryEdit?: boolean;
+  /** Save for review is the view's primary button (nothing awaits review). */
+  primarySave?: boolean;
+  /** Shown above an empty form, e.g. when the earlier text is not copied in. */
+  emptyNotice?: string;
+  listQuery: MemoryListQuery;
+}) {
+  const action = useContentCommand(scope, "memories", listQuery);
+  const [editing, setEditing] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const focusAfterToggle = useRef(false);
+  useEffect(() => {
+    if (!focusAfterToggle.current) return;
+    focusAfterToggle.current = false;
+    (editing ? textareaRef.current : editButtonRef.current)?.focus();
+  }, [editing]);
+  function toggle(next: boolean) {
+    focusAfterToggle.current = true;
+    setEditing(next);
+  }
   const expiryInput = useCallback(
     (input: HTMLInputElement | null) => {
       // A datetime-local control uses the browser timezone. Set its initial value after hydration.
@@ -607,112 +749,102 @@ export function MemoryRevisionActions({
     void action.run(command.data);
   }
   return (
-    <div className="min-w-0 space-y-4">
-      <InlineActionMessage message={action.confirm ? null : action.message} />
-      {canReview && (
-        <div className="space-y-2">
-          <h3 className="text-sm font-semibold">Review revision</h3>
-          <p className="type-secondary text-muted" id="memory-review-effect">
-            {approvalBlockedReason ?? "Eligible notes may be used in future runs."}
-          </p>
-          <div className="flex flex-wrap gap-2">
+    <>
+      <div className="grid min-w-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]">
+        <div className="min-w-0 space-y-4 p-4 sm:p-5">
+          <InlineActionMessage message={action.confirm ? null : action.message} />
+          <div hidden={editing}>{note}</div>
+          {canEdit && (
+            <form hidden={!editing} onSubmit={submit}>
+              <fieldset
+                className="min-w-0 space-y-4"
+                aria-busy={action.isBusy}
+                disabled={action.isBusy}
+              >
+                <legend className="sr-only">Edit note or expiry</legend>
+                {emptyNotice ? <p className="type-secondary text-muted">{emptyNotice}</p> : null}
+                <label className="block space-y-1.5">
+                  <span className="type-label">Memory note</span>
+                  <textarea
+                    className="ui-textarea w-full"
+                    ref={textareaRef}
+                    rows={8}
+                    name="body"
+                    defaultValue={body ?? ""}
+                    maxLength={4096}
+                    required
+                  />
+                </label>
+                <ExpiryField inputRef={expiryInput} />
+                <p className="type-secondary max-w-[65ch] text-muted" id="memory-correction-effect">
+                  {memory.current_revision_id
+                    ? "Saving withdraws the current approval, even if you only change the expiry. New sessions stop reading the note until it’s approved again."
+                    : "The new revision needs approval before new sessions can read it."}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    aria-describedby="memory-correction-effect"
+                    className={primarySave ? "ui-button ui-button-primary" : "ui-button"}
+                    type="submit"
+                  >
+                    <ActionButtonLabel
+                      idle="Save for review"
+                      pending={action.pendingCommand?.action === "correct"}
+                      pendingLabel="Saving…"
+                    />
+                  </button>
+                  <button className="ui-button" onClick={() => toggle(false)} type="button">
+                    Cancel
+                  </button>
+                </div>
+              </fieldset>
+            </form>
+          )}
+        </div>
+        {details}
+      </div>
+      {canEdit && (
+        <div
+          aria-label="Note actions"
+          className="flex flex-wrap gap-2 border-t border-border px-4 py-3 sm:px-5"
+          role="group"
+        >
+          {!editing && (
             <button
-              className="ui-button ui-button-primary min-h-11 sm:min-h-9"
-              aria-describedby="memory-review-effect"
-              disabled={action.isBusy || Boolean(approvalBlockedReason)}
-              onClick={() =>
-                void action.run({ action: "review", ...expected, decision: "approve" })
-              }
-              type="button"
-            >
-              <ActionButtonLabel
-                idle="Approve revision"
-                pending={pendingDecision === "approve"}
-                pendingLabel="Approving…"
-              />
-            </button>
-            <button
-              className="ui-button min-h-11 sm:min-h-9"
+              className={primaryEdit ? "ui-button ui-button-primary" : "ui-button"}
               disabled={action.isBusy}
-              onClick={() => void action.run({ action: "review", ...expected, decision: "reject" })}
+              onClick={() => toggle(true)}
+              ref={editButtonRef}
               type="button"
             >
-              <ActionButtonLabel
-                idle="Reject revision"
-                pending={pendingDecision === "reject"}
-                pendingLabel="Rejecting…"
-              />
+              Edit note
             </button>
-          </div>
+          )}
+          <DestructiveConfirmationDialog
+            actionLabel="Forget memory"
+            cancelLabel="Keep memory"
+            description="Wallie deletes the title and saved note text from every revision. Future runs won’t use it. Revision and review records remain."
+            errorMessage={action.confirmationError}
+            onConfirm={() => void action.run({ action: "forget", ...expected })}
+            onOpenChange={action.setConfirm}
+            open={action.confirm}
+            pending={action.isBusy}
+            pendingLabel="Forgetting…"
+            title={
+              title ? (
+                <span className="[overflow-wrap:anywhere]">Forget “{title}”?</span>
+              ) : (
+                "Forget this memory?"
+              )
+            }
+            trigger={
+              <button className="ui-button" disabled={action.isBusy} type="button">
+                Forget memory
+              </button>
+            }
+          />
         </div>
       )}
-      <details className="border-t border-border pt-2">
-        <summary className="type-secondary w-fit cursor-pointer rounded-sm py-2 focus-visible:outline-2 focus-visible:outline-accent">
-          Edit note or expiry
-        </summary>
-        <form className="mt-3" onSubmit={submit}>
-          <fieldset
-            className="min-w-0 space-y-4"
-            aria-busy={action.isBusy}
-            disabled={action.isBusy}
-          >
-            <legend className="sr-only">Edit note or expiry</legend>
-            <label className="block space-y-1.5">
-              <span className="type-label">Memory note</span>
-              <textarea
-                className="ui-textarea w-full"
-                rows={5}
-                name="body"
-                defaultValue={body ?? ""}
-                maxLength={4096}
-                required
-              />
-            </label>
-            <ExpiryField inputRef={expiryInput} />
-            <p className="type-secondary text-muted" id="memory-correction-effect">
-              {memory.current_revision_id
-                ? "Saving withdraws the current approval, even if you only change the expiry. Future runs can use the note only after approval."
-                : "The new revision needs approval before future runs can use it."}
-            </p>
-            <button
-              aria-describedby="memory-correction-effect"
-              className={canReview ? "ui-button" : "ui-button ui-button-primary"}
-              type="submit"
-            >
-              <ActionButtonLabel
-                idle="Save for review"
-                pending={action.pendingCommand?.action === "correct"}
-                pendingLabel="Saving…"
-              />
-            </button>
-          </fieldset>
-        </form>
-      </details>
-      <div className="flex flex-wrap gap-2">
-        <DestructiveConfirmationDialog
-          actionLabel="Forget memory"
-          cancelLabel="Keep memory"
-          description="Wallie deletes the title and saved note text from every revision. Future runs won’t use it. Revision and review records remain."
-          errorMessage={action.confirmationError}
-          onConfirm={() => void action.run({ action: "forget", ...expected })}
-          onOpenChange={action.setConfirm}
-          open={action.confirm}
-          pending={action.isBusy}
-          pendingLabel="Forgetting…"
-          title={
-            title ? (
-              <span className="[overflow-wrap:anywhere]">Forget “{title}”?</span>
-            ) : (
-              "Forget this memory?"
-            )
-          }
-          trigger={
-            <button className="ui-button" disabled={action.isBusy} type="button">
-              Forget memory
-            </button>
-          }
-        />
-      </div>
-    </div>
+    </>
   );
 }
