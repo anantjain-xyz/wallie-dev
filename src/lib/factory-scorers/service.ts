@@ -10,7 +10,11 @@ import {
   type saveFactoryScorerRevisionSchema,
   scorerRevisionSchema,
 } from "./authoring-contracts";
-import { factoryScorerDefinitionSchema, type FactoryScorerDefinition } from "./contracts";
+import {
+  defaultFactoryScorerIdentifier,
+  factoryScorerDefinitionSchema,
+  type FactoryScorerDefinition,
+} from "./contracts";
 
 type Client = SupabaseClient<Database>;
 type FactoryScope = { workspaceId: string; factoryId: string };
@@ -69,7 +73,7 @@ export async function searchFactoryScorers(
 
   let query = client
     .from("factory_scorers")
-    .select(`${scorerColumns}, factory_scorer_revisions(definition)`)
+    .select(`${scorerColumns}, factory_scorer_revisions(id, revision_number, definition)`)
     .eq("workspace_id", input.workspaceId)
     .eq("factory_id", input.factoryId)
     .order("name")
@@ -88,9 +92,11 @@ export async function searchFactoryScorers(
   const { data, error } = await query;
   if (error) throw error;
   const scorers = data.slice(0, input.limit).map(({ factory_scorer_revisions, ...scorer }) => {
-    const rubric = factoryScorerDefinitionSchema.safeParse(factory_scorer_revisions[0]?.definition);
+    const latest = factory_scorer_revisions[0];
+    const rubric = factoryScorerDefinitionSchema.safeParse(latest?.definition);
     return {
       ...scorer,
+      latestRevision: latest ? { id: latest.id, revision_number: latest.revision_number } : null,
       requirements: rubric.success
         ? { evidence: rubric.data.requiredEvidence, scale: rubric.data.scoring.kind }
         : null,
@@ -127,6 +133,23 @@ export async function listFactoryScorerRevisions(
   };
 }
 
+/** The given revisions that belong to the given scorers in this factory (unknown ids are skipped). */
+export async function listFactoryScorerRevisionsByIds(
+  client: Client,
+  input: FactoryScope & { revisionIds: readonly string[]; scorerIds: readonly string[] },
+) {
+  if (!input.revisionIds.length || !input.scorerIds.length) return [];
+  const { data, error } = await client
+    .from("factory_scorer_revisions")
+    .select("id, scorer_id, revision_number")
+    .eq("workspace_id", input.workspaceId)
+    .eq("factory_id", input.factoryId)
+    .in("id", [...input.revisionIds])
+    .in("scorer_id", [...input.scorerIds]);
+  if (error) throw error;
+  return data;
+}
+
 export async function readFactoryScorerRevision(
   client: Client,
   input: ScorerScope & ({ revisionId: string } | { revisionNumber: number }),
@@ -154,15 +177,7 @@ export async function createFactoryScorer(
   client: Client,
   input: ActorScope & z.output<typeof createFactoryScorerSchema>,
 ) {
-  const base =
-    input.name
-      .normalize("NFKD")
-      .replace(/\p{M}/gu, "")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+/, "")
-      .slice(0, 60)
-      .replace(/-+$/, "") || "scorer";
+  const base = defaultFactoryScorerIdentifier(input.name);
   for (let attempt = 0; ; attempt++) {
     const slug =
       input.slug ??

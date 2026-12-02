@@ -357,7 +357,7 @@ export function CalibrationForm({
         <InlineActionMessage message={pageMessage} />
       </fieldset>
       <button
-        className="ui-button-primary px-3 py-2"
+        className="ui-button"
         disabled={action.busy || action.conflict || nameTooLong || !orderedIds.length}
         type="submit"
       >

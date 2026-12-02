@@ -4,30 +4,35 @@ import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
-import {
-  PAGE_HEADER_TITLE_CLASS,
-  PageContainer,
-  PageHeader,
-  PageSection,
-} from "@/components/ui/page-shell";
+import { PAGE_HEADER_TITLE_CLASS, PageContainer, PageHeader } from "@/components/ui/page-shell";
+import { BlockedNote, EmptyState, ListRow, ListSheet } from "@/components/ui/page-sections";
+import { Status } from "@/components/ui/status";
 import { FactoryAuthoringFocus } from "@/features/factories/factory-authoring-focus";
 import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { ScorerDraftGuard, ScorerDraftLink } from "@/features/factory-scorers/scorer-draft-guard";
-import { scorerEvidenceLabels } from "@/features/factory-scorers/scorer-evidence-labels";
 import { scorerFactoryLabel } from "@/features/factory-scorers/scorer-factory-label";
 import { ScorerFactorySelector } from "@/features/factory-scorers/scorer-factory-selector";
 import { ScorerForm } from "@/features/factory-scorers/scorer-form";
 import {
   loadScorerPageScope,
+  loadScorerReleaseState,
   readScorerRevisionOwner,
 } from "@/features/factory-scorers/scorer-pages-data";
+import { evidencePhrase } from "@/features/factory-scorers/scorer-verdict-rules";
 import {
   factoryScorerPresetKey,
   factoryScorerPresets,
   readFactoryScorerPreset,
+  type FactoryScorerPreset,
 } from "@/lib/factory-scorers/presets";
 import { searchFactoryScorers } from "@/lib/factory-scorers/service";
-import { workspaceScorerDetailPath, workspaceScorersPath } from "@/lib/routes";
+import { inReleaseLabel, pinRevisionLabel } from "@/lib/factory-definitions/release-labels";
+import {
+  workspaceFactoryDefinitionPath,
+  workspaceScorerDetailPath,
+  workspaceScorersPath,
+} from "@/lib/routes";
+import { cn } from "@/lib/utils";
 
 const uuid = z
   .string()
@@ -107,16 +112,80 @@ async function ScorersPage({
   const selector = <ScorerFactorySelector factories={factories} selectedValue={factory.id} />;
 
   if (canEdit && (preset || query.preset === "blank")) {
+    const options = [
+      {
+        key: "blank",
+        name: "Blank",
+        description: "Write the rubric and choose the evidence yourself.",
+        facts: null,
+      },
+      ...Object.values(factoryScorerPresets).map((option) => ({
+        key: factoryScorerPresetKey(option),
+        name: option.name,
+        description: option.description,
+        facts: presetFacts(option),
+      })),
+    ];
+    const chosen = presetKey ?? "blank";
+    const startFrom = (
+      <ul
+        aria-label="Start from"
+        className="ui-sheet min-w-0 divide-y divide-border"
+        id="scorer-presets"
+      >
+        {options.map((option) => {
+          const selected = option.key === chosen;
+          const OptionLink = selected ? Link : ScorerDraftLink;
+          return (
+            <li
+              className={cn(
+                "flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 sm:px-5",
+                selected && "bg-accent-soft/40",
+              )}
+              key={option.key}
+            >
+              <div className="flex min-w-0 items-start gap-3">
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "mt-1.5 size-3.5 shrink-0 rounded-full border",
+                    selected ? "border-[4px] border-accent" : "border-border-strong",
+                  )}
+                />
+                <div className="min-w-0 space-y-0.5">
+                  <OptionLink
+                    aria-current={selected ? "true" : undefined}
+                    className="font-medium text-foreground underline-offset-4 hover:text-accent hover:underline"
+                    href={`${workspaceScorersPath(workspaceSlug, { ...draftQuery, preset: option.key })}#new-scorer`}
+                  >
+                    {option.name}
+                  </OptionLink>
+                  <p className="type-secondary max-w-[65ch] text-muted">{option.description}</p>
+                  {option.facts ? (
+                    <p className="type-annotation text-muted">{option.facts}</p>
+                  ) : null}
+                </div>
+              </div>
+              {selected ? (
+                <span className="type-annotation shrink-0 rounded-full bg-accent-soft px-1.5 py-px font-medium text-accent">
+                  Selected
+                </span>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    );
     return (
       <ScorerDraftGuard>
-        <PageContainer className="max-w-[900px] pt-5 sm:pt-10">
+        <PageContainer className="pt-5 sm:pt-10">
           <PageHeader
             actions={selector}
             actionsRightOnDesktop
             eyebrow={
               <ScorerDraftLink
                 back
-                className="underline underline-offset-4"
+                className="hover:text-foreground"
                 href={`${workspaceScorersPath(workspaceSlug, draftQuery)}#new-scorer`}
               >
                 Back to scorers
@@ -135,65 +204,15 @@ async function ScorersPage({
             titleAsChild
           />
           <FactoryAuthoringFocus key={presetKey ?? "blank"} target="new-scorer" />
-          <PageSection
-            tagline={
-              preset ? `Editing a copy of ${preset.name} · Version ${preset.version}` : undefined
-            }
-            title="Draft rubric"
-          >
-            <details className="ui-sheet mb-4 px-4 py-3 sm:px-5" key={presetKey ?? "blank"}>
-              <summary className="type-label cursor-pointer text-foreground" id="scorer-presets">
-                Scorer presets
-              </summary>
-              <div className="mt-3 space-y-3">
-                <p className="type-secondary text-muted">Presets are editable copies.</p>
-                <ul aria-labelledby="scorer-presets" className="grid gap-2 sm:grid-cols-2">
-                  {Object.values(factoryScorerPresets).map((option) => {
-                    const key = factoryScorerPresetKey(option);
-                    const selected = presetKey === key;
-                    const PresetLink = selected ? Link : ScorerDraftLink;
-                    return (
-                      <li
-                        className={`min-w-0 rounded-md border p-3 ${selected ? "border-accent/60 bg-accent/5" : "border-border"}`}
-                        key={key}
-                      >
-                        <PresetLink
-                          aria-current={selected ? "true" : undefined}
-                          className="type-secondary font-medium text-foreground underline-offset-4 hover:text-accent hover:underline"
-                          href={`${workspaceScorersPath(workspaceSlug, { ...draftQuery, preset: key })}#new-scorer`}
-                        >
-                          {option.name}
-                        </PresetLink>
-                        <p className="type-annotation mt-1 text-muted">{option.description}</p>
-                        <p className="type-annotation mt-1 break-words text-foreground">
-                          Requires{" "}
-                          {option.definition.requiredEvidence
-                            .map((kind) => scorerEvidenceLabels[kind])
-                            .join(", ")}
-                        </p>
-                      </li>
-                    );
-                  })}
-                </ul>
-                {preset ? (
-                  <ScorerDraftLink
-                    className="type-secondary inline-block underline underline-offset-4"
-                    href={`${workspaceScorersPath(workspaceSlug, { ...draftQuery, preset: "blank" })}#new-scorer`}
-                  >
-                    Start with a blank draft
-                  </ScorerDraftLink>
-                ) : null}
-              </div>
-            </details>
-            <ScorerForm
-              draft={{ kind: "create", preset }}
-              factoryId={factory.id}
-              factoryLabel={factoryLabel}
-              key={`${factory.id}:${presetKey ?? "blank"}`}
-              workspaceId={workspaceId}
-              workspaceSlug={workspaceSlug}
-            />
-          </PageSection>
+          <ScorerForm
+            draft={{ kind: "create", preset }}
+            factoryId={factory.id}
+            factoryLabel={factoryLabel}
+            key={`${factory.id}:${presetKey ?? "blank"}`}
+            startFrom={startFrom}
+            workspaceId={workspaceId}
+            workspaceSlug={workspaceSlug}
+          />
         </PageContainer>
       </ScorerDraftGuard>
     );
@@ -206,17 +225,84 @@ async function ScorersPage({
     limit: 30,
     search,
   });
+  const release = scorers.length
+    ? await loadScorerReleaseState(
+        scope,
+        scorers.map(({ id }) => id),
+      )
+    : null;
+  const canPin = scope.canBind && factory.status === "active";
 
   const empty = !scorers.length && !search && !after.data;
+  const newScorerHref = (presetValue: string) =>
+    `${workspaceScorersPath(workspaceSlug, { ...draftQuery, preset: presetValue })}#new-scorer`;
   const newScorer = canEdit ? (
     <Link
-      className="ui-button ui-button-primary"
-      href={`${workspaceScorersPath(workspaceSlug, { ...draftQuery, preset: "blank" })}#new-scorer`}
+      className={cn("ui-button", empty && "ui-button-primary")}
+      href={newScorerHref("blank")}
       id="new-scorer"
     >
       New scorer
     </Link>
   ) : null;
+  const description = `Rubrics that grade a sample of finished runs. A scorer grades nothing until a release pins one of its revisions.${
+    canEdit
+      ? ""
+      : factory.status === "archived"
+        ? " · Read only, archived factory"
+        : " · Only factory managers can create scorers"
+  }`;
+
+  const searchForm = (
+    <Form
+      action={workspaceScorersPath(workspaceSlug)}
+      className="flex flex-wrap items-end gap-2"
+      role="search"
+    >
+      <input name="factory" type="hidden" value={factory.id} />
+      <div className="min-w-0 max-w-lg flex-1 basis-52 space-y-1.5">
+        <label className="type-label block" htmlFor="search-scorers">
+          Search scorers by name or identifier
+        </label>
+        <input
+          autoComplete="off"
+          className="ui-input w-full"
+          defaultValue={search}
+          id="search-scorers"
+          key={search}
+          maxLength={120}
+          name="q"
+          type="search"
+        />
+      </div>
+      <button className="ui-button" type="submit">
+        Search
+      </button>
+      {search ? (
+        <Link className="ui-button" href={workspaceScorersPath(workspaceSlug, factoryQuery)}>
+          Clear search
+        </Link>
+      ) : null}
+    </Form>
+  );
+  const paging =
+    after.data || nextAfterId ? (
+      <div className="flex flex-wrap gap-2">
+        {after.data ? (
+          <Link className="ui-button" href={workspaceScorersPath(workspaceSlug, libraryQuery)}>
+            First page
+          </Link>
+        ) : null}
+        {nextAfterId ? (
+          <Link
+            className="ui-button"
+            href={workspaceScorersPath(workspaceSlug, { ...libraryQuery, after: nextAfterId })}
+          >
+            More scorers
+          </Link>
+        ) : null}
+      </div>
+    ) : undefined;
 
   return (
     <PageContainer className="pt-5 sm:pt-10">
@@ -228,128 +314,129 @@ async function ScorersPage({
           </>
         }
         actionsRightOnDesktop
-        description={
-          canEdit
-            ? "Evaluation rubrics that grade run outputs against diffs, artifacts, and validation evidence."
-            : factory.status === "archived"
-              ? `${factoryLabel} · Read only — archived factory`
-              : `${factoryLabel} · Only factory managers can publish`
-        }
+        description={description}
         title="Scorers"
       />
       {newScorer ? <FactoryAuthoringFocus target="new-scorer" /> : null}
-      <div className="space-y-8">
-        <section aria-label="Factory scorers" className="ui-sheet divide-y divide-border">
-          {!empty && (
-            <Form
-              action={workspaceScorersPath(workspaceSlug)}
-              className="space-y-1.5 px-4 py-4 sm:px-5"
-              role="search"
-            >
-              <input name="factory" type="hidden" value={factory.id} />
-              <label className="type-label block" htmlFor="search-scorers">
-                Search scorers
-              </label>
-              <div className="flex max-w-xl flex-wrap items-center gap-2">
-                <input
-                  autoComplete="off"
-                  className="ui-input min-w-0 flex-1 basis-48"
-                  defaultValue={search}
-                  id="search-scorers"
-                  key={search}
-                  maxLength={120}
-                  name="q"
-                  placeholder="Name or identifier…"
-                  type="search"
-                />
-                <button className="ui-button" type="submit">
-                  Search
-                </button>
-                {search ? (
-                  <Link
-                    className="ui-button"
-                    href={workspaceScorersPath(workspaceSlug, factoryQuery)}
-                  >
-                    Clear search
-                  </Link>
-                ) : null}
-              </div>
-            </Form>
-          )}
-          {scorers.length ? (
-            <ul className="divide-y divide-border">
-              {scorers.map((scorer) => (
-                <li
-                  className="grid min-w-0 gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] sm:gap-5 sm:px-5"
-                  key={scorer.id}
-                >
-                  <div className="min-w-0">
-                    <Link
-                      className="font-semibold text-foreground underline underline-offset-4 wrap-anywhere hover:text-accent"
-                      href={workspaceScorerDetailPath(workspaceSlug, scorer.id, factoryQuery)}
-                    >
-                      {scorer.name}
-                    </Link>
-                    <p className="type-annotation mt-1 font-mono text-muted wrap-anywhere">
-                      {scorer.slug}
-                    </p>
-                  </div>
-                  {scorer.requirements ? (
-                    <dl className="grid min-w-0 gap-2 border-s border-border ps-3 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,0.6fr)] sm:gap-4 sm:border-s-0 sm:ps-0">
-                      <div className="min-w-0">
-                        <dt className="type-annotation text-muted">Required evidence</dt>
-                        <dd className="wrap-anywhere">
-                          {scorer.requirements.evidence
-                            .map((kind) => scorerEvidenceLabels[kind])
-                            .join(", ")}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="type-annotation text-muted">Score scale</dt>
-                        <dd>{scorer.requirements.scale === "boolean" ? "Boolean" : "Numeric"}</dd>
-                      </div>
-                    </dl>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="space-y-3 px-4 py-5 sm:px-5">
-              <p className="type-secondary text-muted">
-                {after.data
-                  ? "No scorers on this page."
-                  : search
-                    ? "No scorers match this search."
-                    : "No scorers in this factory yet."}
-              </p>
-              {empty ? newScorer : null}
-            </div>
-          )}
-          {after.data || nextAfterId ? (
-            <div className="flex flex-wrap gap-2 px-4 py-3 sm:px-5">
-              {after.data ? (
-                <Link
-                  className="ui-button"
-                  href={workspaceScorersPath(workspaceSlug, libraryQuery)}
-                >
-                  First page
-                </Link>
-              ) : null}
-              {nextAfterId ? (
-                <Link
-                  className="ui-button"
-                  href={workspaceScorersPath(workspaceSlug, {
-                    ...libraryQuery,
-                    after: nextAfterId,
-                  })}
-                >
-                  More scorers
-                </Link>
-              ) : null}
-            </div>
-          ) : null}
+      {empty ? (
+        <section aria-label="Factory scorers">
+          <EmptyState
+            action={newScorer}
+            description="A scorer grades a sample of finished runs against a rubric you write. Create one, pin its revision in a release, then review its results here."
+            title="No scorers in this factory yet."
+          >
+            {canEdit ? (
+              <section aria-labelledby="scorer-preset-starts">
+                <p className="type-label px-4 pt-4 text-muted sm:px-5" id="scorer-preset-starts">
+                  Or start from a preset
+                </p>
+                <ul className="divide-y divide-border">
+                  {Object.values(factoryScorerPresets).map((option) => (
+                    <ListRow
+                      details={[option.description, presetFacts(option)]}
+                      key={factoryScorerPresetKey(option)}
+                      name={option.name}
+                      trailing={
+                        <Link
+                          aria-label={`Use preset ${option.name}`}
+                          className="ui-button"
+                          href={newScorerHref(factoryScorerPresetKey(option))}
+                        >
+                          Use preset
+                        </Link>
+                      }
+                    />
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+          </EmptyState>
         </section>
-      </div>
+      ) : (
+        <div className="space-y-3">
+          {scorers.length && !release ? (
+            <BlockedNote
+              href={workspaceFactoryDefinitionPath(workspaceSlug, factoryQuery)}
+              linkLabel="Open Runtime & Releases"
+            >
+              Couldn’t read the release, so release status is not shown.
+            </BlockedNote>
+          ) : null}
+          <ListSheet footer={paging} header={searchForm} label="Factory scorers">
+            {scorers.length ? (
+              scorers.map((scorer) => {
+                const pinned = release?.pinned.get(scorer.id) ?? null;
+                const latest = scorer.latestRevision;
+                // Only a revision newer than the pinned one waits; the two reads can race.
+                const waiting =
+                  latest && (!pinned || latest.revision_number > pinned.revision_number)
+                    ? latest
+                    : null;
+                return (
+                  <ListRow
+                    details={[
+                      <>
+                        <span className="font-mono">{scorer.slug}</span>
+                        {scorer.requirements
+                          ? ` · Reads ${evidencePhrase(scorer.requirements.evidence)} · ${
+                              scorer.requirements.scale === "boolean" ? "Boolean" : "Numeric"
+                            }`
+                          : null}
+                      </>,
+                    ]}
+                    href={workspaceScorerDetailPath(workspaceSlug, scorer.id, factoryQuery)}
+                    key={scorer.id}
+                    name={scorer.name}
+                    status={
+                      release ? (
+                        <>
+                          <Status
+                            compact
+                            label={
+                              pinned
+                                ? `${inReleaseLabel(release.activationNumber)} · Revision ${pinned.revision_number}`
+                                : "Not in release"
+                            }
+                            value={pinned ? "approved" : "not_started"}
+                          />
+                          {waiting ? (
+                            <span className="type-annotation shrink-0 rounded-full bg-accent-soft px-1.5 py-px font-medium text-accent">
+                              Revision {waiting.revision_number} not pinned
+                            </span>
+                          ) : null}
+                        </>
+                      ) : undefined
+                    }
+                    trailing={
+                      release && waiting && canPin ? (
+                        <Link
+                          aria-label={`${pinRevisionLabel(waiting.revision_number, "row")} of ${scorer.name}`}
+                          className="ui-button"
+                          href={workspaceFactoryDefinitionPath(workspaceSlug, {
+                            ...factoryQuery,
+                            scorerRevision: waiting.id,
+                          })}
+                        >
+                          {pinRevisionLabel(waiting.revision_number, "row")}
+                        </Link>
+                      ) : undefined
+                    }
+                  />
+                );
+              })
+            ) : (
+              <li className="type-secondary px-4 py-5 text-muted sm:px-5">
+                {after.data ? "No scorers on this page." : "No scorers match this search."}
+              </li>
+            )}
+          </ListSheet>
+        </div>
+      )}
     </PageContainer>
   );
+}
+
+function presetFacts(preset: FactoryScorerPreset) {
+  const { requiredEvidence, scoring } = preset.definition;
+  return `Reads ${evidencePhrase(requiredEvidence)} · ${scoring.kind === "boolean" ? "Boolean" : "Numeric"}`;
 }

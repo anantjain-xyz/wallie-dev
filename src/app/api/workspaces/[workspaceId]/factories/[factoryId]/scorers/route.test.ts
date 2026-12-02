@@ -135,7 +135,7 @@ describe("factory scorer routes", () => {
     ]) {
       expect(response.status).toBe(403);
       expect(await response.json()).toEqual({
-        error: "You need permission to manage this factory to publish scorer revisions.",
+        error: "You need permission to manage this factory to save scorer revisions.",
       });
     }
   });
@@ -178,7 +178,7 @@ describe("factory scorer routes", () => {
     const conflict = await revise(post(revisionEndpoint, editCommand), { params });
     expect(conflict.status).toBe(409);
     expect(await conflict.json()).toEqual({
-      error: "The scorer changed. Reload the latest revision before publishing.",
+      error: "The scorer changed. Reload the latest revision before saving.",
       code: "stale_revision",
     });
     expect(write).toHaveBeenCalledTimes(1);

@@ -36,10 +36,8 @@ test("an operator copies, edits, and publishes a scorer preset", async ({
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await signInViaMagicLink(page, scorers, { baseURL: fixture.app, email: fixture.ownerEmail });
     await page.getByRole("link", { name: "New scorer" }).click();
-    const showPresets = page.getByText("Scorer presets", { exact: true });
-    await showPresets.click();
-    const presets = page.getByRole("list", { name: "Scorer presets" });
-    for (const name of ["Correctness", "Verification", "Scope", redundantPreset]) {
+    const presets = page.getByRole("list", { name: "Start from" });
+    for (const name of ["Blank", "Correctness", "Verification", "Scope", redundantPreset]) {
       await expect(presets.getByRole("link", { name, exact: true })).toBeVisible();
     }
     await presets.getByRole("link", { name: redundantPreset, exact: true }).focus();
@@ -63,7 +61,6 @@ test("an operator copies, edits, and publishes a scorer preset", async ({
     await page.getByRole("button", { name: "Reset to preset", exact: true }).click();
     await page.getByRole("button", { name: "Keep editing" }).click();
     await expect(rubric).toHaveValue("Unsaved rubric change.");
-    await showPresets.click();
     await presets.getByRole("link", { name: "Verification", exact: true }).click();
     await page.getByRole("button", { name: "Keep editing" }).click();
     await expect(rubric).toHaveValue("Unsaved rubric change.");
@@ -79,25 +76,24 @@ test("an operator copies, edits, and publishes a scorer preset", async ({
     await expect(
       page.getByText("Rubric settings are valid. No runs were evaluated."),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Publish scorer", exact: true }).click();
+    await page.getByRole("button", { name: "Create scorer", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Invoice regression coverage" })).toBeVisible();
-    await expect(page.getByRole("code").filter({ hasText: customRubric })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Rubric", exact: true })).toHaveValue(
+      customRubric,
+    );
 
     await page.goto(scorers);
     await page.getByRole("link", { name: "New scorer" }).click();
-    await showPresets.click();
     await presets.getByRole("link", { name: redundantPreset, exact: true }).click();
     await expect(rubric).toHaveValue(original);
-    await page.getByText("Advanced", { exact: true }).click();
     await expect(page.getByLabel("Identifier", { exact: true })).toHaveValue("");
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: "Switch to dark mode" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await capture(page, info, "02-scorer-preset-mobile-dark");
 
-    await rubric.fill("Unpublished mobile edit.");
-    await showPresets.click();
-    await page.getByRole("link", { name: "Start with a blank draft" }).click();
+    await rubric.fill("Unsaved mobile edit.");
+    await presets.getByRole("link", { name: "Blank", exact: true }).click();
     await page.getByRole("button", { name: "Discard changes" }).click();
     await expect(rubric).toHaveValue("");
   } finally {

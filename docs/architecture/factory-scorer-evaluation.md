@@ -125,11 +125,13 @@ underlying evidence is no longer readable.
 ## Scorer presets
 
 Factory managers can copy a shipped version from **Scorers → New scorer**.
-The copy fills the draft name, identifier, rubric, evidence requirements, and
-passing value. Select **Restore preset** to revert the current draft to those
-values. Edit the draft and publish it as a factory scorer, then bind
-its exact revision through the factory definition. A new copy starts from
-the shipped version each time.
+The copy fills the draft name, rubric, evidence requirements, and scoring
+settings. It leaves **Identifier** blank; saving with a blank identifier
+generates one from the scorer name. Select **Reset to preset** to revert the
+current draft to those values, which also clears a custom identifier. Edit the
+draft and select **Create scorer** to save its first revision, then pin that
+exact revision in Runtime & Releases. A new copy starts from the shipped
+version each time.
 
 | Version 1 preset                | Required evidence      | What the judge checks                                        |
 | ------------------------------- | ---------------------- | ------------------------------------------------------------ |
@@ -203,7 +205,7 @@ history. Online cohort totals use the original sampling decisions.
 1. A workspace owner or admin reads the current judge profile and saves the
    chosen model, explicit provider route, and permitted media types against
    its revision. Use a dedicated key and record the returned profile ID.
-2. A factory manager publishes a scorer revision with its evidence and score
+2. A factory manager saves a scorer revision with its evidence and score
    requirements. Create a sampling policy for that revision through the
    service-side `save_factory_scorer_sampling_policy` command. Start with a
    single controlled stage and a sampling rate appropriate to the canary.

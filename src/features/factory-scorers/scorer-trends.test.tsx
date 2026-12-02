@@ -103,8 +103,13 @@ describe("scorer trends", () => {
     expect(
       screen.getByText("Release quality · Revision 2 · Policy 1 · 100% sampling"),
     ).toBeTruthy();
-    expect(screen.getByText("/ 4 sampled").parentElement?.textContent).toBe("3 / 4 sampled");
+    expect(screen.getByText("/ 4 sampled").parentElement?.textContent).toBe("3 / 4 sampled · 75%");
     expect(screen.getByText("/ 3 usable").parentElement?.textContent).toBe("2 / 3 usable");
+    expect(screen.getByText("Pass rate").nextElementSibling?.textContent).toBe("50% 1 / 2 decided");
+    expect(screen.getByRole("button", { name: "Apply scorer filters" })).toHaveProperty(
+      "className",
+      "ui-button",
+    );
     const chartPoint = screen.getByRole("link", { name: /1 passed of 2 decided/ });
     const table = screen.getByRole("table", { name: "Scorer trend totals" });
     const dateLink = within(table).getByRole("link", { name: "Nov 19, 2026" });

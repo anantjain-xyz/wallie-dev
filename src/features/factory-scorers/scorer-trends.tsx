@@ -1,6 +1,7 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 
-import { PageSection } from "@/components/ui/page-shell";
+import { ContentSection } from "@/components/ui/page-sections";
 import { SelectField } from "@/components/ui/select";
 import { AnalyticsScorerSelectionForm } from "@/features/factory-analytics/analytics-scorer-selection-form";
 import type {
@@ -59,7 +60,7 @@ const countColumns = [
 function TrendsFigure({ trend, dayHref }: { trend: ScoreTrend; dayHref: (day: string) => string }) {
   const numericMean = trend.totals.mean_numeric_score;
   return (
-    <div className="ui-sheet min-w-0 divide-y divide-border">
+    <>
       <figure aria-label="Scorer pass rate by day" className="space-y-3 px-4 py-4 sm:px-5">
         <figcaption className="type-label font-semibold">Pass rate by day</figcaption>
         {trend.points.length ? (
@@ -173,7 +174,7 @@ function TrendsFigure({ trend, dayHref }: { trend: ScoreTrend; dayHref: (day: st
           </tfoot>
         </table>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -184,46 +185,78 @@ function TrendCoverage({ totals }: { totals: ScoreMetrics }) {
       part: totals.eligible_count,
       total: totals.candidate_count,
       denominator: "candidates",
+      share: false,
     },
     {
       label: "Sampled",
       part: totals.sampled_count,
       total: totals.eligible_count,
       denominator: "eligible",
+      share: true,
     },
     {
       label: "Usable",
       part: totals.usable_count,
       total: totals.sampled_count,
       denominator: "sampled",
+      share: true,
     },
     {
       label: "Decided",
       part: totals.decided_count,
       total: totals.usable_count,
       denominator: "usable",
+      share: false,
     },
   ];
   return (
-    <div className="ui-sheet space-y-3 px-4 py-4 sm:px-5">
-      <h3 className="type-label font-semibold">Coverage</h3>
-      <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        {items.map(({ label, part, total, denominator }) => (
-          <div key={label}>
-            <dt className="type-secondary text-muted">{label}</dt>
+    <div className="grid min-w-0 gap-x-10 gap-y-4 px-4 py-4 sm:px-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+      <div className="min-w-0 space-y-3">
+        <h3 className="type-label font-semibold">Result</h3>
+        <dl className="grid grid-cols-2 gap-4">
+          <div>
+            <dt className="type-secondary text-muted">Pass rate</dt>
             <dd className="font-semibold tabular-nums">
-              {scoreNumber.format(part)}{" "}
+              {rate(totals.pass_count, totals.decided_count)}{" "}
               <span className="type-label font-normal text-muted">
-                / {scoreNumber.format(total)} {denominator}
+                {scoreNumber.format(totals.pass_count)} / {scoreNumber.format(totals.decided_count)}{" "}
+                decided
               </span>
             </dd>
           </div>
-        ))}
-      </dl>
-      <p className="type-secondary text-muted">
-        Usable scores include numerical results between thresholds. Decided scores have a pass or
-        fail verdict.
-      </p>
+          {totals.mean_numeric_score !== null ? (
+            <div>
+              <dt className="type-secondary text-muted">Mean score</dt>
+              <dd className="font-semibold tabular-nums">
+                {scoreNumber.format(totals.mean_numeric_score)}
+              </dd>
+            </div>
+          ) : null}
+        </dl>
+      </div>
+      <div className="min-w-0 space-y-3">
+        <h3 className="type-label font-semibold">Coverage</h3>
+        <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          {items.map(({ label, part, total, denominator, share }) => (
+            <div key={label}>
+              <dt className="type-secondary text-muted">{label}</dt>
+              <dd className="font-semibold tabular-nums">
+                {scoreNumber.format(part)}{" "}
+                <span className="type-label font-normal text-muted">
+                  / {scoreNumber.format(total)} {denominator}
+                </span>
+                {share && total > 0 ? (
+                  <span className="type-label font-normal text-muted"> · {rate(part, total)}</span>
+                ) : null}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p className="type-secondary text-muted">
+          Usable scores include numerical results between thresholds. Decided scores have a pass or
+          fail verdict.
+        </p>
+      </div>
     </div>
   );
 }
@@ -260,7 +293,7 @@ function CohortRows({
   return (
     <section
       aria-labelledby="scorer-cohort-results-title"
-      className="ui-sheet min-w-0 scroll-mt-24 divide-y divide-border"
+      className="min-w-0 scroll-mt-24 divide-y divide-border"
       id="scorer-cohort-results"
     >
       <header className="space-y-3 px-4 py-4 sm:px-5">
@@ -424,6 +457,8 @@ export function ScorerTrends({
   preserved,
   selectRevision,
   reportingWindow,
+  description,
+  blocked,
 }: {
   workspaceSlug: string;
   query: ScorerTrendQuery | null;
@@ -432,6 +467,10 @@ export function ScorerTrends({
   preserved: Fields;
   selectRevision?: boolean;
   reportingWindow?: { from: string; to: string };
+  /** What the numbers measure. Replaces the scorer · revision · cohort line. */
+  description?: ReactNode;
+  /** Says why there are no results and links the fix, in place of "No sampling cohorts…". */
+  blocked?: ReactNode;
 }) {
   const unavailable = !query || !data;
   const trend = data?.trend;
@@ -483,10 +522,15 @@ export function ScorerTrends({
   const defaultCohort = hasCohortOption ? (data?.policyId ?? "") : (cohorts[0]?.policy_id ?? "");
   const SelectionForm = reportingWindow ? AnalyticsScorerSelectionForm : "form";
   return (
-    <PageSection anchorId="scorer-trends" className="min-w-0" title="Scorer trends">
-      <div className="min-w-0 space-y-4">
+    <ContentSection
+      description={description}
+      headingId="scorer-trends-heading"
+      id="scorer-trends"
+      title="Scorer trends"
+    >
+      <div className="ui-sheet min-w-0 divide-y divide-border">
         {reportingWindow && (
-          <p className="type-secondary text-muted">
+          <p className="type-secondary px-4 py-3 text-muted sm:px-5">
             Reporting range: {calendar.format(new Date(reportingWindow.from))} to{" "}
             {calendar.format(new Date(reportingWindow.to))} UTC (end excluded).{" "}
             <a className={linkClass} href="#analytics-filters">
@@ -511,7 +555,7 @@ export function ScorerTrends({
           </p>
         )}
         {unavailable ? (
-          <p className="ui-sheet type-secondary px-4 py-4 text-muted sm:px-5">
+          <p className="type-secondary px-4 py-4 text-muted sm:px-5">
             {query ? "Scorer trends are unavailable." : "The scorer filters are invalid."}{" "}
             {reportingWindow && query && (
               <>
@@ -534,7 +578,7 @@ export function ScorerTrends({
           </p>
         ) : null}
         {query && data && (showRevisionOptions || showCohortOptions) ? (
-          <div className="ui-sheet divide-y divide-border">
+          <>
             {showRevisionOptions ? (
               <div className="space-y-3 px-4 py-4 sm:px-5">
                 {revisions.length ? (
@@ -645,7 +689,7 @@ export function ScorerTrends({
                         </label>
                       </>
                     )}
-                    <button className="ui-button-primary h-9 px-3 text-sm" type="submit">
+                    <button className="ui-button" type="submit">
                       Apply scorer filters
                     </button>
                   </SelectionForm>
@@ -668,14 +712,16 @@ export function ScorerTrends({
                 />
               </div>
             ) : null}
-          </div>
+          </>
         ) : null}
         {trend && query ? (
           <>
-            <p className="type-secondary text-muted">
-              {trend.cohort.scorer_name} · Revision {trend.cohort.scorer_revision_number} ·{" "}
-              {cohortLabel(trend.cohort)}
-            </p>
+            {description ? null : (
+              <p className="type-secondary px-4 py-3 text-muted sm:px-5">
+                {trend.cohort.scorer_name} · Revision {trend.cohort.scorer_revision_number} ·{" "}
+                {cohortLabel(trend.cohort)}
+              </p>
+            )}
             <TrendCoverage totals={trend.totals} />
             <TrendsFigure dayHref={dayHref} trend={trend} />
             <CohortRows
@@ -687,15 +733,19 @@ export function ScorerTrends({
             />
           </>
         ) : query && data ? (
-          <p className="ui-sheet type-secondary px-4 py-4 text-muted sm:px-5">
-            {data.limitExceeded
-              ? "This cohort is too large for the selected dates. Choose a shorter date range."
-              : data.policyId
-                ? "The selected cohort or snapshot is unavailable."
-                : "No sampling cohorts are available for this revision."}
-          </p>
+          !data.limitExceeded && !data.policyId && blocked ? (
+            <div className="px-4 py-4 sm:px-5">{blocked}</div>
+          ) : (
+            <p className="type-secondary px-4 py-4 text-muted sm:px-5">
+              {data.limitExceeded
+                ? "This cohort is too large for the selected dates. Choose a shorter date range."
+                : data.policyId
+                  ? "The selected cohort or snapshot is unavailable."
+                  : "No sampling cohorts are available for this revision."}
+            </p>
+          )
         ) : null}
       </div>
-    </PageSection>
+    </ContentSection>
   );
 }

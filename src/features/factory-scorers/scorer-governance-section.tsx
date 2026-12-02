@@ -3,7 +3,7 @@ import "server-only";
 import Link from "next/link";
 import { z } from "zod";
 
-import { PageSection } from "@/components/ui/page-shell";
+import { ContentSection } from "@/components/ui/page-sections";
 import { Status } from "@/components/ui/status";
 import type { ScoreMetrics } from "@/lib/factory-evaluations/score-trend-contracts";
 import { workspaceScorerDetailPath } from "@/lib/routes";
@@ -80,7 +80,7 @@ function PauseHistory({
     return `${url.pathname}${url.search}#scorer-health`;
   }
   return (
-    <details className="border-t border-border pt-3" open={beforeRevision ? true : undefined}>
+    <details className="px-4 py-3 sm:px-5" open={beforeRevision ? true : undefined}>
       <summary className="type-label cursor-pointer">Pause history</summary>
       {state.history.length ? (
         <ul aria-label="Pause history" className="mt-2 divide-y divide-border">
@@ -126,11 +126,11 @@ function PauseHistory({
   );
 }
 
-function ScorerHealth({
+export function ScorerHealthSection({
   pause,
   stats,
   hasCohorts,
-  scorerRevisionNumber,
+  scoring,
   endpoint,
   canEdit,
   beforePauseRevision,
@@ -139,7 +139,8 @@ function ScorerHealth({
   pause: ScorerPauseHistory | null;
   stats?: ScoreMetrics;
   hasCohorts?: boolean;
-  scorerRevisionNumber: number;
+  /** False when no revision of this scorer is in the release; null when the release could not be read. */
+  scoring: boolean | null;
   endpoint: string;
   canEdit: boolean;
   beforePauseRevision?: number;
@@ -152,68 +153,81 @@ function ScorerHealth({
       stats.skipped_count +
       stats.error_count
     : 0;
+  // Only the entry for the current pause revision is the last change; an older history page has none.
+  const last = pause?.history.find(({ revision }) => revision === pause.revision);
   return (
-    <PageSection
-      anchorId="scorer-health"
-      title="Scorer health"
-      tagline={`Sampling cohort metrics · Rubric revision ${scorerRevisionNumber}`}
-      statusBadge={
-        pause ? (
-          <Status
-            label={pause.paused ? "Paused" : "Accepting sampled evaluations"}
-            value={pause.paused ? "blocked" : "healthy"}
-          />
-        ) : undefined
+    <ContentSection
+      actions={
+        pause && canEdit ? <ScorerPauseControl endpoint={endpoint} pause={pause} /> : undefined
       }
+      description="Pausing skips new samples for every revision of this scorer. Production runs continue."
+      headingId="scorer-health-heading"
+      id="scorer-health"
+      title="Scorer health"
     >
-      <div className="ui-sheet space-y-4 px-4 py-4 sm:px-5">
-        {stats ? (
-          <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+      <div className="ui-sheet min-w-0 divide-y divide-border">
+        <div className="space-y-3 px-4 py-4 sm:px-5">
+          <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            {pause ? (
+              <div>
+                <dt className="type-secondary text-muted">Sampled evaluations</dt>
+                <dd className="mt-1">
+                  {pause.paused ? (
+                    <Status compact label="Paused" value="blocked" />
+                  ) : scoring === null ? (
+                    // The release is unknown, so only the pause setting is stated.
+                    <Status compact label="Not paused" value="not_started" />
+                  ) : scoring ? (
+                    <Status compact label="Accepting sampled evaluations" value="healthy" />
+                  ) : (
+                    <Status compact label="Not scoring yet" value="not_started" />
+                  )}
+                </dd>
+              </div>
+            ) : null}
             <div>
               <dt className="type-secondary text-muted">Evaluator errors / settled</dt>
-              <dd className="font-semibold tabular-nums">{coverage(stats.error_count, settled)}</dd>
-            </div>
-            <div>
-              <dt className="type-secondary text-muted">Sampled / eligible</dt>
               <dd className="font-semibold tabular-nums">
-                {coverage(stats.sampled_count, stats.eligible_count)}
+                {stats ? (
+                  coverage(stats.error_count, settled)
+                ) : (
+                  <span className="type-secondary font-normal text-muted">
+                    {hasCohorts === false
+                      ? "No sampling cohorts for this revision yet."
+                      : hasCohorts
+                        ? "Select a sampling cohort to see this."
+                        : "Unavailable"}
+                  </span>
+                )}
               </dd>
             </div>
-            <div>
-              <dt className="type-secondary text-muted">Usable / sampled</dt>
-              <dd className="font-semibold tabular-nums">
-                {coverage(stats.usable_count, stats.sampled_count)}
-              </dd>
-            </div>
+            {last ? (
+              <div>
+                <dt className="type-secondary text-muted">Last change</dt>
+                <dd className="text-sm break-words">
+                  {last.paused ? "Paused" : "Resumed"} by {last.actor_name ?? "an unknown member"} ·{" "}
+                  <time dateTime={last.created_at}>
+                    {pauseTime.format(new Date(last.created_at))} UTC
+                  </time>
+                </dd>
+              </div>
+            ) : null}
           </dl>
-        ) : (
-          <p className="type-secondary text-muted">
-            {hasCohorts === false
-              ? "No sampling cohorts for this revision yet."
-              : hasCohorts
-                ? "Select a sampling cohort to see health metrics for this revision."
-                : "Sampling cohort metrics are unavailable."}
-          </p>
-        )}
+          {pause?.paused ? (
+            <p className="type-secondary text-muted">
+              New samples are skipped. Production runs continue. Resuming admits future samples and
+              releases held work.
+            </p>
+          ) : null}
+          {!pause ? (
+            <p className="type-secondary text-muted">Scorer admission state is unavailable.</p>
+          ) : null}
+        </div>
         {pause ? (
-          <>
-            <div className="space-y-1">
-              <p className="type-label">Sampled evaluations for all revisions</p>
-              {pause.paused ? (
-                <p className="type-secondary text-muted">
-                  New samples are skipped. Production runs continue. Resuming admits future samples
-                  and releases held work.
-                </p>
-              ) : null}
-            </div>
-            {canEdit ? <ScorerPauseControl endpoint={endpoint} pause={pause} /> : null}
-            <PauseHistory state={pause} beforeRevision={beforePauseRevision} path={historyPath} />
-          </>
-        ) : (
-          <p className="type-secondary text-muted">Scorer admission state is unavailable.</p>
-        )}
+          <PauseHistory state={pause} beforeRevision={beforePauseRevision} path={historyPath} />
+        ) : null}
       </div>
-    </PageSection>
+    </ContentSection>
   );
 }
 
@@ -224,7 +238,7 @@ function calibrationHref(path: string, selection: CalibrationQuery = {}) {
   return `${url.pathname}${url.search}#scorer-calibration`;
 }
 
-function CalibrationSection({
+export function ScorerCalibrationSection({
   data,
   selection,
   path,
@@ -253,8 +267,13 @@ function CalibrationSection({
   const latest = setId && !versionPage ? data?.versions[0] : undefined;
   const edit = canEdit && data && selection && (!setId || Boolean(latest));
   return (
-    <PageSection anchorId="scorer-calibration" title="Calibration sets">
-      <div className="ui-sheet divide-y divide-border">
+    <ContentSection
+      description="Named sets of adjudicated cases, each kept with the rubric revision it was judged against."
+      headingId="scorer-calibration-heading"
+      id="scorer-calibration"
+      title="Calibration sets"
+    >
+      <div className="ui-sheet min-w-0 divide-y divide-border">
         <div className="space-y-3 px-4 py-4 sm:px-5">
           {data && selection ? (
             <>
@@ -416,7 +435,7 @@ function CalibrationSection({
           </div>
         ) : null}
       </div>
-    </PageSection>
+    </ContentSection>
   );
 }
 
@@ -444,55 +463,14 @@ export async function loadScorerGovernanceData(
   return { pause, calibration, selection, beforePauseRevision };
 }
 
-export function ScorerGovernanceSection({
-  scope,
-  scorerId,
-  scorerRevisionId,
-  scorerRevisionNumber,
-  workspaceSlug,
-  canEdit,
-  stats,
-  hasCohorts,
-  path,
-  data,
-}: {
-  scope: ScorerGovernanceScope;
-  scorerId: string;
-  scorerRevisionId: string;
-  scorerRevisionNumber: number;
-  workspaceSlug: string;
-  canEdit: boolean;
-  stats?: ScoreMetrics;
-  hasCohorts?: boolean;
-  path: string;
-  data: Awaited<ReturnType<typeof loadScorerGovernanceData>>;
-}) {
-  const { pause, calibration, selection, beforePauseRevision } = data;
-  const endpoint = `/api/workspaces/${scope.workspaceId}/factories/${scope.factoryId}/scorers/${scorerId}/governance`;
-  return (
-    <>
-      <ScorerHealth
-        pause={pause}
-        stats={stats}
-        hasCohorts={hasCohorts}
-        scorerRevisionNumber={scorerRevisionNumber}
-        endpoint={endpoint}
-        canEdit={canEdit}
-        beforePauseRevision={beforePauseRevision}
-        historyPath={calibrationHref(path, selection ?? {})}
-      />
-      <CalibrationSection
-        data={calibration}
-        selection={selection}
-        path={path}
-        endpoint={endpoint}
-        scorerRevisionId={scorerRevisionId}
-        scorerRevisionNumber={scorerRevisionNumber}
-        workspaceSlug={workspaceSlug}
-        scorerId={scorerId}
-        factoryId={scope.factoryId}
-        canEdit={canEdit}
-      />
-    </>
-  );
+export function scorerGovernanceEndpoint(scope: ScorerGovernanceScope, scorerId: string) {
+  return `/api/workspaces/${scope.workspaceId}/factories/${scope.factoryId}/scorers/${scorerId}/governance`;
+}
+
+/** Where the pause history pages link back to, keeping the calibration selection. */
+export function scorerHealthHistoryPath(
+  path: string,
+  data: Awaited<ReturnType<typeof loadScorerGovernanceData>>,
+) {
+  return calibrationHref(path, data.selection ?? {});
 }

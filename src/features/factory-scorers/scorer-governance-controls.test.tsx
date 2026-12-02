@@ -5,7 +5,12 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, expect, it, vi } from "vitest";
 
 import { CalibrationForm } from "./scorer-governance-controls";
-import { ScorerGovernanceSection } from "./scorer-governance-section";
+import {
+  ScorerCalibrationSection,
+  scorerGovernanceEndpoint,
+  scorerHealthHistoryPath,
+  ScorerHealthSection,
+} from "./scorer-governance-section";
 
 const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
@@ -311,37 +316,58 @@ it("shows authorized verdicts for loaded cases without revealing unavailable cas
 });
 
 it("links a reader to the rubric and exact attempts retained in the calibration version", () => {
+  const scope = { workspaceId: id(20), factoryId: id(21) };
+  const path = "/w/wallie/scorers/detail";
+  const data = {
+    pause: {
+      paused: false,
+      revision: 3,
+      updated_at: at,
+      history: [{ revision: 2, paused: true, actor_name: "Scorer Manager", created_at: at }],
+      next_before_pause_revision: 2,
+    },
+    beforePauseRevision: 3,
+    selection: { calibrationSet: current.set_id },
+    calibration: {
+      ...candidatePage,
+      versions: [current],
+      next_before_revision: null,
+      next_before_set_at: null,
+      next_before_set_id: null,
+    },
+  };
+  const endpoint = scorerGovernanceEndpoint(scope, id(23));
   render(
-    <ScorerGovernanceSection
-      workspaceSlug="wallie"
-      scope={{ workspaceId: id(20), factoryId: id(21) }}
-      scorerId={id(23)}
-      scorerRevisionNumber={3}
-      scorerRevisionId={id(12)}
-      canEdit={false}
-      path="/w/wallie/scorers/detail"
-      data={{
-        pause: {
-          paused: false,
-          revision: 3,
-          updated_at: at,
-          history: [{ revision: 2, paused: true, actor_name: "Scorer Manager", created_at: at }],
-          next_before_pause_revision: 2,
-        },
-        beforePauseRevision: 3,
-        selection: { calibrationSet: current.set_id },
-        calibration: {
-          ...candidatePage,
-          versions: [current],
-          next_before_revision: null,
-          next_before_set_at: null,
-          next_before_set_id: null,
-        },
-      }}
-    />,
+    <>
+      <ScorerHealthSection
+        beforePauseRevision={data.beforePauseRevision}
+        canEdit={false}
+        endpoint={endpoint}
+        historyPath={scorerHealthHistoryPath(path, data)}
+        pause={data.pause}
+        scoring
+      />
+      <ScorerCalibrationSection
+        canEdit={false}
+        data={data.calibration}
+        endpoint={endpoint}
+        factoryId={scope.factoryId}
+        path={path}
+        scorerId={id(23)}
+        scorerRevisionId={id(12)}
+        scorerRevisionNumber={3}
+        selection={data.selection}
+        workspaceSlug="wallie"
+      />
+    </>,
   );
   const rubric = screen.getByRole("link", { name: "Pinned rubric · Revision 2" });
   expect(screen.getByText("Accepting sampled evaluations")).toBeVisible();
+  expect(screen.getByText("Evaluator errors / settled")).toBeVisible();
+  expect(screen.queryByText("Sampled / eligible")).toBeNull();
+  // An older history page does not hold the current state, so it names no last change.
+  expect(screen.queryByText("Last change")).toBeNull();
+  expect(screen.queryByText(/Paused by Scorer Manager/)).toBeNull();
   expect(screen.getByText("Pause revision 2")).toBeVisible();
   expect(screen.getByText("Scorer Manager")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Pause sampled evaluations" })).toBeNull();
@@ -362,4 +388,53 @@ it("links a reader to the rubric and exact attempts retained in the calibration 
   expect(caseLink.getAttribute("href")).toBe(
     `/w/wallie/runs/${id(11)}?evaluationAttempt=${id(7)}&evaluationAdjudication=${id(4)}#adjudication-${id(4)}`,
   );
+});
+
+it("states only the pause setting when the release could not be read", () => {
+  const section = (paused: boolean) => (
+    <ScorerHealthSection
+      canEdit={false}
+      endpoint={scorerGovernanceEndpoint({ workspaceId: id(20), factoryId: id(21) }, id(23))}
+      historyPath="/w/wallie/scorers/detail"
+      pause={{
+        paused,
+        revision: 1,
+        updated_at: at,
+        history: [],
+        next_before_pause_revision: null,
+      }}
+      scoring={null}
+    />
+  );
+  const view = render(section(false));
+  expect(screen.getByText("Not paused")).toBeVisible();
+  expect(screen.queryByText("Accepting sampled evaluations")).toBeNull();
+  expect(screen.queryByText("Not scoring yet")).toBeNull();
+
+  view.rerender(section(true));
+  expect(screen.getByText("Paused")).toBeVisible();
+  expect(screen.queryByText("Not paused")).toBeNull();
+});
+
+it("names the last pause change from the current pause revision", () => {
+  render(
+    <ScorerHealthSection
+      canEdit={false}
+      endpoint={scorerGovernanceEndpoint({ workspaceId: id(20), factoryId: id(21) }, id(23))}
+      historyPath="/w/wallie/scorers/detail"
+      pause={{
+        paused: true,
+        revision: 2,
+        updated_at: at,
+        history: [
+          { revision: 2, paused: true, actor_name: "Scorer Manager", created_at: at },
+          { revision: 1, paused: false, actor_name: null, created_at: at },
+        ],
+        next_before_pause_revision: null,
+      }}
+      scoring
+    />,
+  );
+  expect(screen.getByText("Last change")).toBeVisible();
+  expect(screen.getByText(/^Paused by Scorer Manager/)).toBeVisible();
 });

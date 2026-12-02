@@ -43,17 +43,17 @@ export function scorerWriteFailure(error: unknown) {
       ? error.code
       : undefined;
   const messages: Record<string, string> = {
-    "42501": "You need permission to manage this factory to publish scorer revisions.",
+    "42501": "You need permission to manage this factory to save scorer revisions.",
     P0002: "The scorer is unavailable in this factory.",
     P0011: "This factory is archived.",
-    PT409: "The scorer changed. Reload the latest revision before publishing.",
+    PT409: "The scorer changed. Reload the latest revision before saving.",
     "23505": "A scorer with this identifier already exists in this factory.",
     "22023": "Enter a rubric with valid evidence and scoring rules.",
   };
   const message = code && Object.hasOwn(messages, code) ? messages[code] : undefined;
   return Response.json(
     {
-      error: message ?? "Could not publish the scorer revision.",
+      error: message ?? "Could not save the scorer revision.",
       ...(code === "23505" ? { code: "identifier_in_use" } : {}),
       ...(code === "PT409" ? { code: "stale_revision" } : {}),
     },
