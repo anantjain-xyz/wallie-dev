@@ -118,6 +118,32 @@ it("keeps Done unavailable until a pending copy settles", async () => {
   expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
 });
 
+it("keeps Done unavailable until every pending copy settles", async () => {
+  const settle: (() => void)[] = [];
+  vi.stubGlobal("navigator", {
+    clipboard: {
+      writeText: () => new Promise<void>((resolve) => settle.push(resolve)),
+    },
+  });
+  render(
+    <OneTimeSecret
+      copiedText="Copied."
+      copyFailedText="Select the value and copy it manually."
+      copyLabel="Copy value"
+      label="Secret"
+      onDone={vi.fn()}
+      sentence="Copy this value now."
+      value="synthetic-value-not-a-credential"
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Copy value" }));
+  fireEvent.click(screen.getByRole("button", { name: "Copy value" }));
+  await act(async () => settle[0]?.());
+  expect(screen.getByRole("button", { name: "Done" })).toBeDisabled();
+  await act(async () => settle[1]?.());
+  expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
+});
+
 const token = (n: number, overrides: Record<string, unknown> = {}) => ({
   id: id(n),
   name: `Token ${n}`,
@@ -322,6 +348,30 @@ it("shows a new machine token only on the factory it was created for", async () 
   expect(screen.queryByRole("region", { name: "Machine token" })).not.toBeInTheDocument();
   rerender(tokenSection(id(1)));
   expect(screen.getByText(value)).toBeVisible();
+});
+
+it("keeps a token that arrived late when another factory gets a new token", async () => {
+  const first = "synthetic-first-token-not-a-credential";
+  const second = "synthetic-second-token-not-a-credential";
+  const respond: ((response: Response) => void)[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => new Promise<Response>((resolve) => respond.push(resolve))),
+  );
+  const { rerender } = render(tokenSection(id(1)));
+  fireEvent.click(screen.getByRole("button", { name: "New machine token" }));
+  await submitToken();
+  // The first factory's token arrives after the switch, and is not shown here.
+  rerender(tokenSection(id(3)));
+  await act(async () => respond[0]?.(Response.json({ credential: first })));
+  await submitToken();
+  await act(async () => respond[1]?.(Response.json({ credential: second })));
+  expect(screen.getByText(second)).toBeVisible();
+  expect(screen.queryByText(first)).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Done" }));
+  rerender(tokenSection(id(1)));
+  expect(screen.getByText(first)).toBeVisible();
+  expect(screen.queryByText(second)).not.toBeInTheDocument();
 });
 
 const authorization = {

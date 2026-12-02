@@ -401,10 +401,12 @@ export function MachineTokensSection({
   workspaceId: string;
 }) {
   const issuable = issuableGrants.filter((grant) => canIssue(grant, factoryActive, asOf));
-  // The new token's value lives here, not in the form, so it stays on screen
+  // A new token's value lives here, not in the form, so it stays on screen
   // until Done even if a refresh leaves no grant that can issue another one.
-  const [issued, setIssued] = useState<IssuedToken | null>(null);
-  const secret = issued?.factoryId === factoryId ? issued.value : null;
+  // One value is held per factory: a token that arrives after a factory switch
+  // waits on its own factory, and a token created elsewhere doesn't replace it.
+  const [issued, setIssued] = useState<ReadonlyMap<string, string>>(new Map());
+  const secret = issued.get(factoryId) ?? null;
   const grantOf = (token: Token) =>
     grants.find(({ id }) => id === token.execution_grant_id) ??
     (grants.length === 1 && !token.execution_grant_id ? grants[0] : undefined);
@@ -440,7 +442,13 @@ export function MachineTokensSection({
                 copyFailedText="Select the token text and copy it manually."
                 copyLabel="Copy token"
                 label="Machine token"
-                onDone={() => setIssued(null)}
+                onDone={() =>
+                  setIssued((held) => {
+                    const rest = new Map(held);
+                    rest.delete(factoryId);
+                    return rest;
+                  })
+                }
                 sentence="Copy this machine token now. Wallie won’t show it again after you select Done."
                 value={secret}
               />
@@ -449,7 +457,9 @@ export function MachineTokensSection({
               <CreateMachineToken
                 factoryId={factoryId}
                 grants={issuable}
-                onCreated={setIssued}
+                onCreated={(token) =>
+                  setIssued((held) => new Map(held).set(token.factoryId, token.value))
+                }
                 secretShown={Boolean(secret)}
                 workspaceId={workspaceId}
               />
