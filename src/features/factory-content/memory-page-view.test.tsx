@@ -429,6 +429,23 @@ describe("decision", () => {
     expectOnlyPrimary("Approve revision");
   });
 
+  it("holds the decision while an edit is open, since it would discard the edit", () => {
+    showDetail({ ...pending, readPlaces: detail.readPlaces }, { memory: detail.memory.id });
+    const decision = within(screen.getByRole("region", { name: "Decision" }));
+    const approve = decision.getByRole<HTMLButtonElement>("button", { name: "Approve revision" });
+    const reject = decision.getByRole<HTMLButtonElement>("button", { name: "Reject revision" });
+    expect([approve.disabled, reject.disabled]).toEqual([false, false]);
+    fireEvent.click(screen.getByRole("button", { name: "Edit note" }));
+    expect([approve.disabled, reject.disabled]).toEqual([true, true]);
+    expect(approve).toHaveAccessibleDescription(
+      /Save or cancel your edit first. Approve and Reject apply to the saved revision/,
+    );
+    expect(reject).toHaveAccessibleDescription(/Save or cancel your edit first/);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect([approve.disabled, reject.disabled]).toEqual([false, false]);
+    expect(decision.queryByText(/Save or cancel your edit first/)).toBeNull();
+  });
+
   it("is absent when nothing awaits review", () => {
     showDetail({ revision: live, body: "Live" }, { memory: detail.memory.id });
     expect(screen.queryByRole("region", { name: "Decision" })).toBeNull();

@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useRef,
@@ -575,6 +577,22 @@ export function MemoryProposalForm({
   );
 }
 
+type MemoryEditing = { editing: boolean; setEditing: (editing: boolean) => void };
+const MemoryEditingContext = createContext<MemoryEditing | null>(null);
+
+/**
+ * Shares whether the note's edit form is open between `MemoryNoteEditor` and
+ * `MemoryReviewActions`, so a decision can't discard an open edit.
+ */
+export function MemoryEditScope({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <MemoryEditingContext value={{ editing: open, setEditing: setOpen }}>
+      {children}
+    </MemoryEditingContext>
+  );
+}
+
 export function MemoryReviewActions({
   scope,
   memory,
@@ -596,6 +614,7 @@ export function MemoryReviewActions({
   listQuery: MemoryListQuery;
 }) {
   const action = useContentCommand(scope, "memories", listQuery);
+  const editing = useContext(MemoryEditingContext)?.editing ?? false;
   const pendingDecision =
     action.pendingCommand?.action === "review" ? action.pendingCommand.decision : undefined;
   const expected = {
@@ -619,6 +638,12 @@ export function MemoryReviewActions({
       <p className="type-secondary max-w-[65ch] text-muted" id="memory-reject-effect">
         <span className="font-medium text-foreground">If you reject:</span> {rejectEffect}
       </p>
+      {editing ? (
+        <p className="type-secondary max-w-[65ch] text-warning" id="memory-review-editing">
+          Save or cancel your edit first. Approve and Reject apply to the saved revision, not the
+          text in the form.
+        </p>
+      ) : null}
       <div className="flex flex-wrap gap-2">
         <button
           className={
@@ -626,8 +651,10 @@ export function MemoryReviewActions({
               ? "ui-button min-h-11 sm:min-h-9"
               : "ui-button ui-button-primary min-h-11 sm:min-h-9"
           }
-          aria-describedby="memory-review-effect"
-          disabled={action.isBusy || Boolean(approvalBlockedReason)}
+          aria-describedby={
+            editing ? "memory-review-editing memory-review-effect" : "memory-review-effect"
+          }
+          disabled={action.isBusy || editing || Boolean(approvalBlockedReason)}
           onClick={() => void action.run({ action: "review", ...expected, decision: "approve" })}
           type="button"
         >
@@ -639,8 +666,10 @@ export function MemoryReviewActions({
         </button>
         <button
           className="ui-button min-h-11 sm:min-h-9"
-          aria-describedby="memory-reject-effect"
-          disabled={action.isBusy}
+          aria-describedby={
+            editing ? "memory-review-editing memory-reject-effect" : "memory-reject-effect"
+          }
+          disabled={action.isBusy || editing}
           onClick={() => void action.run({ action: "review", ...expected, decision: "reject" })}
           type="button"
         >
@@ -694,7 +723,10 @@ export function MemoryNoteEditor({
   listQuery: MemoryListQuery;
 }) {
   const action = useContentCommand(scope, "memories", listQuery);
-  const [editing, setEditing] = useState(false);
+  const [localEditing, setLocalEditing] = useState(false);
+  const shared = useContext(MemoryEditingContext);
+  const editing = shared?.editing ?? localEditing;
+  const setEditing = shared?.setEditing ?? setLocalEditing;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const focusAfterToggle = useRef(false);

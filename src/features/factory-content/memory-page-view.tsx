@@ -10,6 +10,7 @@ import { MetadataItem, MetadataList, PageContainer, PageHeader } from "@/compone
 import { ContentSection, ListGroup, ListRow, ListSheet } from "@/components/ui/page-sections";
 import { Status } from "@/components/ui/status";
 import {
+  MemoryEditScope,
   MemoryNoteEditor,
   MemoryProposalForm,
   MemoryReviewActions,
@@ -463,113 +464,116 @@ export function MemoryPageView({
       </p>
     );
     const forgottenEvents = detail.decisions.filter(({ revision_id }) => revision_id === null);
+    const editKey = `${detail.memory.current_revision_id}/${detail.memory.pending_revision_id}/${detail.revision?.id}`;
     return (
       <>
-        <ContentSection
-          description={
-            detail.revision ? (
-              <>
-                Revision {detail.revision.revision_number}
-                {canManage ? null : " · read-only"}
-              </>
-            ) : undefined
-          }
-          headingId="memory-note-heading"
-          id="memory-note"
-          title="Note"
-        >
-          <div
-            aria-label={query.decision ? "Review decision" : "Selected memory revision"}
-            className="ui-sheet min-w-0 divide-y divide-border"
-            role="group"
+        <MemoryEditScope key={editKey}>
+          <ContentSection
+            description={
+              detail.revision ? (
+                <>
+                  Revision {detail.revision.revision_number}
+                  {canManage ? null : " · read-only"}
+                </>
+              ) : undefined
+            }
+            headingId="memory-note-heading"
+            id="memory-note"
+            title="Note"
           >
-            {query.revision && !detail.revision ? (
-              <div className="space-y-2 p-4 sm:p-5">
-                <p className="type-secondary text-muted">
-                  The requested memory revision is unavailable. No changes can be made from this
-                  view.
-                </p>
-                {canChange && !detail.memory.forgotten_at && (
-                  <Link className="ui-button" href={managePath}>
-                    {manageLabel}
-                  </Link>
-                )}
-              </div>
-            ) : (
-              <>
-                {query.decision && (
-                  <div className="space-y-2 p-4 sm:p-5">
-                    <h3 className="text-sm font-semibold text-foreground">Selected decision</h3>
-                    {detail.requestedDecision ? (
-                      decisionEvidence(detail.requestedDecision)
-                    ) : (
-                      <p className="type-secondary text-muted">
-                        The requested decision is unavailable for this revision.
-                      </p>
-                    )}
-                  </div>
-                )}
-                <div className="min-w-0">
-                  <MemoryNoteEditor
-                    key={`${detail.memory.current_revision_id}/${detail.memory.pending_revision_id}/${detail.revision?.id}`}
-                    scope={actionScope}
-                    memory={detail.memory}
-                    title={detail.memory.title}
-                    body={liveRevisionId ? detail.body : null}
-                    expiresAt={liveRevisionId ? (detail.revision?.expires_at ?? null) : null}
-                    note={note}
-                    details={details}
-                    canEdit={canManage}
-                    primaryEdit={Boolean(approvalBlockedReason)}
-                    primarySave={!canReview}
-                    emptyNotice={
-                      liveRevisionId
-                        ? undefined
-                        : "There’s no current or pending revision. You can start a correction without copying the historical note."
-                    }
-                    listQuery={listQuery}
-                  />
-                </div>
-                {!canManage && canChange && !detail.memory.forgotten_at && (
-                  <div className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
-                    <p className="type-secondary text-muted">
-                      {query.decision
-                        ? "This review decision is read-only."
-                        : "This historical revision is read-only."}
-                    </p>
+            <div
+              aria-label={query.decision ? "Review decision" : "Selected memory revision"}
+              className="ui-sheet min-w-0 divide-y divide-border"
+              role="group"
+            >
+              {query.revision && !detail.revision ? (
+                <div className="space-y-2 p-4 sm:p-5">
+                  <p className="type-secondary text-muted">
+                    The requested memory revision is unavailable. No changes can be made from this
+                    view.
+                  </p>
+                  {canChange && !detail.memory.forgotten_at && (
                     <Link className="ui-button" href={managePath}>
                       {manageLabel}
                     </Link>
+                  )}
+                </div>
+              ) : (
+                <>
+                  {query.decision && (
+                    <div className="space-y-2 p-4 sm:p-5">
+                      <h3 className="text-sm font-semibold text-foreground">Selected decision</h3>
+                      {detail.requestedDecision ? (
+                        decisionEvidence(detail.requestedDecision)
+                      ) : (
+                        <p className="type-secondary text-muted">
+                          The requested decision is unavailable for this revision.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <MemoryNoteEditor
+                      key={editKey}
+                      scope={actionScope}
+                      memory={detail.memory}
+                      title={detail.memory.title}
+                      body={liveRevisionId ? detail.body : null}
+                      expiresAt={liveRevisionId ? (detail.revision?.expires_at ?? null) : null}
+                      note={note}
+                      details={details}
+                      canEdit={canManage}
+                      primaryEdit={Boolean(approvalBlockedReason)}
+                      primarySave={!canReview}
+                      emptyNotice={
+                        liveRevisionId
+                          ? undefined
+                          : "There’s no current or pending revision. You can start a correction without copying the historical note."
+                      }
+                      listQuery={listQuery}
+                    />
                   </div>
-                )}
-              </>
-            )}
-          </div>
-        </ContentSection>
-        {canManage && canReview && (
-          <ContentSection
-            description="New sessions read only approved notes."
-            headingId="memory-decision-heading"
-            id="memory-decision"
-            title="Decision"
-          >
-            <div className="ui-sheet min-w-0">
-              <MemoryReviewActions
-                scope={actionScope}
-                memory={detail.memory}
-                approveEffect={approveEffect}
-                rejectEffect="the note stays in the Library as Rejected and is never read. You can edit it and send it for review again."
-                withdrawnNote={
-                  withdrawn
-                    ? "The earlier approval was withdrawn when this edit was saved, so new sessions are not reading this note now."
-                    : undefined
-                }
-                approvalBlockedReason={approvalBlockedReason}
-                listQuery={listQuery}
-              />
+                  {!canManage && canChange && !detail.memory.forgotten_at && (
+                    <div className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
+                      <p className="type-secondary text-muted">
+                        {query.decision
+                          ? "This review decision is read-only."
+                          : "This historical revision is read-only."}
+                      </p>
+                      <Link className="ui-button" href={managePath}>
+                        {manageLabel}
+                      </Link>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
           </ContentSection>
-        )}
+          {canManage && canReview && (
+            <ContentSection
+              description="New sessions read only approved notes."
+              headingId="memory-decision-heading"
+              id="memory-decision"
+              title="Decision"
+            >
+              <div className="ui-sheet min-w-0">
+                <MemoryReviewActions
+                  scope={actionScope}
+                  memory={detail.memory}
+                  approveEffect={approveEffect}
+                  rejectEffect="the note stays in the Library as Rejected and is never read. You can edit it and send it for review again."
+                  withdrawnNote={
+                    withdrawn
+                      ? "The earlier approval was withdrawn when this edit was saved, so new sessions are not reading this note now."
+                      : undefined
+                  }
+                  approvalBlockedReason={approvalBlockedReason}
+                  listQuery={listQuery}
+                />
+              </div>
+            </ContentSection>
+          )}
+        </MemoryEditScope>
         <ContentSection
           description="Each revision with the decisions recorded on it."
           headingId="memory-history-heading"
