@@ -267,6 +267,15 @@ explicit human successor. An uncertain creation POST is reconciled by all-state
 reads, never a blind POST retry. See [checkpoint lineage](../architecture/git-checkpoint-lineage.md)
 for receipt, successor and conflict-recovery details.
 
+When source cannot be preserved for an untyped reason, the run error ends with
+a fixed-vocabulary diagnostic, for example
+`Diagnostic: stage=capture failure=script step=index-refresh exit=128.` The
+stage is `capture`, `validation` (the post-validation recapture) or `prepare`
+(the source/intent record). Capture failures name the in-sandbox script step and
+its exit status, or the failing sandbox call (`directory`, `runtime-values`,
+`transport`) by error class. Record failures carry only a SQLSTATE or PGRST code.
+Sandbox output, provider messages, paths and source bytes are never included.
+
 Inspect `session_checkpoint_publications`, `session_pr_sync`,
 `session_pr_operations` and their safe error/claim metadata. Never log bundle,
 artifact draft, provider credential or installation-token bytes. Trusted recovery

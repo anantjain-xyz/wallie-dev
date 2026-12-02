@@ -45,6 +45,87 @@ export class UnsupportedSourceTransformError extends Error {
 }
 
 /**
+ * Fixed names for the phases of the in-sandbox capture script. The script
+ * reports only one of these on failure; sandbox output never leaves capture.
+ */
+export const SOURCE_CAPTURE_STEPS = [
+  "setup",
+  "index-flags",
+  "attributes",
+  "index-refresh",
+  "list-changes",
+  "reserved-paths",
+  "stage-changes",
+  "runtime-values",
+  "commit",
+  "recheck-index-flags",
+  "recheck-attributes",
+  "recheck-index-refresh",
+  "recheck-status",
+  "read-head",
+  "unchanged-verify",
+  "committed-base",
+  "history-paths",
+  "history-lfs",
+  "history-runtime-values",
+  "bundle",
+  "bundle-size",
+  "final-head",
+  "final-index-flags",
+  "final-attributes",
+  "final-index-refresh",
+  "final-status",
+  "emit",
+] as const;
+export type SourceCaptureStep = (typeof SOURCE_CAPTURE_STEPS)[number];
+
+/**
+ * Where an untyped capture failed. Only fixed codes, exit statuses and error
+ * class names: never sandbox output, provider messages, paths or source bytes.
+ */
+export type SourceCaptureFailure =
+  | { kind: "input" }
+  | { kind: "directory"; exitCode?: number; errorName?: string }
+  | { kind: "runtime-values"; errorName?: string }
+  | { kind: "transport"; errorName?: string }
+  | { kind: "script"; step: SourceCaptureStep | "unknown"; exitCode: number }
+  | { kind: "output" };
+
+export class SourceCaptureError extends Error {
+  constructor(
+    message: string,
+    readonly failure: SourceCaptureFailure,
+  ) {
+    super(message);
+    this.name = "SourceCaptureError";
+  }
+}
+
+const CAPTURE_FAILED = "Could not preserve the source checkpoint.";
+const STEP_MARKER = "wallie-capture-step=";
+const knownSteps = new Set<string>(SOURCE_CAPTURE_STEPS);
+const SAFE_ERROR_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+
+/** An error's class name is code-defined; its message may echo provider payloads. */
+export function errorClassName(error: unknown): string | undefined {
+  const name = error instanceof Error ? error.name : undefined;
+  return name && SAFE_ERROR_NAME.test(name) ? name : undefined;
+}
+
+/** The script's exit trap prints the last step it entered; anything else reads as unknown. */
+function failedCaptureStep(stderr: string): SourceCaptureStep | "unknown" {
+  let step: SourceCaptureStep | "unknown" = "unknown";
+  for (const line of stderr.split("\n")) {
+    if (!line.startsWith(STEP_MARKER)) continue;
+    const name = line.slice(STEP_MARKER.length).trim();
+    step = knownSteps.has(name) ? (name as SourceCaptureStep) : "unknown";
+  }
+  return step;
+}
+
+const step = (name: SourceCaptureStep) => `wallie_step=${name}`;
+
+/**
  * check-attr only reads attribute declarations: it never invokes a clean/smudge
  * filter. Inspect HEAD, index and nonignored paths against both index and worktree
  * attributes (including info/global attributes) before any content-aware Git
@@ -212,10 +293,12 @@ async function captureCheckpoint(
   input: CaptureSourceCheckpointInput,
   mode: { kind: "committed"; headSha: string } | { kind: "working-tree" },
 ): Promise<SourceCheckpoint> {
-  if (!COMMIT_SHA.test(input.baseSha)) throw new Error("Invalid source base commit.");
+  if (!COMMIT_SHA.test(input.baseSha))
+    throw new SourceCaptureError("Invalid source base commit.", { kind: "input" });
   input.signal?.throwIfAborted();
   if (mode.kind === "committed") {
-    if (!COMMIT_SHA.test(mode.headSha)) throw new Error("Invalid source checkpoint commit.");
+    if (!COMMIT_SHA.test(mode.headSha))
+      throw new SourceCaptureError("Invalid source checkpoint commit.", { kind: "input" });
     if (mode.headSha === input.baseSha)
       return { kind: "unchanged", baseSha: input.baseSha, headSha: mode.headSha };
   }
@@ -248,11 +331,15 @@ async function captureCheckpoint(
     // Other failures cannot be treated as proof that the checkout is clean.
     '  git update-index --really-refresh >/dev/null 2>&1 || [ "$?" -eq 1 ]',
     "}",
+    step("index-flags"),
     "assert_plain_index",
+    step("attributes"),
     "assert_raw_source_attributes",
+    step("index-refresh"),
     "refresh_index",
     // Inspect before staging, so a rejected reserved file does not modify the
     // index. Include both index and worktree changes, plus nonignored source.
+    step("list-changes"),
     `git diff --name-only --no-renames -z > ${shellQuote(candidates)}`,
     `git ls-files --others --exclude-standard -z >> ${shellQuote(candidates)}`,
     "reject_runtime_paths() {",
@@ -260,24 +347,35 @@ async function captureCheckpoint(
     '    if { [ -e "$path" ] || [ -L "$path" ]; } && reserved_runtime_path "$path"; then exit 45; fi',
     "  done",
     "}",
+    step("reserved-paths"),
     `reject_runtime_paths < ${shellQuote(candidates)}`,
     "git diff --cached --name-only --no-renames -z | reject_runtime_paths",
     // No shell expansion, pathspec magic or newline splitting may expand this
     // explicit list into unrelated files. Deleted tracked paths are included.
+    step("stage-changes"),
     `if [ -s ${shellQuote(candidates)} ]; then git --literal-pathspecs add --pathspec-from-file=${shellQuote(candidates)} --pathspec-file-nul 2>/dev/null; fi`,
     ...(sensitiveValues.length
-      ? [`git diff --cached --raw --no-abbrev --no-renames -z | ${checkSensitive("index")}`]
+      ? [
+          step("runtime-values"),
+          `git diff --cached --raw --no-abbrev --no-renames -z | ${checkSensitive("index")}`,
+        ]
       : []),
+    step("commit"),
     "if ! git diff --cached --quiet; then git -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qm 'Preserve Wallie stage source'; fi",
     // A superproject bundle cannot preserve dirty submodule worktrees.
+    step("recheck-index-flags"),
     "assert_plain_index",
+    step("recheck-attributes"),
     "assert_raw_source_attributes",
+    step("recheck-index-refresh"),
     "refresh_index",
+    step("recheck-status"),
     "if [ -n \"$(git status --porcelain --untracked-files=normal --ignore-submodules=none)\" ]; then echo 'Source checkout still contains uncommitted changes' >&2; exit 41; fi",
   ];
   const setup =
     mode.kind === "committed"
       ? [
+          step("committed-base"),
           `head=${shellQuote(mode.headSha)}`,
           "objects=$(git rev-parse --git-path objects)",
           'objects=$(CDPATH= cd -- "$objects" && pwd -P)',
@@ -292,16 +390,21 @@ async function captureCheckpoint(
           'if [ -f "$shallow" ]; then cp "$shallow" "$GIT_DIR/shallow"; fi',
           `git merge-base --is-ancestor ${shellQuote(input.baseSha)} "$head" || exit 41`,
           'git read-tree "$head"',
+          step("attributes"),
           assertRawAttributes(true),
         ]
       : [
           ...worktreeSetup,
+          step("read-head"),
           "head=$(git rev-parse --verify 'HEAD^{commit}')",
-          `if [ "$head" = ${shellQuote(input.baseSha)} ]; then assert_plain_index; assert_raw_source_attributes; printf 'UNCHANGED\\n%s\\n' "$head"; exit 0; fi`,
+          `if [ "$head" = ${shellQuote(input.baseSha)} ]; then ${step("unchanged-verify")}; assert_plain_index; assert_raw_source_attributes; ${step("emit")}; printf 'UNCHANGED\\n%s\\n' "$head"; exit 0; fi`,
         ];
   const script = [
     "set -euo pipefail",
-    `trap ${shellQuote(`rm -rf ${shellQuote(directory)}`)} EXIT`,
+    step("setup"),
+    // On failure, name only the fixed step that was running. Callers never
+    // read any other script output from a failed capture.
+    `trap ${shellQuote(`status=$?; rm -rf ${shellQuote(directory)}; if [ "$status" -ne 0 ]; then printf '\\n${STEP_MARKER}%s\\n' "$wallie_step" >&2; fi; exit "$status"`)} EXIT`,
     // Slash-delimited matching reserves a whole runtime directory, even when
     // copied below a source directory. No path is printed on rejection.
     "reserved_runtime_path() {",
@@ -314,6 +417,7 @@ async function captureCheckpoint(
     ...setup,
     // A clean gitlink can still point to a commit available only in a local
     // submodule. Check each new commit, including reverted intermediate edits.
+    step("history-paths"),
     `git rev-list "$head" ${shellQuote(`^${input.baseSha}`)} | while read -r commit; do`,
     `  git diff-tree --root --name-only --no-commit-id --no-renames --diff-filter=ACMRT -z -r -m "$commit" | while IFS= read -r -d '' path; do`,
     '    if reserved_runtime_path "$path"; then exit 45; fi',
@@ -322,46 +426,60 @@ async function captureCheckpoint(
     "done",
     // Bundles contain LFS pointers, not their external payloads. Inspect every
     // new blob, including intermediate commits, without depending on git-lfs.
+    step("history-lfs"),
     `git rev-list --objects --no-object-names "$head" ${shellQuote(`^${input.baseSha}`)} | git cat-file --batch-check='%(objectname) %(objecttype)' | while read -r object type; do`,
     `  if [ "$type" = blob ] && git cat-file blob "$object" | awk 'NR == 1 && ($0 == "version https://git-lfs.github.com/spec/v1" || $0 == "version https://hawser.github.com/spec/v1") { pointer = 1 } END { exit !pointer }'; then exit 43; fi`,
     "done",
     ...(sensitiveValues.length
       ? [
+          step("history-runtime-values"),
           `git rev-list --objects --no-object-names "$head" ${shellQuote(`^${input.baseSha}`)} | git cat-file --batch-check='%(objectname) %(objecttype)' | ${checkSensitive("history")}`,
         ]
       : []),
+    step("bundle"),
     `git update-ref ${shellQuote(SOURCE_CHECKPOINT_REF)} "$head"`,
     `git bundle create ${shellQuote(bundle)} ${shellQuote(SOURCE_CHECKPOINT_REF)} ${shellQuote(`^${input.baseSha}`)}`,
+    step("bundle-size"),
     `size=$(wc -c < ${shellQuote(bundle)})`,
     `if [ "$size" -gt ${MAX_SOURCE_CHECKPOINT_BYTES} ]; then echo 'Source checkpoint exceeds 4 MiB' >&2; exit 42; fi`,
     ...(mode.kind === "working-tree"
       ? [
+          step("final-head"),
           `if [ "$(git rev-parse --verify 'HEAD^{commit}')" != "$head" ]; then exit 41; fi`,
+          step("final-index-flags"),
           "assert_plain_index",
+          step("final-attributes"),
           "assert_raw_source_attributes",
+          step("final-index-refresh"),
           "refresh_index",
+          step("final-status"),
           'if [ -n "$(git status --porcelain --untracked-files=normal --ignore-submodules=none)" ]; then exit 41; fi',
         ]
       : []),
+    step("emit"),
     'printf \'BUNDLE\\n%s\\n%s\\n\' "$head" "$size"',
     `base64 < ${shellQuote(bundle)}`,
   ].join("\n");
   let output: { stdout: string; stderr: string };
-  let code: number | undefined;
+  let code = -1;
   let stagedSensitiveFile = false;
+  let pending: "directory" | "runtime-values" | "transport" = "directory";
   try {
     const mkdir = await input.sandbox.exec("mkdir", ["-m", "700", directory], {
       cwd: "/tmp",
       signal: input.signal,
     });
-    if ((await mkdir.exitCode) !== 0)
-      throw new Error("Could not create a private checkpoint directory.");
+    const mkdirCode = await mkdir.exitCode;
+    if (mkdirCode !== 0)
+      throw new SourceCaptureError(CAPTURE_FAILED, { kind: "directory", exitCode: mkdirCode });
     if (sensitiveValues.length) {
+      pending = "runtime-values";
       stagedSensitiveFile = true;
       await input.sandbox.writeFile(sensitiveFile, JSON.stringify(sensitiveValues), {
         mode: 0o600,
       });
     }
+    pending = "transport";
     const proc = await input.sandbox.exec(
       "bash",
       mode.kind === "committed" ? ["--noprofile", "--norc", "-c", script] : ["-lc", script],
@@ -376,11 +494,16 @@ async function captureCheckpoint(
       },
     );
     [output, code] = await Promise.all([proc.output(), proc.exitCode]);
-  } catch {
+  } catch (error) {
     input.signal?.throwIfAborted();
+    if (error instanceof SourceCaptureError) throw error;
     // Provider write/transport errors may echo a payload. Do not retain them
-    // as a cause or stack when handling the private runtime-material file.
-    throw new Error("Could not preserve the source checkpoint.");
+    // as a cause or stack when handling the private runtime-material file;
+    // only the code-defined class name identifies the failing call.
+    throw new SourceCaptureError(CAPTURE_FAILED, {
+      kind: pending,
+      errorName: errorClassName(error),
+    });
   } finally {
     // Also covers write/transport failures before the shell installs its trap.
     // Cleanup must still run if the execution signal has been aborted.
@@ -405,15 +528,19 @@ async function captureCheckpoint(
     if (code === 44) throw new UnsupportedSubmoduleCheckpointError();
     if (code === 45) throw new UnsafeRuntimeCheckpointError();
     if (code === 47) throw new UnsupportedSourceTransformError();
-    throw new Error(
-      code === 42
-        ? "Source checkpoint exceeds 4 MiB."
-        : "Could not preserve the source checkpoint.",
+    throw new SourceCaptureError(
+      code === 42 ? "Source checkpoint exceeds 4 MiB." : CAPTURE_FAILED,
+      {
+        kind: "script",
+        step: failedCaptureStep(output.stderr),
+        exitCode: code,
+      },
     );
   }
+  const invalidOutput = (message: string) => new SourceCaptureError(message, { kind: "output" });
   const [kind, headSha, size, ...encoded] = output.stdout.trim().split("\n");
   if (!COMMIT_SHA.test(headSha ?? ""))
-    throw new Error("Source checkpoint returned an invalid commit.");
+    throw invalidOutput("Source checkpoint returned an invalid commit.");
   if (kind === "UNCHANGED" && headSha === input.baseSha)
     return { kind: "unchanged", baseSha: input.baseSha, headSha };
   const byteLength = Number(size);
@@ -423,14 +550,14 @@ async function captureCheckpoint(
     byteLength < 1 ||
     byteLength > MAX_SOURCE_CHECKPOINT_BYTES
   ) {
-    throw new Error("Source checkpoint returned an invalid size.");
+    throw invalidOutput("Source checkpoint returned an invalid size.");
   }
   const bytes = Buffer.from(encoded.join(""), "base64");
   if (
     bytes.length !== byteLength ||
     !bytes.subarray(0, 32).toString("utf8").startsWith("# v2 git bundle\n")
   ) {
-    throw new Error("Source checkpoint returned invalid bundle contents.");
+    throw invalidOutput("Source checkpoint returned invalid bundle contents.");
   }
   if (mode.kind === "committed") {
     const headerEnd = bytes.indexOf("\n\n");
@@ -443,7 +570,7 @@ async function captureCheckpoint(
       !header[1]?.startsWith(`-${input.baseSha} `) ||
       header[2] !== `${headSha} ${SOURCE_CHECKPOINT_REF}`
     ) {
-      throw new Error("Committed checkpoint could not be restored from its pinned base.");
+      throw invalidOutput("Committed checkpoint could not be restored from its pinned base.");
     }
   }
   return {

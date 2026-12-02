@@ -29,6 +29,7 @@ from (values
   ('Session execution budget exhausted: total tokens.','budget','token budget'),
   ('Checkpoint publication ref changed.','publication','publication'),
   ('Source checkpoint could not be recorded. No artifact was published.','publication','source preservation'),
+  ('Source checkpoint could not be recorded. No artifact was published. The sandbox is retained until its provider expiry for recovery. Diagnostic: stage=capture failure=script step=index-refresh exit=128.','publication','source preservation with diagnostic'),
   ('Tests failed; api_key=private-value','unknown','unclassified payload without inferred test cause'),
   (null,'unknown','missing payload')
 ) as cases(failure,code,label);

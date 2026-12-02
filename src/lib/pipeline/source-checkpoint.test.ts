@@ -315,9 +315,11 @@ it.each(["--assume-unchanged", "--skip-worktree"])(
       // Git's ordinary cleanliness check omits exactly the edit that must not
       // disappear when Wallie destroys the sandbox after publishing a checkpoint.
       expect(git(sandbox, "status", "--porcelain")).toBe("");
-      await expect(captureSourceCheckpoint({ sandbox, baseSha })).rejects.toThrow(
-        /^Could not preserve the source checkpoint\.$/,
-      );
+      const capture = captureSourceCheckpoint({ sandbox, baseSha });
+      await expect(capture).rejects.toThrow(/^Could not preserve the source checkpoint\.$/);
+      await expect(capture).rejects.toMatchObject({
+        failure: { kind: "script", step: "index-flags", exitCode: 41 },
+      });
       expect(await sandbox.readFile(`${sandbox.repoPath}/${path}`)).toBe(
         "source edited after validation\n",
       );
@@ -632,15 +634,76 @@ it("sanitizes private runtime-file transport failures and still removes the dire
   const sandbox = new FakeSandbox();
   const secret = "synthetic-sensitive-transport-value";
   vi.spyOn(sandbox, "writeFile").mockRejectedValueOnce(new Error(secret));
-  await expect(
-    captureSourceCheckpoint({
-      sandbox,
-      baseSha: "a".repeat(40),
-      sensitiveValues: [secret],
-    }),
-  ).rejects.toThrow("Could not preserve the source checkpoint.");
+  const error = await captureSourceCheckpoint({
+    sandbox,
+    baseSha: "a".repeat(40),
+    sensitiveValues: [secret],
+  }).catch((failure: unknown) => failure);
+  expect(error).toMatchObject({
+    message: "Could not preserve the source checkpoint.",
+    failure: { kind: "runtime-values", errorName: "Error" },
+  });
+  expect(JSON.stringify(error)).not.toContain(secret);
   expect(sandbox.calls.at(-1)?.cmd).toBe("rm");
   expect(JSON.stringify(sandbox.calls)).not.toContain(secret);
+});
+
+it.each([
+  ["a code-defined class name", "TimeoutError", "TimeoutError"],
+  ["no free-form name", "Timeout: synthetic-provider-echo", undefined],
+])("identifies a lost capture command by %s", async (_, name, errorName) => {
+  const sandbox = new FakeSandbox();
+  const secret = "synthetic-provider-echo";
+  const exec = sandbox.exec.bind(sandbox);
+  vi.spyOn(sandbox, "exec").mockImplementation(async (cmd, args, opts) => {
+    if (cmd !== "bash") return exec(cmd, args, opts);
+    throw Object.assign(new Error(secret), { name });
+  });
+  const error = await captureSourceCheckpoint({ sandbox, baseSha: "a".repeat(40) }).catch(
+    (failure: unknown) => failure,
+  );
+  expect(error).toMatchObject({ message: "Could not preserve the source checkpoint." });
+  expect((error as { failure: unknown }).failure).toEqual({ kind: "transport", errorName });
+  expect(JSON.stringify(error)).not.toContain(secret);
+});
+
+it.each([
+  [
+    "the last step the script entered",
+    "wallie-capture-step=history-paths\nfatal: synthetic-private-path\nwallie-capture-step=bundle\n",
+    "bundle",
+  ],
+  [
+    "an unrecognized step as unknown",
+    "wallie-capture-step=bundle\nwallie-capture-step=synthetic-private-path\n",
+    "unknown",
+  ],
+  ["absent step output as unknown", "fatal: synthetic-private-path\n", "unknown"],
+])("reports %s and never the script's own output", async (_, stderr, step) => {
+  const sandbox = new FakeSandbox();
+  sandbox.scriptExec("bash", [{ stream: "stderr", data: stderr }], { exitCode: 1 });
+  const error = await captureSourceCheckpoint({ sandbox, baseSha: "a".repeat(40) }).catch(
+    (failure: unknown) => failure,
+  );
+  expect(error).toMatchObject({ message: "Could not preserve the source checkpoint." });
+  expect((error as { failure: unknown }).failure).toEqual({ kind: "script", step, exitCode: 1 });
+  expect(JSON.stringify(error)).not.toContain("synthetic-private-path");
+});
+
+it("names the capture step that cannot refresh a locked index", async () => {
+  const sandbox = new FakeSandbox(undefined, { passthroughExec: true });
+  try {
+    const baseSha = await readSourceBase(sandbox);
+    // Another Git process owns the index, so capture cannot prove the checkout clean.
+    writeFileSync(join(sandbox.repoPath, ".git/index.lock"), "");
+    const capture = captureSourceCheckpoint({ sandbox, baseSha });
+    await expect(capture).rejects.toThrow(/^Could not preserve the source checkpoint\.$/);
+    await expect(capture).rejects.toMatchObject({
+      failure: { kind: "script", step: "index-refresh", exitCode: 128 },
+    });
+  } finally {
+    await sandbox.stop();
+  }
 });
 
 it.each(["working-tree", "committed"] as const)(
@@ -674,9 +737,11 @@ it("keeps the 4 MiB bundle limit without discarding oversized source", async () 
     const baseSha = await readSourceBase(sandbox);
     const bytes = randomBytes(MAX_SOURCE_CHECKPOINT_BYTES + 128 * 1024);
     await sandbox.writeFile(`${sandbox.repoPath}/oversized.bin`, bytes);
-    await expect(captureSourceCheckpoint({ sandbox, baseSha })).rejects.toThrow(
-      "Source checkpoint exceeds 4 MiB.",
-    );
+    const capture = captureSourceCheckpoint({ sandbox, baseSha });
+    await expect(capture).rejects.toThrow("Source checkpoint exceeds 4 MiB.");
+    await expect(capture).rejects.toMatchObject({
+      failure: { kind: "script", step: "bundle-size", exitCode: 42 },
+    });
     expect(existsSync(join(sandbox.repoPath, "oversized.bin"))).toBe(true);
     expect(git(sandbox, "rev-parse", "HEAD")).not.toBe(baseSha);
   } finally {
