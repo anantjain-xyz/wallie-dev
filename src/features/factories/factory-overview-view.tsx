@@ -1,21 +1,23 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
 import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
-import { PageContainer, PageHeader, PageSection } from "@/components/ui/page-shell";
+import { PageContainer, PageHeader } from "@/components/ui/page-shell";
+import { ContentSection, ListSheet } from "@/components/ui/page-sections";
 import { Status } from "@/components/ui/status";
+import type {
+  FactoryOverviewData,
+  FactoryOverviewPublishedRelease,
+} from "@/features/factories/factory-overview-data";
+import { OverviewLinkRow, OverviewSetupStep } from "@/features/factories/factory-overview-rows";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
-import type { FactoryOverviewData } from "@/features/factories/factory-overview-data";
+import { releaseLabel } from "@/lib/factory-definitions/release-labels";
 import {
-  workspaceAgentsPath,
-  workspaceAutomationPreviewPath,
-  workspaceContextPath,
   workspaceFactoryDefinitionPath,
-  workspaceGovernancePath,
-  workspaceMemoryPath,
-  workspaceScorersPath,
+  workspaceFactoryPath,
+  workspaceSessionsPath,
   workspaceWorkflowDetailPath,
-  workspaceWorkflowsPath,
 } from "@/lib/routes";
 
 const sandboxLabels: Record<string, string> = {
@@ -24,10 +26,23 @@ const sandboxLabels: Record<string, string> = {
   daytona: "Daytona",
 };
 
-function countLabel(count: number | null, singular: string, plural: string, hasMore = false) {
-  if (count === null) return "Unavailable";
-  const suffix = hasMore ? "+" : "";
-  return `${count}${suffix} ${count === 1 && !hasMore ? singular : plural}`;
+/** Section copy for the sub-navigation groups that Overview writes out. */
+const groupDescriptions: Record<string, string> = {
+  execution: "What a session does and what starts it.",
+  "building-blocks": "Reusable pieces that releases and workflows pin.",
+  environment: "Where sessions run and what they are allowed to do.",
+};
+
+/** Runtime & Releases anchors: the stages field and the Test step. */
+const STAGES_ANCHOR = "#definition-field-stages";
+const TEST_ANCHOR = "#definition-section-test";
+
+function plural(count: number, singular: string, pluralForm = `${singular}s`) {
+  return `${count} ${count === 1 ? singular : pluralForm}`;
+}
+
+function capitalize(text: string) {
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 }
 
 function formatProvider(provider: string) {
@@ -36,80 +51,11 @@ function formatProvider(provider: string) {
     : provider;
 }
 
-function BlueprintStep({
-  detail,
-  href,
-  meta,
-  step,
-  title,
-}: {
-  detail: string;
-  href?: string;
-  meta: string;
-  step: string;
-  title: string;
-}) {
-  const inner = (
-    <>
-      <span className="type-annotation text-muted">{step}</span>
-      <span className="mt-1 block text-sm font-semibold text-foreground">{title}</span>
-      <span className="type-secondary mt-1 block text-muted">{detail}</span>
-      <span className="type-annotation mt-2 block font-medium text-foreground">{meta}</span>
-    </>
-  );
-
-  if (!href) {
-    return <div className="min-w-0 p-4">{inner}</div>;
-  }
-
-  return (
-    <Link
-      className="block min-w-0 p-4 transition-colors hover:bg-control-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
-      href={href}
-      prefetch={false}
-    >
-      {inner}
-    </Link>
-  );
+function stageList(names: readonly string[]) {
+  return names.length ? names.join(" → ") : null;
 }
 
-function AssetRow({
-  description,
-  href,
-  meta,
-  title,
-}: {
-  description: string;
-  href?: string;
-  meta: string;
-  title: string;
-}) {
-  const content = (
-    <div className="min-w-0 space-y-1">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-        <span className="font-medium text-foreground">{title}</span>
-        <span className="type-secondary shrink-0 text-muted">{meta}</span>
-      </div>
-      <p className="type-secondary text-muted">{description}</p>
-    </div>
-  );
-
-  if (!href) {
-    return <li className="px-4 py-3.5">{content}</li>;
-  }
-
-  return (
-    <li>
-      <Link
-        className="block px-4 py-3.5 transition-colors hover:bg-control-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
-        href={href}
-        prefetch={false}
-      >
-        {content}
-      </Link>
-    </li>
-  );
-}
+type RowContent = { details: ReactNode[]; status?: ReactNode };
 
 export function FactoryOverviewView({
   canManageDefinition,
@@ -128,443 +74,443 @@ export function FactoryOverviewView({
   const runtimeHref = canManageDefinition
     ? workspaceFactoryDefinitionPath(workspaceSlug, factoryQuery)
     : undefined;
-  const stagesHref = runtimeHref ? `${runtimeHref}#definition-field-stages` : undefined;
-  const workflowsHref = factory.canManage
-    ? workspaceWorkflowsPath(workspaceSlug, factoryQuery)
-    : undefined;
-  const automationsHref = factory.canManage
-    ? workspaceAutomationPreviewPath(workspaceSlug, factoryQuery)
-    : undefined;
-  const agentsHref = workspaceAgentsPath(workspaceSlug, factoryQuery);
-  const contextHref = factory.canManage
-    ? workspaceContextPath(workspaceSlug, factoryQuery)
-    : undefined;
-  const memoryHref = factory.canManage
-    ? workspaceMemoryPath(workspaceSlug, factoryQuery)
-    : undefined;
-  const scorersHref = workspaceScorersPath(workspaceSlug, factoryQuery);
-  const accessHref = factory.canManage
-    ? workspaceGovernancePath(workspaceSlug, factoryQuery)
-    : undefined;
-
   const published = data.release.kind === "published" ? data.release.release : null;
-  const isReleaseUnavailable = data.release.kind === "unavailable";
-  const stageSummary = data.defaultStageNames.length
-    ? data.defaultStageNames.join(" → ")
-    : "Stages not configured";
+  const unpublished = data.release.kind === "unpublished";
+  const stages = stageList(data.defaultStageNames);
+  const defaultStages = `the default stages${stages ? `, ${stages}` : ""}`;
 
-  const triggerMeta = !factory.canManage
-    ? "Manual launch"
-    : data.automations === null
-      ? "Automations unavailable"
-      : data.automations.publishedCount > 0
-        ? countLabel(
-            data.automations.publishedCount,
-            "published rule",
-            "published rules",
-            data.automations.hasMore,
-          )
-        : data.automations.total > 0
-          ? countLabel(
-              data.automations.total,
-              "draft rule",
-              "draft rules",
-              data.automations.hasMore,
-            )
-          : data.automations.hasMore
-            ? "Rules configured"
-            : "Manual launch · No rules yet";
+  // The sections below are the Factory sub-navigation written out: the same
+  // groups, labels, order and visibility, from the same function.
+  const { groups } = getGroupedWorkspaceNavigation({
+    canManageDefinition,
+    factories: [factory],
+    pathname: workspaceFactoryPath(workspaceSlug),
+    scope: { kind: "factory", factory },
+    workspaceSlug,
+  });
+  const sections = groups.filter(({ id }) => id !== "overview");
 
-  const workflowMeta = !factory.canManage
-    ? isReleaseUnavailable
-      ? "Default workflow unavailable"
-      : stageSummary
-    : data.workflows === null
-      ? isReleaseUnavailable
-        ? "Workflow status unavailable"
-        : `${stageSummary} · Custom workflows unavailable`
-      : data.workflows.total > 0
-        ? `${isReleaseUnavailable ? "Default workflow unavailable" : "Default linear"} + ${countLabel(data.workflows.total, "custom workflow", "custom workflows", data.workflows.hasMore)}`
-        : isReleaseUnavailable
-          ? "Default workflow unavailable"
-          : `Default linear (${stageSummary})`;
+  function workflowsRow(): RowContent {
+    const workflows = data.workflows;
+    if (!workflows) {
+      return { details: ["Couldn’t load custom workflows. Open Workflows to try again."] };
+    }
+    let summary: string;
+    if (workflows.total === 0 && !workflows.hasMore) {
+      summary = unpublished
+        ? `Sessions will run ${defaultStages}. Custom workflows can be edited after the first release.`
+        : `Sessions run ${defaultStages}. No custom workflows yet.`;
+    } else {
+      const count = workflows.hasMore
+        ? `more than ${workflows.total} custom workflows`
+        : plural(workflows.total, "custom workflow");
+      const split = workflows.hasMore
+        ? ""
+        : workflows.publishedCount === 0
+          ? ", not published yet"
+          : `: ${workflows.publishedCount} published, ${plural(workflows.total - workflows.publishedCount, "draft")}`;
+      summary = published
+        ? `The default stages plus ${count}${split}.`
+        : `${capitalize(count)}${split}.${unpublished ? ` Until the first release, sessions run ${defaultStages}.` : ""}`;
+    }
+    const { blocked } = workflows;
+    return {
+      details: [
+        summary,
+        ...blocked.map((workflow) => (
+          <>
+            <Link
+              className="font-medium text-foreground underline underline-offset-4"
+              href={workspaceWorkflowDetailPath(workspaceSlug, workflow.workflowId, factoryQuery)}
+              prefetch={false}
+            >
+              {workflow.displayName}
+            </Link>{" "}
+            {workflow.reason === "definition_changed"
+              ? "can’t start sessions because the factory definition changed. Publish it again."
+              : "can’t start sessions with the current factory setup."}
+          </>
+        )),
+      ],
+      status: blocked.length ? (
+        <Status
+          description="Published workflows that can no longer start sessions."
+          label={`${workflows.hasMore ? "At least " : ""}${blocked.length} can’t start sessions`}
+          value="needs_attention"
+        />
+      ) : undefined,
+    };
+  }
 
-  const buildingBlocksParts = [
-    countLabel(data.agentsCount, "agent", "agents"),
-    countLabel(data.scorersCount, "scorer", "scorers"),
-    ...(factory.canManage && data.contextCount !== null
-      ? [countLabel(data.contextCount, "context doc", "context docs")]
-      : []),
-  ];
+  function automationsRow(): RowContent {
+    const automations = data.automations;
+    if (!automations) {
+      return { details: ["Couldn’t load automations. Open Automations to try again."] };
+    }
+    if (automations.total === 0 && !automations.hasMore) {
+      return {
+        details: [
+          "Rules that start sessions from Linear, GitHub or a schedule. None yet, so sessions start manually.",
+        ],
+      };
+    }
+    const prefix = automations.hasMore ? "At least " : "";
+    const drafts = automations.total - automations.publishedCount;
+    if (automations.publishedCount === 0) {
+      return {
+        details: [
+          `${prefix}${plural(drafts, "draft rule")}. None published, so sessions start manually.`,
+        ],
+      };
+    }
+    const rules = `${prefix}${plural(automations.publishedCount, "published rule")}`;
+    return { details: [drafts > 0 ? `${rules} and ${plural(drafts, "draft")}.` : `${rules}.`] };
+  }
 
-  const runtimeMeta = published
-    ? [
-        published.repositoryName ?? "Repository pinned",
-        sandboxLabels[published.sandboxProvider] ?? published.sandboxProvider,
-        `Release #${published.activationNumber}`,
-      ].join(" · ")
-    : isReleaseUnavailable
-      ? "Release status unavailable"
-      : data.hasDraft
-        ? "Draft saved · Not published yet"
-        : "Not published yet";
+  function agentsRow(): RowContent {
+    if (data.agentsCount === null) return { details: ["Couldn’t load agents."] };
+    if (data.agentsCount === 0) {
+      return {
+        details: ["Reusable prompts and personas. None yet, so sessions use the factory default."],
+      };
+    }
+    const pin = published
+      ? published.pinnedImplementationAgent
+        ? " The live release pins a custom agent."
+        : " The live release uses the factory default."
+      : "";
+    return { details: [`${plural(data.agentsCount, "agent")}.${pin}`] };
+  }
+
+  function contextRow(): RowContent {
+    if (data.contextCount === null) return { details: ["Couldn’t load context sources."] };
+    if (data.contextCount === 0) {
+      return { details: ["Repository documents pinned into runs. No sources yet."] };
+    }
+    const pin = published ? ` The live release pins ${published.pinnedContextCount}.` : "";
+    return { details: [`${plural(data.contextCount, "source")}.${pin}`] };
+  }
+
+  function memoryRow(): RowContent {
+    const memory = data.memory;
+    if (!memory) return { details: ["Couldn’t load memory notes."] };
+    return {
+      details: [
+        memory.approvedCount === 0
+          ? "Team notes learned across runs. None approved yet."
+          : `${plural(memory.approvedCount, "approved note")}.`,
+      ],
+      status:
+        memory.pendingReviewCount > 0 ? (
+          <Status
+            description="Memory notes are waiting for review."
+            label={`${memory.pendingReviewCount} awaiting review`}
+            value="awaiting_review"
+          />
+        ) : undefined,
+    };
+  }
+
+  function scorersRow(): RowContent {
+    if (data.scorersCount === null) return { details: ["Couldn’t load scorers."] };
+    if (data.scorersCount === 0) {
+      return { details: ["Rubrics that score run output. None yet, so runs are not scored."] };
+    }
+    const pin = published ? ` The live release pins ${published.pinnedScorersCount}.` : "";
+    return { details: [`${plural(data.scorersCount, "scorer")}.${pin}`] };
+  }
+
+  function runtimeRow(): RowContent {
+    if (published) {
+      const draft = data.hasDraft ? " A saved draft is waiting." : "";
+      return {
+        details: [
+          `Edit the runtime, test it and publish releases. ${releaseLabel(published.activationNumber)} is live.${draft}`,
+        ],
+      };
+    }
+    if (unpublished) {
+      return {
+        details: [
+          data.hasDraft
+            ? "Repository, sandbox, model and stages. A draft is saved; nothing is published yet."
+            : "Repository, sandbox, model and stages. No draft saved and nothing published yet.",
+        ],
+      };
+    }
+    return {
+      details: ["Edit the runtime, test it and publish releases. Couldn’t load the live release."],
+    };
+  }
+
+  function accessRow(): RowContent {
+    if (data.activeGrantsCount === null) return { details: ["Couldn’t load execution grants."] };
+    if (data.activeGrantsCount === 0) {
+      return {
+        details: [
+          "Who sessions run as. No execution grants yet, so sessions will run as the person who starts them.",
+        ],
+      };
+    }
+    return { details: [`${plural(data.activeGrantsCount, "active execution grant")}.`] };
+  }
+
+  const rowsByLabel: Record<string, () => RowContent> = {
+    Workflows: workflowsRow,
+    Automations: automationsRow,
+    Agents: agentsRow,
+    Context: contextRow,
+    Memory: memoryRow,
+    Scorers: scorersRow,
+    "Runtime & Releases": runtimeRow,
+    Access: accessRow,
+  };
 
   return (
     <PageContainer className="pt-5 sm:pt-10">
       <PageHeader
-        actions={
-          <>
-            {factorySelector}
-            <Status
-              value={published ? "healthy" : "needs_attention"}
-              label={
-                published
-                  ? `Release #${published.activationNumber}`
-                  : isReleaseUnavailable
-                    ? "Release status unavailable"
-                    : "Not published"
-              }
-              description={
-                published
-                  ? "This factory has an active published runtime release for new sessions."
-                  : isReleaseUnavailable
-                    ? "Couldn’t load or verify the active runtime release. Open Runtime & Releases or refresh this page."
-                    : "Publish a factory definition in Runtime & Releases to activate sessions and workflows."
-              }
-            />
-          </>
-        }
+        actions={factorySelector}
         actionsRightOnDesktop
-        description="How this factory turns issues into reviewed pull requests — explore each layer or jump in from the menu."
-        eyebrow="Factory overview"
-        title={factory.name}
+        description={`What is live in ${factory.name}, what is set up, and what to do next.`}
+        title="Overview"
       />
 
-      <div className="space-y-8">
-        {data.release.kind === "unpublished" ? (
-          <section
-            aria-labelledby="factory-getting-started"
-            className="ui-sheet space-y-3 border-s-[3px] border-s-warning p-4 sm:p-5"
-          >
-            <div className="space-y-1">
-              <h2 className="type-section-title" id="factory-getting-started">
-                Getting started
-              </h2>
-              <p className="type-secondary max-w-[68ch] text-muted">
-                {canManageDefinition
-                  ? data.hasDraft
-                    ? "A draft is saved for this factory. Review, run the configuration check, and publish it in Runtime & Releases to activate sessions and custom workflows."
-                    : "Configure a repository, sandbox, and default stages in Runtime & Releases, then publish the first release to start sessions and edit custom workflows."
-                  : "This factory doesn’t have a published runtime release yet. Ask a workspace owner or admin to publish one in Runtime & Releases."}
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {runtimeHref ? (
-                <Link className="ui-button-primary" href={runtimeHref} prefetch={false}>
-                  {data.hasDraft ? "Review & publish runtime" : "Configure & publish runtime"}
-                </Link>
-              ) : null}
-              {workflowsHref ? (
-                <Link className="ui-button" href={workflowsHref} prefetch={false}>
-                  Open Workflows
-                </Link>
-              ) : null}
-            </div>
-          </section>
-        ) : null}
+      <div className="min-w-0 space-y-10">
+        {unpublished ? (
+          <SetupChecklist
+            canManageDefinition={canManageDefinition}
+            hasDraft={data.hasDraft}
+            runtimeHref={runtimeHref}
+            stages={stages}
+          />
+        ) : (
+          <LiveRelease
+            hasDraft={data.hasDraft}
+            newSessionHref={workspaceSessionsPath(workspaceSlug, { ...factoryQuery, create: "1" })}
+            release={published}
+            runtimeHref={runtimeHref}
+          />
+        )}
 
-        {isReleaseUnavailable ? (
-          <section
-            aria-labelledby="factory-release-unavailable"
-            className="ui-sheet space-y-3 border-s-[3px] border-s-warning p-4 sm:p-5"
+        {sections.map((group) => (
+          <ContentSection
+            description={groupDescriptions[group.id]}
+            headingId={`overview-${group.id}-h`}
+            id={`overview-${group.id}`}
+            key={group.id}
+            title={group.label ?? group.id}
           >
-            <div className="space-y-1">
-              <h2 className="type-section-title" id="factory-release-unavailable">
-                Release status unavailable
-              </h2>
-              <p className="type-secondary max-w-[68ch] text-muted">
-                Couldn’t load or verify the active runtime release for this factory. Refresh this
-                page or inspect Runtime &amp; Releases before publishing changes.
-              </p>
-            </div>
-            {runtimeHref ? (
-              <div className="flex flex-wrap gap-2">
-                <Link className="ui-button" href={runtimeHref} prefetch={false}>
-                  Inspect Runtime &amp; Releases
-                </Link>
+            <ListSheet>
+              {group.items.map((item) => {
+                const content = rowsByLabel[item.label]?.() ?? { details: [] };
+                return (
+                  <OverviewLinkRow
+                    details={content.details}
+                    href={item.href}
+                    key={item.label}
+                    label={item.label}
+                    status={content.status}
+                  />
+                );
+              })}
+            </ListSheet>
+          </ContentSection>
+        ))}
+
+        {factory.canManage ? null : (
+          <p className="type-secondary text-muted">
+            Workflows, automations, context, memory and access are managed by factory managers.
+          </p>
+        )}
+      </div>
+    </PageContainer>
+  );
+}
+
+/** While nothing is published: the three steps to the first session, one button on the current step. */
+function SetupChecklist({
+  canManageDefinition,
+  hasDraft,
+  runtimeHref,
+  stages,
+}: {
+  canManageDefinition: boolean;
+  hasDraft: boolean;
+  runtimeHref?: string;
+  stages: string | null;
+}) {
+  const waiting = "Waiting on a workspace owner or admin.";
+  const configure = `Choose the repository, sandbox, model and stages, then save a draft.${stages ? ` Stages start as ${stages}.` : ""}`;
+  const test = "Run the configuration test on the saved draft, then publish the first release.";
+  return (
+    <ContentSection
+      actions={<Status label="Not published" value="not_started" />}
+      description="Three steps to the first session. Everything further down is optional and can wait."
+      headingId="overview-setup-h"
+      id="overview-setup"
+      title="Set up this factory"
+    >
+      <ol className="ui-sheet divide-y divide-border">
+        <OverviewSetupStep
+          action={
+            runtimeHref && !hasDraft ? (
+              <Link className="ui-button-primary shrink-0" href={runtimeHref} prefetch={false}>
+                Configure runtime
+              </Link>
+            ) : undefined
+          }
+          description={canManageDefinition ? configure : `${configure} ${waiting}`}
+          number={1}
+          status={hasDraft ? <Status label="Draft saved" value="healthy" /> : undefined}
+          title="Configure the runtime"
+        />
+        <OverviewSetupStep
+          action={
+            runtimeHref && hasDraft ? (
+              <Link
+                className="ui-button-primary shrink-0"
+                href={`${runtimeHref}${TEST_ANCHOR}`}
+                prefetch={false}
+              >
+                Test and publish
+              </Link>
+            ) : undefined
+          }
+          description={
+            !canManageDefinition
+              ? `${test} ${waiting}`
+              : hasDraft
+                ? test
+                : `${test} Needs a saved draft.`
+          }
+          number={2}
+          title="Test and publish"
+        />
+        <OverviewSetupStep
+          description="Start one from New session. Needs a published release."
+          number={3}
+          title="Start a session"
+        />
+      </ol>
+    </ContentSection>
+  );
+}
+
+/** Once a release is live (or its status could not be loaded): what new sessions run. */
+function LiveRelease({
+  hasDraft,
+  newSessionHref,
+  release,
+  runtimeHref,
+}: {
+  hasDraft: boolean;
+  newSessionHref: string;
+  /** Null when the release could not be loaded or verified. */
+  release: FactoryOverviewPublishedRelease | null;
+  runtimeHref?: string;
+}) {
+  return (
+    <ContentSection
+      description="What every new session in this factory starts with."
+      headingId="overview-live-h"
+      id="overview-live"
+      title="Live release"
+    >
+      {release ? (
+        <div className="ui-sheet min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 p-4 sm:p-5">
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-semibold text-foreground">
+                  {releaseLabel(release.activationNumber)}
+                </span>
+                <Status
+                  description="New sessions in this factory use this release."
+                  label="Live"
+                  value="healthy"
+                />
               </div>
-            ) : null}
-          </section>
-        ) : null}
-
-        <PageSection
-          tagline="Click any layer to inspect or configure how sessions run in this factory."
-          title="How a session runs here"
-        >
-          <div className="ui-sheet grid divide-y divide-border sm:grid-cols-2 sm:divide-x lg:grid-cols-4 lg:divide-y-0">
-            <BlueprintStep
-              detail="Start manually or automatically from Linear, GitHub, or schedules."
-              href={automationsHref}
-              meta={triggerMeta}
-              step="1. Trigger"
-              title="Automations"
-            />
-            <BlueprintStep
-              detail="Default linear stages or custom multi-step workflows."
-              href={workflowsHref ?? stagesHref}
-              meta={workflowMeta}
-              step="2. Execution flow"
-              title="Workflows"
-            />
-            <BlueprintStep
-              detail="Reusable prompts, repo docs, learned notes, and rubrics."
-              href={agentsHref}
-              meta={buildingBlocksParts.join(" · ")}
-              step="3. Building blocks"
-              title="Agents & knowledge"
-            />
-            <BlueprintStep
-              detail="Shared repository, sandbox, default model, grants, and releases."
-              href={runtimeHref ?? accessHref}
-              meta={runtimeMeta}
-              step="4. Foundation"
-              title="Runtime & Access"
-            />
+              <p className="type-secondary max-w-[65ch] text-muted">
+                New sessions use this release. Existing sessions keep the release they started with.
+              </p>
+              {hasDraft && runtimeHref ? (
+                <p className="type-secondary max-w-[65ch] text-muted">
+                  A saved draft is waiting.{" "}
+                  <Link
+                    className="text-accent underline underline-offset-2"
+                    href={runtimeHref}
+                    prefetch={false}
+                  >
+                    Review it in Runtime &amp; Releases
+                  </Link>
+                </p>
+              ) : null}
+            </div>
+            <Link className="ui-button-primary shrink-0" href={newSessionHref} prefetch={false}>
+              New session
+            </Link>
           </div>
-        </PageSection>
-
-        <div className="grid gap-8 lg:grid-cols-2">
-          <PageSection
-            actions={
-              workflowsHref ? (
-                <Link className="ui-button" href={workflowsHref} prefetch={false}>
-                  Manage workflows
-                </Link>
-              ) : undefined
-            }
-            tagline="Execution flows for new sessions."
-            title="Workflows"
-          >
-            <div className="ui-sheet divide-y divide-border">
-              <div className="flex flex-wrap items-center justify-between gap-3 p-4">
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-foreground">Default linear workflow</span>
-                    <Status
-                      value={
-                        published
-                          ? "healthy"
-                          : isReleaseUnavailable
-                            ? "needs_attention"
-                            : "not_started"
-                      }
-                      label={
-                        published
-                          ? "Default"
-                          : isReleaseUnavailable
-                            ? "Status unavailable"
-                            : "Not published"
-                      }
-                    />
-                  </div>
-                  <p className="type-secondary text-muted">
-                    {isReleaseUnavailable
-                      ? "Couldn’t load stages for the active release."
-                      : stageSummary}
-                  </p>
-                </div>
-                {stagesHref ? (
-                  <Link className="ui-button shrink-0" href={stagesHref} prefetch={false}>
+          <div className="border-t border-border px-4 pb-3 pt-2 sm:px-5">
+            <dl className="ui-metadata-list">
+              <Fact term="Stages">
+                {stageList(release.stageNames) ?? "Not configured"}
+                {runtimeHref ? (
+                  <Link
+                    className="ms-2 whitespace-nowrap text-accent underline underline-offset-2"
+                    href={`${runtimeHref}${STAGES_ANCHOR}`}
+                    prefetch={false}
+                  >
                     Edit stages
                   </Link>
                 ) : null}
-              </div>
-
-              {factory.canManage ? (
-                data.workflows === null ? (
-                  <p className="type-secondary px-4 py-3.5 text-muted">
-                    Couldn’t load custom workflows. Open Workflows or refresh this page to try
-                    again.
-                  </p>
-                ) : data.workflows.items.length > 0 ? (
-                  <ul className="divide-y divide-border">
-                    {data.workflows.items.map((workflow) => (
-                      <li
-                        className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-                        key={workflow.workflowId}
-                      >
-                        <div className="min-w-0">
-                          <Link
-                            className="font-medium text-foreground underline underline-offset-4 hover:text-accent wrap-anywhere"
-                            href={workspaceWorkflowDetailPath(workspaceSlug, workflow.workflowId, {
-                              factory: factory.id,
-                            })}
-                            prefetch={false}
-                          >
-                            {workflow.displayName}
-                          </Link>
-                        </div>
-                        <Status
-                          value={
-                            workflow.publishedNumber
-                              ? workflow.intake === "eligible"
-                                ? "healthy"
-                                : "needs_attention"
-                              : "not_started"
-                          }
-                          label={
-                            workflow.publishedNumber
-                              ? `Published v${workflow.publishedNumber}`
-                              : "Draft"
-                          }
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="type-secondary px-4 py-3.5 text-muted">
-                    No custom workflows yet. Sessions use the default linear workflow unless you
-                    publish a custom workflow.
-                  </p>
-                )
-              ) : (
-                <p className="type-secondary px-4 py-3.5 text-muted">
-                  Custom workflows require factory manager access.
-                </p>
-              )}
-            </div>
-          </PageSection>
-
-          <PageSection
-            tagline="Versioned factory assets pinned by releases and workflows."
-            title="Building blocks"
-          >
-            <ul className="ui-sheet divide-y divide-border">
-              <AssetRow
-                description="Reusable system prompts and agent personas."
-                href={agentsHref}
-                meta={
-                  published
-                    ? `${countLabel(data.agentsCount, "agent", "agents")} · ${published.pinnedImplementationAgent ? "Custom pinned" : "Using default"}`
-                    : countLabel(data.agentsCount, "agent", "agents")
-                }
-                title="Agents"
-              />
-              {factory.canManage ? (
-                <AssetRow
-                  description="Repository documents synced from GitHub and pinned into runs."
-                  href={contextHref}
-                  meta={
-                    published
-                      ? `${countLabel(data.contextCount, "source", "sources")} · ${published.pinnedContextCount} pinned`
-                      : countLabel(data.contextCount, "source", "sources")
-                  }
-                  title="Context"
-                />
-              ) : null}
-              {factory.canManage ? (
-                <AssetRow
-                  description="Curated team notes learned across runs and approved for future sessions."
-                  href={memoryHref}
-                  meta={
-                    data.memory
-                      ? data.memory.pendingReviewCount > 0
-                        ? `${data.memory.approvedCount} approved · ${data.memory.pendingReviewCount} awaiting review`
-                        : `${countLabel(data.memory.approvedCount, "approved note", "approved notes")}`
-                      : "Unavailable"
-                  }
-                  title="Memory"
-                />
-              ) : null}
-              <AssetRow
-                description="Evaluation rubrics that score run diffs, artifacts, and validation evidence."
-                href={scorersHref}
-                meta={
-                  published
-                    ? `${countLabel(data.scorersCount, "scorer", "scorers")} · ${published.pinnedScorersCount} pinned`
-                    : countLabel(data.scorersCount, "scorer", "scorers")
-                }
-                title="Scorers"
-              />
-            </ul>
-          </PageSection>
-        </div>
-
-        <PageSection
-          actions={
-            <div className="flex flex-wrap gap-2">
-              {runtimeHref ? (
-                <Link className="ui-button" href={runtimeHref} prefetch={false}>
-                  Runtime &amp; Releases
-                </Link>
-              ) : null}
-              {accessHref ? (
-                <Link className="ui-button" href={accessHref} prefetch={false}>
-                  Access
-                </Link>
-              ) : null}
-            </div>
-          }
-          tagline="Shared execution environment and security boundaries for this factory."
-          title="Environment"
-        >
-          <div className="ui-sheet grid divide-y divide-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-            <div className="min-w-0 p-4">
-              <p className="type-label text-muted">Active release</p>
-              <p className="mt-1 font-medium text-foreground">
-                {published
-                  ? `#${published.activationNumber}`
-                  : isReleaseUnavailable
-                    ? "Unavailable"
-                    : "Not published"}
-              </p>
-              <p className="type-secondary mt-0.5 text-muted">
-                {published
-                  ? `${published.repositoryName ?? "Repository configured"} · ${sandboxLabels[published.sandboxProvider] ?? published.sandboxProvider}`
-                  : isReleaseUnavailable
-                    ? "Couldn’t verify the active release. Inspect Runtime & Releases."
-                    : data.hasDraft
-                      ? "Draft ready to test and publish."
-                      : "No definition draft saved yet."}
-              </p>
-            </div>
-            <div className="min-w-0 p-4">
-              <p className="type-label text-muted">Default model &amp; tools</p>
-              <p className="mt-1 font-medium text-foreground wrap-anywhere">
-                {published
-                  ? `${formatProvider(published.agentProvider)} · ${published.agentModel}`
-                  : isReleaseUnavailable
-                    ? "Unavailable"
-                    : "Not configured"}
-              </p>
-              <p className="type-secondary mt-0.5 text-muted">
-                {published
-                  ? `${countLabel(published.pinnedSkillsCount, "skill", "skills")} · ${countLabel(published.pinnedMcpCount, "MCP tool", "MCP tools")}`
-                  : isReleaseUnavailable
-                    ? "Couldn’t load pinned model and tool configuration."
-                    : "Configured in Runtime & Releases."}
-              </p>
-            </div>
-            <div className="min-w-0 p-4">
-              <p className="type-label text-muted">Execution authority</p>
-              <p className="mt-1 font-medium text-foreground">
-                {published
-                  ? published.hasExecutionGrant
-                    ? "Service execution grant"
-                    : "Session creator"
-                  : isReleaseUnavailable
-                    ? "Unavailable"
-                    : "Not published"}
-              </p>
-              <p className="type-secondary mt-0.5 text-muted">
-                {factory.canManage
-                  ? countLabel(data.activeGrantsCount, "active grant", "active grants")
-                  : "Managed by factory managers."}
-              </p>
-            </div>
+              </Fact>
+              <Fact term="Repository">{release.repositoryName ?? "Unavailable"}</Fact>
+              <Fact term="Sandbox">
+                {sandboxLabels[release.sandboxProvider] ?? release.sandboxProvider}
+              </Fact>
+              <Fact term="Model">
+                {formatProvider(release.agentProvider)} · {release.agentModel}
+              </Fact>
+              <Fact term="Runs as">
+                {release.hasExecutionGrant
+                  ? "Service execution grant"
+                  : "The person who starts the session"}
+              </Fact>
+              <Fact term="Skills and tools">
+                {plural(release.pinnedSkillsCount, "skill")} ·{" "}
+                {plural(release.pinnedMcpCount, "MCP tool")}
+              </Fact>
+            </dl>
           </div>
-        </PageSection>
-      </div>
-    </PageContainer>
+        </div>
+      ) : (
+        <div className="ui-sheet min-w-0 space-y-3 p-4 sm:p-5">
+          <Status
+            description="Couldn’t load or verify the live release."
+            label="Status unavailable"
+            value="needs_attention"
+          />
+          <p className="type-secondary max-w-[65ch] text-muted">
+            {runtimeHref
+              ? "Couldn’t load or verify the live release for this factory. Refresh this page or open Runtime & Releases before publishing changes."
+              : "Couldn’t load or verify the live release for this factory. Refresh this page to try again."}
+          </p>
+          {runtimeHref ? (
+            <Link className="ui-button" href={runtimeHref} prefetch={false}>
+              Open Runtime &amp; Releases
+            </Link>
+          ) : null}
+        </div>
+      )}
+    </ContentSection>
+  );
+}
+
+function Fact({ children, term }: { children: ReactNode; term: string }) {
+  return (
+    <div className="ui-metadata-item">
+      <dt className="ui-metadata-term">{term}</dt>
+      <dd className="ui-metadata-value wrap-anywhere">{children}</dd>
+    </div>
   );
 }

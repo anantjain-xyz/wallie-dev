@@ -72,7 +72,7 @@ test("Factory views keep one current link and the selected factory on desktop an
     await link("Overview").click();
     await expect(page).toHaveURL(scoped("factory"));
     await expectCurrent("Overview");
-    await expect(page.getByRole("heading", { name: "How a session runs here" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Building blocks", level: 2 })).toBeVisible();
 
     await link("Runtime & Releases").click();
     await expect(page).toHaveURL(runtime);
