@@ -152,6 +152,25 @@ export async function loadGovernance(
             .limit(pageSize + 1)
         : null;
   const showApproval = canApprove && (!source || source.kind === "principal");
+  // Every grant that can still issue a machine token, read apart from the grant
+  // page so the main page's token form isn't limited to the grants on screen.
+  const issuableGrants = async () => {
+    const pageLength = 500;
+    const rows: NonNullable<Awaited<ReturnType<typeof grantsQuery>>["data"]> = [];
+    let after: string | undefined;
+    do {
+      const query = grantsQuery()
+        .is("revoked_at", null)
+        .gt("expires_at", new Date(asOf).toISOString())
+        .order("id")
+        .limit(pageLength);
+      const { data, error } = await (after ? query.gt("id", after) : query);
+      if (error) throw error;
+      rows.push(...data.filter(({ command_scopes }) => command_scopes.length > 0));
+      after = data.length === pageLength ? data.at(-1)?.id : undefined;
+    } while (after);
+    return rows;
+  };
   const principalChoices = async () => {
     const pageLength = 500;
     const choices: { id: string; label: string }[] = [];
@@ -178,6 +197,7 @@ export async function loadGovernance(
     selectedPrincipal,
     selectedGrant,
     tokens,
+    issuable,
     credentialPage,
     selectedCredential,
     publishedCredential,
@@ -195,6 +215,7 @@ export async function loadGovernance(
     source?.kind === "principal" ? principalsQuery().eq("id", source.id).maybeSingle() : null,
     source?.kind === "grant" ? grantsQuery().eq("id", source.id).maybeSingle() : null,
     tokenPage && (afterToken ? tokenPage.gt("id", afterToken) : tokenPage),
+    canApprove && !source ? issuableGrants() : [],
     !source
       ? supabase.rpc("read_factory_credential_ownership", {
           ...credentialScope,
@@ -255,12 +276,15 @@ export async function loadGovernance(
         })
       : { events: [], nextCursor: null },
   ]);
+  // On the main page a failed token read leaves the Machine tokens section
+  // unavailable and the rest of Access in place; a grant view still fails whole.
+  const tokensUnavailable = !source && Boolean(tokens?.error);
   for (const response of [
     principals,
     grants,
     selectedPrincipal,
     selectedGrant,
-    tokens,
+    tokensUnavailable ? null : tokens,
     credentialPage,
     selectedCredential,
     publishedCredential,
@@ -318,11 +342,16 @@ export async function loadGovernance(
         .eq("kind", "human")
         .in("id", [...new Set(historicalIds)])
     : null;
-  const tokenList = resourcePage(tokens?.data ?? [], null);
+  const tokenList = resourcePage((!tokensUnavailable && tokens?.data) || [], null);
   const evidence = await loadGovernanceEvidence(scope, {
     asOf,
     bindings,
-    tokenGrantIds: source ? [] : tokenList.entries.map((token) => token.execution_grant_id),
+    tokenGrantIds: source
+      ? []
+      : [
+          ...tokenList.entries.map((token) => token.execution_grant_id),
+          ...issuable.map(({ id }) => id),
+        ],
     events: audit.events,
     source,
     visibleGrants: source ? (grantList.selected ? [grantList.selected] : []) : grantList.entries,
@@ -338,6 +367,8 @@ export async function loadGovernance(
     canApprove,
     grantList,
     tokenList,
+    tokensUnavailable,
+    issuableGrants: issuable,
     principalList,
     principalOptions: approvalPrincipals,
     memberOptions: (members?.data ?? historicalMembers?.data ?? []).map((row) => ({

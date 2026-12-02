@@ -217,10 +217,10 @@ function AccessOverview({
   ) => workspaceGovernancePath(workspaceSlug, { factory: factory.id, ...query, [key]: value });
   const hasPrincipal = data.principalOptions.length > 0 || principalList.entries.length > 0;
   const hasGrants = grantList.entries.length > 0 || Boolean(query.afterGrant);
-  const grantStates = grantList.entries.map((grant) => ({ grant, ...grantState(data, grant) }));
-  const issuableGrants = grantStates
-    .filter(({ current, grant }) => current && grant.command_scopes.length > 0)
-    .map(({ grant }) => ({ ...grant, label: grantName(data, grant) }));
+  // Read apart from the grant page, so a later page's grant can still issue tokens.
+  const issuableGrants = data.issuableGrants
+    .filter((grant) => grantState(data, grant).current && grant.command_scopes.length > 0)
+    .map((grant) => ({ ...grant, label: grantName(data, grant) }));
   const tokenGrants = [
     ...grantList.entries,
     ...data.evidence.grants.filter(({ id }) => !grantList.entries.some((grant) => grant.id === id)),
@@ -369,6 +369,7 @@ function AccessOverview({
         paged={Boolean(query.afterToken)}
         showGrant
         tokens={tokenList.entries}
+        unavailable={data.tokensUnavailable}
         workspaceId={scope.workspaceId}
       />
 

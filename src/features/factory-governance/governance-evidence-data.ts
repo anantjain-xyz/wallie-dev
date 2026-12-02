@@ -85,7 +85,7 @@ export async function loadGovernanceEvidence(
     }[];
     events: FactoryAuditEvent[];
     source?: FactoryAuditSource;
-    /** Grants of the listed machine tokens, so each token row can name its grant. */
+    /** Grants of the listed machine tokens and grants that can issue one, so each can be named. */
     tokenGrantIds?: string[];
     visibleGrants: Grant[];
   },
