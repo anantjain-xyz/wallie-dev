@@ -304,8 +304,8 @@ it("keeps a new machine token on screen until Done when no grant can issue anoth
 it("shows a new machine token only on the factory it was created for", async () => {
   const value = "synthetic-token-not-a-credential";
   let respond: (response: Response) => void = () => undefined;
-  const fetch = vi.fn(
-    (_url: string) =>
+  const fetch = vi.fn<(url: string) => Promise<Response>>(
+    () =>
       new Promise<Response>((resolve) => {
         respond = resolve;
       }),
