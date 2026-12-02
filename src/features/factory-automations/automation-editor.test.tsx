@@ -64,7 +64,7 @@ const linearEndpoint = "/api/example/connectors";
 const linearMappingId = fixtureId("101");
 const savedStateId = fixtureId("102");
 
-it("asks for a target when a new rule has an eligible choice", async () => {
+it("asks for a target when a new automation has an eligible choice", async () => {
   render(
     <AutomationEditor
       workspaceId={fixtureId("009")}
@@ -133,12 +133,12 @@ it.each([false, true])(
     });
     expect(publish).toHaveAccessibleDescription(
       isReplacement
-        ? /Pending events for the previous revision won’t start sessions.*doesn’t resume a paused rule/
-        : /enables this rule for matching events/,
+        ? /Pending events for the previous revision won’t start sessions.*doesn’t resume a paused automation/
+        : /enables this automation for matching events/,
     );
     expect(fetch).not.toHaveBeenCalled();
     await userEvent.click(publish);
-    expect(await screen.findByRole("status")).toHaveTextContent("Revision 2 published.");
+    expect(await screen.findByText("Revision 2 published.")).toHaveAttribute("role", "status");
     expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toEqual({
       action: "publish",
       expectedRevisionId: initial.draftRevisionId,
@@ -236,13 +236,13 @@ async function rebaseToLinear(canDiscover: boolean) {
     </AutomationLinearCatalog>,
   );
   expect(fetch).not.toHaveBeenCalled();
-  const name = screen.getByRole("textbox", { name: "Rule name" });
+  const name = screen.getByRole("textbox", { name: "Automation name" });
   await user.clear(name);
   await user.type(name, "My retained edit");
   await user.click(screen.getByRole("button", { name: "Save draft" }));
   await user.click(await screen.findByRole("button", { name: "Merge with saved draft" }));
   expect(await screen.findByText(/Merged with revision 2/)).toBeVisible();
-  expect(screen.getByRole("textbox", { name: "Rule name" })).toHaveValue("My retained edit");
+  expect(screen.getByRole("textbox", { name: "Automation name" })).toHaveValue("My retained edit");
   expect(screen.getByRole("combobox", { name: "Trigger" })).toHaveTextContent("Linear issue state");
   return { user, fetch };
 }
@@ -293,13 +293,18 @@ it.each([
     expect(fetch).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Save draft" }));
   } else {
-    await user.type(screen.getByRole("textbox", { name: "Rule name" }), name);
+    await user.type(screen.getByRole("textbox", { name: "Automation name" }), name);
     await user.click(screen.getByRole("combobox", { name: "Agent or workflow" }));
     await user.click(screen.getByRole("option", { name: "Agent: Fixture reviewer" }));
     await user.clear(input);
     await user.type(input, timeZone);
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     await user.keyboard("{Enter}");
+    expect(input).toHaveValue(timeZone);
+    // The pinned Save draft button submits the form from outside it (form attribute).
+    const save = screen.getByRole("button", { name: "Save draft" });
+    expect(save).toHaveAttribute("form", input.closest("form")?.id);
+    await user.click(save);
   }
 
   await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
@@ -336,7 +341,7 @@ it("retains a stale edit and uses the current revision only after explicit rebas
     />,
   );
 
-  const name = screen.getByRole("textbox", { name: "Rule name" });
+  const name = screen.getByRole("textbox", { name: "Automation name" });
   const save = screen.getByRole("button", { name: "Save draft" });
   await user.clear(name);
   await user.type(name, "My retained edit");
@@ -362,12 +367,12 @@ it("retains a stale edit and uses the current revision only after explicit rebas
   expect(await screen.findByRole("alert")).toHaveTextContent("Both drafts changed");
   expect(save).toBeDisabled();
   await user.click(screen.getByRole("button", { name: "Keep my values for conflicts" }));
-  expect(await screen.findByRole("status")).toHaveTextContent("Merged with revision 2");
-  expect(screen.getByRole("textbox", { name: "Rule name" })).toHaveValue("My retained edit");
+  expect(await screen.findByText(/Merged with revision 2/)).toHaveAttribute("role", "status");
+  expect(screen.getByRole("textbox", { name: "Automation name" })).toHaveValue("My retained edit");
   expect(fetch.mock.calls[2][1]?.method).toBeUndefined();
 
   await user.click(save);
-  expect(await screen.findByRole("status")).toHaveTextContent("Draft revision 3 saved");
+  expect(await screen.findByText(/Draft revision 3 saved/)).toHaveAttribute("role", "status");
   expect(JSON.parse(String(fetch.mock.calls[3][1]?.body))).toMatchObject({
     action: "save",
     expectedRevisionId: fixtureId("012"),
@@ -394,12 +399,12 @@ it("keeps rebased Linear filters read-only for a factory-only manager without a 
   expect(screen.getByText(/Only workspace owners and admins can look up/)).toBeVisible();
   expect(screen.getByText("Saved Linear state · Unavailable in lookup")).toBeVisible();
   expect(screen.getByRole("combobox", { name: "Add Linear state" })).toBeDisabled();
-  const form = screen.getByRole("textbox", { name: "Rule name" }).closest("form");
+  const form = screen.getByRole("textbox", { name: "Automation name" }).closest("form");
   expect(new FormData(form ?? undefined).get("stateIds")).toBe(savedStateId);
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 
-it("saves retained edits to the rule created before its response was lost", async () => {
+it("saves retained edits to the automation created before its response was lost", async () => {
   vi.spyOn(crypto, "randomUUID").mockReturnValue("66410000-0000-4000-8000-000000000010");
   const fetch = vi
     .fn<typeof globalThis.fetch>()
@@ -420,7 +425,7 @@ it("saves retained edits to the rule created before its response was lost", asyn
     />,
   );
 
-  const name = screen.getByRole("textbox", { name: "Rule name" });
+  const name = screen.getByRole("textbox", { name: "Automation name" });
   const save = screen.getByRole("button", { name: "Save draft" });
   await user.type(name, "First draft");
   await user.click(screen.getByRole("combobox", { name: "Agent or workflow" }));
@@ -431,10 +436,10 @@ it("saves retained edits to the rule created before its response was lost", asyn
   await user.type(name, "Edited draft");
   await user.click(save);
 
-  expect(await screen.findByRole("status")).toHaveTextContent("Merged with revision 1");
-  expect(screen.getByRole("textbox", { name: "Rule name" })).toHaveValue("Edited draft");
+  expect(await screen.findByText(/Merged with revision 1/)).toHaveAttribute("role", "status");
+  expect(screen.getByRole("textbox", { name: "Automation name" })).toHaveValue("Edited draft");
   await user.click(save);
-  expect(await screen.findByRole("status")).toHaveTextContent("Draft revision 2 saved");
+  expect(await screen.findByText(/Draft revision 2 saved/)).toHaveAttribute("role", "status");
   for (const request of fetch.mock.calls.slice(0, 2)) {
     expect(JSON.parse(String(request[1]?.body))).toMatchObject({ automationId: fixtureId("010") });
   }

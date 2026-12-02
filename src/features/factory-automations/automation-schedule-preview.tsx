@@ -1,92 +1,79 @@
-import { PageSection } from "@/components/ui/page-shell";
+import { SectionPanel } from "@/components/ui/page-sections";
 import type { previewFactoryAutomationSchedule } from "@/lib/factory-automations/schedule-service";
 
 export type AutomationScheduleEvidence = Awaited<
   ReturnType<typeof previewFactoryAutomationSchedule>
 >;
 
+export function automationTimeFormatter(timeZone?: string) {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
+}
+
+/**
+ * The read-only "Next scheduled times" panel under the schedule fields. It
+ * shows the saved revision's calendar; catch-up and the last resume belong to
+ * "Status", where pausing and resuming happen.
+ */
 export function AutomationSchedulePreview({
   preview,
+  tagline,
   timeZone,
 }: {
   preview: AutomationScheduleEvidence;
+  tagline?: string;
   timeZone: string;
 }) {
-  const formatter = preview?.available
-    ? new Intl.DateTimeFormat("en-US", {
-        timeZone,
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-        timeZoneName: "short",
-      })
-    : null;
-
-  function time(value: string) {
-    return <time dateTime={value}>{formatter?.format(new Date(value)) ?? value}</time>;
-  }
+  const formatter = preview?.available ? automationTimeFormatter(timeZone) : null;
+  const title =
+    preview?.available && !(preview.current && !preview.archived && !preview.paused)
+      ? "Upcoming calendar matches"
+      : "Next scheduled times";
 
   return (
-    <PageSection title="Schedule" tagline={timeZone}>
-      <div className="ui-sheet min-w-0 space-y-4 p-4 text-sm sm:p-6">
+    <SectionPanel
+      anchorId="automation-schedule"
+      readOnly
+      tagline={tagline ? `${tagline} · ${timeZone}` : timeZone}
+      title={title}
+    >
+      <div className="ui-sheet min-w-0 p-4 text-sm sm:p-5">
         {!preview ? (
           <p className="text-danger" role="alert">
             Could not load the schedule. Refresh this page to try again.
           </p>
         ) : !preview.available ? (
           <p className="text-danger">This schedule or time zone is unavailable.</p>
+        ) : preview.next.length ? (
+          <ul className="space-y-1 text-muted">
+            {preview.next.map((instant) => (
+              <li key={instant}>
+                <time dateTime={instant}>{formatter?.format(new Date(instant)) ?? instant}</time>
+              </li>
+            ))}
+          </ul>
         ) : (
-          <>
-            <div className="space-y-1.5">
-              <h3 className="type-label">
-                {preview.current && !preview.archived && !preview.paused
-                  ? "Next scheduled times"
-                  : "Upcoming calendar matches"}
-              </h3>
-              {preview.next.length ? (
-                <ul className="space-y-1 text-muted">
-                  {preview.next.map((instant) => (
-                    <li key={instant}>{time(instant)}</li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-muted">No matches in the next eight years.</p>
-              )}
-            </div>
-            {preview.catchUp ? (
-              <div className="space-y-1.5 border-t border-border pt-4">
-                <h3 className="type-label">
-                  {preview.paused ? "Catch-up preview on resume" : "Resume pending"}
-                </h3>
-                {preview.catchUp.occurrenceAt ? (
-                  <p className="text-muted">
-                    Would queue one missed event for {time(preview.catchUp.occurrenceAt)}.
-                  </p>
-                ) : (
-                  <p className="text-muted">Wouldn’t queue a missed event.</p>
-                )}
-                <p className="type-secondary text-muted">
-                  Calculated through {time(preview.catchUp.through)}.
-                </p>
-              </div>
-            ) : null}
-            {preview.lastResume ? (
-              <div className="space-y-1.5 border-t border-border pt-4">
-                <h3 className="type-label">Last resume at {time(preview.lastResume.through)}</h3>
-                {preview.lastResume.occurrenceAt ? (
-                  <p className="text-muted">
-                    Queued one missed event for {time(preview.lastResume.occurrenceAt)}.
-                  </p>
-                ) : (
-                  <p className="text-muted">No missed event was queued.</p>
-                )}
-              </div>
-            ) : null}
-          </>
+          <p className="text-muted">No matches in the next eight years.</p>
         )}
       </div>
-    </PageSection>
+    </SectionPanel>
+  );
+}
+
+/** Stands in for the schedule preview before the first save. */
+export function AutomationSchedulePreviewPending() {
+  return (
+    <SectionPanel anchorId="automation-schedule" readOnly title="Next scheduled times">
+      <p className="ui-sheet min-w-0 p-4 text-sm text-muted sm:p-5">
+        Save the draft to see the next scheduled times.
+      </p>
+    </SectionPanel>
   );
 }

@@ -3,8 +3,9 @@
 import { useId, useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
-import { MetadataItem, MetadataList, PageSection } from "@/components/ui/page-shell";
+import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select";
+import { Status } from "@/components/ui/status";
 import {
   automationDryRunNamesHeader,
   automationDryRunRequestSchema,
@@ -13,7 +14,11 @@ import {
   type AutomationDryRunResponse,
 } from "@/lib/factory-automations/dry-run-contracts";
 
-import { automationPullRequestActionOptions, automationTriggerLabels } from "./automation-labels";
+import {
+  automationPullRequestActionOptions,
+  automationStatuses,
+  automationTriggerLabels,
+} from "./automation-labels";
 import { useAutomationLinearCatalog } from "./automation-linear-catalog";
 import {
   AutomationLinearSample,
@@ -45,7 +50,7 @@ function assignmentDenial(
 ) {
   if (assignment.reason === "authority_changing")
     return "The target is changing. Try again in a moment.";
-  if (assignment.reason === "archived") return "This rule or factory is archived.";
+  if (assignment.reason === "archived") return "This automation or factory is archived.";
   switch (assignment.message) {
     case "Select the current factory definition and its named agent and credential binding.":
     case "Check that the assigned execution grant is current and its budget payer is active.":
@@ -130,28 +135,39 @@ function Eligibility({
         return value;
     }
   }
+  const outcome = schedule
+    ? assignment.status === "eligible"
+      ? automationStatuses.targetEligible
+      : automationStatuses.targetUnavailable
+    : decision.matched
+      ? automationStatuses.eventMatches
+      : automationStatuses.eventDoesNotMatch;
+  const target =
+    assignment.status === "eligible"
+      ? automationStatuses.targetEligible
+      : automationStatuses.targetUnavailable;
   return (
-    <div className="space-y-4" aria-label="Dry run results" role="region">
+    <div
+      className="space-y-4 border-t border-border pt-5"
+      aria-label="Dry run results"
+      role="region"
+    >
       <div className="space-y-1">
-        <h3 className="type-label text-foreground">
-          {schedule
-            ? assignment.status === "eligible"
-              ? "Target eligible"
-              : "Target unavailable"
-            : decision.matched
-              ? "Event matches"
-              : "Event does not match"}
-        </h3>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span className="text-sm font-semibold text-foreground">Result</span>
+          <h3>
+            <Status compact label={outcome.label} value={outcome.value} />
+          </h3>
+          {!schedule ? <Status compact label={target.label} value={target.value} /> : null}
+        </div>
         {assignment.status === "denied" ? (
           <p className="break-words text-sm text-danger">
             {!schedule && "Target unavailable. "}
             {assignmentDenial(assignment)}
           </p>
-        ) : !schedule ? (
-          <p className="text-sm text-muted">The target is eligible for this rule.</p>
         ) : null}
       </div>
-      <MetadataList className="grid gap-x-5 gap-y-3 sm:grid-cols-2">
+      <MetadataList className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
         {assignment.status === "eligible" ? (
           <>
             <MetadataItem label="Agent" value={assignment.agentName} />
@@ -175,20 +191,23 @@ function Eligibility({
       </MetadataList>
       {!schedule ? (
         <ul aria-label="Filter checks" className="divide-y divide-border border-y border-border">
-          {decision.checks.map((check) => (
-            <li
-              key={check.field}
-              className="grid min-w-0 gap-1 py-3 sm:grid-cols-[9rem_minmax(0,1fr)_5rem] sm:gap-4"
-            >
-              <span className="type-label text-foreground">{checkLabels[check.field]}</span>
-              <div className="min-w-0 break-words text-sm text-muted">
-                {`Actual ${name(check.field, check.actual)}. Expected ${check.expected.length ? check.expected.map((value) => name(check.field, value)).join(", ") : "any"}.`}
-              </div>
-              <span className={check.passed ? "text-sm text-success" : "text-sm text-danger"}>
-                {check.passed ? "Match" : "No match"}
-              </span>
-            </li>
-          ))}
+          {decision.checks.map((check) => {
+            const result = check.passed ? automationStatuses.match : automationStatuses.noMatch;
+            return (
+              <li
+                key={check.field}
+                className="grid min-w-0 items-center gap-1 py-2.5 sm:grid-cols-[9rem_minmax(0,1fr)_auto] sm:gap-4"
+              >
+                <span className="type-label text-foreground">{checkLabels[check.field]}</span>
+                <span className="min-w-0 break-words text-sm text-muted">
+                  {`Actual ${name(check.field, check.actual)}. Expected ${check.expected.length ? check.expected.map((value) => name(check.field, value)).join(", ") : "any"}.`}
+                </span>
+                <span>
+                  <Status compact label={result.label} value={result.value} />
+                </span>
+              </li>
+            );
+          })}
         </ul>
       ) : null}
     </div>
@@ -220,7 +239,7 @@ function EventFields({
     case "schedule":
       return (
         <label className="block min-w-0 space-y-1.5 sm:col-span-2">
-          <span className="type-label">Sample time (ISO 8601)</span>
+          <span className="ui-label">Sample time (ISO 8601)</span>
           <input
             {...validity("scheduledFor")}
             className="ui-input"
@@ -253,7 +272,7 @@ function EventFields({
             required
           />
           <label className="block min-w-0 space-y-1.5">
-            <span className="type-label">Base branch</span>
+            <span className="ui-label">Base branch</span>
             <input
               {...validity("baseBranch")}
               className="ui-input"
@@ -297,9 +316,12 @@ export function AutomationDryRunPanel({
   endpoint,
   revisionId,
   repositories = [],
+  revisionLabel,
   savedRepositoryName,
 }: {
   automationId: string;
+  /** Names what is tested: "saved draft · Revision 4", "Revision 2". */
+  revisionLabel: string;
   defaults: AutomationDryRunEvent;
   endpoint: string;
   revisionId: string;
@@ -366,65 +388,58 @@ export function AutomationDryRunPanel({
   }
 
   return (
-    <PageSection
-      title="Dry run"
-      tagline={
-        schedule ? (
-          <>
-            Checks the target, not whether the sample time matches the schedule. No session starts.
-            See{" "}
-            <a className="text-accent underline underline-offset-4" href="#automation-schedule">
-              Schedule
-            </a>{" "}
-            for calendar matches.
-          </>
-        ) : (
-          "Tests the sample against this saved revision. Doesn’t start a session or check live admission."
-        )
-      }
-    >
-      <div className="ui-sheet min-w-0 space-y-5 p-4 sm:p-6">
-        <form className="space-y-4" onSubmit={preview} onChange={clearFeedback} aria-busy={pending}>
-          <fieldset className="grid min-w-0 gap-4 sm:grid-cols-2" disabled={pending}>
-            <legend className="sr-only">Sample event</legend>
-            <EventFields
-              defaults={defaults}
-              clearFeedback={clearFeedback}
-              pending={pending}
-              repositories={repositories}
-              savedRepositoryName={savedRepositoryName}
-              feedback={feedback}
-              errorId={errorId}
-            />
-          </fieldset>
-          <button className="ui-button ui-button-primary" type="submit" disabled={pending}>
-            <ActionButtonLabel
-              idle={schedule ? "Check target eligibility" : "Test sample event"}
-              pending={pending}
-              pendingLabel="Checking…"
-            />
-          </button>
-        </form>
-        {feedback.kind === "error" ? (
-          <p role="alert" className="text-sm text-danger" id={errorId}>
-            {feedback.message}
-          </p>
-        ) : null}
-        <div role="status">
-          {feedback.kind === "result" ? (
-            <Eligibility
-              decision={feedback.decision}
-              repositories={repositories}
-              savedRepository={
-                defaults.kind === "pull-request"
-                  ? { id: defaults.repositoryId, name: savedRepositoryName ?? null }
-                  : undefined
-              }
-              schedule={schedule}
-            />
-          ) : null}
+    <div className="ui-sheet min-w-0 space-y-5 p-4 sm:p-5">
+      <form className="space-y-4" onSubmit={preview} onChange={clearFeedback} aria-busy={pending}>
+        <div>
+          <h3 className="text-sm font-semibold text-foreground">Sample event</h3>
+          <p className="type-annotation text-muted">Tested against {revisionLabel}</p>
         </div>
+        <fieldset className="grid min-w-0 gap-4 sm:grid-cols-3" disabled={pending}>
+          <legend className="sr-only">Sample event</legend>
+          <EventFields
+            defaults={defaults}
+            clearFeedback={clearFeedback}
+            pending={pending}
+            repositories={repositories}
+            savedRepositoryName={savedRepositoryName}
+            feedback={feedback}
+            errorId={errorId}
+          />
+        </fieldset>
+        <button className="ui-button" type="submit" disabled={pending}>
+          <ActionButtonLabel
+            idle={schedule ? "Check target eligibility" : "Test sample event"}
+            pending={pending}
+            pendingLabel="Checking…"
+          />
+        </button>
+      </form>
+      {feedback.kind === "error" ? (
+        <p role="alert" className="text-sm text-danger" id={errorId}>
+          {feedback.message}
+        </p>
+      ) : null}
+      <div role="status">
+        {feedback.kind === "result" ? (
+          <Eligibility
+            decision={feedback.decision}
+            repositories={repositories}
+            savedRepository={
+              defaults.kind === "pull-request"
+                ? { id: defaults.repositoryId, name: savedRepositoryName ?? null }
+                : undefined
+            }
+            schedule={schedule}
+          />
+        ) : null}
       </div>
-    </PageSection>
+    </div>
   );
+}
+
+/** The dry run step's one sentence under its heading. */
+export function automationDryRunDescription(schedule: boolean) {
+  return schedule
+    ? "Check that the saved draft’s target can start a session. No session starts."
+    : "Check the saved draft against a sample event. No session starts.";
 }

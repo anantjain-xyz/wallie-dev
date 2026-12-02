@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
+import { ContentSection } from "@/components/ui/page-sections";
 import { EditableCombobox } from "@/components/ui/editable-combobox";
 import { SelectField } from "@/components/ui/select";
 import {
@@ -15,7 +16,11 @@ import {
 } from "@/lib/factory-automations/operator-contracts";
 
 import { automationPullRequestActionOptions, automationTriggerLabels } from "./automation-labels";
-import { linearKinds, useAutomationLinearCatalog } from "./automation-linear-catalog";
+import {
+  AutomationLinearMapping,
+  linearKinds,
+  useAutomationLinearCatalog,
+} from "./automation-linear-catalog";
 import { AutomationLinearFilter, AutomationRepositoryField } from "./automation-resource-fields";
 
 const triggerOptions = automationTriggerKindSchema.options.map((value) => ({
@@ -86,7 +91,7 @@ function ScheduleFields({
       />
       {cadence === "custom" ? (
         <label className="block min-w-0 space-y-1.5">
-          <span className="type-label">Cron expression</span>
+          <span className="ui-label">Cron expression</span>
           <input
             className="ui-input font-mono"
             name="cron"
@@ -102,7 +107,7 @@ function ScheduleFields({
         </label>
       ) : cadence !== "hourly" ? (
         <label className="block min-w-0 space-y-1.5">
-          <span className="type-label">Scheduled time</span>
+          <span className="ui-label">Scheduled time</span>
           <input
             className="ui-input"
             name="localTime"
@@ -114,7 +119,7 @@ function ScheduleFields({
         </label>
       ) : null}
       <label className="block min-w-0 space-y-1.5">
-        <span className="type-label">Time zone</span>
+        <span className="ui-label">Time zone</span>
         <EditableCombobox
           listboxLabel="Time zone suggestions"
           name="timeZone"
@@ -156,7 +161,7 @@ function LineField({
 }) {
   return (
     <label className="block min-w-0 space-y-1.5">
-      <span className="type-label">{label}</span>
+      <span className="ui-label">{label}</span>
       <textarea
         className="ui-input min-h-20 w-full"
         name={name}
@@ -262,12 +267,23 @@ export function AutomationEditorFields({
   savedRepositoryName,
   disabled,
   changed,
+  assignmentPanel,
+  schedulePanel,
+  targetBlocked = false,
+  targetNotice,
 }: {
   initial?: FactoryAutomationDefinition;
   setup: AutomationSetupOptions | null;
   savedRepositoryName?: string | null;
   disabled: boolean;
   changed: () => void;
+  /** Read-only "Assignment for this draft" under step 2's sheet. */
+  assignmentPanel?: ReactNode;
+  /** Read-only "Next scheduled times" under step 1's sheet, shown for schedules. */
+  schedulePanel?: ReactNode;
+  /** No agent or workflow can be chosen: step 2 shows `targetNotice` instead of the field. */
+  targetBlocked?: boolean;
+  targetNotice?: ReactNode;
 }) {
   const [kind, setKind] = useState<AutomationTriggerKind>(initial?.trigger.kind ?? "schedule");
   const { canDiscover, setEditorEnabled } = useAutomationLinearCatalog();
@@ -311,104 +327,164 @@ export function AutomationEditorFields({
   ];
 
   return (
-    <fieldset className="grid min-w-0 gap-4 sm:grid-cols-2" disabled={disabled}>
-      <legend className="sr-only">Automation rule fields</legend>
-      <label className="block min-w-0 space-y-1.5">
-        <span className="type-label">Rule name</span>
-        <input
-          className="ui-input"
-          maxLength={120}
-          name="ruleName"
-          required
-          defaultValue={initial?.name}
-        />
-      </label>
-      <SelectField
-        name="trigger"
-        label="Trigger"
-        required
-        disabled={disabled}
-        options={triggerOptions.map((option) => ({
-          ...option,
-          disabled: option.value === "issue-state" && !canDiscover && !linear,
-        }))}
-        value={kind}
-        onValueChange={(value) => {
-          setKind(automationTriggerKindSchema.parse(value));
-          changed();
-        }}
-        wrap
-      />
-      {!canDiscover && !linear ? (
-        <p className="text-xs text-muted sm:col-span-2">
-          Ask a workspace owner or admin to set up a Linear issue-state rule.
-        </p>
-      ) : null}
-      {kind === "schedule" ? (
-        <ScheduleFields initial={schedule} changed={changed} disabled={disabled} />
-      ) : null}
-      {kind === "pull-request" ? (
-        <>
-          <AutomationRepositoryField
-            label="Trigger repository"
-            disabled={disabled}
-            repositories={setup?.repositories ?? []}
-            initial={savedRepository}
-            savedName={savedRepositoryName}
-            changed={changed}
-          />
-          <LineField
-            name="baseBranches"
-            label="Base branches"
-            initial={pullRequest?.baseBranches}
-          />
-          <fieldset className="min-w-0 space-y-2 sm:col-span-2">
-            <legend className="type-label">Pull request actions</legend>
-            <div className="flex flex-wrap gap-x-5 gap-y-2">
-              {automationPullRequestActionOptions.map(({ value, label }) => (
-                <label className="inline-flex items-center gap-2 text-sm" key={value}>
-                  <input
-                    name="actions"
-                    type="checkbox"
-                    value={value}
-                    defaultChecked={pullRequest?.actions.includes(value)}
-                  />
-                  {label}
-                </label>
-              ))}
-            </div>
-            <p className="text-xs text-muted">Leave all unchecked for any action.</p>
-          </fieldset>
-        </>
-      ) : null}
-      {kind === "issue-state"
-        ? linearKinds.map((kind) => (
-            <AutomationLinearFilter
-              key={kind}
-              kind={kind}
-              initial={linear?.[`${kind}Ids`]}
+    <fieldset className="min-w-0 space-y-10" disabled={disabled}>
+      <legend className="sr-only">Automation fields</legend>
+      <ContentSection
+        description="Name the automation, choose the event that starts a session, and say which events count."
+        headingId="automation-trigger-h"
+        id="automation-trigger"
+        number={1}
+        title="Trigger"
+      >
+        <div className="ui-sheet min-w-0 space-y-5 p-4 sm:p-5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block min-w-0 space-y-1.5">
+              <span className="ui-label">Automation name</span>
+              <input
+                className="ui-input w-full"
+                maxLength={120}
+                name="ruleName"
+                required
+                defaultValue={initial?.name}
+              />
+            </label>
+            <SelectField
+              name="trigger"
+              label="Trigger"
+              required
               disabled={disabled}
-              changed={changed}
+              options={triggerOptions.map((option) => ({
+                ...option,
+                disabled: option.value === "issue-state" && !canDiscover && !linear,
+              }))}
+              value={kind}
+              onValueChange={(value) => {
+                setKind(automationTriggerKindSchema.parse(value));
+                changed();
+              }}
+              wrap
             />
-          ))
-        : null}
-      <SelectField
-        name="assignment"
-        label="Agent or workflow"
-        required
-        disabled={disabled}
-        options={assignments}
-        defaultValue={
-          matchesCurrent ? (activeTarget?.id ?? "agent") : initial ? "saved" : undefined
-        }
-        fallbackLabel={
-          assignments.length
-            ? "Choose an agent or workflow"
-            : "No approved agent or workflow available"
-        }
-        onValueChange={changed}
-        wrap
-      />
+            {!canDiscover && !linear ? (
+              <p className="text-xs text-muted sm:col-span-2">
+                Ask a workspace owner or admin to set up a Linear issue-state automation.
+              </p>
+            ) : null}
+          </div>
+          {kind === "schedule" ? (
+            <div className="grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
+              <ScheduleFields initial={schedule} changed={changed} disabled={disabled} />
+            </div>
+          ) : null}
+          {kind === "pull-request" ? (
+            <>
+              <div className="grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
+                <AutomationRepositoryField
+                  label="Trigger repository"
+                  disabled={disabled}
+                  repositories={setup?.repositories ?? []}
+                  initial={savedRepository}
+                  savedName={savedRepositoryName}
+                  changed={changed}
+                />
+              </div>
+              <ConditionsBlock>
+                <fieldset className="min-w-0 space-y-2">
+                  <legend className="ui-label">Pull request actions</legend>
+                  <div className="flex flex-wrap gap-x-5 gap-y-2 pt-1.5">
+                    {automationPullRequestActionOptions.map(({ value, label }) => (
+                      <label className="inline-flex items-center gap-2 text-sm" key={value}>
+                        <input
+                          name="actions"
+                          type="checkbox"
+                          value={value}
+                          defaultChecked={pullRequest?.actions.includes(value)}
+                        />
+                        {label}
+                      </label>
+                    ))}
+                  </div>
+                  <p className="text-xs text-muted">Leave all unchecked for any action.</p>
+                </fieldset>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <LineField
+                    name="baseBranches"
+                    label="Base branches"
+                    initial={pullRequest?.baseBranches}
+                  />
+                </div>
+              </ConditionsBlock>
+            </>
+          ) : null}
+          {kind === "issue-state" ? (
+            <>
+              <div className="border-t border-border pt-5">
+                <AutomationLinearMapping />
+              </div>
+              <ConditionsBlock>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {linearKinds.map((kind) => (
+                    <AutomationLinearFilter
+                      key={kind}
+                      kind={kind}
+                      initial={linear?.[`${kind}Ids`]}
+                      disabled={disabled}
+                      changed={changed}
+                    />
+                  ))}
+                </div>
+              </ConditionsBlock>
+            </>
+          ) : null}
+        </div>
+        {kind === "schedule" ? schedulePanel : null}
+      </ContentSection>
+      <ContentSection
+        description="What each matching event starts. The choices come from the published runtime release."
+        headingId="automation-target-h"
+        id="automation-target"
+        number={2}
+        title="Agent or workflow"
+      >
+        <div className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">
+          {targetNotice}
+          {targetBlocked ? null : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <SelectField
+                name="assignment"
+                label="Agent or workflow"
+                required
+                disabled={disabled}
+                options={assignments}
+                defaultValue={
+                  matchesCurrent ? (activeTarget?.id ?? "agent") : initial ? "saved" : undefined
+                }
+                fallbackLabel={
+                  assignments.length
+                    ? "Choose an agent or workflow"
+                    : "No approved agent or workflow available"
+                }
+                onValueChange={changed}
+                wrap
+              />
+            </div>
+          )}
+        </div>
+        {assignmentPanel}
+      </ContentSection>
     </fieldset>
+  );
+}
+
+function ConditionsBlock({ children }: { children: ReactNode }) {
+  return (
+    <div className="space-y-4 border-t border-border pt-5">
+      <div>
+        <h3 className="text-sm font-semibold text-foreground">Conditions</h3>
+        <p className="type-annotation text-muted">
+          An event starts a session only when it matches every condition.
+        </p>
+      </div>
+      {children}
+    </div>
   );
 }

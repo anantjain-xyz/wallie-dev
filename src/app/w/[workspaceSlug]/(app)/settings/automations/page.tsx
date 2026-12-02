@@ -11,18 +11,37 @@ import { WorkspaceScopeHandoff } from "@/components/app-shell/workspace-scope-co
 import { WorkspaceScopeRequired } from "@/components/app-shell/workspace-scope-required";
 import { loadWorkspaceRouteScope } from "@/components/app-shell/workspace-scope.server";
 import { BackLink } from "@/components/ui/back-link";
+import {
+  ContentSection,
+  EmptyState,
+  ListRow,
+  ListSheet,
+  PAGE_WIDTH_WITH_NAV,
+  PinnedStatus,
+  SectionNavLayout,
+} from "@/components/ui/page-sections";
+import { OnThisPage, PinnedBar, type OnThisPageGroup } from "@/components/ui/page-sections-client";
 import { PageContainer, PageHeader, PageSection } from "@/components/ui/page-shell";
+import { Status } from "@/components/ui/status";
 import { AutomationAdmissionPanel } from "@/features/factory-automations/automation-admission-panel";
 import {
   AutomationDraftNavigation,
   AutomationFactoryPicker,
-  AutomationRulePicker,
 } from "@/features/factory-automations/automation-draft-navigation";
-import { AutomationDryRunPanel } from "@/features/factory-automations/automation-dry-run-panel";
+import {
+  AutomationDryRunPanel,
+  automationDryRunDescription,
+} from "@/features/factory-automations/automation-dry-run-panel";
 import { AutomationEditor } from "@/features/factory-automations/automation-editor";
-import { automationTriggerLabels } from "@/features/factory-automations/automation-labels";
+import {
+  automationStatuses,
+  automationTriggerSummary,
+} from "@/features/factory-automations/automation-labels";
 import { AutomationLinearCatalog } from "@/features/factory-automations/automation-linear-catalog";
-import { AutomationOccurrenceHistory } from "@/features/factory-automations/automation-occurrence-history";
+import {
+  AutomationOccurrenceHistory,
+  automationWaitingCount,
+} from "@/features/factory-automations/automation-occurrence-history";
 import { AutomationRevisionSummary } from "@/features/factory-automations/automation-revision-summary";
 import {
   AutomationSchedulePreview,
@@ -36,6 +55,7 @@ import {
   factoryAutomationListQuerySchema,
   factoryAutomationPathSchema,
   factoryAutomationReadQuerySchema,
+  type factoryAutomationSnapshotSchema,
   type FactoryAutomationDefinition,
 } from "@/lib/factory-automations/contracts";
 import type { AutomationDryRunEvent } from "@/lib/factory-automations/dry-run-contracts";
@@ -112,18 +132,63 @@ function defaultEvent(
 
 function UnavailableSelection({ href, malformed }: { href: string; malformed: boolean }) {
   return (
-    <PageContainer className="max-w-5xl">
+    <PageContainer>
       <PageHeader title="Automations" />
-      <PageSection
-        title={malformed ? "Automation link unavailable" : "Rule or revision unavailable"}
-      >
-        <div className="ui-sheet space-y-3 p-4 sm:p-6">
+      <EmptyState
+        action={
           <BackLink className="ui-button" href={href}>
             Back to automations
           </BackLink>
-        </div>
-      </PageSection>
+        }
+        title={malformed ? "Automation link unavailable" : "Automation or revision unavailable"}
+      />
     </PageContainer>
+  );
+}
+
+const archivedDate = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+function AutomationListRow({
+  automation,
+  href,
+}: {
+  automation: z.output<typeof factoryAutomationSnapshotSchema>;
+  href: string;
+}) {
+  const { archivedAt, publishedRevisionId, draftRevisionId, revision } = automation;
+  const status = archivedAt
+    ? automationStatuses.archived
+    : publishedRevisionId
+      ? automationStatuses.published
+      : automationStatuses.draft;
+  const summary = automationTriggerSummary(revision.definition);
+  return (
+    <ListRow
+      details={[
+        archivedAt
+          ? `${summary} · archived ${archivedDate.format(new Date(archivedAt))}`
+          : publishedRevisionId
+            ? summary
+            : `${summary} · never published`,
+      ]}
+      href={href}
+      name={revision.definition.name}
+      status={
+        <>
+          <Status compact label={status.label} value={status.value} />
+          {!archivedAt && publishedRevisionId && draftRevisionId !== publishedRevisionId ? (
+            <span className="type-annotation rounded-full bg-control-muted px-2 py-0.5 font-medium text-muted">
+              Draft {revision.revision} not published
+            </span>
+          ) : null}
+        </>
+      }
+    />
   );
 }
 
@@ -135,11 +200,24 @@ async function AdmissionWithSchedule({
 }) {
   const preview = await schedule;
   return (
-    <AutomationAdmissionPanel {...props} catchUp={preview?.available ? preview.catchUp : null} />
+    <AutomationAdmissionPanel
+      {...props}
+      catchUp={preview?.available ? preview.catchUp : null}
+      lastResume={preview?.available ? preview.lastResume : null}
+    />
   );
 }
 
-async function ScheduleAndSample({
+async function SavedSchedule({
+  schedule,
+  ...props
+}: Omit<ComponentProps<typeof AutomationSchedulePreview>, "preview"> & {
+  schedule: Promise<AutomationScheduleEvidence>;
+}) {
+  return <AutomationSchedulePreview {...props} preview={await schedule} />;
+}
+
+async function SampleForRevision({
   schedule,
   definition,
   ...props
@@ -148,13 +226,14 @@ async function ScheduleAndSample({
   definition: FactoryAutomationDefinition;
 }) {
   const preview = await schedule;
+  return <AutomationDryRunPanel {...props} defaults={defaultEvent(definition, preview?.next[0])} />;
+}
+
+function loadingSheet(label: string) {
   return (
-    <>
-      {definition.trigger.kind === "schedule" ? (
-        <AutomationSchedulePreview preview={preview} timeZone={definition.trigger.timeZone} />
-      ) : null}
-      <AutomationDryRunPanel {...props} defaults={defaultEvent(definition, preview?.next[0])} />
-    </>
+    <p className="ui-sheet p-4 text-sm text-muted sm:p-5" role="status">
+      {label}
+    </p>
   );
 }
 
@@ -267,169 +346,18 @@ export default async function AutomationSettingsPage({
   const list = await listFactoryAutomations(supabase, scope, query.afterId);
   if (!list) notFound();
 
-  const ruleIndex = !query.automation && !query.mode;
-  const automationId =
-    query.mode === "new" ? undefined : (query.automation ?? list.automations[0]?.automationId);
-  const listed = list.automations.find((entry) => entry.automationId === automationId);
-  const automation =
-    listed && (!query.revision || listed.revision.id === query.revision)
-      ? listed
-      : automationId
-        ? await readFactoryAutomation(
-            supabase,
-            { ...scope, automationId },
-            { revisionId: query.revision },
-          )
-        : null;
-  if (automationId && !automation) return unavailableSelection(false, query.afterId);
-
   const pageSelection = { factory: factoryId, afterId: query.afterId };
-  const definition = automation?.revision.definition;
-  const ruleScope = automation ? { ...scope, automationId: automation.automationId } : null;
-  const editMode =
-    query.mode === "new" ||
-    (!ruleIndex &&
-      !query.revision &&
-      Boolean(
-        automation &&
-        !automation.archivedAt &&
-        automation.revision.id === automation.draftRevisionId,
-      ));
-  const activeRevision = Boolean(automation?.publishedRevisionId && !automation.archivedAt);
-  const cursor =
-    query.historyBefore && query.historyBeforeId
-      ? { recordedAt: query.historyBefore, id: query.historyBeforeId }
-      : undefined;
-  function loadSchedule(snapshot: typeof automation) {
-    const trigger = snapshot?.revision.definition.trigger;
-    return ruleScope && snapshot && trigger?.kind === "schedule"
-      ? previewFactoryAutomationSchedule(supabase, {
-          ...ruleScope,
-          revisionId: snapshot.revision.id,
-          ...trigger,
-        }).catch(() => null)
-      : null;
-  }
-  const selectedSchedule = ruleIndex ? null : loadSchedule(automation);
-  const [setup, history, control, published, revisionNames] = await Promise.all([
-    editMode
-      ? loadFactoryAutomationSetup(supabase, scope)
-          .then((options) => ({ options, failed: false }))
-          .catch(() => ({ options: null, failed: true }))
-      : null,
-    ruleScope
-      ? listFactoryAutomationOccurrenceHistory(supabase, ruleScope, cursor).catch(() => null)
-      : null,
-    ruleScope ? readAutomationAdmissionControl(supabase, ruleScope).catch(() => null) : null,
-    ruleScope && activeRevision && automation?.publishedRevisionId
-      ? automation.publishedRevisionId === automation.revision.id
-        ? automation
-        : readFactoryAutomation(supabase, ruleScope, {
-            revisionId: automation.publishedRevisionId,
-          }).catch(() => null)
-      : null,
-    definition && !ruleIndex && (!editMode || definition.trigger.kind === "pull-request")
-      ? loadAutomationRevisionNames(supabase, scope, definition)
-      : null,
-  ]);
-  const liveTrigger = published?.revision.definition.trigger;
-  const liveSchedule =
-    control?.paused && liveTrigger?.kind === "schedule"
-      ? selectedSchedule && published?.revision.id === automation?.revision.id
-        ? selectedSchedule
-        : loadSchedule(published)
-      : null;
-  const repositories =
-    setup?.options?.repositories ??
-    (!ruleIndex && definition?.trigger.kind === "pull-request"
-      ? await loadAutomationRepositories(supabase, scope).catch(() => [])
-      : []);
-  const linearFilters = definition && "stateIds" in definition.filters ? definition.filters : null;
-  const available = automation && !listed ? [automation, ...list.automations] : list.automations;
-  const next = history?.nextCursor;
-  const historySelection = {
-    ...pageSelection,
-    automation: automation?.automationId,
-    revision: ruleIndex ? automation?.revision.id : query.revision,
-  };
   const newHref = workspaceAutomationPreviewPath(workspaceSlug, { ...pageSelection, mode: "new" });
-  const ruleListHref = workspaceAutomationPreviewPath(workspaceSlug, pageSelection);
-  const ruleRows = (items: typeof available) => (
-    <ul className="divide-y divide-border">
-      {items.map(({ automationId, revision, publishedRevisionId, archivedAt }) => {
-        const selected = automation?.automationId === automationId;
-        return (
-          <li key={automationId}>
-            <Link
-              aria-current={selected ? "true" : undefined}
-              className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-s-2 border-transparent px-3 py-2.5 hover:bg-control-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent aria-[current=true]:border-accent aria-[current=true]:bg-accent-soft"
-              href={workspaceAutomationPreviewPath(workspaceSlug, {
-                ...pageSelection,
-                automation: automationId,
-                revision: revision.id,
-              })}
-              prefetch={false}
-            >
-              <span className="min-w-0 [overflow-wrap:anywhere]">
-                <span className="type-body block font-medium">{revision.definition.name}</span>
-                <span className="type-secondary block text-muted">
-                  {automationTriggerLabels[revision.definition.trigger.kind]}
-                </span>
-              </span>
-              <span className="type-secondary text-muted">
-                {archivedAt
-                  ? "Archived"
-                  : revision.id === publishedRevisionId
-                    ? `Published ${revision.revision}`
-                    : `Draft ${revision.revision}`}
-              </span>
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
-  );
-  const activeRules = available.filter(({ archivedAt }) => !archivedAt);
-  const archivedRules = available.filter(({ archivedAt }) => archivedAt);
-  const rulesPanel = (
-    <section aria-labelledby="automation-rules" className="min-w-0 space-y-3">
-      <h2 className="type-section-title" id="automation-rules">
-        Rules
-      </h2>
-      {ruleIndex && activeRules.length ? ruleRows(activeRules) : null}
-      {ruleIndex && archivedRules.length ? (
-        <details>
-          <summary className="type-secondary w-fit cursor-pointer rounded-sm py-2 focus-visible:outline-2 focus-visible:outline-accent">
-            Archived rules
-          </summary>
-          {ruleRows(archivedRules)}
-        </details>
-      ) : null}
-      {available.length ? (
-        <details>
-          <summary className="type-secondary w-fit cursor-pointer rounded-sm py-2 focus-visible:outline-2 focus-visible:outline-accent">
-            Find rule
-          </summary>
-          <div className="mt-2">
-            <AutomationRulePicker
-              afterId={query.afterId}
-              factoryId={factoryId}
-              workspaceSlug={workspaceSlug}
-              selectedId={automation?.automationId}
-              options={available.map(({ automationId, revision, archivedAt }) => ({
-                value: automationId,
-                label: `${revision.definition.name}${archivedAt ? " (archived)" : ""}`,
-              }))}
-            />
-          </div>
-        </details>
-      ) : ruleIndex ? (
-        <p className="type-secondary text-muted">
-          {query.afterId ? "No more rules." : "No rules yet."}
-        </p>
-      ) : null}
-      {query.afterId || list.nextCursor ? (
-        <nav aria-label="Rule pages" className="flex flex-wrap gap-2">
+  const listHref = workspaceAutomationPreviewPath(workspaceSlug, pageSelection);
+
+  if (!query.automation && !query.mode) {
+    const active = list.automations.filter(({ archivedAt }) => !archivedAt);
+    const archived = list.automations.filter(({ archivedAt }) => archivedAt);
+    const rowHref = (automation: string) =>
+      workspaceAutomationPreviewPath(workspaceSlug, { ...pageSelection, automation });
+    const paging =
+      query.afterId || list.nextCursor ? (
+        <nav aria-label="Automation pages" className="flex flex-wrap gap-2">
           {query.afterId ? (
             <Link
               className="ui-button"
@@ -450,235 +378,475 @@ export default async function AutomationSettingsPage({
             </Link>
           ) : null}
         </nav>
-      ) : null}
-    </section>
-  );
-  const selectedRule = automation ? (
-    <section
-      aria-labelledby="selected-automation"
-      className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5"
-    >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-        <h2
-          id="selected-automation"
-          className="type-section-title basis-full [overflow-wrap:anywhere]"
-        >
-          {ruleIndex ? automation.revision.definition.name : "Selected revision"}
-        </h2>
-        <span className="text-muted">
-          {automationTriggerLabels[automation.revision.definition.trigger.kind]}
-        </span>
-        <span className="font-medium">Revision {automation.revision.revision}</span>
-        <span className="text-muted">
-          {automation.revision.id === automation.publishedRevisionId
-            ? "Published"
-            : automation.revision.id === automation.draftRevisionId
-              ? "Draft"
-              : "Historical"}
-        </span>
-        {automation.archivedAt ? <span className="text-muted">Archived</span> : null}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {!automation.archivedAt && !editMode ? (
-          <Link
-            className="ui-button"
-            href={workspaceAutomationPreviewPath(workspaceSlug, {
-              ...pageSelection,
-              automation: automation.automationId,
-            })}
-          >
-            {automation.draftRevisionId !== automation.publishedRevisionId
-              ? "Edit draft"
-              : "Edit rule"}
-          </Link>
-        ) : null}
-        {automation.publishedRevisionId &&
-        (automation.revision.id !== automation.publishedRevisionId || editMode) ? (
-          <Link
-            className="ui-button"
-            href={workspaceAutomationPreviewPath(workspaceSlug, {
-              ...pageSelection,
-              automation: automation.automationId,
-              revision: automation.publishedRevisionId,
-            })}
-          >
-            View published revision
-          </Link>
-        ) : null}
-        <Link
-          className="type-secondary text-accent underline underline-offset-4"
-          href="#automation-event-history"
-          prefetch={false}
-        >
-          Event history
-        </Link>
-      </div>
-      <Suspense
-        fallback={
-          <p className="text-sm text-muted" role="status">
-            Loading rule status…
-          </p>
-        }
+      ) : null;
+    const firstRun = !list.automations.length && !query.afterId;
+    return inFactory(
+      <AutomationDraftNavigation key={JSON.stringify([workspaceId, factoryId, query])}>
+        {picker}
+        <PageContainer>
+          <PageHeader
+            title="Automations"
+            description="Start sessions automatically from Linear issue states, GitHub pull requests, or schedules."
+            actionsRightOnDesktop
+            actions={
+              firstRun ? null : (
+                <Link href={newHref} className="ui-button shrink-0">
+                  New automation
+                </Link>
+              )
+            }
+          />
+          <div className="min-w-0 space-y-4">
+            {active.length ? (
+              <ListSheet footer={paging} label="Automations">
+                {active.map((automation) => (
+                  <AutomationListRow
+                    automation={automation}
+                    href={rowHref(automation.automationId)}
+                    key={automation.automationId}
+                  />
+                ))}
+              </ListSheet>
+            ) : firstRun ? (
+              <EmptyState
+                action={
+                  <Link href={newHref} className="ui-button ui-button-primary">
+                    New automation
+                  </Link>
+                }
+                description="An automation starts a session when a Linear issue changes state, a GitHub pull request event arrives, or a schedule comes due. You can dry-run it before it goes live."
+                title="No automations yet"
+              />
+            ) : (
+              <>
+                <EmptyState
+                  title={query.afterId ? "No more automations" : "No active automations"}
+                />
+                {paging}
+              </>
+            )}
+            {archived.length ? (
+              <details className="min-w-0">
+                <summary className="type-secondary w-fit cursor-pointer rounded-sm py-2 text-muted focus-visible:outline-2 focus-visible:outline-accent">
+                  Archived ({archived.length})
+                </summary>
+                <ListSheet className="mt-2" label="Archived automations">
+                  {archived.map((automation) => (
+                    <AutomationListRow
+                      automation={automation}
+                      href={rowHref(automation.automationId)}
+                      key={automation.automationId}
+                    />
+                  ))}
+                </ListSheet>
+              </details>
+            ) : null}
+          </div>
+        </PageContainer>
+      </AutomationDraftNavigation>,
+    );
+  }
+
+  const automationId = query.mode === "new" ? undefined : query.automation;
+  const listed = list.automations.find((entry) => entry.automationId === automationId);
+  const automation =
+    listed && (!query.revision || listed.revision.id === query.revision)
+      ? listed
+      : automationId
+        ? await readFactoryAutomation(
+            supabase,
+            { ...scope, automationId },
+            { revisionId: query.revision },
+          )
+        : null;
+  if (automationId && !automation) return unavailableSelection(false, query.afterId);
+
+  const definition = automation?.revision.definition;
+  const ruleScope = automation ? { ...scope, automationId: automation.automationId } : null;
+  const editMode =
+    query.mode === "new" ||
+    (!query.revision &&
+      Boolean(
+        automation &&
+        !automation.archivedAt &&
+        automation.revision.id === automation.draftRevisionId,
+      ));
+  const activeRevision = Boolean(automation?.publishedRevisionId && !automation.archivedAt);
+  const cursor =
+    query.historyBefore && query.historyBeforeId
+      ? { recordedAt: query.historyBefore, id: query.historyBeforeId }
+      : undefined;
+  function loadSchedule(snapshot: typeof automation) {
+    const trigger = snapshot?.revision.definition.trigger;
+    return ruleScope && snapshot && trigger?.kind === "schedule"
+      ? previewFactoryAutomationSchedule(supabase, {
+          ...ruleScope,
+          revisionId: snapshot.revision.id,
+          ...trigger,
+        }).catch(() => null)
+      : null;
+  }
+  const selectedSchedule = loadSchedule(automation);
+  const [setup, history, control, published, revisionNames] = await Promise.all([
+    editMode
+      ? loadFactoryAutomationSetup(supabase, scope)
+          .then((options) => ({ options, failed: false }))
+          .catch(() => ({ options: null, failed: true }))
+      : null,
+    ruleScope && automation?.publishedRevisionId
+      ? listFactoryAutomationOccurrenceHistory(supabase, ruleScope, cursor).catch(() => null)
+      : null,
+    ruleScope && activeRevision
+      ? readAutomationAdmissionControl(supabase, ruleScope).catch(() => null)
+      : null,
+    ruleScope && activeRevision && automation?.publishedRevisionId
+      ? automation.publishedRevisionId === automation.revision.id
+        ? automation
+        : readFactoryAutomation(supabase, ruleScope, {
+            revisionId: automation.publishedRevisionId,
+          }).catch(() => null)
+      : null,
+    definition ? loadAutomationRevisionNames(supabase, scope, definition) : null,
+  ]);
+  const liveTrigger = published?.revision.definition.trigger;
+  const liveSchedule =
+    liveTrigger?.kind === "schedule"
+      ? selectedSchedule && published?.revision.id === automation?.revision.id
+        ? selectedSchedule
+        : loadSchedule(published)
+      : null;
+  const repositories =
+    setup?.options?.repositories ??
+    (definition?.trigger.kind === "pull-request"
+      ? await loadAutomationRepositories(supabase, scope).catch(() => [])
+      : []);
+  const linearFilters = definition && "stateIds" in definition.filters ? definition.filters : null;
+  const next = history?.nextCursor;
+  const historySelection = {
+    ...pageSelection,
+    automation: automation?.automationId,
+    revision: query.revision,
+  };
+  const waiting = automationWaitingCount(history);
+
+  const statusSection =
+    automation && activeRevision ? (
+      <ContentSection
+        description="Whether the published revision is starting sessions."
+        headingId="automation-status-h"
+        id="automation-status"
+        title="Status"
       >
-        <AdmissionWithSchedule
-          key={automation.automationId}
-          activeRevision={activeRevision}
-          publishedRevision={published?.revision.revision}
-          initial={control}
-          schedule={liveSchedule}
-          scheduleTimeZone={liveTrigger?.kind === "schedule" ? liveTrigger.timeZone : undefined}
-          endpoint={`${factoryAutomationApiPath(workspaceId, factoryId, automation.automationId)}/admission-control`}
+        <Suspense fallback={loadingSheet("Loading automation status…")}>
+          <AdmissionWithSchedule
+            key={automation.automationId}
+            activeRevision={activeRevision}
+            publishedRevision={published?.revision.revision}
+            initial={control}
+            schedule={liveSchedule}
+            scheduleTimeZone={liveTrigger?.kind === "schedule" ? liveTrigger.timeZone : undefined}
+            endpoint={`${factoryAutomationApiPath(workspaceId, factoryId, automation.automationId)}/admission-control`}
+          />
+        </Suspense>
+      </ContentSection>
+    ) : null;
+  const historySection = automation?.publishedRevisionId ? (
+    <AutomationOccurrenceHistory
+      history={history}
+      workspaceSlug={workspaceSlug}
+      revisionHref={(revision) =>
+        workspaceAutomationPreviewPath(workspaceSlug, {
+          ...pageSelection,
+          automation: automation.automationId,
+          revision,
+        })
+      }
+      firstHref={
+        cursor ? workspaceAutomationPreviewPath(workspaceSlug, historySelection) : undefined
+      }
+      nextHref={
+        next
+          ? workspaceAutomationPreviewPath(workspaceSlug, {
+              ...historySelection,
+              historyBefore: next.recordedAt,
+              historyBeforeId: next.id,
+            })
+          : undefined
+      }
+    />
+  ) : null;
+  const revisionLabel = automation
+    ? automation.revision.id === automation.draftRevisionId &&
+      automation.draftRevisionId !== automation.publishedRevisionId
+      ? `saved draft · Revision ${automation.revision.revision}`
+      : `Revision ${automation.revision.revision}`
+    : "";
+  const dryRun =
+    automation && definition ? (
+      <Suspense fallback={loadingSheet("Loading dry run…")}>
+        <SampleForRevision
+          key={automation.revision.id}
+          automationId={automation.automationId}
+          definition={definition}
+          schedule={selectedSchedule}
+          endpoint={automationDryRunApiPath(workspaceId, factoryId, automation.automationId)}
+          revisionId={automation.revision.id}
+          revisionLabel={revisionLabel}
+          repositories={repositories}
+          savedRepositoryName={revisionNames?.repository}
         />
       </Suspense>
-    </section>
-  ) : null;
+    ) : null;
+  const schedulePanel =
+    automation && definition?.trigger.kind === "schedule" && selectedSchedule ? (
+      <Suspense fallback={loadingSheet("Loading scheduled times…")}>
+        <SavedSchedule
+          key={automation.revision.id}
+          schedule={selectedSchedule}
+          tagline={
+            editMode
+              ? `Saved draft · Revision ${automation.revision.revision}`
+              : `Revision ${automation.revision.revision}`
+          }
+          timeZone={definition.trigger.timeZone}
+        />
+      </Suspense>
+    ) : null;
+  const viewPublished =
+    automation?.publishedRevisionId && automation.revision.id !== automation.publishedRevisionId ? (
+      <Link
+        className="ui-button"
+        href={workspaceAutomationPreviewPath(workspaceSlug, {
+          ...pageSelection,
+          automation: automation.automationId,
+          revision: automation.publishedRevisionId,
+        })}
+      >
+        View published revision
+      </Link>
+    ) : null;
+  const editLink =
+    automation && !automation.archivedAt && !editMode ? (
+      <Link
+        className="ui-button"
+        href={workspaceAutomationPreviewPath(workspaceSlug, {
+          ...pageSelection,
+          automation: automation.automationId,
+        })}
+      >
+        {automation.draftRevisionId !== automation.publishedRevisionId
+          ? "Edit draft"
+          : "Edit automation"}
+      </Link>
+    ) : null;
+  const live = statusSection || historySection;
+
+  let body: ReactNode;
+  if (editMode) {
+    body = (
+      <AutomationEditor
+        key={automation?.automationId ?? factoryId}
+        workspaceId={workspaceId}
+        workspaceSlug={workspaceSlug}
+        factoryId={factoryId}
+        afterId={query.afterId}
+        revisionSelected={query.revision !== undefined}
+        initial={automation ?? undefined}
+        setup={setup?.options ?? null}
+        setupFailed={setup?.failed ?? false}
+        setupHref={
+          canDiscover
+            ? workspaceFactoryDefinitionPath(workspaceSlug, { factory: factoryId })
+            : undefined
+        }
+        savedRepositoryName={revisionNames?.repository}
+        savedNames={revisionNames}
+        published={
+          published
+            ? {
+                id: published.revision.id,
+                revision: published.revision.revision,
+                definition: published.revision.definition,
+                paused: control ? control.paused : null,
+              }
+            : null
+        }
+        schedulePreview={schedulePanel}
+        dryRun={dryRun}
+        live={
+          live ? (
+            <>
+              {statusSection}
+              {historySection}
+            </>
+          ) : null
+        }
+        historyBadge={waiting ? `${waiting} waiting` : undefined}
+      />
+    );
+  } else if (automation && definition) {
+    const kind =
+      automation.revision.id === automation.publishedRevisionId
+        ? "Published"
+        : automation.revision.id === automation.draftRevisionId
+          ? "Draft"
+          : "Historical";
+    const liveStatus =
+      control && activeRevision
+        ? control.paused
+          ? automationStatuses.paused
+          : automationStatuses.enabled
+        : null;
+    const viewed = (
+      <>
+        <PinnedBar>
+          <PinnedStatus
+            items={[
+              {
+                label: "Viewing",
+                value: (
+                  <>
+                    <span>
+                      Revision {automation.revision.revision} · {kind}
+                    </span>
+                    {kind === "Published" && liveStatus ? (
+                      <Status compact label={liveStatus.label} value={liveStatus.value} />
+                    ) : null}
+                    {automation.archivedAt ? (
+                      <Status
+                        compact
+                        label={automationStatuses.archived.label}
+                        value={automationStatuses.archived.value}
+                      />
+                    ) : null}
+                  </>
+                ),
+              },
+              ...(kind !== "Published"
+                ? [
+                    {
+                      label: "Published",
+                      tone: published ? ("default" as const) : ("muted" as const),
+                      value: published ? (
+                        <>
+                          <Link
+                            className="text-accent underline underline-offset-2"
+                            href={workspaceAutomationPreviewPath(workspaceSlug, {
+                              ...pageSelection,
+                              automation: automation.automationId,
+                              revision: published.revision.id,
+                            })}
+                          >
+                            Revision {published.revision.revision}
+                          </Link>
+                          {liveStatus ? (
+                            <Status compact label={liveStatus.label} value={liveStatus.value} />
+                          ) : null}
+                        </>
+                      ) : automation.archivedAt ? (
+                        "Archived"
+                      ) : (
+                        "Not published"
+                      ),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        </PinnedBar>
+        <div className="mt-8 min-w-0 space-y-10">
+          <ContentSection
+            description="The saved settings of this revision. Read-only."
+            headingId="automation-settings-h"
+            id="automation-settings"
+            title={`Revision ${automation.revision.revision} settings`}
+          >
+            {revisionNames ? (
+              <AutomationRevisionSummary
+                trigger={definition.trigger}
+                filters={definition.filters}
+                target={definition.target}
+                grantVersion={definition.executionGrant.version}
+                names={revisionNames}
+              />
+            ) : (
+              <p className="ui-sheet p-4 text-sm text-danger sm:p-5" role="alert">
+                Couldn’t load this revision’s settings. Refresh this page to try again.
+              </p>
+            )}
+            {schedulePanel}
+          </ContentSection>
+          <ContentSection
+            description={automationDryRunDescription(definition.trigger.kind === "schedule")}
+            headingId="automation-dry-run-h"
+            id="automation-dry-run"
+            title="Dry run"
+          >
+            {dryRun}
+          </ContentSection>
+          {statusSection}
+          {historySection}
+        </div>
+      </>
+    );
+    const groups: OnThisPageGroup[] = [
+      {
+        label: "Revision",
+        items: [
+          { id: "automation-settings", label: "Settings" },
+          { id: "automation-dry-run", label: "Dry run" },
+        ],
+      },
+      {
+        label: "Live",
+        items: [
+          ...(statusSection ? [{ id: "automation-status", label: "Status" }] : []),
+          {
+            id: "automation-event-history",
+            label: "Event history",
+            badge: waiting ? { tone: "neutral" as const, text: `${waiting} waiting` } : undefined,
+          },
+        ],
+      },
+    ];
+    body = live ? (
+      <SectionNavLayout nav={<OnThisPage groups={groups} />}>{viewed}</SectionNavLayout>
+    ) : (
+      viewed
+    );
+  }
 
   return inFactory(
     <AutomationDraftNavigation
       key={JSON.stringify([workspaceId, factoryId, query, automation?.automationId, editMode])}
     >
       {picker}
-      <PageContainer className="max-w-5xl">
+      <PageContainer className={editMode || live ? PAGE_WIDTH_WITH_NAV : undefined}>
         <PageHeader
-          title={ruleIndex ? "Automations" : (definition?.name ?? "New rule")}
-          description={
-            ruleIndex
-              ? "Trigger new sessions automatically from Linear issue states, GitHub pull requests, or schedules."
-              : undefined
-          }
+          title={definition?.name ?? "New automation"}
           className="mb-6 sm:mb-7"
-          eyebrow={
-            !ruleIndex ? <BackLink href={ruleListHref}>Back to automations</BackLink> : undefined
-          }
+          eyebrow={<BackLink href={listHref}>Back to automations</BackLink>}
           eyebrowAsPlain
           actionsRightOnDesktop
-          actions={
-            ruleIndex ? (
-              <Link href={newHref} className="ui-button ui-button-primary shrink-0">
-                New rule
-              </Link>
-            ) : null
-          }
+          actions={editMode ? viewPublished : editLink}
         />
-        <div className="space-y-8">
-          {ruleIndex ? (
-            <div
-              className={
-                selectedRule ? "grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]" : undefined
-              }
-            >
-              {rulesPanel}
-              {selectedRule}
-            </div>
-          ) : (
-            selectedRule
-          )}
-          <AutomationLinearCatalog
-            key={`${workspaceId}:${factoryId}:${canDiscover}`}
-            canDiscover={canDiscover}
-            endpoint={`/api/workspaces/${workspaceId}/factories/${factoryId}/connectors`}
-            integrationsHref={workspaceSettingsPath(workspaceSlug, {
-              category: "integrations",
-              factory: factoryId,
-            })}
-            revisionUsesLinear={!ruleIndex && linearFilters !== null}
-            savedIds={{
-              state: linearFilters?.stateIds ?? [],
-              team: linearFilters?.teamIds ?? [],
-              project: linearFilters?.projectIds ?? [],
-            }}
-          >
-            {editMode ? (
-              <AutomationEditor
-                key={automation?.automationId ?? factoryId}
-                workspaceId={workspaceId}
-                workspaceSlug={workspaceSlug}
-                factoryId={factoryId}
-                afterId={query.afterId}
-                revisionSelected={query.revision !== undefined}
-                initial={automation ?? undefined}
-                setup={setup?.options ?? null}
-                setupFailed={setup?.failed ?? false}
-                setupHref={
-                  canDiscover
-                    ? workspaceFactoryDefinitionPath(workspaceSlug, { factory: factoryId })
-                    : undefined
-                }
-                savedRepositoryName={revisionNames?.repository}
-              />
-            ) : null}
-            {automation && definition ? (
-              <>
-                {!editMode && revisionNames ? (
-                  <AutomationRevisionSummary
-                    trigger={definition.trigger}
-                    filters={definition.filters}
-                    target={definition.target}
-                    grantVersion={definition.executionGrant.version}
-                    names={revisionNames}
-                    revision={automation.revision.revision}
-                  />
-                ) : null}
-                <AutomationOccurrenceHistory
-                  history={history}
-                  workspaceSlug={workspaceSlug}
-                  revisionHref={(revision) =>
-                    workspaceAutomationPreviewPath(workspaceSlug, {
-                      ...pageSelection,
-                      automation: automation.automationId,
-                      revision,
-                    })
-                  }
-                  firstHref={
-                    cursor
-                      ? workspaceAutomationPreviewPath(workspaceSlug, historySelection)
-                      : undefined
-                  }
-                  nextHref={
-                    next
-                      ? workspaceAutomationPreviewPath(workspaceSlug, {
-                          ...historySelection,
-                          historyBefore: next.recordedAt,
-                          historyBeforeId: next.id,
-                        })
-                      : undefined
-                  }
-                />
-                {!ruleIndex && (
-                  <div
-                    className="scroll-mt-24 space-y-8"
-                    id={definition.trigger.kind === "schedule" ? "automation-schedule" : undefined}
-                    tabIndex={definition.trigger.kind === "schedule" ? -1 : undefined}
-                  >
-                    <Suspense
-                      fallback={
-                        <p className="text-sm text-muted" role="status">
-                          Loading revision preview…
-                        </p>
-                      }
-                    >
-                      <ScheduleAndSample
-                        key={automation.revision.id}
-                        automationId={automation.automationId}
-                        definition={definition}
-                        schedule={selectedSchedule}
-                        endpoint={automationDryRunApiPath(
-                          workspaceId,
-                          factoryId,
-                          automation.automationId,
-                        )}
-                        revisionId={automation.revision.id}
-                        repositories={repositories}
-                        savedRepositoryName={revisionNames?.repository}
-                      />
-                    </Suspense>
-                  </div>
-                )}
-              </>
-            ) : null}
-          </AutomationLinearCatalog>
-          {!ruleIndex && available.length > 1 ? rulesPanel : null}
-        </div>
+        <AutomationLinearCatalog
+          key={`${workspaceId}:${factoryId}:${canDiscover}`}
+          canDiscover={canDiscover}
+          endpoint={`/api/workspaces/${workspaceId}/factories/${factoryId}/connectors`}
+          integrationsHref={workspaceSettingsPath(workspaceSlug, {
+            category: "integrations",
+            factory: factoryId,
+          })}
+          revisionUsesLinear={linearFilters !== null}
+          savedIds={{
+            state: linearFilters?.stateIds ?? [],
+            team: linearFilters?.teamIds ?? [],
+            project: linearFilters?.projectIds ?? [],
+          }}
+        >
+          {body}
+        </AutomationLinearCatalog>
       </PageContainer>
     </AutomationDraftNavigation>,
   );

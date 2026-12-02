@@ -43,7 +43,7 @@ it("identifies the live revision and explains the scheduled consequence next to 
       catchUp={{ through: "2030-01-07T10:00:00Z", occurrenceAt: "2030-01-07T09:00:00Z" }}
     />,
   );
-  expect(screen.getByRole("status")).toHaveTextContent("Published revision 2 · Paused");
+  expect(screen.getByRole("status")).toHaveTextContent(/^Published revision 2 Paused$/);
   expect(screen.getByRole("button", { name: "Resume new sessions" })).toBeEnabled();
   expect(
     screen.getByText("Pending events may be checked again. No session is guaranteed to start."),
@@ -51,9 +51,9 @@ it("identifies the live revision and explains the scheduled consequence next to 
   expect(screen.getByText(/resuming would queue one missed event/)).toHaveTextContent("9:00 AM");
 });
 
-it("displays recovered control and later changes from the server for the same rule", () => {
+it("displays recovered control and later changes from the server for the same automation", () => {
   const { rerender } = render(panel(null));
-  expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t load rule status");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t load automation status");
 
   rerender(panel(enabled));
   expect(screen.queryByRole("alert")).toBeNull();
@@ -75,13 +75,13 @@ it("retains the confirmed control and conflict feedback while the server refresh
   const { rerender } = render(panel(enabled));
 
   await userEvent.click(screen.getByRole("button", { name: "Pause new sessions" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("The rule changed");
+  expect(await screen.findByRole("alert")).toHaveTextContent("The automation changed");
   expect(screen.getByRole("button", { name: "Resume new sessions" })).toBeEnabled();
 
   rerender(panel({ ...enabled }));
   expect(screen.getByRole("status")).toHaveTextContent("Paused");
   rerender(panel(paused));
-  expect(screen.getByRole("alert")).toHaveTextContent("The rule changed");
+  expect(screen.getByRole("alert")).toHaveTextContent("The automation changed");
 
   rerender(panel(latest));
   expect(screen.getByRole("status")).toHaveTextContent("Enabled");

@@ -28,10 +28,12 @@ const empty: Choices = { options: [], known: [], catalog: null };
 const LinearCatalog = createContext<
   Record<LinearKind, Choices> & {
     canDiscover: boolean;
+    mapping: ReactNode;
     setEditorEnabled: (active: boolean) => void;
   }
 >({
   canDiscover: false,
+  mapping: null,
   state: empty,
   team: empty,
   project: empty,
@@ -214,64 +216,74 @@ export function AutomationLinearCatalog({
   const state = useChoices(endpoint, "state", scope, savedIds.state);
   const team = useChoices(endpoint, "team", scope, savedIds.team);
   const project = useChoices(endpoint, "project", scope, savedIds.project);
-  return (
-    <LinearCatalog.Provider value={{ canDiscover, state, team, project, setEditorEnabled }}>
-      {enabled ? (
-        <div className="ui-sheet min-w-0 space-y-3 p-4 text-sm sm:p-6">
-          <h3 className="type-label">Linear filter options</h3>
-          {!canDiscover || (data && !data.canConfigure) ? (
-            <p className="text-muted">
-              Only workspace owners and admins can look up or change Linear choices here. Ask one to
-              configure the filters or run a different Linear sample. Saved values are retained.
-            </p>
-          ) : data === undefined ? (
-            <p className="text-muted" role="status">
-              Loading Linear mappings…
-            </p>
-          ) : data === null ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-danger" role="alert">
-                Could not load Linear mappings.
-              </p>
-              <button className="ui-button" type="button" onClick={() => setRequest(request + 1)}>
-                Retry Linear mappings
-              </button>
-            </div>
-          ) : scope ? (
-            <>
-              <p className="text-muted">
-                This mapping limits states and teams. Projects come from the connected Linear
-                workspace. Switching mappings doesn’t change saved filters or sample values.
-              </p>
-              {mappings.length > 1 ? (
-                <SelectField
-                  className="max-w-md"
-                  label="Linear mapping"
-                  options={mappings.map(({ id, kind }, index) => ({
-                    value: id,
-                    label: labels[id]
-                      ? `${labels[id]} · ${kind}`
-                      : `Mapped ${kind} ${index + 1} · Name unavailable`,
-                  }))}
-                  value={scope.id}
-                  onValueChange={setSelection}
-                  wrap
-                />
-              ) : null}
-            </>
-          ) : (
-            <p className="text-muted">No active Linear mapping for this factory.</p>
-          )}
-          {canDiscover ? (
-            <Link className="text-accent underline underline-offset-4" href={integrationsHref}>
-              Review Linear mappings
-            </Link>
-          ) : null}
+  const mapping = enabled ? (
+    <div className="min-w-0 space-y-2 text-sm">
+      <h3 className="ui-label">Linear mapping</h3>
+      {!canDiscover || (data && !data.canConfigure) ? (
+        <p className="text-muted">
+          Only workspace owners and admins can look up or change Linear choices here. Ask one to
+          configure the filters or run a different Linear sample. Saved values are retained.
+        </p>
+      ) : data === undefined ? (
+        <p className="text-muted" role="status">
+          Loading Linear mappings…
+        </p>
+      ) : data === null ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-danger" role="alert">
+            Could not load Linear mappings.
+          </p>
+          <button className="ui-button" type="button" onClick={() => setRequest(request + 1)}>
+            Retry Linear mappings
+          </button>
         </div>
+      ) : scope ? (
+        <>
+          <p className="text-muted">
+            This mapping limits states and teams. Projects come from the connected Linear workspace.
+            Switching mappings doesn’t change saved filters or sample values.
+          </p>
+          {mappings.length > 1 ? (
+            <SelectField
+              className="max-w-md"
+              label="Linear mapping"
+              options={mappings.map(({ id, kind }, index) => ({
+                value: id,
+                label: labels[id]
+                  ? `${labels[id]} · ${kind}`
+                  : `Mapped ${kind} ${index + 1} · Name unavailable`,
+              }))}
+              value={scope.id}
+              onValueChange={setSelection}
+              wrap
+            />
+          ) : null}
+        </>
+      ) : (
+        <p className="text-muted">No active Linear mapping for this factory.</p>
+      )}
+      {canDiscover ? (
+        <Link className="text-accent underline underline-offset-4" href={integrationsHref}>
+          Review Linear mappings
+        </Link>
       ) : null}
+    </div>
+  ) : null;
+  return (
+    <LinearCatalog.Provider
+      value={{ canDiscover, mapping, state, team, project, setEditorEnabled }}
+    >
       {children}
     </LinearCatalog.Provider>
   );
+}
+
+/**
+ * Which Linear mapping limits the state and team choices. Rendered where the
+ * choices are made (step 1 "Trigger", or the read-only settings), never as its own sheet.
+ */
+export function AutomationLinearMapping() {
+  return <>{useAutomationLinearCatalog().mapping}</>;
 }
 
 export function LinearChoiceStatus({ kind }: { kind: LinearKind }) {
