@@ -353,6 +353,40 @@ it("ties the saved notice to the saved revision, whatever is latest or pinned no
   ).toBe(latestId);
 });
 
+it("keeps the scorer page and its pause control when the release cannot be read", async () => {
+  mocks.loadScorerDetail.mockResolvedValue({
+    scorer,
+    latest,
+    selected: latest,
+    inRelease: null,
+    activationNumber: null,
+    activePins: [],
+    releaseUnavailable: true,
+    revisions: [latest, previous],
+    nextBeforeRevisionNumber: null,
+  });
+  render(await readDetail(undefined, undefined, latestId));
+  expect(bar().getByText("Unavailable")).toBeVisible();
+  expect(bar().queryByText("None, nothing is scored yet")).toBeNull();
+  expect(bar().queryByText("· not in release")).toBeNull();
+  expect(
+    bar().getByText(/Couldn’t read the release, so release status is not shown\./),
+  ).toBeVisible();
+  expect(bar().getByRole("link", { name: "Open Runtime & Releases" })).toHaveAttribute(
+    "href",
+    `/w/acme/settings/factory-definition?factory=${factoryId}`,
+  );
+  expect(savedNotice()).toHaveTextContent(/^Revision 2 saved\.$/);
+  expect(screen.queryByRole("link", { name: /^Pin revision/ })).toBeNull();
+  expect(screen.queryByText(/not in release|Not in release|not in a release/)).toBeNull();
+  expect(
+    within(document.getElementById("scorer-trends")!).getByText(
+      "Revision 2. Passes at 80 or above, fails at 60 or below. Reads validation report, code diff.",
+    ),
+  ).toBeVisible();
+  expect(document.getElementById("scorer-health")).toBeInTheDocument();
+});
+
 it("gives a read-only member the latest rubric as text and no authoring or pin controls", async () => {
   mocks.loadScorerPageScope.mockResolvedValue({ ...ownerScope, canEdit: false, canBind: false });
   mocks.loadScorerDetail.mockResolvedValue({
@@ -513,6 +547,13 @@ it("keeps the list when the release cannot be read and hides pins from members w
   render(await readDirectory());
   expect(screen.getByRole("link", { name: "Release quality" })).toBeVisible();
   expect(screen.queryByText(/in release|not pinned/i)).toBeNull();
+  expect(
+    screen.getByText(/Couldn’t read the release, so release status is not shown\./),
+  ).toBeVisible();
+  expect(screen.getByRole("link", { name: "Open Runtime & Releases" })).toHaveAttribute(
+    "href",
+    `/w/acme/settings/factory-definition?factory=${factoryId}`,
+  );
 });
 
 it("never offers a revision older than the one in the release", async () => {

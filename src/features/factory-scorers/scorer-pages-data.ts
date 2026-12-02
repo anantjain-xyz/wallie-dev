@@ -131,26 +131,31 @@ export async function loadScorerDetail(
 ) {
   const { supabase, workspaceId, factory } = scope;
   const key = { workspaceId, factoryId: factory.id, scorerId };
+  // The release is read soft: when it cannot be read the page still opens, so its pause
+  // control stays in reach, and it says the release status is unavailable.
   const [scorer, page, firstPage, exactRevision, release] = await Promise.all([
     readFactoryScorer(supabase, key),
     listFactoryScorerRevisions(supabase, { ...key, beforeRevisionNumber: before, limit: 20 }),
     before ? listFactoryScorerRevisions(supabase, { ...key, limit: 1 }) : null,
     revisionId ? readFactoryScorerRevision(supabase, { ...key, revisionId }) : null,
-    readActiveScorerPins(scope),
+    readActiveScorerPins(scope).catch(() => null),
   ]);
   const newest = (firstPage ?? page).revisions[0];
   if (!scorer || !newest) return null;
   const [latest, pins] = await Promise.all([
     readFactoryScorerRevision(supabase, { ...key, revisionId: newest.id }),
-    listFactoryScorerRevisionsByIds(supabase, {
-      workspaceId,
-      factoryId: factory.id,
-      revisionIds: release.revisionIds,
-      scorerIds: [scorerId],
-    }),
+    release
+      ? listFactoryScorerRevisionsByIds(supabase, {
+          workspaceId,
+          factoryId: factory.id,
+          revisionIds: release.revisionIds,
+          scorerIds: [scorerId],
+        }).catch(() => null)
+      : null,
   ]);
   if (!latest) return null;
-  const inRelease = pinnedByScorer(pins).get(scorerId) ?? null;
+  const releaseUnavailable = !release || !pins;
+  const inRelease = pins ? (pinnedByScorer(pins).get(scorerId) ?? null) : null;
   // Without an exact revision the page opens on the one the release pins, else the latest.
   const selected = revisionId
     ? exactRevision
@@ -164,7 +169,8 @@ export async function loadScorerDetail(
     latest,
     selected,
     inRelease,
-    activationNumber: release.activationNumber,
-    activePins: release.revisionIds,
+    activationNumber: releaseUnavailable ? null : release.activationNumber,
+    activePins: releaseUnavailable ? [] : release.revisionIds,
+    releaseUnavailable,
   };
 }

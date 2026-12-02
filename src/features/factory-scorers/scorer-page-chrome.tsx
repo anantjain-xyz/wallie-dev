@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 
-import { PinnedStatus, type PinnedStatusItem } from "@/components/ui/page-sections";
+import { BlockedNote, PinnedStatus, type PinnedStatusItem } from "@/components/ui/page-sections";
 import { OnThisPage, PinnedBar } from "@/components/ui/page-sections-client";
 import { Status } from "@/components/ui/status";
 import { pinRevisionLabel } from "@/lib/factory-definitions/release-labels";
@@ -23,6 +23,7 @@ export function ScorerPinnedBar({
   paused,
   pinHref,
   releaseHref,
+  releaseUnavailable = false,
   saved,
 }: {
   canEdit: boolean;
@@ -32,6 +33,8 @@ export function ScorerPinnedBar({
   /** Runtime & Releases with the latest revision added; only for members who can pin. */
   pinHref?: string;
   releaseHref: string;
+  /** The release could not be read: say so instead of guessing what it pins. */
+  releaseUnavailable?: boolean;
   /** Shown once after a save, in the bar's second row. */
   saved?: ReactNode;
 }) {
@@ -39,14 +42,16 @@ export function ScorerPinnedBar({
   const items: PinnedStatusItem[] = [
     {
       label: "In release",
-      value: inRelease ? (
+      value: releaseUnavailable ? (
+        "Unavailable"
+      ) : inRelease ? (
         <ScorerDraftLink className={valueLink} href={releaseHref}>
           Revision {inRelease.revisionNumber}
         </ScorerDraftLink>
       ) : (
         "None, nothing is scored yet"
       ),
-      tone: inRelease ? "default" : "muted",
+      tone: inRelease && !releaseUnavailable ? "default" : "muted",
     },
     {
       label: "Latest revision",
@@ -55,7 +60,7 @@ export function ScorerPinnedBar({
           <a className={valueLink} href="#revision-history">
             Revision {latest.revisionNumber}
           </a>
-          {latest.inRelease ? null : (
+          {latest.inRelease || releaseUnavailable ? null : (
             <span className="font-normal text-muted">· not in release</span>
           )}
         </>
@@ -101,7 +106,16 @@ export function ScorerPinnedBar({
         id="scorer-status"
         items={items}
       >
-        {saved}
+        {releaseUnavailable || saved ? (
+          <div className="space-y-1">
+            {releaseUnavailable ? (
+              <BlockedNote href={releaseHref} linkLabel="Open Runtime & Releases">
+                Couldn’t read the release, so release status is not shown.
+              </BlockedNote>
+            ) : null}
+            {saved}
+          </div>
+        ) : null}
       </PinnedStatus>
     </PinnedBar>
   );

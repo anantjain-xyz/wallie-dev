@@ -87,6 +87,7 @@ export default async function ScorerDetailPage({
     activePins,
     revisions,
     nextBeforeRevisionNumber,
+    releaseUnavailable = false,
   } = data;
   const factoryQuery = { factory: factory.id };
   const canPin = canBind && factory.status === "active";
@@ -127,31 +128,33 @@ export default async function ScorerDetailPage({
   const endpoint = scorerGovernanceEndpoint(governanceScope, scorer.id);
   const otherInRelease = inRelease && inRelease.id !== selected.id ? inRelease : null;
 
-  const blocked = selectedInRelease ? undefined : (
-    <div className="space-y-3">
-      <p className="type-secondary max-w-[65ch] text-muted">
-        Revision {selected.revision_number} is not in a release, so no run is scored with it.
-        {canPin ? null : " Ask a workspace owner or admin to pin it in Runtime & Releases."}
-      </p>
-      {canPin || otherInRelease ? (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          {canPin ? (
-            <ScorerDraftLink className="ui-button" href={pinHref(selected.id)}>
-              {pinRevisionLabel(selected.revision_number, "page")}
-            </ScorerDraftLink>
-          ) : null}
-          {otherInRelease ? (
-            <ScorerDraftLink
-              className={cn("type-secondary", linkClass)}
-              href={`${revisionHref(otherInRelease.id)}#scorer-trends`}
-            >
-              Show results for revision {otherInRelease.revision_number}
-            </ScorerDraftLink>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
-  );
+  // Without the release, nothing on the page says what is or is not in it.
+  const blocked =
+    selectedInRelease || releaseUnavailable ? undefined : (
+      <div className="space-y-3">
+        <p className="type-secondary max-w-[65ch] text-muted">
+          Revision {selected.revision_number} is not in a release, so no run is scored with it.
+          {canPin ? null : " Ask a workspace owner or admin to pin it in Runtime & Releases."}
+        </p>
+        {canPin || otherInRelease ? (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {canPin ? (
+              <ScorerDraftLink className="ui-button" href={pinHref(selected.id)}>
+                {pinRevisionLabel(selected.revision_number, "page")}
+              </ScorerDraftLink>
+            ) : null}
+            {otherInRelease ? (
+              <ScorerDraftLink
+                className={cn("type-secondary", linkClass)}
+                href={`${revisionHref(otherInRelease.id)}#scorer-trends`}
+              >
+                Show results for revision {otherInRelease.revision_number}
+              </ScorerDraftLink>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    );
 
   const historyDetail =
     selected.id === latest.id ? (
@@ -170,7 +173,9 @@ export default async function ScorerDetailPage({
               Revision {selected.revision_number}
             </h3>
             <p className="type-annotation text-muted">
-              {selectedInRelease ? "In release" : "Not in release"} · results shown above
+              {releaseUnavailable
+                ? "Results shown above"
+                : `${selectedInRelease ? "In release" : "Not in release"} · results shown above`}
             </p>
           </div>
           <span className="type-annotation rounded-full bg-control-muted px-2 py-0.5 font-medium text-muted">
@@ -180,7 +185,7 @@ export default async function ScorerDetailPage({
         <ScorerRevisionText definition={selected.definition}>
           <p className="type-secondary text-muted">{scorerMeasureSentences(selected.definition)}</p>
         </ScorerRevisionText>
-        {canPin && !selectedInRelease ? (
+        {canPin && !selectedInRelease && !releaseUnavailable ? (
           <ScorerDraftLink className="ui-button" href={pinHref(selected.id)}>
             {pinRevisionLabel(selected.revision_number, "page")}
           </ScorerDraftLink>
@@ -231,21 +236,26 @@ export default async function ScorerDetailPage({
             inRelease={inRelease ? { revisionNumber: inRelease.revision_number } : null}
             latest={{ revisionNumber: latest.revision_number, inRelease: latestInRelease }}
             paused={governance.pause?.paused ?? false}
-            pinHref={canPin && !latestInRelease ? pinHref(latest.id) : undefined}
+            pinHref={
+              canPin && !latestInRelease && !releaseUnavailable ? pinHref(latest.id) : undefined
+            }
             releaseHref={workspaceFactoryDefinitionPath(workspaceSlug, factoryQuery)}
+            releaseUnavailable={releaseUnavailable}
             saved={
               saved ? (
                 <p className="type-secondary text-muted" role="status">
                   <span className="font-medium text-foreground">
                     Revision {saved.revision_number} saved.
                   </span>{" "}
-                  {!inRelease
-                    ? "Nothing is scored until a release pins it."
-                    : inRelease.id === saved.id
-                      ? "It is in the release."
-                      : inRelease.revision_number < saved.revision_number
-                        ? `Runs are still scored with revision ${inRelease.revision_number} until a release pins revision ${saved.revision_number}.`
-                        : `Runs are scored with revision ${inRelease.revision_number}.`}
+                  {releaseUnavailable
+                    ? null
+                    : !inRelease
+                      ? "Nothing is scored until a release pins it."
+                      : inRelease.id === saved.id
+                        ? "It is in the release."
+                        : inRelease.revision_number < saved.revision_number
+                          ? `Runs are still scored with revision ${inRelease.revision_number} until a release pins revision ${saved.revision_number}.`
+                          : `Runs are scored with revision ${inRelease.revision_number}.`}
                   {saved.id === latest.id ? null : (
                     <>
                       {` Revision ${latest.revision_number} has been saved since. `}
@@ -262,7 +272,7 @@ export default async function ScorerDetailPage({
             <ScorerTrends
               blocked={blocked}
               data={trend}
-              description={`Revision ${selected.revision_number}, ${selectedInRelease ? "in release" : "not in release"}. ${scorerMeasureSentences(selected.definition)}`}
+              description={`Revision ${selected.revision_number}${releaseUnavailable ? "" : selectedInRelease ? ", in release" : ", not in release"}. ${scorerMeasureSentences(selected.definition)}`}
               path={workspaceScorerDetailPath(workspaceSlug, scorer.id)}
               preserved={{
                 factory: factory.id,
@@ -283,7 +293,7 @@ export default async function ScorerDetailPage({
               }
               historyPath={scorerHealthHistoryPath(governancePath, governance)}
               pause={governance.pause}
-              scoring={inRelease !== null}
+              scoring={releaseUnavailable || inRelease !== null}
               stats={trend?.trend?.totals}
             />
             {canEdit ? (
@@ -297,7 +307,9 @@ export default async function ScorerDetailPage({
                 factoryId={factory.id}
                 factoryLabel={factoryLabel}
                 key={scorer.id}
-                release={{ inRelease: latestInRelease, activationNumber }}
+                release={
+                  releaseUnavailable ? undefined : { inRelease: latestInRelease, activationNumber }
+                }
                 workspaceId={workspaceId}
                 workspaceSlug={workspaceSlug}
               />
@@ -317,6 +329,7 @@ export default async function ScorerDetailPage({
                       activationNumber={activationNumber}
                       inRelease={latestInRelease}
                       latest
+                      showNotInRelease={!releaseUnavailable}
                     />
                   </div>
                   <ScorerRevisionText definition={latest.definition} />

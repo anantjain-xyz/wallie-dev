@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
 import { PAGE_HEADER_TITLE_CLASS, PageContainer, PageHeader } from "@/components/ui/page-shell";
-import { EmptyState, ListRow, ListSheet } from "@/components/ui/page-sections";
+import { BlockedNote, EmptyState, ListRow, ListSheet } from "@/components/ui/page-sections";
 import { Status } from "@/components/ui/status";
 import { FactoryAuthoringFocus } from "@/features/factories/factory-authoring-focus";
 import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
@@ -353,74 +353,84 @@ async function ScorersPage({
           </EmptyState>
         </section>
       ) : (
-        <ListSheet footer={paging} header={searchForm} label="Factory scorers">
-          {scorers.length ? (
-            scorers.map((scorer) => {
-              const pinned = release?.pinned.get(scorer.id) ?? null;
-              const latest = scorer.latestRevision;
-              // Only a revision newer than the pinned one waits; the two reads can race.
-              const waiting =
-                latest && (!pinned || latest.revision_number > pinned.revision_number)
-                  ? latest
-                  : null;
-              return (
-                <ListRow
-                  details={[
-                    <>
-                      <span className="font-mono">{scorer.slug}</span>
-                      {scorer.requirements
-                        ? ` · Reads ${evidencePhrase(scorer.requirements.evidence)} · ${
-                            scorer.requirements.scale === "boolean" ? "Boolean" : "Numeric"
-                          }`
-                        : null}
-                    </>,
-                  ]}
-                  href={workspaceScorerDetailPath(workspaceSlug, scorer.id, factoryQuery)}
-                  key={scorer.id}
-                  name={scorer.name}
-                  status={
-                    release ? (
+        <div className="space-y-3">
+          {scorers.length && !release ? (
+            <BlockedNote
+              href={workspaceFactoryDefinitionPath(workspaceSlug, factoryQuery)}
+              linkLabel="Open Runtime & Releases"
+            >
+              Couldn’t read the release, so release status is not shown.
+            </BlockedNote>
+          ) : null}
+          <ListSheet footer={paging} header={searchForm} label="Factory scorers">
+            {scorers.length ? (
+              scorers.map((scorer) => {
+                const pinned = release?.pinned.get(scorer.id) ?? null;
+                const latest = scorer.latestRevision;
+                // Only a revision newer than the pinned one waits; the two reads can race.
+                const waiting =
+                  latest && (!pinned || latest.revision_number > pinned.revision_number)
+                    ? latest
+                    : null;
+                return (
+                  <ListRow
+                    details={[
                       <>
-                        <Status
-                          compact
-                          label={
-                            pinned
-                              ? `${inReleaseLabel(release.activationNumber)} · Revision ${pinned.revision_number}`
-                              : "Not in release"
-                          }
-                          value={pinned ? "approved" : "not_started"}
-                        />
-                        {waiting ? (
-                          <span className="type-annotation shrink-0 rounded-full bg-accent-soft px-1.5 py-px font-medium text-accent">
-                            Revision {waiting.revision_number} not pinned
-                          </span>
-                        ) : null}
-                      </>
-                    ) : undefined
-                  }
-                  trailing={
-                    release && waiting && canPin ? (
-                      <Link
-                        aria-label={`${pinRevisionLabel(waiting.revision_number, "row")} of ${scorer.name}`}
-                        className="ui-button"
-                        href={workspaceFactoryDefinitionPath(workspaceSlug, {
-                          ...factoryQuery,
-                          scorerRevision: waiting.id,
-                        })}
-                      >
-                        {pinRevisionLabel(waiting.revision_number, "row")}
-                      </Link>
-                    ) : undefined
-                  }
-                />
-              );
-            })
-          ) : (
-            <li className="type-secondary px-4 py-5 text-muted sm:px-5">
-              {after.data ? "No scorers on this page." : "No scorers match this search."}
-            </li>
-          )}
-        </ListSheet>
+                        <span className="font-mono">{scorer.slug}</span>
+                        {scorer.requirements
+                          ? ` · Reads ${evidencePhrase(scorer.requirements.evidence)} · ${
+                              scorer.requirements.scale === "boolean" ? "Boolean" : "Numeric"
+                            }`
+                          : null}
+                      </>,
+                    ]}
+                    href={workspaceScorerDetailPath(workspaceSlug, scorer.id, factoryQuery)}
+                    key={scorer.id}
+                    name={scorer.name}
+                    status={
+                      release ? (
+                        <>
+                          <Status
+                            compact
+                            label={
+                              pinned
+                                ? `${inReleaseLabel(release.activationNumber)} · Revision ${pinned.revision_number}`
+                                : "Not in release"
+                            }
+                            value={pinned ? "approved" : "not_started"}
+                          />
+                          {waiting ? (
+                            <span className="type-annotation shrink-0 rounded-full bg-accent-soft px-1.5 py-px font-medium text-accent">
+                              Revision {waiting.revision_number} not pinned
+                            </span>
+                          ) : null}
+                        </>
+                      ) : undefined
+                    }
+                    trailing={
+                      release && waiting && canPin ? (
+                        <Link
+                          aria-label={`${pinRevisionLabel(waiting.revision_number, "row")} of ${scorer.name}`}
+                          className="ui-button"
+                          href={workspaceFactoryDefinitionPath(workspaceSlug, {
+                            ...factoryQuery,
+                            scorerRevision: waiting.id,
+                          })}
+                        >
+                          {pinRevisionLabel(waiting.revision_number, "row")}
+                        </Link>
+                      ) : undefined
+                    }
+                  />
+                );
+              })
+            ) : (
+              <li className="type-secondary px-4 py-5 text-muted sm:px-5">
+                {after.data ? "No scorers on this page." : "No scorers match this search."}
+              </li>
+            )}
+          </ListSheet>
+        </div>
       )}
     </PageContainer>
   );
