@@ -94,6 +94,30 @@
   --success: #176b45;
   --success-soft: #e7f5ee;
 
+  /* Insights charts (src/components/insights). Categorical slots are assigned in
+     fixed order and never cycle past six; values were checked for colour-blind
+     separation on the sheet surface. --viz-muted is the previous period or
+     context series; status marks always carry a text label. */
+  --viz-1: #4f46e5;
+  --viz-2: #f47230;
+  --viz-3: #00b894;
+  --viz-4: #f2a600;
+  --viz-5: #ee7fac;
+  --viz-6: #008a17;
+  --viz-muted: #b9bec7;
+  --viz-grid: #eceef2;
+  --viz-axis: #c4cad3;
+  --viz-seq-1: #d4d1ff;
+  --viz-seq-2: #c3bfff;
+  --viz-seq-3: #9c95f8;
+  --viz-seq-4: #7168ee;
+  --viz-seq-5: #4f46e5;
+  --viz-seq-6: #3a31b8;
+  --viz-good: #1f9d63;
+  --viz-warn: #e59a1f;
+  --viz-bad: #d9483b;
+  --viz-idle: #b9bec7;
+
   --content-radius: 6px;
   --overlay-radius: 10px;
   --foreground: var(--text-primary);
@@ -155,6 +179,26 @@
   --success: #62d6a3;
   --success-soft: #1c392d;
 
+  --viz-1: #8b83f5;
+  --viz-2: #e76624;
+  --viz-3: #00a888;
+  --viz-4: #d28e05;
+  --viz-5: #e24d8b;
+  --viz-6: #0aac23;
+  --viz-muted: #5b616b;
+  --viz-grid: #2a2e37;
+  --viz-axis: #4a515e;
+  --viz-seq-1: #2b2b50;
+  --viz-seq-2: #3d3a80;
+  --viz-seq-3: #5750b8;
+  --viz-seq-4: #736bdc;
+  --viz-seq-5: #8b83f5;
+  --viz-seq-6: #b6b1ff;
+  --viz-good: #3dbb82;
+  --viz-warn: #e0a23a;
+  --viz-bad: #ec6a5e;
+  --viz-idle: #5b616b;
+
   --foreground: var(--text-primary);
   --muted: var(--text-secondary);
   --accent: var(--primary);
@@ -195,6 +239,19 @@
   --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
+  --color-viz-1: var(--viz-1);
+  --color-viz-2: var(--viz-2);
+  --color-viz-3: var(--viz-3);
+  --color-viz-4: var(--viz-4);
+  --color-viz-5: var(--viz-5);
+  --color-viz-6: var(--viz-6);
+  --color-viz-muted: var(--viz-muted);
+  --color-viz-grid: var(--viz-grid);
+  --color-viz-axis: var(--viz-axis);
+  --color-viz-good: var(--viz-good);
+  --color-viz-warn: var(--viz-warn);
+  --color-viz-bad: var(--viz-bad);
+  --color-viz-idle: var(--viz-idle);
   --font-sans: var(--font-inter);
   --font-mono: var(--font-ibm-plex-mono);
 }
@@ -1067,6 +1124,63 @@
     border-color: var(--border-strong);
     background: var(--control-muted);
     color: var(--foreground);
+  }
+
+  /* Insights SVG charts (src/components/insights/charts.tsx). */
+  .ui-viz text {
+    fill: var(--muted);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ui-viz .ui-viz-label {
+    fill: var(--foreground);
+    font-weight: 600;
+  }
+
+  .ui-viz-grid {
+    stroke: var(--viz-grid);
+    stroke-width: 1;
+  }
+
+  .ui-viz-axis {
+    stroke: var(--viz-axis);
+    stroke-width: 1;
+  }
+
+  .ui-viz-cross {
+    opacity: 0;
+    stroke: var(--border-strong);
+    stroke-width: 1;
+  }
+
+  .ui-viz-col:hover .ui-viz-cross {
+    opacity: 1;
+  }
+
+  .ui-viz-col:hover .ui-viz-bar {
+    opacity: 0.8;
+  }
+
+  .ui-viz-dot {
+    stroke: var(--surface-sheet);
+    stroke-width: 2;
+  }
+
+  .ui-viz-marker line {
+    stroke: var(--accent);
+    stroke-width: 1;
+  }
+
+  .ui-viz-marker circle {
+    fill: var(--accent);
+  }
+
+  .ui-viz-reference line {
+    opacity: 0.55;
+    stroke: var(--foreground);
+    stroke-dasharray: 4 4;
+    stroke-width: 1;
   }
 
   .ui-skip-link {
