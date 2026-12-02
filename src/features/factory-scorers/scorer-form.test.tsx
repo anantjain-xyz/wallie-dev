@@ -76,6 +76,9 @@ it("validates numeric thresholds locally and creates the exact valid rubric", as
     fireEvent.change(screen.getByLabelText(name), { target: { value } });
   }
   fireEvent.click(screen.getByRole("checkbox", { name: "Code diff" }));
+  // The preview states no rules the save would reject.
+  expect(screen.getAllByText("Set a fail threshold below 8")).toHaveLength(2);
+  expect(screen.queryByText("Score of 8 or below")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Check rubric" }));
   expect(screen.getByLabelText("Fail threshold")).toHaveFocus();
   expect(screen.getByLabelText("Fail threshold")).toHaveAccessibleDescription(
@@ -86,6 +89,7 @@ it("validates numeric thresholds locally and creates the exact valid rubric", as
   expect(fetch).not.toHaveBeenCalled();
 
   fireEvent.change(screen.getByLabelText("Fail threshold"), { target: { value: "4" } });
+  expect(screen.getByText("Score between 4 and 8")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Check rubric" }));
   expect(screen.getByRole("status")).toHaveTextContent(
     "Rubric settings are valid. No runs were evaluated.",

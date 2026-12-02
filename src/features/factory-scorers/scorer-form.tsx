@@ -465,6 +465,8 @@ export function ScorerForm({
                 kind: "numeric",
                 direction:
                   values.direction === "lower_is_better" ? "lower_is_better" : "higher_is_better",
+                min: numericValue("min"),
+                max: numericValue("max"),
                 passThreshold: numericValue("passThreshold"),
                 failThreshold: numericValue("failThreshold"),
               },

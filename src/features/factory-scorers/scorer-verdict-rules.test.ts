@@ -55,3 +55,40 @@ it("states boolean verdicts and what a revision reads", () => {
     "Passes when the judge returns false. Reads artifact.",
   );
 });
+
+it("asks for a fix instead of stating rules the save would reject", () => {
+  const numeric = (passThreshold: number, failThreshold: number, min = 0, max = 10) =>
+    scorerVerdictRules({
+      requiredEvidence: ["code_diff"],
+      scoring: {
+        kind: "numeric",
+        direction: "higher_is_better",
+        min,
+        max,
+        passThreshold,
+        failThreshold,
+      },
+    })
+      .slice(0, 3)
+      .map(({ value }) => value);
+  expect(numeric(4, 6)).toEqual([
+    "Score of 4 or above",
+    "Set a fail threshold below 4",
+    "Set a fail threshold below 4",
+  ]);
+  expect(numeric(12, 2)).toEqual([
+    "Set a pass threshold from 0 to 10",
+    "Score of 2 or below",
+    "Set both thresholds within the score range",
+  ]);
+  expect(numeric(8, 2, 10, 0)).toEqual([
+    "Set a maximum above the minimum",
+    "Set a maximum above the minimum",
+    "Set a maximum above the minimum",
+  ]);
+  expect(numeric(8, 2)).toEqual([
+    "Score of 8 or above",
+    "Score of 2 or below",
+    "Score between 2 and 8",
+  ]);
+});
