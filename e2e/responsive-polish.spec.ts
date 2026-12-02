@@ -197,6 +197,7 @@ test("keyboard, coarse-pointer, reduced-motion, and zoom-critical flows remain u
   await page.goto(`${workspacePath}/sessions/1`);
   await page.getByRole("button", { name: "New session" }).tap();
   await page.getByLabel("Prompt").fill("Keyboard visibility proof");
+  await page.getByRole("button", { name: "Link Linear issue" }).tap();
   const linearField = page.getByLabel("Linear issue URL");
   await linearField.fill("https://example.com/not-linear");
   await linearField.blur();

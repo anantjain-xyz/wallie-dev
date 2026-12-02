@@ -150,6 +150,7 @@ test("390px keyboard viewport keeps a focused field and its validation visible",
   await signIn(page, workspacePath + "/sessions/1");
   await page.getByRole("button", { name: "New session" }).click();
   await page.getByLabel("Prompt").fill("Keyboard visibility proof");
+  await page.getByRole("button", { name: "Link Linear issue" }).click();
   const linearField = page.getByLabel("Linear issue URL");
   await linearField.fill("https://example.com/not-linear");
   await linearField.blur();

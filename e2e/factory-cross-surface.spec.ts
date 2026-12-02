@@ -43,8 +43,9 @@ type Handoff = {
   review: Review;
 };
 
-const title = "Verify a checkout rollout";
 const prompt = "Plan a no-impact rollout of the sample checkout.";
+// The New session form sends no title, so the session is named after its prompt.
+const title = prompt;
 const draft = "The checklist is ready once we confirm the rollout cohort.";
 const question = "Which cohort should get the checkout rollout first?";
 const answer = "Start with the internal support team only.";
@@ -193,7 +194,6 @@ test("one exact factory session survives browser, API and MCP handoffs", async (
       await test.step("Replay the browser's exact create intent over the API and MCP", async () => {
         await page.getByRole("button", { name: "New session", exact: true }).click();
         await page.getByLabel("Prompt", { exact: true }).fill(prompt);
-        await page.getByRole("textbox", { name: "Title (optional)", exact: true }).fill(title);
         await page
           .getByRole("checkbox", { name: "Draft a specification in the first stage", exact: true })
           .check();
@@ -209,7 +209,7 @@ test("one exact factory session survives browser, API and MCP handoffs", async (
           workspaceId: fixture.workspaceId,
           factoryDefinitionDigest: fixture.definitionDigest,
           githubRepositoryId: fixture.repositoryId,
-          title,
+          title: null,
           promptMd: prompt,
           draftSpecification: true,
         });
