@@ -364,6 +364,10 @@ describe("SessionWalliePanel run history lifecycle", () => {
     expect(history.getByText("Attempt 2")).toBeTruthy();
     expect(article?.querySelector('time[data-time-display="absolute"]')).not.toBeNull();
     expect(history.queryByRole("button", { name: /Retry (Build|Plan)/ })).toBeNull();
+    // A queued, running, or completed attempt has no retry to explain. The reason belongs to
+    // the failed attempt that lacks one, once that attempt is on screen.
+    expect(screen.queryByText(/Wait for it to finish before retrying/)).toBeNull();
+    expect(screen.queryByText(/Historical attempts are read-only/)).toBeNull();
     fireEvent.click(
       history.getByRole("button", {
         name: /^Failed Plan run Attempt 2\b/,
@@ -374,10 +378,10 @@ describe("SessionWalliePanel run history lifecycle", () => {
     if (!scenario.eligible)
       expect(screen.queryByRole("button", { name: /Retry (Build|Plan)/ })).toBeNull();
     if (scenario.phaseStatus === "approved")
-      expect(screen.getByText(/Historical attempts are read-only/)).toBeTruthy();
+      expect(history.getByText(/Historical attempts are read-only/)).toBeTruthy();
     if (scenario.archivedAt)
       expect(screen.getByText("Wallie is inactive in this archived session.")).toBeTruthy();
-    if (active) expect(screen.getByText(/Wait for it to finish before retrying/)).toBeTruthy();
+    if (active) expect(history.getByText(/Wait for it to finish before retrying/)).toBeTruthy();
   });
 
   it("requires current session context before offering a retry", () => {
@@ -429,19 +433,23 @@ describe("SessionWalliePanel run history lifecycle", () => {
       const descriptionId = retry.getAttribute("aria-describedby");
       if (!descriptionId) throw new Error("Retry is missing its effect description");
       const description = document.getElementById(descriptionId);
-      expect(description?.textContent).toContain("Queues another attempt for Build.");
-      expect(description?.textContent).toContain("Earlier attempts stay in history.");
-      expect(description?.textContent).toContain("Completed stages won’t rerun.");
+      if (blocked) {
+        // A disabled Retry says what blocks it, not what it would do.
+        expect(description?.textContent).toBe(
+          "Retry is unavailable. This run requires a linked repository. Link a GitHub repository before retrying.",
+        );
+      } else {
+        expect(description?.textContent).toContain("Queues another attempt for Build.");
+        expect(description?.textContent).toContain("Earlier attempts stay in history.");
+        expect(description?.textContent).toContain("Completed stages won’t rerun.");
+        expect(description?.textContent).toContain(
+          "The current review closes when the retry starts.",
+        );
+      }
       fireEvent.click(history.getByText("Run details"));
       expect(history.getByText(/Requires setup for this run/).textContent).toContain(
         `Requires setup for this run’s ${sourceMode} mode. Execution uses code mode if a repository is linked when the attempt starts, otherwise project mode.`,
       );
-      expect(description?.textContent).toContain(
-        "The current review closes when the retry starts.",
-      );
-      if (blocked) {
-        expect(description?.textContent).toContain("This run requires a linked repository.");
-      }
     },
   );
 

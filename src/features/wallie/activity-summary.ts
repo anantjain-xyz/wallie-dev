@@ -87,7 +87,12 @@ export function runStatusLabel(input: { run: WallieRun; stalled: boolean }): str
       break;
   }
 
-  if (run.status === "running" || run.status === "started") {
+  // Match the stage rail and the Runs list: a claimed run is "Starting" until the agent runs.
+  if (run.status === "started") {
+    return "Starting";
+  }
+
+  if (run.status === "running") {
     return "Working";
   }
 

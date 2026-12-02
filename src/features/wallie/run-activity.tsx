@@ -98,6 +98,8 @@ export type WallieRunCardProps = {
   retryStageName?: string;
   retryDescription?: string;
   retryConfiguration?: string;
+  /** Why a failed or stopped run offers no retry. Shown only where a retry would otherwise be. */
+  retryUnavailableReason?: string | null;
   run: WallieRun;
   stallTimeoutMs: number;
 };
@@ -123,6 +125,7 @@ export const WallieRunCard = memo(function WallieRunCard({
   retryStageName,
   retryDescription,
   retryConfiguration,
+  retryUnavailableReason,
   run,
   stallTimeoutMs,
 }: WallieRunCardProps) {
@@ -145,6 +148,28 @@ export const WallieRunCard = memo(function WallieRunCard({
     (message) => ["text", "progress"].includes(message.kind) && message.messageMd.trim(),
   );
   const latest = run.messages.at(-1);
+  // Usage is finalized after the run ends; an unfinished run has nothing missing to report yet.
+  const usage =
+    run.isActive &&
+    !run.usage.finalized &&
+    run.usage.inputTokens === null &&
+    run.usage.outputTokens === null &&
+    run.usage.totalCostUsd === null
+      ? null
+      : formatWallieRunUsage(run.usage);
+  // The activity timestamp starts as the run's own creation time. Name it "last activity"
+  // only once there is activity to point at, or its absence is the news.
+  const showLastActivity =
+    run.isActive && run.status !== "queued" && (run.messages.length > 0 || stalled);
+  const retryable = run.status === "error" || run.status === "canceled";
+  const retryNote =
+    isPrimary || isExpanded
+      ? run.canRetry
+        ? retryDescription
+        : retryable
+          ? retryUnavailableReason
+          : null
+      : null;
 
   const status = (
     <span
@@ -175,7 +200,7 @@ export const WallieRunCard = memo(function WallieRunCard({
       ) : null}
       {run.canRetry && (isPrimary || isExpanded) ? (
         <button
-          aria-describedby={retryDescription ? `wallie-retry-description-${run.id}` : undefined}
+          aria-describedby={retryNote ? `wallie-retry-description-${run.id}` : undefined}
           className="ui-button"
           disabled={retryLocked}
           onClick={() => void onRetry(run.id)}
@@ -272,18 +297,34 @@ export const WallieRunCard = memo(function WallieRunCard({
                 <span>Attempt {run.attemptCount}</span>
                 <span aria-hidden="true">·</span>
                 <TimeDisplay initialNow={renderNow} value={run.createdAt} />
-                <span aria-hidden="true">·</span>
-                <span>
-                  {run.status === "queued" ? "Queued for " : "Elapsed "}
-                  <TimeDisplay
-                    active={run.isActive}
-                    endValue={run.finishedAt}
-                    initialNow={renderNow}
-                    value={run.startedAt ?? run.createdAt}
-                    variant="elapsed"
-                  />
-                </span>
-                {run.isActive && run.status !== "queued" ? (
+                {run.isActive ? (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      {run.status === "queued" ? "Queued for " : "Elapsed "}
+                      <TimeDisplay
+                        active
+                        initialNow={renderNow}
+                        value={run.startedAt ?? run.createdAt}
+                        variant="elapsed"
+                      />
+                    </span>
+                  </>
+                ) : run.startedAt && run.finishedAt ? (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      Ran for{" "}
+                      <TimeDisplay
+                        endValue={run.finishedAt}
+                        initialNow={renderNow}
+                        value={run.startedAt}
+                        variant="elapsed"
+                      />
+                    </span>
+                  </>
+                ) : null}
+                {showLastActivity ? (
                   <>
                     <span aria-hidden="true">·</span>
                     <span>
@@ -301,15 +342,19 @@ export const WallieRunCard = memo(function WallieRunCard({
             </div>
             {controls}
           </div>
-          <p className="mt-2 text-xs leading-5 text-muted">{formatWallieRunUsage(run.usage)}</p>
-          {!isExpanded && run.isActive && run.status !== "queued" ? (
+          {usage ? <p className="mt-2 text-xs leading-5 text-muted">{usage}</p> : null}
+          {!isExpanded && run.isActive ? (
             <div className="mt-4 min-w-0 space-y-2 rounded-[6px] bg-control-muted p-3 sm:p-4">
               {latest?.kind === "tool_call" && working && !stalled ? (
                 <p className="text-xs text-muted">{currentOperationLabel({ run, stalled })}</p>
               ) : progress ? (
                 <p className="text-xs text-muted">Latest update</p>
               ) : null}
-              {progress ? (
+              {run.status === "queued" ? (
+                <p className="text-sm text-foreground">
+                  Waiting to start. Activity will appear here once the run begins.
+                </p>
+              ) : progress ? (
                 <div className="text-sm leading-6 text-foreground">
                   <ActivityText text={progress.messageMd} />
                 </div>
@@ -329,12 +374,6 @@ export const WallieRunCard = memo(function WallieRunCard({
           {controls}
         </div>
       )}
-
-      {run.canRetry && retryDescription && (isPrimary || isExpanded) ? (
-        <p className="mt-2 text-xs leading-5 text-muted" id={`wallie-retry-description-${run.id}`}>
-          {retryDescription}
-        </p>
-      ) : null}
 
       {run.status === "error" ? (
         <div
@@ -357,8 +396,16 @@ export const WallieRunCard = memo(function WallieRunCard({
           </p>
         </div>
       ) : null}
-      {!prominent && isExpanded ? (
-        <p className="mt-2 pl-6 text-xs leading-5 text-muted">{formatWallieRunUsage(run.usage)}</p>
+      {retryNote ? (
+        <p
+          className={cn("mt-2 text-xs leading-5 text-muted", !prominent && "pl-6")}
+          id={`wallie-retry-description-${run.id}`}
+        >
+          {retryNote}
+        </p>
+      ) : null}
+      {!prominent && isExpanded && usage ? (
+        <p className="mt-2 pl-6 text-xs leading-5 text-muted">{usage}</p>
       ) : null}
       {isPrimary || isExpanded ? (
         <LiveConnectionNotice
