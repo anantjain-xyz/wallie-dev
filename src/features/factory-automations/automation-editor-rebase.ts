@@ -35,7 +35,7 @@ export function rebaseAutomationDraft(
     return { keepEdits: edited, keepSaved: saved };
   }
 
-  const name = choose("Rule name", original.name, edited.name, saved.name);
+  const name = choose("Automation name", original.name, edited.name, saved.name);
   const event = choose("Trigger and filters", original.event, edited.event, saved.event);
   const assignment = choose(
     "Agent or workflow",
