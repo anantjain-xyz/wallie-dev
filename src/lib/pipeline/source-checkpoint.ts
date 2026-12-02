@@ -480,19 +480,14 @@ async function captureCheckpoint(
       });
     }
     pending = "transport";
-    const proc = await input.sandbox.exec(
-      "bash",
-      mode.kind === "committed" ? ["--noprofile", "--norc", "-c", script] : ["-lc", script],
-      {
-        cwd: input.sandbox.repoPath,
-        env: {
-          ...WALLIE_GIT_IDENTITY_ENV,
-          GIT_NO_REPLACE_OBJECTS: "1",
-          ...(mode.kind === "committed" ? { BASH_ENV: "/dev/null" } : {}),
-        },
-        signal: input.signal,
-      },
-    );
+    // Never a login shell: on exit it runs ~/.bash_logout, whose stock Debian
+    // version fails without a terminal (clear_console) and replaces the
+    // script's own exit status. Startup files may also write to stdout.
+    const proc = await input.sandbox.exec("bash", ["--noprofile", "--norc", "-c", script], {
+      cwd: input.sandbox.repoPath,
+      env: { ...WALLIE_GIT_IDENTITY_ENV, GIT_NO_REPLACE_OBJECTS: "1", BASH_ENV: "/dev/null" },
+      signal: input.signal,
+    });
     [output, code] = await Promise.all([proc.output(), proc.exitCode]);
   } catch (error) {
     input.signal?.throwIfAborted();
