@@ -44,17 +44,17 @@ Use `/api/workspaces/{workspaceId}/factories/{factoryId}/automations` with a fac
 | `GET /{automationId}`  | Optional `revisionId`. The response includes the requested revision and the current pointers.                                                         |
 | `POST /{automationId}` | `action` and `expectedRevisionId`. `save` also takes `definition`. `archive` also takes `expectedPublication` with a `revisionId` that can be `null`. |
 
-## Manage rules and history
+## Manage automations and history
 
-Open **Configure → Automations** and select an active factory you manage. Use **New rule** to pick a trigger, set its filters, and choose an eligible agent or published workflow. Save a draft to preview it before publishing.
+Open **Configure → Automations** and select an active factory you manage. The page lists the factory's automations; select a name to open it, or use **New automation**. An automation's page works in four steps: **Trigger** (the event and its conditions), **Agent or workflow**, **Dry run**, and **Publish**. Save a draft from the pinned bar to dry-run it before publishing.
 
-Publishing changes the revision that admits work. **Pause automation** parks pending occurrences, and **Resume automation** lets the worker try them again. If a stale draft conflicts with another edit, the editor keeps your field values while you load the current revision.
+Publishing changes the revision that admits work. In **Status**, **Pause new sessions** parks pending occurrences, and **Resume new sessions** lets the worker try them again. If a stale draft conflicts with another edit, the editor keeps your field values while you load the current revision.
 
-**Occurrence history** shows when each event was received, its revision, admission status, reason, attempts, and retry time when available. An admitted occurrence links to its session when you can access it. Active factory managers can still read the history of an archived rule.
+**Event history** shows when each event was received, its revision, admission status, reason, attempts, and retry time when available. An admitted occurrence links to its session when you can access it. Active factory managers can still read the history of an archived automation.
 
 ## Preview a rule
 
-Select a factory, rule, and revision in **Automations**. Enter a sample event and run the preview. The result shows each filter decision alongside the current target and budget prerequisites.
+Open an automation, or one of its revisions, in **Automations**. In **Dry run**, enter a sample event and run the preview. The result shows each filter decision alongside the current target and budget prerequisites.
 
 | Event        | Match checks                                                             |
 | ------------ | ------------------------------------------------------------------------ |

@@ -23,6 +23,7 @@ import type { AutomationSetupOptions } from "@/lib/factory-automations/operator-
 import { factoryAutomationApiPath, workspaceAutomationPreviewPath } from "@/lib/routes";
 
 import { useAutomationDraftNavigation } from "./automation-draft-navigation";
+import { automationDryRunDescription } from "./automation-dry-run-panel";
 import { AutomationEditorFields, readAutomationDraft } from "./automation-editor-fields";
 import { rebaseAutomationDraft } from "./automation-editor-rebase";
 import { automationStatuses } from "./automation-labels";
@@ -372,7 +373,8 @@ export function AutomationEditor({
     snapshot && snapshot.draftRevisionId !== snapshot.publishedRevisionId,
   );
   const conflict = feedback?.kind === "conflict";
-  const saveDisabled = !canSave || archived || action !== null || conflict;
+  const saveDisabled =
+    !canSave || archived || action !== null || conflict || Boolean(snapshot && !dirty);
   const publishDisabled = !canPublish || archived || action !== null || conflict;
   const livePublished =
     snapshot?.publishedRevisionId && snapshot.publishedRevisionId === snapshot.revision.id
@@ -599,7 +601,7 @@ export function AutomationEditor({
               </p>
               <p className="type-secondary max-w-[65ch] text-muted" id="automation-publish-effect">
                 {snapshot.publishedRevisionId
-                  ? "Publishing replaces the active revision. Pending events for the previous revision won’t start sessions. Publishing doesn’t resume a paused automation."
+                  ? "Pending events for the previous revision won’t start sessions. Publishing doesn’t resume a paused automation."
                   : "Publishing enables this automation for matching events."}
               </p>
             </div>
@@ -710,7 +712,7 @@ export function AutomationEditor({
               ? "Check the saved draft against a sample event. No session starts."
               : dirty
                 ? `Tests the saved draft, Revision ${snapshot.revision.revision}. Save to test your edits.`
-                : undefined
+                : automationDryRunDescription(isSchedule)
           }
           headingId="automation-dry-run-h"
           id="automation-dry-run"

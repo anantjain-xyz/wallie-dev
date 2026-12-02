@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -449,4 +449,80 @@ it("saves retained edits to the automation created before its response was lost"
     expectedRevisionId: fixtureId("011"),
     definition: { name: "Edited draft" },
   });
+});
+
+it("keeps one primary action, chosen by state, and marks the edited step", async () => {
+  const published = snapshot(1, "Release checklist", "0 9 * * *");
+  const initial = {
+    ...snapshot(2, "Release checklist", "0 9 * * 1-5"),
+    publishedRevisionId: published.draftRevisionId,
+  };
+  const user = userEvent.setup();
+  render(
+    <AutomationEditor
+      workspaceId={fixtureId("009")}
+      workspaceSlug="fixture"
+      factoryId={fixtureId("008")}
+      revisionSelected={false}
+      initial={initial}
+      setup={setup}
+      setupFailed={false}
+      published={{
+        id: published.revision.id,
+        revision: 1,
+        definition: published.revision.definition,
+        paused: true,
+      }}
+      dryRun={<p>Dry run sheet</p>}
+      live={<section id="automation-status">Live sections</section>}
+      historyBadge="1 waiting"
+    />,
+  );
+  const bar = screen.getByRole("group", { name: "Draft actions" }).parentElement!;
+  expect(bar).toHaveTextContent("PublishedRevision 1Paused");
+  expect(screen.getByRole("link", { name: "Revision 2 · not published" })).toHaveAttribute(
+    "href",
+    "#automation-publish",
+  );
+  expect(screen.getByText("No unsaved edits")).toHaveAttribute("role", "status");
+  expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
+  const publish = screen.getByRole("button", { name: "Publish revision" });
+  expect(publish).toHaveClass("ui-button-primary");
+  expect(screen.getByText("Revision 2 replaces Revision 1")).toBeVisible();
+  expect(screen.getByText("Every day at 9:00 AM")).toHaveClass("line-through");
+  expect(screen.getByText("Dry run sheet")).toBeVisible();
+  const nav = screen.getByRole("navigation", { name: "On this page" });
+  expect(within(nav).getByRole("link", { name: "Publish Ready" })).toBeVisible();
+  expect(within(nav).getByRole("link", { name: "Event history 1 waiting" })).toBeVisible();
+
+  await user.type(screen.getByRole("textbox", { name: "Automation name" }), " (west)");
+  await waitFor(() =>
+    expect(within(nav).getByRole("link", { name: "Trigger Edited" })).toBeVisible(),
+  );
+  expect(within(nav).getByRole("link", { name: "Agent or workflow" })).toBeVisible();
+  expect(screen.getByText("Unsaved edits")).toHaveAttribute("role", "status");
+  expect(screen.getByRole("button", { name: "Save draft" })).toHaveClass("ui-button-primary");
+  expect(publish).toBeDisabled();
+  expect(publish).not.toHaveClass("ui-button-primary");
+  expect(document.querySelectorAll(".ui-button-primary")).toHaveLength(1);
+});
+
+it("blocks the dry run and publish steps until a new automation is saved", () => {
+  render(
+    <AutomationEditor
+      workspaceId={fixtureId("009")}
+      workspaceSlug="fixture"
+      factoryId={fixtureId("008")}
+      revisionSelected={false}
+      setup={setup}
+      setupFailed={false}
+    />,
+  );
+  expect(screen.getByText("Save the draft to test it.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Test sample event" })).toBeDisabled();
+  expect(screen.getByText("Save the draft before publishing.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Publish and enable" })).toBeDisabled();
+  expect(screen.getByText("Save the draft to see the next scheduled times.")).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Event history" })).not.toBeInTheDocument();
+  expect(document.querySelectorAll(".ui-button-primary")).toHaveLength(1);
 });

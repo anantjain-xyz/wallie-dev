@@ -438,8 +438,8 @@ export function AutomationDryRunPanel({
 }
 
 /** The dry run step's one sentence under its heading. */
-export function automationDryRunDescription(schedule: boolean) {
+export function automationDryRunDescription(schedule: boolean, subject = "the saved draft") {
   return schedule
-    ? "Check that the saved draft’s target can start a session. No session starts."
-    : "Check the saved draft against a sample event. No session starts.";
+    ? `Check that ${subject} can start a session on its target. No session starts.`
+    : `Check ${subject} against a sample event. No session starts.`;
 }

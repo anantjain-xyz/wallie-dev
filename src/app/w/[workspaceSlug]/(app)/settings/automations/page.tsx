@@ -777,7 +777,10 @@ export default async function AutomationSettingsPage({
             {schedulePanel}
           </ContentSection>
           <ContentSection
-            description={automationDryRunDescription(definition.trigger.kind === "schedule")}
+            description={automationDryRunDescription(
+              definition.trigger.kind === "schedule",
+              "this revision",
+            )}
             headingId="automation-dry-run-h"
             id="automation-dry-run"
             title="Dry run"
