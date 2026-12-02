@@ -351,7 +351,7 @@ export function MemoryPageView({
           action === "approved" && revision_id === detail.revision?.supersedes_revision_id,
       ),
     );
-    const imported = detail.decisions.find(({ action }) => action === "proposed");
+    const { imported } = detail;
     const status = <MemoryStatus memory={{ ...detail.memory, eligibility: detail.eligibility }} />;
     const readNow = !places
       ? null

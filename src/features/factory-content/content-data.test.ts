@@ -433,6 +433,14 @@ it("reports who imported a pending note and who rejected a rejected one", async 
 });
 
 it("loads the exact revision and decision, then batches actor names using the viewer’s workspace", async () => {
+  const importerId = id(32);
+  const imported = {
+    id: id(43),
+    revision_id: id(44),
+    action: "proposed",
+    actor_member_id: importerId,
+    created_at: createdAt,
+  };
   const actorIds = [actorId, id(30), id(31)];
   const { scope, calls } = mockScope((table, query) => {
     switch (table) {
@@ -461,6 +469,14 @@ it("loads the exact revision and decision, then batches actor names using the vi
           expect(query.get("revision_id")).toBe(`eq.${revisionId}`);
           return Response.json([{ id: decisionId, actor_member_id: actorId }]);
         }
+        if (query.has("action")) {
+          // The importer is loaded on its own: revision 1 is not on this history page.
+          expect(query.get("action")).toBe("eq.proposed");
+          expect(query.get("memory_id")).toBe(`eq.${memoryId}`);
+          expect(query.get("order")).toBe("created_at.asc,id.asc");
+          expect(query.get("limit")).toBe("1");
+          return Response.json([imported]);
+        }
         // Decisions for every revision shown, plus forgetting, not only the selected one.
         expect(query.get("or")).toBe(
           `(revision_id.in.(${id(42)},${revisionId}),revision_id.is.null)`,
@@ -472,8 +488,9 @@ it("loads the exact revision and decision, then batches actor names using the vi
       case "workspace_members":
         expect(query.get("workspace_id")).toBe(`eq.${workspaceId}`);
         expect(query.get("kind")).toBe("eq.human");
-        expect(query.get("id")).toBe(`in.(${actorIds.join(",")})`);
+        expect(query.get("id")).toBe(`in.(${[...actorIds, importerId].join(",")})`);
         return Response.json([
+          { id: importerId, full_name: "Jordan Lee", is_active: true },
           { id: actorId, full_name: "Maya Chen", is_active: true },
           { id: actorIds[1], full_name: "Inactive name", is_active: false },
         ]);
@@ -498,7 +515,12 @@ it("loads the exact revision and decision, then batches actor names using the vi
     revision: { id: revisionId },
     requestedDecision: { id: decisionId },
     body: "The original release checklist.",
-    actorNames: { [actorId]: "Maya Chen", [actorIds[1]]: "Former member" },
+    imported,
+    actorNames: {
+      [actorId]: "Maya Chen",
+      [actorIds[1]]: "Former member",
+      [importerId]: "Jordan Lee",
+    },
     sourceSessionNumber: 12,
     sourceArtifactStage: "build",
     readPlaces: { count: 0, limit: 8, isRead: false, ahead: 0 },

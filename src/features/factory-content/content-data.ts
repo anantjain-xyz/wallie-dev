@@ -665,7 +665,7 @@ async function loadMemoryDetail(
   const revisionIds = [
     ...new Set([...historyItems.map(({ id }) => id), ...(revision ? [revision.id] : [])]),
   ];
-  const [body, decisions] = await Promise.all([
+  const [body, decisions, imported] = await Promise.all([
     revision && !memory.forgotten_at
       ? supabase
           .from("factory_memory_revision_bodies")
@@ -682,13 +682,16 @@ async function loadMemoryDetail(
           .order("id")
           .limit(revisionIds.length * 2 + 1)
       : null,
+    // Who imported the note, whichever history page is shown.
+    events().eq("action", "proposed").order("created_at").order("id").limit(1).maybeSingle(),
   ]);
-  if (body?.error || decisions?.error)
+  if (body?.error || decisions?.error || imported.error)
     throw new Error("Could not load the selected memory revision.");
   const actorNames = await loadActorNames(scope, [
     ...new Set([
       ...(decisions?.data ?? []).map(({ actor_member_id }) => actor_member_id),
       ...(requestedDecision?.data ? [requestedDecision.data.actor_member_id] : []),
+      ...(imported.data ? [imported.data.actor_member_id] : []),
     ]),
   ]);
   const readPlaces: MemoryReadPlaces | null =
@@ -709,6 +712,8 @@ async function loadMemoryDetail(
     nextRevision: history.data.length > limit ? historyItems.at(-1)?.revision_number : undefined,
     decisions: decisions?.data ?? [],
     requestedDecision: requestedDecision?.data ?? null,
+    /** The event that imported the note, loaded apart from the history page. */
+    imported: imported.data ?? null,
     actorNames,
     body: body?.data?.body_md ?? null,
     sourceSessionNumber: session.data?.number ?? null,

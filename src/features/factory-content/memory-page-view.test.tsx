@@ -56,6 +56,7 @@ const detail: NonNullable<ViewData["detail"]> = {
   nextRevision: 1,
   decisions: [event],
   requestedDecision: event,
+  imported: null,
   actorNames: { [event.actor_member_id]: "Maya Chen" },
   body: "Historical checklist",
   sourceSessionNumber: 12,
@@ -485,4 +486,20 @@ it("keeps an archived view read-only and offers retry for active proposal errors
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(router.refresh).toHaveBeenCalledOnce();
   expect(screen.queryByText(/already imported/)).toBeNull();
+});
+
+it("names the importer even when the first revision is on another history page", () => {
+  const importer = id("18");
+  showDetail(
+    {
+      revision: live,
+      history: [live],
+      decisions: [],
+      imported: { ...event, id: id("16"), action: "proposed", actor_member_id: importer },
+      actorNames: { [importer]: "Jordan Lee" },
+    },
+    { memory: detail.memory.id, before: 2 },
+  );
+  const imported = screen.getByText("Imported").nextElementSibling!;
+  expect(imported.textContent).toMatch(/ by Jordan Lee$/);
 });
