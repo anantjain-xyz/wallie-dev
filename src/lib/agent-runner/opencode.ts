@@ -54,6 +54,16 @@ export type ParsedOpenCodeLine = {
 
 // Sandbox setup writes the approved checkout token to the original home. Bind
 // the GitHub HTTPS helper to that file before OpenCode changes HOME.
+/**
+ * Wallie hands the agent run-scoped files outside the checkout under `/tmp`
+ * (the validation plan, the memory proposal, and session attachments).
+ * OpenCode defaults `external_directory` to "ask", and `opencode run` rejects
+ * every ask, so writing those files fails and ends the turn. OpenCode matches
+ * this permission on the parent directory (`/tmp/*`), so that is the narrowest
+ * rule covering them. The sandbox, not this rule, is the isolation boundary.
+ */
+export const OPENCODE_RUN_PERMISSION = { external_directory: { "/tmp/*": "allow" } } as const;
+
 export const openCodeGitCredentialConfig = {
   GIT_CONFIG_COUNT: "2",
   GIT_CONFIG_KEY_0: "credential.https://github.com.helper",
@@ -159,6 +169,7 @@ export class OpenCodeRunner implements AgentRunner {
           mcp: servers,
           enabled_providers: [this.modelProviderId],
           share: "disabled",
+          permission: OPENCODE_RUN_PERMISSION,
         })}\n`,
       );
     } else if (replay) {
@@ -183,7 +194,11 @@ export class OpenCodeRunner implements AgentRunner {
         { mode: 0o600 },
       );
     } else {
-      await sandbox.writeFile(configFile, '{"mcp":{}}\n', { mode: 0o600 });
+      await sandbox.writeFile(
+        configFile,
+        `${JSON.stringify({ mcp: {}, permission: OPENCODE_RUN_PERMISSION })}\n`,
+        { mode: 0o600 },
+      );
     }
 
     input.signal?.throwIfAborted();

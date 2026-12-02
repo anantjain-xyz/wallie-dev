@@ -176,6 +176,7 @@ describe("OpenCodeRunner", () => {
         wallie1: { type: "local", enabled: true, command: ["node", bridgePath, descriptorPath] },
       },
       share: "disabled",
+      permission: { external_directory: { "/tmp/*": "allow" } },
     });
     expect(JSON.parse((await sandbox.readFile(authPath)) ?? "")).toEqual({
       second: { type: "api", key: modelKey },
@@ -890,9 +891,13 @@ describe("OpenCodeRunner", () => {
       OPENCODE_DISABLE_PROJECT_CONFIG: "1",
       OPENCODE_CONFIG_CONTENT: "{}",
     });
-    expect(await sandbox.readFile(harnessPath(sandbox, "config/opencode/opencode.json"))).toBe(
-      '{"mcp":{}}\n',
-    );
+    // `opencode run` rejects every permission ask, so Wallie's run-scoped
+    // files under /tmp (e.g. the validation plan) must be allowed up front.
+    expect(
+      JSON.parse(
+        (await sandbox.readFile(harnessPath(sandbox, "config/opencode/opencode.json"))) ?? "",
+      ),
+    ).toEqual({ mcp: {}, permission: { external_directory: { "/tmp/*": "allow" } } });
     expect(JSON.stringify(call.opts)).not.toContain(credential.secret);
   });
 

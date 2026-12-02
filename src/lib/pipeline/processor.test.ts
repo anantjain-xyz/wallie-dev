@@ -5078,7 +5078,9 @@ describe("processPipelineJob (generic stage runner)", () => {
     expect([...sandbox.files.values()].map((file) => file.data.toString())).toEqual([
       '{"version":1,"commands":[]}',
       "rendered prompt",
-      ...(testCase.provider === "opencode" ? ['{"mcp":{}}\n'] : []),
+      ...(testCase.provider === "opencode"
+        ? ['{"mcp":{},"permission":{"external_directory":{"/tmp/*":"allow"}}}\n']
+        : []),
     ]);
     expect(
       sandbox.calls.every(
