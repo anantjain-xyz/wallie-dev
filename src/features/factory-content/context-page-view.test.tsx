@@ -3,6 +3,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { workspaceContextPath } from "@/lib/routes";
@@ -10,6 +11,7 @@ import { OverlayProvider } from "@/components/ui/overlay-provider";
 
 import { ContextRegistration } from "./content-actions";
 import { ContextPageView } from "./context-page-view";
+import { ContextSourcesSection } from "./context-sources-section";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -494,6 +496,7 @@ describe("Context list", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("textbox", { name: "File path in repository" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Add source" })).toHaveFocus();
   });
 
   it("opens the add form when the page is opened at #add-context-source", () => {
@@ -642,7 +645,12 @@ describe("Context source steps", () => {
     render(
       <ContextPageView
         scope={scope}
-        data={{ ...detail, history: [pinnedRevision], pinnedRevision }}
+        data={{
+          ...detail,
+          revision: { ...revision, created_at: "2031-12-01T00:00:00.000Z" },
+          history: [pinnedRevision],
+          pinnedRevision,
+        }}
         query={query}
       />,
     );
@@ -672,5 +680,115 @@ describe("Context source steps", () => {
       />,
     );
     expect(screen.queryByText(/runs with a different execution grant/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the current revision in newest-first order on an older page of history", () => {
+    const older = { ...revision, id: id(30), created_at: "2031-06-01T00:00:00.000Z" };
+    const current = { ...revision, id: currentRevisionId, created_at: instant };
+    render(
+      <ContextPageView
+        scope={scope}
+        data={{ ...detail, revision: current, history: [older] }}
+        query={{ source: sourceId, before: id(31) }}
+      />,
+    );
+    const rows = within(screen.getByRole("list", { name: "Saved revisions" })).getAllByRole(
+      "listitem",
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveAttribute("aria-current", "true");
+    expect(within(rows[0]).getByText("Current")).toBeInTheDocument();
+  });
+
+  it("still links the release's pin when the requested revision is missing", () => {
+    render(
+      <ContextPageView
+        scope={scope}
+        data={{ ...detail, revision: null }}
+        query={{ source: sourceId, revision: id(32) }}
+      />,
+    );
+    expect(screen.getByText("The requested source revision is unavailable.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View pinned revision" })).toHaveAttribute(
+      "href",
+      workspaceContextPath("atlas", {
+        factory: factoryId,
+        source: sourceId,
+        revision: currentRevisionId,
+      }),
+    );
+  });
+
+  it("does not report lost access when only the grant's details are missing", () => {
+    render(
+      <ContextPageView
+        scope={scope}
+        data={{ ...detail, sourceGrant: null }}
+        query={{ source: sourceId }}
+      />,
+    );
+    expect(screen.getByText(/Couldn’t load this source’s execution grant/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Check it in Access" })).toHaveAttribute(
+      "href",
+      `/w/atlas/governance?factory=${factoryId}&grant=${grantId}#execution-grants`,
+    );
+    expect(screen.queryByText(/Sync needs repository access/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Review execution grant" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sync source" })).toBeEnabled();
+  });
+
+  it("asks for the current revision in step 2 after a sync while an older one is selected", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ source: { id: sourceId, status: "synced" } })),
+    );
+    render(
+      <ContextPageView scope={scope} data={{ ...detail, publishedDocuments: [] }} query={query} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Sync source" }));
+    expect(
+      await screen.findByText(
+        "Source synced. Select the current revision in step 2, then pin it in step 3.",
+      ),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("Context list server boundary", () => {
+  function hasFunction(value: unknown, seen = new Set<unknown>()): boolean {
+    if (typeof value === "function") return true;
+    if (!value || typeof value !== "object" || seen.has(value)) return false;
+    seen.add(value);
+    // React elements are serialized through their props, not their type.
+    if ("$$typeof" in value && "props" in value)
+      return hasFunction((value as { props: unknown }).props, seen);
+    return Object.values(value).some((item) => hasFunction(item, seen));
+  }
+
+  it("passes only serializable props to the client Sources section", () => {
+    const data = {
+      ...detail,
+      source: null,
+      revision: null,
+      items: [source],
+      options: [registrationOption],
+    };
+    // Render the server view one level at a time down to the client component.
+    const page = ContextPageView({ scope, data, query: {} });
+    const body = (page.props.children as ReactElement[])[1] as ReactElement<{
+      children: ReactNode[];
+    }>;
+    const list = [body.props.children]
+      .flat(3)
+      .find(
+        (child): child is ReactElement =>
+          isValidElement(child) &&
+          typeof child.type === "function" &&
+          "sourcePage" in (child.props as object),
+      )!;
+    const section = (list.type as (props: unknown) => ReactElement)(list.props);
+    expect(section.type).toBe(ContextSourcesSection);
+    expect(hasFunction(section.props)).toBe(false);
+    expect(section.props).toHaveProperty("registration.options", [registrationOption]);
   });
 });

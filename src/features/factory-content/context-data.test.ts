@@ -33,7 +33,12 @@ const source = {
   status: "synced",
 };
 
-function setup({ detail = false, missingGrantVersion = false, release = false } = {}) {
+function setup({
+  detail = false,
+  missingGrantVersion = false,
+  release = false,
+  pinnedReadFails = false,
+} = {}) {
   const reads: URL[] = [];
   const supabase = createClient<Database>("http://fixture.test", "viewer", {
     global: {
@@ -59,6 +64,8 @@ function setup({ detail = false, missingGrantVersion = false, release = false } 
                   ],
             );
           case "factory_context_source_revisions":
+            if (pinnedReadFails && url.searchParams.get("id") === `eq.${id(21)}`)
+              return Response.json({ message: "unavailable" }, { status: 500 });
             return Response.json(
               url.searchParams.get("id") === `eq.${id(21)}`
                 ? [{ id: id(21), source_id: sourceId, upstream_revision: "c".repeat(40) }]
@@ -182,6 +189,22 @@ describe("Context read scope", () => {
       expect(pinnedRead?.searchParams.get("workspace_id")).toBe(`eq.${workspaceId}`);
       expect(pinnedRead?.searchParams.get("factory_id")).toBe(`eq.${factoryId}`);
       expect(pinnedRead?.searchParams.get("source_id")).toBe(`eq.${sourceId}`);
+    } finally {
+      verified.definition = null;
+    }
+  });
+
+  it("keeps the source page when only the pinned revision's details fail to load", async () => {
+    verified.definition = {
+      contextDocuments: [{ sourceId, revisionId: id(21) }],
+      executionGrant: { id: grantId, version: 3 },
+    };
+    try {
+      const { scope } = setup({ detail: true, release: true, pinnedReadFails: true });
+      const data = await loadContextPage(scope, { source: sourceId });
+      expect(data.source?.id).toBe(sourceId);
+      expect(data.publishedDocuments).toEqual([{ sourceId, revisionId: id(21) }]);
+      expect(data.pinnedRevision).toBeNull();
     } finally {
       verified.definition = null;
     }

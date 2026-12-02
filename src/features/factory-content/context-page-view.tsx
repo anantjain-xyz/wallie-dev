@@ -188,24 +188,29 @@ function ContextSourceList({
   const description = "New sessions read only the revision pinned in the release.";
   const canAdd = canChange && data.options.length > 0;
 
-  const addForm = (onCancel?: () => void) => (
+  const registration = {
+    formKey: `${factory}/${query.grantAfter}/${query.repoAfter}`,
+    moreRepositoriesHref: data.nextOption
+      ? workspaceContextPath(workspaceSlug, {
+          factory,
+          after: query.after,
+          grantAfter: data.nextOption.grant_id,
+          repoAfter: data.nextOption.repository_id,
+        })
+      : undefined,
+    options: data.options,
+    scope: actionScope,
+  };
+  // The first source's form is always open, so it renders here without a Cancel button.
+  const addForm = () => (
     <div className="space-y-3">
       <ContextRegistration
-        key={`${factory}/${query.grantAfter}/${query.repoAfter}`}
-        onCancel={onCancel}
-        options={data.options}
-        scope={actionScope}
+        key={registration.formKey}
+        options={registration.options}
+        scope={registration.scope}
       />
-      {data.nextOption && (
-        <Link
-          className="ui-button"
-          href={workspaceContextPath(workspaceSlug, {
-            factory,
-            after: query.after,
-            grantAfter: data.nextOption.grant_id,
-            repoAfter: data.nextOption.repository_id,
-          })}
-        >
+      {registration.moreRepositoriesHref && (
+        <Link className="ui-button" href={registration.moreRepositoriesHref}>
           More repositories
         </Link>
       )}
@@ -328,10 +333,10 @@ function ContextSourceList({
 
   return (
     <ContextSourcesSection
-      addForm={canAdd ? addForm : undefined}
       defaultOpen={Boolean(query.grantAfter)}
       description={description}
       footer={footer}
+      registration={canAdd ? registration : undefined}
     >
       {data.items.map((item) => {
         const status = sourceStatus(item.status, data.access[item.id]);
@@ -453,8 +458,9 @@ function ContextSourceSteps({
   const status = sourceStatus(source.status, access);
   const [sourceValue, sourceLabel] = sourceStatuses[status];
   const accessLost =
-    canChange &&
-    (status === "access_revoked" || source.status === "access_revoked" || !data.sourceGrant);
+    canChange && (status === "access_revoked" || source.status === "access_revoked");
+  // The grant's details did not load, but nothing says access was lost: point at Access without the highlight.
+  const grantUnknown = canChange && !accessLost && !data.sourceGrant;
   const canPropose =
     canChange &&
     (source.status === "synced" || source.status === "stale") &&
@@ -477,10 +483,15 @@ function ContextSourceSteps({
     });
   const pinLabel = "Pin this revision in Runtime & Releases";
   const releaseNumber = data.releaseNumber;
-  // A linked revision older than this page of history still gets a row, so the pin acts on something visible.
+  // A selected revision outside this page of history still gets a row, so the pin acts on
+  // something visible. It goes in its place in the newest-first order.
   const rows =
     revision && !data.history.some(({ id }) => id === revision.id)
-      ? [...data.history, revision]
+      ? [...data.history, revision].sort(
+          (a, b) =>
+            Date.parse(b.created_at) - Date.parse(a.created_at) ||
+            (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
+        )
       : data.history;
 
   return (
@@ -515,6 +526,7 @@ function ContextSourceSteps({
                 pinnedRevisionId={publishedPin?.revisionId}
                 placement="page"
                 primary={syncPrimary}
+                selectedIsCurrent={!query.revision || selectedIsCurrent}
                 scope={actionScope}
                 sourceId={source.id}
               />
@@ -556,8 +568,19 @@ function ContextSourceSteps({
               />
             </MetadataList>
           </div>
-          {canChange && (accessLost || status !== "synced") ? (
+          {canChange && (accessLost || grantUnknown || status !== "synced") ? (
             <div className="space-y-3 p-4 sm:p-5">
+              {grantUnknown ? (
+                <p className="type-secondary max-w-[65ch] text-muted">
+                  Couldn’t load this source’s execution grant.{" "}
+                  <Link
+                    className="text-accent underline underline-offset-2"
+                    href={accessPath(workspaceSlug, factory, source.grant_id)}
+                  >
+                    Check it in Access
+                  </Link>
+                </p>
+              ) : null}
               {accessLost ? (
                 <>
                   <p className="type-secondary max-w-[65ch] text-muted">
@@ -723,40 +746,41 @@ function ContextSourceSteps({
                           ? `${releaseName(releaseNumber)} pins a different revision of this source.`
                           : "This revision is not pinned in a release."}
                   </p>
-                  {publishedPin && !selectedIsPinned ? (
-                    <p className="type-secondary text-muted">
-                      <Link
-                        className="underline underline-offset-4"
-                        href={revisionPath(publishedPin.revisionId)}
-                      >
-                        View pinned revision
-                      </Link>
-                      {data.pinnedRevision ? (
-                        <>
-                          {" "}
-                          ·{" "}
-                          <span className="font-mono">
-                            {data.pinnedRevision.upstream_revision.slice(0, 12)}
-                          </span>{" "}
-                          · <TimeDisplay initialNow={now} value={data.pinnedRevision.created_at} />
-                        </>
-                      ) : null}
-                    </p>
-                  ) : null}
-                  {canChange &&
-                  !pinStatusUnavailable &&
-                  releaseNumber !== null &&
-                  data.sourceGrant &&
-                  !data.sourceGrant.published ? (
-                    <p className="type-secondary text-warning">
-                      {releaseLabel(releaseNumber)} runs with a different execution grant. A pin
-                      works only when the release uses this source’s grant.
-                    </p>
-                  ) : null}
                 </>
               ) : query.revision ? (
                 <p className="type-secondary text-muted">
                   The requested source revision is unavailable.
+                </p>
+              ) : null}
+              {/* The release's pin stays visible even when the requested revision is missing. */}
+              {publishedPin && !selectedIsPinned ? (
+                <p className="type-secondary text-muted">
+                  <Link
+                    className="underline underline-offset-4"
+                    href={revisionPath(publishedPin.revisionId)}
+                  >
+                    View pinned revision
+                  </Link>
+                  {data.pinnedRevision ? (
+                    <>
+                      {" "}
+                      ·{" "}
+                      <span className="font-mono">
+                        {data.pinnedRevision.upstream_revision.slice(0, 12)}
+                      </span>{" "}
+                      · <TimeDisplay initialNow={now} value={data.pinnedRevision.created_at} />
+                    </>
+                  ) : null}
+                </p>
+              ) : null}
+              {canChange &&
+              !pinStatusUnavailable &&
+              releaseNumber !== null &&
+              data.sourceGrant &&
+              !data.sourceGrant.published ? (
+                <p className="type-secondary text-warning">
+                  {releaseLabel(releaseNumber)} runs with a different execution grant. A pin works
+                  only when the release uses this source’s grant.
                 </p>
               ) : null}
               {!canChange ? null : canPropose ? (

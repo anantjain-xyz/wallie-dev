@@ -197,8 +197,7 @@ export async function loadContextPage(
       : null,
     pinnedRevisionId ? revisions().eq("id", pinnedRevisionId).maybeSingle() : null,
   ]);
-  if (history?.error || current?.error || pinned?.error)
-    throw new Error("Could not load context revision history.");
+  if (history?.error || current?.error) throw new Error("Could not load context revision history.");
   const repositoryNames = Object.fromEntries(
     visible.flatMap((item) => {
       const repo = repos?.data?.find((candidate) => candidate.id === item.repository_id);
@@ -226,7 +225,8 @@ export async function loadContextPage(
     sourceGrant: source ? grantName(source.grant_id, source.grant_version) : null,
     publishedDocuments: published === undefined ? undefined : (published?.documents ?? []),
     releaseNumber: published?.releaseNumber ?? null,
-    pinnedRevision: pinned?.data ?? null,
+    // Only the pin's commit and date come from this read; without it the page still links the pin.
+    pinnedRevision: pinned?.error ? null : (pinned?.data ?? null),
     access: Object.fromEntries(
       (access?.data ?? []).map(({ source_id, status }) => [source_id, status]),
     ),

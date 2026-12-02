@@ -1,22 +1,33 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { ContentSection, ListSheet } from "@/components/ui/page-sections";
+import { ContextRegistration } from "@/features/factory-content/content-actions";
 
 /**
  * The Sources section with sources listed: "Add source" in the header opens the
  * add form as the first block of the sheet. The page opened at
  * #add-context-source (or while paging repository choices) starts with it open.
+ * The server page passes only data here (no callbacks), so the form is built on
+ * the client.
  */
 export function ContextSourcesSection({
-  addForm,
   children,
   defaultOpen = false,
   description,
   footer,
+  registration,
 }: {
-  addForm?: (close: () => void) => ReactNode;
+  /** What the add form needs; omit when no source can be added. */
+  registration?: {
+    /** Remounts the form when the factory or repository page changes. */
+    formKey: string;
+    moreRepositoriesHref?: string;
+    options: ComponentProps<typeof ContextRegistration>["options"];
+    scope: ComponentProps<typeof ContextRegistration>["scope"];
+  };
   children: ReactNode;
   defaultOpen?: boolean;
   description: ReactNode;
@@ -25,6 +36,8 @@ export function ContextSourcesSection({
   const [open, setOpen] = useState(defaultOpen);
   const formRef = useRef<HTMLDivElement>(null);
   const focusForm = useRef(false);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  const focusAddButton = useRef(false);
   useEffect(() => {
     const openFromHash = () => {
       if (window.location.hash !== "#add-context-source") return;
@@ -43,10 +56,16 @@ export function ContextSourcesSection({
       ?.querySelector<HTMLElement>('[role=combobox], input:not([tabindex="-1"])')
       ?.focus({ preventScroll: true });
   }, [open]);
+  useEffect(() => {
+    // After Cancel the form unmounts with focus inside it: return focus to the control that opened it.
+    if (open || !focusAddButton.current) return;
+    focusAddButton.current = false;
+    addButtonRef.current?.focus();
+  }, [open]);
   return (
     <ContentSection
       actions={
-        addForm && !open ? (
+        registration && !open ? (
           <button
             aria-controls="add-context-source"
             aria-expanded={false}
@@ -55,6 +74,7 @@ export function ContextSourcesSection({
               focusForm.current = true;
               setOpen(true);
             }}
+            ref={addButtonRef}
             type="button"
           >
             Add source
@@ -69,9 +89,27 @@ export function ContextSourcesSection({
       <ListSheet
         footer={footer}
         header={
-          addForm && open ? (
-            <div className="scroll-mt-24" id="add-context-source" ref={formRef} tabIndex={-1}>
-              {addForm(() => setOpen(false))}
+          registration && open ? (
+            <div
+              className="scroll-mt-24 space-y-3"
+              id="add-context-source"
+              ref={formRef}
+              tabIndex={-1}
+            >
+              <ContextRegistration
+                key={registration.formKey}
+                onCancel={() => {
+                  focusAddButton.current = true;
+                  setOpen(false);
+                }}
+                options={registration.options}
+                scope={registration.scope}
+              />
+              {registration.moreRepositoriesHref ? (
+                <Link className="ui-button" href={registration.moreRepositoriesHref}>
+                  More repositories
+                </Link>
+              ) : null}
             </div>
           ) : undefined
         }

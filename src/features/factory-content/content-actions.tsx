@@ -368,6 +368,7 @@ export function ContextSyncAction({
   placement,
   currentRevisionId,
   pinnedRevisionId,
+  selectedIsCurrent = true,
 }: {
   scope: Scope;
   sourceId: string;
@@ -378,6 +379,8 @@ export function ContextSyncAction({
   currentRevisionId: string | null;
   /** The revision the release pins, when known. */
   pinnedRevisionId?: string;
+  /** On the source page: whether step 3 shows the current revision or an older one picked in step 2. */
+  selectedIsCurrent?: boolean;
 }) {
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
@@ -390,9 +393,11 @@ export function ContextSyncAction({
       ? {
           kind: "success",
           text:
-            placement === "page"
-              ? "Source synced. Pin the current revision in step 3 to use it in new sessions."
-              : "Source synced. Pin the current revision to use it in new sessions.",
+            placement === "row"
+              ? "Source synced. Pin the current revision to use it in new sessions."
+              : selectedIsCurrent
+                ? "Source synced. Pin the current revision in step 3 to use it in new sessions."
+                : "Source synced. Select the current revision in step 2, then pin it in step 3.",
         }
       : action.message;
   return (
