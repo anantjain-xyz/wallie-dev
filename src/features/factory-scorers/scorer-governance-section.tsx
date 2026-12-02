@@ -153,7 +153,8 @@ export function ScorerHealthSection({
       stats.skipped_count +
       stats.error_count
     : 0;
-  const last = pause?.history[0];
+  // Only the entry for the current pause revision is the last change; an older history page has none.
+  const last = pause?.history.find(({ revision }) => revision === pause.revision);
   return (
     <ContentSection
       actions={

@@ -365,7 +365,9 @@ it("links a reader to the rubric and exact attempts retained in the calibration 
   expect(screen.getByText("Accepting sampled evaluations")).toBeVisible();
   expect(screen.getByText("Evaluator errors / settled")).toBeVisible();
   expect(screen.queryByText("Sampled / eligible")).toBeNull();
-  expect(screen.getByText(/Paused by Scorer Manager/)).toBeVisible();
+  // An older history page does not hold the current state, so it names no last change.
+  expect(screen.queryByText("Last change")).toBeNull();
+  expect(screen.queryByText(/Paused by Scorer Manager/)).toBeNull();
   expect(screen.getByText("Pause revision 2")).toBeVisible();
   expect(screen.getByText("Scorer Manager")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Pause sampled evaluations" })).toBeNull();
@@ -386,4 +388,27 @@ it("links a reader to the rubric and exact attempts retained in the calibration 
   expect(caseLink.getAttribute("href")).toBe(
     `/w/wallie/runs/${id(11)}?evaluationAttempt=${id(7)}&evaluationAdjudication=${id(4)}#adjudication-${id(4)}`,
   );
+});
+
+it("names the last pause change from the current pause revision", () => {
+  render(
+    <ScorerHealthSection
+      canEdit={false}
+      endpoint={scorerGovernanceEndpoint({ workspaceId: id(20), factoryId: id(21) }, id(23))}
+      historyPath="/w/wallie/scorers/detail"
+      pause={{
+        paused: true,
+        revision: 2,
+        updated_at: at,
+        history: [
+          { revision: 2, paused: true, actor_name: "Scorer Manager", created_at: at },
+          { revision: 1, paused: false, actor_name: null, created_at: at },
+        ],
+        next_before_pause_revision: null,
+      }}
+      scoring
+    />,
+  );
+  expect(screen.getByText("Last change")).toBeVisible();
+  expect(screen.getByText(/^Paused by Scorer Manager/)).toBeVisible();
 });
