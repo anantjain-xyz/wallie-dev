@@ -46,7 +46,8 @@ export function AutomationAdmissionPanel({
   const [feedback, setFeedback] = useState("");
   const [pending, setPending] = useState(false);
   const busy = useRef(false);
-  const [evidence, setEvidence] = useState<{
+  const [loaded, setLoaded] = useState<{
+    source: Promise<AutomationScheduleEvidence>;
     catchUp: ScheduleEvent;
     lastResume: ScheduleEvent;
   } | null>(null);
@@ -57,12 +58,15 @@ export function AutomationAdmissionPanel({
     let current = true;
     void schedule.then((preview) => {
       if (current && preview?.available)
-        setEvidence({ catchUp: preview.catchUp, lastResume: preview.lastResume });
+        setLoaded({ source: schedule, catchUp: preview.catchUp, lastResume: preview.lastResume });
     });
     return () => {
       current = false;
     };
   }, [schedule]);
+  // A refresh after Pause or Resume passes new evidence to load. What the earlier
+  // one said no longer describes this status, so it is not shown in the meantime.
+  const evidence = loaded?.source === schedule ? loaded : null;
   const latest = newerControl(control, initial);
   if (latest !== control) setControl(latest);
 

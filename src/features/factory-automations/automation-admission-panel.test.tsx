@@ -153,3 +153,37 @@ it("offers Pause and Resume without waiting for schedule evidence", async () => 
   );
   expect(screen.getByText(/Last resumed .* No missed event was queued\./)).toBeVisible();
 });
+
+it("drops schedule evidence from before a refresh", async () => {
+  type Evidence = Awaited<NonNullable<Parameters<typeof AutomationAdmissionPanel>[0]["schedule"]>>;
+  const loaded: Evidence = {
+    asOf: "2030-01-07T10:00:00Z",
+    current: true,
+    archived: false,
+    paused: true,
+    available: true,
+    next: [],
+    catchUp: { through: "2030-01-07T10:00:00Z", occurrenceAt: "2030-01-07T09:00:00Z" },
+    lastResume: { through: "2030-01-06T10:00:00Z", occurrenceAt: null },
+  };
+  const props = {
+    activeRevision: true,
+    endpoint: "/admission-control",
+    initial: paused,
+    publishedRevision: 2,
+    scheduleTimeZone: "Etc/UTC",
+  };
+  const first = Promise.resolve(loaded);
+  const { rerender } = render(<AutomationAdmissionPanel {...props} schedule={first} />);
+  expect(await screen.findByText(/resuming would queue one missed event/)).toBeVisible();
+  expect(screen.getByText(/Last resumed/)).toBeVisible();
+
+  // The refreshed page couldn't read the schedule: the earlier result must not stand in for it.
+  const second = Promise.resolve({ ...loaded, available: false } as Evidence);
+  rerender(<AutomationAdmissionPanel {...props} schedule={second} />);
+  await act(async () => {
+    await second;
+  });
+  expect(screen.getByText("Resuming can queue one missed event from the schedule.")).toBeVisible();
+  expect(screen.queryByText(/Last resumed/)).not.toBeInTheDocument();
+});
