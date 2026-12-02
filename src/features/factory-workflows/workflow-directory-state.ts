@@ -158,12 +158,15 @@ export function workflowNextStep({
   template,
   availability,
   publishBlockers,
+  released = true,
 }: {
   publication: DirectoryPublication;
   draftRevision: number | null;
   template: WorkflowTemplateRevision | null;
   availability: { canLaunch: boolean; message: string };
   publishBlockers: readonly string[];
+  /** False before the factory's first runtime release, when only Product delivery can be edited. */
+  released?: boolean;
 }): { tone: "default" | "warning"; text: string } {
   if (publication) {
     if (!availability.canLaunch) {
@@ -178,6 +181,9 @@ export function workflowNextStep({
         ? ` Draft ${draftRevision} is saved but not published yet.`
         : "";
     return { tone: "default", text: `${availability.message}${newer}` };
+  }
+  if (!released && template?.id !== "product-delivery") {
+    return { tone: "warning", text: "Opens for editing after the first release." };
   }
   if (draftRevision === null) {
     return {

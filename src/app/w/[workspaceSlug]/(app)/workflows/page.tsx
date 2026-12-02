@@ -317,6 +317,7 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
                   draftRevision,
                   template,
                   availability,
+                  released,
                   publishBlockers: workflowCardPublishBlockers({
                     published: publication !== null,
                     draftSaved: draftRevision !== null,

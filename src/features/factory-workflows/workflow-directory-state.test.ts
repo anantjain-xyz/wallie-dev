@@ -204,6 +204,29 @@ describe("workflow directory rows", () => {
     ).toBe("Draft 2 is saved. Open it to publish.");
   });
 
+  it("says only Product delivery can be edited before the first release", () => {
+    const unsaved = { publication: null, draftRevision: null, availability: blocked };
+    expect(
+      workflowNextStep({ ...unsaved, template: null, publishBlockers: [], released: false }),
+    ).toEqual({ tone: "warning", text: "Opens for editing after the first release." });
+    expect(
+      workflowNextStep({
+        ...unsaved,
+        template: { id: "scoped-fix", version: 1 },
+        publishBlockers: [],
+        released: false,
+      }).text,
+    ).toBe("Opens for editing after the first release.");
+    expect(
+      workflowNextStep({
+        ...unsaved,
+        template: { id: "product-delivery", version: 1 },
+        publishBlockers: [],
+        released: false,
+      }).text,
+    ).toBe("Open the draft, check its steps and save it. Then it can be published.");
+  });
+
   it("lists the four starting points and which can be drafted before the first release", () => {
     expect(
       workflowStartingPoints({ state: "no-definition" }).map(({ label, note }) => [
