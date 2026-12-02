@@ -260,7 +260,7 @@ function AccessOverview({
       >
         {principalList.entries.length ? (
           <div className="ui-sheet min-w-0 divide-y divide-border">
-            <PrincipalRows data={data} scope={scope} />
+            <PrincipalRows data={data} grantsPaged={Boolean(query.afterGrant)} scope={scope} />
             <ResourcePages
               href={`${filterHref("afterPrincipal")}#service-principals`}
               next={
@@ -330,7 +330,11 @@ function AccessOverview({
             </BlockedNote>
           </div>
         ) : grantList.entries.length ? (
-          <GrantRows data={data} scope={scope} />
+          <GrantRows
+            data={data}
+            scope={scope}
+            subscriptionUses={(grant) => grantSubscriptionDependencies(subscriptions, grant)}
+          />
         ) : (
           <SheetLine>
             {query.afterGrant

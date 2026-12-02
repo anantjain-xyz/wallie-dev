@@ -149,9 +149,17 @@ function replacementHref(scope: GovernanceScope, data: GovernanceData, grant: Gr
   })}#approve-grant`;
 }
 
-function GrantRow({ scope, data, grant }: ScopeProps & { grant: Grant }) {
+/** Known event subscriptions on a grant's exact version, from the page's subscription read. */
+type SubscriptionUses = (grant: Grant) => string[];
+
+function GrantRow({
+  scope,
+  data,
+  grant,
+  subscriptionUses,
+}: ScopeProps & { grant: Grant; subscriptionUses?: SubscriptionUses }) {
   const state = grantState(data, grant);
-  const uses = state.current ? knownUses(data, grant) : [];
+  const uses = state.current ? knownUses(data, grant, subscriptionUses?.(grant)) : [];
   const facts = state.current
     ? [
         <>
@@ -199,14 +207,24 @@ function GrantRow({ scope, data, grant }: ScopeProps & { grant: Grant }) {
 }
 
 /** Grant rows: current grants first, revoked and expired ones collapsed at the end. */
-export function GrantRows({ scope, data }: ScopeProps) {
+export function GrantRows({
+  scope,
+  data,
+  subscriptionUses,
+}: ScopeProps & { subscriptionUses?: SubscriptionUses }) {
   const grants = data.grantList.entries;
   const current = grants.filter((grant) => grantState(data, grant).current);
   const history = grants.filter((grant) => !grantState(data, grant).current);
   return (
     <ul aria-label="Execution grants" className="divide-y divide-border">
       {current.map((grant) => (
-        <GrantRow data={data} grant={grant} key={grant.id} scope={scope} />
+        <GrantRow
+          data={data}
+          grant={grant}
+          key={grant.id}
+          scope={scope}
+          subscriptionUses={subscriptionUses}
+        />
       ))}
       {history.length ? (
         <li>
@@ -217,7 +235,13 @@ export function GrantRows({ scope, data }: ScopeProps) {
             </summary>
             <ul className="divide-y divide-border border-t border-border">
               {history.map((grant) => (
-                <GrantRow data={data} grant={grant} key={grant.id} scope={scope} />
+                <GrantRow
+                  data={data}
+                  grant={grant}
+                  key={grant.id}
+                  scope={scope}
+                  subscriptionUses={subscriptionUses}
+                />
               ))}
             </ul>
           </details>
@@ -270,7 +294,10 @@ export function GrantPermissions({ scope, data, grant }: ScopeProps & { grant: G
   );
 }
 
-/** The grant view's one header action: revoke, or set up a replacement once it stopped. */
+/**
+ * The grant view's header actions: revoke a live grant, and set up a
+ * replacement once it stopped or is blocked.
+ */
 export function GrantAction({
   scope,
   data,
@@ -284,15 +311,14 @@ export function GrantAction({
 }) {
   if (!data.canApprove) return null;
   const state = grantState(data, grant);
-  if (state.revoked || state.expired || state.blocked) {
-    return (
-      <a className="ui-button" href={replacementHref(scope, data, grant)}>
-        Set up a replacement grant
-      </a>
-    );
-  }
+  const replacement = (
+    <a className="ui-button" href={replacementHref(scope, data, grant)}>
+      Set up a replacement grant
+    </a>
+  );
+  if (state.revoked || state.expired) return replacement;
   const dependencyPreview = data.evidence.dependencies[grant.id];
-  return (
+  const revoke = (
     <RevokeGrant
       key={grant.version}
       eventDependenciesUnavailable={eventDependenciesUnavailable}
@@ -310,6 +336,15 @@ export function GrantAction({
       target={grantName(data, grant)}
       version={grant.version}
     />
+  );
+  // A blocked grant is still live: it keeps Revoke beside the replacement link.
+  return state.blocked ? (
+    <div className="flex flex-wrap items-center gap-2">
+      {replacement}
+      {revoke}
+    </div>
+  ) : (
+    revoke
   );
 }
 
@@ -344,7 +379,14 @@ export function GrantUsedBy({
       : null,
     eventDependenciesUnavailable ? "Couldn’t check some event subscription dependencies." : null,
   ].filter(Boolean);
-  const unused = !authority && entries.length === 0 && Boolean(dependencyPreview);
+  // Only a complete read may claim no known uses. Service credentials aren't
+  // read on the grant view, so even then the claim is "no known uses".
+  const unused =
+    !authority &&
+    entries.length === 0 &&
+    Boolean(dependencyPreview) &&
+    !dependencyPreview?.readFailed &&
+    !eventDependenciesUnavailable;
 
   return (
     <SectionPanel
@@ -391,7 +433,9 @@ export function GrantUsedBy({
               : "Dependencies aren’t checked for a revoked or expired grant."}
           </p>
         ) : unused ? (
-          <p className="type-secondary text-muted">Nothing uses this grant yet.</p>
+          <p className="type-secondary text-muted">
+            No known uses. Service credentials aren’t checked here.
+          </p>
         ) : null}
         {caveats.map((caveat) => (
           <p className="type-secondary text-muted" key={caveat}>
@@ -419,9 +463,14 @@ export function GrantUsedBy({
 
 /* ---------- Service principals ---------- */
 
-export function PrincipalRows({ scope, data }: ScopeProps) {
-  // Counts are shown only when every grant is on this page, so they are totals.
-  const countable = !data.grantList.next;
+export function PrincipalRows({
+  scope,
+  data,
+  grantsPaged = false,
+}: ScopeProps & { grantsPaged?: boolean }) {
+  // Counts are shown only when every grant is on this page (the first page, with
+  // no next page), so they are totals.
+  const countable = !data.grantList.next && !grantsPaged;
   return (
     <ul aria-label="Service principals" className="divide-y divide-border">
       {data.principalList.entries.map((principal) => {
