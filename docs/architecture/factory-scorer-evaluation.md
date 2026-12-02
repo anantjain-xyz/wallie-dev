@@ -125,11 +125,13 @@ underlying evidence is no longer readable.
 ## Scorer presets
 
 Factory managers can copy a shipped version from **Scorers → New scorer**.
-The copy fills the draft name, identifier, rubric, evidence requirements, and
-passing value. Select **Reset to preset** to revert the current draft to those
-values. Edit the draft and select **Create scorer** to save its first revision,
-then pin that exact revision in Runtime & Releases. A new copy starts from
-the shipped version each time.
+The copy fills the draft name, rubric, evidence requirements, and scoring
+settings. It leaves **Identifier** blank; saving with a blank identifier
+generates one from the scorer name. Select **Reset to preset** to revert the
+current draft to those values, which also clears a custom identifier. Edit the
+draft and select **Create scorer** to save its first revision, then pin that
+exact revision in Runtime & Releases. A new copy starts from the shipped
+version each time.
 
 | Version 1 preset                | Required evidence      | What the judge checks                                        |
 | ------------------------------- | ---------------------- | ------------------------------------------------------------ |
