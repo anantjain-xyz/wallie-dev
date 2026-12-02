@@ -5,7 +5,10 @@ import "@testing-library/jest-dom/vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { FactoryOverviewData } from "@/features/factories/factory-overview-data";
+import type {
+  FactoryOverviewData,
+  FactoryOverviewPublishedRelease,
+} from "@/features/factories/factory-overview-data";
 import { FactoryOverviewView } from "@/features/factories/factory-overview-view";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 
@@ -35,25 +38,24 @@ const unpublishedData: FactoryOverviewData = {
   activeGrantsCount: 0,
 };
 
+const publishedRelease: FactoryOverviewPublishedRelease = {
+  activationNumber: 4,
+  digest: "a".repeat(64),
+  repositoryName: "acme/core-app",
+  sandboxProvider: "e2b",
+  agentProvider: "claude-code",
+  agentModel: "claude-sonnet-4-5",
+  stageNames: ["Plan", "Build", "Verify"],
+  pinnedImplementationAgent: true,
+  pinnedContextCount: 2,
+  pinnedScorersCount: 1,
+  pinnedSkillsCount: 1,
+  pinnedMcpCount: 1,
+  hasExecutionGrant: true,
+};
+
 const publishedData: FactoryOverviewData = {
-  release: {
-    kind: "published",
-    release: {
-      activationNumber: 4,
-      digest: "a".repeat(64),
-      repositoryName: "acme/core-app",
-      sandboxProvider: "e2b",
-      agentProvider: "claude-code",
-      agentModel: "claude-sonnet-4-5",
-      stageNames: ["Plan", "Build", "Verify"],
-      pinnedImplementationAgent: true,
-      pinnedContextCount: 2,
-      pinnedScorersCount: 1,
-      pinnedSkillsCount: 1,
-      pinnedMcpCount: 1,
-      hasExecutionGrant: true,
-    },
-  },
+  release: { kind: "published", release: publishedRelease },
   hasDraft: false,
   defaultStageNames: ["Plan", "Build", "Verify"],
   agentsCount: 2,
@@ -189,6 +191,63 @@ describe("FactoryOverviewView", () => {
     expect(markup).toContain("Release #4 is live.");
     expect(markup).toContain("1 active execution grant.");
     expect(markup).not.toContain("A saved draft is waiting.");
+  });
+
+  it("only says what sessions run when the release state supports it", () => {
+    const empty = { total: 0, publishedCount: 0, hasMore: false, blocked: [] };
+    const unavailable = render({
+      ...publishedData,
+      release: { kind: "unavailable" },
+      defaultStageNames: [],
+      workflows: empty,
+      activeGrantsCount: 0,
+    });
+    expect(unavailable).toContain("No custom workflows yet.");
+    expect(unavailable).not.toContain("Sessions run the default stages");
+    expect(unavailable).toContain("Who sessions run as. No active execution grants.");
+    expect(unavailable).not.toContain("the person who starts them");
+
+    const live = render({ ...publishedData, workflows: empty });
+    expect(live).toContain(
+      "Sessions run the default stages, Plan → Build → Verify. No custom workflows yet.",
+    );
+  });
+
+  it("takes who sessions run as from the live release, not the active grant count", () => {
+    const pinned = render({ ...publishedData, activeGrantsCount: 0 });
+    expect(pinned).toContain("No active execution grants. The live release pins a grant.");
+    expect(pinned).not.toContain("the person who starts them");
+
+    const unpinned = render({
+      ...publishedData,
+      release: {
+        kind: "published",
+        release: { ...publishedRelease, hasExecutionGrant: false },
+      },
+      activeGrantsCount: 0,
+    });
+    expect(unpinned).toContain(
+      "No execution grants yet, so sessions run as the person who starts them.",
+    );
+  });
+
+  it("does not say no automation is published when only the first page was read", () => {
+    const markup = render({
+      ...publishedData,
+      automations: { total: 50, publishedCount: 0, hasMore: true },
+    });
+
+    expect(markup).toContain(
+      "At least 50 draft automations. Open Automations to see which are published.",
+    );
+    expect(markup).not.toContain("None published");
+  });
+
+  it("shows context documents the live release still pins after their sources are removed", () => {
+    const markup = render({ ...publishedData, contextCount: 0 });
+
+    expect(markup).toContain("No active sources. The live release still pins 2.");
+    expect(markup).not.toContain("No sources yet.");
   });
 
   it("explains which published workflow can no longer start sessions and links to it", () => {

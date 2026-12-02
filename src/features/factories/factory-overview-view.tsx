@@ -113,7 +113,9 @@ export function FactoryOverviewView({
     if (workflows.total === 0 && !workflows.hasMore) {
       summary = unpublished
         ? `Sessions will run ${defaultStages}. Custom workflows can be edited after the first release.`
-        : `Sessions run ${defaultStages}. No custom workflows yet.`;
+        : published
+          ? `Sessions run ${defaultStages}. No custom workflows yet.`
+          : "No custom workflows yet.";
     } else {
       const count = workflows.hasMore
         ? `more than ${workflows.total} custom workflows`
@@ -173,7 +175,9 @@ export function FactoryOverviewView({
     if (automations.publishedCount === 0) {
       return {
         details: [
-          `${prefix}${plural(drafts, "draft automation")}. None published, so sessions start manually.`,
+          automations.hasMore
+            ? `At least ${plural(drafts, "draft automation")}. Open Automations to see which are published.`
+            : `${plural(drafts, "draft automation")}. None published, so sessions start manually.`,
         ],
       };
     }
@@ -201,7 +205,14 @@ export function FactoryOverviewView({
   function contextRow(): RowContent {
     if (data.contextCount === null) return { details: ["Couldn’t load context sources."] };
     if (data.contextCount === 0) {
-      return { details: ["Repository documents pinned into runs. No sources yet."] };
+      // A removed source can still be pinned by the live release.
+      return {
+        details: [
+          published?.pinnedContextCount
+            ? `No active sources. The live release still pins ${published.pinnedContextCount}.`
+            : "Repository documents pinned into runs. No sources yet.",
+        ],
+      };
     }
     const pin = published ? ` The live release pins ${published.pinnedContextCount}.` : "";
     return { details: [`${plural(data.contextCount, "source")}.${pin}`] };
@@ -262,9 +273,18 @@ export function FactoryOverviewView({
   function accessRow(): RowContent {
     if (data.activeGrantsCount === null) return { details: ["Couldn’t load execution grants."] };
     if (data.activeGrantsCount === 0) {
+      // Who sessions run as comes from the release, not from the active count:
+      // a release can pin a grant that was revoked later.
+      if (published?.hasExecutionGrant) {
+        return { details: ["No active execution grants. The live release pins a grant."] };
+      }
       return {
         details: [
-          "Who sessions run as. No execution grants yet, so sessions will run as the person who starts them.",
+          published
+            ? "Who sessions run as. No execution grants yet, so sessions run as the person who starts them."
+            : unpublished
+              ? "Who sessions run as. No execution grants yet, so sessions will run as the person who starts them."
+              : "Who sessions run as. No active execution grants.",
         ],
       };
     }
