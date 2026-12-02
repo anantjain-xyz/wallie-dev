@@ -11,10 +11,16 @@ import type { FactoryScorerDefinition } from "@/lib/factory-scorers/contracts";
 const mocks = vi.hoisted(() => ({
   loadScorerPageScope: vi.fn(),
   loadScorerDetail: vi.fn(),
+  loadScorerReleaseState: vi.fn(),
   readScorerRevisionOwner: vi.fn(),
   redirect: vi.fn(),
+  searchFactoryScorers: vi.fn(),
 }));
 vi.mock("@/features/factory-scorers/scorer-pages-data", () => mocks);
+vi.mock("@/lib/factory-scorers/service", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  searchFactoryScorers: mocks.searchFactoryScorers,
+}));
 vi.mock("@/components/app-shell/workspace-factory-page.server", () => ({
   scopeFactoryIndex: (Page: unknown) => Page,
   WorkspaceResourceScope: () => null,
@@ -333,4 +339,137 @@ it("redirects an exact revision link only after finding its owner in the selecte
   );
   await expect(readByRevision()).rejects.toThrow("Not found");
   expect(mocks.redirect).toHaveBeenCalledTimes(1);
+});
+
+function readDirectory(query: Record<string, string> = {}) {
+  return ScorersPage({
+    params: Promise.resolve({ workspaceSlug: "acme" }),
+    searchParams: Promise.resolve({ factory: factoryId, ...query }),
+  });
+}
+
+const directoryRow = (
+  id: string,
+  name: string,
+  slug: string,
+  revision: [string, number] | null,
+) => ({
+  id,
+  name,
+  slug,
+  latestRevision: revision ? { id: revision[0], revision_number: revision[1] } : null,
+  requirements: { evidence: ["validation_report", "code_diff"], scale: "numeric" },
+});
+
+it("lists each scorer with its release state and the pin a waiting revision needs", async () => {
+  const pinnedId = "9f300000-0000-4000-8000-000000000011";
+  const waitingId = "9f300000-0000-4000-8000-000000000012";
+  const otherId = "9f300000-0000-4000-8000-000000000013";
+  mocks.searchFactoryScorers.mockResolvedValue({
+    scorers: [
+      directoryRow(scorerId, "Release quality", "release-quality", [waitingId, 3]),
+      directoryRow(otherId, "Scope", "scope", [pinnedId, 1]),
+      directoryRow(historicalId, "Draft only", "draft-only", [latestId, 1]),
+    ],
+    nextAfterId: otherId,
+  });
+  mocks.loadScorerReleaseState.mockResolvedValue({
+    activationNumber: 7,
+    pinned: new Map([
+      [scorerId, { id: previous.id, revision_number: 2 }],
+      [otherId, { id: pinnedId, revision_number: 1 }],
+    ]),
+  });
+  render(await readDirectory());
+
+  const list = screen.getByRole("region", { name: "Factory scorers" });
+  const [quality, scope, draft] = within(list).getAllByRole("listitem");
+  expect(quality).toHaveTextContent("In release #7 · Revision 2");
+  expect(quality).toHaveTextContent("Revision 3 not pinned");
+  expect(quality).toHaveTextContent(
+    "release-quality · Reads validation report, code diff · Numeric",
+  );
+  expect(
+    within(quality!).getByRole("link", { name: "Pin revision 3 of Release quality" }),
+  ).toHaveAttribute(
+    "href",
+    `/w/acme/settings/factory-definition?factory=${factoryId}&scorerRevision=${waitingId}`,
+  );
+  expect(scope).toHaveTextContent("In release #7 · Revision 1");
+  expect(scope).not.toHaveTextContent("not pinned");
+  expect(within(scope!).queryByRole("link", { name: /^Pin revision/ })).toBeNull();
+  expect(draft).toHaveTextContent("Not in release");
+  expect(draft).toHaveTextContent("Revision 1 not pinned");
+
+  expect(
+    screen.getByRole("searchbox", { name: "Search scorers by name or identifier" }),
+  ).toBeVisible();
+  expect(within(list).getByRole("link", { name: "More scorers" })).toBeVisible();
+  const create = screen.getByRole("link", { name: "New scorer" });
+  expect(create).not.toHaveClass("ui-button-primary");
+  expect(document.querySelectorAll(".ui-button-primary")).toHaveLength(0);
+  expect(mocks.loadScorerReleaseState).toHaveBeenCalledWith(ownerScope, [
+    scorerId,
+    otherId,
+    historicalId,
+  ]);
+});
+
+it("keeps the list when the release cannot be read and hides pins from members who cannot pin", async () => {
+  mocks.loadScorerPageScope.mockResolvedValue({ ...ownerScope, canBind: false });
+  mocks.searchFactoryScorers.mockResolvedValue({
+    scorers: [directoryRow(scorerId, "Release quality", "release-quality", [latestId, 2])],
+    nextAfterId: null,
+  });
+  mocks.loadScorerReleaseState.mockResolvedValue({ activationNumber: 2, pinned: new Map() });
+  render(await readDirectory());
+  expect(screen.getByText("Revision 2 not pinned")).toBeVisible();
+  expect(screen.queryByRole("link", { name: /^Pin revision/ })).toBeNull();
+
+  cleanup();
+  mocks.loadScorerReleaseState.mockResolvedValue(null);
+  render(await readDirectory());
+  expect(screen.getByRole("link", { name: "Release quality" })).toBeVisible();
+  expect(screen.queryByText(/in release|not pinned/i)).toBeNull();
+});
+
+it("says when a search or page has no scorers", async () => {
+  mocks.searchFactoryScorers.mockResolvedValue({ scorers: [], nextAfterId: null });
+  render(await readDirectory({ q: "missing" }));
+  expect(screen.getByRole("region", { name: "Factory scorers" })).toHaveTextContent(
+    "No scorers match this search.",
+  );
+  expect(screen.getByRole("link", { name: "Clear search" })).toBeVisible();
+  expect(mocks.loadScorerReleaseState).not.toHaveBeenCalled();
+});
+
+it("opens an empty factory on one primary New scorer and the four presets", async () => {
+  mocks.searchFactoryScorers.mockResolvedValue({ scorers: [], nextAfterId: null });
+  render(await readDirectory());
+  const region = within(screen.getByRole("region", { name: "Factory scorers" }));
+  expect(region.getByText("No scorers in this factory yet.")).toBeVisible();
+  const create = screen.getAllByRole("link", { name: "New scorer" });
+  expect(create).toHaveLength(1);
+  expect(create[0]).toHaveClass("ui-button-primary");
+  expect(create[0]).toHaveAttribute("id", "new-scorer");
+  const presets = within(screen.getByRole("region", { name: "Or start from a preset" }));
+  expect(presets.getAllByRole("link").map((link) => link.getAttribute("aria-label"))).toEqual([
+    "Use preset Correctness",
+    "Use preset Verification",
+    "Use preset Scope",
+    "Use preset Redundant tests and scaffolding",
+  ]);
+  expect(presets.getByRole("link", { name: "Use preset Verification" })).toHaveAttribute(
+    "href",
+    `/w/acme/scorers?factory=${factoryId}&preset=verification-v1#new-scorer`,
+  );
+  expect(screen.queryByRole("searchbox")).toBeNull();
+});
+
+it("gives a reader an empty factory without create links", async () => {
+  mocks.loadScorerPageScope.mockResolvedValue({ ...ownerScope, canEdit: false, canBind: false });
+  mocks.searchFactoryScorers.mockResolvedValue({ scorers: [], nextAfterId: null });
+  render(await readDirectory());
+  expect(screen.getByText(/Only factory managers can create scorers/)).toBeVisible();
+  expect(screen.queryByRole("link", { name: /New scorer|Use preset/ })).toBeNull();
 });

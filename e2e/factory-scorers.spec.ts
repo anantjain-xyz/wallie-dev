@@ -192,22 +192,20 @@ test("search finds scorer names and identifiers beyond the first library page", 
     }
     await page.goto(library);
     await expect(page.getByRole("link", { name: names[30]!, exact: true })).toHaveCount(0);
-    const query = page.getByRole("searchbox", { name: "Search this factory’s scorers" });
+    const query = page.getByRole("searchbox", { name: "Search scorers by name or identifier" });
     await query.fill("library scorer");
     await query.press("Enter");
     await page.getByRole("link", { name: "More scorers" }).click();
     await expect(query).toHaveValue("library scorer");
     const lastScorer = page.getByRole("link", { name: names[30]!, exact: true });
     await expect(lastScorer).toBeVisible();
-    await expect(lastScorer.locator("..")).toContainText("Validation report · Boolean");
+    await expect(lastScorer.locator("../..")).toContainText("Reads validation report · Boolean");
     await query.fill("verification-final");
     await query.press("Enter");
     await expect(lastScorer).toBeVisible();
     await query.fill("not in this factory");
     await query.press("Enter");
-    await expect(
-      page.getByText("No scorers match this search in the selected factory."),
-    ).toBeVisible();
+    await expect(page.getByText("No scorers match this search.")).toBeVisible();
   } finally {
     await fixture.cleanup();
   }
