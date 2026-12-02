@@ -1741,6 +1741,23 @@ describe("SessionWalliePanel activity states", () => {
     expect(screen.getByText("Agent activity")).toBeTruthy();
   });
 
+  it("loads Wallie notes for a summary run that has no capture attempt yet", async () => {
+    const waiting = run(1, {
+      captureAttemptCount: null,
+      finishedAt: null,
+      isActive: true,
+      isTerminal: false,
+      status: "queued",
+    });
+    const fake = fakeSupabase({ [waiting.id]: [workerNote(waiting.id, "Waiting for a sandbox")] });
+    panel(data([waiting]), fake.supabase);
+    fireEvent.click(screen.getByRole("button", { name: "View transcript", expanded: false }));
+    const notes = await screen.findByRole("list", { name: "Wallie notes" });
+    expect(notes.textContent).toContain("Waiting for a sandbox");
+    // Activity belongs to an attempt, so there is none to read yet.
+    expect(fake.messageQueries).toEqual([]);
+  });
+
   it("renders retried attempt metadata in the active summary", () => {
     const retried = run(1, {
       attemptCount: 3,

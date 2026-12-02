@@ -390,8 +390,9 @@ function SessionWalliePanelContent({
       const generation = messageGenerationRef.current;
       // Only the summary run shows agent activity outside its transcript (the latest
       // update and current operation). Any other run needs just Wallie's own notes.
-      const eventAttempt = summaryRunIdRef.current === runId ? captureAttemptCount : null;
-      const key = `${generation}:${runId}:${captureAttemptCount}:${eventAttempt !== null}`;
+      const forSummary = summaryRunIdRef.current === runId;
+      const eventAttempt = forSummary ? captureAttemptCount : null;
+      const key = `${generation}:${runId}:${captureAttemptCount}:${forSummary}`;
       const existing = messageRequestsRef.current.get(key);
       if (existing) {
         const abort = () => existing.controller.abort();
@@ -445,8 +446,8 @@ function SessionWalliePanelContent({
         ]);
         if (generation !== messageGenerationRef.current || controller.signal.aborted) return;
         // The run became the summary run mid-read: its own read carries the activity,
-        // which this notes-only result would otherwise replace.
-        if (eventAttempt === null && summaryRunIdRef.current === runId) return;
+        // which this history-card result would otherwise replace.
+        if (!forSummary && summaryRunIdRef.current === runId) return;
         if (eventResult.error) throw eventResult.error;
         if (diagnosticResult.error) throw diagnosticResult.error;
         const messages = [
