@@ -93,7 +93,7 @@ export default async function RunInspectorPage({
               initialPage={data.transcript}
               runId={data.run.id}
               workspaceId={data.workspaceId}
-              inRunRecord
+              placement="record"
             />
           ) : (
             <section

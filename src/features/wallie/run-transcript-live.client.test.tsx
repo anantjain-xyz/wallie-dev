@@ -7,7 +7,7 @@ import type {
   RunTranscriptEntry,
   RunTranscriptPage,
 } from "@/features/wallie/run-transcript-contracts";
-import { RunTranscriptLive } from "@/features/wallie/run-transcript-live";
+import { RunTranscriptLive, SessionRunTranscript } from "@/features/wallie/run-transcript-live";
 
 const mocks = vi.hoisted(() => {
   const router = { refresh: vi.fn() };
@@ -249,5 +249,60 @@ describe("exact run transcript", () => {
     await refresh();
     expect(screen.getByRole("alert").textContent).toMatch(/transcript is no longer available here/);
     expect(screen.queryByText("Recorded item 1")).toBeNull();
+  });
+  it("re-reads only itself as a run advances, wherever it is placed", async () => {
+    const fetchTranscript = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(page([3], { hasNewer: true })))
+      .mockResolvedValueOnce(Response.json(page([4], { hasNewer: true })))
+      .mockResolvedValueOnce(Response.json(page([5], { hasNewer: true })));
+    vi.stubGlobal("fetch", fetchTranscript);
+    mount(page([2]));
+    await refresh();
+    expect(mocks.recovery.invalidate).toHaveBeenCalledExactlyOnceWith(`transcript:${runId}`);
+  });
+});
+
+describe("session run card transcript", () => {
+  function mountInCard() {
+    render(<SessionRunTranscript runId={runId} workspaceId="selected-workspace" />);
+  }
+
+  it("reads the transcript when opened and leaves status and connection to the card", async () => {
+    const fetchTranscript = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(page([1, 2])))
+      .mockResolvedValueOnce(Response.json(page([3], { runStatus: "success" })))
+      .mockResolvedValueOnce(Response.json(page([1, 2, 3], { runStatus: "success" })));
+    vi.stubGlobal("fetch", fetchTranscript);
+    mountInCard();
+    expect(screen.getByRole("heading", { level: 3, name: "Transcript" })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Loading transcript…");
+    await screen.findByRole("list", { name: "Run activity" });
+    expect(fetchTranscript.mock.calls[0]?.[0]).toBe(
+      "/api/workspaces/selected-workspace/runs/selected-run/transcript",
+    );
+    expect(rows()).toEqual(["Recorded item 1", "Recorded item 2"]);
+    expect(screen.getAllByRole("heading", { name: "Transcript" })).toHaveLength(1);
+    // The card already reports this connection state.
+    expect(screen.queryByText("Reconnecting to live updates…")).toBeNull();
+
+    await refresh();
+    expect(rows()).toEqual([1, 2, 3].map((number) => `Recorded item ${number}`));
+    expect(mocks.router.refresh).not.toHaveBeenCalled();
+  });
+
+  it("offers a reload after a failed read and says when the transcript is gone", async () => {
+    const fetchTranscript = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 500 }))
+      .mockResolvedValueOnce(new Response(null, { status: 404 }));
+    vi.stubGlobal("fetch", fetchTranscript);
+    mountInCard();
+    expect((await screen.findByText("Couldn’t load the transcript.")).textContent).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Reload transcript" }));
+    await screen.findByText("This transcript is no longer available here.");
+    expect(screen.queryByRole("button", { name: "Reload transcript" })).toBeNull();
+    expect(fetchTranscript).toHaveBeenCalledTimes(2);
   });
 });

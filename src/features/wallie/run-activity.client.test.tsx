@@ -1,17 +1,15 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import {
-  formatWallieRunUsage,
-  RunMessageTimeline,
-  WallieRunCard,
-  type WallieRunCardProps,
-} from "./run-activity";
+import { formatWallieRunUsage, WallieRunCard, type WallieRunCardProps } from "./run-activity";
 import type { WallieRunMessage } from "./types";
 import { parseRunFailure } from "@/lib/pipeline/run-failure";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("@/lib/supabase/public-config-provider", () => ({ useSupabasePublicConfig: () => null }));
 
 afterEach(cleanup);
 
@@ -23,13 +21,6 @@ const tool = (id: string, name: string, input: string): WallieRunMessage => ({
   createdAt: now,
   messageMd: input,
 });
-
-function toggle(summaryText: string | RegExp) {
-  const details = screen.getByText(summaryText).closest("details")!;
-  details.open = !details.open;
-  fireEvent(details, new Event("toggle"));
-  return details;
-}
 
 function cardProps(): WallieRunCardProps {
   return {
@@ -86,14 +77,14 @@ function cardProps(): WallieRunCardProps {
 }
 
 describe("concise run activity", () => {
-  it("keeps status and cancellation visible while command details stay in the full log", () => {
+  it("keeps status and cancellation visible while command details stay in the transcript", () => {
     const props = cardProps();
     const view = render(<WallieRunCard {...props} />);
     expect(screen.getByText("Working").classList.contains("activity-shimmer")).toBe(true);
     expect(screen.getByText("Running a command")).toBeTruthy();
     expect(screen.queryByText("pnpm check")).toBeNull();
-    expect(screen.getByRole("button", { name: "View full log", expanded: false })).toBeVisible();
-    expect(screen.queryByLabelText("Tool payload")).toBeNull();
+    expect(screen.getByRole("button", { name: "View transcript", expanded: false })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Transcript" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Stop run" }));
     expect(props.onCancel).toHaveBeenCalledWith("run");
     expect(props.onToggle).not.toHaveBeenCalled();
@@ -122,10 +113,9 @@ describe("concise run activity", () => {
     );
     try {
       render(<WallieRunCard {...props} isExpanded run={{ ...props.run, id }} />);
-      expect(screen.getByRole("button", { name: "Hide full log", expanded: true })).toHaveAttribute(
-        "aria-controls",
-        `wallie-run-details-${id}`,
-      );
+      expect(
+        screen.getByRole("button", { name: "Hide transcript", expanded: true }),
+      ).toHaveAttribute("aria-controls", `wallie-run-details-${id}`);
       fireEvent.click(screen.getByText("Run details"));
       fireEvent.click(screen.getByRole("button", { name: "Copy run ID" }));
       expect(writeText).toHaveBeenCalledExactlyOnceWith(id);
@@ -233,100 +223,96 @@ describe("concise run activity", () => {
     );
     expect(screen.getByText("Completed")).toBeTruthy();
     expect(screen.queryByText("Failure cause wasn’t recorded")).toBeNull();
-    expect(screen.getByText("Activity error details").closest("details")?.open).toBe(false);
+    expect(
+      within(screen.getByRole("list", { name: "Wallie notes" })).getByText("Unit tests failed."),
+    ).toBeVisible();
   });
 
-  it("redacts legacy technical diagnostics inside their disclosure", () => {
+  it("redacts legacy technical diagnostics in Wallie notes and keeps agent activity out of them", () => {
+    const props = cardProps();
     render(
-      <RunMessageTimeline
-        renderNow={now}
-        messages={[
+      <WallieRunCard
+        {...props}
+        isExpanded
+        run={{
+          ...props.run,
+          messages: [
+            { ...tool("shell", "bash", '{"cmd":"pnpm check"}'), sequence: 1 },
+            { id: "saved", kind: "progress", createdAt: now, messageMd: "Saved source." },
+            {
+              id: "legacy",
+              kind: "error",
+              createdAt: now,
+              messageMd:
+                '**Error:** Agent exit: API_KEY="secret-value" https://user:pass@example.com?token=private-value',
+            },
+          ],
+        }}
+      />,
+    );
+    const notes = within(screen.getByRole("list", { name: "Wallie notes" }));
+    expect(notes.getAllByRole("listitem")).toHaveLength(2);
+    expect(notes.getByText("Saved source.")).toBeVisible();
+    expect(notes.getByText(/Agent exit:/).textContent).toContain("[redacted]");
+    expect(document.body.textContent).not.toMatch(/secret-value|user:pass|private-value|\*\*Error/);
+    expect(document.body.textContent).not.toContain("pnpm check");
+  });
+
+  it("opens the run’s recorded transcript in place, in the same form as the exact run", async () => {
+    const props = cardProps();
+    const fetchMock = vi.fn(async () =>
+      Response.json({
+        runId: "run",
+        runStatus: "success",
+        attemptCount: 1,
+        expiredAt: null,
+        entries: [
           {
-            id: "legacy",
-            kind: "error",
+            id: "event:1",
+            kind: "tool_call",
+            payload: { tool: "bash", input: '{"command":"pnpm check","id":9007199254740993}' },
             createdAt: now,
-            messageMd:
-              '**Error:** Agent exit: API_KEY="secret-value" https://user:pass@example.com?token=private-value',
+            sequence: 1,
+            causationSequence: null,
+            truncated: false,
           },
-        ]}
-      />,
-    );
-    toggle("Activity error details");
-    expect(screen.getByText(/Agent exit:/).textContent).toContain("[redacted]");
-    expect(document.body.textContent).not.toMatch(/secret-value|user:pass|private-value/);
-  });
-
-  it("lazily reveals complete payloads without rounding large numbers or rendering markup", async () => {
-    render(
-      <RunMessageTimeline
-        messages={[
-          tool(
-            "shell",
-            "bash",
-            '{"cmd":"pnpm check","id":9007199254740993,"html":"<img src=x onerror=alert(1)>"}',
-          ),
-        ]}
-        renderNow={now}
-      />,
-    );
-    expect(screen.queryByLabelText("Tool payload")).toBeNull();
-    toggle("Shell");
-    const payload = await screen.findByLabelText("Tool payload");
-    expect(payload.textContent).toContain("9007199254740993");
-    expect(payload.textContent).toContain("<img src=x onerror=alert(1)>");
-    expect(payload.querySelector("img")).toBeNull();
-    toggle("Shell");
-    await waitFor(() => expect(screen.queryByLabelText("Tool payload")).toBeNull());
-  });
-
-  it("preserves an open exploration group and tool when new events append", async () => {
-    const read = tool("read", "read_file", '{"path":"src/a.ts","offset":10}');
-    const view = render(<RunMessageTimeline messages={[read]} renderNow={now} />);
-    const group = toggle("Exploration");
-    const row = toggle("Read");
-    expect(await screen.findByLabelText("Tool payload")).toBeTruthy();
-    view.rerender(
-      <RunMessageTimeline
-        messages={[
-          read,
-          tool("search", "grep", '{"pattern":"tool_use"}'),
-          tool("shell", "bash", '{"cmd":"pnpm test"}'),
-        ]}
-        renderNow={now}
-      />,
-    );
-    expect(group.open).toBe(true);
-    expect(row.open).toBe(true);
-    expect(screen.getByText("1 read, 1 search")).toBeTruthy();
-    expect(screen.getByLabelText("Tool payload").textContent).toContain('"offset": 10');
-    expect(screen.getByText("Shell").closest("details")?.open).toBe(false);
-  });
-
-  it("keeps a plain-text tool result behind disclosure", async () => {
-    const raw = "read src/a.ts\nnot JSON";
-    const output = "long/path/".repeat(100);
-    render(
-      <RunMessageTimeline
-        messages={[
-          tool("bad", "", raw),
           {
-            id: "result",
-            createdAt: now,
+            id: "event:2",
             kind: "tool_result",
-            tool: "Read",
-            messageMd: output,
-            outcome: "success",
+            payload: { tool: "bash", output: "<img src=x onerror=alert(1)>", status: "success" },
+            createdAt: now,
+            sequence: 2,
+            causationSequence: 1,
+            truncated: false,
           },
-        ]}
-        renderNow={now}
-      />,
+        ],
+        olderCursor: "1",
+        newerCursor: "2",
+        hasOlder: false,
+        hasNewer: false,
+      }),
     );
-    toggle("Tool use");
-    expect((await screen.findByLabelText("Tool payload")).textContent).toBe(raw);
-    toggle("Tool use");
-    await waitFor(() => expect(screen.queryByLabelText("Tool payload")).toBeNull());
-    toggle("Read result");
-    expect((await screen.findByLabelText("Tool payload")).textContent).toBe(output);
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const view = render(<WallieRunCard {...props} workspaceId="workspace" />);
+      expect(fetchMock).not.toHaveBeenCalled();
+      view.rerender(<WallieRunCard {...props} isExpanded workspaceId="workspace" />);
+      expect(screen.getByRole("heading", { name: "Transcript" })).toBeVisible();
+      expect(screen.getByText("Loading transcript…")).toBeVisible();
+      const rows = within(await screen.findByRole("list", { name: "Run activity" }));
+      expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+        "/api/workspaces/workspace/runs/run/transcript",
+        expect.objectContaining({ cache: "no-store" }),
+      );
+      expect(rows.getByText("Tool call · bash")).toBeVisible();
+      expect(rows.getByText(/9007199254740993/)).toBeVisible();
+      expect(rows.getByText("Tool result · bash · Succeeded")).toBeVisible();
+      expect(rows.getByText("From #1")).toBeVisible();
+      expect(rows.getByText("<img src=x onerror=alert(1)>")).toBeVisible();
+      expect(document.querySelector("img")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("renders unavailable usage explicitly instead of displaying zero", () => {

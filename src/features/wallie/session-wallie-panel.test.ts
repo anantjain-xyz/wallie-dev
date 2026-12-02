@@ -148,6 +148,7 @@ function renderExpandedCard(initialData: WallieSessionData) {
       retryLocked: false,
       run: initialData.runs[0],
       stallTimeoutMs: initialData.stallTimeoutMs,
+      workspaceId: "workspace-1",
     }),
   );
 }
@@ -177,7 +178,7 @@ describe("SessionWalliePanel", () => {
     );
 
     expect((html.match(/run-history-group/g) ?? []).length).toBe(2);
-    expect(html).not.toContain("View full log");
+    expect(html).not.toContain("View transcript");
     expect(html).not.toContain('aria-expanded="true"');
   });
 
@@ -373,8 +374,8 @@ describe("SessionWalliePanel", () => {
       }),
     );
 
-    expect(html).toContain("Loading run messages…");
-    expect(html).not.toContain("Loading run messages...");
+    expect(html).toContain("Loading transcript…");
+    expect(html).not.toContain("Loading transcript...");
   });
 
   it("renders queued, failed, canceled, and completed status fixtures with shared grammar", () => {
@@ -523,7 +524,7 @@ describe("SessionWalliePanel", () => {
     expect(html).not.toContain("unavailable member");
   });
 
-  it("keeps tool payloads out of the initial markup, including an expanded timeline", () => {
+  it("keeps agent activity out of the markup until the transcript is read", () => {
     const initialData = data({
       runs: [
         run({
@@ -541,9 +542,8 @@ describe("SessionWalliePanel", () => {
     });
     expect(renderPanel(initialData)).not.toContain("pnpm check");
     const expanded = renderExpandedCard(initialData);
-    expect(expanded).toContain("Shell");
-    expect(expanded).toContain("pnpm check");
+    expect(expanded).toContain("Loading transcript…");
+    expect(expanded).not.toContain("pnpm check");
     expect(expanded).not.toContain("large payload");
-    expect(expanded).not.toContain("artifact-pre");
   });
 });

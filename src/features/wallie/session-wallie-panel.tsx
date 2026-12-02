@@ -315,6 +315,8 @@ function SessionWalliePanelContent({
     retryUnavailableReason,
   ]);
   const summaryRunId = summaryRun?.id ?? null;
+  const summaryRunIdRef = useRef(summaryRunId);
+  summaryRunIdRef.current = summaryRunId;
   const summaryCaptureAttemptCount = summaryRun?.captureAttemptCount ?? null;
   const expandedCaptureAttemptCount =
     runs.find((run) => run.id === expandedRunId)?.captureAttemptCount ?? null;
@@ -386,7 +388,11 @@ function SessionWalliePanelContent({
     (runId: string, captureAttemptCount: number | null, signal?: AbortSignal): Promise<void> => {
       if (signal?.aborted) return Promise.resolve();
       const generation = messageGenerationRef.current;
-      const key = `${generation}:${runId}:${captureAttemptCount}`;
+      // Only the summary run shows agent activity outside its transcript (the latest
+      // update and current operation). Any other run needs just Wallie's own notes.
+      const forSummary = summaryRunIdRef.current === runId;
+      const eventAttempt = forSummary ? captureAttemptCount : null;
+      const key = `${generation}:${runId}:${captureAttemptCount}:${forSummary}`;
       const existing = messageRequestsRef.current.get(key);
       if (existing) {
         const abort = () => existing.controller.abort();
@@ -407,7 +413,7 @@ function SessionWalliePanelContent({
         const supabase = await getSupabase();
         if (generation !== messageGenerationRef.current || controller.signal.aborted) return;
         const events =
-          captureAttemptCount === null
+          eventAttempt === null
             ? Promise.resolve({ data: [], error: null })
             : supabase
                 .from("agent_run_events")
@@ -415,7 +421,7 @@ function SessionWalliePanelContent({
                   "agent_run_id, attempt_count, created_at, kind, payload, schema_version, sequence",
                 )
                 .eq("agent_run_id", runId)
-                .eq("attempt_count", captureAttemptCount)
+                .eq("attempt_count", eventAttempt)
                 .in("kind", ACTIVITY_EVENT_KINDS)
                 .order("sequence", { ascending: false })
                 .limit(WALLIE_RUN_MESSAGE_LIMIT)
@@ -439,6 +445,9 @@ function SessionWalliePanelContent({
           ),
         ]);
         if (generation !== messageGenerationRef.current || controller.signal.aborted) return;
+        // The run became the summary run mid-read: its own read carries the activity,
+        // which this history-card result would otherwise replace.
+        if (!forSummary && summaryRunIdRef.current === runId) return;
         if (eventResult.error) throw eventResult.error;
         if (diagnosticResult.error) throw diagnosticResult.error;
         const messages = [
@@ -493,7 +502,10 @@ function SessionWalliePanelContent({
     (runId: string, captureAttemptCount: number | null, message: WallieRunMessage | null) => {
       if (!message) return;
       const key = `${messageGenerationRef.current}:${runId}:${captureAttemptCount}`;
-      messageRequestsRef.current.get(key)?.liveMessages.set(message.id, message);
+      for (const withEvents of [true, false])
+        messageRequestsRef.current
+          .get(`${key}:${withEvents}`)
+          ?.liveMessages.set(message.id, message);
       setRuns((currentRuns) =>
         upsertWallieRunMessages(currentRuns, {
           agentRunId: runId,
@@ -1079,6 +1091,7 @@ function SessionWalliePanelContent({
               retryUnavailableReason={retryUnavailableNote}
               run={summaryRun}
               stallTimeoutMs={initialData.stallTimeoutMs}
+              workspaceId={session.workspaceId}
             />
           </SessionRunSurface>
         ) : (
@@ -1136,6 +1149,7 @@ function SessionWalliePanelContent({
                   retryUnavailableReason={retryUnavailableNote}
                   run={run}
                   stallTimeoutMs={initialData.stallTimeoutMs}
+                  workspaceId={session.workspaceId}
                 />
               ))}
             </div>

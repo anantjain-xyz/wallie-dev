@@ -57,6 +57,8 @@ export function createRealtimeRecovery(
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;
   let flight: AbortController | null = null;
   let pendingRefresh = false;
+  // Sources that asked to re-read only themselves, when no page-wide read is pending.
+  const pendingKeys = new Set<string>();
   let pollAt: number | null = null;
   let outageAt: number | null = null;
   let recoveredUntil = 0;
@@ -193,27 +195,33 @@ export function createRealtimeRecovery(
     schedule();
   }
 
-  function requestRefresh(delay = 200) {
-    pendingRefresh = true;
+  function requestRefresh(delay = 200, key?: string) {
+    if (key === undefined) pendingRefresh = true;
+    else pendingKeys.add(key);
+    armRefresh(delay);
+  }
+
+  function armRefresh(delay = 200) {
     if (!available() || flight || refreshTimer !== undefined) return;
     // Batch subscription acknowledgements and simultaneous recovery signals.
     refreshTimer = setTimeout(() => {
       refreshTimer = undefined;
-      void refresh();
+      void refresh(!pendingRefresh);
     }, delay);
   }
 
-  async function refresh() {
+  async function refresh(scoped = false) {
     if (!available() || flight || !entries.size) return;
+    const only = scoped ? new Set(pendingKeys) : null;
     pendingRefresh = false;
+    pendingKeys.clear();
     const controller = new AbortController();
     flight = controller;
-    pollAt = null;
-    const batch = [...entries.values()].map((entry) => ({
-      entry,
-      generation: entry.generation,
-      revision: entry.revision,
-    }));
+    // A scoped read leaves the page's outage poll on its own schedule.
+    if (!only) pollAt = null;
+    const batch = [...entries.values()]
+      .filter((entry) => !only || only.has(entry.key))
+      .map((entry) => ({ entry, generation: entry.generation, revision: entry.revision }));
     // Bound hung fetches as well as failed ones; one flight per page.
     const timeout = setTimeout(() => controller.abort(), RECOVERY_POLL_MS);
     let deferred = false;
@@ -273,9 +281,15 @@ export function createRealtimeRecovery(
     if (flight !== controller) return;
     flight = null;
     const unhealthy = [...entries.values()].some((entry) => !entry.subscribed || !entry.synced);
-    pollAt = deferred ? Date.now() + 1_000 : unhealthy ? Date.now() + RECOVERY_POLL_MS : null;
+    const nextPoll = deferred
+      ? Date.now() + 1_000
+      : unhealthy
+        ? Date.now() + RECOVERY_POLL_MS
+        : null;
+    if (!only) pollAt = nextPoll;
+    else if (nextPoll !== null) pollAt = Math.min(pollAt ?? nextPoll, nextPoll);
     publish();
-    if (pendingRefresh) requestRefresh();
+    if (pendingRefresh || pendingKeys.size) armRefresh();
     schedule();
   }
 
@@ -339,9 +353,12 @@ export function createRealtimeRecovery(
         schedule();
       };
     },
-    /** Coalesce projection invalidations, including changes during an active read. */
-    invalidate() {
-      requestRefresh(1_000);
+    /**
+     * Coalesce projection invalidations, including changes during an active read.
+     * With a key, only that source re-reads; a page-wide read still covers it.
+     */
+    invalidate(key?: string) {
+      requestRefresh(1_000, key);
     },
     retry() {
       if (!available() || flight || refreshTimer !== undefined) return;
