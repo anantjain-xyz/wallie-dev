@@ -12,6 +12,7 @@ import { AgentFactoryRecovery } from "@/features/factory-agents/agent-factory-re
 import {
   agentIdParam,
   agentListQuery,
+  agentPinPath,
   agentPromptPath,
   agentRevisionRunsPath,
 } from "@/features/factory-agents/agent-navigation";
@@ -98,12 +99,7 @@ export default async function AgentDetailPage({
       revision: revisionId,
     });
   const pinHref = (revisionId: string) =>
-    canEditDefinition
-      ? `${workspaceFactoryDefinitionPath(workspaceSlug, {
-          ...factoryQuery,
-          implementationAgent: revisionId,
-        })}#definition-section-agent`
-      : null;
+    canEditDefinition ? agentPinPath(workspaceSlug, factory.id, revisionId) : null;
   const readinessHref =
     bindings && canEditDefinition
       ? `${workspaceFactoryDefinitionPath(workspaceSlug, { ...factoryQuery, revision: bindings.revisionId })}#execution-profile`

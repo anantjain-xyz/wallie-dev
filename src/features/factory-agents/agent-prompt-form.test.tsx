@@ -316,6 +316,62 @@ it("follows the state in step 2: pin the latest revision, wait for a save, or no
   expect(document.querySelectorAll(".ui-button-primary")).toHaveLength(0);
 });
 
+it("pins the newer revision once conflict recovery has loaded it", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn<(url: string, init: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(
+        Response.json({ error: "Stale revision.", code: "stale_revision" }, { status: 409 }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          revisions: [
+            {
+              id: revisionId,
+              agent_id: agentId,
+              revision_number: 3,
+              prompt_md: "Another editor’s text",
+            },
+          ],
+        }),
+      ),
+  );
+  render(
+    <AgentPromptForm
+      {...scope}
+      form={{ kind: "revise", agentId, revision: 2, prompt: "Starting prompt" }}
+      release={{
+        releaseNumber: 4,
+        inRelease: { revision: 1, href: null },
+        pinHref:
+          "/w/release/settings/factory-definition?implementationAgent=two#definition-section-agent",
+        canPin: true,
+        archived: false,
+        isDefault: false,
+        workflowsHref: "/w/release/workflows",
+      }}
+    />,
+  );
+  const textarea = screen.getByRole("textbox", { name: "Implementation prompt" });
+  fireEvent.change(textarea, { target: { value: "My draft" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save prompt revision" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Load latest revision" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Keep my edits and use revision 3 as the base" }),
+  );
+  // Dropping the edits leaves revision 3 as the saved text, so step 2 offers to pin it.
+  fireEvent.change(textarea, { target: { value: "Another editor’s text" } });
+
+  expect(screen.getByText("Revision 3 is saved but not in the release")).toBeVisible();
+  expect(
+    screen.getByRole("link", { name: "Pin revision 3 in Runtime & Releases" }),
+  ).toHaveAttribute(
+    "href",
+    `/w/release/settings/factory-definition?factory=${scope.factoryId}&implementationAgent=${revisionId}#definition-section-agent`,
+  );
+});
+
 it("asks for an owner or admin instead of offering the pin to a prompt manager", () => {
   render(
     <AgentPromptForm

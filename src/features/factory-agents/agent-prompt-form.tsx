@@ -24,7 +24,7 @@ import {
 import { releaseLabel } from "@/lib/factory-definitions/release-labels";
 
 import { useDirectoryDraftStatus } from "./agent-directory-draft";
-import { agentPutIntoUsePath } from "./agent-navigation";
+import { agentPinPath, agentPutIntoUsePath } from "./agent-navigation";
 import { AgentUseStatus, type AgentReleaseState } from "./agent-use-status";
 
 const PROMPT_LIMIT = 20_000;
@@ -101,9 +101,11 @@ export function AgentPromptForm({
   const [unconfirmed, setUnconfirmed] = useState<PromptCommand | null>(null);
   const [checked, setChecked] = useState(false);
   const [canGenerateSuffix, setCanGenerateSuffix] = useState(true);
-  const [loadedLatest, setLoadedLatest] = useState<{ prompt: string; revision: number } | null>(
-    null,
-  );
+  const [loadedLatest, setLoadedLatest] = useState<{
+    id: string;
+    prompt: string;
+    revision: number;
+  } | null>(null);
   const agents = `/api/workspaces/${workspaceId}/factories/${factoryId}/agents`;
   const create = form.kind === "create";
   const endpoint = create ? agents : `${agents}/${form.agentId}/prompt-revisions`;
@@ -187,7 +189,11 @@ export function AgentPromptForm({
         latestRow.revision_number <= basedOn
       )
         throw new Error("No newer revision is available. Your edits are still here.");
-      setLoadedLatest({ prompt: latestRow.prompt_md, revision: latestRow.revision_number });
+      setLoadedLatest({
+        id: latestRow.id,
+        prompt: latestRow.prompt_md,
+        revision: latestRow.revision_number,
+      });
       setMessage(null);
     },
   });
@@ -499,6 +505,11 @@ export function AgentPromptForm({
   const pinnedRevision = release?.inRelease?.revision ?? null;
   const latestRevisionHref = latestRevision === form.revision ? latestHref : null;
   const latestEmpty = (latest?.prompt ?? "") === "";
+  // The page built its pin link for the revision it loaded; a newer one loaded here needs its own.
+  const releaseState =
+    release?.canPin && loadedLatest && latest === loadedLatest
+      ? { ...release, pinHref: agentPinPath(workspaceSlug, factoryId, loadedLatest.id) }
+      : release;
   return (
     <form className="min-w-0 space-y-10" onSubmit={submit}>
       <PinnedBar>
@@ -648,7 +659,7 @@ export function AgentPromptForm({
           {characterCount}
         </fieldset>
       </ContentSection>
-      {release ? (
+      {releaseState ? (
         <ContentSection
           description="A saved revision changes nothing until a release pins it and is published."
           headingId={stepTwoHeadingId}
@@ -659,7 +670,7 @@ export function AgentPromptForm({
           <AgentUseStatus
             editing={{ unsavedRevision: unsaved ? basedOn + 1 : null }}
             latest={{ revision: latestRevision, empty: latestEmpty }}
-            state={release}
+            state={releaseState}
           />
           {releaseSettings}
         </ContentSection>
