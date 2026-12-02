@@ -90,22 +90,63 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("uses one header style for the stacked workflow disclosures", () => {
+it("opens every part of the workflow as a numbered section listed on this page", () => {
   openEditor({
     ...initial,
-    recentDrafts: [{ id: id(40), revision: 2 }],
+    recentDrafts: [{ id: initial.draftId!, revision: 2 }],
   });
-  const headers = ["Entry step and transitions", "Workflow policies", "Recent drafts"].map(
-    (name) => {
-      const summary = screen.getByText(name).closest("summary");
-      expect(summary).toBeInstanceOf(HTMLElement);
-      return summary as HTMLElement;
-    },
+  expect(screen.queryByRole("group", { name: "Workflow editor view" })).toBeNull();
+  expect(document.querySelector("details")).toBeNull();
+  const sections = ["Steps", "Transitions", "Access & limits", "Publish", "Recent drafts"];
+  for (const name of sections) {
+    expect(screen.getByRole("heading", { level: 2, name })).toBeVisible();
+  }
+  const nav = within(screen.getByRole("navigation", { name: "On this page" }));
+  expect(nav.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
+    "#workflow-steps",
+    "#workflow-transitions",
+    "#workflow-limits",
+    "#workflow-publish",
+    "#recent-drafts",
+    "#workflow-delete",
+  ]);
+  // The header action and the "On this page" entry both jump to the drafts.
+  for (const link of screen.getAllByRole("link", { name: "Recent drafts" })) {
+    expect(link).toHaveAttribute("href", "#recent-drafts");
+  }
+  expect(screen.getByRole("link", { name: "Back to workflows" })).toHaveAttribute(
+    "href",
+    `/w/acme/workflows?factory=${id(6)}`,
   );
-  const [entry, policies, drafts] = headers;
-  expect(policies.className).toBe(entry.className);
-  expect(drafts.className).toBe(entry.className);
-  expect(entry).toHaveClass("min-h-8", "cursor-pointer", "py-1", "text-sm", "font-medium");
+  const bar = within(screen.getByRole("group", { name: "Draft actions" }));
+  expect(bar.getByRole("button", { name: "Save draft" })).toBeDisabled();
+  expect(screen.getByText("No unsaved edits")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Delete draft: Release" })).toBeVisible();
+});
+
+it("marks edited sections and opens one step at a time", () => {
+  openEditor();
+  const nav = within(screen.getByRole("navigation", { name: "On this page" }));
+  expect(nav.getByRole("link", { name: "Steps" })).toBeVisible();
+  const steps = within(screen.getByRole("list", { name: "Workflow steps" }));
+  const first = steps.getByRole("button", { name: /^1\. Agent/ });
+  expect(first).toHaveAttribute("aria-expanded", "true");
+  fireEvent.click(screen.getByRole("button", { name: "Add step" }));
+  expect(nav.getByRole("link", { name: "Steps Edited" })).toBeVisible();
+  expect(first).toHaveAttribute("aria-expanded", "false");
+  const added = steps.getByRole("button", { name: /Checkpoint/ });
+  expect(added).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("combobox", { name: "Step kind" })).toHaveFocus();
+  fireEvent.click(added);
+  expect(added).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByRole("combobox", { name: "Step kind" })).toBeNull();
+  fireEvent.click(
+    within(screen.getByRole("group", { name: "Workflow graph" })).getByRole("button", {
+      name: /Checkpoint/,
+    }),
+  );
+  expect(added).toHaveAttribute("aria-expanded", "true");
+  expect(added).toHaveFocus();
 });
 
 it("keeps later choices on a same-base reload and preserves the saved missing prompt", async () => {
@@ -198,7 +239,7 @@ it("uses the new exact grant after loading a draft with a switched base activati
   );
   vi.stubGlobal("fetch", fetch);
   openEditor();
-  fireEvent.click(screen.getByText("Workflow policies"));
+  expect(screen.getByRole("heading", { level: 2, name: "Access & limits" })).toBeVisible();
   expect(screen.getByLabelText("Use approved factory grant · Version 1")).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "Load latest draft" }));
@@ -332,7 +373,6 @@ it("rebases and publishes after removing the previous primary grant and retainin
   });
   vi.stubGlobal("fetch", fetch);
   openEditor(original, { ...choices, grant: former });
-  fireEvent.click(screen.getByText("Workflow policies"));
   const removeObsolete = "Remove obsolete factory grants";
   expect(screen.queryByRole("button", { name: removeObsolete })).toBeNull();
 
@@ -378,7 +418,6 @@ it("focuses the same diagnostic again after selecting another step", async () =>
   );
   openEditor(snapshot);
 
-  fireEvent.click(screen.getByText("Advanced step settings"));
   fireEvent.change(screen.getByRole("textbox", { name: "Step ID" }), {
     target: { value: "prepare-source" },
   });
@@ -386,9 +425,8 @@ it("focuses the same diagnostic again after selecting another step", async () =>
   const diagnostic = await screen.findByRole("button", { name: /Check the second step/ });
   expect(screen.getByRole("textbox", { name: "Step ID" })).toHaveValue("verify");
 
-  const steps = screen.getByRole("region", { name: "Workflow steps" });
+  const steps = screen.getByRole("list", { name: "Workflow steps" });
   fireEvent.click(within(steps).getByRole("button", { name: /Checkpoint/ }));
-  fireEvent.click(screen.getByText("Advanced step settings"));
   expect(screen.getByRole("textbox", { name: "Step ID" })).toHaveValue("prepare-source");
   fireEvent.click(diagnostic);
   const field = screen.getByRole("textbox", { name: "Step ID" });
@@ -509,7 +547,6 @@ it("saves and publishes the product template with scoped roles and source-stage 
   expect(fetch).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Use template in draft" }));
   expect(save).toBeEnabled();
-  fireEvent.click(screen.getByText("Advanced step settings"));
   expect(screen.getByRole("textbox", { name: "Step ID" })).toHaveValue("scope.approval");
   fireEvent.click(save);
   await screen.findByText("Draft saved.");
@@ -575,12 +612,11 @@ it("keeps selected template roles available after the starter graph is edited", 
   }
   fireEvent.click(screen.getByRole("combobox", { name: "Reviewer prompt revision" }));
   fireEvent.click(await screen.findByRole("option", { name: reviewer.label }));
-  fireEvent.click(screen.getByText("Advanced step settings"));
   fireEvent.change(screen.getByRole("textbox", { name: "Step ID" }), {
     target: { value: "confirm-scope" },
   });
 
-  expect(screen.getByRole("heading", { name: "Configure template roles" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Template roles" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Use template in draft" })).toBeEnabled();
   expect(save).toBeDisabled();
   expect(
@@ -673,7 +709,6 @@ it.each([
 
   const requirements = within(screen.getByRole("region", { name: "Before publishing" }));
   for (const { message } of blockers) expect(requirements.getByText(message)).toBeVisible();
-  fireEvent.click(screen.getByText("Advanced step settings"));
   fireEvent.change(screen.getByRole("textbox", { name: "Step ID" }), {
     target: { value: "confirm-scope" },
   });
@@ -733,7 +768,7 @@ it("protects template picks before applying the template and clears the warning 
   const unload = new Event("beforeunload", { cancelable: true });
   window.dispatchEvent(unload);
   expect(unload.defaultPrevented).toBe(true);
-  const all = screen.getByRole("link", { name: "All workflows" });
+  const all = screen.getByRole("link", { name: "Back to workflows" });
   all.focus();
   fireEvent.click(all);
   const dialog = await screen.findByRole("alertdialog", { name: "Leave this workflow?" });
@@ -779,8 +814,8 @@ it("keeps stale edits until reload is confirmed, then restores a kept copy witho
 
   fireEvent.click(screen.getByRole("button", { name: "Load latest draft" }));
   fireEvent.click(await screen.findByRole("button", { name: "Keep copy and load latest" }));
-  await screen.findByText("Editing draft 25");
-  expect(screen.getByText("Published from draft 1")).toBeInTheDocument();
+  expect(await screen.findByText("Draft 25", { selector: "dd" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "From draft 1" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Publish draft 25" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Review recovery copy" }));
   expect(await screen.findByText(/This copy predates the latest draft/)).toBeInTheDocument();
@@ -789,35 +824,33 @@ it("keeps stale edits until reload is confirmed, then restores a kept copy witho
   expect(screen.getByRole("button", { name: "Publish draft 25" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Save draft" })).toBeEnabled();
   expect(fetch).toHaveBeenCalledTimes(2);
-  fireEvent.click(screen.getByRole("button", { name: "Ordered list" }));
   expect(
-    within(screen.getByRole("list", { name: "Ordered workflow steps" })).getByRole("button", {
+    within(screen.getByRole("list", { name: "Workflow steps" })).getByRole("button", {
       name: /Checkpoint/,
     }),
   ).toBeInTheDocument();
 });
 
-it("keeps the selected step and its edits when changing between equivalent step views", () => {
+it("keeps the map, the step list and their edits in step", () => {
   openEditor();
-  const view = within(screen.getByRole("group", { name: "Workflow editor view" }));
-  const graph = screen.getByRole("group", { name: "Workflow graph" });
-  expect(screen.queryByRole("list", { name: "Ordered workflow steps" })).toBeNull();
+  const map = within(screen.getByRole("group", { name: "Workflow graph" }));
+  const steps = within(screen.getByRole("list", { name: "Workflow steps" }));
   fireEvent.click(screen.getByRole("button", { name: "Add step" }));
-  const inspector = within(screen.getByRole("region", { name: "Step properties" }));
-  fireEvent.click(inspector.getByText("Advanced step settings"));
-  const id = inspector.getByRole("textbox", { name: "Step ID" });
+  const id = screen.getByRole("textbox", { name: "Step ID" });
   fireEvent.change(id, { target: { value: "custom-checkpoint" } });
+  expect(map.getByRole("button", { name: /Checkpoint/, pressed: true })).toBeVisible();
 
-  fireEvent.click(view.getByRole("button", { name: "Ordered list" }));
-  expect(graph).not.toBeInTheDocument();
-  const ordered = within(screen.getByRole("list", { name: "Ordered workflow steps" }));
-  expect(ordered.getByRole("button", { name: /Checkpoint/, pressed: true })).toBeVisible();
-  expect(id).toHaveValue("custom-checkpoint");
+  fireEvent.click(map.getByRole("button", { name: /^Agent/ }));
+  expect(steps.getByRole("button", { name: /^1\. Agent/ })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  expect(map.getByRole("button", { name: /Checkpoint/, pressed: false })).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Step ID" })).toHaveValue("build");
+  fireEvent.click(map.getByRole("button", { name: /Checkpoint/ }));
+  expect(screen.getByRole("textbox", { name: "Step ID" })).toHaveValue("custom-checkpoint");
   expect(screen.getByText("Unsaved changes")).toBeVisible();
   expect(screen.getByRole("button", { name: "Publish draft" })).toBeDisabled();
-  fireEvent.click(view.getByRole("button", { name: "Graph" }));
-  expect(screen.getByRole("group", { name: "Workflow graph" })).toBeVisible();
-  expect(id).toHaveValue("custom-checkpoint");
 });
 
 it.each([true, false])(
@@ -922,7 +955,7 @@ it("offers interrupted changes only to their owner and can open the history link
   openEditor(current);
   fireEvent.click(screen.getByRole("button", { name: "Review recovery copy" }));
   fireEvent.click(await screen.findByRole("button", { name: "Restore as unsaved changes" }));
-  const liveLink = screen.getByRole("link", { name: "View published version" });
+  const liveLink = screen.getByRole("link", { name: "From draft 2" });
   fireEvent.click(liveLink);
   fireEvent.click(await screen.findByRole("button", { name: "Discard changes and leave" }));
   expect(router.push).toHaveBeenCalledWith(liveLink.getAttribute("href"));
@@ -946,12 +979,14 @@ it("distinguishes old and live historical deep links without enabling mutations"
   };
   const { unmount } = openEditor(current);
   expect(screen.getByText("Draft 1 · Read only")).toBeInTheDocument();
-  expect(screen.getByText("Viewing an earlier draft")).toBeInTheDocument();
+  expect(screen.getByText(/Viewing an earlier draft/)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Open current draft" })).toBeVisible();
   expect(screen.queryByRole("button", { name: /Publish draft/ })).toBeNull();
   unmount();
   openEditor({ ...current, selectedDraftId: liveId });
   expect(screen.getByText("Draft 3 · Read only")).toBeInTheDocument();
-  expect(screen.getByText("Published from draft 3 · Viewing published draft")).toBeInTheDocument();
+  expect(screen.getByText("From draft 3 · Viewing it")).toBeInTheDocument();
+  expect(screen.getByText(/Viewing the published draft/)).toBeInTheDocument();
 });
 
 it("focuses the parent control for indexed route and approver diagnostics", async () => {

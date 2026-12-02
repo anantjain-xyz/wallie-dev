@@ -22,6 +22,7 @@ function resolveRole(profile: Profile | undefined): WorkflowTemplateRole | undef
   };
 }
 
+/** The Template roles sheet: the role pickers and "Use template in draft". The editor titles it. */
 export function TemplateSetup({
   template,
   choices,
@@ -146,20 +147,12 @@ export function TemplateSetup({
   ];
 
   return (
-    <section
-      aria-labelledby="template-roles"
-      className="grid gap-4 rounded-lg border border-border bg-sheet p-4"
-    >
-      <div>
-        <h2 id="template-roles" className="font-medium">
-          Configure template roles
-        </h2>
-        {templateSource ? (
-          <p className="mt-1 text-sm text-muted">
-            Preparation and approval policy · {templateSource.label}
-          </p>
-        ) : null}
-      </div>
+    <div className="ui-sheet grid min-w-0 gap-4 p-4 sm:p-5">
+      {templateSource ? (
+        <p className="type-secondary text-muted">
+          Preparation and approval policy · {templateSource.label}
+        </p>
+      ) : null}
       {blocked ? (
         <p className="text-sm text-muted">
           {blocked}{" "}
@@ -223,7 +216,7 @@ export function TemplateSetup({
             ) : null}
             <button
               type="button"
-              className="ui-button-primary"
+              className={canApply ? "ui-button-primary" : "ui-button"}
               disabled={disabled || !canApply}
               onClick={build}
             >
@@ -232,6 +225,6 @@ export function TemplateSetup({
           </div>
         </>
       ) : null}
-    </section>
+    </div>
   );
 }
