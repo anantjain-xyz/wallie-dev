@@ -432,7 +432,7 @@ export function AgentPromptForm({
           <div className="space-y-1.5">
             <div className="grid min-w-0 gap-4 sm:grid-cols-2">
               <label className="block min-w-0 space-y-1.5">
-                <span className="type-label text-foreground">Agent name</span>
+                <span className="block type-label text-foreground">Agent name</span>
                 <input
                   aria-describedby={permanentId}
                   autoComplete="off"

@@ -4,6 +4,7 @@ import { ListRow } from "@/components/ui/page-sections";
 import { Status } from "@/components/ui/status";
 import { inReleaseLabel } from "@/lib/factory-definitions/release-labels";
 
+import { AgentPill } from "./agent-pill";
 import type { AgentDirectoryRow as AgentRow } from "./agent-pages-data";
 import { formatRevisionDate } from "./agent-revision-labels";
 
@@ -59,7 +60,7 @@ export function AgentDirectoryRow({
               value="complete"
             />
           ) : null}
-          {agent.is_default ? <Status compact label="Factory default" value="not_started" /> : null}
+          {agent.is_default ? <AgentPill>Factory default</AgentPill> : null}
           {unpinnedLatest ? (
             <span className="type-annotation shrink-0 rounded-full bg-accent-soft px-1.5 py-px font-medium text-accent">
               Revision {unpinnedLatest} not pinned

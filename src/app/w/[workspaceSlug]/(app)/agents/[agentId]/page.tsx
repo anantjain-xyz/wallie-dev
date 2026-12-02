@@ -16,6 +16,7 @@ import {
   agentRevisionRunsPath,
 } from "@/features/factory-agents/agent-navigation";
 import { loadAgentDetail, loadAgentPageScope } from "@/features/factory-agents/agent-pages-data";
+import { AgentPill } from "@/features/factory-agents/agent-pill";
 import { AgentPromptForm } from "@/features/factory-agents/agent-prompt-form";
 import { formatRevisionDate } from "@/features/factory-agents/agent-revision-labels";
 import { AgentUseStatus, type AgentReleaseState } from "@/features/factory-agents/agent-use-status";
@@ -199,9 +200,7 @@ export default async function AgentDetailPage({
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {revision.id === latest?.id ? (
-                        <Status compact label="Latest" value="not_started" />
-                      ) : null}
+                      {revision.id === latest?.id ? <AgentPill>Latest</AgentPill> : null}
                       {revision.id === publishedPrompt?.id ? (
                         <Status
                           compact
@@ -210,7 +209,7 @@ export default async function AgentDetailPage({
                         />
                       ) : null}
                       {agent.is_default && revision.revision_number === 1 ? (
-                        <Status compact label="Default fallback" value="not_started" />
+                        <AgentPill>Default fallback</AgentPill>
                       ) : null}
                     </div>
                   </li>
@@ -303,9 +302,7 @@ export default async function AgentDetailPage({
         description={
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="type-code text-muted">{agent.slug}</span>
-            {agent.is_default ? (
-              <Status compact label="Factory default" value="not_started" />
-            ) : null}
+            {agent.is_default ? <AgentPill>Factory default</AgentPill> : null}
           </span>
         }
         eyebrow={
