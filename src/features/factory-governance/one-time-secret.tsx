@@ -1,0 +1,74 @@
+"use client";
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+
+import type { FlashMessage } from "@/features/settings/settings-types";
+import { InlineActionMessage } from "@/features/settings/settings-ui";
+
+/**
+ * A value Wallie shows once (a machine token, a signing secret): one sentence,
+ * the boxed value, Copy and Done. Focus moves to Copy when it appears.
+ */
+export function OneTimeSecret({
+  children,
+  copiedText,
+  copyFailedText,
+  copyLabel,
+  label,
+  onDone,
+  sentence,
+  value,
+}: {
+  /** Follows the buttons, e.g. the next step after saving the secret. */
+  children?: ReactNode;
+  copiedText: string;
+  copyFailedText: string;
+  copyLabel: string;
+  /** Names the region, e.g. "Signing secret". */
+  label: string;
+  onDone: () => void;
+  sentence: ReactNode;
+  value: string;
+}) {
+  const copyButton = useRef<HTMLButtonElement>(null);
+  const [feedback, setFeedback] = useState<FlashMessage | null>(null);
+
+  useEffect(() => {
+    copyButton.current?.focus();
+  }, []);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setFeedback({ kind: "success", text: copiedText });
+    } catch {
+      setFeedback({ kind: "error", text: copyFailedText });
+    }
+  }
+
+  return (
+    <div aria-label={label} className="min-w-0 space-y-3" role="region">
+      <p className="type-secondary text-foreground" role="status">
+        {sentence}
+      </p>
+      <code className="block rounded-md border border-border bg-background p-3 text-sm text-foreground select-all [overflow-wrap:anywhere]">
+        {value}
+      </code>
+      <InlineActionMessage message={feedback} />
+      <div className="flex flex-wrap gap-2">
+        <button
+          className="ui-button ui-button-primary"
+          onClick={() => void copy()}
+          ref={copyButton}
+          type="button"
+        >
+          {copyLabel}
+        </button>
+        <button className="ui-button" onClick={onDone} type="button">
+          Done
+        </button>
+      </div>
+      {children}
+    </div>
+  );
+}

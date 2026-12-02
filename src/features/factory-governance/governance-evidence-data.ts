@@ -72,6 +72,7 @@ export async function loadGovernanceEvidence(
     bindings,
     events,
     source,
+    tokenGrantIds = [],
     visibleGrants,
   }: {
     asOf: number;
@@ -84,6 +85,8 @@ export async function loadGovernanceEvidence(
     }[];
     events: FactoryAuditEvent[];
     source?: FactoryAuditSource;
+    /** Grants of the listed machine tokens, so each token row can name its grant. */
+    tokenGrantIds?: string[];
     visibleGrants: Grant[];
   },
 ) {
@@ -100,6 +103,7 @@ export async function loadGovernanceEvidence(
     readGovernanceIds(
       [
         ...bindings.map(({ grantId }) => grantId),
+        ...tokenGrantIds,
         ...details.map(
           ({ action, detail }) =>
             detail.grantId ??

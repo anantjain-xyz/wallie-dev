@@ -5,9 +5,12 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
-import { PageSection } from "@/components/ui/page-shell";
+import { BlockedNote } from "@/components/ui/page-sections";
+import { Status, type StatusValue } from "@/components/ui/status";
 import { requestAccess } from "./access-request";
+import { AccessFormSection } from "./access-section";
 import { CopyGovernanceId, GovernanceSelect } from "./governance-fields";
+import { OneTimeSecret } from "./one-time-secret";
 import { GovernanceTime } from "@/features/factory-governance/governance-resource-link";
 import { type FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
@@ -56,6 +59,33 @@ function credentialKindLabel(kind: Subscription["credential_kind"]) {
 const unconfirmedWarning = "The receiver may already have processed this event.";
 const deliveryLoadError = "Couldn’t load deliveries. Try loading them again.";
 
+const subscriptionStatuses = {
+  Active: "healthy",
+  "Authorization unavailable": "blocked",
+  "Awaiting verification": "needs_attention",
+  Revoked: "canceled",
+} as const satisfies Record<string, StatusValue>;
+
+const deliveryStatuses = {
+  queued: "queued",
+  claimed: "running",
+  sending: "running",
+  delivered: "healthy",
+  failed: "failed",
+  unknown: "needs_attention",
+  revoked: "canceled",
+} as const satisfies Record<keyof typeof deliveryLabels, StatusValue>;
+
+function subscriptionStatus({ authorized, status }: Subscription) {
+  return status === "revoked"
+    ? "Revoked"
+    : !authorized
+      ? "Authorization unavailable"
+      : status === "pending"
+        ? "Awaiting verification"
+        : "Active";
+}
+
 export function GovernanceEventSubscriptions({
   data,
   endpoint,
@@ -64,22 +94,43 @@ export function GovernanceEventSubscriptions({
   endpoint: string;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
+  const subscriptions = data?.subscriptions ?? [];
+  const canCreate = Boolean(data?.authorizations.length);
 
   return (
-    <PageSection
-      anchorId="event-subscriptions"
-      className="scroll-mt-24"
+    <AccessFormSection
+      actionLabel="Add subscription"
+      description="Signed webhooks Wallie sends when sessions, runs and reviews change."
+      form={
+        data && canCreate ? (
+          <EventSubscriptionForm
+            key={endpoint}
+            authorizations={data.authorizations}
+            endpoint={endpoint}
+          />
+        ) : null
+      }
+      id="event-subscriptions"
+      initiallyOpen={!subscriptions.length}
+      primary={!subscriptions.length}
       title="Event subscriptions"
     >
       {!data ? (
-        <p className="type-secondary text-muted">
+        <p className="type-secondary p-4 text-muted sm:p-5">
           Couldn’t load event subscriptions. Reload this page to try again.
         </p>
       ) : (
-        <div className="space-y-4">
-          {data.subscriptions.length ? (
-            <ul className="ui-sheet divide-y divide-border">
-              {data.subscriptions.map((subscription) => (
+        <>
+          {!canCreate ? (
+            <div className="min-w-0 p-4 sm:p-5">
+              <BlockedNote href="#machine-tokens" linkLabel="Go to Machine tokens">
+                Needs a machine token or app connection with the Read sessions permission.
+              </BlockedNote>
+            </div>
+          ) : null}
+          {subscriptions.length ? (
+            <ul aria-label="Event subscriptions" className="divide-y divide-border">
+              {subscriptions.map((subscription) => (
                 <SubscriptionRow
                   endpoint={endpoint}
                   expanded={selected === subscription.id}
@@ -91,35 +142,26 @@ export function GovernanceEventSubscriptions({
                 />
               ))}
             </ul>
-          ) : (
-            <p className="type-secondary text-muted">No event subscriptions yet.</p>
-          )}
-          <EventSubscriptionForm
-            key={endpoint}
-            authorizations={data.authorizations}
-            endpoint={endpoint}
-            initiallyOpen={!data.subscriptions.length}
-          />
-        </div>
+          ) : canCreate ? (
+            <p className="type-secondary p-4 text-muted sm:p-5">No event subscriptions yet.</p>
+          ) : null}
+        </>
       )}
-    </PageSection>
+    </AccessFormSection>
   );
 }
 
 function EventSubscriptionForm({
   authorizations,
   endpoint,
-  initiallyOpen,
 }: {
   authorizations: SubscriptionSettings["authorizations"];
   endpoint: string;
-  initiallyOpen: boolean;
 }) {
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
   const name = useRef<HTMLInputElement>(null);
-  const copyButton = useRef<HTMLButtonElement>(null);
-  const disclosure = useRef<HTMLDetailsElement>(null);
+  const dismissed = useRef(false);
   const [authority, setAuthority] = useState("");
   const [feedback, setFeedback] = useState<FlashMessage | null>(null);
   const [signingSecret, setSigningSecret] = useState<string | null>(null);
@@ -128,7 +170,6 @@ function EventSubscriptionForm({
   const action = useApiAction<{ signingSecret?: unknown }, [FactoryEventSubscriptionCommand]>({
     call: (command) => requestAccess(endpoint, unavailable, command),
     errorText: unavailable,
-    successText: "Subscription created. Verify the endpoint to start delivery.",
     onSuccess: ({ signingSecret }) => {
       if (typeof signingSecret !== "string" || !signingSecret) throw new Error(unavailable);
       setSigningSecret(signingSecret);
@@ -140,18 +181,11 @@ function EventSubscriptionForm({
   });
 
   useEffect(() => {
-    if (signingSecret) copyButton.current?.focus();
-  }, [signingSecret]);
-
-  async function copySecret() {
-    if (!signingSecret) return;
-    try {
-      await navigator.clipboard.writeText(signingSecret);
-      setFeedback({ kind: "success", text: "Signing secret copied." });
-    } catch {
-      setFeedback({ kind: "error", text: "Select and copy the signing secret manually." });
+    if (!signingSecret && dismissed.current) {
+      dismissed.current = false;
+      name.current?.focus();
     }
-  }
+  }, [signingSecret]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -178,108 +212,82 @@ function EventSubscriptionForm({
     void action.run(command.data);
   }
 
+  const secret = signingSecret ? (
+    <OneTimeSecret
+      copiedText="Signing secret copied."
+      copyFailedText="Select and copy the signing secret manually."
+      copyLabel="Copy secret"
+      label="Signing secret"
+      onDone={() => {
+        dismissed.current = true;
+        setSigningSecret(null);
+        setFeedback(null);
+      }}
+      sentence="Subscription created. Save this signing secret in your receiver now. Wallie won’t show it again after you select Done."
+      value={signingSecret}
+    >
+      <p className="type-secondary text-muted">
+        Then return the challenge in the endpoint’s <code translate="no">Wallie-Verification</code>{" "}
+        response header and select Verify endpoint on the subscription.
+      </p>
+    </OneTimeSecret>
+  ) : null;
+
   return (
-    <div className="space-y-3">
-      {signingSecret ? (
-        <div aria-label="Signing secret" className="ui-sheet space-y-3 p-4 sm:p-5" role="region">
-          <p className="type-label text-foreground">Signing secret</p>
-          <p className="type-secondary text-muted">
-            Save this secret in your receiver. Wallie shows it once.
-          </p>
-          <code className="block text-sm text-foreground select-all [overflow-wrap:anywhere]">
-            {signingSecret}
-          </code>
-          <div className="flex flex-wrap gap-2">
-            <button
-              className="ui-button ui-button-primary"
-              onClick={() => void copySecret()}
-              ref={copyButton}
-              type="button"
-            >
-              Copy secret
-            </button>
-            <button
-              className="ui-button"
-              onClick={() => {
-                setSigningSecret(null);
-                setFeedback(null);
-                requestAnimationFrame(() => {
-                  if (disclosure.current) disclosure.current.open = true;
-                  name.current?.focus();
-                });
-              }}
-              type="button"
-            >
-              Dismiss secret
-            </button>
+    <div className="min-w-0 space-y-4">
+      {secret}
+      <form
+        className="min-w-0 space-y-4"
+        hidden={Boolean(signingSecret)}
+        onSubmit={submit}
+        ref={form}
+      >
+        <InlineActionMessage message={feedback} />
+        <fieldset className="space-y-4" disabled={action.isBusy || Boolean(signingSecret)}>
+          <legend className="sr-only">Add an event subscription</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block min-w-0 space-y-1.5">
+              <span className="type-label text-foreground">Name</span>
+              <input className="ui-input" maxLength={120} name="name" ref={name} required />
+            </label>
+            <label className="block min-w-0 space-y-1.5">
+              <span className="type-label text-foreground">Public HTTPS endpoint</span>
+              <input className="ui-input" maxLength={2048} name="destination" required type="url" />
+            </label>
           </div>
-        </div>
-      ) : null}
-      <InlineActionMessage message={feedback} />
-      {authorizations.length ? (
-        <details open={initiallyOpen || undefined} ref={disclosure}>
-          <summary className="type-secondary w-fit cursor-pointer rounded-sm py-2.5 focus-visible:outline-2 focus-visible:outline-accent">
-            Add an event subscription
-          </summary>
-          <form className="ui-sheet mt-2 min-w-0 space-y-4 p-4 sm:p-5" onSubmit={submit} ref={form}>
-            <fieldset className="space-y-4" disabled={action.isBusy || Boolean(signingSecret)}>
-              <legend className="sr-only">Add an event subscription</legend>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block min-w-0 space-y-1.5">
-                  <span className="type-label text-foreground">Name</span>
-                  <input className="ui-input" maxLength={120} name="name" ref={name} required />
-                </label>
-                <label className="block min-w-0 space-y-1.5">
-                  <span className="type-label text-foreground">Public HTTPS endpoint</span>
-                  <input
-                    className="ui-input"
-                    maxLength={2048}
-                    name="destination"
-                    required
-                    type="url"
-                  />
-                </label>
-              </div>
-              <GovernanceSelect
-                choices={authorizations.map((authorization) => ({
-                  id: `${authorization.credential_kind}:${authorization.credential_id}`,
-                  label: `${authorization.credential_name} · ${credentialKindLabel(authorization.credential_kind)} · ${authorization.scopeLabel}`,
-                }))}
-                emptyOption={{ disabled: true, label: "Choose a credential", value: "" }}
-                label="Delivery credential"
-                labelClassName="type-label text-foreground"
-                name="authority"
-                onValueChange={setAuthority}
-                required
-                search
-                value={authority}
-                wrap
-              />
-              <fieldset className="grid min-w-0 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                <legend className="type-label mb-2 text-foreground">Events</legend>
-                {Object.entries(factoryOutboundEventLabels).map(([value, label]) => (
-                  <label className="flex items-start gap-2 text-sm text-foreground" key={value}>
-                    <input className="mt-0.5" name="eventType" type="checkbox" value={value} />
-                    {label}
-                  </label>
-                ))}
-              </fieldset>
-              <button className="ui-button ui-button-primary" type="submit">
-                <ActionButtonLabel
-                  idle="Create subscription"
-                  pending={action.isBusy}
-                  pendingLabel="Creating…"
-                />
-              </button>
-            </fieldset>
-          </form>
-        </details>
-      ) : (
-        <p className="type-secondary text-muted">
-          To create a subscription, use a machine token or OAuth connection with the Read sessions
-          permission.
-        </p>
-      )}
+          <GovernanceSelect
+            choices={authorizations.map((authorization) => ({
+              id: `${authorization.credential_kind}:${authorization.credential_id}`,
+              label: `${authorization.credential_name} · ${credentialKindLabel(authorization.credential_kind)} · ${authorization.scopeLabel}`,
+            }))}
+            emptyOption={{ disabled: true, label: "Choose a credential", value: "" }}
+            label="Delivery credential"
+            labelClassName="type-label text-foreground"
+            name="authority"
+            onValueChange={setAuthority}
+            required
+            search
+            value={authority}
+            wrap
+          />
+          <fieldset className="grid min-w-0 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            <legend className="type-label mb-2 text-foreground">Events</legend>
+            {Object.entries(factoryOutboundEventLabels).map(([value, label]) => (
+              <label className="flex items-start gap-2 text-sm text-foreground" key={value}>
+                <input className="mt-0.5" name="eventType" type="checkbox" value={value} />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+          <button className="ui-button ui-button-primary" type="submit">
+            <ActionButtonLabel
+              idle="Create subscription"
+              pending={action.isBusy}
+              pendingLabel="Creating…"
+            />
+          </button>
+        </fieldset>
+      </form>
     </div>
   );
 }
@@ -324,85 +332,79 @@ function SubscriptionRow({
     setFlashMessage: setFeedback,
   });
   const { authorized, endpoint_url, event_types, id, name, status } = subscription;
-  const statusLabel =
-    status === "revoked"
-      ? "Revoked"
-      : !authorized
-        ? "Authorization unavailable"
-        : status === "pending"
-          ? "Awaiting verification"
-          : "Active";
+  const statusLabel = subscriptionStatus(subscription);
 
   return (
-    <li className="space-y-3 p-4 sm:p-5">
-      <div className="space-y-1">
-        <h3 className="text-sm font-semibold text-foreground [overflow-wrap:anywhere]">{name}</h3>
-        <p className="type-secondary text-muted [overflow-wrap:anywhere]">{endpoint_url}</p>
-        <p className="type-secondary text-muted">
-          {statusLabel} · {event_types.map((event) => factoryOutboundEventLabels[event]).join(", ")}
-        </p>
+    <li className="min-w-0 space-y-3 px-4 py-4 sm:px-5">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="font-semibold text-foreground [overflow-wrap:anywhere]">{name}</h3>
+            <Status compact label={statusLabel} value={subscriptionStatuses[statusLabel]} />
+          </div>
+          <p className="type-secondary text-muted [overflow-wrap:anywhere]">{endpoint_url}</p>
+          <p className="type-secondary text-muted [overflow-wrap:anywhere]">
+            {event_types.map((event) => factoryOutboundEventLabels[event]).join(", ")} ·{" "}
+            {credentialKindLabel(subscription.credential_kind)}:{" "}
+            {subscription.credentialLabel ?? "Name unavailable"}
+          </p>
+          {status === "pending" && authorized ? (
+            <p className="type-secondary text-muted">
+              Return the challenge in the endpoint’s <code translate="no">Wallie-Verification</code>{" "}
+              response header, then verify.
+            </p>
+          ) : null}
+          {!authorized && status !== "revoked" ? (
+            <p className="type-secondary text-muted">
+              This subscription can’t be reauthorized. Create a replacement with an eligible
+              credential, then verify its endpoint.
+            </p>
+          ) : null}
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {status === "pending" && authorized ? (
+            <button
+              className="ui-button"
+              disabled={action.isBusy}
+              onClick={() => void action.run({ action: "verify", subscriptionId: id })}
+              type="button"
+            >
+              <ActionButtonLabel
+                idle="Verify endpoint"
+                pending={action.isBusy && !confirm}
+                pendingLabel="Verifying…"
+              />
+            </button>
+          ) : null}
+          <button className="ui-button" aria-expanded={expanded} onClick={onToggle} type="button">
+            {expanded ? "Hide deliveries" : "View deliveries"}
+            <span className="sr-only"> for {name}</span>
+          </button>
+          {status !== "revoked" ? (
+            <DestructiveConfirmationDialog
+              actionLabel="Revoke subscription"
+              cancelLabel="Keep subscription"
+              description="Wallie will stop sending events to this subscription. This doesn’t revoke the delivery credential."
+              errorMessage={confirm && feedback?.kind === "error" ? feedback.text : null}
+              onConfirm={() => void action.run({ action: "revoke", subscriptionId: id })}
+              onOpenChange={(open) => {
+                setFeedback(null);
+                setConfirm(open);
+              }}
+              open={confirm}
+              pending={confirm && action.isBusy}
+              pendingLabel="Revoking…"
+              title={<span className="[overflow-wrap:anywhere]">Revoke {name}?</span>}
+              trigger={
+                <button className="ui-button-danger" disabled={action.isBusy} type="button">
+                  Revoke subscription
+                </button>
+              }
+            />
+          ) : null}
+        </div>
       </div>
       <InlineActionMessage message={confirm ? null : feedback} />
-      {status === "pending" && authorized ? (
-        <p className="type-secondary text-muted">
-          Configure the endpoint to echo the verification challenge in its{" "}
-          <code translate="no">Wallie-Verification</code> response header.
-        </p>
-      ) : null}
-      {!authorized && status !== "revoked" && (
-        <div className="space-y-1 type-secondary text-muted">
-          <p className="[overflow-wrap:anywhere]">
-            Delivery credential: {subscription.credentialLabel ?? "Name unavailable"} ·{" "}
-            {credentialKindLabel(subscription.credential_kind)}
-          </p>
-          <p>
-            This subscription can’t be reauthorized. Create a replacement with an eligible
-            credential, then verify its endpoint.
-          </p>
-        </div>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <button className="ui-button" aria-expanded={expanded} onClick={onToggle} type="button">
-          {expanded ? "Hide deliveries" : "View deliveries"}
-          <span className="sr-only"> for {name}</span>
-        </button>
-        {status === "pending" && authorized ? (
-          <button
-            className="ui-button"
-            disabled={action.isBusy}
-            onClick={() => void action.run({ action: "verify", subscriptionId: id })}
-            type="button"
-          >
-            <ActionButtonLabel
-              idle="Verify endpoint"
-              pending={action.isBusy && !confirm}
-              pendingLabel="Verifying…"
-            />
-          </button>
-        ) : null}
-        {status !== "revoked" ? (
-          <DestructiveConfirmationDialog
-            actionLabel="Revoke subscription"
-            cancelLabel="Keep subscription"
-            description="Wallie will stop sending events to this subscription. This doesn’t revoke the delivery credential."
-            errorMessage={confirm && feedback?.kind === "error" ? feedback.text : null}
-            onConfirm={() => void action.run({ action: "revoke", subscriptionId: id })}
-            onOpenChange={(open) => {
-              setFeedback(null);
-              setConfirm(open);
-            }}
-            open={confirm}
-            pending={confirm && action.isBusy}
-            pendingLabel="Revoking…"
-            title={<span className="[overflow-wrap:anywhere]">Revoke {name}?</span>}
-            trigger={
-              <button className="ui-button-danger" disabled={action.isBusy} type="button">
-                Revoke subscription
-              </button>
-            }
-          />
-        ) : null}
-      </div>
       {expanded ? (
         <DeliveryHistory
           canRetry={status === "active" && authorized}
@@ -534,13 +536,15 @@ function DeliveryHistory({
                 key={delivery.id}
               >
                 <div className="min-w-0 space-y-1">
-                  <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="text-sm font-medium">
                       {factoryOutboundEventLabels[delivery.event_type]}
                     </span>
-                    <span className="type-secondary text-muted">
-                      {deliveryLabels[delivery.status]}
-                    </span>
+                    <Status
+                      compact
+                      label={deliveryLabels[delivery.status]}
+                      value={deliveryStatuses[delivery.status]}
+                    />
                   </p>
                   <p className="type-secondary text-muted">
                     {delivery.attempt_count} {delivery.attempt_count === 1 ? "attempt" : "attempts"}

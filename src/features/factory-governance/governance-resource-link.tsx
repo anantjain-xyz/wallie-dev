@@ -54,6 +54,13 @@ export function GovernanceTime({ value }: { value: string }) {
   return <time dateTime={value}>{auditTime.format(new Date(value))} UTC</time>;
 }
 
+const auditDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
+
+/** A date without the time, for list rows. */
+export function GovernanceDate({ value }: { value: string }) {
+  return <time dateTime={value}>{auditDate.format(new Date(value))}</time>;
+}
+
 export function GovernanceResourcePages({
   href,
   next,

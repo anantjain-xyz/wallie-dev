@@ -1,13 +1,18 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
-import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
+import { BlockedNote } from "@/components/ui/page-sections";
+import { Status, type StatusValue } from "@/components/ui/status";
 import type { GovernanceData } from "@/features/factory-governance/governance-data";
 import { requestAccess } from "./access-request";
+import { AccessFormSection } from "./access-section";
+import { GovernanceSelect } from "./governance-fields";
+import { OneTimeSecret } from "./one-time-secret";
 import { GovernanceTime } from "@/features/factory-governance/governance-resource-link";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
@@ -22,29 +27,47 @@ type Grant = Pick<
   GovernanceData["grantList"]["entries"][number],
   "id" | "version" | "command_scopes" | "expires_at" | "revoked_at"
 >;
-type Token = GovernanceData["tokenList"]["entries"][number];
+/** A grant a token belongs to: `label` and `href` name it on the factory-wide list. */
+export type TokenGrant = Omit<Grant, "command_scopes"> &
+  Partial<Pick<Grant, "command_scopes">> & { href?: string; label?: string };
+type Token = Omit<GovernanceData["tokenList"]["entries"][number], "execution_grant_id"> & {
+  execution_grant_id?: string;
+};
+
+const machineTokensDescription =
+  "Keys for scripts and CI that call this factory’s API or MCP endpoint. A token belongs to one grant and stops when that grant changes.";
+
+function inFuture(date: Date) {
+  return date.getTime() > Date.now();
+}
+
+function tokenEndpoint(workspaceId: string, factoryId: string, grantId: string) {
+  return `/api/workspaces/${workspaceId}/factories/${factoryId}/execution-grants/${grantId}/machine-tokens`;
+}
 
 function CreateMachineToken({
-  endpoint,
-  grant,
-  initiallyOpen,
+  factoryId,
+  grants,
+  workspaceId,
 }: {
-  endpoint: string;
-  grant: Grant;
-  initiallyOpen: boolean;
+  factoryId: string;
+  /** Grants that may issue tokens: active, with at least one machine command. */
+  grants: (Grant & { label?: string })[];
+  workspaceId: string;
 }) {
   const router = useRouter();
   const [feedback, setFeedback] = useState<FlashMessage | null>(null);
   const [credential, setCredential] = useState<string | null>(null);
-  const copyButton = useRef<HTMLButtonElement>(null);
+  const [grantId, setGrantId] = useState(grants.length === 1 ? (grants[0]?.id ?? "") : "");
   const name = useRef<HTMLInputElement>(null);
-  const disclosure = useRef<HTMLDetailsElement>(null);
   const dismissed = useRef(false);
   const expiryHelp = useId();
+  const grant = grants.find(({ id }) => id === grantId);
   const unavailable =
     "Couldn’t confirm token creation. Refresh the grant and check its tokens before trying again.";
-  const action = useApiAction<{ credential?: unknown }, [FactoryMachineTokenCommand]>({
-    call: (command) => requestAccess(endpoint, unavailable, command),
+  const action = useApiAction<{ credential?: unknown }, [FactoryMachineTokenCommand, string]>({
+    call: (command, id) =>
+      requestAccess(tokenEndpoint(workspaceId, factoryId, id), unavailable, command),
     errorText: unavailable,
     onSuccess: ({ credential }) => {
       if (typeof credential !== "string" || !credential) throw new Error(unavailable);
@@ -55,20 +78,22 @@ function CreateMachineToken({
   });
 
   useEffect(() => {
-    if (credential) copyButton.current?.focus();
-    else if (dismissed.current) {
+    if (!credential && dismissed.current) {
       dismissed.current = false;
-      if (disclosure.current) disclosure.current.open = true;
       name.current?.focus();
     }
   }, [credential]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!grant) {
+      setFeedback({ kind: "error", text: "Choose the grant this token belongs to." });
+      return;
+    }
     const fields = new FormData(event.currentTarget);
     const date = fields.get("expiresAt");
     const expiry = typeof date === "string" && date ? new Date(date) : null;
-    if (expiry && (!Number.isFinite(expiry.getTime()) || expiry.getTime() <= Date.now())) {
+    if (expiry && (!Number.isFinite(expiry.getTime()) || !inFuture(expiry))) {
       setFeedback({ kind: "error", text: "Choose a future expiry." });
       return;
     }
@@ -84,113 +109,102 @@ function CreateMachineToken({
       return;
     }
     setFeedback(null);
-    void action.run(request.data);
-  }
-
-  async function copyCredential() {
-    if (!credential) return;
-    try {
-      await navigator.clipboard.writeText(credential);
-      setFeedback({ kind: "success", text: "Token copied." });
-    } catch {
-      setFeedback({ kind: "error", text: "Select the token text and copy it manually." });
-    }
+    void action.run(request.data, grant.id);
   }
 
   if (credential) {
     return (
-      <div className="ui-sheet min-w-0 space-y-3 p-4 sm:p-5">
-        <p className="type-secondary text-foreground" role="status">
-          Copy this machine token now. Wallie won’t show it again after you close it.
-        </p>
-        <code className="block rounded-md border border-border bg-background p-3 text-sm [overflow-wrap:anywhere] select-all">
-          {credential}
-        </code>
-        <InlineActionMessage message={feedback} />
-        <div className="flex flex-wrap gap-2">
-          <button
-            className="ui-button ui-button-primary"
-            onClick={() => void copyCredential()}
-            ref={copyButton}
-            type="button"
-          >
-            Copy token
-          </button>
-          <button
-            className="ui-button"
-            onClick={() => {
-              dismissed.current = true;
-              setCredential(null);
-              setFeedback(null);
-            }}
-            type="button"
-          >
-            Close token
-          </button>
-        </div>
-      </div>
+      <OneTimeSecret
+        copiedText="Token copied."
+        copyFailedText="Select the token text and copy it manually."
+        copyLabel="Copy token"
+        label="Machine token"
+        onDone={() => {
+          dismissed.current = true;
+          setCredential(null);
+          setFeedback(null);
+        }}
+        sentence="Copy this machine token now. Wallie won’t show it again after you select Done."
+        value={credential}
+      />
     );
   }
 
   return (
-    <details open={initiallyOpen || undefined} ref={disclosure}>
-      <summary className="type-secondary w-fit cursor-pointer rounded-sm py-2.5 focus-visible:outline-2 focus-visible:outline-accent">
-        New machine token
-      </summary>
-      <form className="ui-sheet mt-2 min-w-0 space-y-4 p-4 sm:p-5" onSubmit={submit}>
-        <InlineActionMessage message={feedback} />
-        <fieldset className="min-w-0 space-y-4" disabled={action.isBusy}>
-          <legend className="sr-only">New machine token</legend>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="block min-w-0 space-y-1.5">
-              <span className="type-label text-foreground">Token name</span>
-              <input
-                autoComplete="off"
-                className="ui-input"
-                maxLength={120}
-                name="name"
-                ref={name}
-                required
-              />
+    <form className="min-w-0 space-y-4" onSubmit={submit}>
+      <InlineActionMessage message={feedback} />
+      <fieldset className="min-w-0 space-y-4" disabled={action.isBusy}>
+        <legend className="sr-only">New machine token</legend>
+        {grants.length > 1 || (grants[0] && grants[0].label) ? (
+          <GovernanceSelect
+            choices={grants.map(({ id, label, version }) => ({
+              id,
+              label: `${label ?? "Execution grant"} (v${version})`,
+            }))}
+            emptyOption={{ disabled: true, label: "Choose a grant", value: "" }}
+            label="Execution grant"
+            labelClassName="type-label text-foreground"
+            name="grant"
+            onValueChange={setGrantId}
+            required
+            search
+            value={grantId}
+            wrap
+          />
+        ) : null}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block min-w-0 space-y-1.5">
+            <span className="type-label text-foreground">Token name</span>
+            <input
+              autoComplete="off"
+              className="ui-input"
+              maxLength={120}
+              name="name"
+              ref={name}
+              required
+            />
+          </label>
+          <div className="min-w-0 space-y-1.5">
+            <label className="type-label block text-foreground" htmlFor={`${expiryHelp}-field`}>
+              Expires at (optional)
             </label>
-            <div className="min-w-0 space-y-1.5">
-              <label className="type-label block text-foreground" htmlFor={`${expiryHelp}-field`}>
-                Expires at (optional)
-              </label>
-              <input
-                aria-describedby={expiryHelp}
-                className="ui-input"
-                id={`${expiryHelp}-field`}
-                name="expiresAt"
-                type="datetime-local"
-              />
-              <p className="type-secondary text-muted" id={expiryHelp}>
-                Uses your local time. Leave blank to expire with the grant.
-              </p>
-            </div>
+            <input
+              aria-describedby={expiryHelp}
+              className="ui-input"
+              id={`${expiryHelp}-field`}
+              name="expiresAt"
+              type="datetime-local"
+            />
+            <p className="type-secondary text-muted" id={expiryHelp}>
+              Uses your local time. Leave blank to expire with the grant.
+            </p>
           </div>
-          <fieldset className="min-w-0 space-y-2">
-            <legend className="type-label text-foreground">Command scopes</legend>
-            {grant.command_scopes.map((scope) => (
+        </div>
+        <fieldset className="min-w-0 space-y-2">
+          <legend className="type-label text-foreground">Command scopes</legend>
+          {grant ? (
+            grant.command_scopes.map((scope) => (
               <label className="flex items-center gap-2 text-sm text-foreground" key={scope}>
                 <input name="scope" type="checkbox" value={scope} />
                 {factoryCommandLabels[scope]}
               </label>
-            ))}
-          </fieldset>
-          <p className="type-secondary text-muted">
-            Access ends when this grant expires, changes, or is revoked.
-          </p>
-          <button className="ui-button ui-button-primary" type="submit">
-            <ActionButtonLabel
-              idle="Create machine token"
-              pending={action.isBusy}
-              pendingLabel="Creating…"
-            />
-          </button>
+            ))
+          ) : (
+            <p className="type-secondary text-muted">Choose a grant to see its commands.</p>
+          )}
         </fieldset>
-      </form>
-    </details>
+        <p className="type-secondary text-muted">
+          Access ends when this grant expires, changes, or is revoked.
+        </p>
+        <button className="ui-button ui-button-primary" type="submit">
+          <ActionButtonLabel
+            idle="Create machine token"
+            pending={action.isBusy}
+            pendingLabel="Creating…"
+          />
+        </button>
+      </fieldset>
+    </form>
   );
 }
 
@@ -238,19 +252,226 @@ function RevokeMachineToken({ endpoint, token }: { endpoint: string; token: Toke
   );
 }
 
-function tokenStatus(token: Token, grant: Grant, factoryActive: boolean, asOf: number) {
+const tokenStatuses = {
+  Active: "healthy",
+  Expired: "canceled",
+  "Factory archived": "archived",
+  "Grant unavailable": "blocked",
+  Revoked: "canceled",
+} as const satisfies Record<string, StatusValue>;
+
+function tokenStatus(
+  token: Token,
+  grant: TokenGrant | undefined,
+  factoryActive: boolean,
+  asOf: number,
+): keyof typeof tokenStatuses {
   if (token.revoked_at) return "Revoked";
   if (!factoryActive) return "Factory archived";
-  if (grant.revoked_at || token.execution_grant_version !== grant.version)
+  if (!grant || grant.revoked_at || token.execution_grant_version !== grant.version)
     return "Grant unavailable";
   if (Date.parse(token.expires_at ?? grant.expires_at) <= asOf) return "Expired";
   return "Active";
 }
 
+function TokenRow({
+  asOf,
+  factoryActive,
+  factoryId,
+  grant,
+  showGrant,
+  token,
+  workspaceId,
+}: {
+  asOf: number;
+  factoryActive: boolean;
+  factoryId: string;
+  grant: TokenGrant | undefined;
+  showGrant: boolean;
+  token: Token;
+  workspaceId: string;
+}) {
+  const status = tokenStatus(token, grant, factoryActive, asOf);
+  const grantId = token.execution_grant_id ?? grant?.id;
+  const grantLabel = grant?.label ?? "Execution grant unavailable";
+  return (
+    <li className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-4 sm:px-5">
+      <div className="min-w-0 space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold text-foreground wrap-anywhere">{token.name}</span>
+          <Status compact label={status} value={tokenStatuses[status]} />
+        </div>
+        <p className="type-secondary text-muted wrap-anywhere">
+          <span>{token.scopes.map((scope) => factoryCommandLabels[scope]).join(", ")}</span>
+          {showGrant ? (
+            <>
+              {" · "}
+              {grant?.href ? (
+                <Link className="underline underline-offset-4 hover:text-accent" href={grant.href}>
+                  {grantLabel}
+                </Link>
+              ) : (
+                grantLabel
+              )}{" "}
+              (v{token.execution_grant_version})
+            </>
+          ) : null}
+        </p>
+        <p className="type-secondary text-muted wrap-anywhere">
+          {token.last_used_at ? (
+            <>
+              Last used <GovernanceTime value={token.last_used_at} />
+              {token.last_used_scope ? ` for ${factoryCommandLabels[token.last_used_scope]}` : ""}
+            </>
+          ) : (
+            "Never used"
+          )}
+          {" · "}
+          {token.revoked_at ? (
+            <>
+              Revoked <GovernanceTime value={token.revoked_at} />
+            </>
+          ) : token.expires_at ? (
+            <>
+              Expires <GovernanceTime value={token.expires_at} />
+            </>
+          ) : (
+            "Expires with its grant"
+          )}
+          {" · Created "}
+          <GovernanceTime value={token.created_at} />
+        </p>
+      </div>
+      {!token.revoked_at && grantId ? (
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <RevokeMachineToken
+            endpoint={tokenEndpoint(workspaceId, factoryId, grantId)}
+            token={token}
+          />
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+function canIssue(grant: Grant, factoryActive: boolean, asOf: number) {
+  return (
+    factoryActive &&
+    !grant.revoked_at &&
+    Date.parse(grant.expires_at) > asOf &&
+    grant.command_scopes.length > 0
+  );
+}
+
+/**
+ * The Machine tokens section: the factory-wide list on the main page, or one
+ * grant's tokens on the grant view. "New machine token" opens the form (with a
+ * grant picker on the main page) at the top of the sheet; a new token's
+ * one-time value replaces the form there.
+ */
+export function MachineTokensSection({
+  asOf,
+  blocked,
+  collapseHistory = false,
+  factoryActive,
+  factoryId,
+  footer,
+  grants,
+  initiallyOpen = false,
+  issuableGrants,
+  paged,
+  showGrant,
+  tokens,
+  workspaceId,
+}: {
+  asOf: number;
+  /** One line saying what the section needs, shown when no grant can issue tokens. */
+  blocked?: ReactNode;
+  /** Put revoked and expired tokens in one collapsed row at the end. */
+  collapseHistory?: boolean;
+  factoryActive: boolean;
+  factoryId: string;
+  footer?: ReactNode;
+  /** Every grant the listed tokens belong to. */
+  grants: TokenGrant[];
+  initiallyOpen?: boolean;
+  issuableGrants: (Grant & { label?: string })[];
+  paged: boolean;
+  showGrant: boolean;
+  tokens: Token[];
+  workspaceId: string;
+}) {
+  const issuable = issuableGrants.filter((grant) => canIssue(grant, factoryActive, asOf));
+  const grantOf = (token: Token) =>
+    grants.find(({ id }) => id === token.execution_grant_id) ??
+    (grants.length === 1 && !token.execution_grant_id ? grants[0] : undefined);
+  const rows = tokens.map((token) => ({
+    token,
+    current: tokenStatus(token, grantOf(token), factoryActive, asOf) === "Active",
+  }));
+  const current = collapseHistory ? rows.filter((row) => row.current) : rows;
+  const history = collapseHistory ? rows.filter((row) => !row.current) : [];
+  const row = ({ token }: (typeof rows)[number]) => (
+    <TokenRow
+      asOf={asOf}
+      factoryActive={factoryActive}
+      factoryId={factoryId}
+      grant={grantOf(token)}
+      key={token.id}
+      showGrant={showGrant}
+      token={token}
+      workspaceId={workspaceId}
+    />
+  );
+
+  return (
+    <AccessFormSection
+      actionLabel="New machine token"
+      description={machineTokensDescription}
+      form={
+        issuable.length ? (
+          <CreateMachineToken factoryId={factoryId} grants={issuable} workspaceId={workspaceId} />
+        ) : null
+      }
+      id="machine-tokens"
+      initiallyOpen={initiallyOpen && issuable.length > 0}
+      primary={!tokens.length && !paged}
+      title="Machine tokens"
+    >
+      {!issuable.length && blocked ? <div className="min-w-0 p-4 sm:p-5">{blocked}</div> : null}
+      {tokens.length ? (
+        <ul aria-label="Machine tokens" className="divide-y divide-border">
+          {current.map(row)}
+          {history.length ? (
+            <li>
+              <details>
+                <summary className="type-secondary w-fit cursor-pointer px-4 py-3 text-muted sm:px-5">
+                  {history.length} revoked or expired {history.length === 1 ? "token" : "tokens"}
+                  {paged || footer ? " on this page" : ""}
+                </summary>
+                <ul className="divide-y divide-border border-t border-border">
+                  {history.map(row)}
+                </ul>
+              </details>
+            </li>
+          ) : null}
+        </ul>
+      ) : issuable.length || !blocked ? (
+        <p className="type-secondary p-4 text-muted sm:p-5">
+          {paged ? "No more machine tokens." : "No machine tokens yet."}
+        </p>
+      ) : null}
+      {footer ? <div className="min-w-0 px-4 py-3 sm:px-5">{footer}</div> : null}
+    </AccessFormSection>
+  );
+}
+
+/** One grant's tokens, on the grant view. */
 export function GrantMachineTokens({
   asOf,
   factoryActive,
   factoryId,
+  footer,
   grant,
   paged,
   tokens,
@@ -259,78 +480,42 @@ export function GrantMachineTokens({
   asOf: number;
   factoryActive: boolean;
   factoryId: string;
+  footer?: ReactNode;
   grant: Grant;
   paged: boolean;
   tokens: Token[];
   workspaceId: string;
 }) {
-  const endpoint = `/api/workspaces/${workspaceId}/factories/${factoryId}/execution-grants/${grant.id}/machine-tokens`;
   const activeGrant = factoryActive && !grant.revoked_at && Date.parse(grant.expires_at) > asOf;
-  const canIssue = activeGrant && grant.command_scopes.length > 0;
-
   return (
-    <div className="space-y-4">
-      {tokens.length ? (
-        <div className="ui-sheet divide-y divide-border">
-          {tokens.map((token) => (
-            <article className="min-w-0 space-y-3 p-4 sm:p-5" key={token.id}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="min-w-0 font-semibold text-foreground [overflow-wrap:anywhere]">
-                  {token.name}
-                </h3>
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="type-label text-muted">
-                    {tokenStatus(token, grant, factoryActive, asOf)}
-                  </span>
-                  {!token.revoked_at && <RevokeMachineToken endpoint={endpoint} token={token} />}
-                </div>
-              </div>
-              <MetadataList>
-                <MetadataItem
-                  label="Scopes"
-                  value={token.scopes.map((scope) => factoryCommandLabels[scope]).join(", ")}
-                />
-                <MetadataItem label="Created" value={<GovernanceTime value={token.created_at} />} />
-                <MetadataItem
-                  label="Expires"
-                  value={
-                    token.expires_at ? <GovernanceTime value={token.expires_at} /> : "With grant"
-                  }
-                />
-                <MetadataItem
-                  label="Last used"
-                  value={
-                    token.last_used_at ? <GovernanceTime value={token.last_used_at} /> : "Never"
-                  }
-                />
-                {token.last_used_scope && (
-                  <MetadataItem
-                    label="Last command"
-                    value={factoryCommandLabels[token.last_used_scope]}
-                  />
-                )}
-              </MetadataList>
-            </article>
-          ))}
-        </div>
-      ) : (
-        <p className="type-secondary text-muted">
-          {paged ? "No more machine tokens." : "No machine tokens yet."}
-        </p>
-      )}
-      {canIssue ? (
-        <CreateMachineToken
-          endpoint={endpoint}
-          grant={grant}
-          initiallyOpen={!tokens.length && !paged}
-        />
-      ) : (
+    <MachineTokensSection
+      asOf={asOf}
+      blocked={
         <p className="type-secondary text-muted">
           {activeGrant
             ? "This grant can’t issue tokens without a machine command scope."
             : "Tokens can’t be created with this grant."}
         </p>
-      )}
-    </div>
+      }
+      factoryActive={factoryActive}
+      factoryId={factoryId}
+      footer={footer}
+      grants={[grant]}
+      initiallyOpen={!tokens.length && !paged}
+      issuableGrants={[grant]}
+      paged={paged}
+      showGrant={false}
+      tokens={tokens}
+      workspaceId={workspaceId}
+    />
+  );
+}
+
+/** Blocked line for the factory-wide section: tokens need a grant with a machine command. */
+export function MachineTokensBlocked() {
+  return (
+    <BlockedNote href="#execution-grants" linkLabel="Go to Execution grants">
+      Needs an approved grant that allows at least one machine command.
+    </BlockedNote>
   );
 }

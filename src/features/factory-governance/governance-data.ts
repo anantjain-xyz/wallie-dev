@@ -72,6 +72,7 @@ async function loadCurrentAuthority(scope: Scope) {
   const definition = readVerifiedFactoryDefinition(stored.definition_json, stored.canonical_digest);
   if (!definition) return null;
   return {
+    activationNumber: activation.activation_number,
     definitionRevisionId: stored.id,
     grantId: definition.executionGrant?.id ?? null,
     grantVersion: definition.executionGrant?.version ?? null,
@@ -129,19 +130,27 @@ export async function loadGovernance(
   const grantPage = grantsQuery()
     .order("id")
     .limit(pageSize + 1);
-  const tokenPage =
-    canApprove && source?.kind === "grant"
-      ? supabase
-          .from("factory_machine_tokens")
-          .select(
-            "id, name, scopes, created_at, expires_at, revoked_at, last_used_at, last_used_scope, execution_grant_version",
-          )
-          .eq("workspace_id", workspaceId)
-          .eq("factory_id", factory.id)
+  // The main page lists the factory's tokens across grants; a grant view lists only its own.
+  const tokenQuery = () =>
+    supabase
+      .from("factory_machine_tokens")
+      .select(
+        "id, name, scopes, created_at, expires_at, revoked_at, last_used_at, last_used_scope, execution_grant_id, execution_grant_version",
+      )
+      .eq("workspace_id", workspaceId)
+      .eq("factory_id", factory.id);
+  const tokenPage = !canApprove
+    ? null
+    : source?.kind === "grant"
+      ? tokenQuery()
           .eq("execution_grant_id", source.id)
           .order("id")
           .limit(pageSize + 1)
-      : null;
+      : !source
+        ? tokenQuery()
+            .order("id")
+            .limit(pageSize + 1)
+        : null;
   const showApproval = canApprove && (!source || source.kind === "principal");
   const principalChoices = async () => {
     const pageLength = 500;
@@ -309,9 +318,11 @@ export async function loadGovernance(
         .eq("kind", "human")
         .in("id", [...new Set(historicalIds)])
     : null;
+  const tokenList = resourcePage(tokens?.data ?? [], null);
   const evidence = await loadGovernanceEvidence(scope, {
     asOf,
     bindings,
+    tokenGrantIds: source ? [] : tokenList.entries.map((token) => token.execution_grant_id),
     events: audit.events,
     source,
     visibleGrants: source ? (grantList.selected ? [grantList.selected] : []) : grantList.entries,
@@ -326,7 +337,7 @@ export async function loadGovernance(
     selectedBindingId: selected?.id ?? null,
     canApprove,
     grantList,
-    tokenList: resourcePage(tokens?.data ?? [], null),
+    tokenList,
     principalList,
     principalOptions: approvalPrincipals,
     memberOptions: (members?.data ?? historicalMembers?.data ?? []).map((row) => ({

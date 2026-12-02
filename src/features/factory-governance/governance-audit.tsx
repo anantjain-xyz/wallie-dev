@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { z } from "zod";
 
-import { MetadataItem, MetadataList, PageSection } from "@/components/ui/page-shell";
+import { ContentSection } from "@/components/ui/page-sections";
+import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { auditDetailSchema } from "./governance-audit-detail";
 import { CopyGovernanceId } from "./governance-fields";
 import { grantName, principalName, repositoryName, toolName } from "./governance-names";
@@ -70,6 +71,94 @@ function historicalName(name: string | undefined, kind: string) {
   return name ? `${name} (current name)` : `Historical ${kind} unavailable`;
 }
 
+/** List rows name things plainly; the single-event view marks names as current. */
+function plainName(name: string | undefined, kind: string) {
+  return name ?? `Historical ${kind} unavailable`;
+}
+
+type Namer = typeof historicalName;
+
+function auditResource(data: GovernanceData, event: FactoryAuditEvent, named: Namer) {
+  const action = auditActions[event.action as keyof typeof auditActions];
+  const detail = auditDetailSchema.safeParse(event.detail).data;
+  const resource =
+    action && "source" in action
+      ? factoryAuditSourceSchema.safeParse({
+          kind: action.source,
+          id: detail?.[action.idKey],
+        }).data
+      : undefined;
+  const grantId =
+    detail?.executionGrantId ??
+    detail?.grantId ??
+    (resource?.kind === "grant" ? resource.id : undefined);
+  const agentId = detail?.factoryAgentId ?? detail?.agentId;
+  const grant = data.evidence.grants.find(({ id }) => id === grantId);
+  const agent = data.evidence.agents.find(({ id }) => id === agentId)?.name;
+  const client = data.evidence.clients.find(({ id }) => id === detail?.clientId)?.name;
+  const grantLabel =
+    detail?.service_principal_id && detail.github_repository_id
+      ? `${named(principalName(data, detail.service_principal_id), "service principal")} · ${named(repositoryName(data, detail.github_repository_id), "repository")}`
+      : grant
+        ? `${grantName(data, grant)}${named === historicalName ? " (current grant)" : ""}`
+        : "Historical execution grant unavailable";
+  const resourceLabel =
+    resource?.kind === "principal"
+      ? (detail?.name ?? named(principalName(data, resource.id), "service principal"))
+      : resource?.kind === "grant"
+        ? grantLabel
+        : resource?.kind === "binding"
+          ? [named(agent, "agent"), detail?.agentProvider ?? "Credential binding"].join(" · ")
+          : resource?.kind === "mcp-binding"
+            ? detail?.revisionId
+              ? named(toolName(data, detail.revisionId), "MCP revision")
+              : "Historical MCP credential binding unavailable"
+            : detail?.clientId
+              ? named(client, "OAuth client")
+              : "Resource unavailable";
+  return { agent, agentId, detail, grantId, grantLabel, resource, resourceLabel };
+}
+
+function AuditEventRow({
+  data,
+  event,
+  scope,
+}: {
+  data: GovernanceData;
+  event: FactoryAuditEvent;
+  scope: GovernanceScope;
+}) {
+  const { detail, resourceLabel } = auditResource(data, event, plainName);
+  const actor = event.actor_member_id
+    ? (data.memberOptions.find(({ id }) => id === event.actor_member_id)?.label ??
+      "Workspace member unavailable")
+    : "Actor unavailable";
+  const version = detail?.grantVersion ?? detail?.version;
+  const facts = [
+    resourceLabel,
+    version ? `v${version}` : null,
+    detail?.revocation_reason ?? null,
+  ].filter(Boolean);
+  return (
+    <li className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-4 py-3 sm:px-5">
+      <p className="min-w-0 flex-1 basis-[16rem] text-sm">
+        <GovernanceResourceLink
+          archived={scope.factory.status === "archived"}
+          factoryId={scope.factory.id}
+          source={{ kind: "event", id: event.id }}
+          workspaceSlug={scope.workspaceSlug}
+        >
+          {governanceAuditEventLabel(event.action)}
+        </GovernanceResourceLink>{" "}
+        <span className="text-muted [overflow-wrap:anywhere]">· {facts.join(" · ")}</span>
+      </p>
+      <p className="type-secondary shrink-0 text-muted">
+        {actor} · <GovernanceTime value={event.created_at} />
+      </p>
+    </li>
+  );
+}
+
 export function governanceAuditEventLabel(action: string) {
   return auditActions[action as keyof typeof auditActions]?.label ?? "Access change";
 }
@@ -88,15 +177,11 @@ function AuditEventCard({
   titleUsesEvent: boolean;
 }) {
   const { factory, workspaceSlug } = scope;
-  const action = auditActions[event.action as keyof typeof auditActions];
-  const detail = auditDetailSchema.safeParse(event.detail).data;
-  const resource =
-    action && "source" in action
-      ? factoryAuditSourceSchema.safeParse({
-          kind: action.source,
-          id: detail?.[action.idKey],
-        }).data
-      : undefined;
+  const { agent, agentId, detail, grantId, grantLabel, resource, resourceLabel } = auditResource(
+    data,
+    event,
+    historicalName,
+  );
   const actor = data.memberOptions.find(({ id }) => id === event.actor_member_id);
   const label = governanceAuditEventLabel(event.action);
   const linkProps = {
@@ -105,36 +190,6 @@ function AuditEventCard({
     workspaceSlug,
   };
   const principalId = detail?.service_principal_id ?? detail?.servicePrincipalId;
-  const grantId =
-    detail?.executionGrantId ??
-    detail?.grantId ??
-    (resource?.kind === "grant" ? resource.id : undefined);
-  const agentId = detail?.factoryAgentId ?? detail?.agentId;
-  const grant = data.evidence.grants.find(({ id }) => id === grantId);
-  const agent = data.evidence.agents.find(({ id }) => id === agentId)?.name;
-  const client = data.evidence.clients.find(({ id }) => id === detail?.clientId)?.name;
-  const grantLabel =
-    detail?.service_principal_id && detail.github_repository_id
-      ? `${historicalName(principalName(data, detail.service_principal_id), "service principal")} · ${historicalName(repositoryName(data, detail.github_repository_id), "repository")}`
-      : grant
-        ? `${grantName(data, grant)} (current grant)`
-        : "Historical execution grant unavailable";
-  const resourceLabel =
-    resource?.kind === "principal"
-      ? (detail?.name ?? historicalName(principalName(data, resource.id), "service principal"))
-      : resource?.kind === "grant"
-        ? grantLabel
-        : resource?.kind === "binding"
-          ? [historicalName(agent, "agent"), detail?.agentProvider ?? "Credential binding"].join(
-              " · ",
-            )
-          : resource?.kind === "mcp-binding"
-            ? detail?.revisionId
-              ? historicalName(toolName(data, detail.revisionId), "MCP revision")
-              : "Historical MCP credential binding unavailable"
-            : detail?.clientId
-              ? historicalName(client, "OAuth client")
-              : "Resource unavailable";
   const scopes = detail?.command_scopes ?? detail?.scopes;
   const policy = data.evidence.policies.find(
     ({ id }) => id === detail?.execution_policy_revision_id,
@@ -354,10 +409,25 @@ export function GovernanceAudit({
   const { events, nextCursor } = data.audit;
   const focused = source?.kind === "event";
   const query = { factory: scope.factory.id, ...governanceSourceQuery(source) };
+  const empty = focused
+    ? "This audit event is unavailable."
+    : cursor
+      ? "No older audit events."
+      : source
+        ? "No audit events for this selection."
+        : "No access changes recorded yet.";
   return (
-    <PageSection
-      anchorId="governance-audit"
+    <ContentSection
       className="scroll-mt-24"
+      description={
+        focused
+          ? undefined
+          : source
+            ? "Changes recorded for this record."
+            : "Every change to principals, grants, tokens, credentials and app connections in this factory."
+      }
+      headingId="governance-audit-heading"
+      id="governance-audit"
       title={focused ? "Audit event" : "Access audit"}
     >
       {events.length > 0 ? (
@@ -365,31 +435,29 @@ export function GovernanceAudit({
           aria-label={focused ? "Selected audit event" : "Audit events"}
           className="ui-sheet divide-y divide-border"
         >
-          {events.map((event) => (
-            <li key={event.id}>
-              <AuditEventCard
-                data={data}
-                event={event}
-                focused={focused}
-                scope={scope}
-                titleUsesEvent={titleUsesEvent}
-              />
-            </li>
-          ))}
+          {events.map((event) =>
+            focused ? (
+              <li key={event.id}>
+                <AuditEventCard
+                  data={data}
+                  event={event}
+                  focused
+                  scope={scope}
+                  titleUsesEvent={titleUsesEvent}
+                />
+              </li>
+            ) : (
+              <AuditEventRow data={data} event={event} key={event.id} scope={scope} />
+            ),
+          )}
         </ul>
       ) : (
-        <p className="type-secondary text-muted">
-          {focused
-            ? "This audit event is unavailable."
-            : cursor
-              ? "No older audit events."
-              : source
-                ? "No audit events for this selection."
-                : "No access changes recorded yet."}
-        </p>
+        <div className="ui-sheet p-4 sm:p-5">
+          <p className="type-secondary text-muted">{empty}</p>
+        </div>
       )}
       {cursor || nextCursor ? (
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2">
           {cursor && (
             <Link
               className="ui-button"
@@ -408,6 +476,6 @@ export function GovernanceAudit({
           )}
         </div>
       ) : null}
-    </PageSection>
+    </ContentSection>
   );
 }
