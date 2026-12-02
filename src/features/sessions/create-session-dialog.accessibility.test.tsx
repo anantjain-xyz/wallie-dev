@@ -78,6 +78,15 @@ afterEach(() => {
   document.body.removeAttribute("style");
 });
 
+const linkLinearIssue = { name: "Link Linear issue" } as const;
+
+async function openLinearField(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("button", linkLinearIssue));
+  const field = screen.getByLabelText("Linear issue URL");
+  await waitFor(() => expect(field).toHaveFocus());
+  return field;
+}
+
 describe("factory session composer", () => {
   const workspaceId = "00000000-0000-4000-8000-000000000001";
   const bench = { id: "00000000-0000-4000-8000-000000000010", name: "Bench factory" };
@@ -148,7 +157,7 @@ describe("factory session composer", () => {
     });
     expect(clientMocks.uploadSessionAttachmentFromClient).not.toHaveBeenCalled();
     expect(clientMocks.loadSessionRepositoryOptionsFromClient).not.toHaveBeenCalled();
-    expect(screen.queryByLabelText("Linear issue URL")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", linkLinearIssue)).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Add images")).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Repository" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();
@@ -159,7 +168,7 @@ describe("factory session composer", () => {
     await user.click(screen.getByRole("option", { name: bench.name }));
     expect(await screen.findByText(stage.name)).toBeVisible();
     expect(screen.getByText("Repository").parentElement).toHaveTextContent(repo.fullName);
-    expect(screen.queryByLabelText("Linear issue URL")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", linkLinearIssue)).not.toBeInTheDocument();
     expect(prompt).toHaveValue("Measure fixture changes");
     await user.click(screen.getByRole("button", { name: "Start session" }));
     expect(clientMocks.loadSessionRepositoryOptionsFromClient).toHaveBeenCalledExactlyOnceWith({
@@ -189,7 +198,8 @@ describe("factory session composer", () => {
 
     expect(await screen.findByText(central.name)).toBeVisible();
     expect(screen.queryByRole("combobox", { name: "Factory" })).not.toBeInTheDocument();
-    expect(await screen.findByLabelText("Linear issue URL")).toBeVisible();
+    expect(await screen.findByRole("button", linkLinearIssue)).toBeVisible();
+    expect(screen.queryByLabelText("Linear issue URL")).not.toBeInTheDocument();
     await user.type(screen.getByLabelText("Prompt"), "Start in the only factory");
     await user.click(screen.getByRole("button", { name: "Start session" }));
     expect(clientMocks.createSessionFromClient).toHaveBeenCalledWith(
@@ -216,7 +226,7 @@ describe("factory session composer", () => {
     expect(screen.getByText("Loading factories…")).toBeVisible();
     expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();
     expect(screen.queryByLabelText("Add images")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Linear issue URL")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", linkLinearIssue)).not.toBeInTheDocument();
     await user.click(screen.getByLabelText("Prompt"));
     await user.keyboard("{Control>}{Enter}{/Control}");
     expect(clientMocks.createSessionFromClient).not.toHaveBeenCalled();
@@ -250,7 +260,6 @@ describe("factory session composer", () => {
       await user.upload(await screen.findByLabelText("Add images"), file);
       await screen.findByText(/Ready/);
       await user.type(screen.getByLabelText("Prompt"), "Preserve the draft and its image");
-      await user.type(screen.getByLabelText("Title (optional)"), "Proof title");
       await user.click(screen.getByRole("button", { name: "Start session" }));
       expect(clientMocks.createSessionFromClient).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ factoryId: bench.id, attachmentIds: ["bench-image"] }),
@@ -273,7 +282,6 @@ describe("factory session composer", () => {
       }
 
       expect(screen.getByLabelText("Prompt")).toHaveValue("Preserve the draft and its image");
-      expect(screen.getByLabelText("Title (optional)")).toHaveValue("Proof title");
       expect(screen.getByText(/Will reupload/)).toBeVisible();
       expect(clientMocks.deletePendingSessionAttachmentFromClient).not.toHaveBeenCalled();
       expect(clientMocks.uploadSessionAttachmentFromClient).toHaveBeenCalledOnce();
@@ -295,7 +303,8 @@ describe("factory session composer", () => {
       expect(next).toMatchObject({
         factoryId: central.id,
         attachmentIds: ["central-image"],
-        title: "Proof title",
+        promptMd: "Preserve the draft and its image",
+        title: null,
       });
       expect(next.requestId).not.toBe(original.requestId);
     },
@@ -324,7 +333,7 @@ describe("factory session composer", () => {
 
     expect(picker).toHaveTextContent(bench.name);
     expect(screen.getByText("Repository").parentElement).toHaveTextContent(repo.fullName);
-    expect(screen.queryByLabelText("Linear issue URL")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", linkLinearIssue)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Start session" }));
     expect(clientMocks.createSessionFromClient).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ factoryId: bench.id, promptMd: "Keep this draft" }),
@@ -352,9 +361,8 @@ describe("factory session composer", () => {
     const picker = await screen.findByRole("combobox", { name: "Factory" });
     expect(picker).toHaveTextContent(bench.name);
     expect(await screen.findByText(stage.name)).toBeVisible();
-    expect(screen.queryByLabelText("Linear issue URL")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", linkLinearIssue)).not.toBeInTheDocument();
     await user.type(screen.getByLabelText("Prompt"), "Review the illustration");
-    await user.type(screen.getByLabelText("Title (optional)"), "Illustration");
     await user.upload(screen.getByLabelText("Add images"), file);
     await screen.findByText(/Ready/);
 
@@ -366,10 +374,9 @@ describe("factory session composer", () => {
     await user.keyboard("{Enter}{ArrowDown}{Enter}");
     expect(picker).toHaveTextContent(central.name);
     expect(picker).toHaveFocus();
-    expect(await screen.findByLabelText("Linear issue URL")).toBeVisible();
+    expect(await screen.findByRole("button", linkLinearIssue)).toBeVisible();
     expect(screen.queryByText(stage.name)).not.toBeInTheDocument();
     expect(screen.getByLabelText("Prompt")).toHaveValue("Review the illustration");
-    expect(screen.getByLabelText("Title (optional)")).toHaveValue("Illustration");
     expect(screen.getByText(file.name)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Start session" }));
 
@@ -387,7 +394,8 @@ describe("factory session composer", () => {
         githubRepositoryId: "central-repo",
         selectedStageIds: ["central-stage"],
         attachmentIds: ["draft-image"],
-        title: "Illustration",
+        promptMd: "Review the illustration",
+        title: null,
       }),
     );
     expect(clientMocks.uploadSessionAttachmentFromClient).toHaveBeenCalledOnce();
@@ -414,7 +422,7 @@ describe("factory session composer", () => {
       expect(fixedFactory).toBeVisible();
       await waitFor(() => expect(fixedFactory.closest("dl")).toHaveFocus());
       expect(screen.queryByRole("combobox", { name: "Factory" })).not.toBeInTheDocument();
-      expect(await screen.findByLabelText("Linear issue URL")).toBeVisible();
+      expect(await screen.findByRole("button", linkLinearIssue)).toBeVisible();
       expect(clientMocks.loadSessionRepositoryOptionsFromClient).toHaveBeenCalledExactlyOnceWith({
         factoryId: central.id,
         workspaceId,
@@ -624,8 +632,11 @@ describe("CreateSessionDialog accessibility", () => {
         </OverlayProvider>,
       );
 
-      expect(await screen.findByText("Compile → Ship")).toBeVisible();
-      expect(screen.getByText("Stages").parentElement).toHaveTextContent("Compile → Ship");
+      const stages = within(await screen.findByRole("list", { name: "Stages" }));
+      expect(stages.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+        "1Compile",
+        "2Ship",
+      ]);
       expect(screen.queryByRole("button", { name: /^Stages/ })).not.toBeInTheDocument();
       await user.type(screen.getByLabelText("Prompt"), "Build this with the active factory");
       const start = screen.getByRole("button", { name: "Start session" });
@@ -636,7 +647,14 @@ describe("CreateSessionDialog accessibility", () => {
           name: "Draft a specification in the first stage",
         });
         expect(specification).not.toBeChecked();
+        expect(specification).toHaveAccessibleDescription(
+          "Compile writes a specification without changing code and can ask you clarifying questions.",
+        );
         await user.click(specification);
+        expect(stages.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+          "1CompileSpec",
+          "2Ship",
+        ]);
         await user.click(start);
         expect(clientMocks.createSessionFromClient).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -873,15 +891,9 @@ describe("CreateSessionDialog accessibility", () => {
       </OverlayProvider>,
     );
 
-    await user.type(
-      await screen.findByLabelText("Linear issue URL"),
-      "https://linear.app/acme/issue/TEAM-42/title",
-    );
-    expect(screen.getByLabelText("Title (optional)")).toBeDisabled();
-    expect(screen.getByLabelText("Title (optional)")).toHaveAttribute(
-      "placeholder",
-      "From the linked Linear issue",
-    );
+    await user.type(await openLinearField(user), "https://linear.app/acme/issue/TEAM-42/title");
+    expect(screen.queryByRole("button", linkLinearIssue)).not.toBeInTheDocument();
+    expect(screen.getByText("Wallie will use the issue description.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Start session" }));
 
     await waitFor(() =>
@@ -1019,7 +1031,7 @@ describe("CreateSessionDialog accessibility", () => {
         ],
       },
     });
-    fireEvent.drop(screen.getByRole("group", { name: "Session images" }), {
+    fireEvent.drop(screen.getByRole("group", { name: "Attachments" }), {
       dataTransfer: { files: [dropped] },
     });
 
@@ -1066,7 +1078,7 @@ describe("CreateSessionDialog accessibility", () => {
       </OverlayProvider>,
     );
 
-    const linearInput = await screen.findByLabelText("Linear issue URL");
+    const linearInput = await openLinearField(user);
     await user.type(linearInput, "https://linear.app/acme/settings");
     await user.tab();
     expect(screen.getByText("Paste a Linear issue link.")).toBeVisible();
@@ -1075,7 +1087,60 @@ describe("CreateSessionDialog accessibility", () => {
     await user.type(linearInput, "https://linear.app/acme/issue/TEAM-42/title");
 
     expect(screen.queryByText("Paste a Linear issue link.")).toBeNull();
-    expect(screen.getByLabelText("Title (optional)")).toBeDisabled();
+  });
+
+  it("removes a linked Linear issue and returns to the composer action", async () => {
+    const user = userEvent.setup();
+    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue({
+      ...scopedOptionFields,
+      defaultGithubRepositoryId: null,
+      pipelineId: "00000000-0000-4000-8000-000000000010",
+      repositoryOptions: [],
+      stageOptions: [
+        {
+          description: "Plan the work",
+          id: "00000000-0000-4000-8000-000000000011",
+          name: "Plan",
+          position: 1,
+        },
+      ],
+    });
+    clientMocks.createSessionFromClient.mockResolvedValue({
+      canonicalUrl: "/w/acme/sessions/42",
+      number: 42,
+    });
+
+    render(
+      <OverlayProvider>
+        <CreateSessionDialog
+          creationScope={pinnedScope}
+          onClose={vi.fn()}
+          open
+          userId="00000000-0000-4000-8000-000000000002"
+          workspaceId="00000000-0000-4000-8000-000000000001"
+          workspaceSlug="acme"
+        />
+      </OverlayProvider>,
+    );
+
+    const linearInput = await openLinearField(user);
+    await user.type(linearInput, "https://linear.app/acme/settings");
+    await user.tab();
+    expect(screen.getByText("Paste a Linear issue link.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Remove Linear issue" })).toHaveFocus();
+
+    await user.keyboard("{Enter}");
+    expect(screen.queryByLabelText("Linear issue URL")).not.toBeInTheDocument();
+    expect(screen.queryByText("Paste a Linear issue link.")).toBeNull();
+    await waitFor(() => expect(screen.getByRole("button", linkLinearIssue)).toHaveFocus());
+
+    await user.type(screen.getByLabelText("Prompt"), "Build without the issue");
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    await waitFor(() =>
+      expect(clientMocks.createSessionFromClient).toHaveBeenCalledWith(
+        expect.objectContaining({ linearIssueUrl: null, promptMd: "Build without the issue" }),
+      ),
+    );
   });
 
   it("defaults every stage on, validates an empty selection, and submits a partial selection", async () => {
@@ -1128,16 +1193,15 @@ describe("CreateSessionDialog accessibility", () => {
 
     await user.click(planCheckbox);
     await user.type(screen.getByLabelText("Prompt"), "Build the dashboard");
-    const titleInput = screen.getByLabelText("Title (optional)");
-    expect(titleInput).toHaveAttribute("placeholder", "Generated from the prompt");
-    await user.type(titleInput, "My dashboard title");
+    expect(screen.queryByLabelText(/Title/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Start session" }));
 
     await waitFor(() =>
       expect(clientMocks.createSessionFromClient).toHaveBeenCalledWith(
         expect.objectContaining({
+          promptMd: "Build the dashboard",
           selectedStageIds: [planStageId],
-          title: "My dashboard title",
+          title: null,
           workspaceId,
         }),
       ),
@@ -1250,10 +1314,10 @@ describe("CreateSessionDialog accessibility", () => {
       await user.type(prompt, "Build the dashboard{Enter}with keyboard support");
       expect(prompt).toHaveValue("Build the dashboard\nwith keyboard support");
       expect(clientMocks.createSessionFromClient).not.toHaveBeenCalled();
-      expect(screen.getByRole("button", { name: "Start session" })).toHaveAttribute(
-        "aria-keyshortcuts",
-        "Meta+Enter Control+Enter",
-      );
+      const start = screen.getByRole("button", { name: "Start session" });
+      expect(start).toHaveAttribute("aria-keyshortcuts", "Meta+Enter Control+Enter");
+      // The printed hint is decorative: the shortcut is exposed through ARIA.
+      expect(within(start).getByText("Ctrl ↵")).toHaveAttribute("aria-hidden", "true");
 
       await user.keyboard(`{${modifier}>}{Enter}{/${modifier}}`);
 
@@ -1280,8 +1344,7 @@ describe("CreateSessionDialog accessibility", () => {
     const stages = await screen.findByRole("button", { name: "Stages 1 stage selected" });
     const formFields = [
       screen.getByLabelText("Add images"),
-      screen.getByLabelText("Linear issue URL"),
-      screen.getByLabelText("Title (optional)"),
+      screen.getByRole("button", linkLinearIssue),
       screen.getByRole("combobox", { name: "Repository" }),
       stages,
     ];
@@ -2185,9 +2248,12 @@ describe("optimistic session creation", () => {
     await fillImageDraft(user);
     await user.click(screen.getByRole("button", { name: "Start session" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    const heading = await screen.findByRole("heading", { name: "My draft title" });
+    // Without a title field, the pending session is named after the prompt.
+    const heading = await screen.findByRole("heading", { level: 1, name: "Build a useful thing" });
     await waitFor(() => expect(heading).toHaveFocus());
-    expect(screen.getByText("Build a useful thing")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Prompt" }).nextElementSibling).toHaveTextContent(
+      "Build a useful thing",
+    );
     expect(screen.getByRole("img", { name: "draft.png" })).toBeVisible();
     expect(screen.getByText("Creating session…")).toBeVisible();
     expect(router.push).not.toHaveBeenCalled();
@@ -2396,7 +2462,6 @@ describe("optimistic session creation", () => {
 
 async function fillImageDraft(user: ReturnType<typeof userEvent.setup>) {
   await user.type(await screen.findByLabelText("Prompt"), "Build a useful thing");
-  await user.type(screen.getByLabelText("Title (optional)"), "My draft title");
   await user.upload(
     screen.getByLabelText("Add images"),
     new File(["png data"], "draft.png", { type: "image/png" }),
@@ -2415,7 +2480,6 @@ describe("session draft lifetime", () => {
     expect(clientMocks.deletePendingSessionAttachmentFromClient).not.toHaveBeenCalled();
     await user.click(screen.getByText("Reopen composer"));
     expect(await screen.findByLabelText("Prompt")).toHaveValue("Build a useful thing");
-    expect(screen.getByLabelText("Title (optional)")).toHaveValue("My draft title");
     expect(screen.getByText(/8 B · Ready/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Close" }));
     await user.click(await screen.findByText("Reopen composer"));

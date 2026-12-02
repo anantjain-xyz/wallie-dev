@@ -473,7 +473,6 @@ test(journeyTitle, async ({ browser, page, baseURL }, testInfo) => {
     await signInViaMagicLink(page, `/w/${slug}/sessions`, { baseURL: app, email });
     await page.getByRole("button", { name: "New session", exact: true }).click();
     await page.getByLabel("Prompt", { exact: true }).fill(userPrompt);
-    await page.getByRole("textbox", { name: "Title (optional)", exact: true }).fill(title);
     await page
       .getByRole("checkbox", { name: "Draft a specification in the first stage", exact: true })
       .check();
@@ -564,8 +563,9 @@ test(journeyTitle, async ({ browser, page, baseURL }, testInfo) => {
       const inbox = await page.context().newPage();
       try {
         await inbox.goto(workspaceInboxPath(slug));
+        // The form sends no title, so the session is named after its prompt.
         const clarificationLink = inbox.getByRole("link", {
-          name: title,
+          name: userPrompt,
           exact: true,
         });
         await expect(clarificationLink).toHaveAttribute("href", pendingReviewPath);

@@ -1,8 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 
+import { ImageIcon } from "@/components/shared/icons/image-icon";
 import { Spinner } from "@/components/shared/spinner";
 
 export type SessionImageDraft = {
@@ -18,6 +19,8 @@ export type SessionImageDraft = {
 };
 
 type SessionImageAttachmentsProps = {
+  /** Other attach actions shown beside “Add images”. */
+  actions?: ReactNode;
   disabled: boolean;
   images: SessionImageDraft[];
   maxImages: number;
@@ -27,6 +30,7 @@ type SessionImageAttachmentsProps = {
 };
 
 export function SessionImageAttachments({
+  actions,
   disabled,
   images,
   maxImages,
@@ -45,8 +49,8 @@ export function SessionImageAttachments({
 
   return (
     <div
-      aria-label="Session images"
-      className="space-y-2"
+      aria-label="Attachments"
+      className="border-t border-border"
       onDragOver={(event) => {
         event.preventDefault();
       }}
@@ -57,27 +61,8 @@ export function SessionImageAttachments({
       }}
       role="group"
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <label
-          className="ui-button min-h-9 cursor-pointer text-xs focus-within:ring-2 focus-within:ring-primary"
-          aria-disabled={disabled || atLimit}
-        >
-          Add images
-          <input
-            ref={inputRef}
-            accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-            className="sr-only"
-            disabled={disabled || atLimit}
-            multiple
-            onChange={(event) => acceptFiles(event.currentTarget.files)}
-            type="file"
-          />
-        </label>
-        {atLimit ? <span className="type-annotation text-muted">5-image limit reached</span> : null}
-      </div>
-
       {images.length > 0 ? (
-        <ul className="space-y-2" aria-live="polite">
+        <ul className="space-y-2 px-2 pt-2" aria-live="polite">
           {images.map((image) => (
             <li
               className="flex items-center gap-3 rounded-[5px] border border-border bg-control-muted/40 p-2"
@@ -128,6 +113,29 @@ export function SessionImageAttachments({
           ))}
         </ul>
       ) : null}
+
+      <div className="flex flex-wrap items-center gap-1 p-1.5">
+        <label
+          className="ui-composer-action ui-touch-target cursor-pointer focus-within:ring-2 focus-within:ring-primary"
+          aria-disabled={disabled || atLimit}
+        >
+          <ImageIcon />
+          Add images
+          <input
+            ref={inputRef}
+            accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+            className="sr-only"
+            disabled={disabled || atLimit}
+            multiple
+            onChange={(event) => acceptFiles(event.currentTarget.files)}
+            type="file"
+          />
+        </label>
+        {actions}
+        {atLimit ? (
+          <span className="type-annotation px-1 text-muted">5-image limit reached</span>
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { isSessionSubmitShortcut } from "@/features/sessions/session-submit-shortcut";
+import {
+  isSessionSubmitShortcut,
+  sessionSubmitShortcutHint,
+} from "@/features/sessions/session-submit-shortcut";
 
 describe("isSessionSubmitShortcut", () => {
   it("matches Command+Enter", () => {
@@ -21,5 +24,15 @@ describe("isSessionSubmitShortcut", () => {
 
   it("ignores other Ctrl shortcuts", () => {
     expect(isSessionSubmitShortcut({ ctrlKey: true, key: "k", metaKey: false })).toBe(false);
+  });
+});
+
+describe("sessionSubmitShortcutHint", () => {
+  it.each(["MacIntel", "iPhone", "iPad"])("prints the Command key on %s", (platform) => {
+    expect(sessionSubmitShortcutHint(platform)).toBe("⌘↵");
+  });
+
+  it.each(["Win32", "Linux x86_64", ""])("prints the Ctrl key on %j", (platform) => {
+    expect(sessionSubmitShortcutHint(platform)).toBe("Ctrl ↵");
   });
 });

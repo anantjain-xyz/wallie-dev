@@ -244,4 +244,38 @@ describe("RepositoryField", () => {
     expect(html).toContain("Session options may be out of date. Network unavailable.");
     expect(html).toContain(">Refresh session options</button>");
   });
+
+  it.each([
+    { isStale: false, expected: "" },
+    { isStale: true, expected: "Refreshing session options…" },
+  ])(
+    "leaves a fixed repository to its caller but keeps the stale notice ($isStale)",
+    ({ isStale, expected }) => {
+      const html = renderToStaticMarkup(
+        createElement(RepositoryField, {
+          ...baseProps,
+          hideFixedRepository: true,
+          options: [{ label: "acme/app", value: "repo-1" }],
+          selectedGithubRepositoryId: "repo-1",
+          snapshot: {
+            data: {
+              ...scopedOptions,
+              defaultGithubRepositoryId: "repo-1",
+              pipelineId: null,
+              repositoryOptions: [{ fullName: "acme/app", id: "repo-1" }],
+              stageOptions: [],
+            },
+            error: null,
+            isLoading: false,
+            isRefreshing: isStale,
+            isStale,
+          },
+        }),
+      );
+
+      expect(html).not.toContain("acme/app");
+      if (expected) expect(html).toContain(expected);
+      else expect(html).toBe("");
+    },
+  );
 });

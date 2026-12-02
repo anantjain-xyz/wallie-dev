@@ -338,7 +338,6 @@ test("activates a reviewed routing draft, audits a one-task override and preserv
         await dialog
           .getByLabel("Prompt", { exact: true })
           .fill("Prepare the invoice delivery summary.");
-        await dialog.getByLabel("Title (optional)").fill("Invoice delivery routing proof");
         await selectDropdownOption(choice, `${reviewed.ruleId}:rule_fallback`);
         const submit = dialog.getByRole("button", { name: "Start session" });
         await expect(submit).toBeDisabled();

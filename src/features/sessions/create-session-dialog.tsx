@@ -1,12 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { z } from "zod/v4";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
+import { ArrowRightIcon } from "@/components/shared/icons/arrow-right-icon";
+import { FactoryIcon } from "@/components/shared/icons/factory-icon";
+import { GitHubIcon } from "@/components/shared/icons/github-icon";
+import { LinearIcon } from "@/components/shared/icons/linear-icon";
+import { XIcon } from "@/components/shared/icons/x-icon";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { MultiSelectField } from "@/components/ui/multi-select-field";
 import {
@@ -39,6 +52,7 @@ import {
 import {
   isSessionSubmitShortcut,
   SESSION_SUBMIT_KEY_SHORTCUTS,
+  sessionSubmitShortcutHint,
 } from "@/features/sessions/session-submit-shortcut";
 import {
   invalidateSessionRepositoryCache,
@@ -131,6 +145,18 @@ export function getLinearUrlError(value: string) {
 function isSessionOptionsChangedError(error: unknown) {
   return error instanceof Error && "code" in error && error.code === "session_options_changed";
 }
+
+/** The only repository this session can use, when there is nothing to choose. */
+function fixedRepositoryOption(
+  options: Array<{ label: string; value: string }>,
+  selectedGithubRepositoryId: string,
+) {
+  return options.length === 1 && options[0].value === selectedGithubRepositoryId
+    ? options[0]
+    : undefined;
+}
+
+const subscribeToNothing = () => () => undefined;
 
 export function preloadSessionRepositories(input: SessionRepositoryCacheKey) {
   return preloadSessionRepositoryCache(input);
@@ -257,6 +283,7 @@ function CreateSessionDialogBody({
   const fixedFactoryRef = useRef<HTMLDListElement>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const linearRef = useRef<HTMLInputElement>(null);
+  const linkLinearRef = useRef<HTMLButtonElement>(null);
   const submitInFlightRef = useRef(false);
   const sessionCommittedRef = useRef(false);
   const disposedRef = useRef(false);
@@ -374,8 +401,8 @@ function CreateSessionDialogBody({
   }
   const [imageDrafts, setImageDrafts] = useState<SessionImageDraft[]>([]);
   const [attachmentMessage, setAttachmentMessage] = useState<string | null>(null);
-  const [title, setTitle] = useState("");
   const [linearDraftUrl, setLinearUrl] = useState("");
+  const [linearFieldOpen, setLinearFieldOpen] = useState(false);
   const [githubRepositoryId, setGithubRepositoryId] = useState("");
   const [excludedStageIds, setExcludedStageIds] = useState<string[]>([]);
   const [manualOverrideChoice, setOverrideChoice] = useState<{
@@ -417,6 +444,12 @@ function CreateSessionDialogBody({
   const linearIssueLinking =
     scopeOptionsReady && repositorySnapshot.data?.linearIssueLinking === true;
   const linearUrl = linearIssueLinking ? linearDraftUrl : "";
+  const linearFieldVisible = linearIssueLinking && (linearFieldOpen || Boolean(linearDraftUrl));
+  const submitShortcutHint = useSyncExternalStore(
+    subscribeToNothing,
+    () => sessionSubmitShortcutHint(navigator.platform),
+    () => null,
+  );
   const factoryDefinitionDigest = repositorySnapshot.data?.factoryDefinitionDigest;
   const canDraftSpecification = repositorySnapshot.data?.canDraftSpecification === true;
   const currentWorkflowCatalog =
@@ -879,7 +912,7 @@ function CreateSessionDialogBody({
             }
           : {}),
         selectedStageIds,
-        title: title.trim() || null,
+        title: null,
         workspaceId,
       },
       snapshot: {
@@ -906,7 +939,6 @@ function CreateSessionDialogBody({
             }
           : {}),
         title:
-          title.trim() ||
           (linearUrl.trim() ? extractLinearIssueId(linearUrl) : null) ||
           deriveSessionTitleFromPrompt(prompt),
       },
@@ -1104,7 +1136,6 @@ function CreateSessionDialogBody({
   ) : null;
   const draftHasEdits = Boolean(
     prompt ||
-    title ||
     linearDraftUrl ||
     imageDrafts.length ||
     githubRepositoryId ||
@@ -1160,10 +1191,20 @@ function CreateSessionDialogBody({
               : "The selected workflow changed. Choose a current workflow or the default pipeline."}
       </>
     ) : null;
+  // A repository with no alternative is a fact about the destination, so it
+  // sits beside the factory instead of taking a row in the form.
+  const fixedRepository =
+    targetFactoryId && repositorySnapshot.data?.factoryId === targetFactoryId
+      ? fixedRepositoryOption(repositorySelectOptions, selectedGithubRepositoryId)
+      : undefined;
+  const showStageStepper = Boolean(
+    scopeOptionsReady && repositorySnapshot.data && factoryDefinitionDigest,
+  );
   const repositoryField = repositoryCacheKey ? (
     <RepositoryField
       disabled={dialogDisabled}
       cacheKey={repositoryCacheKey}
+      hideFixedRepository={Boolean(fixedRepository)}
       onValueChange={(repositoryId) => {
         if (repositoryId !== selectedGithubRepositoryId) invalidateOverrideChoice();
         setGithubRepositoryId(repositoryId);
@@ -1256,12 +1297,12 @@ function CreateSessionDialogBody({
                 ) : null}
               </div>
             ) : null}
-            {chooseFactory || targetFactoryName || fixedWorkflowLabel ? (
+            {chooseFactory || targetFactoryName || fixedWorkflowLabel || fixedRepository ? (
               <div className="grid min-w-0 gap-2 rounded-[6px] border border-s-2 border-border border-s-border-control bg-control-hover px-3 py-2.5 focus-within:border-s-accent">
                 <div
                   className={cn(
-                    "grid min-w-0 gap-2",
-                    fixedWorkflowLabel && "sm:grid-cols-2 sm:gap-3",
+                    "grid min-w-0 gap-x-4 gap-y-2.5",
+                    (fixedRepository || fixedWorkflowLabel) && "sm:grid-cols-2",
                   )}
                 >
                   {chooseFactory ? (
@@ -1290,11 +1331,30 @@ function CreateSessionDialogBody({
                   ) : targetFactoryName ? (
                     <dl className="min-w-0 space-y-0.5" ref={fixedFactoryRef} tabIndex={-1}>
                       <dt className="type-label text-muted">Factory</dt>
-                      <dd className="type-body font-semibold wrap-anywhere">{targetFactoryName}</dd>
+                      <dd className="flex min-w-0 items-start gap-2 type-body font-semibold">
+                        <FactoryIcon className="mt-[3px] text-muted" />
+                        <span className="min-w-0 wrap-anywhere">{targetFactoryName}</span>
+                      </dd>
+                    </dl>
+                  ) : null}
+                  {fixedRepository ? (
+                    <dl className="min-w-0 space-y-0.5">
+                      <dt className="type-label text-muted">Repository</dt>
+                      <dd
+                        className={cn(
+                          "flex min-w-0 items-start gap-2 type-code",
+                          chooseFactory && "sm:min-h-9 sm:items-center",
+                        )}
+                      >
+                        <GitHubIcon
+                          className={cn("mt-0.5 text-muted", chooseFactory && "sm:mt-0")}
+                        />
+                        <span className="min-w-0 wrap-anywhere">{fixedRepository.label}</span>
+                      </dd>
                     </dl>
                   ) : null}
                   {fixedWorkflowLabel ? (
-                    <dl className="min-w-0 space-y-0.5 border-t border-border pt-2 sm:border-s sm:border-t-0 sm:ps-3 sm:pt-0">
+                    <dl className="min-w-0 space-y-0.5">
                       <dt className="type-label text-muted">Workflow</dt>
                       <dd className="type-body font-semibold wrap-anywhere">
                         {fixedWorkflowLabel}
@@ -1372,74 +1432,113 @@ function CreateSessionDialogBody({
               </div>
             ) : null}
             {!scopeOptionsReady ? repositoryField : null}
-            <div className="space-y-2 border-b border-border pb-3">
+            <div className="space-y-2">
               <label className="text-[15px] font-semibold text-foreground" htmlFor="session-prompt">
                 Prompt
               </label>
-              <textarea
-                id="session-prompt"
-                disabled={dialogDisabled}
-                aria-describedby={visibleErrorMessage ? "create-session-error" : undefined}
-                autoComplete="off"
-                autoFocus={!visibleErrorMessage && !destination.editable}
-                name="prompt"
-                value={prompt}
-                onChange={(event) => setPrompt(event.target.value)}
-                onPaste={(event) => {
-                  const files = Array.from(event.clipboardData.items)
-                    .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
-                    .map((item) => item.getAsFile())
-                    .filter((file): file is File => file !== null);
-                  if (files.length > 0) handleImageFiles(files);
-                }}
-                className="ui-textarea min-h-28 text-[15px] leading-6"
-                placeholder="Describe the work…"
-                ref={promptRef}
-              />
-              {scopeOptionsReady ? (
-                <SessionImageAttachments
+              <div className="ui-composer">
+                <textarea
+                  id="session-prompt"
                   disabled={dialogDisabled}
-                  images={imageDrafts}
-                  maxImages={maxSessionAttachments}
-                  onFiles={handleImageFiles}
-                  onRemove={(clientId) => void handleRemoveImage(clientId)}
-                  onRetry={handleRetryImage}
+                  aria-describedby={visibleErrorMessage ? "create-session-error" : undefined}
+                  autoComplete="off"
+                  autoFocus={!visibleErrorMessage && !destination.editable}
+                  name="prompt"
+                  value={prompt}
+                  onChange={(event) => setPrompt(event.target.value)}
+                  onPaste={(event) => {
+                    const files = Array.from(event.clipboardData.items)
+                      .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
+                      .map((item) => item.getAsFile())
+                      .filter((file): file is File => file !== null);
+                    if (files.length > 0) handleImageFiles(files);
+                  }}
+                  className="min-h-28 text-[15px] leading-6"
+                  placeholder="Describe the work…"
+                  ref={promptRef}
                 />
-              ) : null}
+                {scopeOptionsReady ? (
+                  <SessionImageAttachments
+                    actions={
+                      linearIssueLinking && !linearFieldVisible ? (
+                        <button
+                          className="ui-composer-action"
+                          disabled={dialogDisabled}
+                          onClick={() => {
+                            setLinearFieldOpen(true);
+                            requestAnimationFrame(() => linearRef.current?.focus());
+                          }}
+                          ref={linkLinearRef}
+                          type="button"
+                        >
+                          <LinearIcon className="size-3.5" />
+                          Link Linear issue
+                        </button>
+                      ) : null
+                    }
+                    disabled={dialogDisabled}
+                    images={imageDrafts}
+                    maxImages={maxSessionAttachments}
+                    onFiles={handleImageFiles}
+                    onRemove={(clientId) => void handleRemoveImage(clientId)}
+                    onRetry={handleRetryImage}
+                  />
+                ) : null}
+              </div>
               {scopeOptionsReady && attachmentMessage ? (
                 <p className="text-xs text-warning" role="status">
                   {attachmentMessage}
                 </p>
               ) : null}
             </div>
-            {linearIssueLinking ? (
+            {linearFieldVisible ? (
               <div className="space-y-2">
-                <label className="text-sm font-semibold text-foreground" htmlFor="session-linear">
+                <label
+                  className="flex items-center gap-1.5 text-sm font-semibold text-foreground"
+                  htmlFor="session-linear"
+                >
+                  <LinearIcon className="size-3.5 text-muted" />
                   Linear issue URL
                 </label>
-                <input
-                  id="session-linear"
-                  disabled={dialogDisabled}
-                  aria-invalid={Boolean(linearError)}
-                  aria-describedby={
-                    [
-                      linearError ? "session-linear-error" : null,
-                      visibleErrorMessage ? "create-session-error" : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" ") || undefined
-                  }
-                  autoComplete="off"
-                  name="linearUrl"
-                  spellCheck={false}
-                  value={linearUrl}
-                  onChange={(event) => handleLinearChange(event.target.value)}
-                  onBlur={handleLinearBlur}
-                  className="ui-input"
-                  placeholder="https://linear.app/…"
-                  ref={linearRef}
-                  type="url"
-                />
+                <div className="flex items-stretch gap-2">
+                  <input
+                    id="session-linear"
+                    disabled={dialogDisabled}
+                    aria-invalid={Boolean(linearError)}
+                    aria-describedby={
+                      [
+                        linearError ? "session-linear-error" : null,
+                        visibleErrorMessage ? "create-session-error" : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" ") || undefined
+                    }
+                    autoComplete="off"
+                    name="linearUrl"
+                    spellCheck={false}
+                    value={linearUrl}
+                    onChange={(event) => handleLinearChange(event.target.value)}
+                    onBlur={handleLinearBlur}
+                    className="ui-input min-w-0 flex-1"
+                    placeholder="https://linear.app/…"
+                    ref={linearRef}
+                    type="url"
+                  />
+                  <button
+                    aria-label="Remove Linear issue"
+                    className="ui-icon-button h-auto w-10 shrink-0"
+                    disabled={dialogDisabled}
+                    onClick={() => {
+                      setLinearUrl("");
+                      setLinearError(null);
+                      setLinearFieldOpen(false);
+                      requestAnimationFrame(() => linkLinearRef.current?.focus());
+                    }}
+                    type="button"
+                  >
+                    <XIcon />
+                  </button>
+                </div>
                 {hasLinearIssue && !prompt.trim() ? (
                   <p className="type-annotation text-muted">
                     Wallie will use the issue description.
@@ -1451,85 +1550,13 @@ function CreateSessionDialogBody({
                   </p>
                 ) : null}
               </div>
-            ) : scopeOptionsReady && linearDraftUrl.trim() ? (
+            ) : scopeOptionsReady && !linearIssueLinking && linearDraftUrl.trim() ? (
               <p className="type-annotation text-muted" role="status">
                 The Linear link stays in this draft but won’t be sent to this factory.
               </p>
             ) : null}
 
-            <div
-              className={cn(
-                "grid min-w-0 gap-4",
-                scopeOptionsReady &&
-                  repositorySelectOptions.length > 0 &&
-                  !repositorySnapshot.isStale &&
-                  "sm:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]",
-              )}
-            >
-              <div className="min-w-0 space-y-2">
-                <label className="text-sm font-semibold text-foreground" htmlFor="session-title">
-                  Title <span className="type-annotation font-normal text-muted">(optional)</span>
-                </label>
-                <input
-                  id="session-title"
-                  autoComplete="off"
-                  name="title"
-                  value={title}
-                  onChange={(event) => setTitle(event.target.value)}
-                  className="ui-input"
-                  disabled={hasLinearIssue || isSubmitting || unconfirmed}
-                  placeholder={
-                    hasLinearIssue ? "From the linked Linear issue" : "Generated from the prompt"
-                  }
-                />
-              </div>
-              {scopeOptionsReady ? repositoryField : null}
-            </div>
-
-            {scopeOptionsReady && repositorySnapshot.data && factoryDefinitionDigest ? (
-              <dl className="space-y-1">
-                <dt className="text-sm font-medium">Stages</dt>
-                <dd className="text-sm text-muted wrap-anywhere">
-                  {stageOptions.map((stage) => stage.name).join(" → ")}
-                </dd>
-              </dl>
-            ) : scopeOptionsReady && repositorySnapshot.data && stageOptions.length === 0 ? (
-              <p role="status">
-                This pipeline has no stages. Ask a workspace admin to configure it.
-              </p>
-            ) : scopeOptionsReady && repositorySnapshot.data ? (
-              <MultiSelectField
-                description="Uncheck stages to skip them."
-                disabled={dialogDisabled || repositorySnapshot.isStale}
-                emptyMessage="This pipeline has no stages. Ask a workspace admin to configure it."
-                error={selectedStageIds.length === 0 ? "Select at least one stage." : undefined}
-                id="session-stages"
-                label="Stages"
-                onValuesChange={(values) => {
-                  const selected = new Set(values);
-                  setExcludedStageIds(
-                    stageOptions
-                      .filter((stage) => !selected.has(stage.id))
-                      .map((stage) => stage.id),
-                  );
-                }}
-                options={stageOptions.map((stage) => ({
-                  description: stage.description || undefined,
-                  label: stage.name,
-                  value: stage.id,
-                }))}
-                summary={
-                  selectedStageIds.length === stageOptions.length
-                    ? stageOptions.length === 1
-                      ? "1 stage selected"
-                      : `All ${stageOptions.length} stages`
-                    : selectedStageIds.length === 0
-                      ? "No stages selected"
-                      : `${selectedStageIds.length} of ${stageOptions.length} stages`
-                }
-                values={selectedStageIds}
-              />
-            ) : null}
+            {scopeOptionsReady ? repositoryField : null}
 
             {showWorkflowChoice ? (
               <div className="min-w-0 space-y-2">
@@ -1572,6 +1599,74 @@ function CreateSessionDialogBody({
                 ) : null}
               </div>
             ) : null}
+            {showStageStepper ? (
+              <div className="space-y-2">
+                <p className="text-sm font-medium" id="session-stages-label">
+                  Stages
+                </p>
+                <ol
+                  aria-labelledby="session-stages-label"
+                  className="flex flex-wrap items-center gap-x-1.5 gap-y-2"
+                >
+                  {stageOptions.map((stage, index) => (
+                    <li className="flex min-w-0 items-center gap-1.5" key={stage.id}>
+                      {index > 0 ? <ArrowRightIcon className="size-3.5 text-muted" /> : null}
+                      <span className="flex min-w-0 items-center gap-1.5 rounded-[6px] border border-border bg-sheet py-1 ps-1 pe-2.5 text-[13px] font-medium">
+                        <span
+                          aria-hidden="true"
+                          className="grid size-5 shrink-0 place-items-center rounded-[4px] bg-control-muted type-annotation font-semibold text-muted tabular-nums"
+                        >
+                          {index + 1}
+                        </span>
+                        <span className="min-w-0 wrap-anywhere">{stage.name}</span>
+                        {index === 0 && draftSpecification ? (
+                          <span className="rounded-[4px] bg-accent-soft px-1.5 type-annotation font-semibold text-accent">
+                            Spec
+                          </span>
+                        ) : null}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ) : scopeOptionsReady && repositorySnapshot.data && stageOptions.length === 0 ? (
+              <p role="status">
+                This pipeline has no stages. Ask a workspace admin to configure it.
+              </p>
+            ) : scopeOptionsReady && repositorySnapshot.data ? (
+              <MultiSelectField
+                description="Uncheck stages to skip them."
+                disabled={dialogDisabled || repositorySnapshot.isStale}
+                emptyMessage="This pipeline has no stages. Ask a workspace admin to configure it."
+                error={selectedStageIds.length === 0 ? "Select at least one stage." : undefined}
+                id="session-stages"
+                label="Stages"
+                onValuesChange={(values) => {
+                  const selected = new Set(values);
+                  setExcludedStageIds(
+                    stageOptions
+                      .filter((stage) => !selected.has(stage.id))
+                      .map((stage) => stage.id),
+                  );
+                }}
+                options={stageOptions.map((stage) => ({
+                  description: stage.description || undefined,
+                  label: stage.name,
+                  value: stage.id,
+                }))}
+                summary={
+                  selectedStageIds.length === stageOptions.length
+                    ? stageOptions.length === 1
+                      ? "1 stage selected"
+                      : `All ${stageOptions.length} stages`
+                    : selectedStageIds.length === 0
+                      ? "No stages selected"
+                      : `${selectedStageIds.length} of ${stageOptions.length} stages`
+                }
+                values={selectedStageIds}
+              />
+            ) : null}
+
             {!workflowLaunchRequested && (canDraftSpecification || draftSpecification) ? (
               <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1 text-sm text-foreground">
                 <input
@@ -1606,7 +1701,7 @@ function CreateSessionDialogBody({
                       ? specificationReadiness
                       : overrideChoice
                         ? "Use the routing policy to draft a specification."
-                        : `${firstSelectedStageName ?? "The first stage"} writes a specification without changing code and can ask you clarifying questions. No stage is added.`}
+                        : `${firstSelectedStageName ?? "The first stage"} writes a specification without changing code and can ask you clarifying questions.${showStageStepper ? "" : " No stage is added."}`}
                   </span>
                 </span>
               </label>
@@ -1665,6 +1760,8 @@ function CreateSessionDialogBody({
                 ) : null}
               </fieldset>
             ) : null}
+          </div>
+          <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
             {draftHasEdits ? (
               <button
                 type="button"
@@ -1673,13 +1770,11 @@ function CreateSessionDialogBody({
                   onClose();
                   onReset();
                 }}
-                className="min-h-11 rounded px-0.5 text-xs text-muted underline underline-offset-2 hover:text-danger focus-visible:outline-2 focus-visible:outline-offset-2 disabled:no-underline sm:min-h-9"
+                className="me-auto min-h-11 rounded px-0.5 text-[13px] text-muted underline underline-offset-2 hover:text-danger focus-visible:outline-2 focus-visible:outline-offset-2 disabled:no-underline sm:min-h-9"
               >
                 Discard draft
               </button>
             ) : null}
-          </div>
-          <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
             <button
               type="button"
               disabled={isSubmittingHere || hasActiveAttachmentOperation}
@@ -1721,6 +1816,14 @@ function CreateSessionDialogBody({
                 pending={isSubmittingHere}
                 pendingLabel={unconfirmed ? "Retrying…" : "Starting…"}
               />
+              {submitShortcutHint ? (
+                <kbd
+                  aria-hidden="true"
+                  className="ms-2 hidden rounded-[4px] bg-current/15 px-1 font-sans type-annotation font-medium sm:inline-block"
+                >
+                  {submitShortcutHint}
+                </kbd>
+              ) : null}
             </button>
           </footer>
         </form>
@@ -1732,6 +1835,8 @@ function CreateSessionDialogBody({
 type RepositoryFieldProps = {
   disabled?: boolean;
   cacheKey: SessionRepositoryCacheKey;
+  /** Set when the caller already shows the only available repository. */
+  hideFixedRepository?: boolean;
   onValueChange: (value: string) => void;
   options: Array<{ label: string; value: string }>;
   selectedGithubRepositoryId: string;
@@ -1741,6 +1846,7 @@ type RepositoryFieldProps = {
 export function RepositoryField({
   disabled = false,
   cacheKey,
+  hideFixedRepository = false,
   onValueChange,
   options,
   selectedGithubRepositoryId,
@@ -1795,13 +1901,11 @@ export function RepositoryField({
     );
   }
 
-  const fixedRepository =
-    options.length === 1 && options[0].value === selectedGithubRepositoryId
-      ? options[0]
-      : undefined;
+  const fixedRepository = fixedRepositoryOption(options, selectedGithubRepositoryId);
+  if (fixedRepository && hideFixedRepository && !snapshot.isStale) return null;
   return (
     <div className="space-y-2">
-      {fixedRepository ? (
+      {fixedRepository && hideFixedRepository ? null : fixedRepository ? (
         <dl className="space-y-1">
           <dt className="text-sm font-medium">Repository</dt>
           <dd className="text-sm text-muted wrap-anywhere">{fixedRepository.label}</dd>
