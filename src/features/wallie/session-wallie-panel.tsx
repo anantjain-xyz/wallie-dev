@@ -444,6 +444,9 @@ function SessionWalliePanelContent({
           ),
         ]);
         if (generation !== messageGenerationRef.current || controller.signal.aborted) return;
+        // The run became the summary run mid-read: its own read carries the activity,
+        // which this notes-only result would otherwise replace.
+        if (eventAttempt === null && summaryRunIdRef.current === runId) return;
         if (eventResult.error) throw eventResult.error;
         if (diagnosticResult.error) throw diagnosticResult.error;
         const messages = [

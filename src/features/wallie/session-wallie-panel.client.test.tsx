@@ -171,7 +171,10 @@ function activityEvent(
 
 type ActivityRows = Record<string, Array<Record<string, unknown>>>;
 
-function fakeSupabase(messages: ActivityRows = {}) {
+function fakeSupabase(
+  messages: ActivityRows = {},
+  hold?: (table: string, runId: string) => Promise<void> | undefined,
+) {
   const activeChannels = new Set<FakeChannel>();
   const channels: FakeChannel[] = [];
   const messageQueries: string[] = [];
@@ -225,7 +228,10 @@ function fakeSupabase(messages: ActivityRows = {}) {
                       : !("sequence" in row)) && kinds.includes(String(row.kind)),
                 );
                 if (canonical) messageQueries.push(runId);
-                const result = Promise.resolve({ data, error: null });
+                const result = (hold?.(table, runId) ?? Promise.resolve()).then(() => ({
+                  data,
+                  error: null,
+                }));
                 return Object.assign(result, { abortSignal: () => result });
               },
             }),
@@ -1668,6 +1674,71 @@ describe("SessionWalliePanel activity states", () => {
     expect(
       view.container.querySelector('[data-run-id="run-1"] button')?.getAttribute("aria-expanded"),
     ).toBe("false");
+  });
+
+  it("keeps the summary’s activity when a notes-only read for the same run lands late", async () => {
+    const latest = run(1, { stageName: "Latest" });
+    const older = run(2, { stageName: "Older" });
+    let release = () => {};
+    let held = false;
+    const fake = fakeSupabase(
+      {
+        [older.id]: [
+          activityEvent(older.id, 1, "text", { text: "Agent activity" }),
+          workerNote(older.id, "Worker prepared the sandbox"),
+        ],
+      },
+      (table, runId) => {
+        // Hold only the history card's read, which asks for Wallie's notes alone.
+        if (held || table !== "agent_run_messages" || runId !== older.id) return undefined;
+        held = true;
+        return new Promise<void>((resolve) => (release = resolve));
+      },
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ nextCursor: null, runs: [latest, older] }))),
+    );
+    const view = panel(data([latest, older]), fake.supabase);
+    fireEvent.click(view.container.querySelector('[data-run-id="run-2"] button[aria-expanded]')!);
+    await waitFor(() => expect(held).toBe(true));
+
+    // The run resumes, so it becomes the summary run while that read is still out.
+    await act(async () => idleCallback?.());
+    const sessionChannel = fake.channels.find((channel) => channel.name.startsWith("wallie-runs:"));
+    await act(async () => {
+      sessionChannel?.changeCallback?.({
+        eventType: "UPDATE",
+        new: {
+          attempt_count: 1,
+          created_at: older.createdAt,
+          finished_at: null,
+          id: older.id,
+          last_activity_at: older.lastActivityAt,
+          model_name: older.modelName,
+          model_provider: older.modelProvider,
+          run_type: older.runType,
+          sandbox_id: null,
+          sandbox_provider: null,
+          stage_id: older.stageId,
+          stage_name: older.stageName,
+          stage_slug: older.stageSlug,
+          started_at: older.startedAt,
+          status: "running",
+          triggered_by_member_id: null,
+          updated_at: "2026-07-18T13:05:00.000Z",
+        },
+      });
+    });
+    // The summary previews its latest activity only while the card is closed.
+    fireEvent.click(
+      view.container.querySelector('[data-run-id="run-2"] button[aria-expanded="true"]')!,
+    );
+    await screen.findByText("Agent activity");
+
+    await act(async () => release());
+    await settleRecovery();
+    expect(screen.getByText("Agent activity")).toBeTruthy();
   });
 
   it("renders retried attempt metadata in the active summary", () => {
