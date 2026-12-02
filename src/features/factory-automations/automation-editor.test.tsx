@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -64,7 +64,7 @@ const linearEndpoint = "/api/example/connectors";
 const linearMappingId = fixtureId("101");
 const savedStateId = fixtureId("102");
 
-it("asks for a target when a new rule has an eligible choice", async () => {
+it("asks for a target when a new automation has an eligible choice", async () => {
   render(
     <AutomationEditor
       workspaceId={fixtureId("009")}
@@ -133,12 +133,12 @@ it.each([false, true])(
     });
     expect(publish).toHaveAccessibleDescription(
       isReplacement
-        ? /Pending events for the previous revision won’t start sessions.*doesn’t resume a paused rule/
-        : /enables this rule for matching events/,
+        ? /Pending events for the previous revision won’t start sessions.*doesn’t resume a paused automation/
+        : /enables this automation for matching events/,
     );
     expect(fetch).not.toHaveBeenCalled();
     await userEvent.click(publish);
-    expect(await screen.findByRole("status")).toHaveTextContent("Revision 2 published.");
+    expect(await screen.findByText("Revision 2 published.")).toHaveAttribute("role", "status");
     expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toEqual({
       action: "publish",
       expectedRevisionId: initial.draftRevisionId,
@@ -236,13 +236,13 @@ async function rebaseToLinear(canDiscover: boolean) {
     </AutomationLinearCatalog>,
   );
   expect(fetch).not.toHaveBeenCalled();
-  const name = screen.getByRole("textbox", { name: "Rule name" });
+  const name = screen.getByRole("textbox", { name: "Automation name" });
   await user.clear(name);
   await user.type(name, "My retained edit");
   await user.click(screen.getByRole("button", { name: "Save draft" }));
   await user.click(await screen.findByRole("button", { name: "Merge with saved draft" }));
   expect(await screen.findByText(/Merged with revision 2/)).toBeVisible();
-  expect(screen.getByRole("textbox", { name: "Rule name" })).toHaveValue("My retained edit");
+  expect(screen.getByRole("textbox", { name: "Automation name" })).toHaveValue("My retained edit");
   expect(screen.getByRole("combobox", { name: "Trigger" })).toHaveTextContent("Linear issue state");
   return { user, fetch };
 }
@@ -293,13 +293,18 @@ it.each([
     expect(fetch).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Save draft" }));
   } else {
-    await user.type(screen.getByRole("textbox", { name: "Rule name" }), name);
+    await user.type(screen.getByRole("textbox", { name: "Automation name" }), name);
     await user.click(screen.getByRole("combobox", { name: "Agent or workflow" }));
     await user.click(screen.getByRole("option", { name: "Agent: Fixture reviewer" }));
     await user.clear(input);
     await user.type(input, timeZone);
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     await user.keyboard("{Enter}");
+    expect(input).toHaveValue(timeZone);
+    // The pinned Save draft button submits the form from outside it (form attribute).
+    const save = screen.getByRole("button", { name: "Save draft" });
+    expect(save).toHaveAttribute("form", input.closest("form")?.id);
+    await user.click(save);
   }
 
   await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
@@ -336,7 +341,7 @@ it("retains a stale edit and uses the current revision only after explicit rebas
     />,
   );
 
-  const name = screen.getByRole("textbox", { name: "Rule name" });
+  const name = screen.getByRole("textbox", { name: "Automation name" });
   const save = screen.getByRole("button", { name: "Save draft" });
   await user.clear(name);
   await user.type(name, "My retained edit");
@@ -362,12 +367,23 @@ it("retains a stale edit and uses the current revision only after explicit rebas
   expect(await screen.findByRole("alert")).toHaveTextContent("Both drafts changed");
   expect(save).toBeDisabled();
   await user.click(screen.getByRole("button", { name: "Keep my values for conflicts" }));
-  expect(await screen.findByRole("status")).toHaveTextContent("Merged with revision 2");
-  expect(screen.getByRole("textbox", { name: "Rule name" })).toHaveValue("My retained edit");
+  expect(await screen.findByText(/Merged with revision 2/)).toHaveAttribute("role", "status");
+  expect(screen.getByRole("textbox", { name: "Automation name" })).toHaveValue("My retained edit");
   expect(fetch.mock.calls[2][1]?.method).toBeUndefined();
+  // The kept name differs from the saved draft, so step 1 stays marked even after an
+  // edit that returns the field to the merged value.
+  const nav = screen.getByRole("navigation", { name: "On this page" });
+  await waitFor(() =>
+    expect(within(nav).getByRole("link", { name: "Trigger Edited" })).toBeVisible(),
+  );
+  const merged = screen.getByRole("textbox", { name: "Automation name" });
+  await user.type(merged, "x{Backspace}");
+  await act(() => new Promise((done) => setTimeout(done, 10)));
+  expect(within(nav).getByRole("link", { name: "Trigger Edited" })).toBeVisible();
+  expect(within(nav).getByRole("link", { name: "Agent or workflow" })).toBeVisible();
 
   await user.click(save);
-  expect(await screen.findByRole("status")).toHaveTextContent("Draft revision 3 saved");
+  expect(await screen.findByText(/Draft revision 3 saved/)).toHaveAttribute("role", "status");
   expect(JSON.parse(String(fetch.mock.calls[3][1]?.body))).toMatchObject({
     action: "save",
     expectedRevisionId: fixtureId("012"),
@@ -394,12 +410,12 @@ it("keeps rebased Linear filters read-only for a factory-only manager without a 
   expect(screen.getByText(/Only workspace owners and admins can look up/)).toBeVisible();
   expect(screen.getByText("Saved Linear state · Unavailable in lookup")).toBeVisible();
   expect(screen.getByRole("combobox", { name: "Add Linear state" })).toBeDisabled();
-  const form = screen.getByRole("textbox", { name: "Rule name" }).closest("form");
+  const form = screen.getByRole("textbox", { name: "Automation name" }).closest("form");
   expect(new FormData(form ?? undefined).get("stateIds")).toBe(savedStateId);
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 
-it("saves retained edits to the rule created before its response was lost", async () => {
+it("saves retained edits to the automation created before its response was lost", async () => {
   vi.spyOn(crypto, "randomUUID").mockReturnValue("66410000-0000-4000-8000-000000000010");
   const fetch = vi
     .fn<typeof globalThis.fetch>()
@@ -420,7 +436,7 @@ it("saves retained edits to the rule created before its response was lost", asyn
     />,
   );
 
-  const name = screen.getByRole("textbox", { name: "Rule name" });
+  const name = screen.getByRole("textbox", { name: "Automation name" });
   const save = screen.getByRole("button", { name: "Save draft" });
   await user.type(name, "First draft");
   await user.click(screen.getByRole("combobox", { name: "Agent or workflow" }));
@@ -431,10 +447,10 @@ it("saves retained edits to the rule created before its response was lost", asyn
   await user.type(name, "Edited draft");
   await user.click(save);
 
-  expect(await screen.findByRole("status")).toHaveTextContent("Merged with revision 1");
-  expect(screen.getByRole("textbox", { name: "Rule name" })).toHaveValue("Edited draft");
+  expect(await screen.findByText(/Merged with revision 1/)).toHaveAttribute("role", "status");
+  expect(screen.getByRole("textbox", { name: "Automation name" })).toHaveValue("Edited draft");
   await user.click(save);
-  expect(await screen.findByRole("status")).toHaveTextContent("Draft revision 2 saved");
+  expect(await screen.findByText(/Draft revision 2 saved/)).toHaveAttribute("role", "status");
   for (const request of fetch.mock.calls.slice(0, 2)) {
     expect(JSON.parse(String(request[1]?.body))).toMatchObject({ automationId: fixtureId("010") });
   }
@@ -444,4 +460,148 @@ it("saves retained edits to the rule created before its response was lost", asyn
     expectedRevisionId: fixtureId("011"),
     definition: { name: "Edited draft" },
   });
+});
+
+it("keeps one primary action, chosen by state, and marks the edited step", async () => {
+  const published = snapshot(1, "Release checklist", "0 9 * * *");
+  const initial = {
+    ...snapshot(2, "Release checklist", "0 9 * * 1-5"),
+    publishedRevisionId: published.draftRevisionId,
+  };
+  const user = userEvent.setup();
+  render(
+    <AutomationEditor
+      workspaceId={fixtureId("009")}
+      workspaceSlug="fixture"
+      factoryId={fixtureId("008")}
+      revisionSelected={false}
+      initial={initial}
+      setup={setup}
+      setupFailed={false}
+      published={{
+        id: published.revision.id,
+        revision: 1,
+        definition: published.revision.definition,
+        paused: true,
+      }}
+      dryRun={<p>Dry run sheet</p>}
+      live={<section id="automation-status">Live sections</section>}
+      historyBadge="1 waiting"
+    />,
+  );
+  const bar = screen.getByRole("group", { name: "Draft actions" }).parentElement!;
+  expect(bar).toHaveTextContent("PublishedRevision 1Paused");
+  expect(screen.getByRole("link", { name: "Revision 2 · not published" })).toHaveAttribute(
+    "href",
+    "#automation-publish",
+  );
+  expect(screen.getByText("No unsaved edits")).toHaveAttribute("role", "status");
+  expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
+  const publish = screen.getByRole("button", { name: "Publish revision" });
+  expect(publish).toHaveClass("ui-button-primary");
+  expect(screen.getByText("Revision 2 replaces Revision 1")).toBeVisible();
+  expect(screen.getByText("Every day at 9:00 AM")).toHaveClass("line-through");
+  expect(screen.getByText("Dry run sheet")).toBeVisible();
+  const nav = screen.getByRole("navigation", { name: "On this page" });
+  expect(within(nav).getByRole("link", { name: "Publish Ready" })).toBeVisible();
+  expect(within(nav).getByRole("link", { name: "Event history 1 waiting" })).toBeVisible();
+
+  await user.type(screen.getByRole("textbox", { name: "Automation name" }), " (west)");
+  await waitFor(() =>
+    expect(within(nav).getByRole("link", { name: "Trigger Edited" })).toBeVisible(),
+  );
+  expect(within(nav).getByRole("link", { name: "Agent or workflow" })).toBeVisible();
+  expect(screen.getByText("Unsaved edits")).toHaveAttribute("role", "status");
+  expect(screen.getByRole("button", { name: "Save draft" })).toHaveClass("ui-button-primary");
+  expect(publish).toBeDisabled();
+  expect(publish).not.toHaveClass("ui-button-primary");
+  expect(document.querySelectorAll(".ui-button-primary")).toHaveLength(1);
+});
+
+it("blocks the dry run and publish steps until a new automation is saved", () => {
+  render(
+    <AutomationEditor
+      workspaceId={fixtureId("009")}
+      workspaceSlug="fixture"
+      factoryId={fixtureId("008")}
+      revisionSelected={false}
+      setup={setup}
+      setupFailed={false}
+    />,
+  );
+  expect(screen.getByText("Save the draft to test it.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Test sample event" })).toBeDisabled();
+  expect(screen.getByText("Save the draft before publishing.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Publish and enable" })).toBeDisabled();
+  expect(screen.getByText("Save the draft to see the next scheduled times.")).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Event history" })).not.toBeInTheDocument();
+  expect(document.querySelectorAll(".ui-button-primary")).toHaveLength(1);
+});
+
+it("says when the published revision couldn’t be loaded instead of calling it unpublished", () => {
+  const published = snapshot(1, "Release checklist");
+  render(
+    <AutomationEditor
+      workspaceId={fixtureId("009")}
+      workspaceSlug="fixture"
+      factoryId={fixtureId("008")}
+      revisionSelected={false}
+      initial={{
+        ...snapshot(2, "Release checklist"),
+        publishedRevisionId: published.draftRevisionId,
+      }}
+      setup={setup}
+      setupFailed={false}
+      published={null}
+    />,
+  );
+  const bar = screen.getByRole("group", { name: "Draft actions" }).parentElement!;
+  expect(bar).toHaveTextContent("Couldn’t load the published revision");
+  expect(bar).not.toHaveTextContent("Not published");
+});
+
+it("describes the saved trigger after a save changes it", async () => {
+  const { definitionRevisionId, agentId, ...authority } = assignment;
+  const saved = snapshot(2, "Release checklist");
+  const pullRequest = factoryAutomationSnapshotSchema.parse({
+    ...saved,
+    revision: {
+      ...saved.revision,
+      definition: factoryAutomationDefinitionSchema.parse({
+        ...authority,
+        name: "Release checklist",
+        target: { kind: "agent", definitionRevisionId, agentId },
+        trigger: { kind: "pull-request", repositoryId: fixtureId("020") },
+        filters: { actions: [], baseBranches: [] },
+      }),
+    },
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({ automation: pullRequest })),
+  );
+  const user = userEvent.setup();
+  render(
+    <AutomationEditor
+      workspaceId={fixtureId("009")}
+      workspaceSlug="fixture"
+      factoryId={fixtureId("008")}
+      revisionSelected={false}
+      initial={snapshot(1, "Release checklist")}
+      setup={setup}
+      setupFailed={false}
+      dryRun={<p>Dry run sheet</p>}
+    />,
+  );
+  expect(
+    screen.getByText(
+      "Check that the saved draft can start a session on its target. No session starts.",
+    ),
+  ).toBeVisible();
+  await user.type(screen.getByRole("textbox", { name: "Automation name" }), "!");
+  await user.click(screen.getByRole("button", { name: "Save draft" }));
+  expect(await screen.findByText(/Draft revision 2 saved/)).toBeVisible();
+  expect(
+    screen.getByText("Check the saved draft against a sample event. No session starts."),
+  ).toBeVisible();
 });

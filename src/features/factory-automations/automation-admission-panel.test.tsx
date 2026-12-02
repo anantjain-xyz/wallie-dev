@@ -43,7 +43,7 @@ it("identifies the live revision and explains the scheduled consequence next to 
       catchUp={{ through: "2030-01-07T10:00:00Z", occurrenceAt: "2030-01-07T09:00:00Z" }}
     />,
   );
-  expect(screen.getByRole("status")).toHaveTextContent("Published revision 2 · Paused");
+  expect(screen.getByRole("status")).toHaveTextContent(/^Published revision 2 Paused$/);
   expect(screen.getByRole("button", { name: "Resume new sessions" })).toBeEnabled();
   expect(
     screen.getByText("Pending events may be checked again. No session is guaranteed to start."),
@@ -51,9 +51,9 @@ it("identifies the live revision and explains the scheduled consequence next to 
   expect(screen.getByText(/resuming would queue one missed event/)).toHaveTextContent("9:00 AM");
 });
 
-it("displays recovered control and later changes from the server for the same rule", () => {
+it("displays recovered control and later changes from the server for the same automation", () => {
   const { rerender } = render(panel(null));
-  expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t load rule status");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t load automation status");
 
   rerender(panel(enabled));
   expect(screen.queryByRole("alert")).toBeNull();
@@ -75,13 +75,13 @@ it("retains the confirmed control and conflict feedback while the server refresh
   const { rerender } = render(panel(enabled));
 
   await userEvent.click(screen.getByRole("button", { name: "Pause new sessions" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("The rule changed");
+  expect(await screen.findByRole("alert")).toHaveTextContent("The automation changed");
   expect(screen.getByRole("button", { name: "Resume new sessions" })).toBeEnabled();
 
   rerender(panel({ ...enabled }));
   expect(screen.getByRole("status")).toHaveTextContent("Paused");
   rerender(panel(paused));
-  expect(screen.getByRole("alert")).toHaveTextContent("The rule changed");
+  expect(screen.getByRole("alert")).toHaveTextContent("The automation changed");
 
   rerender(panel(latest));
   expect(screen.getByRole("status")).toHaveTextContent("Enabled");
@@ -112,4 +112,78 @@ it("keeps newer server status when an older command response comes back later", 
 
   expect(screen.getByRole("status")).toHaveTextContent("Enabled");
   expect(screen.getByRole("button", { name: "Pause new sessions" })).toBeEnabled();
+});
+
+it("offers Pause and Resume without waiting for schedule evidence", async () => {
+  type Evidence = Awaited<NonNullable<Parameters<typeof AutomationAdmissionPanel>[0]["schedule"]>>;
+  let resolve: (value: Evidence) => void = () => undefined;
+  const schedule = new Promise<Evidence>((done) => {
+    resolve = done;
+  });
+  const props = {
+    activeRevision: true,
+    endpoint: "/admission-control",
+    publishedRevision: 2,
+    schedule,
+    scheduleTimeZone: "Etc/UTC",
+  };
+  render(<AutomationAdmissionPanel {...props} initial={enabled} />);
+  expect(screen.getByRole("button", { name: "Pause new sessions" })).toBeEnabled();
+  cleanup();
+
+  render(<AutomationAdmissionPanel {...props} initial={paused} />);
+  expect(screen.getByRole("button", { name: "Resume new sessions" })).toBeEnabled();
+  expect(screen.getByText("Resuming can queue one missed event from the schedule.")).toBeVisible();
+
+  await act(async () => {
+    resolve({
+      asOf: "2030-01-07T10:00:00Z",
+      current: true,
+      archived: false,
+      paused: true,
+      available: true,
+      next: [],
+      catchUp: { through: "2030-01-07T10:00:00Z", occurrenceAt: "2030-01-07T09:00:00Z" },
+      lastResume: { through: "2030-01-06T10:00:00Z", occurrenceAt: null },
+    });
+    await schedule;
+  });
+  expect(await screen.findByText(/resuming would queue one missed event/)).toHaveTextContent(
+    "9:00 AM",
+  );
+  expect(screen.getByText(/Last resumed .* No missed event was queued\./)).toBeVisible();
+});
+
+it("drops schedule evidence from before a refresh", async () => {
+  type Evidence = Awaited<NonNullable<Parameters<typeof AutomationAdmissionPanel>[0]["schedule"]>>;
+  const loaded: Evidence = {
+    asOf: "2030-01-07T10:00:00Z",
+    current: true,
+    archived: false,
+    paused: true,
+    available: true,
+    next: [],
+    catchUp: { through: "2030-01-07T10:00:00Z", occurrenceAt: "2030-01-07T09:00:00Z" },
+    lastResume: { through: "2030-01-06T10:00:00Z", occurrenceAt: null },
+  };
+  const props = {
+    activeRevision: true,
+    endpoint: "/admission-control",
+    initial: paused,
+    publishedRevision: 2,
+    scheduleTimeZone: "Etc/UTC",
+  };
+  const first = Promise.resolve(loaded);
+  const { rerender } = render(<AutomationAdmissionPanel {...props} schedule={first} />);
+  expect(await screen.findByText(/resuming would queue one missed event/)).toBeVisible();
+  expect(screen.getByText(/Last resumed/)).toBeVisible();
+
+  // The refreshed page couldn't read the schedule: the earlier result must not stand in for it.
+  const second = Promise.resolve({ ...loaded, available: false } as Evidence);
+  rerender(<AutomationAdmissionPanel {...props} schedule={second} />);
+  await act(async () => {
+    await second;
+  });
+  expect(screen.getByText("Resuming can queue one missed event from the schedule.")).toBeVisible();
+  expect(screen.queryByText(/Last resumed/)).not.toBeInTheDocument();
 });

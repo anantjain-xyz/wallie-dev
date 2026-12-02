@@ -5,23 +5,22 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 
 import { WorkspaceScopeContext } from "@/components/app-shell/workspace-scope-context";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
-import { SelectField } from "@/components/ui/select";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 import { FactorySelector } from "@/features/factories/factory-selector";
-import { workspaceAutomationPreviewPath } from "@/lib/routes";
 
 const DraftNavigation = createContext<{
   busy: boolean;
   guard: (navigate: () => void, trigger: HTMLElement | null) => void;
+  /** The browser Back warning; the pinned bar shows it under its status line. */
+  historyNotice: string;
   setBusy: (value: boolean) => void;
   setDirty: (value: boolean) => void;
-  navigate: (href: string) => void;
 }>({
   busy: false,
   guard: () => undefined,
+  historyNotice: "",
   setBusy: () => undefined,
   setDirty: () => undefined,
-  navigate: () => undefined,
 });
 
 export const useAutomationDraftNavigation = () => useContext(DraftNavigation);
@@ -89,14 +88,6 @@ export function AutomationDraftNavigation({ children }: { children: ReactNode })
     }
     restoreFocus.current = trigger;
     setDestination({ navigate: continueNavigation });
-  }
-
-  function navigate(href: string) {
-    if (new URL(href, window.location.href).href === window.location.href) return;
-    guard(
-      () => go(href),
-      document.activeElement instanceof HTMLElement ? document.activeElement : null,
-    );
   }
 
   useEffect(() => {
@@ -232,17 +223,12 @@ export function AutomationDraftNavigation({ children }: { children: ReactNode })
   }, [dirty]);
 
   return (
-    <DraftNavigation.Provider value={{ busy, guard, setBusy, setDirty, navigate }}>
+    <DraftNavigation.Provider value={{ busy, guard, historyNotice, setBusy, setDirty }}>
       {children}
-      {historyNotice ? (
-        <p role="status" className="px-4 py-3 text-sm text-muted">
-          {historyNotice}
-        </p>
-      ) : null}
       <DestructiveConfirmationDialog
         actionLabel="Discard changes"
         cancelLabel="Keep editing"
-        description="Your unsaved rule changes will be lost. Saved revisions are not affected."
+        description="Your unsaved automation changes will be lost. Saved revisions are not affected."
         onConfirm={() => {
           if (!destination) return;
           setDirty(false);
@@ -297,51 +283,5 @@ export function AutomationFactoryPicker({
       selectedValue={factoryId}
       triggerRef={trigger}
     />
-  );
-}
-
-export function AutomationRulePicker({
-  selectedId,
-  options,
-  workspaceSlug,
-  factoryId,
-  afterId,
-}: {
-  selectedId?: string;
-  options: { value: string; label: string }[];
-  workspaceSlug: string;
-  factoryId: string;
-  afterId?: string;
-}) {
-  const { navigate } = useAutomationDraftNavigation();
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        const automation = new FormData(event.currentTarget).get("automation");
-        if (typeof automation === "string" && options.some(({ value }) => value === automation)) {
-          navigate(
-            workspaceAutomationPreviewPath(workspaceSlug, {
-              factory: factoryId,
-              afterId,
-              automation,
-            }),
-          );
-        }
-      }}
-      className="grid min-w-0 items-end gap-2 sm:grid-cols-[minmax(0,1fr)_auto]"
-    >
-      <SelectField
-        label="Rule"
-        name="automation"
-        defaultValue={selectedId}
-        required
-        wrap
-        options={options}
-      />
-      <button className="ui-button w-fit" type="submit">
-        Open rule
-      </button>
-    </form>
   );
 }

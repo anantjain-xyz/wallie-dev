@@ -45,6 +45,7 @@ it("posts the exact revision and removes the prior decision when the event chang
     <AutomationDryRunPanel
       automationId={automationId}
       revisionId={revisionId}
+      revisionLabel="Revision 1"
       endpoint={endpoint}
       defaults={event}
       repositories={[{ id: repositoryId, name: "example/app" }]}
@@ -58,6 +59,15 @@ it("posts the exact revision and removes the prior decision when the event chang
   expect(within(decision).getByText("Actual example/app. Expected example/app.")).toBeVisible();
   expect(within(decision).getByText("Avery Chen")).toBeVisible();
   expect(within(decision).getByText("Workspace execution policy · Revision 3")).toBeVisible();
+  expect(screen.getByText("Tested against Revision 1")).toBeVisible();
+  expect(within(decision).getByText("Target eligible")).toBeVisible();
+  expect(within(decision).getAllByText("Match")[0].closest(".ui-status")).toHaveAttribute(
+    "data-status",
+    "complete",
+  );
+  expect(screen.getByRole("button", { name: "Test sample event" })).not.toHaveClass(
+    "ui-button-primary",
+  );
   expect(fetch).toHaveBeenCalledOnce();
   const [url, init] = fetch.mock.calls[0];
   expect(url).toBe(endpoint);
@@ -95,6 +105,7 @@ it("shows the known reason a matching event cannot use the assignment", async ()
     <AutomationDryRunPanel
       automationId={automationId}
       revisionId={revisionId}
+      revisionLabel="Revision 1"
       endpoint={endpoint}
       defaults={event}
     />,
@@ -114,6 +125,7 @@ it("explains an invalid scheduled time before sending a preview request", async 
     <AutomationDryRunPanel
       automationId={automationId}
       revisionId={revisionId}
+      revisionLabel="Revision 1"
       endpoint={endpoint}
       defaults={{ kind: "schedule", scheduledFor: "2030-01-07T09:00:00" }}
     />,
@@ -135,6 +147,7 @@ it("reports schedule eligibility without claiming the sample matched the cron", 
     <AutomationDryRunPanel
       automationId={automationId}
       revisionId={revisionId}
+      revisionLabel="Revision 1"
       endpoint={endpoint}
       defaults={event}
     />,

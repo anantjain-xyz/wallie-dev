@@ -1,14 +1,12 @@
-import { PageContainer, PageHeader, PageSection } from "@/components/ui/page-shell";
+import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 
 export default function AutomationsLoading() {
   return (
-    <PageContainer className="max-w-5xl">
+    <PageContainer>
       <PageHeader title="Automations" />
-      <PageSection title="Rules">
-        <p className="ui-sheet p-4 text-sm text-muted sm:p-6" role="status">
-          Loading automation rules…
-        </p>
-      </PageSection>
+      <p className="ui-sheet p-4 text-sm text-muted sm:p-5" role="status">
+        Loading automations…
+      </p>
     </PageContainer>
   );
 }

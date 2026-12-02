@@ -2,11 +2,19 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { z } from "zod";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
-import { PageSection } from "@/components/ui/page-shell";
+import {
+  BlockedNote,
+  ContentSection,
+  PinnedStatus,
+  SectionNavLayout,
+} from "@/components/ui/page-sections";
+import { OnThisPage, PinnedBar, type OnThisPageGroup } from "@/components/ui/page-sections-client";
+import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
+import { Status } from "@/components/ui/status";
 import {
   factoryAutomationSnapshotSchema,
   type FactoryAutomationDefinition,
@@ -15,8 +23,13 @@ import type { AutomationSetupOptions } from "@/lib/factory-automations/operator-
 import { factoryAutomationApiPath, workspaceAutomationPreviewPath } from "@/lib/routes";
 
 import { useAutomationDraftNavigation } from "./automation-draft-navigation";
+import { automationDryRunDescription } from "./automation-dry-run-panel";
 import { AutomationEditorFields, readAutomationDraft } from "./automation-editor-fields";
 import { rebaseAutomationDraft } from "./automation-editor-rebase";
+import { automationStatuses } from "./automation-labels";
+import { AutomationAssignmentPanel } from "./automation-revision-summary";
+import { automationSettingChanges } from "./automation-revision-diff";
+import { AutomationSchedulePreviewPending } from "./automation-schedule-preview";
 
 const snapshotResponse = z.object({ automation: factoryAutomationSnapshotSchema });
 type Snapshot = z.infer<typeof factoryAutomationSnapshotSchema>;
@@ -50,7 +63,7 @@ async function requestRule(endpoint: string, command?: unknown) {
 }
 
 function draftError(field: string | number | undefined) {
-  if (field === "name") return "Enter a rule name of up to 120 characters.";
+  if (field === "name") return "Enter an automation name of up to 120 characters.";
   if (field === "target" || field === "executionGrant")
     return "Choose an approved execution target.";
   if (field === "stateIds") return "Choose at least one Linear state.";
@@ -68,6 +81,12 @@ export function AutomationEditor({
   setupFailed,
   setupHref,
   savedRepositoryName,
+  savedNames,
+  published,
+  schedulePreview,
+  dryRun,
+  live,
+  historyBadge,
 }: {
   workspaceId: string;
   workspaceSlug: string;
@@ -79,6 +98,23 @@ export function AutomationEditor({
   setupFailed: boolean;
   setupHref?: string;
   savedRepositoryName?: string | null;
+  /** Names for the saved draft's assignment, shown read-only under step 2. */
+  savedNames?: { agent: string | null; workflow: string | null } | null;
+  /** The live revision: what the pinned bar calls "Published" and Publish compares against. */
+  published?: {
+    id: string;
+    revision: number;
+    definition: FactoryAutomationDefinition;
+    paused: boolean | null;
+  } | null;
+  /** "Next scheduled times" for the saved schedule, streamed by the page. */
+  schedulePreview?: ReactNode;
+  /** The dry run sheet for the saved draft (step 3). */
+  dryRun?: ReactNode;
+  /** The unnumbered Status and Event history sections, once published. */
+  live?: ReactNode;
+  /** A badge for "Event history" in "On this page", e.g. "1 waiting". */
+  historyBadge?: string;
 }) {
   const router = useRouter();
   const navigation = useAutomationDraftNavigation();
@@ -99,22 +135,61 @@ export function AutomationEditor({
     snapshot && !dirty && snapshot.draftRevisionId !== snapshot.publishedRevisionId;
   const archived = Boolean(snapshot?.archivedAt);
   const comparedRule = rebaseOptions?.latest ?? snapshot;
+  const [editedSteps, setEditedSteps] = useState({ trigger: false, target: false });
+  const baseline = useRef<Record<string, string> | null>(null);
+
+  // What the form held when it last matched the saved draft. Used only when the fields don't
+  // yet make a complete definition to compare with the saved one.
+  useEffect(() => {
+    if (form.current) baseline.current = serializeForm(form.current);
+  }, [fields.reset, snapshot?.draftRevisionId]);
 
   function setDirty(value: boolean) {
     setEditorDirty(value);
     navigation.setDirty(value);
   }
 
+  /** Marks each step whose fields differ from the saved draft, for the "Edited" badges. */
+  function measureEdited(
+    saved: FactoryAutomationDefinition | undefined,
+    initial: FactoryAutomationDefinition | undefined,
+  ) {
+    // Selects update their hidden inputs on the next render; compare after it.
+    setTimeout(() => {
+      const element = form.current;
+      if (!element) return;
+      const next = { trigger: false, target: false };
+      const draft = readAutomationDraft(element, setup, initial);
+      if (saved && draft.success) {
+        next.trigger = !sameSettings(draft.data, saved, triggerSettings);
+        next.target = !sameSettings(draft.data, saved, targetSettings);
+      } else {
+        const current = serializeForm(element);
+        const previous = baseline.current ?? {};
+        for (const name of new Set([...Object.keys(current), ...Object.keys(previous)])) {
+          if (current[name] !== previous[name])
+            next[name === "assignment" ? "target" : "trigger"] = true;
+        }
+        const field = draft.success ? undefined : draft.error.issues[0]?.path[0];
+        if (field !== undefined)
+          next[targetSettings.includes(String(field)) ? "target" : "trigger"] = true;
+      }
+      setEditedSteps(next);
+    }, 0);
+  }
+
   function changed() {
     setDirty(true);
     if (feedback?.kind !== "conflict") setFeedback(null);
+    measureEdited(snapshot?.revision.definition, fields.initial);
   }
 
-  function rulePath(automation: string) {
+  function rulePath(automation: string, revision?: string) {
     return workspaceAutomationPreviewPath(workspaceSlug, {
       factory: factoryId,
       afterId,
       automation,
+      revision,
     });
   }
 
@@ -136,7 +211,7 @@ export function AutomationEditor({
         setFeedback({
           kind: "conflict",
           message:
-            "This rule changed. Your edits are still here. Review the saved draft before retrying.",
+            "This automation changed. Your edits are still here. Review the saved draft before retrying.",
         });
       } else {
         const status = error instanceof RuleRequestError ? error.status : 0;
@@ -146,7 +221,7 @@ export function AutomationEditor({
             message:
               status === 422
                 ? "The definition, schedule, or execution target is no longer valid. Check the fields and factory setup."
-                : "This rule is unavailable. Your edits are still here.",
+                : "This automation is unavailable. Your edits are still here.",
           });
         } else {
           setFeedback({
@@ -244,6 +319,7 @@ export function AutomationEditor({
     setFields(({ reset }) => ({ initial: definition, reset: reset + 1 }));
     setDirty(hasChanges);
     setRebaseOptions(null);
+    measureEdited(latest.revision.definition, definition);
     setFeedback({
       kind: "success",
       message: hasChanges
@@ -261,7 +337,7 @@ export function AutomationEditor({
       setSnapshot(latest);
       setFeedback({
         kind: "error",
-        message: "This rule is archived. Your edits are still here.",
+        message: "This automation is archived. Your edits are still here.",
       });
       return;
     }
@@ -283,7 +359,7 @@ export function AutomationEditor({
     if (!edits.success) {
       setFeedback({
         kind: "conflict",
-        message: "Complete the rule fields before merging with the current draft.",
+        message: "Complete the automation fields before merging with the current draft.",
       });
       return;
     }
@@ -295,71 +371,161 @@ export function AutomationEditor({
   }
 
   const setupNotice = !setup?.assignment ? (
-    <div className="space-y-2 text-sm">
-      <p
-        role={setupFailed ? "alert" : undefined}
-        className={setupFailed ? "text-danger" : "text-muted"}
-      >
-        {setupFailed
-          ? "Could not check approved targets. Refresh this page to try again."
-          : setupHref
-            ? "No approved agent or workflow is available. Check the published definition, its execution grant, and its credential binding."
-            : "No approved agent or workflow is available. Ask a workspace owner or admin to check Runtime & Releases setup."}
+    setupFailed ? (
+      <p role="alert" className="text-sm text-danger">
+        Could not check approved targets. Refresh this page to try again.
       </p>
-      {!setupFailed && setupHref ? (
-        <Link href={setupHref} className="text-accent underline underline-offset-4">
-          Review Runtime &amp; Releases setup
-        </Link>
-      ) : null}
-    </div>
+    ) : setupHref ? (
+      <BlockedNote href={setupHref} linkLabel="Review Runtime & Releases setup">
+        No approved agent or workflow is available. Check the release, its execution grant, and its
+        credential binding.
+      </BlockedNote>
+    ) : (
+      <p className="type-secondary max-w-[65ch] text-muted">
+        No approved agent or workflow is available. Ask a workspace owner or admin to check Runtime
+        &amp; Releases setup.
+      </p>
+    )
   ) : null;
 
-  if (!canSave) {
-    return (
-      <PageSection title="New rule">
-        <div className="ui-sheet p-4 sm:p-6">{setupNotice}</div>
-      </PageSection>
-    );
-  }
+  const hasUnpublishedDraft = Boolean(
+    snapshot && snapshot.draftRevisionId !== snapshot.publishedRevisionId,
+  );
+  const conflict = feedback?.kind === "conflict";
+  const saveDisabled =
+    !canSave || archived || action !== null || conflict || Boolean(snapshot && !dirty);
+  const publishDisabled = !canPublish || archived || action !== null || conflict;
+  const livePublished =
+    snapshot?.publishedRevisionId && snapshot.publishedRevisionId === snapshot.revision.id
+      ? { id: snapshot.revision.id, revision: snapshot.revision.revision }
+      : published && published.id === snapshot?.publishedRevisionId
+        ? published
+        : null;
+  const pausedState =
+    published && livePublished && published.id === livePublished.id ? published.paused : null;
+  const comparison =
+    snapshot && hasUnpublishedDraft && published && published.id === snapshot.publishedRevisionId
+      ? automationSettingChanges(published.definition, snapshot.revision.definition, setup)
+      : null;
+  const isSchedule =
+    ((snapshot?.revision.definition ?? fields.initial)?.trigger.kind ?? "schedule") === "schedule";
 
-  const hasUnpublishedDraft = snapshot && snapshot.draftRevisionId !== snapshot.publishedRevisionId;
-  return (
-    <PageSection
-      title={snapshot ? (hasUnpublishedDraft ? "Edit draft" : "Edit rule") : "New rule"}
-      tagline={
-        snapshot
-          ? `${hasUnpublishedDraft ? "Draft" : "Published"} revision ${snapshot.revision.revision}`
-          : undefined
-      }
-    >
-      <form
-        ref={form}
-        onSubmit={save}
-        onChange={changed}
-        aria-busy={action !== null}
-        className="ui-sheet min-w-0 space-y-5 p-4 sm:p-6"
-      >
-        {setupNotice}
-        <AutomationEditorFields
-          key={fields.reset}
-          initial={fields.initial}
-          setup={setup}
-          savedRepositoryName={savedRepositoryName}
-          changed={changed}
-          disabled={action !== null || archived || rebaseOptions !== null}
-        />
-        {hasUnpublishedDraft && (
-          <p id="automation-publish-effect" className="text-sm text-muted">
-            {snapshot.publishedRevisionId
-              ? "Publishing replaces the active revision. Pending events for the previous revision won’t start sessions. Publishing doesn’t resume a paused rule."
-              : "Publishing enables this rule for matching events."}
-          </p>
-        )}
-        <div className="flex flex-wrap items-center gap-2">
+  const groups: OnThisPageGroup[] = [
+    {
+      label: "Configure",
+      items: [
+        {
+          id: "automation-trigger",
+          label: "Trigger",
+          number: 1,
+          badge: dirty && editedSteps.trigger ? { tone: "edited", text: "Edited" } : undefined,
+        },
+        {
+          id: "automation-target",
+          label: "Agent or workflow",
+          number: 2,
+          badge: dirty && editedSteps.target ? { tone: "edited", text: "Edited" } : undefined,
+        },
+      ],
+    },
+    {
+      label: "Release",
+      items: [
+        { id: "automation-dry-run", label: "Dry run", number: 3 },
+        {
+          id: "automation-publish",
+          label: "Publish",
+          number: 4,
+          badge: canPublish && !archived ? { tone: "edited", text: "Ready" } : undefined,
+        },
+      ],
+    },
+    ...(live
+      ? [
+          {
+            label: "Live",
+            items: [
+              { id: "automation-status", label: "Status" },
+              {
+                id: "automation-event-history",
+                label: "Event history",
+                badge: historyBadge ? { tone: "neutral" as const, text: historyBadge } : undefined,
+              },
+            ],
+          },
+        ]
+      : []),
+  ];
+
+  const feedbackRow =
+    feedback?.kind === "success" ? (
+      <p className="text-sm text-success" role="status">
+        {feedback.message}
+      </p>
+    ) : feedback ? (
+      <div className="space-y-2" role="alert">
+        <p className="text-sm text-danger">{feedback.message}</p>
+        {feedback.kind === "conflict" && comparedRule ? (
+          <div className="flex flex-wrap gap-2">
+            <Link
+              className="ui-button"
+              href={rulePath(comparedRule.automationId)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open saved draft (new tab)
+            </Link>
+            {rebaseOptions ? (
+              <>
+                <button
+                  className="ui-button"
+                  type="button"
+                  onClick={() => applyRebase(rebaseOptions.latest, rebaseOptions.keepEdits)}
+                >
+                  Keep my values for conflicts
+                </button>
+                <button
+                  className="ui-button"
+                  type="button"
+                  onClick={() => applyRebase(rebaseOptions.latest, rebaseOptions.keepSaved)}
+                >
+                  Use saved values for conflicts
+                </button>
+              </>
+            ) : (
+              <button
+                className="ui-button"
+                type="button"
+                onClick={useLatestRevision}
+                disabled={action !== null}
+              >
+                Merge with saved draft
+              </button>
+            )}
+          </div>
+        ) : null}
+        {feedback.kind === "unconfirmed" && feedback.automationId ? (
+          <Link
+            className="ui-button"
+            href={rulePath(feedback.automationId)}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Open saved draft (new tab)
+          </Link>
+        ) : null}
+      </div>
+    ) : null;
+
+  const pinned = (
+    <PinnedBar>
+      <PinnedStatus
+        actions={
           <button
-            className="ui-button ui-button-primary"
+            className={dirty || !snapshot ? "ui-button ui-button-primary" : "ui-button"}
+            disabled={saveDisabled}
+            form={FORM_ID}
             type="submit"
-            disabled={!canSave || archived || action !== null || feedback?.kind === "conflict"}
           >
             <ActionButtonLabel
               idle="Save draft"
@@ -367,88 +533,263 @@ export function AutomationEditor({
               pendingLabel="Saving…"
             />
           </button>
-          {hasUnpublishedDraft ? (
+        }
+        actionsLabel="Draft actions"
+        items={[
+          {
+            label: "Published",
+            tone: livePublished ? "default" : "muted",
+            value:
+              livePublished && snapshot ? (
+                <>
+                  <Link
+                    className="text-accent underline underline-offset-2"
+                    href={rulePath(snapshot.automationId, livePublished.id)}
+                  >
+                    Revision {livePublished.revision}
+                  </Link>
+                  {pausedState !== null ? (
+                    <Status
+                      compact
+                      label={
+                        (pausedState ? automationStatuses.paused : automationStatuses.enabled).label
+                      }
+                      value={
+                        (pausedState ? automationStatuses.paused : automationStatuses.enabled).value
+                      }
+                    />
+                  ) : null}
+                </>
+              ) : snapshot?.publishedRevisionId ? (
+                "Couldn’t load the published revision"
+              ) : (
+                "Not published"
+              ),
+          },
+          {
+            label: "Saved draft",
+            tone: snapshot && hasUnpublishedDraft ? "default" : "muted",
+            value: !snapshot ? (
+              "Not saved yet"
+            ) : hasUnpublishedDraft ? (
+              <a className="text-accent underline underline-offset-2" href="#automation-publish">
+                Revision {snapshot.revision.revision} · not published
+              </a>
+            ) : (
+              "Same as published"
+            ),
+          },
+          {
+            label: "Working copy",
+            tone: dirty ? "warning" : "muted",
+            value: <span role="status">{dirty ? "Unsaved edits" : "No unsaved edits"}</span>,
+          },
+        ]}
+      >
+        {feedbackRow || navigation.historyNotice ? (
+          <>
+            {feedbackRow}
+            {navigation.historyNotice ? (
+              <p className="text-sm text-muted">{navigation.historyNotice}</p>
+            ) : null}
+          </>
+        ) : null}
+      </PinnedStatus>
+    </PinnedBar>
+  );
+
+  const publishSection = (
+    <ContentSection
+      description="Publishing makes the saved draft the revision that starts sessions."
+      headingId="automation-publish-h"
+      id="automation-publish"
+      number={4}
+      title="Publish"
+    >
+      <div className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">
+        {!snapshot ? (
+          <p className="type-secondary text-muted">Save the draft before publishing.</p>
+        ) : !hasUnpublishedDraft ? (
+          <p className="type-secondary text-muted">The saved draft is the published revision.</p>
+        ) : (
+          <>
+            <div className="space-y-1">
+              <p className="font-medium text-foreground">
+                {livePublished
+                  ? `Revision ${snapshot.revision.revision} replaces Revision ${livePublished.revision}`
+                  : snapshot.publishedRevisionId
+                    ? `Revision ${snapshot.revision.revision} replaces the published revision`
+                    : `Revision ${snapshot.revision.revision} goes live`}
+              </p>
+              <p className="type-secondary max-w-[65ch] text-muted" id="automation-publish-effect">
+                {snapshot.publishedRevisionId
+                  ? "Pending events for the previous revision won’t start sessions. Publishing doesn’t resume a paused automation."
+                  : "Publishing enables this automation for matching events."}
+              </p>
+            </div>
+            {comparison ? (
+              <div className="space-y-2">
+                <h3 className="ui-label">
+                  {comparison.length === 1
+                    ? "1 changed setting"
+                    : comparison.length
+                      ? `${comparison.length} changed settings`
+                      : "No changed settings"}
+                </h3>
+                {comparison.length ? (
+                  <MetadataList>
+                    {comparison.map((change) => (
+                      <MetadataItem
+                        key={change.label}
+                        label={change.label}
+                        value={
+                          change.before !== null && change.after !== null ? (
+                            <span className="break-words">
+                              <span className="text-muted line-through">{change.before}</span>{" "}
+                              <span aria-hidden="true" className="text-muted">
+                                →
+                              </span>
+                              <span className="sr-only">changes to</span> {change.after}
+                            </span>
+                          ) : (
+                            "Changed"
+                          )
+                        }
+                      />
+                    ))}
+                  </MetadataList>
+                ) : null}
+              </div>
+            ) : null}
+            {dirty ? (
+              <p className="type-secondary text-muted">
+                Save your edits first. Publishing uses the saved draft.
+              </p>
+            ) : null}
+          </>
+        )}
+        {!snapshot || hasUnpublishedDraft ? (
+          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
             <button
               type="button"
-              className="ui-button"
-              aria-describedby="automation-publish-effect"
+              className={
+                canPublish && !publishDisabled ? "ui-button ui-button-primary" : "ui-button"
+              }
+              aria-describedby={snapshot ? "automation-publish-effect" : undefined}
               onClick={publish}
-              disabled={!canPublish || archived || action !== null || feedback?.kind === "conflict"}
+              disabled={!snapshot || publishDisabled}
             >
               <ActionButtonLabel
-                idle={snapshot.publishedRevisionId ? "Publish revision" : "Publish and enable"}
+                idle={snapshot?.publishedRevisionId ? "Publish revision" : "Publish and enable"}
                 pending={action === "publishing"}
                 pendingLabel="Publishing…"
               />
             </button>
-          ) : null}
-        </div>
-        {dirty ? (
-          <p className="text-xs text-muted">
-            {snapshot
-              ? "Unsaved changes. Dry run still uses the saved revision."
-              : "Unsaved changes. Save a draft to preview this rule."}
-          </p>
-        ) : null}
-        {feedback?.kind === "success" ? (
-          <p className="text-sm text-success" role="status">
-            {feedback.message}
-          </p>
-        ) : feedback ? (
-          <div className="space-y-2" role="alert">
-            <p className="text-sm text-danger">{feedback.message}</p>
-            {feedback.kind === "conflict" && comparedRule ? (
-              <div className="flex flex-wrap gap-2">
-                <Link
-                  className="ui-button"
-                  href={rulePath(comparedRule.automationId)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Open saved draft (new tab)
-                </Link>
-                {rebaseOptions ? (
-                  <>
-                    <button
-                      className="ui-button"
-                      type="button"
-                      onClick={() => applyRebase(rebaseOptions.latest, rebaseOptions.keepEdits)}
-                    >
-                      Keep my values for conflicts
-                    </button>
-                    <button
-                      className="ui-button"
-                      type="button"
-                      onClick={() => applyRebase(rebaseOptions.latest, rebaseOptions.keepSaved)}
-                    >
-                      Use saved values for conflicts
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    className="ui-button"
-                    type="button"
-                    onClick={useLatestRevision}
-                    disabled={action !== null}
-                  >
-                    Merge with saved draft
-                  </button>
-                )}
-              </div>
-            ) : null}
-            {feedback.kind === "unconfirmed" && feedback.automationId ? (
-              <Link
-                className="ui-button"
-                href={rulePath(feedback.automationId)}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Open saved draft (new tab)
-              </Link>
-            ) : null}
           </div>
         ) : null}
-      </form>
-    </PageSection>
+      </div>
+    </ContentSection>
   );
+
+  return (
+    <SectionNavLayout nav={<OnThisPage groups={groups} />}>
+      {pinned}
+      <div className="mt-8 min-w-0 space-y-10">
+        <form
+          id={FORM_ID}
+          ref={form}
+          onSubmit={save}
+          onChange={changed}
+          aria-busy={action !== null}
+          aria-label="Automation settings"
+          className="min-w-0"
+        >
+          <AutomationEditorFields
+            key={fields.reset}
+            initial={fields.initial}
+            setup={setup}
+            savedRepositoryName={savedRepositoryName}
+            changed={changed}
+            disabled={!canSave || action !== null || archived || rebaseOptions !== null}
+            targetBlocked={!canSave}
+            targetNotice={setupNotice}
+            schedulePanel={
+              snapshot && isSchedule && schedulePreview ? (
+                schedulePreview
+              ) : (
+                <AutomationSchedulePreviewPending />
+              )
+            }
+            assignmentPanel={
+              snapshot && savedNames ? (
+                <AutomationAssignmentPanel
+                  grantVersion={snapshot.revision.definition.executionGrant.version}
+                  names={savedNames}
+                  revision={snapshot.revision.revision}
+                  target={snapshot.revision.definition.target}
+                />
+              ) : null
+            }
+          />
+        </form>
+        <ContentSection
+          description={
+            !snapshot
+              ? "Check the saved draft against a sample event. No session starts."
+              : dirty
+                ? `Tests the saved draft, Revision ${snapshot.revision.revision}. Save to test your edits.`
+                : automationDryRunDescription(isSchedule)
+          }
+          headingId="automation-dry-run-h"
+          id="automation-dry-run"
+          number={3}
+          title="Dry run"
+        >
+          {snapshot && dryRun ? (
+            dryRun
+          ) : (
+            <div className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">
+              <p className="type-secondary text-muted">Save the draft to test it.</p>
+              <button className="ui-button" disabled type="button">
+                Test sample event
+              </button>
+            </div>
+          )}
+        </ContentSection>
+        {publishSection}
+        {live}
+      </div>
+    </SectionNavLayout>
+  );
+}
+
+const FORM_ID = "automation-editor-form";
+
+const triggerSettings = ["name", "trigger", "filters"];
+const targetSettings = [
+  "target",
+  "executionGrant",
+  "servicePrincipalId",
+  "budgetPayerMemberId",
+  "credentialBindingId",
+];
+
+function sameSettings(
+  a: FactoryAutomationDefinition,
+  b: FactoryAutomationDefinition,
+  keys: readonly string[],
+) {
+  const pick = (definition: FactoryAutomationDefinition) =>
+    keys.map((key) => definition[key as keyof FactoryAutomationDefinition]);
+  return JSON.stringify(pick(a)) === JSON.stringify(pick(b));
+}
+
+/** Every named form value, so "Edited" can say which step changed. */
+function serializeForm(form: HTMLFormElement) {
+  const values: Record<string, string> = {};
+  for (const [name, value] of new FormData(form)) {
+    if (typeof value !== "string") continue;
+    values[name] = name in values ? `${values[name]}\n${value}` : value;
+  }
+  return values;
 }

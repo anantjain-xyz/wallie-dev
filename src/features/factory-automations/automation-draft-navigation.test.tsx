@@ -13,7 +13,6 @@ import { PortalRootProvider } from "@/components/ui/portal-root";
 import {
   AutomationDraftNavigation,
   AutomationFactoryPicker,
-  AutomationRulePicker,
   useAutomationDraftNavigation,
 } from "./automation-draft-navigation";
 
@@ -40,12 +39,6 @@ function Example() {
       <Link href="/w/example/settings" prefetch={false}>
         Back to Settings
       </Link>
-      <AutomationRulePicker
-        factoryId="current"
-        selectedId="rule"
-        options={[{ value: "rule", label: "Release alerts" }]}
-        workspaceSlug="example"
-      />
       <AutomationFactoryPicker
         factoryId="current"
         factories={[
@@ -171,7 +164,7 @@ it("keeps edits on cancel and clears scope only after the manager discards", asy
   );
 });
 
-it("warns on unload while dirty and opens the rule without a dialog after save", async () => {
+it("warns on unload while dirty and switches factory without a dialog after save", async () => {
   const user = setup();
   await user.type(screen.getByRole("textbox", { name: "Draft name" }), "Unsaved edits");
   const unload = new Event("beforeunload", { cancelable: true });
@@ -182,10 +175,12 @@ it("warns on unload while dirty and opens the rule without a dialog after save",
   const clean = new Event("beforeunload", { cancelable: true });
   window.dispatchEvent(clean);
   expect(clean.defaultPrevented).toBe(false);
-  await user.click(screen.getByRole("button", { name: "Open rule" }));
+  await user.click(within(screen.getByRole("banner")).getByRole("combobox", { name: "Factory" }));
+  await user.click(screen.getByRole("option", { name: "Alternate" }));
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   expect(push).toHaveBeenCalledExactlyOnceWith(
-    "/w/example/settings/automations?factory=current&automation=rule",
+    "/w/example/settings/automations?factory=alternate&q=keep",
+    { scroll: false },
   );
 });
 
