@@ -862,8 +862,18 @@ export function WorkflowEditor({
       recovery.baseActivationId !== (snapshot.baseDefinition?.activationId ?? null));
 
   function removeTransition() {
+    const survivor = Math.min(edgeIndex, graph.edges.length - 2);
     setGraph(updateEditorEdge(graph, edgeIndex));
-    setEdgeIndex(Math.max(0, Math.min(edgeIndex, graph.edges.length - 2)));
+    setEdgeIndex(Math.max(0, survivor));
+    // The removed row's button may unmount, so keep focus on the transitions that remain.
+    setFocusRequest({
+      fieldId:
+        survivor >= 0
+          ? `workflow-transition-${survivor}`
+          : graph.nodes.length >= 2
+            ? "workflow-add-transition"
+            : "workflow-transitions-heading",
+    });
   }
 
   const directoryHref = workspaceWorkflowsPath(workspaceSlug, { factory: factoryId });

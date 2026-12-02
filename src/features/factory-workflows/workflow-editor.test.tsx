@@ -1138,3 +1138,35 @@ it("keeps filtered and unavailable approvers selected until removed and saves ID
   expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t change this workflow.");
   expect(member(bravo.label)).toBeEnabled();
 });
+
+it("keeps keyboard focus on the transitions after removing one", () => {
+  openEditor({
+    ...initial,
+    graph: workflowGraphSchema.parse({
+      schemaVersion: 1,
+      kind: "graph",
+      entryNodeId: "prepare",
+      nodes: [
+        { id: "prepare", kind: "deterministic", operation: "checkpoint" },
+        { id: "verify", kind: "deterministic", operation: "policy" },
+      ],
+      edges: [
+        { id: "first", kind: "next", from: "prepare", to: "verify" },
+        { id: "second", kind: "next", from: "verify", to: "prepare" },
+      ],
+      grants: [],
+    }),
+  });
+  const transitions = () => within(screen.getByRole("list", { name: "Workflow transitions" }));
+  fireEvent.click(transitions().getByRole("button", { name: /^Execution policy → Checkpoint/ }));
+  const remove = screen.getByRole("button", { name: "Remove transition" });
+  remove.focus();
+  fireEvent.click(remove);
+  const survivor = transitions().getByRole("button", { name: /^Checkpoint → Execution policy/ });
+  expect(survivor).toHaveFocus();
+  expect(survivor).toHaveAttribute("aria-expanded", "true");
+
+  fireEvent.click(screen.getByRole("button", { name: "Remove transition" }));
+  expect(screen.queryByRole("list", { name: "Workflow transitions" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Add transition" })).toHaveFocus();
+});
