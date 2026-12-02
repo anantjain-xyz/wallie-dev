@@ -334,6 +334,45 @@ describe("FactoryOverviewView", () => {
     expect(markup).not.toContain("Edit stages");
   });
 
+  it("shows the same rows as the sub-navigation for someone who manages another factory", () => {
+    const readerFactory: FactorySelectionOption = { ...activeFactory, canManage: false };
+    const managedFactory: FactorySelectionOption = {
+      ...activeFactory,
+      id: "11111111-2222-4333-8444-555555555555",
+      name: "Docs",
+      isDefault: false,
+      canManage: true,
+    };
+    const markup = renderToStaticMarkup(
+      <FactoryOverviewView
+        canManageDefinition={false}
+        data={{
+          ...publishedData,
+          workflows: null,
+          automations: null,
+          contextCount: null,
+          memory: null,
+          activeGrantsCount: null,
+        }}
+        factories={[readerFactory, managedFactory]}
+        factory={readerFactory}
+        workspaceSlug="tandem"
+      />,
+    );
+
+    expect(headings(markup, 2)).toEqual([
+      "Live release",
+      "Execution",
+      "Building blocks",
+      "Environment",
+    ]);
+    expect(markup).toContain(`/w/tandem/workflows?factory=${activeFactory.id}`);
+    expect(markup).not.toContain(managedFactory.id);
+    expect(markup.match(/Needs factory manager access to this factory\./gu)).toHaveLength(5);
+    expect(markup).not.toContain("Couldn’t load");
+    expect(markup).not.toContain("are managed by factory managers");
+  });
+
   it("gives members New session but no Edit stages link once a release is live", () => {
     const readerFactory: FactorySelectionOption = { ...activeFactory, canManage: false };
     const markup = render(

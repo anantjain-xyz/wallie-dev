@@ -40,6 +40,9 @@ const groupDescriptions: Record<string, string> = {
 const STAGES_ANCHOR = "#definition-field-stages";
 const TEST_ANCHOR = "#candidate-tests";
 
+/** Rows whose data only this factory's managers can load. */
+const managerOnlyRows = new Set(["Workflows", "Automations", "Context", "Memory", "Access"]);
+
 function plural(count: number, singular: string, pluralForm = `${singular}s`) {
   return `${count} ${count === 1 ? singular : pluralForm}`;
 }
@@ -63,12 +66,15 @@ type RowContent = { details: ReactNode[]; status?: ReactNode };
 export function FactoryOverviewView({
   canManageDefinition,
   data,
+  factories,
   factory,
   factorySelector,
   workspaceSlug,
 }: {
   canManageDefinition: boolean;
   data: FactoryOverviewData;
+  /** The factories the sub-navigation is built from; defaults to this factory alone. */
+  factories?: readonly FactorySelectionOption[];
   factory: FactorySelectionOption;
   factorySelector?: ReactNode;
   workspaceSlug: string;
@@ -83,15 +89,20 @@ export function FactoryOverviewView({
   const defaultStages = `the default stages${stages ? `, ${stages}` : ""}`;
 
   // The sections below are the Factory sub-navigation written out: the same
-  // groups, labels, order and visibility, from the same function.
+  // groups, labels, order and visibility, from the same function and inputs.
+  // Someone who manages another factory sees manager tabs there, so they get
+  // those rows here too, with a note when this factory's data is not theirs.
   const { groups } = getGroupedWorkspaceNavigation({
     canManageDefinition,
-    factories: [factory],
+    factories: factories ?? [factory],
     pathname: workspaceFactoryPath(workspaceSlug),
     scope: { kind: "factory", factory },
     workspaceSlug,
   });
   const sections = groups.filter(({ id }) => id !== "overview");
+  const showsManagerRows = sections.some(({ items }) =>
+    items.some(({ label }) => managerOnlyRows.has(label)),
+  );
 
   function workflowsRow(): RowContent {
     const workflows = data.workflows;
@@ -307,7 +318,10 @@ export function FactoryOverviewView({
           >
             <ListSheet>
               {group.items.map((item) => {
-                const content = rowsByLabel[item.label]?.() ?? { details: [] };
+                const content =
+                  !factory.canManage && managerOnlyRows.has(item.label)
+                    ? { details: ["Needs factory manager access to this factory."] }
+                    : (rowsByLabel[item.label]?.() ?? { details: [] });
                 return (
                   <OverviewLinkRow
                     details={content.details}
@@ -322,7 +336,7 @@ export function FactoryOverviewView({
           </ContentSection>
         ))}
 
-        {factory.canManage ? null : (
+        {factory.canManage || showsManagerRows ? null : (
           <p className="type-secondary text-muted">
             Workflows, automations, context, memory and access are managed by factory managers.
           </p>
