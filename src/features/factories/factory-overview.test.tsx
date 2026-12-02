@@ -173,7 +173,7 @@ describe("FactoryOverviewView", () => {
     expect(markup).toContain("Service execution grant");
     expect(markup).toContain("1 skill · 1 MCP tool");
     expect(markup).toContain("The default stages plus 3 custom workflows: 2 published, 1 draft.");
-    expect(markup).toContain("1 published rule and 1 draft.");
+    expect(markup).toContain("1 published automation and 1 draft.");
     expect(markup).not.toContain("1 active rule");
     expect(markup).toContain("2 agents. The live release pins a custom agent.");
     expect(markup).toContain("3 sources. The live release pins 2.");

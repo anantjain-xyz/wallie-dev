@@ -150,7 +150,7 @@ export function FactoryOverviewView({
     if (automations.total === 0 && !automations.hasMore) {
       return {
         details: [
-          "Rules that start sessions from Linear, GitHub or a schedule. None yet, so sessions start manually.",
+          "Start sessions from Linear, GitHub or a schedule. None yet, so sessions start manually.",
         ],
       };
     }
@@ -159,12 +159,14 @@ export function FactoryOverviewView({
     if (automations.publishedCount === 0) {
       return {
         details: [
-          `${prefix}${plural(drafts, "draft rule")}. None published, so sessions start manually.`,
+          `${prefix}${plural(drafts, "draft automation")}. None published, so sessions start manually.`,
         ],
       };
     }
-    const rules = `${prefix}${plural(automations.publishedCount, "published rule")}`;
-    return { details: [drafts > 0 ? `${rules} and ${plural(drafts, "draft")}.` : `${rules}.`] };
+    const published = `${prefix}${plural(automations.publishedCount, "published automation")}`;
+    return {
+      details: [drafts > 0 ? `${published} and ${plural(drafts, "draft")}.` : `${published}.`],
+    };
   }
 
   function agentsRow(): RowContent {
