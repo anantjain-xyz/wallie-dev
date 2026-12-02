@@ -71,6 +71,32 @@ it("treats a failed pin lookup as an unread release", async () => {
   });
 });
 
+it("opens on the latest revision when the pinned one cannot be read, and still names the pin", async () => {
+  const pinned = { id: "9f300000-0000-4000-8000-000000000005", revision_number: 1 };
+  mocks.selectCurrentFactoryActivation.mockResolvedValue({ data: null });
+  mocks.listFactoryScorerRevisionsByIds.mockResolvedValue([{ ...pinned, scorer_id: scorerId }]);
+  mocks.readFactoryScorerRevision.mockImplementation(
+    async (_client: unknown, { revisionId }: { revisionId: string }) => {
+      if (revisionId === pinned.id) throw new Error("timeout");
+      return latest;
+    },
+  );
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  await expect(loadScorerDetail(scope, { scorerId })).resolves.toMatchObject({
+    latest,
+    selected: latest,
+    inRelease: pinned,
+    releaseUnavailable: false,
+  });
+  expect(logged).toHaveBeenCalledOnce();
+
+  // An exact revision link still fails as before when that revision cannot be read.
+  await expect(loadScorerDetail(scope, { scorerId, revisionId: pinned.id })).rejects.toThrow(
+    "timeout",
+  );
+  logged.mockRestore();
+});
+
 it("reports a readable release with nothing pinned as read", async () => {
   mocks.selectCurrentFactoryActivation.mockResolvedValue({ data: null });
   mocks.listFactoryScorerRevisionsByIds.mockResolvedValue([]);

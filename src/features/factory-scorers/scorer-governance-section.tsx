@@ -139,8 +139,8 @@ export function ScorerHealthSection({
   pause: ScorerPauseHistory | null;
   stats?: ScoreMetrics;
   hasCohorts?: boolean;
-  /** False when no revision of this scorer is in the release. */
-  scoring: boolean;
+  /** False when no revision of this scorer is in the release; null when the release could not be read. */
+  scoring: boolean | null;
   endpoint: string;
   canEdit: boolean;
   beforePauseRevision?: number;
@@ -174,6 +174,9 @@ export function ScorerHealthSection({
                 <dd className="mt-1">
                   {pause.paused ? (
                     <Status compact label="Paused" value="blocked" />
+                  ) : scoring === null ? (
+                    // The release is unknown, so only the pause setting is stated.
+                    <Status compact label="Not paused" value="not_started" />
                   ) : scoring ? (
                     <Status compact label="Accepting sampled evaluations" value="healthy" />
                   ) : (

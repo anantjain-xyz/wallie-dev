@@ -390,6 +390,32 @@ it("links a reader to the rubric and exact attempts retained in the calibration 
   );
 });
 
+it("states only the pause setting when the release could not be read", () => {
+  const section = (paused: boolean) => (
+    <ScorerHealthSection
+      canEdit={false}
+      endpoint={scorerGovernanceEndpoint({ workspaceId: id(20), factoryId: id(21) }, id(23))}
+      historyPath="/w/wallie/scorers/detail"
+      pause={{
+        paused,
+        revision: 1,
+        updated_at: at,
+        history: [],
+        next_before_pause_revision: null,
+      }}
+      scoring={null}
+    />
+  );
+  const view = render(section(false));
+  expect(screen.getByText("Not paused")).toBeVisible();
+  expect(screen.queryByText("Accepting sampled evaluations")).toBeNull();
+  expect(screen.queryByText("Not scoring yet")).toBeNull();
+
+  view.rerender(section(true));
+  expect(screen.getByText("Paused")).toBeVisible();
+  expect(screen.queryByText("Not paused")).toBeNull();
+});
+
 it("names the last pause change from the current pause revision", () => {
   render(
     <ScorerHealthSection

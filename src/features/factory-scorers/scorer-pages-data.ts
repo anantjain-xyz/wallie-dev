@@ -157,10 +157,17 @@ export async function loadScorerDetail(
   const releaseUnavailable = !release || !pins;
   const inRelease = pins ? (pinnedByScorer(pins).get(scorerId) ?? null) : null;
   // Without an exact revision the page opens on the one the release pins, else the latest.
+  // Opening on the pinned one is a convenience: if it cannot be read the page opens on
+  // the latest, which loaded, and still says which revision the release pins.
   const selected = revisionId
     ? exactRevision
     : inRelease && inRelease.id !== latest.id
-      ? await readFactoryScorerRevision(supabase, { ...key, revisionId: inRelease.id })
+      ? ((await readFactoryScorerRevision(supabase, { ...key, revisionId: inRelease.id }).catch(
+          () => {
+            console.error("[factory-scorers] could not load the revision the release pins");
+            return null;
+          },
+        )) ?? latest)
       : latest;
   if (!selected) return null;
   return {

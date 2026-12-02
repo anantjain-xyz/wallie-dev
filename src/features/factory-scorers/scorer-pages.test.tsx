@@ -353,18 +353,20 @@ it("ties the saved notice to the saved revision, whatever is latest or pinned no
   ).toBe(latestId);
 });
 
+const unreadRelease = {
+  scorer,
+  latest,
+  selected: latest,
+  inRelease: null,
+  activationNumber: null,
+  activePins: [],
+  releaseUnavailable: true,
+  revisions: [latest, previous],
+  nextBeforeRevisionNumber: null,
+};
+
 it("keeps the scorer page and its pause control when the release cannot be read", async () => {
-  mocks.loadScorerDetail.mockResolvedValue({
-    scorer,
-    latest,
-    selected: latest,
-    inRelease: null,
-    activationNumber: null,
-    activePins: [],
-    releaseUnavailable: true,
-    revisions: [latest, previous],
-    nextBeforeRevisionNumber: null,
-  });
+  mocks.loadScorerDetail.mockResolvedValue(unreadRelease);
   render(await readDetail(undefined, undefined, latestId));
   expect(bar().getByText("Unavailable")).toBeVisible();
   expect(bar().queryByText("None, nothing is scored yet")).toBeNull();
@@ -385,6 +387,19 @@ it("keeps the scorer page and its pause control when the release cannot be read"
     ),
   ).toBeVisible();
   expect(document.getElementById("scorer-health")).toBeInTheDocument();
+});
+
+it("asks before the release link leaves unsaved rubric edits behind", async () => {
+  mocks.loadScorerDetail.mockResolvedValue(unreadRelease);
+  render(<PortalRootProvider>{await readDetail()}</PortalRootProvider>);
+  const rubric = screen.getByRole("textbox", { name: "Rubric" });
+  fireEvent.change(rubric, { target: { value: "Edited rule." } });
+
+  fireEvent.click(bar().getByRole("link", { name: "Open Runtime & Releases" }));
+  expect(await screen.findByRole("button", { name: "Discard changes" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+  expect(rubric).toHaveValue("Edited rule.");
+  expect(bar().getByRole("link", { name: "Unsaved edits" })).toBeVisible();
 });
 
 it("gives a read-only member the latest rubric as text and no authoring or pin controls", async () => {

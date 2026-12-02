@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 
-import { BlockedNote, PinnedStatus, type PinnedStatusItem } from "@/components/ui/page-sections";
+import { PinnedStatus, type PinnedStatusItem } from "@/components/ui/page-sections";
 import { OnThisPage, PinnedBar } from "@/components/ui/page-sections-client";
 import { Status } from "@/components/ui/status";
 import { pinRevisionLabel } from "@/lib/factory-definitions/release-labels";
@@ -109,9 +109,13 @@ export function ScorerPinnedBar({
         {releaseUnavailable || saved ? (
           <div className="space-y-1">
             {releaseUnavailable ? (
-              <BlockedNote href={releaseHref} linkLabel="Open Runtime & Releases">
-                Couldn’t read the release, so release status is not shown.
-              </BlockedNote>
+              // Not `BlockedNote`: its link would leave the page without asking about unsaved edits.
+              <p className="type-secondary max-w-[65ch] text-muted">
+                Couldn’t read the release, so release status is not shown.{" "}
+                <ScorerDraftLink className={valueLink} href={releaseHref}>
+                  Open Runtime & Releases
+                </ScorerDraftLink>
+              </p>
             ) : null}
             {saved}
           </div>

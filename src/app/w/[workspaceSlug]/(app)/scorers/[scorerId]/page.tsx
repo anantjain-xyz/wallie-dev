@@ -293,7 +293,7 @@ export default async function ScorerDetailPage({
               }
               historyPath={scorerHealthHistoryPath(governancePath, governance)}
               pause={governance.pause}
-              scoring={releaseUnavailable || inRelease !== null}
+              scoring={releaseUnavailable ? null : inRelease !== null}
               stats={trend?.trend?.totals}
             />
             {canEdit ? (
