@@ -158,6 +158,22 @@ describe("FactoryOverviewView", () => {
     expect(markup).toContain("A draft is saved; nothing is published yet.");
   });
 
+  it("offers a neutral link when it could not check for a saved draft", () => {
+    const markup = render({ ...unpublishedData, hasDraft: null });
+
+    expect(primaryButtons(markup)).toEqual([]);
+    expect(markup).toContain("Couldn’t check for a saved draft.");
+    expect(markup).toContain(`class="ui-button shrink-0" href="${runtimePath}"`);
+    expect(markup).toContain("Open Runtime &amp; Releases");
+    expect(markup).not.toContain("Configure runtime</a>");
+    expect(markup).not.toContain("Draft saved");
+    expect(markup).not.toContain("No draft saved");
+
+    const live = render({ ...publishedData, hasDraft: null });
+    expect(live).toContain("Release #4 is live. Couldn’t check for a saved draft.");
+    expect(live).not.toContain("A saved draft is waiting.");
+  });
+
   it("summarizes the live release with New session as the one primary action", () => {
     const markup = render(publishedData);
 

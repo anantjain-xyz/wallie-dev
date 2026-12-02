@@ -249,7 +249,12 @@ export function FactoryOverviewView({
 
   function runtimeRow(): RowContent {
     if (published) {
-      const draft = data.hasDraft ? " A saved draft is waiting." : "";
+      const draft =
+        data.hasDraft === null
+          ? " Couldn’t check for a saved draft."
+          : data.hasDraft
+            ? " A saved draft is waiting."
+            : "";
       return {
         details: [
           `Edit the runtime, test it and publish releases. ${releaseLabel(published.activationNumber)} is live.${draft}`,
@@ -259,9 +264,11 @@ export function FactoryOverviewView({
     if (unpublished) {
       return {
         details: [
-          data.hasDraft
-            ? "Repository, sandbox, model and stages. A draft is saved; nothing is published yet."
-            : "Repository, sandbox, model and stages. No draft saved and nothing published yet.",
+          data.hasDraft === null
+            ? "Repository, sandbox, model and stages. Nothing is published yet. Couldn’t check for a saved draft."
+            : data.hasDraft
+              ? "Repository, sandbox, model and stages. A draft is saved; nothing is published yet."
+              : "Repository, sandbox, model and stages. No draft saved and nothing published yet.",
         ],
       };
     }
@@ -374,10 +381,13 @@ function SetupChecklist({
   stages,
 }: {
   canManageDefinition: boolean;
-  hasDraft: boolean;
+  /** `null` when the draft lookup failed. */
+  hasDraft: boolean | null;
   runtimeHref?: string;
   stages: string | null;
 }) {
+  const unknownDraft = canManageDefinition && hasDraft === null;
+  const unchecked = "Couldn’t check for a saved draft.";
   const waiting = "Waiting on a workspace owner or admin.";
   const configure = `Choose the repository, sandbox, model and stages, then save a draft.${stages ? ` Stages start as ${stages}.` : ""}`;
   const test = "Run the configuration test on the saved draft, then publish the first release.";
@@ -392,13 +402,23 @@ function SetupChecklist({
       <ol className="ui-sheet divide-y divide-border">
         <OverviewSetupStep
           action={
-            runtimeHref && !hasDraft ? (
+            runtimeHref && unknownDraft ? (
+              <Link className="ui-button shrink-0" href={runtimeHref} prefetch={false}>
+                Open Runtime &amp; Releases
+              </Link>
+            ) : runtimeHref && hasDraft === false ? (
               <Link className="ui-button-primary shrink-0" href={runtimeHref} prefetch={false}>
                 Configure runtime
               </Link>
             ) : undefined
           }
-          description={canManageDefinition ? configure : `${configure} ${waiting}`}
+          description={
+            !canManageDefinition
+              ? `${configure} ${waiting}`
+              : unknownDraft
+                ? `${configure} ${unchecked}`
+                : configure
+          }
           number={1}
           status={hasDraft ? <Status label="Draft saved" value="healthy" /> : undefined}
           title="Configure the runtime"
@@ -442,7 +462,7 @@ function LiveRelease({
   release,
   runtimeHref,
 }: {
-  hasDraft: boolean;
+  hasDraft: boolean | null;
   newSessionHref: string;
   /** Null when the release could not be loaded or verified. */
   release: FactoryOverviewPublishedRelease | null;

@@ -48,10 +48,11 @@ export type FactoryOverviewData = {
   release: FactoryOverviewReleaseState;
   /**
    * A draft saved on top of what is live: based on the current release, or on
-   * nothing while no release is published. Always false for people who cannot
-   * manage the definition.
+   * nothing while no release is published. `null` when the lookup failed, so
+   * the page cannot say either way. Always false for people who cannot manage
+   * the definition (it is not read for them).
    */
-  hasDraft: boolean;
+  hasDraft: boolean | null;
   defaultStageNames: string[];
   agentsCount: number | null;
   scorersCount: number | null;
@@ -133,7 +134,7 @@ export async function loadFactoryOverviewData(
     // published does not read as waiting.
     canManageDefinition
       ? activationPromise.then(async (activation) => {
-          if (activation.error) return false;
+          if (activation.error) return null;
           const drafts = supabase.from("factory_definition_drafts").select("id").match(owner);
           const draft = await (
             activation.data
@@ -143,9 +144,9 @@ export async function loadFactoryOverviewData(
             .order("created_at", { ascending: false })
             .limit(1)
             .maybeSingle();
-          return Boolean(!draft.error && draft.data);
+          return draft.error ? null : Boolean(draft.data);
         })
-      : Promise.resolve(false),
+      : Promise.resolve<boolean | null>(false),
     supabase.from("factory_agents").select("id", { count: "exact", head: true }).match(owner),
     supabase.from("factory_scorers").select("id", { count: "exact", head: true }).match(owner),
     factory.canManage
