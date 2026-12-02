@@ -300,7 +300,6 @@ describe("FactoryOverviewView", () => {
       names.map((name) => {
         const link = within(screen.getByRole("region", { name: section })).getByRole("link", {
           name,
-          exact: true,
         });
         return [name, link.getAttribute("href")];
       });
