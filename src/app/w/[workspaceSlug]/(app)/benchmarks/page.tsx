@@ -145,7 +145,7 @@ async function BenchmarksPage({
 
   if (!hasSuites) {
     const recentRuns =
-      canEdit && !hasTasks
+      canEdit && hasTasks === false
         ? await loadWorkspaceRunCatalogPage({
             supabase: scope.supabase,
             workspaceId,
@@ -166,6 +166,17 @@ async function BenchmarksPage({
                   : "A factory manager can create a suite to compare configurations on the same work."
               }
               headline={`${factory.name} has no benchmark suites yet.`}
+            />
+          ) : hasTasks === null ? (
+            <Verdict
+              action={
+                <Link className="ui-button ui-button-primary" href={newSuiteHref}>
+                  New suite
+                </Link>
+              }
+              detail="Could not check whether this factory has captured tasks. Reload the page to try again, or start a suite and pick from the tasks it lists."
+              headline={`${factory.name} has no benchmark suites yet.`}
+              tone="warn"
             />
           ) : hasTasks ? (
             <Verdict

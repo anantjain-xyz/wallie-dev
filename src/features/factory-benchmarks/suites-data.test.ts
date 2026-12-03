@@ -13,7 +13,7 @@ vi.mock("@/lib/factory-benchmarks/comparison", async (importOriginal) => ({
 
 import { BenchmarkComparisonError } from "@/lib/factory-benchmarks/comparison";
 
-import { loadBenchmarkComparisonHistory } from "./suites-data";
+import { hasBenchmarkTasks, loadBenchmarkComparisonHistory } from "./suites-data";
 
 const scope = {
   factory: { id: "factory-1", canManage: true },
@@ -57,4 +57,18 @@ it("returns the whole history when every page loads", async () => {
     items: [item],
     complete: true,
   });
+});
+
+it("reports task presence as unknown when the task read fails", async () => {
+  const result = { data: null, error: { message: "timeout" } };
+  const query = {
+    select: () => query,
+    eq: () => query,
+    limit: async () => result,
+  };
+  const taskScope = {
+    ...scope,
+    supabase: { from: () => query },
+  } as unknown as Parameters<typeof hasBenchmarkTasks>[0];
+  await expect(hasBenchmarkTasks(taskScope)).resolves.toBeNull();
 });

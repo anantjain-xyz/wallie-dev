@@ -83,7 +83,7 @@ export default async function BenchmarkSuitePage({
   const { factory, workspaceId } = scope;
   const { selected, latest, editable, members, latestTasks, choices, revisions, nextBefore } =
     detail;
-  const [comparisonOptions, history] = await Promise.all([
+  const [comparisonOptions, { history, historyReadAt }] = await Promise.all([
     comparing && members.length > 0
       ? loadBenchmarkExperimentAxes({
           workspaceId,
@@ -93,10 +93,11 @@ export default async function BenchmarkSuitePage({
           admin: createSupabaseAdminClient(),
         })
       : null,
+    // Stamped when the history read finishes, not when the slower option read does.
     loadBenchmarkComparisonHistory(scope, {
       workspaceSlug,
       suiteRevisionId: resultsScope === "revision" ? selected.id : undefined,
-    }),
+    }).then((loaded) => ({ history: loaded, historyReadAt: new Date().toISOString() })),
   ]);
   // The factory-wide history is newest first; keep this suite's comparisons.
   const comparisons = history && {
@@ -112,8 +113,13 @@ export default async function BenchmarkSuitePage({
     before: page.data.before,
     results: resultsScope === "revision" ? "revision" : undefined,
   };
-  // Opening or closing a task keeps an open comparison form, and what was chosen in it.
-  const taskQuery = comparing ? { ...revisionQuery, compare: "1" } : revisionQuery;
+  // Links that stay on this revision keep an open comparison or edit form, and
+  // what was chosen in it.
+  const stayQuery = {
+    ...revisionQuery,
+    compare: comparing ? "1" : undefined,
+    edit: editing ? "suite" : undefined,
+  };
   const historical = selected.id !== latest.id;
   const now = new Date().toISOString();
   const stats = suiteTaskStats(members);
@@ -196,7 +202,7 @@ export default async function BenchmarkSuitePage({
           ) : comparisons ? (
             // The history is read a page at a time, so this is when the read
             // finished, not one instant every count shares.
-            <Freshness>Trial counts read {formatUtcDateTime(now)}</Freshness>
+            <Freshness>Trial counts read {formatUtcDateTime(historyReadAt)}</Freshness>
           ) : undefined
         }
         label="Suite filters"
@@ -206,12 +212,12 @@ export default async function BenchmarkSuitePage({
           <SegmentedControl
             items={[
               {
-                href: `${suitePath({ ...revisionQuery, results: "revision" })}#results`,
+                href: `${suitePath({ ...stayQuery, results: "revision" })}#results`,
                 label: "Results for this revision",
                 value: "revision",
               },
               {
-                href: `${suitePath({ ...revisionQuery, results: undefined })}#results`,
+                href: `${suitePath({ ...stayQuery, results: undefined })}#results`,
                 label: "All revisions",
                 value: "all",
               },
@@ -221,7 +227,9 @@ export default async function BenchmarkSuitePage({
           />
         ) : null}
         {page.data.before ? (
-          <FilterButton href={suitePath({ revision: selected.id })}>Latest revisions</FilterButton>
+          <FilterButton href={suitePath({ ...revisionQuery, before: undefined })}>
+            Latest revisions
+          </FilterButton>
         ) : null}
         {nextBefore ? (
           <FilterButton href={suitePath({ ...revisionQuery, before: nextBefore })}>
@@ -314,13 +322,13 @@ export default async function BenchmarkSuitePage({
                     stats={stats}
                   />
                   <SuiteTaskTable
-                    closeHref={`${suitePath(taskQuery)}#suite-membership`}
+                    closeHref={`${suitePath(stayQuery)}#suite-membership`}
                     factoryId={factory.id}
                     latestTasks={latestTasks}
                     members={members}
                     selectedTaskId={typeof query.task === "string" ? query.task : undefined}
                     selectionTags={selected.selection_tags}
-                    taskHref={(id) => `${suitePath({ ...taskQuery, task: id })}#task-${id}`}
+                    taskHref={(id) => `${suitePath({ ...stayQuery, task: id })}#task-${id}`}
                     workspaceId={workspaceId}
                     workspaceSlug={workspaceSlug}
                   />
@@ -386,7 +394,9 @@ export default async function BenchmarkSuitePage({
             description={
               resultsScope === "revision"
                 ? `Comparisons run on revision ${selected.revision_number}.`
-                : "Every comparison run on this suite. Different suite revisions replay different tasks, so compare within a revision."
+                : comparisons.complete
+                  ? "Every comparison run on this suite. Different suite revisions replay different tasks, so compare within a revision."
+                  : "Comparisons on this suite among the factory’s newest 500. Different suite revisions replay different tasks, so compare within a revision."
             }
             headingId="results-heading"
             id="results"
@@ -405,7 +415,7 @@ export default async function BenchmarkSuitePage({
                       No comparison was saved for revision {selected.revision_number}.{" "}
                       <Link
                         className="underline underline-offset-4"
-                        href={`${suitePath({ ...revisionQuery, results: undefined })}#results`}
+                        href={`${suitePath({ ...stayQuery, results: undefined })}#results`}
                       >
                         Show all revisions
                       </Link>

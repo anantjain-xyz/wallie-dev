@@ -99,14 +99,25 @@ export async function loadBenchmarkScope(
 type Scope = NonNullable<Awaited<ReturnType<typeof loadBenchmarkScope>>>;
 type TaskScope = Pick<Scope, "supabase" | "workspaceId"> & { factory: { id: string } };
 
-export async function hasBenchmarkTasks({ supabase, workspaceId, factory }: Scope) {
+/**
+ * Whether the factory has any captured task, or null when that could not be
+ * read: the catalog shows its suites either way and says the answer is unknown.
+ */
+export async function hasBenchmarkTasks({
+  supabase,
+  workspaceId,
+  factory,
+}: Scope): Promise<boolean | null> {
   const { data, error } = await supabase
     .from("factory_benchmark_tasks")
     .select("id")
     .eq("workspace_id", workspaceId)
     .eq("factory_id", factory.id)
     .limit(1);
-  if (error) throw error;
+  if (error) {
+    console.error("[benchmarks] could not check for captured tasks", error);
+    return null;
+  }
   return data.length > 0;
 }
 
