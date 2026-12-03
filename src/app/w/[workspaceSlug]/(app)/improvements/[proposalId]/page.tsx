@@ -490,25 +490,26 @@ export default async function ImprovementPage({
 
         <section aria-label="Proposal summary" className="ui-sheet min-w-0 overflow-hidden">
           <Stepper label="Proposal lifecycle" steps={lifecycle.steps} />
-          <dl className="grid border-t border-border text-sm sm:grid-cols-2 sm:divide-x sm:divide-border">
-            <div className="min-w-0 space-y-1 px-4 py-4 sm:px-5">
-              <dt className="type-label text-muted">Predicted benefit</dt>
-              <dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">
-                {proposal.expectedBenefit}
-              </dd>
-            </div>
-            <div className="min-w-0 space-y-1 border-t border-border px-4 py-4 sm:border-t-0 sm:px-5">
-              <dt className="type-label text-muted">Regression risks</dt>
-              <dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">
-                {proposal.regressionRisks || "None recorded"}
-              </dd>
-            </div>
-          </dl>
+          {adopted ? null : (
+            <dl className="grid border-t border-border text-sm sm:grid-cols-2 sm:divide-x sm:divide-border">
+              <div className="min-w-0 space-y-1 px-4 py-4 sm:px-5">
+                <dt className="type-label text-muted">Predicted benefit</dt>
+                <dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                  {proposal.expectedBenefit}
+                </dd>
+              </div>
+              <div className="min-w-0 space-y-1 border-t border-border px-4 py-4 sm:border-t-0 sm:px-5">
+                <dt className="type-label text-muted">Regression risks</dt>
+                <dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                  {proposal.regressionRisks || "None recorded"}
+                </dd>
+              </div>
+            </dl>
+          )}
         </section>
 
         {adopted ? (
           <>
-            {outcomeSection}
             <section aria-labelledby="earlier-steps-title" className="min-w-0 space-y-4">
               <header className="space-y-1">
                 <h2 className="type-section-title" id="earlier-steps-title">
@@ -555,6 +556,7 @@ export default async function ImprovementPage({
                 </ImprovementCollapsedStep>
               </div>
             </section>
+            {outcomeSection}
           </>
         ) : (
           <>
