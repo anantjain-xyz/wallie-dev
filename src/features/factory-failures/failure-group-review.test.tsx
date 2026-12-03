@@ -276,6 +276,8 @@ it("requests a diagnosis with the default agent, retries with the same request I
     "The diagnosis finished. Proposals drafted from it appear in Improvements.",
   );
   expect(within(dialog).getByRole("link", { name: "Improvements for this group" })).toBeTruthy();
+  // Proposals drafted by the diagnosis show up once the server data reloads.
+  expect(refresh).toHaveBeenCalledOnce();
   // Every request control now opens the result instead of asking again.
   fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -363,4 +365,27 @@ it("keeps the diagnosis request ID after a server error", async () => {
   await within(dialog).findByText("Diagnosis queued. This page updates while it runs.");
   const [first, second] = fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init!.body)));
   expect(second.requestId).toBe(first.requestId);
+});
+
+it("tells an unavailable agent list apart from a factory with no saved prompts", async () => {
+  function dialogText(props: { agentsUnavailable?: boolean; agentsTruncated?: boolean }) {
+    return (
+      <OverlayProvider>
+        <FailureGroupActions endpoint="/review" label={null} revision={1} split={null} {...props}>
+          <DiagnosisButton agentsHref="/agents" improvementsHref="/improvements" />
+        </FailureGroupActions>
+      </OverlayProvider>
+    );
+  }
+  const { unmount } = render(dialogText({ agentsUnavailable: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Request diagnosis" }));
+  expect(
+    (await within(await screen.findByRole("dialog")).findByRole("alert")).textContent,
+  ).toContain("couldn’t be loaded");
+  unmount();
+  render(dialogText({ agentsTruncated: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Request diagnosis" }));
+  expect((await screen.findByRole("dialog")).textContent).toContain(
+    "none of the first 50 agents by name has one",
+  );
 });

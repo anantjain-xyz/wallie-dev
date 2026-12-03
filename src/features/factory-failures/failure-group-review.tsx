@@ -53,6 +53,12 @@ export type SplitPage = {
   nextPage: string | null;
 };
 
+export type DiagnosisAgents = {
+  agents: DiagnosisAgent[];
+  truncated: boolean;
+  unavailable: boolean;
+};
+
 export type DiagnosisAgent = { promptRevisionId: string; label: string; isDefault: boolean };
 
 const diagnosisStatuses = [
@@ -119,6 +125,7 @@ type ActionsContext = {
   diagnosis: DiagnosisState;
   agents: DiagnosisAgent[];
   agentsTruncated: boolean;
+  agentsUnavailable: boolean;
   inconclusive: boolean;
   requestDiagnosis: (promptRevisionId: string) => Promise<void>;
 };
@@ -145,6 +152,7 @@ export function FailureGroupActions({
   split,
   agents = [],
   agentsTruncated = false,
+  agentsUnavailable = false,
   inconclusive = false,
 }: {
   children: ReactNode;
@@ -159,6 +167,8 @@ export function FailureGroupActions({
   split: SplitPage | null;
   agents?: DiagnosisAgent[];
   agentsTruncated?: boolean;
+  /** The agent list couldn't be read, which is not the same as having none. */
+  agentsUnavailable?: boolean;
   inconclusive?: boolean;
 }) {
   const router = useRouter();
@@ -281,6 +291,11 @@ export function FailureGroupActions({
 
   const requestedId = diagnosis.kind === "requested" ? diagnosis.id : null;
   const requestedStatus = diagnosis.kind === "requested" ? diagnosis.status : null;
+  // A completed diagnosis may have drafted proposals: reload the server data
+  // once so the lifecycle and proposal counts catch up.
+  useEffect(() => {
+    if (requestedStatus === "completed") router.refresh();
+  }, [requestedId, requestedStatus, router]);
   useEffect(() => {
     if (!requestedId || !requestedStatus || !diagnosisReadEndpoint) return;
     if (isFinished(requestedStatus)) return;
@@ -347,6 +362,7 @@ export function FailureGroupActions({
         diagnosis,
         agents,
         agentsTruncated,
+        agentsUnavailable,
         inconclusive,
         requestDiagnosis,
       }}
@@ -469,7 +485,8 @@ export function DiagnosisButton({
   improvementsHref: string;
   agentsHref: string;
 }) {
-  const { agents, agentsTruncated, diagnosis, inconclusive, requestDiagnosis } = useActions();
+  const { agents, agentsTruncated, agentsUnavailable, diagnosis, inconclusive, requestDiagnosis } =
+    useActions();
   const [open, setOpen] = useState(false);
   const [choice, setChoice] = useState(
     () => (agents.find((agent) => agent.isDefault) ?? agents[0])?.promptRevisionId ?? "",
@@ -559,8 +576,12 @@ export function DiagnosisButton({
           </form>
         ) : (
           <div className="space-y-3">
-            <p className="type-secondary">
-              A diagnosis needs an agent with a saved prompt, and this factory has none yet.
+            <p className="type-secondary" role={agentsUnavailable ? "alert" : undefined}>
+              {agentsUnavailable
+                ? "The agents that can run a diagnosis couldn’t be loaded. Reload the page to try again."
+                : agentsTruncated
+                  ? "A diagnosis needs an agent with a saved prompt, and none of the first 50 agents by name has one."
+                  : "A diagnosis needs an agent with a saved prompt, and this factory has none yet."}
             </p>
             <Link className="ui-button" href={agentsHref} prefetch={false}>
               Open agents
