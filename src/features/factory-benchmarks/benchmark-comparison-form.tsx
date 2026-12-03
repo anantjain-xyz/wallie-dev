@@ -496,6 +496,9 @@ export function BenchmarkComparisonForm({
       // Saving never starts trials, so the receipt links on to the comparison page instead
       // of navigating away: the admin can still adjust the form and save another plan.
       setReceipt(saved);
+      // The plan is now in the suite's comparison history; re-read it so Results
+      // and the verdict agree with the receipt. Client state, the receipt included, stays.
+      router.refresh();
     },
   });
 
@@ -559,6 +562,16 @@ export function BenchmarkComparisonForm({
       Number(toolchainChanged) >
       1;
   const needsSeveral = changeAxis !== "several" && comparesMultipleAxes;
+  // In single-axis mode the named axis must be the change; a toolchain switch on
+  // its own is not one of the axes the admin chose.
+  const selectedAxis =
+    changeAxis === "several" ? undefined : axes.find(({ name }) => name === changeAxis);
+  const axisUnchanged =
+    !!selectedAxis &&
+    !!baselineResult.profile &&
+    !!candidateResult.profile &&
+    !sameConfiguration &&
+    baseline[selectedAxis.name] === candidate[selectedAxis.name];
   const planned = plannedTrials({
     repetitions: Number(repetitions),
     replayableTasks: replayableTaskCount,
@@ -569,6 +582,7 @@ export function BenchmarkComparisonForm({
     !!(baselineResult.profile && candidateResult.profile && policyAvailable && taskCount > 0) &&
     unavailableScorers.length === 0 &&
     !sameConfiguration &&
+    !axisUnchanged &&
     !needsSeveral &&
     !receipt;
 
@@ -728,6 +742,11 @@ export function BenchmarkComparisonForm({
             <p aria-live="polite" className="type-secondary text-danger">
               Choose a different configuration for the candidate.
             </p>
+          ) : axisUnchanged && selectedAxis ? (
+            <p aria-live="polite" className="type-secondary text-danger">
+              The candidate uses the baseline’s {selectedAxis.label.toLowerCase()}. Choose a
+              different one, or choose Several to compare another change.
+            </p>
           ) : null}
         </Substep>
         <Substep
@@ -781,6 +800,7 @@ export function BenchmarkComparisonForm({
             <div className="min-w-0 space-y-1">
               <SelectField
                 aria-describedby={policyHelpId}
+                aria-invalid={policyRevisionId && !policyAvailable ? true : undefined}
                 className="space-y-1"
                 emptyOption={{
                   label: options.policies.length
@@ -804,7 +824,10 @@ export function BenchmarkComparisonForm({
                 value={policyRevisionId}
                 wrap
               />
-              <p className="type-secondary text-muted" id={policyHelpId}>
+              <p
+                className={`type-secondary ${policyRevisionId && !policyAvailable ? "text-danger" : "text-muted"}`}
+                id={policyHelpId}
+              >
                 {policyRevisionId && !policyAvailable
                   ? "The selected replay policy revision is unavailable. Select a policy revision again."
                   : "Controls which tools execution can use."}
@@ -926,12 +949,26 @@ export function BenchmarkComparisonForm({
                   </ul>
                 </div>
               ) : null}
-              <Link
-                className="ui-button ui-button-primary mt-2 w-fit"
-                href={comparisonHref(receipt.experimentId)}
-              >
-                Start trials
-              </Link>
+              {receipt.eligibleTrialCount > 0 ? (
+                <Link
+                  className="ui-button ui-button-primary mt-2 w-fit"
+                  href={comparisonHref(receipt.experimentId)}
+                >
+                  Start trials
+                </Link>
+              ) : (
+                <>
+                  <p className="type-secondary text-muted">
+                    Every trial was left out, so this plan has nothing to run.
+                  </p>
+                  <Link
+                    className="ui-button mt-2 w-fit"
+                    href={comparisonHref(receipt.experimentId)}
+                  >
+                    Open the comparison
+                  </Link>
+                </>
+              )}
             </div>
           ) : null}
           <div className="flex flex-wrap gap-2">

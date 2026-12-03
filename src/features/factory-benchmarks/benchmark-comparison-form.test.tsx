@@ -8,8 +8,8 @@ import type { BenchmarkAxisCatalog } from "@/lib/factory-benchmarks/experiment-a
 
 import { BenchmarkComparisonForm } from "./benchmark-comparison-form";
 
-const { push } = vi.hoisted(() => ({ push: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh: vi.fn() }) }));
+const { push, refresh } = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh }) }));
 
 const id = (part: number) => `61900000-0000-4000-8000-${String(part).padStart(12, "0")}`;
 const modelKey = "openai/gpt-4.1-2025-04-14";
@@ -61,6 +61,7 @@ const scope = {
 afterEach(() => {
   cleanup();
   push.mockClear();
+  refresh.mockClear();
   vi.unstubAllGlobals();
 });
 
@@ -138,6 +139,8 @@ it("retains the reviewable suite revision and blocks a changed digest until inte
     `/w/acme/benchmarks/${scope.suiteId}/comparisons/${command.experimentId}?factory=${scope.factoryId}`,
   );
   expect(push).not.toHaveBeenCalled();
+  // The suite's Results re-read the history so they include the saved plan.
+  expect(refresh).toHaveBeenCalledOnce();
 });
 
 it("does not submit an intentionally saved empty revision", () => {
@@ -238,4 +241,65 @@ it("opens Advanced settings when one of its fields is invalid", () => {
   fireEvent.change(seed, { target: { value: "" } });
   fireEvent.invalid(seed);
   expect(details).toHaveAttribute("open");
+});
+
+it("blocks a single-axis candidate whose chosen axis did not change", () => {
+  const other = {
+    ...profile,
+    id: id(12),
+    toolchain: "Codex 0.90.0",
+    toolchainDigest: "e".repeat(64),
+  };
+  render(
+    <BenchmarkComparisonForm {...scope} options={{ ...options, profiles: [profile, other] }} />,
+  );
+  const baseline = within(screen.getByRole("group", { name: "Baseline" }));
+  choose(baseline.getByRole("combobox", { name: "Toolchain" }), /^Codex 0\.88\.0/);
+  const candidate = within(screen.getByRole("group", { name: "Candidate" }));
+  choose(candidate.getByRole("combobox", { name: "Factory revision" }), /Plan → Review/);
+  choose(candidate.getByRole("combobox", { name: "Toolchain" }), /^Codex 0\.90\.0/);
+  expect(
+    screen.getByText(
+      "The candidate uses the baseline’s factory revision. Choose a different one, or choose Several to compare another change.",
+    ),
+  ).toBeVisible();
+  expect(screen.getByRole("button", { name: "Save plan" })).toBeDisabled();
+});
+
+it("offers the comparison, not Start trials, when every trial was left out", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof globalThis.fetch>(async (_input, init) => {
+      const command = JSON.parse(String(init?.body));
+      return Response.json({
+        experimentId: command.experimentId,
+        suiteRevisionId: scope.suiteRevisionId,
+        policyRevisionId: options.policies[0].id,
+        repetitions: 3,
+        taskCount: scope.taskCount,
+        candidateCount: 2,
+        expectedTrialCount: 12,
+        materializedTrialCount: 12,
+        eligibleTrialCount: 0,
+        ineligibleTrialCount: 12,
+      });
+    }),
+  );
+  render(<BenchmarkComparisonForm {...scope} options={options} />);
+  chooseCandidateRevision();
+  fireEvent.click(screen.getByRole("button", { name: "Save plan" }));
+  expect(await screen.findByText(/this plan has nothing to run/)).toBeVisible();
+  expect(screen.queryByRole("link", { name: "Start trials" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Open the comparison" })).toBeVisible();
+});
+
+it("marks a replay policy that is no longer offered as invalid", () => {
+  const { rerender } = render(<BenchmarkComparisonForm {...scope} options={options} />);
+  const policy = screen.getByRole("combobox", { name: "Replay policy revision" });
+  expect(policy).not.toHaveAttribute("aria-invalid");
+  rerender(<BenchmarkComparisonForm {...scope} options={{ ...options, policies: [] }} />);
+  expect(screen.getByRole("combobox", { name: "Replay policy revision" })).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
 });
