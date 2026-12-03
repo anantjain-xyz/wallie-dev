@@ -27,7 +27,23 @@ type ScheduleCommand =
  * refreshed page no longer offers the control, which would take the success
  * message and focus with it. Each control refreshes once the member moves on.
  */
-function useSchedule(endpoint: string, successText: string) {
+/**
+ * The route answers with the schedule as it now stands. A repeated command can
+ * acknowledge a schedule that is paused or canceled, so the message follows the
+ * returned state rather than the command that was sent.
+ */
+function resultText(activeText: string) {
+  return (payload: unknown) => {
+    const state =
+      payload && typeof payload === "object" && "state" in payload ? payload.state : undefined;
+    if (state === "active") return activeText;
+    if (state === "paused") return "The schedule is paused, so no trials were started.";
+    if (state === "canceled") return "The schedule is canceled, so no trials will start.";
+    return "The request was accepted.";
+  };
+}
+
+function useSchedule(endpoint: string, activeText: string) {
   const [message, setMessage] = useState<FlashMessage | null>(null);
   const [done, setDone] = useState(false);
   const action = useApiAction<unknown, [ScheduleCommand]>({
@@ -39,7 +55,7 @@ function useSchedule(endpoint: string, successText: string) {
       }),
     errorText: "Could not change the comparison’s schedule.",
     setFlashMessage: setMessage,
-    successText,
+    successText: resultText(activeText),
     onSuccess: () => setDone(true),
   });
   return { action, done, message, setMessage };

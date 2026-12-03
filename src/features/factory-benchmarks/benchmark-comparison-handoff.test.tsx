@@ -73,10 +73,10 @@ it("hands off only the exact authorized schedule pins", () => {
   ).toEqual({ kind: "resume", endpoint });
 });
 
-function mockFetch(ok = true) {
+function mockFetch(ok = true, state = "active") {
   const fetchMock = vi.fn<typeof fetch>(
     async () =>
-      new Response(JSON.stringify(ok ? { ok: true } : { error: "nope" }), {
+      new Response(JSON.stringify(ok ? { state } : { error: "nope" }), {
         status: ok ? 200 : 409,
         headers: { "Content-Type": "application/json" },
       }),
@@ -213,3 +213,12 @@ it.each([true, false])(
     expect(window.location.search).toBe(`?afterTrialId=${trialId}`);
   },
 );
+
+it("reports the returned schedule state instead of assuming the command took effect", async () => {
+  mockFetch(true, "paused");
+  render(<BenchmarkComparisonResume endpoint={endpoint} />);
+  fireEvent.click(screen.getByRole("button", { name: "Resume trials" }));
+  expect(
+    await screen.findByText("The schedule is paused, so no trials were started."),
+  ).toBeVisible();
+});
