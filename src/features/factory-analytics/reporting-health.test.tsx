@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { flowSummary, readyPeriod } from "./analytics-test-fixtures";
@@ -72,20 +72,20 @@ it("shows freshness facts, report coverage and the first recorded day", async ()
       },
     },
   };
-  render(
-    await ReportingHealth({
-      supabase: { rpc: () => ({ abortSignal }) } as unknown as Supabase,
-      workspaceId: "workspace",
-      factoryId: "factory",
-      // A pending report read is awaited alongside the health read.
-      periods: Promise.resolve({ primary, comparison: null }),
-      showSinceHref: (day) => `?from=${day}`,
-    }),
-  );
+  const body = await ReportingHealth({
+    supabase: { rpc: () => ({ abortSignal }) } as unknown as Supabase,
+    workspaceId: "workspace",
+    factoryId: "factory",
+    periods: Promise.resolve({ primary, comparison: null }),
+    showSinceHref: (day) => `?from=${day}`,
+  });
+  await act(async () => {
+    render(body);
+  });
   expect(screen.getByText("Current")).toBeVisible();
   expect(screen.getByText(/^20 Nov.*10:00 UTC$/)).toBeVisible();
   expect(screen.getByText("nothing")).toBeVisible();
-  const coverage = within(screen.getByRole("group", { name: /Recording coverage/ }));
+  const coverage = within(await screen.findByRole("group", { name: /Recording coverage/ }));
   expect(coverage.getByText("since 6 Nov")).toBeInTheDocument();
   expect(coverage.getByText("not recorded")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Show since 7 Nov 2026" })).toHaveAttribute(
@@ -93,4 +93,50 @@ it("shows freshness facts, report coverage and the first recorded day", async ()
     "?from=2026-11-07",
   );
   expect(screen.queryByRole("button", { name: /projection/ })).not.toBeInTheDocument();
+});
+
+it("shows status and controls before the report read lands, then fills in coverage", async () => {
+  const health = {
+    status: "paused",
+    canManage: true,
+    paused: true,
+    pausedAt: "2026-11-20T10:00:00Z",
+    oldestPendingAt: null,
+    lagSeconds: null,
+    lastAttemptAt: "2026-11-20T10:00:00Z",
+    lastSuccessAt: "2026-11-20T10:00:00Z",
+    sourceSnapshotAt: "2026-11-20T10:00:00Z",
+    failedAt: null,
+    retryAfter: null,
+    failedAttempts: 0,
+    rebuild: { state: "idle", requestedAt: null, completedAt: null },
+    evaluatedAt: "2026-11-20T10:05:00Z",
+  };
+  const abortSignal = vi.fn().mockResolvedValue({ data: health, error: null });
+  let land: (periods: Parameters<typeof ReportingHealth>[0]["periods"]) => void = () => {};
+  const periods = new Promise<Awaited<Parameters<typeof ReportingHealth>[0]["periods"]>>(
+    (resolve) => {
+      land = resolve as typeof land;
+    },
+  );
+  const body = await ReportingHealth({
+    supabase: { rpc: () => ({ abortSignal }) } as unknown as Supabase,
+    workspaceId: "workspace",
+    factoryId: "factory",
+    periods,
+    showSinceHref: (day) => `?from=${day}`,
+  });
+  await act(async () => {
+    render(body);
+  });
+  expect(screen.getByText("Paused", { exact: true })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Resume projection" })).toBeVisible();
+  expect(screen.getByText("Loading recording coverage…")).toBeVisible();
+  expect(screen.queryByText("Recording since")).not.toBeInTheDocument();
+  await act(async () => {
+    land({ primary: readyPeriod(window), comparison: null });
+  });
+  expect(await screen.findByRole("group", { name: /Recording coverage/ })).toBeVisible();
+  expect(screen.getByText("Recording since")).toBeVisible();
+  expect(screen.queryByText("Loading recording coverage…")).not.toBeInTheDocument();
 });

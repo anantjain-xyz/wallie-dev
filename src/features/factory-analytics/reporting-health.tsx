@@ -1,5 +1,7 @@
 import "server-only";
 
+import { Suspense } from "react";
+
 import { formatDuration, formatUtcDate, formatUtcDateTime } from "@/components/insights/format";
 import { FactList, type Fact } from "@/components/insights/lists";
 import { Timeline } from "@/components/insights/timeline";
@@ -46,7 +48,7 @@ export async function ReportingHealth({
   supabase,
   workspaceId,
   factoryId,
-  periods: periodsRead,
+  periods,
   showSinceHref,
 }: {
   supabase: AuthenticatedWorkspaceContext["supabase"];
@@ -54,26 +56,19 @@ export async function ReportingHealth({
   factoryId: string;
   /**
    * Null while the outcome reads failed: coverage is then not shown. A pending
-   * read is awaited alongside the health read, so a slow report never delays
-   * the projection status and controls' own timeout.
+   * read fills in the coverage parts on its own; the status, processing facts
+   * and controls render from the health read alone, so a slow report never
+   * delays operator recovery.
    */
   periods: Periods | null | Promise<Periods | null>;
   /** The page starting on the given day (YYYY-MM-DD). */
   showSinceHref: (day: string) => string;
 }) {
-  const [health, periods] = await Promise.all([
-    readHealth(supabase, workspaceId, factoryId),
-    periodsRead,
-  ]);
+  const health = await readHealth(supabase, workspaceId, factoryId);
   const status = health
     ? projectionStatuses[health.status]
     : { label: "Health unavailable", value: "needs_attention" as const };
   const rebuild = health?.rebuild;
-  const primary = periods?.primary ?? null;
-  const flow = primary ? flowOf(primary) : null;
-  const lanes = primary ? coverageLanes(primary) : null;
-  const sinceDay =
-    primary && flow ? recordingStartDay(primary.window, flow.coverage.lifecycleFrom) : null;
   const facts: Fact[] = health
     ? [
         {
@@ -86,12 +81,6 @@ export async function ReportingHealth({
           label: "Waiting to be processed",
           value:
             health.lagSeconds === null ? "nothing" : `${formatDuration(health.lagSeconds)} behind`,
-        },
-        {
-          label: "Recording since",
-          value: flow?.coverage.lifecycleFrom
-            ? formatUtcDate(flow.coverage.lifecycleFrom)
-            : "unavailable",
         },
         ...(rebuild && rebuild.state !== "idle"
           ? [
@@ -118,8 +107,6 @@ export async function ReportingHealth({
           : []),
       ]
     : [];
-  const axisStart = periods?.comparison?.window.from ?? primary?.window.from;
-  const axisEnd = primary?.window.to;
   return (
     <ContentSection
       actions={<Status compact label={status.label} value={status.value} />}
@@ -145,52 +132,21 @@ export async function ReportingHealth({
             ) : null}
           </div>
         )}
-        {lanes && axisStart && axisEnd && primary ? (
-          <div className="space-y-2 p-4 sm:p-5">
-            <h3 className="text-sm font-semibold">What each report covers</h3>
-            <Timeline
-              end={axisEnd}
-              label="Recording coverage against the reporting periods"
-              lanes={lanes.map((lane) => ({
-                key: lane.key,
-                label: lane.label,
-                value: coverageText({ from: axisStart, to: axisEnd }, lane.from),
-                spans:
-                  lane.from && Date.parse(lane.from) < Date.parse(axisEnd)
-                    ? [
-                        {
-                          start:
-                            Date.parse(lane.from) > Date.parse(axisStart) ? lane.from : axisStart,
-                          end: axisEnd,
-                          tone: "good" as const,
-                          label: `${lane.label} recorded`,
-                        },
-                      ]
-                    : [],
-              }))}
-              markers={
-                periods?.comparison
-                  ? [{ at: primary.window.from, label: "This period starts" }]
-                  : []
-              }
-              start={axisStart}
-            />
-          </div>
-        ) : null}
-        {sinceDay ? (
-          <SheetFoot
-            links={
-              <TextLink href={showSinceHref(sinceDay)}>
-                {`Show since ${formatUtcDate(sinceDay)}`}
-              </TextLink>
-            }
-          >
-            <p>
-              Recording began inside this period, so earlier days have no data. Start the period on
-              the first recorded day to read only recorded days.
-            </p>
-          </SheetFoot>
-        ) : null}
+        <Suspense
+          fallback={
+            <div className="p-4 sm:p-5">
+              <p className="text-xs text-muted" role="status">
+                Loading recording coverage…
+              </p>
+            </div>
+          }
+        >
+          <RecordingCoverage
+            periods={periods}
+            showRecordingSince={Boolean(health)}
+            showSinceHref={showSinceHref}
+          />
+        </Suspense>
         {health?.canManage ? (
           <ProjectionControls
             factoryId={factoryId}
@@ -202,5 +158,94 @@ export async function ReportingHealth({
         ) : null}
       </div>
     </ContentSection>
+  );
+}
+
+/** What needs the report periods: when recording began and what each report covers. */
+async function RecordingCoverage({
+  periods: periodsRead,
+  showRecordingSince,
+  showSinceHref,
+}: {
+  periods: Periods | null | Promise<Periods | null>;
+  showRecordingSince: boolean;
+  showSinceHref: (day: string) => string;
+}) {
+  const periods = await periodsRead;
+  const primary = periods?.primary ?? null;
+  const flow = primary ? flowOf(primary) : null;
+  const lanes = primary ? coverageLanes(primary) : null;
+  const sinceDay =
+    primary && flow ? recordingStartDay(primary.window, flow.coverage.lifecycleFrom) : null;
+  const axisStart = periods?.comparison?.window.from ?? primary?.window.from;
+  const axisEnd = primary?.window.to;
+  const timeline = lanes && axisStart && axisEnd && primary;
+  if (!showRecordingSince && !timeline && !sinceDay) return null;
+  return (
+    <>
+      {showRecordingSince || timeline ? (
+        <div className="space-y-2 p-4 sm:p-5">
+          {showRecordingSince ? (
+            <FactList
+              items={[
+                {
+                  label: "Recording since",
+                  value: flow?.coverage.lifecycleFrom
+                    ? formatUtcDate(flow.coverage.lifecycleFrom)
+                    : "unavailable",
+                },
+              ]}
+              layout="inline"
+            />
+          ) : null}
+          {timeline ? (
+            <>
+              <h3 className="text-sm font-semibold">What each report covers</h3>
+              <Timeline
+                end={axisEnd}
+                label="Recording coverage against the reporting periods"
+                lanes={lanes.map((lane) => ({
+                  key: lane.key,
+                  label: lane.label,
+                  value: coverageText({ from: axisStart, to: axisEnd }, lane.from),
+                  spans:
+                    lane.from && Date.parse(lane.from) < Date.parse(axisEnd)
+                      ? [
+                          {
+                            start:
+                              Date.parse(lane.from) > Date.parse(axisStart) ? lane.from : axisStart,
+                            end: axisEnd,
+                            tone: "good" as const,
+                            label: `${lane.label} recorded`,
+                          },
+                        ]
+                      : [],
+                }))}
+                markers={
+                  periods?.comparison
+                    ? [{ at: primary.window.from, label: "This period starts" }]
+                    : []
+                }
+                start={axisStart}
+              />
+            </>
+          ) : null}
+        </div>
+      ) : null}
+      {sinceDay ? (
+        <SheetFoot
+          links={
+            <TextLink href={showSinceHref(sinceDay)}>
+              {`Show since ${formatUtcDate(sinceDay)}`}
+            </TextLink>
+          }
+        >
+          <p>
+            Recording began inside this period, so earlier days have no data. Start the period on
+            the first recorded day to read only recorded days.
+          </p>
+        </SheetFoot>
+      ) : null}
+    </>
   );
 }
