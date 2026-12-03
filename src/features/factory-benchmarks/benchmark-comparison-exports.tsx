@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type MouseEventHandler, type ReactNode } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
-import { PageSection } from "@/components/ui/page-shell";
+import { ContentSection } from "@/components/ui/page-sections";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import { type FlashMessage } from "@/features/settings/settings-types";
 import { useApiAction } from "@/features/settings/use-api-action";
@@ -115,10 +115,10 @@ function ExportEntry({
             className="ui-button"
             download
             href={href}
-            aria-label={`Download result manifest captured ${capturedAt} UTC`}
+            aria-label={`Download manifest of the snapshot taken ${capturedAt} UTC`}
             onClick={guardExpiry}
           >
-            Download result manifest
+            Download manifest
           </a>
         ) : null}
       </div>
@@ -147,11 +147,14 @@ function ExportEntry({
 }
 
 export function BenchmarkComparisonExports({
+  details,
   endpoint,
   initialNow,
   initialReceipts,
   pagination,
 }: {
+  /** The frozen inputs and cost, rendered on the server beside the snapshots. */
+  details?: ReactNode;
   endpoint: string;
   initialNow: string;
   initialReceipts: BenchmarkComparisonExportReceipt[];
@@ -192,7 +195,7 @@ export function BenchmarkComparisonExports({
       setCreated(parsed.data);
       router.refresh();
     },
-    errorText: "Could not create the comparison export.",
+    errorText: "Could not create the snapshot.",
     successText: "Snapshot saved.",
     setFlashMessage: setMessage,
   });
@@ -200,10 +203,7 @@ export function BenchmarkComparisonExports({
     ? [created, ...initialReceipts.filter(({ exportId }) => exportId !== created.exportId)]
     : initialReceipts;
   return (
-    <PageSection
-      anchorId="result-exports"
-      title="Result exports"
-      tagline="Each snapshot saves the trials, their source records, and totals at export time."
+    <ContentSection
       actions={
         <button
           className="ui-button"
@@ -221,29 +221,48 @@ export function BenchmarkComparisonExports({
           />
         </button>
       }
+      description="What was frozen, what it cost to run, and a snapshot you can hand to someone else."
+      headingId="result-exports-heading"
+      id="result-exports"
+      title="Run details and exports"
     >
-      <div className="ui-sheet divide-y divide-border">
-        {message ? (
-          <div className="px-4 py-3 sm:px-5">
-            <InlineActionMessage message={message} />
+      <div className="ui-sheet min-w-0">
+        <div
+          className={
+            details
+              ? "grid min-w-0 divide-y divide-border lg:grid-cols-2 lg:divide-x lg:divide-y-0"
+              : "min-w-0"
+          }
+        >
+          {details}
+          <div className="min-w-0">
+            <h3 className="type-label px-4 pt-4 sm:px-5 sm:pt-5">Snapshots</h3>
+            {message ? (
+              <div className="px-4 pt-3 sm:px-5">
+                <InlineActionMessage message={message} />
+              </div>
+            ) : null}
+            {receipts.length ? (
+              <ul className="divide-y divide-border" aria-label="Snapshots">
+                {receipts.map((receipt) => (
+                  <ExportEntry
+                    key={receipt.exportId}
+                    endpoint={endpoint}
+                    initialNow={initialNow}
+                    receipt={receipt}
+                  />
+                ))}
+              </ul>
+            ) : (
+              <p className="type-secondary px-4 py-3 text-muted sm:px-5">
+                No snapshots yet. A snapshot saves the trials, their source records and the totals
+                as they are now, so you can hand them to someone else.
+              </p>
+            )}
+            {pagination}
           </div>
-        ) : null}
-        {receipts.length ? (
-          <ul className="divide-y divide-border" aria-label="Result export history">
-            {receipts.map((receipt) => (
-              <ExportEntry
-                key={receipt.exportId}
-                endpoint={endpoint}
-                initialNow={initialNow}
-                receipt={receipt}
-              />
-            ))}
-          </ul>
-        ) : (
-          <p className="type-secondary px-4 py-4 text-muted sm:px-5">No result exports yet.</p>
-        )}
-        {pagination}
+        </div>
       </div>
-    </PageSection>
+    </ContentSection>
   );
 }
