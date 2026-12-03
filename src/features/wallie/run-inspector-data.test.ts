@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RunCatalogWorkspaceUnavailableError } from "@/features/wallie/run-catalog";
 import {
   loadRunInspectorArtifact,
+  loadRunInspectorBudget,
   loadRunInspectorCredential,
   loadRunInspectorContext,
   loadRunInspectorData,
@@ -11,6 +12,8 @@ import {
   loadRunInspectorMcpManifest,
   loadRunInspectorRoutingDecision,
   loadRunInspectorSkills,
+  runTranscriptCoverage,
+  summarizeRunBudget,
 } from "@/features/wallie/run-inspector-data";
 import { RunTranscriptReadError, RunTranscriptResetError } from "@/features/wallie/run-transcript";
 import type { Database } from "@/lib/supabase/database.types";
@@ -671,4 +674,189 @@ describe("exact frozen input inspection", () => {
       });
     },
   );
+});
+
+describe("session budget on the run page", () => {
+  const usage = (changes: Record<string, unknown>) => ({
+    id: run.id,
+    started_at: "2026-11-14T20:00:00Z",
+    finished_at: "2026-11-14T20:10:00Z",
+    input_tokens: 100,
+    output_tokens: 50,
+    token_provenance: "measured",
+    total_cost_usd: null,
+    cost_provenance: "unavailable",
+    usage_finalized_at: "2026-11-14T20:10:00Z",
+    ...changes,
+  });
+
+  it("sums only started runs, splits out this attempt and never counts unreported usage as zero", () => {
+    const summary = summarizeRunBudget(
+      [
+        usage({}),
+        usage({
+          id: "earlier",
+          started_at: "2026-11-14T19:00:00Z",
+          finished_at: "2026-11-14T19:05:00Z",
+          token_provenance: "unavailable",
+          input_tokens: null,
+          output_tokens: null,
+          total_cost_usd: 0.5,
+          cost_provenance: "estimated",
+        }),
+        usage({ id: "queued", started_at: null, finished_at: null }),
+        usage({ id: "active", started_at: "2026-11-14T20:20:00Z", finished_at: null }),
+      ],
+      run.id,
+      Date.parse("2026-11-14T20:30:00Z"),
+    );
+    expect(summary).toEqual({
+      startedRuns: 3,
+      usageFinal: true,
+      elapsedMs: { total: 25 * 60_000, run: 10 * 60_000 },
+      tokens: { total: 300, run: 150, reportedRuns: 2, unreported: true },
+      costUsd: { total: 0.5, run: null, reportedRuns: 1, unreported: true },
+    });
+  });
+
+  it("marks usage as not final while any started run is unfinalized", () => {
+    const summary = summarizeRunBudget(
+      [usage({}), usage({ id: "active", finished_at: null, usage_finalized_at: null })],
+      run.id,
+      Date.parse("2026-11-14T20:30:00Z"),
+    );
+    expect(summary.usageFinal).toBe(false);
+  });
+
+  function budgetClient(tables: Record<string, unknown>, requests: URL[] = []) {
+    return createClient<Database>("https://database.example.test", "test-key", {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: {
+        fetch: async (input) => {
+          const url = new URL(
+            typeof input === "string" ? input : input instanceof URL ? input : input.url,
+          );
+          requests.push(url);
+          const table = url.pathname.split("/").at(-1) ?? "";
+          const data = tables[table];
+          return data instanceof Response
+            ? data
+            : Response.json(data ?? [], { headers: { "content-type": "application/json" } });
+        },
+      },
+    });
+  }
+
+  const requirements = {
+    version: 1,
+    maxRepairAttempts: 3,
+    maxExecutionMs: 3_600_000,
+    maxTotalTokens: null,
+    maxCostUsd: null,
+  };
+
+  it("reads the pinned policy and the session's runs through the caller's client", async () => {
+    const requests: URL[] = [];
+    const supabase = budgetClient(
+      {
+        sessions: [
+          {
+            execution_policy_revision_id: artifactId,
+            execution_repair_attempts: 1,
+            execution_exhaustion_code: null,
+          },
+        ],
+        execution_policy_revisions: [{ revision: 4, requirements }],
+        agent_runs: [usage({})],
+      },
+      requests,
+    );
+    const budget = await loadRunInspectorBudget({ supabase, workspaceId, run });
+    expect(budget).toMatchObject({
+      kind: "recorded",
+      policyRevision: 4,
+      limits: requirements,
+      repairAttemptsUsed: 1,
+      elapsedMs: { total: 600_000, run: 600_000 },
+    });
+    const runs = requests.find((url) => url.pathname.endsWith("/agent_runs"));
+    expect(runs?.searchParams.get("session_id")).toBe(`eq.${run.sessionId}`);
+    expect(runs?.searchParams.get("workspace_id")).toBe(`eq.${workspaceId}`);
+  });
+
+  it("separates a session without a pinned policy from an unreadable or partial budget", async () => {
+    await expect(
+      loadRunInspectorBudget({
+        supabase: budgetClient({
+          sessions: [
+            {
+              execution_policy_revision_id: null,
+              execution_repair_attempts: 0,
+              execution_exhaustion_code: null,
+            },
+          ],
+        }),
+        workspaceId,
+        run,
+      }),
+    ).resolves.toEqual({ kind: "unrecorded" });
+    const session = [
+      {
+        execution_policy_revision_id: artifactId,
+        execution_repair_attempts: 0,
+        execution_exhaustion_code: null,
+      },
+    ];
+    await expect(
+      loadRunInspectorBudget({
+        supabase: budgetClient({
+          sessions: session,
+          execution_policy_revisions: [{ revision: 4, requirements: { version: 2 } }],
+          agent_runs: [],
+        }),
+        workspaceId,
+        run,
+      }),
+    ).resolves.toEqual({ kind: "unavailable" });
+    await expect(
+      loadRunInspectorBudget({
+        supabase: budgetClient({
+          sessions: session,
+          execution_policy_revisions: [{ revision: 4, requirements }],
+          agent_runs: Array.from({ length: 501 }, (_, index) => usage({ id: `run-${index}` })),
+        }),
+        workspaceId,
+        run,
+      }),
+    ).resolves.toEqual({ kind: "unavailable" });
+  });
+
+  it("takes tool counts only from the capture-end record", () => {
+    const coverage = {
+      adapter: "codex" as const,
+      toolCalls: 4,
+      toolResults: 3,
+      unresolvedToolCalls: 1,
+      unmatchedToolResults: 0,
+      unsupportedEvents: 0,
+      truncatedEvents: 0,
+    };
+    expect(runTranscriptCoverage(null)).toBeNull();
+    expect(runTranscriptCoverage({ entries: [] })).toBeNull();
+    expect(
+      runTranscriptCoverage({
+        entries: [
+          {
+            id: "end",
+            createdAt: "2026-11-14T20:10:00Z",
+            sequence: 9,
+            causationSequence: null,
+            truncated: false,
+            kind: "capture_end",
+            payload: { status: "complete", coverage },
+          },
+        ],
+      }),
+    ).toEqual({ toolCalls: 4, toolResults: 3, unresolvedToolCalls: 1 });
+  });
 });

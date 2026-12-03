@@ -6,7 +6,7 @@ import { loadWorkspaceResourceScope } from "@/components/app-shell/workspace-sco
 import { CaptureBenchmarkRun } from "@/features/factory-benchmarks/capture-run.client";
 import { RunScoreSection } from "@/features/factory-scorers/run-score-section";
 import { RunInspector } from "@/features/wallie/run-inspector";
-import { loadRunInspectorData } from "@/features/wallie/run-inspector-data";
+import { loadRunInspectorData, runTranscriptCoverage } from "@/features/wallie/run-inspector-data";
 import { RunTranscriptLive } from "@/features/wallie/run-transcript-live";
 import { RunsListRefresh } from "@/features/wallie/runs-list-filters";
 import { runListReturn } from "@/features/wallie/runs-list-state";
@@ -50,6 +50,7 @@ export default async function RunInspectorPage({
           snapshot.scope.kind === "factory" && snapshot.scope.factory.status === "archived"
         }
         artifact={data.artifact}
+        budget={data.budget}
         benchmarkCapture={
           data.canCaptureBenchmark ? (
             <CaptureBenchmarkRun
@@ -86,6 +87,7 @@ export default async function RunInspectorPage({
         workspaceId={data.workspaceId}
         workspaceSlug={data.workspaceSlug}
         workflowInspection={data.workflowInspection ?? undefined}
+        transcriptCoverage={runTranscriptCoverage(data.transcript)}
         transcript={
           data.transcript ? (
             <RunTranscriptLive

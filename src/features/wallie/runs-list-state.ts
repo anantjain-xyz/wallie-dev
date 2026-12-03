@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { formatDurationMs } from "@/components/insights/format";
 import { withFactoryQuery } from "@/features/factories/factory-selection";
 import {
   runCatalogQuerySchema,
@@ -121,16 +122,120 @@ export function runCatalogRowDetail(run: WorkspaceRunCatalogItem) {
   };
 }
 
-export function runCatalogCostLabel(run: WorkspaceRunCatalogItem) {
-  const { totalCostUsd, costProvenance, finalized } = run.usage;
-  if (totalCostUsd === null || costProvenance === "unavailable") return null;
-  const amount = totalCostUsd.toLocaleString("en-US", {
+function costAmount(value: number) {
+  return value.toLocaleString("en-US", {
     style: "currency",
     currency: "USD",
     minimumFractionDigits: 2,
     maximumFractionDigits: 4,
   });
-  return `${amount} ${costProvenance}${finalized ? "" : " · Not final"}`;
+}
+
+/** Unknown cost is never blank: the cell says why there is no amount yet. */
+export function runCatalogCostCell(run: WorkspaceRunCatalogItem): {
+  value: string;
+  note: string | null;
+  known: boolean;
+} {
+  const { totalCostUsd, costProvenance, finalized } = run.usage;
+  if (totalCostUsd !== null && costProvenance !== "unavailable") {
+    return {
+      value: costAmount(totalCostUsd),
+      note: `${costProvenance}${finalized ? "" : " · not final"}`,
+      known: true,
+    };
+  }
+  if (run.status === "queued") return { value: "not started", note: null, known: false };
+  if (isRunActive(run.status)) return { value: "not reported yet", note: null, known: false };
+  return { value: "unavailable", note: null, known: false };
+}
+
+export function isRunActive(status: WorkspaceRunCatalogItem["status"]) {
+  return status === "started" || status === "running";
+}
+
+/** Started to finished, or started to now while the run is active; null when it cannot be known. */
+export function runDurationMs(
+  run: Pick<WorkspaceRunCatalogItem, "status" | "startedAt" | "finishedAt">,
+  now: string | number,
+) {
+  if (!run.startedAt) return null;
+  const start = Date.parse(run.startedAt);
+  const end = run.finishedAt
+    ? Date.parse(run.finishedAt)
+    : isRunActive(run.status)
+      ? typeof now === "number"
+        ? now
+        : Date.parse(now)
+      : Number.NaN;
+  return Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, end - start) : null;
+}
+
+export function runDurationLabel(run: WorkspaceRunCatalogItem, now: string) {
+  if (!run.startedAt) return "not started";
+  const ms = runDurationMs(run, now);
+  if (ms === null) return "unavailable";
+  return formatDurationMs(ms, { style: isRunActive(run.status) ? "short" : "precise" });
+}
+
+/** A runs-list status line for the pill: the derived states keep their product labels. */
+export function runStatusLabel(run: WorkspaceRunCatalogItem) {
+  return run.interrupted ? "Interrupted" : run.status === "started" ? "Starting" : undefined;
+}
+
+/** Active, but no activity saved for longer than the workspace stall limit ("No recent activity"). */
+export function runIsQuiet(run: WorkspaceRunCatalogItem) {
+  return isRunActive(run.status) && run.recovery?.activity.state === "stale";
+}
+
+export function runQuietMs(run: WorkspaceRunCatalogItem, now: string) {
+  const observed = run.recovery?.activity.observedAt ?? run.lastActivityAt;
+  if (!observed) return null;
+  const ms = Date.parse(now) - Date.parse(observed);
+  return Number.isFinite(ms) ? Math.max(0, ms) : null;
+}
+
+export type RunsInFlightCounts = {
+  running: number;
+  starting: number;
+  queued: number;
+  quiet: number;
+  /** Running runs whose activity could not be read, so they can be neither quiet nor cleared. */
+  unassessed: number;
+  /** A status read stopped at its page limit, so its count is a lower bound. */
+  runningTruncated: boolean;
+  queuedTruncated: boolean;
+};
+
+export function summarizeRunsInFlight(
+  runs: readonly WorkspaceRunCatalogItem[],
+  truncated: { queued: boolean; started: boolean; running: boolean },
+): RunsInFlightCounts {
+  return {
+    running: runs.filter((run) => isRunActive(run.status)).length,
+    starting: runs.filter((run) => run.status === "started").length,
+    queued: runs.filter((run) => run.status === "queued").length,
+    quiet: runs.filter(runIsQuiet).length,
+    unassessed: runs.filter(
+      (run) =>
+        isRunActive(run.status) &&
+        run.recovery?.activity.state !== "stale" &&
+        run.recovery?.activity.state !== "recent",
+    ).length,
+    runningTruncated: truncated.running || truncated.started,
+    queuedTruncated: truncated.queued,
+  };
+}
+
+/** Quiet runs first (longest silence first), then running by start, then queued by age. */
+export function orderRunsInFlight(runs: readonly WorkspaceRunCatalogItem[], now: string) {
+  const rank = (run: WorkspaceRunCatalogItem) =>
+    runIsQuiet(run) ? 0 : isRunActive(run.status) ? 1 : 2;
+  const time = (run: WorkspaceRunCatalogItem) =>
+    rank(run) === 0
+      ? -(runQuietMs(run, now) ?? 0)
+      : Date.parse(rank(run) === 1 ? (run.startedAt ?? run.createdAt) : run.createdAt);
+  return [...runs].sort((a, b) => rank(a) - rank(b) || time(a) - time(b));
 }
 
 export const RUN_PROVIDER_LABELS: Record<string, string> = {

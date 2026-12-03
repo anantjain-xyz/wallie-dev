@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -10,7 +10,10 @@ import { RunsList } from "@/features/wallie/runs-list";
 import {
   parseRunsListQuery,
   runCatalogActivityWarning,
-  runCatalogCostLabel,
+  runCatalogCostCell,
+  runDurationLabel,
+  orderRunsInFlight,
+  summarizeRunsInFlight,
   runCatalogRowDetail,
   runListReturn,
   runsListPageHref,
@@ -123,7 +126,7 @@ describe("Runs list", () => {
       /\bunderline\b/,
     );
     expect(screen.queryByText("Outcome")).not.toBeInTheDocument();
-    expect(latest.closest("li")?.querySelectorAll("a")).toHaveLength(2);
+    expect(latest.closest("td")?.querySelectorAll("a")).toHaveLength(2);
     expect(
       screen
         .getByRole("link", { name: "Improve sign-in reliability — Build, attempt 1" })
@@ -141,7 +144,19 @@ describe("Runs list", () => {
     expect(identity?.parentElement).toHaveTextContent("Release lab");
     expect(screen.getByText("2 runs on this page")).toBeTruthy();
     expect(screen.getAllByText(/Release lab/)).toHaveLength(2);
-    expect(screen.getByText("$0.125 measured")).toBeVisible();
+    expect(screen.getByText("$0.125")).toBeVisible();
+    expect(screen.getAllByText("measured")).toHaveLength(1);
+    // Unknown cost is never blank: the row without a reported amount says so.
+    expect(screen.getByText("unavailable")).toBeVisible();
+    expect(screen.getAllByText("3m 00s")).toHaveLength(2);
+    expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
+      "Run",
+      "Status",
+      "Harness",
+      "Duration",
+      "Cost",
+      "Started",
+    ]);
     expect(screen.queryByText("Cost unavailable")).toBeNull();
     expect(screen.queryByText("Structured activity")).toBeNull();
     expect(screen.queryByText("$0.00")).toBeNull();
@@ -196,7 +211,7 @@ describe("Runs list", () => {
       factory: "all",
     });
 
-    fireEvent.click(screen.getByRole("combobox", { name: "Status" }));
+    fireEvent.click(screen.getByRole("combobox", { name: /^Status/ }));
     fireEvent.click(screen.getByRole("option", { name: "Canceled" }));
     expect(mocked.push).toHaveBeenCalledTimes(1);
     const destination = new URL(mocked.push.mock.calls[0]?.[0], "http://localhost");
@@ -227,13 +242,18 @@ describe("Runs list", () => {
         }}
       />,
     );
-    expect(screen.getByRole("heading", { name: "No matching runs" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "No runs match these filters" })).toBeTruthy();
     const sessionFilter = screen.getByRole("combobox", { name: "Session" }) as HTMLInputElement;
     expect(sessionFilter.value).toBe("#42 Improve sign-in reliability");
-    expect(screen.getByRole("combobox", { name: "Stage" }).textContent).toContain(
+    expect(screen.getByRole("combobox", { name: /^Stage/ }).textContent).toContain(
       "Build (archived) · Release",
     );
-    expect(screen.getAllByRole("link", { name: "Clear filters" })).toHaveLength(1);
+    // One in the filter row and one as the empty state's own way out.
+    const clear = screen.getAllByRole("link", { name: "Clear filters" });
+    expect(clear).toHaveLength(2);
+    expect(new Set(clear.map((link) => link.getAttribute("href")))).toEqual(
+      new Set(["/w/acme/runs"]),
+    );
     expect(mocked.push).not.toHaveBeenCalled();
   });
 
@@ -466,8 +486,8 @@ describe("Runs list", () => {
       />,
     );
     expect(screen.getByRole("combobox", { name: "Session" })).toHaveValue("Session unavailable");
-    expect(screen.getByRole("combobox", { name: "Stage" })).toHaveTextContent("Stage unavailable");
-    const href = screen.getByRole("link", { name: "Clear filters" }).getAttribute("href");
+    expect(screen.getByRole("combobox", { name: /^Stage/ })).toHaveTextContent("Stage unavailable");
+    const href = screen.getAllByRole("link", { name: "Clear filters" })[0]!.getAttribute("href");
     expect(Object.fromEntries(new URL(href!, "https://wallie.test").searchParams)).toEqual({
       factory: FACTORY_ID,
       limit: "10",
@@ -596,10 +616,9 @@ describe("Runs list", () => {
     expect(screen.queryByText("Timeout")).not.toBeInTheDocument();
     expect(screen.queryByText("Capture incomplete")).not.toBeInTheDocument();
     expect(screen.queryByText("Capture interrupted")).not.toBeInTheDocument();
-    const failed = screen.getByText("Run error").closest("li");
-    expect(failed?.textContent?.indexOf("Failed")).toBeLessThan(
-      failed?.textContent?.indexOf("Improve sign-in reliability") ?? -1,
-    );
+    // The run link leads the row; its status and one follow-up sit in the next cell together.
+    const failed = screen.getByText("Run error").closest("td");
+    expect(failed?.textContent).toMatch(/^Failed.*Run error/);
   });
 
   it("shows a useful first-run empty state and a sessions return", () => {
@@ -763,18 +782,264 @@ describe("Runs list state", () => {
   });
 
   it("distinguishes measured zero, estimates and unavailable cost", () => {
-    expect(runCatalogCostLabel(run)).toBeNull();
+    expect(runCatalogCostCell(run)).toEqual({ value: "unavailable", note: null, known: false });
     expect(
-      runCatalogCostLabel({
+      runCatalogCostCell({
         ...run,
         usage: { ...run.usage, totalCostUsd: 0, costProvenance: "measured" },
       }),
-    ).toBe("$0.00 measured");
+    ).toEqual({ value: "$0.00", note: "measured", known: true });
     expect(
-      runCatalogCostLabel({
+      runCatalogCostCell({
         ...run,
-        usage: { ...run.usage, totalCostUsd: 0.25, costProvenance: "estimated" },
+        usage: { ...run.usage, totalCostUsd: 0.25, costProvenance: "estimated", finalized: false },
       }),
-    ).toBe("$0.25 estimated");
+    ).toEqual({ value: "$0.25", note: "estimated · not final", known: true });
+    expect(runCatalogCostCell({ ...run, status: "running", finishedAt: null }).value).toBe(
+      "not reported yet",
+    );
+    expect(runCatalogCostCell({ ...run, status: "queued", startedAt: null }).value).toBe(
+      "not started",
+    );
+  });
+
+  it("measures duration from start to finish, or to now while active", () => {
+    expect(runDurationLabel(run, now)).toBe("3m 00s");
+    expect(runDurationLabel({ ...run, status: "queued", startedAt: null }, now)).toBe(
+      "not started",
+    );
+    expect(runDurationLabel({ ...run, status: "running", finishedAt: null }, now)).toBe("5m");
+    expect(runDurationLabel({ ...run, status: "error", finishedAt: null }, now)).toBe(
+      "unavailable",
+    );
+  });
+});
+
+const staleRecovery = {
+  metadataAvailable: true,
+  queue: {
+    state: "current" as const,
+    status: "running" as const,
+    attemptCount: 1,
+    scheduledAt: null,
+  },
+  publication: null,
+  sourceRecoveryRequired: false,
+  retryCheckpointAvailable: false,
+  activity: {
+    state: "stale" as const,
+    observedAt: "2026-11-14T20:40:00.000Z",
+    thresholdMs: 900_000,
+  },
+  worker: {
+    state: "execution_started" as const,
+    deadlineAt: null,
+    dispatchedAt: null,
+    executionStartedAt: null,
+  },
+};
+const active = (changes: Partial<WorkspaceRunCatalogItem>): WorkspaceRunCatalogItem => ({
+  ...run,
+  status: "running",
+  finishedAt: null,
+  recovery: { ...staleRecovery, activity: { ...staleRecovery.activity, state: "recent" } },
+  ...changes,
+});
+
+describe("Runs in flight", () => {
+  const quiet = active({
+    id: "d0000000-0000-4000-8000-000000000021",
+    sessionNumber: 7,
+    sessionTitle: "Quiet migration",
+    sessionRunHref: "/w/acme/sessions/7#wallie-run-quiet",
+    startedAt: "2026-11-14T20:20:00.000Z",
+    recovery: staleRecovery,
+  });
+  const busy = active({ id: "d0000000-0000-4000-8000-000000000022", sessionTitle: "Busy build" });
+  const starting = active({
+    id: "d0000000-0000-4000-8000-000000000023",
+    status: "started",
+    sessionTitle: "Fresh plan",
+  });
+  const waiting = active({
+    id: "d0000000-0000-4000-8000-000000000024",
+    status: "queued",
+    startedAt: null,
+    createdAt: "2026-11-14T20:57:00.000Z",
+    sessionTitle: "Waiting verify",
+  });
+  const complete = { queued: false, started: false, running: false };
+
+  it("reports the longest queued wait from a complete queued read", () => {
+    const older = active({
+      id: "d0000000-0000-4000-8000-000000000025",
+      status: "queued",
+      startedAt: null,
+      createdAt: "2026-11-14T20:00:00.000Z",
+      sessionTitle: "Older verify",
+    });
+    render(
+      <RunsList
+        initialNow={now}
+        data={{
+          workspaceId: WORKSPACE_ID,
+          workspaceSlug: "acme",
+          query: {},
+          inFlight: { kind: "ready", runs: [waiting, older], truncated: complete },
+          state: { kind: "ready", page: { runs: [run], nextCursor: null } },
+        }}
+      />,
+    );
+    const tiles = within(screen.getByRole("list", { name: "In flight now" }));
+    expect(tiles.getByRole("link", { name: /Queued/ })).toHaveTextContent("Oldest has waited 1h");
+  });
+
+  it("counts what is unfinished and marks a count that hit its read limit", () => {
+    expect(summarizeRunsInFlight([quiet, busy, starting, waiting], complete)).toEqual({
+      running: 3,
+      starting: 1,
+      queued: 1,
+      quiet: 1,
+      unassessed: 0,
+      runningTruncated: false,
+      queuedTruncated: false,
+    });
+    expect(summarizeRunsInFlight([waiting], { ...complete, started: true }).runningTruncated).toBe(
+      true,
+    );
+    expect(orderRunsInFlight([waiting, busy, quiet], now).map((item) => item.id)).toEqual([
+      quiet.id,
+      busy.id,
+      waiting.id,
+    ]);
+  });
+
+  it("leads with the quiet run and its session, and links tiles to the table filters", () => {
+    render(
+      <RunsList
+        factoryQuery={FACTORY_ID}
+        initialNow={now}
+        data={{
+          workspaceId: WORKSPACE_ID,
+          workspaceSlug: "acme",
+          query: { provider: "codex" },
+          inFlight: {
+            kind: "ready",
+            runs: [quiet, busy, starting, waiting],
+            truncated: { ...complete, queued: true },
+          },
+          state: { kind: "ready", page: { runs: [run], nextCursor: null } },
+        }}
+      />,
+    );
+    expect(
+      screen.getByRole("heading", {
+        name: "1 running run has saved no activity for longer than the 15m stall limit.",
+      }),
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "Open session #7" })).toHaveAttribute(
+      "href",
+      quiet.sessionRunHref,
+    );
+    const tiles = within(screen.getByRole("list", { name: "In flight now" }));
+    const running = tiles.getByRole("link", { name: /Running/ });
+    expect(
+      Object.fromEntries(new URL(running.getAttribute("href")!, "http://x").searchParams),
+    ).toEqual({
+      provider: "codex",
+      status: "running",
+      factory: FACTORY_ID,
+    });
+    expect(running).toHaveTextContent("1 still starting");
+    // The queued read hit its limit, so the count is a lower bound and the oldest is unknown.
+    const queued = tiles.getByRole("link", { name: /Queued/ });
+    expect(queued).toHaveTextContent("1+");
+    expect(queued).not.toHaveTextContent("Oldest");
+    expect(tiles.getByText("Quiet for 20m, limit is 15m")).toBeVisible();
+    const timeline = within(
+      screen.getByRole("group", { name: "Runs in flight over the last 60 minutes" }),
+    );
+    expect(timeline.getByRole("link", { name: "Quiet migration" })).toBeVisible();
+    expect(timeline.getByText("40m, quiet 20m")).toBeVisible();
+    expect(timeline.getByText("Queued 3m")).toBeVisible();
+  });
+
+  it("says nothing is quiet, or that the summary failed, without inventing counts", () => {
+    const view = render(
+      <RunsList
+        initialNow={now}
+        data={{
+          workspaceId: WORKSPACE_ID,
+          workspaceSlug: "acme",
+          query: {},
+          inFlight: { kind: "ready", runs: [busy], truncated: complete },
+          state: { kind: "ready", page: { runs: [run], nextCursor: null } },
+        }}
+      />,
+    );
+    expect(
+      screen.getByRole("heading", { name: "1 running and 0 queued; none has gone quiet." }),
+    ).toBeVisible();
+    view.unmount();
+    // A running read that hit its limit cannot rule out a quiet run it did not load.
+    const partial = render(
+      <RunsList
+        initialNow={now}
+        data={{
+          workspaceId: WORKSPACE_ID,
+          workspaceSlug: "acme",
+          query: {},
+          inFlight: { kind: "ready", runs: [busy], truncated: { ...complete, running: true } },
+          state: { kind: "ready", page: { runs: [run], nextCursor: null } },
+        }}
+      />,
+    );
+    expect(
+      screen.getByRole("heading", {
+        name: "1+ running and 0 queued; none of the loaded running runs has gone quiet.",
+      }),
+    ).toBeVisible();
+    expect(screen.queryByText(/none has gone quiet/)).toBeNull();
+    partial.unmount();
+    // A run whose activity could not be read is neither quiet nor cleared.
+    const unread = active({
+      id: "d0000000-0000-4000-8000-000000000026",
+      recovery: { ...staleRecovery, activity: { ...staleRecovery.activity, state: "unknown" } },
+    });
+    expect(summarizeRunsInFlight([busy, unread], complete).unassessed).toBe(1);
+    const unknown = render(
+      <RunsList
+        initialNow={now}
+        data={{
+          workspaceId: WORKSPACE_ID,
+          workspaceSlug: "acme",
+          query: {},
+          inFlight: { kind: "ready", runs: [busy, unread], truncated: complete },
+          state: { kind: "ready", page: { runs: [run], nextCursor: null } },
+        }}
+      />,
+    );
+    expect(
+      screen.getByRole("heading", {
+        name: "2 running and 0 queued; activity could not be checked for 1 running run.",
+      }),
+    ).toBeVisible();
+    expect(screen.queryByText(/none has gone quiet/)).toBeNull();
+    unknown.unmount();
+    render(
+      <RunsList
+        initialNow={now}
+        data={{
+          workspaceId: WORKSPACE_ID,
+          workspaceSlug: "acme",
+          query: {},
+          inFlight: { kind: "error" },
+          state: { kind: "ready", page: { runs: [run], nextCursor: null } },
+        }}
+      />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("In-flight runs couldn’t load.");
+    expect(screen.queryByRole("list", { name: "In flight now" })).toBeNull();
+    expect(screen.getByRole("table", { name: "Runs" })).toBeVisible();
   });
 });
