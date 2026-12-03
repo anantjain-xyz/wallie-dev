@@ -179,7 +179,7 @@ describe("improvement lifecycle", () => {
   });
 
   it("points non-operators at an operator instead of the adopt button", () => {
-    const lifecycle = improvementLifecycle(input({ canAdopt: false }));
+    const lifecycle = improvementLifecycle(input({ canAdopt: false, workspaceOperator: false }));
     expect(lifecycle.verdict.action).toBeUndefined();
     expect(lifecycle.verdict.detail).toContain("workspace owner or admin");
   });
@@ -332,5 +332,54 @@ describe("list verdict", () => {
         ({ label }) => label,
       ),
     ).toEqual(["Invalid candidate", "Open"]);
+  });
+});
+
+describe("review fixes", () => {
+  it("treats a newer active release as a changed base even when the flag is stale", () => {
+    const lifecycle = improvementLifecycle(
+      input({ validation: null, activeRelease: { ...base, activationNumber: 5 } }),
+    );
+    expect(lifecycle.status.label).toBe("Release changed since proposal");
+    expect(lifecycle.verdict.action?.kind).not.toBe("run-qualification");
+    // An unreadable active release falls back to the stored flag.
+    expect(
+      improvementLifecycle(input({ validation: null, activeRelease: undefined })).verdict.action
+        ?.kind,
+    ).toBe("run-qualification");
+  });
+
+  it("does not offer a retry for an outdated attempt without a pull request", () => {
+    const lifecycle = improvementLifecycle(
+      input({ publication: publication({ current: false, pullRequest: null }) }),
+    );
+    expect(lifecycle.status.label).toBe("Pull request outdated");
+    expect(lifecycle.verdict.action).toBeUndefined();
+    expect(lifecycle.verdict.headline).not.toMatch(/#\d/);
+  });
+
+  it("tells an operator why adoption is withheld", () => {
+    const lifecycle = improvementLifecycle(input({ canAdopt: false, adoption: undefined }));
+    expect(lifecycle.verdict.detail).toBe(
+      "The adoption record could not be loaded. Reload to retry.",
+    );
+  });
+
+  it("describes a restore as a past event", () => {
+    const restored = outcomes({
+      restore: {
+        eligible: false,
+        receipt: {
+          activationNumber: 6,
+          previousActivationNumber: 5,
+          targetActivationNumber: 4,
+          targetRevisionId: id(1),
+          restoredMode: "reviewed",
+          createdAt: "2026-11-20T00:00:00Z",
+        },
+      },
+    });
+    const { verdict } = improvementLifecycle(input({ adoption, outcomes: restored }));
+    expect(verdict.detail).not.toMatch(/use the baseline configuration again/);
   });
 });

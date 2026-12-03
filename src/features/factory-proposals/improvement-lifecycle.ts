@@ -245,7 +245,8 @@ function outcomeVerdict(
         verdict: {
           tone: "neutral",
           headline: `Release #${receipt.activationNumber} restored baseline release #${receipt.targetActivationNumber} on ${formatUtcDay(receipt.createdAt)}.`,
-          detail: "New sessions use the baseline configuration again.",
+          // The receipt outlives later activations, so it records the restore, not today's head.
+          detail: "Open the factory definition to see which release is active now.",
         },
         caption: "Baseline restored",
         done: true,
@@ -310,6 +311,16 @@ function outcomeVerdict(
         done: true,
       };
   }
+}
+
+/** Why an operator cannot adopt a merged, qualified revision (the command was withheld). */
+function adoptionBlocker(input: LifecycleInput) {
+  if (input.adoption === undefined)
+    return "The adoption record could not be loaded. Reload to retry.";
+  if (!input.activeRelease) return "The active release could not be confirmed. Reload to retry.";
+  if (!input.publication?.headCommitSha)
+    return "The pull request’s head commit isn’t recorded yet. Reload to retry.";
+  return "The recorded pull request link isn’t a GitHub pull request, so adoption can’t start here.";
 }
 
 /** Maps the loaded records to one status, a five-step track and the single next step. */
@@ -470,7 +481,10 @@ export function improvementLifecycle(input: LifecycleInput): ImprovementLifecycl
       detail: "You can read the evidence, the change and the discussion.",
     });
   }
-  if (!proposal.baseCurrent) {
+  // `baseCurrent` and the active release are read separately; trust whichever shows a newer
+  // release. An unreadable active release (undefined) falls back to `baseCurrent` alone.
+  const releaseMoved = input.activeRelease != null && input.activeRelease.activationNumber !== base;
+  if (!proposal.baseCurrent || releaseMoved) {
     const current = input.activeRelease?.activationNumber;
     return result(
       { label: "Release changed since proposal", value: "needs_attention" },
@@ -563,6 +577,17 @@ export function improvementLifecycle(input: LifecycleInput): ImprovementLifecycl
       action: { kind: "publish" },
     });
   }
+  if (!publication.current && !publication.pullRequest) {
+    // The scope moved before GitHub opened anything; a retry would be refused.
+    return result(
+      { label: "Pull request outdated", value: "needs_attention" },
+      {
+        tone: "warn",
+        headline: "The pull request attempt no longer matches this revision.",
+        detail: "No pull request was opened. Review the latest revision.",
+      },
+    );
+  }
   if (!publication.pullRequest) {
     return result(
       { label: "Opening pull request", value: "running" },
@@ -597,7 +622,9 @@ export function improvementLifecycle(input: LifecycleInput): ImprovementLifecycl
         headline: `Ready to adopt: qualified on both benchmark suites, and pull request #${pr.number} is merged.`,
         detail: input.canAdopt
           ? "Adopting makes this configuration a new release for new sessions. Wallie verifies the GitHub approval and merge when you confirm."
-          : "A workspace owner or admin can adopt it.",
+          : !input.workspaceOperator
+            ? "A workspace owner or admin can adopt it."
+            : adoptionBlocker(input),
         action: input.canAdopt ? { kind: "adopt" } : undefined,
       },
     );
