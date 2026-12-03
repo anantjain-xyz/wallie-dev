@@ -99,6 +99,9 @@ const diagnosisMessages: Record<DiagnosisStatus, string> = {
 const activeDiagnosis = new Set<DiagnosisStatus>(["queued", "claimed", "running"]);
 const POLL_MS = 3_000;
 const MAX_POLLS = 60;
+/** A request that hasn't answered by then is treated as failed and can be retried. */
+const REQUEST_TIMEOUT_MS = 15_000;
+const READ_TIMEOUT_MS = 10_000;
 
 type DiagnosisState =
   | { kind: "idle" }
@@ -250,10 +253,14 @@ export function FailureGroupActions({
     previousDiagnosis.current = { promptRevisionId, requestId };
     setDiagnosis({ kind: "sending" });
     try {
+      // Bounded, so the dialog can't stay stuck on a request that never
+      // answers. A timeout lands in the catch below, which keeps the request
+      // ID because the server may have accepted it.
       const response = await fetch(diagnosisEndpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ requestId, promptRevisionId }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
       const result: unknown = await response.json();
       if (!response.ok) {
@@ -296,21 +303,35 @@ export function FailureGroupActions({
   useEffect(() => {
     if (requestedStatus === "completed") router.refresh();
   }, [requestedId, requestedStatus, router]);
+  // The read limit is per diagnosis, so a status change doesn't start a fresh
+  // allowance of reads for the same one.
+  const pollCount = useRef<{ id: string; reads: number } | null>(null);
   useEffect(() => {
     if (!requestedId || !requestedStatus || !diagnosisReadEndpoint) return;
     if (isFinished(requestedStatus)) return;
-    let polls = 0;
-    let stopped = false;
+    if (pollCount.current?.id !== requestedId) pollCount.current = { id: requestedId, reads: 0 };
+    const count = pollCount.current;
+    if (count.reads >= MAX_POLLS) {
+      // The allowance ran out on the read that brought this status.
+      setDiagnosis((state) =>
+        state.kind === "requested" && !state.stalled ? { ...state, stalled: true } : state,
+      );
+      return;
+    }
+    const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     async function poll() {
-      polls += 1;
+      count.reads += 1;
       try {
+        // Each read has a deadline; one that times out counts as a failed
+        // read, and the next tick retries the same diagnosis.
         const response = await fetch(`${diagnosisReadEndpoint}/${requestedId}`, {
           cache: "no-store",
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(READ_TIMEOUT_MS)]),
         });
         if (response.ok) {
           const { diagnosis: receipt } = diagnosisResponse.parse(await response.json());
-          if (stopped) return;
+          if (controller.signal.aborted) return;
           if (receipt.status !== requestedStatus) {
             setDiagnosis({
               kind: "requested",
@@ -322,10 +343,10 @@ export function FailureGroupActions({
           }
         }
       } catch {
-        // A failed read is retried on the next tick; the request itself stands.
+        // A failed or timed-out read is retried on the next tick; the request itself stands.
       }
-      if (stopped) return;
-      if (polls >= MAX_POLLS) {
+      if (controller.signal.aborted) return;
+      if (count.reads >= MAX_POLLS) {
         setDiagnosis((state) => (state.kind === "requested" ? { ...state, stalled: true } : state));
         return;
       }
@@ -333,7 +354,7 @@ export function FailureGroupActions({
     }
     timer = setTimeout(poll, POLL_MS);
     return () => {
-      stopped = true;
+      controller.abort();
       clearTimeout(timer);
     };
   }, [diagnosisReadEndpoint, requestedId, requestedStatus]);
@@ -488,9 +509,15 @@ export function DiagnosisButton({
   const { agents, agentsTruncated, agentsUnavailable, diagnosis, inconclusive, requestDiagnosis } =
     useActions();
   const [open, setOpen] = useState(false);
-  const [choice, setChoice] = useState(
-    () => (agents.find((agent) => agent.isDefault) ?? agents[0])?.promptRevisionId ?? "",
-  );
+  // The pick holds only while the agent list still offers it: a refresh can
+  // replace the options, and then the default (or first) agent is used.
+  const [picked, setChoice] = useState<string | null>(null);
+  const offered = (id: string | null) =>
+    id !== null && agents.some((agent) => agent.promptRevisionId === id);
+  const choice =
+    picked !== null && offered(picked)
+      ? picked
+      : ((agents.find((agent) => agent.isDefault) ?? agents[0])?.promptRevisionId ?? "");
   const sending = diagnosis.kind === "sending";
   // A finished diagnosis that failed can be requested again; a queued,
   // running or completed one is shown instead.
@@ -509,7 +536,7 @@ export function DiagnosisButton({
         </button>
       </DialogTrigger>
       <DialogContent
-        description="An agent reads up to 12 of the most recent sessions with evidence and reports likely causes and how sure it is. It doesn’t change the factory."
+        description="An agent reads up to 12 of the most recent sessions with evidence and looks for likely causes. It doesn’t change the factory; any proposals it drafts appear in Improvements."
         title="Request a diagnosis"
       >
         {showing ? (
@@ -533,7 +560,7 @@ export function DiagnosisButton({
             className="space-y-3"
             onSubmit={(event) => {
               event.preventDefault();
-              if (choice) void requestDiagnosis(choice);
+              if (offered(choice)) void requestDiagnosis(choice);
             }}
           >
             <SelectField
