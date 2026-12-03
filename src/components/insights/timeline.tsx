@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { formatUtcDay, formatUtcTime, toDate, type DateInput } from "./format";
+import { formatUtcDateTime, formatUtcDay, formatUtcTime, toDate, type DateInput } from "./format";
 import { HeatStrip, type HeatCell } from "./marks";
 import { clamp01, pct } from "./scale";
 
@@ -19,7 +19,7 @@ const toneFill: Record<TimelineTone, string> = {
 
 export type TimelineSpan = {
   start: DateInput;
-  /** Missing end: the span runs to the end of the axis (still in progress). */
+  /** Missing or `null` end: the span runs to the end of the axis (still in progress). */
   end?: DateInput;
   tone?: TimelineTone;
   /** What the span is, for the tooltip and screen readers: "Agent working". */
@@ -53,10 +53,16 @@ const TICK_INTERVALS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1_440, 2_88
  */
 export function timeAxisTicks(startMs: number, endMs: number, max = 6): TimelineTick[] {
   if (!(endMs > startMs)) return [];
-  const span = endMs - startMs;
-  const interval =
-    TICK_INTERVALS.find((candidate) => span / candidate <= max) ??
-    TICK_INTERVALS[TICK_INTERVALS.length - 1]!;
+  // Count the aligned ticks themselves: span / interval undercounts by one when
+  // both ends fall on a multiple, which let 13:00-14:00 get seven 10-minute ticks.
+  const count = (interval: number) =>
+    Math.floor(endMs / interval) - Math.ceil(startMs / interval) + 1;
+  let interval = TICK_INTERVALS.find((candidate) => count(candidate) <= max);
+  if (interval === undefined) {
+    // Longer than the table covers (months): keep doubling the week.
+    interval = TICK_INTERVALS[TICK_INTERVALS.length - 1]!;
+    while (count(interval) > max) interval *= 2;
+  }
   const ticks: TimelineTick[] = [];
   for (let at = Math.ceil(startMs / interval) * interval; at <= endMs; at += interval) {
     ticks.push({ at, label: interval >= 1_440 * MINUTE ? formatUtcDay(at) : formatUtcTime(at) });
@@ -69,11 +75,17 @@ export type PlacedTick = TimelineTick & {
   /** A round tick (not a marker): hidden on narrow screens. */
   minor: boolean;
   position: number;
+  /**
+   * Label row, 0 at the top. Markers that would overlap (two events at the
+   * same time) move down a row instead of printing on top of each other.
+   */
+  row?: number;
 };
 
 /**
- * Places axis labels so they do not overlap: markers always show; a round tick
- * is dropped when its label would collide with a kept one. Labels near the
+ * Places axis labels so they do not overlap: markers always show, on extra
+ * rows when they collide with each other; a round tick is dropped when its
+ * label would collide with a kept label on the first row. Labels near the
  * right edge hang to the left of their tick. Widths are estimated from the
  * label length against a typical 400px track.
  */
@@ -95,18 +107,26 @@ export function placeAxisLabels(
       to: align === "end" ? tick.position : tick.position + width,
     };
   };
-  const kept = markers.map((marker) => place(marker, false));
-  for (const tick of ticks.map((tick) => place(tick, markers.length > 0))) {
-    if (kept.every((other) => tick.to <= other.from || tick.from >= other.to)) kept.push(tick);
+  type Placed = ReturnType<typeof place> & { row: number };
+  const clear = (a: Placed, b: Placed) => a.to <= b.from || a.from >= b.to;
+  const kept: Placed[] = [];
+  for (const marker of markers.map((marker) => place(marker, false))) {
+    let row = 0;
+    while (kept.some((other) => other.row === row && !clear({ ...marker, row }, other))) row += 1;
+    kept.push({ ...marker, row });
+  }
+  for (const tick of ticks.map((tick) => ({ ...place(tick, markers.length > 0), row: 0 }))) {
+    if (kept.every((other) => other.row !== 0 || clear(tick, other))) kept.push(tick);
   }
   return kept
-    .sort((a, b) => a.position - b.position)
+    .sort((a, b) => a.row - b.row || a.position - b.position)
     .map((tick) => ({
       align: tick.align,
       at: tick.at,
       label: tick.label,
       minor: tick.minor,
       position: tick.position,
+      row: tick.row,
     }));
 }
 
@@ -154,14 +174,16 @@ export function Timeline({
     list
       .map((tick) => ({ ...tick, position: at(tick.at) }))
       .filter((tick): tick is TimelineTick & { position: number } => tick.position !== null);
-  const axis = placeAxisLabels(positioned(ticks ?? timeAxisTicks(from, to)), positioned(markers));
+  const visibleMarkers = positioned(markers);
+  const axis = placeAxisLabels(positioned(ticks ?? timeAxisTicks(from, to)), visibleMarkers);
+  const rows = Math.max(1, ...axis.map((tick) => (tick.row ?? 0) + 1));
 
   return (
     <div aria-label={label} className={cn("min-w-0", className)} role="group">
       <ul className="grid grid-cols-[minmax(0,max-content)_minmax(120px,1fr)_max-content] items-center gap-x-3 gap-y-1.5 text-[13px] leading-5">
         <li aria-hidden="true" className="col-span-3 grid grid-cols-subgrid">
           <span />
-          <span className="relative h-5">
+          <span className="relative" style={{ height: rows * 20 }}>
             {axis.map((tick) => (
               <span
                 className={cn(
@@ -169,8 +191,8 @@ export function Timeline({
                   tick.align === "end" ? "-translate-x-full border-r pr-1.5" : "border-l pl-1.5",
                   tick.minor && "max-sm:hidden",
                 )}
-                key={`${tick.position}-${tick.label}`}
-                style={{ left: pct(tick.position) }}
+                key={`${tick.position}-${tick.label}-${tick.row ?? 0}`}
+                style={{ left: pct(tick.position), top: (tick.row ?? 0) * 20 }}
               >
                 {tick.label}
               </span>
@@ -204,11 +226,22 @@ export function Timeline({
             ) : (
               <span className="relative block h-4 rounded-[3px] bg-control-muted">
                 {(lane.spans ?? []).map((span, index) => {
-                  const left = at(span.start);
-                  const right = span.end === undefined ? 1 : at(span.end);
-                  if (left === null || right === null) return null;
+                  // In-flight runs pass `end: null` from the database; treat it like a missing end.
+                  const open = span.end === undefined || span.end === null;
+                  const startMs = toDate(span.start)?.getTime() ?? null;
+                  const endMs = open ? to : (toDate(span.end)?.getTime() ?? null);
+                  if (startMs === null || endMs === null) return null;
+                  const visibleFrom = Math.max(startMs, from);
+                  const visibleTo = Math.min(endMs, to);
+                  // Clip to the window, and drop spans wholly outside it instead of
+                  // drawing a 3px sliver at the edge. An instant inside the window stays.
+                  if (visibleTo < visibleFrom || (visibleTo === visibleFrom && endMs > startMs)) {
+                    return null;
+                  }
+                  const left = (visibleFrom - from) / (to - from);
+                  const right = (visibleTo - from) / (to - from);
                   const title = `${span.label}: ${formatUtcTime(span.start, { seconds: true })} to ${
-                    span.end === undefined ? "now" : formatUtcTime(span.end, { seconds: true })
+                    open ? "now" : formatUtcTime(span.end, { seconds: true })
                   } UTC`;
                   return (
                     <i
@@ -217,7 +250,7 @@ export function Timeline({
                       style={{
                         background: toneFill[span.tone ?? "accent"],
                         left: pct(left),
-                        width: pct(Math.max(0, right - left)),
+                        width: pct(right - left),
                       }}
                       title={title}
                     >
@@ -233,6 +266,16 @@ export function Timeline({
           </li>
         ))}
       </ul>
+      {visibleMarkers.length > 0 ? (
+        // The axis row is decorative, but its markers are events ("Release #9"): list them in words.
+        <ul aria-label={`Marked times on ${label}`} className="sr-only">
+          {visibleMarkers.map((marker, index) => (
+            <li key={index}>
+              {marker.label}, {formatUtcDateTime(marker.at)}
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }
