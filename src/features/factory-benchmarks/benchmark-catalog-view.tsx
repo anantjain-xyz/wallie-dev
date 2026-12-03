@@ -69,11 +69,11 @@ export function comparisonName(comparison: Pick<BenchmarkComparisonItem, "create
 
 const stateNotes: Record<ComparisonState, string> = {
   canceled: "Canceled before every trial finished",
-  complete: "Pass rate and cost are on the comparison page",
+  complete: "Trial results are on the comparison page",
   not_started: "The plan is saved; nothing is running",
   nothing_to_run: "None of its tasks can be replayed",
   paused: "Trials are paused",
-  running: "No pass rate until trials finish",
+  running: "Results come once trials finish",
 };
 
 export function ComparisonTrials({
@@ -172,7 +172,7 @@ export function catalogVerdict({
     const { counts } = finished;
     return {
       action: link(finished, "Read the result"),
-      detail: `Saved ${formatUtcDate(finished.createdAt)}. Pass rate, cost per trial and the recommendation are on the comparison page.${othersSentence}`,
+      detail: `Saved ${formatUtcDate(finished.createdAt)}. Its trial results are on the comparison page.${othersSentence}`,
       headline: `The latest finished comparison is on ${finished.suite.name}: ${counts.succeeded} of ${plural(counts.eligible, "trial")} succeeded.`,
     };
   }
@@ -180,7 +180,7 @@ export function catalogVerdict({
     const [current] = running;
     return {
       action: link(current, "Watch progress"),
-      detail: "No pass rate until its trials finish.",
+      detail: "Results come once its trials finish.",
       headline: `A comparison on ${current.suite.name} is running: ${current.counts.terminal} of ${plural(current.counts.eligible, "trial")} finished.`,
     };
   }
@@ -241,7 +241,7 @@ function NextStep({
         <Link className={textLinkClass} href={suiteHref()}>
           Open the suite
         </Link>
-        <span className="text-xs text-muted">Its comparisons are older than this list reaches</span>
+        <span className="text-xs text-muted">None among the factory’s newest 500 comparisons</span>
       </div>
     );
   }
@@ -368,7 +368,7 @@ export function BenchmarkSuitesTable({
                           </div>
                         ) : (
                           <span className="text-muted">
-                            {comparisons.complete ? "No comparison yet" : "Unavailable"}
+                            {comparisons.complete ? "No comparison yet" : "Not in the newest 500"}
                           </span>
                         )}
                       </td>
@@ -512,7 +512,7 @@ const beforeYouStart = [
     title: "What it costs",
   },
   {
-    body: "For each configuration: the pass rate from your scorers, cost per trial and duration, and a recommendation you can turn into a routing draft.",
+    body: "For each configuration: trial outcomes, cost per trial and duration. With scorers selected, also a pass rate and a recommendation you can turn into a routing draft.",
     title: "What you get",
   },
 ];

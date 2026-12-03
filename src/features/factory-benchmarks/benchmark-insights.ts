@@ -243,8 +243,9 @@ const ADOPT_STEP: StepperStep = {
   state: "upcoming",
 };
 
-function markCurrent(steps: StepperStep[]) {
-  const index = steps.findIndex(({ state }) => state !== "done");
+/** Marks the first step that is not done as current, skipping steps whose state is unknown. */
+function markCurrent(steps: StepperStep[], unknown: ReadonlySet<number> = new Set()) {
+  const index = steps.findIndex(({ state }, at) => state !== "done" && !unknown.has(at));
   if (index >= 0) steps[index] = { ...steps[index]!, state: "current" };
   return steps;
 }
@@ -262,7 +263,8 @@ export function catalogWorkflowSteps({
 }: {
   comparisons: BenchmarkComparisonHistory | null;
   hasSuites: boolean;
-  hasTasks: boolean;
+  /** Null when the task read failed. */
+  hasTasks: boolean | null;
   suiteCount: number | null;
 }): StepperStep[] {
   const states = comparisons ? countComparisonStates(comparisons.items) : null;
@@ -270,7 +272,12 @@ export function catalogWorkflowSteps({
   const saved = comparisons?.items.length ?? 0;
   const steps: StepperStep[] = [
     {
-      caption: hasTasks ? "Tasks saved from finished runs" : "Start here: no tasks yet",
+      caption:
+        hasTasks === null
+          ? "Could not check for tasks"
+          : hasTasks
+            ? "Tasks saved from finished runs"
+            : "Start here: no tasks yet",
       label: "Capture runs",
       state: hasTasks ? "done" : "upcoming",
     },
@@ -302,7 +309,7 @@ export function catalogWorkflowSteps({
         : comparisons.failed
           ? "Results could not be loaded"
           : finished === 0
-            ? "Pass rate and cost per trial"
+            ? "Trial results per configuration"
             : comparisons.complete
               ? `${finished} finished`
               : "Results ready",
@@ -314,7 +321,7 @@ export function catalogWorkflowSteps({
   // A saved plan is not a run: until a comparison finishes there is nothing to
   // read, so "Run" stays current. Nothing records that a result was read or
   // adopted, so "Read results" is never marked done.
-  return markCurrent(steps);
+  return markCurrent(steps, new Set(hasTasks === null ? [0] : []));
 }
 
 export function suiteWorkflowSteps({
@@ -348,7 +355,9 @@ export function suiteWorkflowSteps({
         : comparisons.failed
           ? "Comparisons could not be loaded"
           : saved === 0
-            ? "No comparison yet"
+            ? comparisons.complete
+              ? "No comparison yet"
+              : "None among the factory’s newest 500"
             : comparisons.complete
               ? `${saved} saved${states?.running ? `, ${states.running} running` : ""}`
               : "Comparisons saved",
@@ -363,7 +372,7 @@ export function suiteWorkflowSteps({
           : finished === 0
             ? comparisons.complete
               ? "No finished comparison yet"
-              : "None finished among the newest 500"
+              : "None finished among the factory’s newest 500"
             : comparisons.complete
               ? `${finished} finished`
               : "Results ready",

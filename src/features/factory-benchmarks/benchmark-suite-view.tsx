@@ -90,19 +90,25 @@ export function suiteVerdict({
   if (latest) {
     const state = comparisonState(latest);
     const action = primary(comparisonHref(latest), comparisonAction[state]);
-    const saved = formatUtcDate(latest.createdAt);
+    // With all revisions shown, the latest comparison can be on another revision
+    // than the one whose coverage the detail describes; name it when it is.
+    const saved = `${formatUtcDate(latest.createdAt)}${
+      latest.suite.revisionNumber === revisionNumber
+        ? ""
+        : ` on revision ${latest.suite.revisionNumber}`
+    }`;
     const { counts } = latest;
     switch (state) {
       case "complete":
         return {
           action,
-          detail: `Pass rate, cost per trial and the recommendation are on the comparison page. ${coverage}`,
+          detail: `Its trial results are on the comparison page. ${coverage}`,
           headline: `Latest comparison, saved ${saved}, finished: ${counts.succeeded} of ${plural(counts.eligible, "trial")} succeeded.`,
         };
       case "running":
         return {
           action,
-          detail: `No pass rate until its trials finish. ${coverage}`,
+          detail: `Results come once its trials finish. ${coverage}`,
           headline: `The comparison saved ${saved} is running: ${trialProgressText(counts)}.`,
         };
       case "not_started":
@@ -579,7 +585,7 @@ export function SuiteResultsTable({
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-border px-4 py-3 text-xs text-muted sm:px-5">
         <span>
           {comparisons.complete
-            ? "Pass rate, cost per trial and the outcome are on each comparison’s page."
+            ? "Trial results are on each comparison’s page."
             : "Showing the comparisons among this factory’s newest 500."}
         </span>
         {trialLegend}

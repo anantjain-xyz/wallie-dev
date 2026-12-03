@@ -257,7 +257,7 @@ describe("workflow steps", () => {
       stats,
     });
     expect(partial[2]?.caption).toBe("Comparisons saved");
-    expect(partial[3]?.caption).toBe("None finished among the newest 500");
+    expect(partial[3]?.caption).toBe("None finished among the factory’s newest 500");
   });
 
   it("says a failed history read failed instead of reporting none", () => {
@@ -269,5 +269,34 @@ describe("workflow steps", () => {
     });
     expect(steps[2]?.caption).toBe("Comparisons could not be loaded");
     expect(steps[3]?.caption).toBe("Results could not be loaded");
+  });
+
+  it("leaves an unread task count unknown rather than empty or current", () => {
+    const steps = catalogWorkflowSteps({
+      comparisons: { items: [], complete: true },
+      hasSuites: true,
+      hasTasks: null,
+      suiteCount: 1,
+    });
+    expect(steps[0]).toMatchObject({ caption: "Could not check for tasks", state: "upcoming" });
+    expect(steps[2]?.state).toBe("current");
+  });
+
+  it("does not call a suite comparison-free when the history was cut off", () => {
+    const stats = suiteTaskStats([]);
+    expect(
+      suiteWorkflowSteps({
+        comparisons: { items: [], complete: false },
+        revisionLabel: "R",
+        stats,
+      })[2]?.caption,
+    ).toBe("None among the factory’s newest 500");
+    expect(
+      suiteWorkflowSteps({
+        comparisons: { items: [], complete: true },
+        revisionLabel: "R",
+        stats,
+      })[2]?.caption,
+    ).toBe("No comparison yet");
   });
 });

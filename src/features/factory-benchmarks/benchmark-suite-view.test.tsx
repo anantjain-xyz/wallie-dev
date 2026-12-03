@@ -1,0 +1,53 @@
+import { expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+
+import { type BenchmarkComparisonItem, suiteTaskStats } from "./benchmark-insights";
+import { suiteVerdict } from "./benchmark-suite-view";
+
+const finished: BenchmarkComparisonItem = {
+  experimentId: "experiment-1",
+  createdAt: "2026-10-01T12:00:00Z",
+  suite: { id: "suite-1", revisionId: "revision-2", revisionNumber: 2, name: "Invoices" },
+  repetitions: 1,
+  scheduleState: "active",
+  counts: {
+    planned: 2,
+    eligible: 2,
+    excluded: 0,
+    admitted: 2,
+    started: 2,
+    pending: 0,
+    running: 0,
+    succeeded: 1,
+    failed: 1,
+    timedOut: 0,
+    canceled: 0,
+    unavailable: 0,
+    terminal: 2,
+  },
+};
+const stats = suiteTaskStats([
+  { replay_eligibility: "eligible", source: null, tags: [] },
+  { replay_eligibility: "ineligible", source: null, tags: [] },
+]);
+const base = {
+  comparisonHref: () => "/comparison",
+  comparisons: { items: [finished], complete: true },
+  stats,
+};
+
+it("names the comparison's revision when it is not the selected one", () => {
+  const verdict = suiteVerdict({ ...base, revisionNumber: 3 });
+  expect(verdict.headline).toBe(
+    "Latest comparison, saved 1 Oct 2026 on revision 2, finished: 1 of 2 trials succeeded.",
+  );
+  expect(verdict.detail).toContain("1 of revision 3’s 2 tasks can be replayed");
+  expect(verdict.detail).not.toMatch(/pass rate|recommendation/i);
+});
+
+it("leaves the revision out when the comparison used the selected one", () => {
+  expect(suiteVerdict({ ...base, revisionNumber: 2 }).headline).toBe(
+    "Latest comparison, saved 1 Oct 2026, finished: 1 of 2 trials succeeded.",
+  );
+});
