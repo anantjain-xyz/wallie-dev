@@ -7,13 +7,9 @@ import { FactorySelector } from "@/features/factories/factory-selector";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 import { FailureGroupFilters } from "@/features/factory-failures/failure-group-filters";
 import { loadFailureGroupScope } from "@/features/factory-failures/failure-group-scope";
-import {
-  FailureGroupCounts,
-  FailureGroupLimits,
-  FailureGroupStatus,
-  failureGroupTask,
-  failureGroupTitle,
-} from "@/features/factory-failures/failure-group-summary";
+import { summarizeFailureGroupList } from "@/features/factory-failures/failure-group-insights";
+import { FailureGroupListView } from "@/features/factory-failures/failure-group-list-view";
+import { loadPendingProposals } from "@/features/factory-failures/failure-group-proposals";
 import {
   failureCohortIdSchema,
   parseFailureCohortQuery,
@@ -28,16 +24,20 @@ import {
 import {
   workspaceFailureGroupPath,
   workspaceFailureGroupsPath,
+  workspaceImprovementsPath,
   workspaceRunsPath,
 } from "@/lib/routes";
 
 const FAILURE_GROUPS_FACTORY_RESET_PARAMS = ["revision"] as const;
+const FAILURE_GROUPS_DESCRIPTION =
+  "What keeps going wrong in this factory, how big each problem is, and which one to look at first. A group is every failed run where the same agent failed the same check or scorer on the same task class.";
 
 function UnavailableFactory({ factories }: { factories: FactorySelectionOption[] }) {
   return (
     <PageContainer>
       <PageHeader
         title="Failure groups"
+        description={FAILURE_GROUPS_DESCRIPTION}
         actionsRightOnDesktop
         actions={
           factories.length ? (
@@ -108,9 +108,10 @@ async function FailureGroupsPage({
   const { after, ...filters } = query.data;
   const preserved = { ...filters, factory: scope.factoryId, order: "failures" };
   const filtered = Boolean(filters.symptom || filters.revision || filters.disposition);
-  const [page, active] = await Promise.all([
+  const [page, active, pending] = await Promise.all([
     listFailureCohorts(scope.supabase, scope, query.data),
     loadFailureActivation(scope.supabase, scope),
+    after ? null : loadPendingProposals(scope.supabase, scope),
   ]);
   if (!page) return <UnavailableFactory factories={factories} />;
   const [revisions, pinned, agentNames] = await Promise.all([
@@ -137,6 +138,13 @@ async function FailureGroupsPage({
   }
   const revisionProblem = missingRevision ? "missing" : malformedRevision ? "malformed" : undefined;
   const empty = !after && !filtered && !revisionProblem && !page.cohorts.length;
+  const overview = summarizeFailureGroupList(page, { after });
+  const groupHref = (cohortId: string) =>
+    workspaceFailureGroupPath(workspaceSlug, cohortId, preserved);
+  const improvementsHref = workspaceImprovementsPath(workspaceSlug, {
+    factory: scope.factoryId,
+    reviewState: "open",
+  });
 
   return (
     <PageContainer>
@@ -144,122 +152,85 @@ async function FailureGroupsPage({
         actions={factorySelector}
         actionsRightOnDesktop
         className="mb-6 sm:mb-6"
+        description={FAILURE_GROUPS_DESCRIPTION}
         title="Failure groups"
       />
-      <section aria-label="Failure groups" className="ui-sheet">
-        {!empty ? (
-          <FailureGroupFilters
-            applied={{
-              symptom: filters.symptom ?? "",
-              revision: filters.revision ?? "",
-              disposition: filters.disposition ?? "",
-            }}
-            clearHref={reset}
-            factoryId={scope.factoryId}
-            key={scope.factoryId}
-            path={base}
-            pinned={[...pinned.values()]}
-            revisionProblem={revisionProblem}
-            revisions={revisions ?? { options: [], next: null }}
-          />
-        ) : null}
-        {page.cohorts.length ? (
-          <>
-            <div
-              aria-hidden="true"
-              className="type-label hidden grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-5 border-b border-border bg-control-hover px-5 py-2 text-muted md:grid"
-            >
-              <span>Failure group</span>
-              <span>Run evidence</span>
-            </div>
-            <ul className="divide-y divide-border">
-              {page.cohorts.map((cohort) => (
-                <li
-                  className="grid min-w-0 gap-3 p-4 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] md:gap-5 md:p-5"
-                  key={cohort.id}
-                >
-                  <div className="min-w-0 space-y-1.5">
-                    <Link
-                      className="rounded-sm font-semibold underline decoration-border-strong underline-offset-4 [overflow-wrap:anywhere] hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                      href={workspaceFailureGroupPath(workspaceSlug, cohort.id, preserved)}
-                      prefetch={false}
-                    >
-                      {failureGroupTitle(cohort)}
-                      <span className="sr-only">
-                        {" "}
-                        · {agentNames.get(cohort.agent_id) ?? "Agent unavailable"} ·{" "}
-                        {failureGroupTask(cohort)}
-                      </span>
-                    </Link>
-                    <FailureGroupStatus cohort={cohort} compact />
-                    <p className="type-secondary break-words text-muted">
-                      {agentNames.get(cohort.agent_id) ?? "Agent unavailable"}
-                      {" · "}
-                      {failureGroupTask(cohort)} ·{" "}
-                      {cohort.symptom_kind === "scorer" ? "Scorer failure" : "Validation failure"}
-                    </p>
-                    <FailureGroupLimits cohort={cohort} />
-                  </div>
-                  <div className="min-w-0 border-t border-border pt-2 md:border-t-0 md:pt-0">
-                    <FailureGroupCounts cohort={cohort} />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : (
-          <div className="space-y-2 px-4 py-6 sm:px-5">
-            <h2 className="type-section-title">
-              {page.cursor_unavailable
-                ? "This page of results is unavailable"
-                : after
-                  ? "No more failure groups"
-                  : filtered
-                    ? "No failure groups match these filters"
-                    : "No failure groups yet"}
-            </h2>
-            {!filtered && !after ? (
-              <>
-                <p className="type-secondary text-muted">
-                  Groups form when Wallie records related scorer or validation failures.
-                </p>
-                <Link
-                  className="ui-button"
-                  href={workspaceRunsPath(workspaceSlug, { factory: scope.factoryId })}
-                >
-                  Browse runs
-                </Link>
-              </>
-            ) : null}
-          </div>
-        )}
-        {after || page.next_cohort_id ? (
-          <nav
-            aria-label="Failure group pages"
-            className="flex flex-wrap gap-2 border-t border-border p-4"
-          >
-            {after ? (
-              <Link
-                className="ui-button"
-                href={workspaceFailureGroupsPath(workspaceSlug, preserved)}
-              >
-                View first page
-              </Link>
-            ) : null}
-            {page.next_cohort_id ? (
-              <Link
-                className="ui-button"
-                href={workspaceFailureGroupsPath(workspaceSlug, {
+      {!empty ? (
+        <FailureGroupFilters
+          applied={{
+            symptom: filters.symptom ?? "",
+            revision: filters.revision ?? "",
+            disposition: filters.disposition ?? "",
+          }}
+          clearHref={reset}
+          factoryId={scope.factoryId}
+          key={scope.factoryId}
+          path={base}
+          pinned={[...pinned.values()]}
+          revisionProblem={revisionProblem}
+          revisions={revisions ?? { options: [], next: null }}
+        />
+      ) : null}
+      {page.cohorts.length ? (
+        <FailureGroupListView
+          agentNames={agentNames}
+          disposition={filters.disposition}
+          firstPage={!after}
+          groupHref={groupHref}
+          improvementsHref={improvementsHref}
+          overview={overview}
+          pages={{
+            first: after ? workspaceFailureGroupsPath(workspaceSlug, preserved) : undefined,
+            next: page.next_cohort_id
+              ? workspaceFailureGroupsPath(workspaceSlug, {
                   ...preserved,
                   after: page.next_cohort_id,
-                })}
+                })
+              : undefined,
+          }}
+          pending={pending}
+        />
+      ) : (
+        <section aria-label="Failure groups" className="ui-sheet space-y-3 px-4 py-6 sm:px-5">
+          <h2 className="type-section-title">
+            {page.cursor_unavailable
+              ? "This page of results is unavailable"
+              : after
+                ? "No more failure groups"
+                : filtered
+                  ? "No failure groups match these filters"
+                  : "No failure groups yet"}
+          </h2>
+          {filtered || after || page.cursor_unavailable ? (
+            <>
+              <p className="type-secondary text-muted">
+                {filtered
+                  ? "Groups that don’t match the failure type, factory revision or state are hidden."
+                  : "The list changed since this page was opened."}
+              </p>
+              <Link
+                className="ui-button"
+                href={filtered ? reset : workspaceFailureGroupsPath(workspaceSlug, preserved)}
               >
-                More groups
+                {filtered ? "Clear filters" : "View first page"}
               </Link>
-            ) : null}
-          </nav>
-        ) : null}
-      </section>
+            </>
+          ) : (
+            <>
+              <p className="type-secondary max-w-[65ch] text-muted">
+                A group forms when the same agent fails the same check or scorer on the same task
+                class. A group is ready to investigate once enough sessions have evidence.
+              </p>
+              <Link
+                className="ui-button"
+                href={workspaceRunsPath(workspaceSlug, { factory: scope.factoryId })}
+              >
+                Browse runs
+              </Link>
+            </>
+          )}
+        </section>
+      )}
     </PageContainer>
   );
 }
