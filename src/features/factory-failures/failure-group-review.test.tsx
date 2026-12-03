@@ -1,46 +1,112 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 
-import { PortalRootProvider } from "@/components/ui/portal-root";
-import { FailureGroupReview } from "./failure-group-review";
+import { OverlayProvider } from "@/components/ui/overlay-provider";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+import {
+  DiagnosisButton,
+  DiagnosisProgress,
+  DismissGroupButton,
+  FailureGroupActions,
+  RenameGroupButton,
+  ReviewOutcome,
+  SplitPanel,
+  SplitToggle,
+  type DiagnosisAgent,
+  type SplitPage,
+} from "./failure-group-review";
+
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+
+beforeAll(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    value: vi.fn().mockImplementation((query: string) => ({
+      addEventListener: vi.fn(),
+      matches: false,
+      media: query,
+      removeEventListener: vi.fn(),
+    })),
+  });
+});
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
+  refresh.mockClear();
 });
 
+const reviewed = (disposition: string, label: string | null = null) =>
+  Response.json({
+    review: { revision: 2, disposition, label, can_review: disposition === "open" },
+    split_cohort_ids: [],
+  });
+
+function Actions({
+  children,
+  split = null,
+  agents = [],
+  label = null,
+}: {
+  children: ReactNode;
+  split?: SplitPage | null;
+  agents?: DiagnosisAgent[];
+  label?: string | null;
+}) {
+  return (
+    <OverlayProvider>
+      <FailureGroupActions
+        agents={agents}
+        diagnosisEndpoint="/diagnoses-for-group"
+        diagnosisReadEndpoint="/diagnoses"
+        endpoint="/review"
+        label={label}
+        revision={1}
+        split={split}
+      >
+        {children}
+      </FailureGroupActions>
+    </OverlayProvider>
+  );
+}
+
 it("submits runs selected on different pages and clears selections when membership changes", async () => {
-  const endpoint = "/api/workspaces/test/factories/test/failure-groups/test/review";
   const digest = "a".repeat(64);
   const first = { id: "63400000-0000-4000-8000-000000000001", label: "Run one" };
   const second = { id: "63400000-0000-4000-8000-000000000002", label: "Run two" };
-  const fetchMock = vi.fn().mockResolvedValue(
-    Response.json({
-      review: { revision: 2, disposition: "split", label: null, can_review: false },
-      split_cohort_ids: [],
-    }),
-  );
+  const fetchMock = vi.fn().mockResolvedValue(reviewed("split"));
   vi.stubGlobal("fetch", fetchMock);
 
-  function review(run: typeof first, membershipDigest = digest) {
+  function view(run: typeof first, membershipDigest = digest) {
     return (
-      <FailureGroupReview
-        endpoint={endpoint}
-        revision={1}
-        label={null}
-        split={{ digest: membershipDigest, runs: [run], firstPage: null, nextPage: null }}
-      />
+      <Actions split={{ digest: membershipDigest, runs: [run], firstPage: null, nextPage: null }}>
+        <SplitToggle />
+        <SplitPanel />
+        <ReviewOutcome />
+      </Actions>
     );
   }
 
-  const { rerender } = render(review(first));
-  fireEvent.click(screen.getByText("Split by run"));
+  const { rerender } = render(view(first));
+  const toggle = screen.getByRole("button", { name: "Select runs" });
+  expect(toggle).toHaveProperty("ariaExpanded", "false");
+  fireEvent.click(toggle);
+  expect(toggle).toHaveProperty("ariaExpanded", "true");
   fireEvent.click(screen.getByRole("checkbox", { name: first.label }));
-  rerender(review(second));
+  rerender(view(second));
   expect(screen.getByText("1 run selected")).toBeTruthy();
   expect(
     within(screen.getByRole("list", { name: "Selected runs across pages" })).getByText(first.label),
@@ -48,16 +114,17 @@ it("submits runs selected on different pages and clears selections when membersh
   fireEvent.click(screen.getByRole("checkbox", { name: second.label }));
   expect(screen.getByText("2 runs selected")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Split group" }));
-  await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Group split."));
+  await screen.findByText("Group split.");
   expect(fetchMock).toHaveBeenCalledWith(
-    endpoint,
+    "/review",
     expect.objectContaining({
       body: expect.stringContaining(`"selectedRunIds":["${first.id}","${second.id}"]`),
     }),
   );
+  expect(refresh).toHaveBeenCalled();
 
-  rerender(review(first, "b".repeat(64)));
-  fireEvent.click(screen.getByText("Split by run"));
+  rerender(view(first, "b".repeat(64)));
+  fireEvent.click(screen.getByRole("button", { name: "Select runs" }));
   expect(screen.getByText("0 runs selected")).toBeTruthy();
   expect(screen.getByRole("checkbox", { name: first.label })).toHaveProperty("checked", false);
 });
@@ -72,9 +139,9 @@ it("requires explicit confirmation and keeps dismissal pending until a response"
   );
   vi.stubGlobal("fetch", fetchMock);
   render(
-    <PortalRootProvider>
-      <FailureGroupReview endpoint="/review" revision={1} label={null} split={null} />
-    </PortalRootProvider>,
+    <Actions>
+      <DismissGroupButton />
+    </Actions>,
   );
   const trigger = screen.getByRole("button", { name: "Dismiss group" });
   fireEvent.click(trigger);
@@ -91,15 +158,163 @@ it("requires explicit confirmation and keeps dismissal pending until a response"
   expect(fetchMock).toHaveBeenCalledOnce();
   expect(fetchMock).toHaveBeenCalledWith(
     "/review",
-    expect.objectContaining({
-      body: expect.stringContaining('"action":"dismiss"'),
-    }),
+    expect.objectContaining({ body: expect.stringContaining('"action":"dismiss"') }),
   );
-  finish(
-    Response.json({
-      review: { revision: 2, disposition: "dismissed", label: null, can_review: false },
-      split_cohort_ids: [],
-    }),
-  );
+  finish(reviewed("dismissed"));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+});
+
+it("renames the group from a dialog and offers a reload after a conflicting edit", async () => {
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json({ error: "This group changed. Reload it before saving." }, { status: 409 }),
+    )
+    .mockResolvedValueOnce(reviewed("open", "Flaky checks"));
+  vi.stubGlobal("fetch", fetchMock);
+  render(
+    <Actions label="Old name">
+      <RenameGroupButton currentName="Old name" />
+      <ReviewOutcome />
+    </Actions>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Rename group" }));
+  const dialog = await screen.findByRole("dialog", { name: "Rename group" });
+  const name = within(dialog).getByRole("textbox", { name: "Group name" });
+  expect(name).toHaveProperty("value", "Old name");
+  fireEvent.change(name, { target: { value: "Flaky checks" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save name" }));
+  expect(await within(dialog).findByRole("alert")).toHaveProperty(
+    "textContent",
+    "This group changed. Reload it before saving.",
+  );
+  expect(within(dialog).getByRole("button", { name: "Save name" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "Reload group" }));
+  expect(refresh).toHaveBeenCalledOnce();
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Group name" }), {
+    target: { value: "Flaky checks" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save name" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByText("Name saved.")).toBeTruthy();
+  expect(JSON.parse(String(fetchMock.mock.calls[1]![1]!.body))).toMatchObject({
+    action: "label",
+    label: "Flaky checks",
+    expectedRevision: 1,
+  });
+});
+
+const agents: DiagnosisAgent[] = [
+  {
+    promptRevisionId: "63400000-0000-4000-8000-0000000000a1",
+    label: "Builder, prompt revision 2",
+    isDefault: false,
+  },
+  {
+    promptRevisionId: "63400000-0000-4000-8000-0000000000a2",
+    label: "Reviewer, prompt revision 5",
+    isDefault: true,
+  },
+];
+
+const receipt = (status: string) =>
+  Response.json(
+    { diagnosis: { diagnosis_id: "63400000-0000-4000-8000-0000000000d1", status } },
+    { status: 202 },
+  );
+
+it("requests a diagnosis with the default agent, retries with the same request ID and follows its status", async () => {
+  const fetchMock = vi
+    .fn()
+    .mockRejectedValueOnce(new TypeError("network"))
+    .mockResolvedValueOnce(receipt("queued"))
+    .mockResolvedValueOnce(
+      Response.json({
+        diagnosis: { diagnosis_id: "63400000-0000-4000-8000-0000000000d1", status: "completed" },
+      }),
+    );
+  vi.stubGlobal("fetch", fetchMock);
+  render(
+    <Actions agents={agents}>
+      <DiagnosisButton agentsHref="/agents" improvementsHref="/improvements?cohort=x" primary />
+      <DiagnosisButton agentsHref="/agents" improvementsHref="/improvements?cohort=x" />
+      <DiagnosisProgress />
+    </Actions>,
+  );
+  const [primary] = screen.getAllByRole("button", { name: "Request diagnosis" });
+  fireEvent.click(primary!);
+  const dialog = await screen.findByRole("dialog", { name: "Request a diagnosis" });
+  expect(within(dialog).getByRole("combobox", { name: "Diagnosing agent" }).textContent).toContain(
+    "Reviewer, prompt revision 5",
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "Request diagnosis" }));
+  expect(await within(dialog).findByRole("alert")).toHaveProperty(
+    "textContent",
+    "Could not confirm the diagnosis was requested. Retry with the same agent.",
+  );
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Request diagnosis" }));
+  await within(dialog).findByText("Diagnosis queued. This page updates while it runs.");
+  const [first, second] = fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init!.body)));
+  expect(second).toEqual(first);
+  expect(first).toEqual({
+    requestId: expect.any(String),
+    promptRevisionId: agents[1]!.promptRevisionId,
+  });
+  expect(fetchMock.mock.calls[0]![0]).toBe("/diagnoses-for-group");
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(3_000);
+  });
+  expect(fetchMock).toHaveBeenLastCalledWith("/diagnoses/63400000-0000-4000-8000-0000000000d1", {
+    cache: "no-store",
+  });
+  await within(dialog).findByText(
+    "The diagnosis finished. Proposals drafted from it appear in Improvements.",
+  );
+  expect(within(dialog).getByRole("link", { name: "Improvements for this group" })).toBeTruthy();
+  // Every request control now opens the result instead of asking again.
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getAllByRole("button", { name: "View diagnosis" })).toHaveLength(2);
+  expect(screen.getByText(/The diagnosis finished/)).toBeTruthy();
+});
+
+it("names the missing piece when the diagnosis can't be requested", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValue(
+        Response.json(
+          { error: "The diagnosis requires current, scoped evidence and configuration." },
+          { status: 422 },
+        ),
+      ),
+  );
+  const { unmount } = render(
+    <Actions agents={agents}>
+      <DiagnosisButton agentsHref="/agents" improvementsHref="/improvements" />
+    </Actions>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Request diagnosis" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Request diagnosis" }));
+  expect((await within(dialog).findByRole("alert")).textContent).toContain(
+    "approved inference profile",
+  );
+  unmount();
+
+  render(
+    <Actions>
+      <DiagnosisButton agentsHref="/agents" improvementsHref="/improvements" />
+    </Actions>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Request diagnosis" }));
+  expect(
+    within(await screen.findByRole("dialog")).getByRole("link", { name: "Open agents" }),
+  ).toHaveProperty("href", expect.stringContaining("/agents"));
 });
