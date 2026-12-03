@@ -364,7 +364,8 @@ export function BenchmarkTrialEvidenceView({
         }
         eyebrowAsPlain
         actionsRightOnDesktop
-        actions={active || transcript === "retry" ? <BenchmarkTrialRefresh /> : undefined}
+        // Always present: it keeps focus when a refresh moves the trial on.
+        actions={<BenchmarkTrialRefresh />}
       />
       <div className="space-y-10">
         <Verdict detail={verdict.detail} headline={verdict.headline} tone={verdict.tone} />

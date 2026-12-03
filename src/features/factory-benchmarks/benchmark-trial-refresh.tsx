@@ -5,7 +5,7 @@ import { useTransition } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 
-/** Re-reads the page's server data; shown only while something is still running. */
+/** Re-reads the page’s server data. */
 export function BenchmarkTrialRefresh({ className = "ui-button" }: { className?: string }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
