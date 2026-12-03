@@ -55,52 +55,43 @@ test("comparison pages and immutable exports reconcile every frozen trial", asyn
     await expect(savedComparison).toHaveCount(1);
     await savedComparison.focus();
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("heading", { name: "Comparison results" })).toBeVisible();
     await expect(
-      page.getByText("Invoice benchmark snapshot · Revision 1", { exact: true }),
+      page.getByRole("heading", { name: "Comparison of 2 configurations", level: 1 }),
+    ).toBeVisible();
+    // Four of 40 compared trials ended, so the page reports progress, not a result.
+    await expect(
+      page.getByRole("heading", {
+        name: /^No recommendation yet: 36 of 40 trials are still to run\.$/,
+      }),
     ).toBeVisible();
 
-    const configurations = page.getByRole("table", { name: "Configuration results", exact: true });
+    const configurations = page.getByRole("table", {
+      name: "Progress by configuration",
+      exact: true,
+    });
     await expect(configurations.getByRole("row")).toHaveCount(3);
     await expect(configurations.getByText(sourceModel, { exact: true })).toBeVisible();
     await expect(configurations.getByText(candidateModel, { exact: true })).toBeVisible();
-    await expect(configurations.getByText("1 passed / 20 eligible", { exact: true })).toBeVisible();
-    const timingLabels = await configurations.getByText(/observed timings?/).allTextContents();
-    const observed = timingLabels.reduce(
-      (total, label) => total + Number(label.match(/^\s*(\d+) observed timings?$/)?.[1] ?? 0),
-      0,
-    );
-    expect(observed).toBe(3);
 
-    const summary = page.locator("section").filter({
-      has: page.getByRole("heading", { name: "Comparison summary", exact: true }),
-    });
-    for (const [label, count] of [
-      ["Planned", 80],
-      ["Ended", 4],
-      ["Pending", 36],
-      ["Excluded", 40],
-      ["Succeeded", 1],
-      ["Failed", 1],
-      ["Timed out", 1],
-      ["Canceled", 1],
-    ] as const) {
-      await expect(
-        summary
-          .locator("dt")
-          .filter({ hasText: new RegExp(`^${label}$`) })
-          .locator("+ dd"),
-      ).toHaveText(String(count));
-    }
-    await expect(summary.getByText("$0.50 reported cost")).toBeVisible();
-    await expect(summary.getByText(/trials have unavailable cost/)).toBeVisible();
-    await expect(summary.getByText("Frozen revisions", { exact: true })).toHaveCount(0);
+    const details = page.locator("#result-exports");
+    await expect(
+      details.getByRole("link", { name: "Invoice benchmark snapshot · Revision 1", exact: true }),
+    ).toBeVisible();
+    const fact = (label: string) =>
+      details
+        .locator("dt")
+        .filter({ hasText: new RegExp(`^${label}$`) })
+        .locator("+ dd");
+    await expect(fact("Trials")).toHaveText("80 planned · 40 compared · 40 excluded");
+    await expect(fact("Repeats")).toHaveText("20 per task and configuration");
+    await expect(details.getByText(/^\$0\.\d\d measured$/)).toBeVisible();
+    await expect(
+      details.getByText(/\$0\.30 estimated · \d+ trials? with unavailable cost\./),
+    ).toBeVisible();
+    await expect(details.getByText(/Budget reserves are not charges\./)).toBeVisible();
 
     const table = page.getByRole("table", { name: "Frozen trials" });
     await expect(table.getByText("Trial pins", { exact: true })).toHaveCount(0);
-    await summary.getByText("Spend breakdown", { exact: true }).click();
-    await expect(summary.getByText("$0.20 measured (1)", { exact: false })).toBeVisible();
-    await expect(summary.getByText("$0.30 estimated (1)", { exact: false })).toBeVisible();
     await capture(page, info, "benchmark-comparison-results-desktop");
 
     const shownIds: string[] = [];
@@ -113,9 +104,9 @@ test("comparison pages and immutable exports reconcile every frozen trial", asyn
       const report = benchmarkComparisonSchema.parse(await response.json());
       const rows = table.locator("tbody tr");
       await expect(rows).toHaveCount(report.trialRows.length);
-      const ids = await rows.evaluateAll((elements) =>
-        elements.map((row) => row.querySelector("th dl dd")?.textContent ?? ""),
-      );
+      const trialIdOf = (elements: Element[]) =>
+        elements.map((row) => row.querySelector("th a")?.id.replace(/^trial-/, "") ?? "");
+      const ids = await rows.evaluateAll(trialIdOf);
       expect(ids).toEqual(report.trialRows.map(({ trialId }) => trialId));
       shownIds.push(...ids);
 
@@ -126,19 +117,20 @@ test("comparison pages and immutable exports reconcile every frozen trial", asyn
         );
         if (!configuration) throw new Error("The first trial has no frozen configuration.");
         const offPageUrl = new URL(page.url());
-        offPageUrl.searchParams.set("afterCandidateKey", configuration.candidateKey);
+        offPageUrl.searchParams.set("afterFrontierCandidateKey", configuration.candidateKey);
         await page.goto(offPageUrl.toString());
         await expect(configurations.getByRole("row")).toHaveCount(2);
         await expect(
           configurations.getByText(configuration.plannedModel, { exact: true }),
         ).toHaveCount(0);
-        await expect(rows.first().locator("th dl dd").first()).toHaveText(trial.trialId);
+        // A trial keeps its configuration's name when that configuration is
+        // on another page of the configuration table.
+        await expect(rows.first().locator("th a")).toHaveId(`trial-${trial.trialId}`);
         await expect(
-          rows
-            .first()
-            .getByText(`Codex · ${configuration.plannedModel} · Repetition ${trial.repetition}`, {
-              exact: true,
-            }),
+          rows.first().getByText(configuration.plannedModel, { exact: true }),
+        ).toBeVisible();
+        await expect(
+          rows.first().getByText(`Repeat ${trial.repetition} of 20`, { exact: true }),
         ).toBeVisible();
         await page.getByRole("link", { name: "First configurations", exact: true }).click();
         await expect(configurations.getByRole("row")).toHaveCount(3);
@@ -150,7 +142,7 @@ test("comparison pages and immutable exports reconcile every frozen trial", asyn
         await next.focus();
         await page.keyboard.press("Enter");
         await expect(page).toHaveURL((url) => url.searchParams.get("afterTrialId") === cursor);
-        await expect(rows.first().locator("th dl dd").first()).not.toHaveText(ids[0]);
+        await expect(rows.first().locator("th a")).not.toHaveId(`trial-${ids[0]}`);
         afterTrialId = cursor;
       } else {
         expect(index).toBe(3);
@@ -161,12 +153,14 @@ test("comparison pages and immutable exports reconcile every frozen trial", asyn
     expect(new Set(shownIds).size).toBe(80);
 
     const exports = page.locator("#result-exports");
-    await page.getByRole("link", { name: "Result exports", exact: true }).click();
+    await exports.scrollIntoViewIfNeeded();
     const create = exports.getByRole("button", { name: "Create snapshot" });
     await create.focus();
     await page.keyboard.press("Enter");
     await expect(exports.getByRole("status")).toHaveText("Snapshot saved.");
-    const manifestLink = exports.getByRole("link", { name: /^Download result manifest/ });
+    const manifestLink = exports.getByRole("link", {
+      name: /^Download manifest of the snapshot taken /,
+    });
     const manifestHref = await manifestLink.getAttribute("href");
     if (!manifestHref) throw new Error("The immutable result manifest link is missing.");
     const manifestBody = await downloadJson(page, manifestLink);
@@ -245,7 +239,7 @@ test("comparison pages and immutable exports reconcile every frozen trial", asyn
     await page.reload();
     await expect(manifestLink).toBeVisible();
     await expect(
-      page.getByText("Invoice benchmark snapshot · Revision 1", { exact: true }),
+      details.getByRole("link", { name: "Invoice benchmark snapshot · Revision 1", exact: true }),
     ).toBeVisible();
 
     await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();

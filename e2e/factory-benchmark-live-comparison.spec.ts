@@ -41,7 +41,7 @@ const connectionReceipt = z.strictObject({
   }),
 });
 
-async function readResponse(response: APIResponse, status: number) {
+async function readResponse(response: Pick<APIResponse, "status" | "text">, status: number) {
   const text = await response.text();
   expect(response.status(), text).toBe(status);
   return JSON.parse(text) as unknown;
@@ -351,21 +351,46 @@ test("a manager freezes both Workerd harness pins and configures a live schedule
     );
 
     const scheduleEndpoint = `${endpoint}/experiments/${frozen.experimentId}/schedule`;
-    const schedule = await readResponse(
-      await page.request.post(scheduleEndpoint, {
-        data: {
-          action: "configure",
-          runnerRevision,
-          inferenceConnectionRevision: created.connection.id,
-          executionReserveUsd: 0.5,
-          evaluationReserveUsd: 0,
-          budgetLimitUsd: 1,
-          factoryConcurrencyLimit: 1,
-          maxAdmittedTrials: 2,
-        },
-      }),
-      200,
+    await page.goto(
+      `/w/${fixture.slug}/benchmarks/${suite.suiteId}/comparisons/${frozen.experimentId}?factory=${factoryId}`,
     );
+    await expect(
+      page.getByRole("heading", {
+        name: "No trials have run: this comparison has not been started.",
+      }),
+    ).toBeVisible();
+    const start = page.getByRole("button", { name: "Start trials", exact: true });
+    await start.click();
+    const startDialog = page.getByRole("dialog", { name: "Start trials" });
+    await expect(startDialog.getByRole("spinbutton", { name: "Trial limit" })).toHaveValue("2");
+    await startDialog.getByRole("spinbutton", { name: "Trials at a time" }).fill("1");
+    await startDialog.getByRole("spinbutton", { name: "Budget (USD)" }).fill("1");
+    await startDialog.getByRole("spinbutton", { name: "Reserve per run (USD)" }).fill("0.5");
+    await startDialog.getByRole("spinbutton", { name: "Reserve per scoring (USD)" }).fill("0");
+    const [startResponse] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === scheduleEndpoint &&
+          response.request().method() === "POST",
+      ),
+      startDialog.getByRole("button", { name: "Start trials", exact: true }).click(),
+    ]);
+    expect(startResponse.request().postDataJSON()).toEqual({
+      action: "configure",
+      runnerRevision,
+      inferenceConnectionRevision: created.connection.id,
+      maxAdmittedTrials: 2,
+      factoryConcurrencyLimit: 1,
+      budgetLimitUsd: 1,
+      executionReserveUsd: 0.5,
+      evaluationReserveUsd: 0,
+    });
+    const schedule = await readResponse(startResponse, 200);
+    await expect(
+      startDialog.getByText("Trials started. The worker admits them as capacity and budget allow."),
+    ).toBeVisible();
+    await startDialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(start).toHaveCount(0);
     expect(schedule).toMatchObject({
       experimentId: frozen.experimentId,
       state: "active",

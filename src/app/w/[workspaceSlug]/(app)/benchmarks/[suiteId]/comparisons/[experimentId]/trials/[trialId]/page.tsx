@@ -16,6 +16,21 @@ import { WorkspaceResourceScope } from "@/components/app-shell/workspace-factory
 import { workspaceBenchmarkComparisonPath, workspaceBenchmarkTrialPath } from "@/lib/routes";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
+const decimal = z
+  .string()
+  .max(24)
+  .regex(/^(?:\d+(?:\.\d*)?|\.\d+)$/);
+const comparisonBasis = z.object({
+  scorerRevisionId: benchmarkComparisonIdSchema.optional().catch(undefined),
+  qualityFloorPercent: decimal.optional().catch(undefined),
+  minResolvedTrials: decimal.optional().catch(undefined),
+  afterFrontierCandidateKey: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional()
+    .catch(undefined),
+});
+
 const pathSchema = z.object({
   workspaceSlug: z.string(),
   suiteId: benchmarkComparisonIdSchema,
@@ -41,6 +56,9 @@ export default async function BenchmarkTrialPage({
     afterTrialId: query.afterTrialId,
     afterCandidateKey: query.afterCandidateKey,
   });
+  // The comparison's basis travels with the trial link so the verdict speaks
+  // for the same scorer and the back link returns to the same view.
+  const basis = comparisonBasis.safeParse(query);
   if (!path.success || !from.success) notFound();
   const { workspaceSlug, suiteId, experimentId, trialId } = path.data;
   const [scope, access] = await Promise.all([
@@ -83,10 +101,13 @@ export default async function BenchmarkTrialPage({
         detail={detail}
         endpoint={`/api/workspaces/${workspaceId}/factories/${factory.id}/benchmarks/experiments/${experimentId}/trials/${trialId}`}
         transcript={transcript}
+        scorerRevisionId={basis.success ? basis.data.scorerRevisionId : undefined}
+        workspaceSlug={workspaceSlug}
         comparisonHref={`${workspaceBenchmarkComparisonPath(workspaceSlug, suiteId, experimentId, {
           factory: factory.id,
           afterTrialId: from.data.afterTrialId,
           afterCandidateKey: from.data.afterCandidateKey,
+          ...(basis.success ? basis.data : {}),
         })}#trial-${trialId}`}
       />
     </>

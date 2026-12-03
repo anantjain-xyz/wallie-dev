@@ -5,6 +5,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useId,
   useRef,
   useState,
   type FormEvent,
@@ -23,14 +24,28 @@ import {
 } from "@/lib/model-routing/draft-contracts";
 import { workspaceFactoryDefinitionPath } from "@/lib/routes";
 
-type Candidate = { key: string; label: string };
+type Candidate = {
+  key: string;
+  label: string;
+  /** Measured values shown as hints beside the optional ceilings. */
+  measuredCost?: string | null;
+  measuredP95?: string | null;
+};
 
 type RoutingDraftSelection = (candidate: Candidate, trigger: HTMLButtonElement) => void;
 
 const RoutingDraftContext = createContext<RoutingDraftSelection | null>(null);
 const routingDraftInputSchema = routingDraftRequestSchema.omit({ requestId: true });
 
-export function DraftRoutingChangeButton({ candidate }: { candidate: Candidate }) {
+export function DraftRoutingChangeButton({
+  candidate,
+  children = "Draft routing change",
+  variant = "default",
+}: {
+  candidate: Candidate;
+  children?: ReactNode;
+  variant?: "default" | "link" | "primary";
+}) {
   const selectCandidate = useContext(RoutingDraftContext);
   if (!selectCandidate) return null;
 
@@ -38,11 +53,15 @@ export function DraftRoutingChangeButton({ candidate }: { candidate: Candidate }
     <button
       aria-haspopup="dialog"
       aria-label={`Draft routing change for ${candidate.label}`}
-      className="ui-button mt-2 min-h-11 max-w-full px-2 text-left whitespace-normal sm:min-h-0"
+      className={
+        variant === "link"
+          ? "min-h-11 rounded-sm font-medium text-accent underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-0"
+          : `ui-button min-h-11 max-w-full px-3 text-left whitespace-normal sm:min-h-0 ${variant === "primary" ? "ui-button-primary" : ""}`
+      }
       onClick={(event) => selectCandidate(candidate, event.currentTarget)}
       type="button"
     >
-      Draft routing change
+      {children}
     </button>
   );
 }
@@ -76,6 +95,8 @@ export function BenchmarkRoutingDraft({
   const [draftId, setDraftId] = useState<string | null>(null);
   const request = useRef<{ key: string; id: string } | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
+  const costHintId = useId();
+  const p95HintId = useId();
   const {
     workspaceId,
     workspaceSlug,
@@ -121,6 +142,7 @@ export function BenchmarkRoutingDraft({
 
     const fields = new FormData(event.currentTarget);
     const quality = readNumber(fields, "qualityFloorPercent");
+    const latencySeconds = readNumber(fields, "maxLatencySeconds");
     const payload = {
       candidateKey: candidate.key,
       scorerRevisionId,
@@ -132,7 +154,7 @@ export function BenchmarkRoutingDraft({
       constraints: {
         qualityFloorBps: quality === null ? null : Math.round(quality * 100),
         maxMeanCostUsd: readNumber(fields, "maxMeanCostUsd"),
-        maxLatencyMs: readNumber(fields, "maxLatencyMs"),
+        maxLatencyMs: latencySeconds === null ? null : Math.round(latencySeconds * 1_000),
         minResolvedTrials: readNumber(fields, "minResolvedTrials"),
         minConfidenceBps: null,
       },
@@ -241,7 +263,7 @@ export function BenchmarkRoutingDraft({
                 <fieldset className="grid min-w-0 grid-cols-2 items-end gap-2.5 sm:gap-3">
                   <legend className="type-label mb-1.5 text-muted">Evidence requirements</legend>
                   <label className="type-label grid gap-1.5">
-                    Quality floor (%)
+                    Pass-rate floor (%)
                     <input
                       className="ui-input w-full min-w-0"
                       defaultValue={qualityFloorBps / 100}
@@ -270,8 +292,9 @@ export function BenchmarkRoutingDraft({
                 <fieldset className="grid min-w-0 grid-cols-2 items-end gap-2.5 sm:gap-3">
                   <legend className="type-label mb-1.5 text-muted">Optional ceilings</legend>
                   <label className="type-label grid gap-1.5">
-                    Maximum mean cost (USD)
+                    Maximum mean cost per trial (USD)
                     <input
+                      aria-describedby={candidate?.measuredCost ? costHintId : undefined}
                       className="ui-input w-full min-w-0"
                       max={1_000_000}
                       min={0}
@@ -281,19 +304,30 @@ export function BenchmarkRoutingDraft({
                     />
                   </label>
                   <label className="type-label grid gap-1.5">
-                    Maximum p95 wall latency (ms)
+                    Longest 95th percentile duration (seconds)
                     <input
+                      aria-describedby={candidate?.measuredP95 ? p95HintId : undefined}
                       className="ui-input w-full min-w-0"
-                      max={86_400_000}
-                      min={1}
-                      name="maxLatencyMs"
-                      step={1}
+                      max={86_400}
+                      min={0.001}
+                      name="maxLatencySeconds"
+                      step="any"
                       type="number"
                     />
                   </label>
+                  {candidate?.measuredCost || candidate?.measuredP95 ? (
+                    <>
+                      <span className="type-annotation text-muted" id={costHintId}>
+                        {candidate.measuredCost ? `Measured ${candidate.measuredCost}` : null}
+                      </span>
+                      <span className="type-annotation text-muted" id={p95HintId}>
+                        {candidate.measuredP95 ? `Measured ${candidate.measuredP95}` : null}
+                      </span>
+                    </>
+                  ) : null}
                 </fieldset>
                 <p className="type-secondary text-muted">
-                  Leave cost and latency limits blank to omit those ceilings.
+                  Leave cost and duration blank to set no ceiling.
                 </p>
               </fieldset>
               <DialogFooter>

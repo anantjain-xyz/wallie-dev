@@ -73,96 +73,55 @@ export function comparisonScheduleHandoff({
 const scheduleDocs =
   "https://github.com/anantjain-xyz/wallie-dev/blob/main/docs/architecture/benchmark-suites.md#schedule-a-frozen-experiment";
 
-export function BenchmarkComparisonSchedule({
-  state,
-  handoff,
-}: {
-  state: BenchmarkComparison["scheduleState"];
-  handoff?: BenchmarkScheduleHandoff;
-}) {
-  const status = {
-    unconfigured: {
-      title: "No schedule",
-      detail:
-        handoff?.kind === "fixture" || handoff?.kind === "live"
-          ? "These trials won’t start until a factory manager configures a schedule."
-          : "Planned trials won’t start on their own.",
-    },
-    paused: {
-      title: "Schedule paused",
-      detail:
-        "No new trials are admitted or claimed while paused. Already claimed trials can finish.",
-    },
-    active: {
-      title: "Schedule active",
-      detail:
-        "The worker admits eligible trials within the schedule’s limits. Active does not mean every trial is running.",
-    },
-    canceled: {
-      title: "Schedule canceled",
-      detail: "This schedule can’t be resumed.",
-    },
-  }[state];
+type ScheduleCounts = Pick<BenchmarkComparison["counts"], "eligible" | "pending" | "running">;
 
+/** One line for the run details: "Active · 20 trials to run". */
+export function scheduleSummary(
+  state: BenchmarkComparison["scheduleState"],
+  counts: ScheduleCounts,
+) {
+  const left = counts.pending + counts.running;
+  const trials = `${left} ${left === 1 ? "trial" : "trials"}`;
+  switch (state) {
+    case "unconfigured":
+      return "Not started";
+    case "paused":
+      return `Paused · ${trials} left`;
+    case "canceled":
+      return left ? `Canceled · ${trials} not run` : "Canceled";
+    default:
+      return left ? `Active · ${trials} to run` : "Active · nothing left to run";
+  }
+}
+
+/** What the schedule means for the trials still to run, as one sentence. */
+export function scheduleSentence(state: BenchmarkComparison["scheduleState"]) {
+  return {
+    unconfigured: "Not started. Planned trials don’t start on their own.",
+    paused: "Schedule paused. No new trials start while paused; trials already claimed can finish.",
+    active:
+      "Schedule active. The worker starts waiting trials as capacity and budget allow; this page does not refresh on its own.",
+    canceled: "Schedule canceled. Trials that did not run won’t start, and it can’t be resumed.",
+  }[state];
+}
+
+/**
+ * Why there is no start button, for the handoffs the page can't act on: a
+ * read-only member, a comparison no runner can execute, or one that replays
+ * recorded fixtures (which needs a fixture key per task, set through the API).
+ */
+export function BenchmarkScheduleHandoffNote({ handoff }: { handoff?: BenchmarkScheduleHandoff }) {
+  if (handoff?.kind === "blocked") return <>{handoff.reason}</>;
+  if (handoff?.kind !== "fixture") return null;
   return (
-    <div className="space-y-2 px-4 py-4 sm:px-5">
-      <h3 className="type-label">{status.title}</h3>
-      <p className="text-muted">{status.detail}</p>
-      {handoff?.kind === "blocked" ? <p>{handoff.reason}</p> : null}
-      {handoff && handoff.kind !== "blocked" ? (
-        <>
-          <p>
-            A factory manager with an authenticated session can{" "}
-            {handoff.kind === "resume" ? "resume" : "configure"} this comparison through the{" "}
-            <a className="underline underline-offset-4 hover:text-accent" href={scheduleDocs}>
-              Scheduling instructions (API)
-            </a>
-            . Review the exact pins, trial limit, concurrency and budget before submitting anything.
-            The budget limits admission based on reserves and known costs; it is not a hard cap on
-            provider charges. Do not proceed if you need a guaranteed spend ceiling.
-          </p>
-          <details className="space-y-2 [overflow-wrap:anywhere]">
-            <summary className="type-label w-fit cursor-pointer">Schedule API details</summary>
-            <p>Check the current schedule with GET, then POST JSON to the same endpoint:</p>
-            <code className="type-annotation">{handoff.endpoint}</code>
-            {handoff.kind === "resume" ? (
-              <p>
-                Send <code>{'{"action":"resume"}'}</code> only after reviewing the frozen pins and
-                the schedule limits returned by GET.
-              </p>
-            ) : (
-              <>
-                <p>
-                  A 404 on GET can mean the schedule is not configured. Use{" "}
-                  <code>action: configure</code> with{" "}
-                  {handoff.kind === "live" ? (
-                    <>
-                      runner <code>openai-responses-v1</code> and exact{" "}
-                      <code>inferenceConnectionRevision</code>{" "}
-                      <code>{handoff.connectionRevision}</code>. Confirm the pinned connection and
-                      worker deployment are still available; never choose a newer revision in its
-                      place.
-                    </>
-                  ) : (
-                    <>
-                      runner <code>recorded-fixture-v1</code>, an approved connected Vercel revision
-                      and one approved <code>tool_read</code> fixture key for each eligible frozen
-                      task revision. This runner replays recorded fixtures, not live configurations.
-                    </>
-                  )}
-                </p>
-                <p>
-                  Set <code>maxAdmittedTrials</code>, <code>factoryConcurrencyLimit</code>,{" "}
-                  <code>budgetLimitUsd</code>, <code>executionReserveUsd</code> and{" "}
-                  <code>evaluationReserveUsd</code> explicitly. A successful configure activates the
-                  schedule. Use GET afterward to check admission, reservations and unavailable
-                  costs.
-                </p>
-              </>
-            )}
-          </details>
-        </>
-      ) : null}
-    </div>
+    <>
+      This comparison replays recorded fixtures. Starting it needs one approved fixture key per
+      task, which a factory manager sets through the{" "}
+      <a className="underline underline-offset-4 hover:text-accent" href={scheduleDocs}>
+        Scheduling instructions (API)
+      </a>
+      . The budget limits admission based on reserves and known costs; it is not a hard cap on
+      provider charges.
+    </>
   );
 }
