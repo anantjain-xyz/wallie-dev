@@ -13,7 +13,7 @@ const score = (scorerRevisionId: string, status: Score["status"], name = "Accept
     name,
     revisionNumber: 2,
     status,
-    score: { kind: "number", value: 0.4 },
+    score: { kind: "numeric", value: 0.4 },
     explanation: "Missed one criterion.",
     reason: null,
   }) as unknown as Score;
