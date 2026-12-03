@@ -5,40 +5,46 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 
-import { TimeDisplay } from "@/components/shared/time-display";
+import {
+  FilterBar,
+  FilterButton,
+  Freshness,
+  SegmentedControl,
+} from "@/components/insights/filter-bar";
+import { formatUtcDate, formatUtcDateTime } from "@/components/insights/format";
+import { Stepper } from "@/components/insights/lists";
+import { Verdict } from "@/components/insights/verdict";
 import { BackLink } from "@/components/ui/back-link";
-import {
-  MetadataItem,
-  MetadataList,
-  PageContainer,
-  PageHeader,
-  PageSection,
-} from "@/components/ui/page-shell";
-import { Status } from "@/components/ui/status";
+import { ContentSection } from "@/components/ui/page-sections";
+import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { BenchmarkComparisonForm } from "@/features/factory-benchmarks/benchmark-comparison-form";
-import { BenchmarkMembershipFocus } from "@/features/factory-benchmarks/benchmark-membership-focus";
-import { BenchmarkTaskSource } from "@/features/factory-benchmarks/benchmark-task-source";
 import {
-  benchmarkEligibilityLabel,
-  benchmarkPurposeLabel,
-} from "@/features/factory-benchmarks/curation-labels";
+  suiteTaskStats,
+  suiteWorkflowSteps,
+  taskCoverage,
+  type BenchmarkComparisonItem,
+} from "@/features/factory-benchmarks/benchmark-insights";
+import { BenchmarkMembershipFocus } from "@/features/factory-benchmarks/benchmark-membership-focus";
+import { BenchmarkSuiteRevisionSelect } from "@/features/factory-benchmarks/benchmark-suite-revision-select";
+import {
+  SuiteResultsTable,
+  SuiteTaskSummary,
+  SuiteTaskTable,
+  suiteVerdict,
+} from "@/features/factory-benchmarks/benchmark-suite-view";
+import { benchmarkPurposeLabel } from "@/features/factory-benchmarks/curation-labels";
 import { SuiteCurationForm } from "@/features/factory-benchmarks/suite-curation-form";
 import {
+  loadBenchmarkComparisonHistory,
   loadBenchmarkScope,
   loadBenchmarkSuiteDetail,
 } from "@/features/factory-benchmarks/suites-data";
-import { TaskCurationEditor } from "@/features/factory-benchmarks/task-curation-editor";
-import { loadAuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
-import {
-  BenchmarkComparisonError,
-  listBenchmarkComparisons,
-} from "@/lib/factory-benchmarks/comparison";
-import { benchmarkComparisonListQuerySchema } from "@/lib/factory-benchmarks/comparison-contracts";
 import { loadBenchmarkExperimentAxes } from "@/lib/factory-benchmarks/experiment-axes";
 import {
   workspaceBenchmarkComparisonPath,
   workspaceBenchmarksPath,
   workspaceBenchmarkSuitePath,
+  workspaceRunsPath,
 } from "@/lib/routes";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -62,15 +68,11 @@ export default async function BenchmarkSuitePage({
   const [{ workspaceSlug, suiteId: rawSuiteId }, query] = await Promise.all([params, searchParams]);
   const suiteId = z.string().uuid().safeParse(rawSuiteId);
   const page = pageQuery.safeParse(query);
-  const comparisonPage = benchmarkComparisonListQuerySchema.safeParse({
-    limit: "12",
-    beforeCreatedAt: query.beforeComparisonCreatedAt,
-    beforeExperimentId: query.beforeComparisonId,
-  });
-  if (!suiteId.success || !page.success || !comparisonPage.success) notFound();
+  if (!suiteId.success || !page.success) notFound();
   const scope = await loadBenchmarkScope(workspaceSlug, query.factory, suiteId.data);
   if (!scope) notFound();
   const comparing = scope.canEdit && query.compare === "1";
+  const resultsScope = query.results === "revision" ? "revision" : "all";
   const detail = await loadBenchmarkSuiteDetail(scope, {
     suiteId: suiteId.data,
     revisionId: page.data.revision,
@@ -81,7 +83,7 @@ export default async function BenchmarkSuitePage({
   const { factory, workspaceId } = scope;
   const { selected, latest, editable, members, latestTasks, choices, revisions, nextBefore } =
     detail;
-  const [comparisonOptions, comparisons] = await Promise.all([
+  const [comparisonOptions, { history, historyReadAt }] = await Promise.all([
     comparing && members.length > 0
       ? loadBenchmarkExperimentAxes({
           workspaceId,
@@ -91,29 +93,67 @@ export default async function BenchmarkSuitePage({
           admin: createSupabaseAdminClient(),
         })
       : null,
-    factory.canManage
-      ? loadAuthenticatedWorkspaceContext(workspaceSlug).then(({ user }) =>
-          listBenchmarkComparisons(
-            {
-              admin: createSupabaseAdminClient(),
-              workspaceId,
-              factoryId: factory.id,
-              actorUserId: user.id,
-            },
-            { ...comparisonPage.data, suiteRevisionId: selected.id },
-          ).catch((error: unknown) => {
-            if (error instanceof BenchmarkComparisonError && error.status === 403) return null;
-            throw error;
-          }),
-        )
-      : null,
+    // Stamped when the history read finishes, not when the slower option read does.
+    loadBenchmarkComparisonHistory(scope, {
+      workspaceSlug,
+      suiteRevisionId: resultsScope === "revision" ? selected.id : undefined,
+    }).then((loaded) => ({ history: loaded, historyReadAt: new Date().toISOString() })),
   ]);
+  // The factory-wide history is newest first; keep this suite's comparisons.
+  const comparisons = history && {
+    ...history,
+    items: history.items.filter(({ suite }) => suite.id === selected.suite_id),
+  };
   const editing = editable && query.edit === "suite";
   const factoryQuery = { factory: factory.id };
   const suitePath = (extra?: Parameters<typeof workspaceBenchmarkSuitePath>[2]) =>
     workspaceBenchmarkSuitePath(workspaceSlug, selected.suite_id, { ...factoryQuery, ...extra });
+  const revisionQuery = {
+    revision: selected.id,
+    before: page.data.before,
+    results: resultsScope === "revision" ? "revision" : undefined,
+  };
+  // Links that stay on this revision keep an open comparison or edit form, and
+  // what was chosen in it.
+  const stayQuery = {
+    ...revisionQuery,
+    compare: comparing ? "1" : undefined,
+    edit: editing ? "suite" : undefined,
+  };
+  // Results links also keep an open task, and so its unsaved edits; task links
+  // build from stayQuery and set or clear `task` themselves.
+  const selectedTaskId = typeof query.task === "string" ? query.task : undefined;
+  const resultsQuery = { ...stayQuery, task: selectedTaskId };
   const historical = selected.id !== latest.id;
   const now = new Date().toISOString();
+  const stats = suiteTaskStats(members);
+  const coverage = taskCoverage(members);
+  const comparisonHref = (comparison: BenchmarkComparisonItem) =>
+    workspaceBenchmarkComparisonPath(
+      workspaceSlug,
+      selected.suite_id,
+      comparison.experimentId,
+      factoryQuery,
+    );
+  const runHref =
+    scope.canEdit && members.length > 0
+      ? `${suitePath({ ...revisionQuery, compare: "1" })}#run-comparison`
+      : undefined;
+  const editHref = editable ? `${suitePath({ edit: "suite" })}#edit-suite` : undefined;
+  // Capture accepts runs that finished in success, error or cancelation, and the
+  // runs list filters one status at a time, so browsing is left unfiltered.
+  const completedRunsHref = workspaceRunsPath(workspaceSlug, factoryQuery);
+  const revisionLabel = (entry: { revision_number: number; created_at: string; id: string }) =>
+    `Revision ${entry.revision_number}${entry.id === latest.id ? " · latest" : ""}, saved ${formatUtcDate(entry.created_at)}`;
+  const revisionOptions = (
+    revisions.some(({ id }) => id === selected.id) ? revisions : [selected, ...revisions]
+  ).map((entry) => ({
+    href: `${suitePath({ ...revisionQuery, revision: entry.id })}`,
+    label: revisionLabel(entry),
+    value: entry.id,
+  }));
+  const sections = { run: scope.canEdit, results: Boolean(comparisons) };
+  const numbered = sections.run && sections.results;
   return (
     <PageContainer className="pt-5 sm:pt-10">
       <WorkspaceResourceScope
@@ -124,28 +164,19 @@ export default async function BenchmarkSuitePage({
       <PageHeader
         title={selected.name}
         className="mb-6 sm:mb-6"
-        description={`${factory.name} · ${benchmarkPurposeLabel(selected.purpose)}${factory.status === "archived" ? " · Archived" : ""}`}
+        description={`${benchmarkPurposeLabel(selected.purpose)} suite in ${factory.name}${factory.status === "archived" ? " (archived)" : ""}. Shows whether this suite is fit to compare configurations, and what its comparisons found.`}
         eyebrow={
           <BackLink
             className="hover:text-foreground"
             href={workspaceBenchmarksPath(workspaceSlug, factoryQuery)}
           >
-            Benchmarks
+            Back to benchmarks
           </BackLink>
         }
         eyebrowAsPlain
         actionsRightOnDesktop
         actions={
           <>
-            {scope.canEdit && members.length > 0 ? (
-              <Link
-                className="ui-button ui-button-primary"
-                href={`${suitePath({ revision: selected.id, compare: "1" })}#compare-configurations`}
-                aria-current={comparing ? "location" : undefined}
-              >
-                Compare configurations
-              </Link>
-            ) : null}
             {editable ? (
               <Link className="ui-button" href={`${suitePath({ edit: "suite" })}#edit-suite`}>
                 Edit suite
@@ -155,229 +186,99 @@ export default async function BenchmarkSuitePage({
                 View latest revision
               </Link>
             ) : null}
+            {runHref ? (
+              <Link
+                className="ui-button"
+                href={runHref}
+                aria-current={comparing ? "location" : undefined}
+              >
+                Run comparison
+              </Link>
+            ) : null}
           </>
         }
       />
+      <FilterBar
+        freshness={
+          comparisons?.failed ? (
+            <Freshness tone="bad">Trial counts could not be read</Freshness>
+          ) : comparisons ? (
+            // The history is read a page at a time, so this is when the read
+            // finished, not one instant every count shares.
+            <Freshness>Trial counts read {formatUtcDateTime(historyReadAt)}</Freshness>
+          ) : undefined
+        }
+        label="Suite filters"
+      >
+        <BenchmarkSuiteRevisionSelect options={revisionOptions} value={selected.id} />
+        {comparisons ? (
+          <SegmentedControl
+            items={[
+              {
+                href: `${suitePath({ ...resultsQuery, results: "revision" })}#results`,
+                label: "Results for this revision",
+                value: "revision",
+              },
+              {
+                href: `${suitePath({ ...resultsQuery, results: undefined })}#results`,
+                label: "All revisions",
+                value: "all",
+              },
+            ]}
+            label="Results"
+            value={resultsScope}
+          />
+        ) : null}
+        {page.data.before ? (
+          <FilterButton href={suitePath({ ...resultsQuery, before: undefined })}>
+            Latest revisions
+          </FilterButton>
+        ) : null}
+        {nextBefore ? (
+          <FilterButton href={suitePath({ ...resultsQuery, before: nextBefore })}>
+            Older revisions
+          </FilterButton>
+        ) : null}
+      </FilterBar>
       <div className="space-y-8">
         {!scope.canEdit ? (
           <p className="type-secondary text-muted">
             {factory.status === "archived"
               ? "This factory is archived. Existing suites are read-only."
               : "Only factory managers can edit benchmark suites."}
+            {comparisons ? "" : " Results are visible to factory managers."}
           </p>
         ) : null}
-        {comparing ? (
-          <PageSection anchorId="compare-configurations" title="Compare configurations">
-            {comparisonOptions ? (
-              <BenchmarkComparisonForm
-                key={`${factory.id}:${selected.id}`}
-                workspaceId={workspaceId}
-                workspaceSlug={workspaceSlug}
-                factoryId={factory.id}
-                suiteId={selected.suite_id}
-                suiteRevisionId={selected.id}
-                suiteRevisionNumber={selected.revision_number}
-                taskCount={members.length}
-                options={comparisonOptions}
-              />
-            ) : (
-              <p className="ui-sheet type-secondary px-4 py-5 text-muted sm:px-5">
-                Revision {selected.revision_number} has no frozen tasks. Save a suite revision with
-                at least one task before comparing configurations.
-              </p>
-            )}
-          </PageSection>
-        ) : null}
-        <div
-          className={
-            comparisons
-              ? "grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]"
-              : undefined
-          }
-        >
-          <PageSection
-            anchorId="suite-membership"
-            className="min-w-0 scroll-mt-24 [&>header]:mb-3 [&>header]:flex-wrap"
-            title="Tasks in this revision"
-            statusBadge={
-              <Status
-                label={`Revision ${selected.revision_number}${historical ? " · Historical" : ""}`}
-                value={historical ? "archived" : "approved"}
-              />
-            }
-          >
-            <BenchmarkMembershipFocus key={selected.id} />
-            <div className="ui-sheet divide-y divide-border">
-              {selected.selection_tags ? (
-                <p className="type-secondary px-4 py-3 text-muted [overflow-wrap:anywhere] sm:px-5">
-                  Selection tags: {selected.selection_tags.join(", ")}
-                </p>
-              ) : null}
-              {members.length ? (
-                <ul className="divide-y divide-border">
-                  {members.map((task) => {
-                    const latestTask = latestTasks.get(task.task_id);
-                    const availability = benchmarkEligibilityLabel(task.replay_eligibility);
-                    return (
-                      <li className="min-w-0 space-y-3 px-4 py-4 sm:px-5" key={task.id}>
-                        <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                          <h3 className="type-label min-w-0 break-words text-foreground">
-                            {task.name}
-                          </h3>
-                          <p className="type-annotation text-muted">{availability}</p>
-                        </div>
-                        {task.eligibility_reason ? (
-                          <p className="type-secondary whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">
-                            {task.eligibility_reason}
-                          </p>
-                        ) : null}
-                        <details className="rounded-md border border-border">
-                          <summary className="type-label cursor-pointer px-3 py-2.5">
-                            Task details
-                          </summary>
-                          <div className="space-y-3 px-3 pb-3">
-                            <MetadataList>
-                              <MetadataItem label="Task revision" value={task.revision_number} />
-                              <MetadataItem
-                                label="Tags"
-                                value={task.tags.length ? task.tags.join(", ") : "None"}
-                              />
-                              <MetadataItem label="Replay eligibility" value={availability} />
-                              <MetadataItem
-                                label="Source run"
-                                value={
-                                  <BenchmarkTaskSource
-                                    source={task.source}
-                                    workspaceSlug={workspaceSlug}
-                                  />
-                                }
-                              />
-                            </MetadataList>
-                            <div>
-                              <h4 className="type-label mb-1 text-foreground">
-                                Acceptance criteria
-                              </h4>
-                              <p className="type-secondary whitespace-pre-wrap [overflow-wrap:anywhere]">
-                                {task.acceptance_criteria}
-                              </p>
-                            </div>
-                          </div>
-                        </details>
-                        {latestTask && latestTask.id !== task.id ? (
-                          <p className="type-secondary text-muted">
-                            Task revision {latestTask.revision_number} is available to select in a
-                            new suite revision.
-                          </p>
-                        ) : null}
-                        {latestTask ? (
-                          <TaskCurationEditor
-                            workspaceId={workspaceId}
-                            factoryId={factory.id}
-                            revision={latestTask}
-                          />
-                        ) : null}
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : (
-                <p className="type-secondary px-4 py-5 text-muted sm:px-5">
-                  No tasks were saved in this revision. Add tasks in a new revision before comparing
-                  configurations.
-                </p>
-              )}
-            </div>
-          </PageSection>
-          {comparisons ? (
-            <PageSection
-              anchorId="frozen-comparisons"
-              className="min-w-0 [&>header]:mb-3"
-              title="Frozen comparisons"
-              tagline={`Comparisons for Revision ${selected.revision_number}`}
-            >
-              <div className="ui-sheet divide-y divide-border">
-                {comparisons.items.length ? (
-                  <ul className="divide-y divide-border">
-                    {comparisons.items.map((comparison) => (
-                      <li
-                        className="min-w-0 space-y-1.5 px-4 py-3 sm:px-5"
-                        key={comparison.experimentId}
-                      >
-                        <Link
-                          className="type-secondary rounded-sm font-semibold text-accent underline underline-offset-4 [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                          href={workspaceBenchmarkComparisonPath(
-                            workspaceSlug,
-                            selected.suite_id,
-                            comparison.experimentId,
-                            factoryQuery,
-                          )}
-                          prefetch={false}
-                        >
-                          Comparison from{" "}
-                          <TimeDisplay initialNow={now} value={comparison.createdAt} />
-                        </Link>
-                        <p className="type-annotation text-muted">
-                          {comparison.counts.planned} planned · {comparison.counts.terminal}{" "}
-                          finished ·{" "}
-                          {comparison.scheduleState === "unconfigured"
-                            ? "Not scheduled"
-                            : `${comparison.counts.pending} pending`}{" "}
-                          · {comparison.counts.excluded} excluded
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="type-secondary px-4 py-3 text-muted sm:px-5">
-                    {comparisonPage.data.beforeExperimentId
-                      ? "No comparisons on this page."
-                      : "No comparisons were saved for this revision."}
-                    {!comparisonPage.data.beforeExperimentId && latest.revision_number > 1 ? (
-                      <>
-                        {" "}
-                        <Link className="underline underline-offset-4" href="#revision-history">
-                          Browse other revisions
-                        </Link>
-                        {" to find their comparisons."}
-                      </>
-                    ) : null}
-                  </p>
-                )}
-                {comparisonPage.data.beforeExperimentId || comparisons.nextCursor ? (
-                  <nav
-                    className="flex flex-wrap gap-2 px-4 py-3 sm:px-5"
-                    aria-label="Frozen comparison pages"
-                  >
-                    {comparisonPage.data.beforeExperimentId ? (
-                      <Link
-                        className="ui-button"
-                        href={`${suitePath({ revision: selected.id })}#frozen-comparisons`}
-                        prefetch={false}
-                      >
-                        Latest comparisons
-                      </Link>
-                    ) : null}
-                    {comparisons.nextCursor ? (
-                      <Link
-                        className="ui-button"
-                        href={`${suitePath({
-                          revision: selected.id,
-                          beforeComparisonCreatedAt: comparisons.nextCursor.createdAt,
-                          beforeComparisonId: comparisons.nextCursor.experimentId,
-                        })}#frozen-comparisons`}
-                        prefetch={false}
-                      >
-                        Older comparisons
-                      </Link>
-                    ) : null}
-                  </nav>
-                ) : null}
-              </div>
-            </PageSection>
-          ) : null}
+        <Verdict
+          {...suiteVerdict({
+            comparisonHref,
+            comparisons,
+            editHref,
+            resultsScope,
+            revisionNumber: selected.revision_number,
+            runHref,
+            stats,
+          })}
+        />
+        <div className="ui-sheet overflow-hidden">
+          <Stepper
+            label="Benchmark workflow for this suite"
+            steps={suiteWorkflowSteps({
+              comparisons,
+              resultsScope,
+              revisionLabel: `Revision ${selected.revision_number}, saved ${formatUtcDate(selected.created_at)}`,
+              stats,
+            })}
+          />
         </div>
         {editing ? (
-          <PageSection anchorId="edit-suite" className="scroll-mt-24" title="Edit suite">
+          <ContentSection
+            description="Saving creates a new suite revision. Comparisons already saved keep the revision they used."
+            headingId="edit-suite-heading"
+            id="edit-suite"
+            number={numbered ? 1 : undefined}
+            title="Edit suite"
+          >
             <SuiteCurationForm
               key={selected.id}
               workspaceId={workspaceId}
@@ -394,55 +295,147 @@ export default async function BenchmarkSuitePage({
                 members,
               }}
             />
-          </PageSection>
-        ) : null}
-        <PageSection anchorId="revision-history" className="scroll-mt-24" title="Revision history">
-          <div className="ui-sheet divide-y divide-border">
-            {revisions.length ? (
-              <ul className="divide-y divide-border">
-                {revisions.map((entry) => (
-                  <li
-                    className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5"
-                    key={entry.id}
-                  >
-                    <Link
-                      aria-current={entry.id === selected.id ? "page" : undefined}
-                      className="type-label text-foreground underline-offset-4 hover:text-accent hover:underline"
-                      href={suitePath({ revision: entry.id, before: page.data.before })}
-                    >
-                      Revision {entry.revision_number}
-                    </Link>
-                    <span className="type-annotation text-muted">
-                      {benchmarkPurposeLabel(entry.purpose)} ·{" "}
-                      <TimeDisplay initialNow={now} value={entry.created_at} />
-                    </span>
-                  </li>
-                ))}
-              </ul>
+          </ContentSection>
+        ) : (
+          <ContentSection
+            actions={
+              scope.canEdit ? (
+                <Link
+                  className="type-secondary font-medium underline underline-offset-4 hover:text-accent"
+                  href={completedRunsHref}
+                >
+                  Add tasks from finished runs
+                </Link>
+              ) : undefined
+            }
+            className="scroll-mt-24"
+            count={stats.total}
+            description="The finished runs this revision replays. A comparison only counts tasks that can be replayed, so coverage here decides what the result can tell you."
+            headingId="suite-membership-heading"
+            id="suite-membership"
+            number={numbered ? 1 : undefined}
+            title="Tasks"
+          >
+            <BenchmarkMembershipFocus key={selected.id} />
+            <div className="ui-sheet">
+              {members.length ? (
+                <>
+                  <SuiteTaskSummary
+                    coverage={coverage}
+                    now={now}
+                    revisionNumber={selected.revision_number}
+                    stats={stats}
+                  />
+                  <SuiteTaskTable
+                    closeHref={`${suitePath(stayQuery)}#suite-membership`}
+                    factoryId={factory.id}
+                    latestTasks={latestTasks}
+                    members={members}
+                    selectedTaskId={selectedTaskId}
+                    selectionTags={selected.selection_tags}
+                    taskHref={(id) => `${suitePath({ ...stayQuery, task: id })}#task-${id}`}
+                    workspaceId={workspaceId}
+                    workspaceSlug={workspaceSlug}
+                  />
+                </>
+              ) : (
+                <p className="type-secondary px-4 py-5 text-muted sm:px-5">
+                  No tasks were saved in this revision. Add tasks in a new revision before running a
+                  comparison.
+                </p>
+              )}
+            </div>
+          </ContentSection>
+        )}
+        {sections.run ? (
+          <ContentSection
+            className="scroll-mt-24"
+            description={
+              members.length
+                ? `Replay the ${stats.replayable} replayable ${stats.replayable === 1 ? "task" : "tasks"} under a baseline and one change. Nothing runs, and nothing is spent, until you start its trials.`
+                : "A comparison replays a suite’s tasks, so this revision needs tasks first."
+            }
+            headingId="run-comparison-heading"
+            id="run-comparison"
+            number={numbered ? 2 : undefined}
+            title="Run a comparison"
+          >
+            {comparing && comparisonOptions ? (
+              <BenchmarkComparisonForm
+                key={`${factory.id}:${selected.id}`}
+                cancelHref={`${suitePath(revisionQuery)}#run-comparison`}
+                workspaceId={workspaceId}
+                workspaceSlug={workspaceSlug}
+                factoryId={factory.id}
+                suiteId={selected.suite_id}
+                suiteRevisionId={selected.id}
+                suiteRevisionNumber={selected.revision_number}
+                taskCount={members.length}
+                replayableTaskCount={stats.replayable}
+                options={comparisonOptions}
+              />
             ) : (
-              <p className="type-secondary px-4 py-3 text-muted sm:px-5">
-                No older revisions on this page.
-              </p>
-            )}
-            {page.data.before || nextBefore ? (
-              <div className="flex flex-wrap gap-2 px-4 py-3 sm:px-5">
-                {page.data.before ? (
-                  <Link className="ui-button" href={suitePath({ revision: selected.id })}>
-                    Latest history
-                  </Link>
-                ) : null}
-                {nextBefore ? (
-                  <Link
-                    className="ui-button"
-                    href={suitePath({ revision: selected.id, before: nextBefore })}
-                  >
-                    Older revisions
+              <div className="ui-sheet flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
+                <p className="type-secondary min-w-0 text-muted">
+                  {members.length
+                    ? `Choose a baseline, one change, scorers and repetitions. Revision ${selected.revision_number} is used.`
+                    : `Revision ${selected.revision_number} has no frozen tasks. Save a suite revision with at least one task before running a comparison.`}
+                </p>
+                {runHref ? (
+                  <Link className="ui-button" href={runHref}>
+                    Run comparison
                   </Link>
                 ) : null}
               </div>
-            ) : null}
-          </div>
-        </PageSection>
+            )}
+          </ContentSection>
+        ) : null}
+        {comparisons ? (
+          <ContentSection
+            className="scroll-mt-24"
+            count={
+              comparisons.complete && !comparisons.failed ? comparisons.items.length : undefined
+            }
+            description={
+              resultsScope === "revision"
+                ? `Comparisons run on revision ${selected.revision_number}.`
+                : comparisons.complete
+                  ? "Every comparison run on this suite. Different suite revisions replay different tasks, so compare within a revision."
+                  : "Comparisons on this suite among the factory’s newest 500. Different suite revisions replay different tasks, so compare within a revision."
+            }
+            headingId="results-heading"
+            id="results"
+            number={numbered ? 3 : undefined}
+            title="Results"
+          >
+            <SuiteResultsTable
+              comparisonHref={comparisonHref}
+              comparisons={comparisons}
+              resultsScope={resultsScope}
+              empty={
+                <p className="type-secondary text-muted">
+                  {comparisons.failed ? (
+                    "Comparisons could not be loaded. Reload the page to try again."
+                  ) : resultsScope === "revision" ? (
+                    <>
+                      No comparison was saved for revision {selected.revision_number}.{" "}
+                      <Link
+                        className="underline underline-offset-4"
+                        href={`${suitePath({ ...resultsQuery, results: undefined })}#results`}
+                      >
+                        Show all revisions
+                      </Link>
+                    </>
+                  ) : comparisons.complete ? (
+                    "No comparison was saved for this suite yet."
+                  ) : (
+                    "No comparison on this suite is among this factory’s newest 500."
+                  )}
+                </p>
+              }
+            />
+          </ContentSection>
+        ) : null}
       </div>
     </PageContainer>
   );

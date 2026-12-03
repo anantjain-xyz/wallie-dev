@@ -73,7 +73,7 @@ test("a factory manager curates distinct suites and preserves the earlier task c
       "page",
     );
     await expect(
-      page.getByRole("heading", { name: "No benchmark suites yet", exact: true }),
+      page.getByRole("heading", { name: /has captured tasks, but no suite groups them yet\.$/ }),
     ).toBeVisible();
     await screenshot(page, info, "01-benchmarks-empty-desktop-light");
 
@@ -107,7 +107,7 @@ test("a factory manager curates distinct suites and preserves the earlier task c
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: "Switch to dark mode" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    const triageDetails = page.getByText("Task details", { exact: true });
+    const triageDetails = page.getByRole("link", { name: "Invoice triage task", exact: true });
     await triageDetails.focus();
     await page.keyboard.press("Enter");
     await expect(page.getByText(imageReason, { exact: true })).toBeVisible();
@@ -115,32 +115,35 @@ test("a factory manager curates distinct suites and preserves the earlier task c
 
     await page.goto(listPath);
     const nameFilter = page.getByRole("searchbox", { name: "Suite name" });
-    const purposeFilter = page.getByRole("combobox", { name: "Purpose" });
+    const holdoutFilter = page
+      .getByRole("group", { name: "Purpose" })
+      .getByRole("button", { name: "Holdout", exact: true });
     await nameFilter.fill("Invoice UI");
     await expect(page).toHaveURL(/[?&]q=Invoice\+UI(?:&|$)/);
     await expect(page.getByRole("link", { name: regression, exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: holdout, exact: true })).toHaveCount(0);
-    await selectDropdownOption(purposeFilter, "holdout");
+    await holdoutFilter.click();
     await expect(page).toHaveURL(/[?&]purpose=holdout(?:&|$)/);
     await expect(
       page.getByRole("heading", { name: "No suites match these filters" }),
     ).toBeVisible();
     await page.reload();
     await expect(nameFilter).toHaveValue("Invoice UI");
-    await expect(purposeFilter).toHaveText("Holdout");
+    await expect(holdoutFilter).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("link", { name: "Clear filters", exact: true }).click();
     await expect(page).toHaveURL(new URL(listPath, fixture.app).href);
     await expect(page.getByRole("link", { name: holdout, exact: true })).toBeVisible();
     await screenshot(page, info, "04-benchmark-catalog-mobile-dark");
     await page.goBack();
     await expect(nameFilter).toHaveValue("Invoice UI");
-    await expect(purposeFilter).toHaveText("Holdout");
+    await expect(holdoutFilter).toHaveAttribute("aria-pressed", "true");
 
     await page.setViewportSize({ width: 1440, height: 1024 });
     await page.goto(listPath);
     await page.getByRole("link", { name: regression, exact: true }).click();
-    await page.getByText("Task details", { exact: true }).click();
-    await expect(page.getByText(originalCriteria, { exact: true })).toBeVisible();
+    await page.getByRole("link", { name: "Invoice UI task", exact: true }).click();
+    const uiTaskDetails = page.getByRole("region", { name: "Task details: Invoice UI task" });
+    await expect(uiTaskDetails.getByText(originalCriteria, { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Edit task", exact: true }).click();
     await page
       .getByRole("textbox", { name: "Acceptance criteria", exact: true })
@@ -164,16 +167,16 @@ test("a factory manager curates distinct suites and preserves the earlier task c
     await page.getByRole("button", { name: "Save suite", exact: true }).click();
     await expect(page).toHaveURL(/revision=[\da-f-]{36}/);
     expect(new URL(page.url()).searchParams.get("revision")).not.toBe(previousSuiteRevisionId);
-    const updatedDetails = page.getByText("Task details", { exact: true });
-    if (await updatedDetails.evaluate((summary) => !summary.closest("details")?.open)) {
+    const updatedDetails = page.getByRole("link", { name: "Invoice UI task", exact: true });
+    if ((await updatedDetails.getAttribute("aria-expanded")) !== "true") {
       await updatedDetails.click();
     }
-    await expect(page.getByText(revisedCriteria, { exact: true })).toBeVisible();
+    await expect(uiTaskDetails.getByText(revisedCriteria, { exact: true })).toBeVisible();
 
     await page.goto(suitePath);
     const suite = page.locator("#main-content:visible");
-    await suite.getByText("Task details", { exact: true }).click();
-    await expect(suite.getByText(originalCriteria, { exact: true })).toBeVisible();
+    await suite.getByRole("link", { name: "Invoice UI task", exact: true }).click();
+    await expect(uiTaskDetails.getByText(originalCriteria, { exact: true })).toBeVisible();
     await expect(suite.getByText(revisedCriteria, { exact: true })).toHaveCount(0);
 
     const pinned = await admin
