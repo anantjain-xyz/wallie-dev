@@ -38,6 +38,7 @@ export function AnalyticsReportingFilters({
   const core = analyticsCoreFields(factoryId, query);
   const evidence = analyticsEvidenceFields(query.evidence);
   const environment = query.environment ?? "";
+  const defaultCompare = query.comparison ? "previous" : "off";
   const fieldsHref = (changes: Parameters<typeof applyAnalyticsFields>[0]) =>
     analyticsFieldsHref(action, applyAnalyticsFields(changes, core, evidence, scorerFields));
   const missingEnvironment = Boolean(
@@ -70,6 +71,10 @@ export function AnalyticsReportingFilters({
               form.get(name)?.toString() || undefined,
             ]),
           );
+          // A URL without `compare` follows the page default for each range;
+          // keep it that way unless the user changed the Compare control.
+          if (query.compare === undefined && changes.compare === defaultCompare)
+            changes.compare = undefined;
           const href = fieldsHref(changes);
           startTransition(() => router.push(href, { scroll: false }));
         }}
@@ -156,7 +161,7 @@ export function AnalyticsReportingFilters({
             aria-describedby={errors?.compare ? "analytics-compare-error" : undefined}
             aria-invalid={errors?.compare ? true : undefined}
             className="min-w-44 max-w-full"
-            defaultValue={query.comparison ? "previous" : "off"}
+            defaultValue={defaultCompare}
             key={String(Boolean(query.comparison))}
             label="Compare"
             labelClassName="type-label"

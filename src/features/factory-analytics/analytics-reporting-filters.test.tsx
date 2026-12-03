@@ -2,7 +2,7 @@
 
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { recoverAnalyticsFilters } from "./analytics-query";
@@ -151,4 +151,64 @@ it("shows why a saved evidence link was rejected and keeps the reporting values"
     compare: "previous",
     dimension: "model",
   });
+});
+
+function submitted() {
+  const [href] = push.mock.calls.at(-1)!;
+  return Object.fromEntries(new URL(href as string, "http://localhost").searchParams);
+}
+
+it("submits no comparison when the URL had none and only the dates are repaired", () => {
+  const recovery = recoverAnalyticsFilters(
+    { from: "2026-11-08", to: "2026-11-01" },
+    { compareByDefault: true },
+  );
+  render(
+    <AnalyticsReportingFilters
+      action={action}
+      dates={recovery.dates}
+      environments={["production"]}
+      errors={recovery.errors}
+      factoryId={factoryId}
+      query={recovery.query}
+      scorerFields={{}}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText("First day (UTC)", { exact: true }), {
+    target: { value: "0001-01-01" },
+  });
+  fireEvent.change(screen.getByLabelText("End date (UTC, not included)", { exact: true }), {
+    target: { value: "0001-01-02" },
+  });
+  fireEvent.submit(screen.getByLabelText("First day (UTC)", { exact: true }).closest("form")!);
+  expect(submitted()).toMatchObject({ from: "0001-01-01", to: "0001-01-02" });
+  expect(submitted()).not.toHaveProperty("compare");
+});
+
+it("submits the comparison the user chose in the recovery form", () => {
+  const recovery = recoverAnalyticsFilters(
+    { from: "2026-11-08", to: "2026-11-01" },
+    { compareByDefault: true },
+  );
+  render(
+    <AnalyticsReportingFilters
+      action={action}
+      dates={recovery.dates}
+      environments={["production"]}
+      errors={recovery.errors}
+      factoryId={factoryId}
+      query={recovery.query}
+      scorerFields={{}}
+    />,
+  );
+  fireEvent.click(screen.getByRole("combobox", { name: /^Compare/ }));
+  fireEvent.click(screen.getByRole("option", { name: "Off" }));
+  fireEvent.change(screen.getByLabelText("First day (UTC)", { exact: true }), {
+    target: { value: "2026-11-01" },
+  });
+  fireEvent.change(screen.getByLabelText("End date (UTC, not included)", { exact: true }), {
+    target: { value: "2026-11-08" },
+  });
+  fireEvent.submit(screen.getByLabelText("First day (UTC)", { exact: true }).closest("form")!);
+  expect(submitted()).toMatchObject({ from: "2026-11-01", compare: "off" });
 });
