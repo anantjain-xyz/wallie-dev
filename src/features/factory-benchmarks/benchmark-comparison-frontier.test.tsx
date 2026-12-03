@@ -396,9 +396,24 @@ describe("review fixes", () => {
         fourth,
       ],
     };
+    const idleRuns = {
+      ...comparison,
+      candidates: comparison.candidates.map((candidate) =>
+        candidate.candidateKey === third.candidateKey
+          ? {
+              ...candidate,
+              counts: {
+                ...candidate.counts,
+                pending: candidate.counts.pending + candidate.counts.running,
+                running: 0,
+              },
+            }
+          : candidate,
+      ),
+    };
     render(
       <ProgressSection
-        comparison={comparison}
+        comparison={idleRuns}
         frontier={idle}
         names={names}
         scheduleSentence="Schedule active."
@@ -411,6 +426,42 @@ describe("review fixes", () => {
     expect(within(rows[1]).getByText("Running")).toBeVisible();
     expect(within(rows[2]).getByText("Waiting")).toBeVisible();
     expect(rows[2]).toHaveTextContent("6 trials to go");
+  });
+
+  it("still counts running trials when others ended without starting", () => {
+    const { comparison, frontier, names } = setup(runningSpecs);
+    const [first, second, third, fourth] = frontier.items;
+    // Two of the third configuration's trials were canceled before they began:
+    // they are ended but were never started, while two others are running.
+    const canceled = {
+      ...frontier,
+      items: [
+        first,
+        second,
+        {
+          ...third,
+          counts: {
+            ...third.counts,
+            started: third.counts.terminal,
+            terminal: third.counts.terminal + 2,
+          },
+        },
+        fourth,
+      ],
+    };
+    render(
+      <ProgressSection
+        comparison={comparison}
+        frontier={canceled}
+        names={names}
+        scheduleSentence="Schedule active."
+      />,
+    );
+    const row = within(screen.getByRole("table", { name: "Progress by configuration" }))
+      .getAllByRole("row")
+      .slice(1)[2];
+    expect(within(row).getByText("Running")).toBeVisible();
+    expect(within(row).getByRole("img", { name: /running or scoring 4/ })).toBeVisible();
   });
 
   it("offers a refresh while only scoring is left", () => {

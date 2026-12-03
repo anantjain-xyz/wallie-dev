@@ -970,8 +970,14 @@ export function ProgressSection({
                 const { counts } = item;
                 const notPassed = counts.resolved - counts.pass;
                 const unscored = Math.max(0, counts.terminal - counts.resolved);
-                // Started but not ended, from the same cohort as the bar.
-                const running = Math.max(0, counts.started - counts.terminal);
+                // A trial can end without starting (canceled, or past its deadline
+                // before it began), so started minus ended undercounts what is
+                // running. Take the larger of that and the run read's own count,
+                // and never more than the trials this cohort has left.
+                const running = Math.min(
+                  Math.max(0, counts.eligible - counts.terminal),
+                  Math.max(0, counts.started - counts.terminal, run?.counts.running ?? 0),
+                );
                 const unfinished = Math.max(0, counts.eligible - counts.terminal - running);
                 const lasting = lastingExclusions(item);
                 const spend = run?.spend;
