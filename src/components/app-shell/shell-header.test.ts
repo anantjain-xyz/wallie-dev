@@ -1195,53 +1195,60 @@ describe("ShellHeader", () => {
     },
   );
 
-  it("shows Insights views as a second sidebar and Failures sections as a third column on detail pages", async () => {
+  it("shows Insights views as a tab row above the page, with no second sidebar, on detail pages", async () => {
     mocked.pathname = "/w/acme-corp/failure-groups/cohort-1";
     mocked.searchParams = new URLSearchParams();
     render(shellElement({}, "Page body", { resourceFactoryId: creationFactory.id }));
     const main = screen.getByRole("main");
     const views = await within(main).findByRole("navigation", { name: "Insights views" });
-    expect(views.closest("[data-workspace-subnav]")).not.toBeNull();
+    expect(views.closest("[data-workspace-view-tabs]")).not.toBeNull();
+    expect(document.querySelector("[data-workspace-subnav]")).toBeNull();
     expect(
       within(views)
         .getAllByRole("link")
         .map((link) => [link.textContent, link.getAttribute("href")]),
     ).toEqual([
       ["Analytics", `/w/acme-corp/analytics?factory=${creationFactory.id}`],
-      ["Failures", `/w/acme-corp/failure-groups?factory=${creationFactory.id}`],
+      ["Failure groups", `/w/acme-corp/failure-groups?factory=${creationFactory.id}`],
+      ["Improvements", `/w/acme-corp/improvements?factory=${creationFactory.id}`],
       ["Benchmarks", `/w/acme-corp/benchmarks?factory=${creationFactory.id}`],
       ["Runs", `/w/acme-corp/runs?factory=${creationFactory.id}`],
     ]);
     expect(Array.from(views.querySelectorAll('[aria-current="page"]'))).toEqual([
-      within(views).getByRole("link", { name: "Failures" }),
+      within(views).getByRole("link", { name: "Failure groups" }),
     ]);
-    const sections = await within(main).findByRole("navigation", { name: "Insights sections" });
-    expect(sections.closest("[data-workspace-sections]")).toHaveTextContent("Page body");
-    expect(within(sections).getByRole("link", { name: "Failure groups" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    expect(within(sections).getByRole("link", { name: "Improvements" })).toHaveAttribute(
-      "href",
-      `/w/acme-corp/improvements?factory=${creationFactory.id}`,
-    );
-    expect(screen.queryByRole("navigation", { name: /tabs/u })).toBeNull();
+    // Failure groups and Improvements are tabs of their own: no second level of navigation.
+    expect(screen.queryByRole("navigation", { name: "Insights sections" })).toBeNull();
+    expect(main).toHaveTextContent("Page body");
   });
 
-  it.each(["analytics", "benchmarks", "runs"])(
-    "keeps /%s to the Insights second sidebar without a section column",
-    async (path) => {
-      mocked.pathname = `/w/acme-corp/${path}`;
-      mocked.searchParams = new URLSearchParams("factory=factory-1");
-      mountShell();
-      const views = await screen.findByRole("navigation", { name: "Insights views" });
-      expect(views.querySelector('[aria-current="page"]')).toHaveTextContent(
-        path[0].toUpperCase() + path.slice(1),
-      );
-      expect(screen.queryByRole("navigation", { name: "Insights sections" })).toBeNull();
-      expect(document.querySelector("[data-workspace-sections]")).toBeNull();
-    },
-  );
+  it.each([
+    ["analytics", "Analytics"],
+    ["improvements", "Improvements"],
+    ["benchmarks", "Benchmarks"],
+    ["runs", "Runs"],
+  ])("marks /%s as the one current Insights tab", async (path, label) => {
+    mocked.pathname = `/w/acme-corp/${path}`;
+    mocked.searchParams = new URLSearchParams("factory=factory-1");
+    mountShell();
+    const views = await screen.findByRole("navigation", { name: "Insights views" });
+    expect(Array.from(views.querySelectorAll('[aria-current="page"]'))).toEqual([
+      within(views).getByRole("link", { name: label }),
+    ]);
+    expect(document.querySelector("[data-workspace-subnav]")).toBeNull();
+  });
+
+  it.each([
+    ["/w/acme-corp/runs", "max-w-[1080px]"],
+    // A run page uses the wider "On this page" frame, so its tab row does too.
+    ["/w/acme-corp/runs/run-1", "max-w-[1240px]"],
+  ])("frames the Insights tab row like the page under it at %s", async (pathname, frame) => {
+    mocked.pathname = pathname;
+    mocked.searchParams = new URLSearchParams();
+    render(shellElement({}, "Page body", { resourceFactoryId: creationFactory.id }));
+    const views = await screen.findByRole("navigation", { name: "Insights views" });
+    expect(views.parentElement).toHaveClass("mx-auto", frame);
+  });
 
   it("keeps the desktop sidebar always expanded without a collapse control", () => {
     window.localStorage.setItem("wallie-sidebar:v1", "collapsed");
