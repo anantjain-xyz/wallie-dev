@@ -2,7 +2,8 @@
 
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ColumnChart, LineChart, ScatterChart } from "./charts";
 
@@ -106,6 +107,45 @@ describe("ColumnChart", () => {
     );
     // A rounded bar is drawn as two rects (body and squared base).
     expect(container.querySelectorAll("rect.ui-viz-bar")).toHaveLength(2);
+  });
+
+  it("mutes the legend key of a 7th uncoloured series, as it mutes its bars", () => {
+    const series = Array.from({ length: 7 }, (_, index) => ({
+      name: `S${index + 1}`,
+      values: [1, 2, 3],
+    }));
+    render(<ColumnChart categories={categories} series={series} title="Seven" />);
+    const keys = within(screen.getByRole("list", { name: "Series" }))
+      .getAllByRole("listitem")
+      .map((item) => item.querySelector<HTMLElement>("i")?.style.background);
+    expect(keys[0]).toBe("var(--viz-1)");
+    expect(keys[5]).toBe("var(--viz-6)");
+    expect(keys[6]).toBe("var(--viz-muted)");
+  });
+
+  it("keeps grouped bars wider than zero when many categories share a narrow plot", () => {
+    const many = Array.from({ length: 90 }, (_, index) => `d${index}`);
+    const values = many.map(() => 1);
+    // Server markup keeps the CSS exactly as written; jsdom rewrites calc(min()).
+    const html = renderToStaticMarkup(
+      <ColumnChart
+        categories={many}
+        series={[
+          { name: "A", values },
+          { name: "B", values },
+          { name: "C", values },
+        ]}
+        title="Dense"
+      />,
+    );
+    const width = /class="ui-viz-bar"[^>]*style="width:calc\(([^"]*?)\);x:/.exec(html)![1]!;
+    // Evaluate the CSS length for a 300px plot: px are pixels, % are of the plot width.
+    const plot = 300;
+    const js = width
+      .replace(/min\(/g, "Math.min(")
+      .replace(/([\d.]+)px/g, "$1")
+      .replace(/([\d.]+)%/g, `($1 * ${plot} / 100)`);
+    expect(Function(`return ${js}`)()).toBeGreaterThan(0);
   });
 
   it("labels markers and reference lines", () => {
@@ -251,6 +291,26 @@ describe("ScatterChart", () => {
       ["baseline", "$0.70", "90%", ""],
       ["beaten", "$0.50", "70%", ""],
     ]);
+  });
+
+  it("draws points that share a label without a duplicate-key warning", () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { container } = render(
+      <ScatterChart
+        points={[
+          { label: "same", x: 0.1, y: 0.5 },
+          { label: "same", x: 0.2, y: 0.6 },
+        ]}
+        title="Repeated labels"
+        xFormat="usd"
+        xLabel="Cost"
+        yFormat="pct"
+        yLabel="Pass rate"
+      />,
+    );
+    expect(container.querySelectorAll('[data-tip="same"]')).toHaveLength(2);
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
   });
 
   it("joins frontier points with a step line and rings the emphasised point", () => {

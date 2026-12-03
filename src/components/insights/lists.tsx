@@ -6,6 +6,11 @@ import { cn } from "@/lib/utils";
 /* --------------------------------------------------------------- stepper */
 
 export type StepperStep = {
+  /**
+   * Stable identity when a workflow repeats a label ("Review", "Revise",
+   * "Review"). Optional: defaults to the position and label.
+   */
+  key?: string;
   label: string;
   /** One short line under the label: "144 trials finished", "Not started". */
   caption?: ReactNode;
@@ -40,7 +45,7 @@ export function Stepper({
             step.state === "current" && "border-accent",
             step.state === "upcoming" && "border-border",
           )}
-          key={step.label}
+          key={step.key === undefined ? `step:${index}:${step.label}` : `key:${step.key}`}
         >
           <span
             aria-hidden="true"
