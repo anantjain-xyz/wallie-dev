@@ -8,12 +8,15 @@ import type { RunCatalogRecovery } from "@/features/wallie/run-catalog-recovery"
 import { RunInspector } from "@/features/wallie/run-inspector";
 import type {
   RunInspectorArtifact,
+  RunInspectorBudget,
   RunInspectorContext,
   RunInspectorExecutionProfile,
   RunInspectorRoutingDecision,
   RunInspectorSkills,
 } from "@/features/wallie/run-inspector-data";
 import { parseRunFailure } from "@/lib/pipeline/run-failure";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 
 const now = "2026-11-14T20:00:00.000Z";
 const workspaceId = "00000000-0000-4000-8000-000000000001";
@@ -149,6 +152,7 @@ function show(
     frozenContext?: RunInspectorContext;
     newerRunHref?: string;
     returnTo?: { href: string; label: string };
+    budget?: RunInspectorBudget;
   } = {},
 ) {
   return render(
@@ -307,14 +311,14 @@ describe("RunInspector", () => {
     ["unavailable", "Unavailable"],
   ] as const)("shows a clear %s routing state", (kind, message) => {
     show({}, undefined, undefined, undefined, { kind });
-    const records = within(screen.getByRole("region", { name: "Diagnostic records" }));
-    const routing = records.getByText("Routing decision").parentElement;
+    const records = within(screen.getByRole("region", { name: "Recorded configuration" }));
+    const routing = records.getByRole("rowheader", { name: "Routing decision" }).closest("tr");
     expect(routing?.id).toBe("routing-decision");
-    expect(routing?.querySelector("dd")?.textContent).toBe(message);
-    expect(records.queryByRole("link")).toBeNull();
+    expect(routing?.querySelector("td")?.textContent).toBe(message);
+    expect(records.queryByRole("link", { name: "Routing decision" })).toBeNull();
   });
 
-  it("consolidates gaps in diagnostic records without conflating them or losing anchors", () => {
+  it("consolidates gaps in recorded configuration without conflating them or losing anchors", () => {
     show(
       {},
       { kind: "none" },
@@ -324,15 +328,15 @@ describe("RunInspector", () => {
       false,
       { executionProfileAttempt: 2, frozenContext: { kind: "unavailable" } },
     );
-    const records = within(screen.getByRole("region", { name: "Diagnostic records" }));
+    const records = within(screen.getByRole("region", { name: "Recorded configuration" }));
     expect(records.getAllByText("Unavailable")).toHaveLength(2);
     expect(records.getAllByText("Not recorded")).toHaveLength(2);
-    expect(records.getByText("Frozen inputs").parentElement?.id).toBe("frozen-inputs");
-    expect(records.getByText("Execution profile (job attempt 2)").parentElement?.id).toBe(
+    expect(records.getByText("Frozen inputs").closest("tr")?.id).toBe("frozen-inputs");
+    expect(records.getByText("Execution profile (job attempt 2)").closest("tr")?.id).toBe(
       "execution-profile",
     );
     expect(
-      records.getByText("Skill revisions").parentElement?.querySelector("dd")?.textContent,
+      records.getByText("Skill revisions").closest("tr")?.querySelector("td")?.textContent,
     ).toBe("Unavailable");
     expect(screen.queryByRole("heading", { name: "Routing decision" })).toBeNull();
     expect(screen.getByText("No artifact was accepted.")).toBeTruthy();
@@ -358,7 +362,12 @@ describe("RunInspector", () => {
         authority: { kind: "human", memberId: workspaceId },
       },
     });
-    expect(screen.getByRole("heading", { name: "Recorded execution profile" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Execution profile" })).toBeTruthy();
+    expect(
+      within(screen.getByRole("region", { name: "Recorded configuration" }))
+        .getByRole("link", { name: "Execution profile" })
+        .getAttribute("href"),
+    ).toBe("#execution-profile");
     expect(screen.getByText("claude-sonnet-4-5")).toBeTruthy();
     expect(screen.getByText("Workerd")).toBeTruthy();
     const credentialOwner = screen.getByText("Credential owner").parentElement!;
@@ -392,14 +401,22 @@ describe("RunInspector", () => {
       artifact.href,
     );
     expect(screen.getByText("Exact attempt activity")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Transcript" }).getAttribute("href")).toBe(
-      "#run-transcript",
-    );
-    expect(screen.getByRole("link", { name: "Evidence" }).getAttribute("href")).toBe(
-      "#run-evidence",
+    expect(
+      within(screen.getByRole("navigation", { name: "On this page" }))
+        .getByRole("link", { name: "Transcript" })
+        .getAttribute("href"),
+    ).toBe("#run-transcript");
+    expect(screen.getByRole("heading", { name: "Evidence" }).closest("section")?.id).toBe(
+      "run-evidence",
     );
     expect(
-      within(screen.getByText("Cost", { exact: true }).parentElement!).getByText("Unavailable"),
+      screen.getByRole("heading", {
+        name: "Completed in 0s and produced build · Version 2.",
+        level: 2,
+      }),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByText("Cost", { exact: true }).closest("li")!).getByText("Unavailable"),
     ).toBeTruthy();
     expect(screen.queryByText("$0.00")).toBeNull();
   });
@@ -451,13 +468,17 @@ describe("RunInspector", () => {
 
   it("distinguishes unrecorded skills from a recorded empty set", () => {
     const view = show();
-    const records = within(screen.getByRole("region", { name: "Diagnostic records" }));
-    const skills = records.getByText("Skill revisions").parentElement;
-    expect(skills?.querySelector("dd")?.textContent).toBe("Not recorded");
+    const records = within(screen.getByRole("region", { name: "Recorded configuration" }));
+    const skills = records.getByText("Skill revisions").closest("tr");
+    expect(skills?.querySelector("td")?.textContent).toBe("Not recorded");
 
     view.unmount();
     show({}, undefined, { kind: "recorded", revisions: [] });
-    expect(screen.queryByText("Skill revisions")).toBeNull();
+    const recorded = within(screen.getByRole("region", { name: "Recorded configuration" }));
+    expect(
+      recorded.getByText("Skill revisions").closest("tr")?.querySelector("td")?.textContent,
+    ).toBe("None included");
+    expect(screen.queryByRole("heading", { name: "Skill revisions" })).toBeNull();
   });
 
   it("keeps cancellation visible even when a newer attempt exists", () => {
@@ -555,6 +576,106 @@ describe("RunInspector", () => {
       },
     });
     expect(screen.getByText("100 in · 50 out · estimated · Not final")).toBeTruthy();
-    expect(screen.getByText("$0.00 estimated · Not final")).toBeTruthy();
+    const cost = within(screen.getByText("Cost", { exact: true }).closest("li")!);
+    expect(cost.getByText("$0.00")).toBeTruthy();
+    expect(cost.getByText("estimated · Not final")).toBeTruthy();
+    expect(cost.queryByText("Unavailable")).toBeNull();
+  });
+
+  it("leads an interrupted attempt with its verdict, stall, budget and ranked next steps", () => {
+    show(
+      {
+        status: "error",
+        interrupted: true,
+        failure: parseRunFailure('{"version":1,"code":"timeout","category":"timeout"}'),
+        createdAt: "2026-11-14T18:56:00.000Z",
+        startedAt: "2026-11-14T19:00:00.000Z",
+        lastActivityAt: "2026-11-14T19:40:00.000Z",
+        finishedAt: "2026-11-14T19:55:00.000Z",
+        recovery: {
+          ...recovery,
+          queue: { state: "retry_scheduled", status: "queued", attemptCount: 4, scheduledAt: now },
+        },
+      },
+      { kind: "none" },
+      undefined,
+      undefined,
+      undefined,
+      false,
+      {
+        budget: {
+          kind: "recorded",
+          policyRevision: 4,
+          limits: {
+            version: 1,
+            maxRepairAttempts: 3,
+            maxExecutionMs: 7_200_000,
+            maxTotalTokens: null,
+            maxCostUsd: null,
+          },
+          repairAttemptsUsed: 2,
+          exhaustionCode: null,
+          startedRuns: 2,
+          elapsedMs: { total: 3_900_000, run: 3_300_000 },
+          tokens: { total: 0, run: null, reportedRuns: 0, unreported: true },
+          costUsd: { total: 0, run: null, reportedRuns: 0, unreported: true },
+        },
+      },
+    );
+    expect(
+      screen.getByRole("heading", {
+        name: "Interrupted after 55m 00s. A retry is scheduled for 14 Nov, 20:00 UTC.",
+        level: 2,
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("The run exceeded its time limit or stopped reporting activity."),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/no activity was saved for the last 15m 00s, past the 15m stall limit/),
+    ).toBeTruthy();
+    const timeline = within(screen.getByRole("group", { name: "Timeline of this attempt" }));
+    expect(timeline.getByText("40m 00s")).toBeTruthy();
+    expect(timeline.getByText("No activity")).toBeTruthy();
+
+    const budget = within(screen.getByRole("region", { name: "Where the session’s budget went" }));
+    expect(budget.getByText("1h 5m of 2h")).toBeTruthy();
+    expect(budget.getByText("55m left")).toBeTruthy();
+    expect(budget.getByRole("img", { name: /Execution time used/ })).toBeTruthy();
+    expect(budget.getByText("2 of 3")).toBeTruthy();
+    expect(budget.getAllByText("unavailable")).toHaveLength(2);
+    expect(
+      budget.getByRole("link", { name: "Execution budgets in Settings" }).getAttribute("href"),
+    ).toBe("/w/wallie/settings?category=integrations#coding-agent");
+
+    const next = within(screen.getByRole("list", { name: "What to do next" }));
+    expect(
+      next.getAllByRole("listitem").map((item) => item.querySelector("strong")?.textContent),
+    ).toEqual([
+      "Use the session’s recovery actions",
+      "Check that a retry can finish in time",
+      "See whether this is a pattern",
+    ]);
+    const similar = new URL(
+      next.getByRole("link", { name: "Similar runs" }).getAttribute("href")!,
+      "http://localhost",
+    );
+    expect(Object.fromEntries(similar.searchParams)).toEqual({
+      status: "error",
+      stageId: run.stageId,
+      provider: "codex",
+      factory: run.factoryId,
+    });
+    expect(screen.getByRole("link", { name: "Open session #42" }).className).toBe(
+      "ui-button-primary",
+    );
+  });
+
+  it("says why a budget is missing instead of drawing empty limits", () => {
+    show({}, undefined, undefined, undefined, undefined, false, {
+      budget: { kind: "unrecorded" },
+    });
+    expect(screen.getByText("No execution budget was pinned to this session.")).toBeTruthy();
+    expect(screen.queryByRole("img", { name: /Execution time used/ })).toBeNull();
   });
 });

@@ -1,9 +1,31 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { Freshness } from "@/components/insights/filter-bar";
+import {
+  formatCompact,
+  formatCount,
+  formatDurationMs,
+  formatUsd,
+  formatUtcDateTime,
+  formatUtcDay,
+  formatUtcTime,
+} from "@/components/insights/format";
+import { Legend, type LegendItem } from "@/components/insights/legend";
+import { NextSteps, type NextStep } from "@/components/insights/lists";
+import { Meter, SegmentBar } from "@/components/insights/marks";
+import { StatTile, StatTiles } from "@/components/insights/stat-tiles";
+import { Timeline, type TimelineLane, type TimelineTick } from "@/components/insights/timeline";
+import { Verdict, type VerdictTone } from "@/components/insights/verdict";
 import { ExecutionProfileFields } from "@/components/shared/execution-profile-fields";
 import { TimeDisplay } from "@/components/shared/time-display";
 import { BackLink } from "@/components/ui/back-link";
+import {
+  ContentSection,
+  PAGE_WIDTH_WITH_NAV,
+  SectionNavLayout,
+} from "@/components/ui/page-sections";
+import { OnThisPage, type OnThisPageItem } from "@/components/ui/page-sections-client";
 import {
   MetadataItem,
   MetadataList,
@@ -12,32 +34,45 @@ import {
   PageSection,
 } from "@/components/ui/page-shell";
 import { Status, agentRunStatusValue } from "@/components/ui/status";
+import { withFactoryQuery } from "@/features/factories/factory-selection";
 import { WorkflowInspectionDisclosure } from "@/features/factory-workflows/workflow-inspection-disclosure";
 import { ArtifactEvidenceInspector } from "@/features/wallie/artifact-evidence-inspector";
 import type { WorkspaceRunCatalogItem } from "@/features/wallie/run-catalog";
 import type {
   RunInspectorArtifact,
+  RunInspectorBudget,
   RunInspectorCredential,
   RunInspectorContext,
   RunInspectorExecutionProfile,
   RunInspectorMcpManifest,
   RunInspectorRoutingDecision,
   RunInspectorSkills,
+  RunTranscriptCoverage,
 } from "@/features/wallie/run-inspector-data";
 import { RunRoutingDecisionInspection } from "@/features/wallie/run-inspector-routing";
 import { RunContextInspection } from "@/features/wallie/run-context-inspection";
-import { RUN_PROVIDER_LABELS, runCatalogCostLabel } from "@/features/wallie/runs-list-state";
+import { RunsListRefresh } from "@/features/wallie/runs-list-filters";
+import {
+  RUN_PROVIDER_LABELS,
+  isRunActive,
+  runCatalogCostCell,
+  runDurationMs,
+  runStatusLabel,
+} from "@/features/wallie/runs-list-state";
 import type { RunInspectorNames } from "@/features/wallie/run-inspector-names";
 import type { WorkflowInspectionHeader } from "@/lib/factory-workflows/inspection-contracts";
-import { workspaceAgentDetailPath, workspaceRunsPath } from "@/lib/routes";
+import { workspaceAgentDetailPath, workspaceRunsPath, workspaceSettingsPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 import styles from "./run-record.module.css";
+
+type Recovery = NonNullable<ReturnType<typeof recoveryNotice>>;
 
 export function RunInspector({
   run,
   archivedFactory = false,
   artifact,
+  budget,
   canOpenRoutingPolicy = false,
   credential,
   executionProfile,
@@ -53,6 +88,7 @@ export function RunInspector({
   benchmarkCapture,
   evaluations,
   transcript,
+  transcriptCoverage = null,
   workflowInspection,
   returnTo,
   newerRunHref,
@@ -61,6 +97,7 @@ export function RunInspector({
   run: WorkspaceRunCatalogItem;
   archivedFactory?: boolean;
   artifact: RunInspectorArtifact;
+  budget?: RunInspectorBudget;
   canOpenRoutingPolicy?: boolean;
   credential?: RunInspectorCredential | null;
   executionProfile?: RunInspectorExecutionProfile;
@@ -76,12 +113,12 @@ export function RunInspector({
   benchmarkCapture?: ReactNode;
   evaluations?: ReactNode;
   transcript: ReactNode;
+  transcriptCoverage?: RunTranscriptCoverage | null;
   workflowInspection?: WorkflowInspectionHeader;
   returnTo?: { href: string; label: string };
   newerRunHref?: string;
   names?: RunInspectorNames;
 }) {
-  const active = run.status === "started" || run.status === "running";
   const recovery = recoveryNotice(run, archivedFactory, newerRunHref);
   const cause =
     run.status === "error"
@@ -89,46 +126,37 @@ export function RunInspector({
       : run.status === "canceled"
         ? "This attempt was canceled."
         : null;
-  const showArtifact = artifact.kind !== "none" || run.status === "success";
-  const hasAcceptedOutput = artifact.kind === "available";
-  const cost = runCatalogCostLabel(run);
   const recorded = executionProfile?.kind === "recorded" ? executionProfile.profile : null;
   const currentProfile =
     executionProfileAttempt === undefined || executionProfileAttempt === run.attemptCount;
-  const diagnosticRecords = [
-    {
-      id: "routing-decision",
-      label: "Routing decision",
-      kind: routingDecision?.kind,
-    },
-    {
-      id: "frozen-inputs",
-      label: "Frozen inputs",
-      kind: frozenContext?.kind,
-    },
-    {
-      id: "execution-profile",
-      label:
-        executionProfileAttempt === undefined
-          ? "Execution profile"
-          : `Execution profile (job attempt ${executionProfileAttempt})`,
-      kind: executionProfile?.kind,
-    },
-    {
-      id: "skill-revisions",
-      label: "Skill revisions",
-      kind: skills.kind,
-    },
-  ].filter(({ kind }) => kind === "unavailable" || kind === "unrecorded");
+  const harness = RUN_PROVIDER_LABELS[run.modelProvider] ?? run.modelProvider;
+  const ranWith =
+    currentProfile && recorded
+      ? `${RUN_PROVIDER_LABELS[recorded.provider]} · ${recorded.model}`
+      : `${harness} · ${run.modelName}`;
+  const showRanWith = routingDecision?.kind !== "recorded" || !run.startedAt;
+  const success = run.status === "success";
+  const showNextSteps = Boolean(cause || recovery);
+  const nav: OnThisPageItem[] = [
+    { id: "what-happened", label: "What happened" },
+    ...(budget ? [{ id: "budget", label: "Budget" }] : []),
+    ...(success && evaluations ? [{ id: "scorer-evaluations", label: "Scorer evaluations" }] : []),
+    ...(showNextSteps
+      ? [{ id: "next-steps", label: cause ? "Why it stopped, what next" : "What to do next" }]
+      : []),
+    { id: "run-transcript", label: "Transcript" },
+    { id: "recorded-configuration", label: "Recorded configuration" },
+  ];
+
   return (
-    <PageContainer className="pt-5 sm:pt-10">
+    <PageContainer className={cn("pt-5 sm:pt-10", PAGE_WIDTH_WITH_NAV)}>
       <PageHeader
         actions={benchmarkCapture}
         actionsRightOnDesktop
-        className="mb-4 sm:mb-6"
+        className="mb-4"
         description={
           <>
-            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span>
                 {run.stageName ?? "Session run"} ·{" "}
                 {run.stageOrdinal === null ? (
@@ -137,17 +165,12 @@ export function RunInspector({
                   `Attempt ${run.stageOrdinal}`
                 )}
               </span>
-              <Status
-                compact
-                label={
-                  run.interrupted
-                    ? "Interrupted"
-                    : run.status === "started"
-                      ? "Starting"
-                      : undefined
-                }
-                value={agentRunStatusValue(run.status)}
-              />
+              <span>
+                · Session #{run.sessionNumber} ·{" "}
+                {run.startedAt ? `started ${formatUtcDateTime(run.startedAt)}` : "not started"}
+              </span>
+              <Status compact label={runStatusLabel(run)} value={agentRunStatusValue(run.status)} />
+              {showRanWith ? <span className={TAG_CLASS}>{ranWith}</span> : null}
             </span>
             {archivedFactory ? (
               <span className="mt-1.5 block font-medium">
@@ -168,400 +191,1101 @@ export function RunInspector({
         title={<h1 className="type-display [overflow-wrap:anywhere]">{run.sessionTitle}</h1>}
         titleAsChild
       />
+      <RunCaptureState run={run} />
 
-      <div className="space-y-6">
-        <section
-          aria-labelledby="run-outcome-heading"
-          className="ui-sheet scroll-mt-3 space-y-3 bg-canvas px-4 pt-4 pb-2 sm:px-5"
-          id="run-outcome"
-        >
-          <h2 className="type-section-title" id="run-outcome-heading">
-            Outcome
-          </h2>
-          {cause || recovery || showArtifact ? (
-            <div className={cn("grid gap-3", cause && recovery && "sm:grid-cols-2 sm:gap-5")}>
-              {cause ? (
-                <div className="min-w-0 max-w-[66ch]">
-                  <h3 className="type-secondary font-semibold">Why it stopped</h3>
-                  <p className="type-body mt-1 text-muted">{cause}</p>
-                </div>
-              ) : null}
-              {recovery ? (
-                <div
-                  className={cn(
-                    "min-w-0 max-w-[66ch]",
-                    cause &&
-                      "border-t border-border pt-3 sm:border-t-0 sm:border-s sm:pt-0 sm:ps-5",
-                  )}
-                >
-                  <h3 className="type-secondary font-semibold">{recovery.title}</h3>
-                  <p className="type-body mt-1 text-muted">{recovery.description}</p>
-                  {recovery.scheduledAt ? (
-                    <p className="mt-1 text-xs text-muted">
-                      Scheduled for{" "}
-                      <TimeDisplay initialNow={initialNow} value={recovery.scheduledAt} />
-                    </p>
-                  ) : null}
-                </div>
-              ) : null}
-              {showArtifact ? (
-                <div className="col-span-full min-w-0 max-w-[66ch]">
-                  <h3 className="type-secondary font-semibold">Accepted run output</h3>
-                  <p className="type-body mt-1 text-muted [overflow-wrap:anywhere]">
-                    {artifact.kind === "available" ? (
-                      <Link
-                        className="inline-flex min-h-11 items-center rounded-sm text-xl font-semibold tracking-tight text-accent underline underline-offset-4"
-                        href={artifact.href}
-                        prefetch={false}
-                      >
-                        {artifact.stageSlug} · Version {artifact.version}
-                      </Link>
-                    ) : artifact.kind === "none" ? (
-                      "No artifact was accepted."
-                    ) : artifact.kind === "unrecorded" ? (
-                      "An exact artifact link was not recorded for this run."
-                    ) : (
-                      "Artifact details could not be loaded."
-                    )}
+      <SectionNavLayout nav={<OnThisPage groups={[{ label: "On this page", items: nav }]} />}>
+        <div className="space-y-8">
+          <RunVerdict
+            archivedFactory={archivedFactory}
+            artifact={artifact}
+            now={initialNow}
+            recovery={recovery}
+            run={run}
+          />
+          <RunWhatHappened coverage={transcriptCoverage} now={initialNow} run={run} />
+          {budget ? <RunBudget budget={budget} run={run} workspaceSlug={workspaceSlug} /> : null}
+          {success ? evaluations : null}
+          {showNextSteps ? (
+            <RunNextSteps
+              archivedFactory={archivedFactory}
+              budget={budget}
+              cause={cause}
+              newerRunHref={newerRunHref}
+              now={initialNow}
+              recovery={recovery}
+              run={run}
+              workspaceSlug={workspaceSlug}
+            />
+          ) : null}
+
+          <section
+            aria-label="Transcript and evidence"
+            className={cn("ui-sheet", styles.recordBody)}
+          >
+            <div id="run-transcript" className={styles.anchor} tabIndex={-1}>
+              {transcript}
+            </div>
+            <section
+              aria-labelledby="run-evidence-heading"
+              className={cn(styles.anchor, styles.evidence, "px-4 py-4 sm:px-5")}
+              id="run-evidence"
+              tabIndex={-1}
+            >
+              <h2 className="type-section-title mb-1" id="run-evidence-heading">
+                Evidence
+              </h2>
+              <ArtifactEvidenceInspector
+                source={{
+                  kind: "run",
+                  workspaceId,
+                  runId: run.id,
+                  sessionId: run.sessionId,
+                  artifactId: artifact.kind === "available" ? artifact.id : null,
+                }}
+              />
+            </section>
+          </section>
+
+          <RecordedConfiguration
+            executionProfile={executionProfile}
+            executionProfileAttempt={executionProfileAttempt}
+            frozenContext={frozenContext}
+            mcp={mcp}
+            names={names}
+            routingDecision={routingDecision}
+            skills={skills}
+            workflow={Boolean(workflowInspection)}
+          />
+
+          {routingDecision?.kind === "recorded" ? (
+            <RunRoutingDecisionInspection
+              canOpenPolicy={canOpenRoutingPolicy}
+              names={names}
+              result={routingDecision}
+              execution={run.startedAt ? { name: run.modelName, provider: harness } : undefined}
+              workspaceSlug={workspaceSlug}
+            />
+          ) : null}
+
+          {frozenContext?.kind === "recorded" && (
+            <RunContextInspection
+              result={frozenContext}
+              workspaceSlug={workspaceSlug}
+              initialNow={initialNow}
+              memoryProposalHref={memoryProposalHref}
+            />
+          )}
+
+          {recorded && (
+            <PageSection anchorId="execution-profile" title="Execution profile">
+              <div className="ui-sheet space-y-2 px-4 py-5 sm:px-5">
+                {executionProfileAttempt !== undefined ? (
+                  <p className="type-secondary text-muted">
+                    Recorded job attempt {executionProfileAttempt}
                   </p>
-                </div>
+                ) : null}
+                <p className="mb-3 text-xs text-muted">
+                  Agent and member names are current. IDs and revisions are from this attempt.
+                </p>
+                <MetadataList>
+                  <ExecutionProfileFields profile={recorded} />
+                  <MetadataItem
+                    label="Worker runtime"
+                    value={recorded.workerRuntime === "node" ? "Node.js" : "Workerd"}
+                  />
+                  {!recorded.definitionRevisionId ? (
+                    <MetadataItem label="Factory definition" value="Legacy configuration" />
+                  ) : null}
+                  <MetadataItem
+                    label="Implementation agent"
+                    value={
+                      recorded.agentId
+                        ? (names?.agents[recorded.agentId] ?? "Recorded agent unavailable")
+                        : "Not recorded"
+                    }
+                  />
+                  <MetadataItem
+                    label="Agent prompt revision"
+                    value={
+                      recorded.agentId &&
+                      recorded.promptRevisionId &&
+                      names?.promptRevisionNumber ? (
+                        <Link
+                          className="text-foreground underline underline-offset-4"
+                          href={workspaceAgentDetailPath(workspaceSlug, recorded.agentId, {
+                            factory: recorded.factoryId,
+                            revision: recorded.promptRevisionId,
+                          })}
+                          prefetch={false}
+                        >
+                          Open prompt revision {names.promptRevisionNumber}
+                        </Link>
+                      ) : recorded.promptRevisionId ? (
+                        "Recorded revision unavailable"
+                      ) : (
+                        "Not recorded"
+                      )
+                    }
+                  />
+                  <MetadataItem
+                    label="Invoking member"
+                    value={
+                      recorded.invokingMemberId
+                        ? (names?.members[recorded.invokingMemberId] ??
+                          "Member details unavailable")
+                        : "Not recorded"
+                    }
+                  />
+                  {recorded.triggeredByMemberId &&
+                    recorded.triggeredByMemberId !== recorded.invokingMemberId && (
+                      <MetadataItem
+                        label="Triggered by"
+                        value={
+                          names?.members[recorded.triggeredByMemberId] ??
+                          "Member details unavailable"
+                        }
+                      />
+                    )}
+                  {recorded.authority.kind === "human" ? (
+                    <MetadataItem
+                      label="Credential owner"
+                      value={
+                        names?.members[recorded.authority.memberId] ?? "Member details unavailable"
+                      }
+                    />
+                  ) : recorded.authority.kind === "service" ? (
+                    <>
+                      <MetadataItem
+                        label="Execution grant"
+                        value={`Service execution grant · Version ${recorded.authority.grantVersion}`}
+                      />
+                      {credential && currentProfile ? (
+                        <RunCredentialFields
+                          credential={credential}
+                          initialNow={initialNow}
+                          principalName={names?.principals[credential.servicePrincipalId]}
+                        />
+                      ) : (
+                        <>
+                          <MetadataItem
+                            label="Credential owner"
+                            value={
+                              names?.principals[recorded.authority.servicePrincipalId] ??
+                              "Service principal details unavailable"
+                            }
+                          />
+                          <MetadataItem
+                            label="Service credential binding"
+                            value="Recorded service binding"
+                          />
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <MetadataItem label="Credential authority" value="Not recorded" />
+                  )}
+                </MetadataList>
+              </div>
+            </PageSection>
+          )}
+
+          {credential && (!currentProfile || recorded?.authority.kind !== "service") ? (
+            <PageSection anchorId="service-credential" title="Service credential">
+              <div className="ui-sheet px-4 py-4 sm:px-5">
+                <MetadataList>
+                  <RunCredentialFields
+                    credential={credential}
+                    initialNow={initialNow}
+                    principalName={names?.principals[credential.servicePrincipalId]}
+                  />
+                </MetadataList>
+              </div>
+            </PageSection>
+          ) : null}
+
+          {skills.kind === "recorded" && skills.revisions.length ? (
+            <RunSkillRevisions revisions={skills.revisions} />
+          ) : null}
+
+          {mcp && mcp.manifest.servers.length > 0 && (
+            <PageSection
+              anchorId="mcp-manifest"
+              title={mcp.kind === "planned" ? "Planned MCP manifest" : "Pinned MCP manifest"}
+            >
+              <ul className="ui-sheet divide-y divide-border">
+                {mcp.manifest.servers.map((server) => (
+                  <li key={server.serverId} className="space-y-2 p-4">
+                    <p className="font-medium">
+                      {server.serverSlug} · Revision {server.revisionNumber}
+                    </p>
+                    <MetadataList>
+                      <MetadataItem
+                        label="Approved operations"
+                        value={server.operations.join(", ")}
+                      />
+                      <MetadataItem
+                        label="Endpoint"
+                        value={<span className="break-all">{server.endpoint}</span>}
+                      />
+                      {server.auth.kind === "bearer" && (
+                        <MetadataItem
+                          label="Credential binding"
+                          value={<span className="break-all">{server.auth.secretBindingId}</span>}
+                        />
+                      )}
+                    </MetadataList>
+                  </li>
+                ))}
+              </ul>
+            </PageSection>
+          )}
+
+          {workflowInspection ? (
+            <div className="scroll-mt-8 border-y border-border px-4 sm:px-5" id="workflow">
+              <WorkflowInspectionDisclosure
+                key={run.id}
+                header={workflowInspection}
+                initialNow={initialNow}
+                readOnly={archivedFactory}
+                workspaceSlug={workspaceSlug}
+              />
+            </div>
+          ) : null}
+          {success ? null : evaluations}
+        </div>
+      </SectionNavLayout>
+    </PageContainer>
+  );
+}
+
+const TAG_CLASS =
+  "type-annotation rounded-full border border-border px-2 py-0.5 text-muted [overflow-wrap:anywhere]";
+
+function plural(count: number, one: string, many = `${one}s`) {
+  return count === 1 ? one : many;
+}
+
+/** What the capture and usage records say about how complete this page is. */
+function RunCaptureState({ run }: { run: WorkspaceRunCatalogItem }) {
+  const active = isRunActive(run.status);
+  const usage =
+    run.status === "queued"
+      ? "Not started."
+      : run.usage.finalized
+        ? "Usage is final."
+        : active
+          ? "Usage is still being reported."
+          : "Usage is not final.";
+  const { transcript } = run;
+  const capture = transcript.expiredAt
+    ? "The transcript expired under the workspace retention policy."
+    : transcript.captureInterrupted
+      ? "Transcript capture was interrupted."
+      : transcript.captureEnded
+        ? "Transcript capture ended."
+        : active
+          ? "The transcript updates live."
+          : run.status === "queued"
+            ? null
+            : transcript.hasEvents
+              ? "Transcript capture is incomplete."
+              : "No transcript was recorded.";
+  const warn =
+    transcript.captureInterrupted ||
+    (!active && run.status !== "queued" && !transcript.captureEnded && !transcript.expiredAt);
+  return (
+    <Freshness
+      action={<RunsListRefresh variant="link" />}
+      className="mb-6 border-b border-border pb-3"
+      tone={warn ? "warn" : "good"}
+    >
+      {[usage, capture].filter(Boolean).join(" ")}
+    </Freshness>
+  );
+}
+
+function durationText(run: WorkspaceRunCatalogItem, now: string) {
+  const ms = runDurationMs(run, now);
+  return ms === null ? null : formatDurationMs(ms, { style: "precise" });
+}
+
+function RunVerdict({
+  run,
+  artifact,
+  recovery,
+  archivedFactory,
+  now,
+}: {
+  run: WorkspaceRunCatalogItem;
+  artifact: RunInspectorArtifact;
+  recovery: Recovery | null;
+  archivedFactory: boolean;
+  now: string;
+}) {
+  const duration = durationText(run, now);
+  const retryAt =
+    run.recovery?.queue.state === "retry_scheduled" ? run.recovery.queue.scheduledAt : null;
+  const retry = retryAt ? ` A retry is scheduled for ${formatUtcDateTime(retryAt)}.` : "";
+  const quietMs =
+    run.recovery?.activity.state === "stale" && run.recovery.activity.observedAt
+      ? Math.max(0, Date.parse(now) - Date.parse(run.recovery.activity.observedAt))
+      : null;
+  const session = (
+    <Link
+      className={artifact.kind === "available" ? "ui-button" : "ui-button-primary"}
+      href={run.sessionRunHref}
+      prefetch={false}
+    >
+      Open session #{run.sessionNumber}
+    </Link>
+  );
+  const artifactSentence =
+    artifact.kind === "none"
+      ? "No artifact was accepted."
+      : artifact.kind === "unrecorded"
+        ? "An exact artifact link was not recorded for this run."
+        : artifact.kind === "unavailable"
+          ? "Artifact details could not be loaded."
+          : null;
+  const showArtifact = artifact.kind !== "none" || run.status === "success";
+  const sessionActions = archivedFactory
+    ? "This factory is archived, so the history here is read-only."
+    : "Retry, cancel and recovery actions are in the session.";
+
+  let tone: VerdictTone = "neutral";
+  let headline: string;
+  let detail: ReactNode = showArtifact ? artifactSentence : null;
+  if (run.status === "success") {
+    tone = "good";
+    headline = `Completed${duration ? ` in ${duration}` : ""}${
+      artifact.kind === "available"
+        ? ` and produced ${artifact.stageSlug} · Version ${artifact.version}.`
+        : "."
+    }`;
+  } else if (run.status === "error") {
+    tone = "bad";
+    headline = run.interrupted
+      ? `Interrupted${duration ? ` after ${duration}` : ""}.${retry}`
+      : `Failed${duration ? ` after ${duration}` : ""}: ${(
+          run.failure?.categoryLabel ?? "cause not recorded"
+        ).toLowerCase()}.${retry}`;
+    detail = [showArtifact ? artifactSentence : null, sessionActions].filter(Boolean).join(" ");
+  } else if (run.status === "canceled") {
+    headline = run.startedAt
+      ? `Canceled${duration ? ` after ${duration}` : ""}.`
+      : "Canceled before it started.";
+    detail = [showArtifact ? artifactSentence : null, sessionActions].filter(Boolean).join(" ");
+  } else if (run.status === "queued") {
+    headline = `Queued ${formatDurationMs(Math.max(0, Date.parse(now) - Date.parse(run.createdAt)))} ago; it has not started.`;
+  } else if (quietMs !== null) {
+    tone = "warn";
+    headline = `${run.status === "started" ? "Starting" : "Running"}${duration ? ` for ${duration}` : ""}; no activity saved for ${formatDurationMs(quietMs)}.`;
+    detail = "The worker may still be running. Check the session before acting.";
+  } else {
+    headline =
+      run.status === "started" ? "Starting." : `Running${duration ? ` for ${duration}` : ""}.`;
+    detail = recovery?.title === "Publishing saved output" ? recovery.description : detail;
+  }
+  return (
+    <Verdict
+      action={
+        artifact.kind === "available" && run.status === "success" ? (
+          <>
+            <Link className="ui-button-primary" href={artifact.href} prefetch={false}>
+              {artifact.stageSlug} · Version {artifact.version}
+            </Link>
+            {session}
+          </>
+        ) : (
+          session
+        )
+      }
+      detail={detail || undefined}
+      headline={headline}
+      tone={tone}
+    />
+  );
+}
+
+function RunWhatHappened({
+  run,
+  coverage,
+  now,
+}: {
+  run: WorkspaceRunCatalogItem;
+  coverage: RunTranscriptCoverage | null;
+  now: string;
+}) {
+  const active = isRunActive(run.status);
+  const queued = run.status === "queued";
+  const harness = RUN_PROVIDER_LABELS[run.modelProvider] ?? run.modelProvider;
+  const duration = durationText(run, now);
+  const { inputTokens, outputTokens, tokenProvenance, finalized } = run.usage;
+  const tokensKnown =
+    inputTokens !== null && outputTokens !== null && tokenProvenance !== "unavailable";
+  const cost = runCatalogCostCell(run);
+  const notReported = active ? "Not reported yet." : null;
+  return (
+    <ContentSection
+      description="This attempt from queue to end, on one time axis."
+      headingId="what-happened-heading"
+      id="what-happened"
+      title="What happened"
+    >
+      <div className="ui-sheet">
+        <StatTiles label="What this attempt used">
+          <StatTile
+            label="Duration"
+            note={
+              run.startedAt
+                ? `${formatUtcDateTime(run.startedAt)} to ${
+                    run.finishedAt
+                      ? formatUtcDay(run.finishedAt) === formatUtcDay(run.startedAt)
+                        ? `${formatUtcTime(run.finishedAt)} UTC`
+                        : formatUtcDateTime(run.finishedAt)
+                      : active
+                        ? "now"
+                        : "not recorded"
+                  }`
+                : `Queued ${formatUtcDateTime(run.createdAt)}`
+            }
+            value={run.startedAt ? duration : "Not started"}
+          />
+          <StatTile
+            label="Tokens"
+            note={
+              tokensKnown
+                ? `${inputTokens.toLocaleString("en-US")} in · ${outputTokens.toLocaleString("en-US")} out · ${tokenProvenance}${finalized ? "" : " · Not final"}`
+                : (notReported ??
+                  (queued ? undefined : `${harness} did not report tokens for this run.`))
+            }
+            value={
+              tokensKnown
+                ? formatCompact(inputTokens + outputTokens)
+                : queued
+                  ? "Not started"
+                  : null
+            }
+          />
+          <StatTile
+            label="Cost"
+            note={
+              cost.known
+                ? `${run.usage.costProvenance}${finalized ? "" : " · Not final"}`
+                : (notReported ??
+                  (queued
+                    ? undefined
+                    : `${harness} did not report cost for this run. This is not $0.`))
+            }
+            value={cost.known ? cost.value : queued ? "Not started" : null}
+          />
+          <StatTile
+            label="Tool calls"
+            note={
+              coverage
+                ? `${formatCount(coverage.toolResults)} ${plural(coverage.toolResults, "result")}${
+                    coverage.unresolvedToolCalls
+                      ? ` · ${formatCount(coverage.unresolvedToolCalls)} never returned`
+                      : ""
+                  }`
+                : active || queued
+                  ? "Counted when transcript capture ends."
+                  : "Capture did not record tool counts."
+            }
+            value={coverage ? formatCount(coverage.toolCalls) : queued ? "Not started" : null}
+          />
+        </StatTiles>
+        <RunTimeline now={now} run={run} />
+      </div>
+    </ContentSection>
+  );
+}
+
+function RunTimeline({ run, now }: { run: WorkspaceRunCatalogItem; now: string }) {
+  const active = isRunActive(run.status);
+  const open = active || run.status === "queued";
+  const end = run.finishedAt ?? (open ? now : (run.lastActivityAt ?? now));
+  const endMs = Date.parse(end);
+  const threshold = run.recovery?.activity.thresholdMs ?? null;
+  const lastMs = run.lastActivityAt ? Date.parse(run.lastActivityAt) : Number.NaN;
+  const quietMs = Number.isFinite(lastMs) ? endMs - lastMs : null;
+  const split =
+    Boolean(run.startedAt) && threshold !== null && quietMs !== null && quietMs >= threshold;
+  const span = (from: string, to: string) =>
+    formatDurationMs(Math.max(0, Date.parse(to) - Date.parse(from)), { style: "precise" });
+  const lanes: TimelineLane[] = [
+    {
+      key: "queued",
+      label: "Queued",
+      spans: [
+        {
+          start: run.createdAt,
+          ...(run.startedAt ? { end: run.startedAt } : open ? {} : { end }),
+          label: "Queued",
+          tone: "idle",
+        },
+      ],
+      value: span(run.createdAt, run.startedAt ?? end),
+    },
+  ];
+  if (run.startedAt) {
+    const workEnd = split && run.lastActivityAt ? run.lastActivityAt : end;
+    lanes.push({
+      key: "working",
+      label: "Agent working",
+      spans: [
+        {
+          start: run.startedAt,
+          ...(split || !open ? { end: workEnd } : {}),
+          label: "Agent working",
+        },
+      ],
+      value: span(run.startedAt, workEnd),
+    });
+    if (split && run.lastActivityAt)
+      lanes.push({
+        key: "quiet",
+        label: "No activity",
+        spans: [
+          {
+            start: run.lastActivityAt,
+            ...(open ? {} : { end }),
+            label: "No activity",
+            tone: open ? "warn" : "bad",
+          },
+        ],
+        value: span(run.lastActivityAt, end),
+      });
+  }
+  const markers: TimelineTick[] = [
+    ...(run.startedAt
+      ? [{ at: run.startedAt, label: `${formatUtcTime(run.startedAt)} started` }]
+      : []),
+    { at: end, label: `${formatUtcTime(end)} ${open ? "now" : "ended"}` },
+  ];
+  const legend: LegendItem[] = [
+    { color: "muted", label: "Waiting", shape: "dot" },
+    { color: 1, label: "Agent working", shape: "dot" },
+    ...(split
+      ? [
+          {
+            color: open ? ("warn" as const) : ("bad" as const),
+            label: "No activity",
+            shape: "dot" as const,
+          },
+        ]
+      : []),
+  ];
+  return (
+    <>
+      <div className="space-y-3 border-t border-border px-4 py-4 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <h3 className="type-label text-foreground">
+            Timeline of this attempt, {formatUtcDateTime(run.createdAt)}
+          </h3>
+          <Legend items={legend} label="Timeline key" />
+        </div>
+        <Timeline
+          end={end}
+          label="Timeline of this attempt"
+          lanes={lanes}
+          markers={markers}
+          start={run.createdAt}
+          ticks={[]}
+        />
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 sm:px-5">
+        <p className="type-annotation text-muted">
+          {split && run.lastActivityAt && threshold !== null
+            ? `The agent saved no activity after ${formatUtcTime(run.lastActivityAt)} UTC, longer than the ${formatDurationMs(threshold)} stall limit. `
+            : ""}
+          Times are UTC.
+        </p>
+        <a className="ui-link-action text-[13px]" href="#run-transcript">
+          Jump to the transcript
+        </a>
+      </div>
+    </>
+  );
+}
+
+function RunBudget({
+  budget,
+  run,
+  workspaceSlug,
+}: {
+  budget: RunInspectorBudget;
+  run: WorkspaceRunCatalogItem;
+  workspaceSlug: string;
+}) {
+  const settings = (
+    <Link
+      className="ui-link-action text-[13px]"
+      href={`${workspaceSettingsPath(workspaceSlug, { category: "integrations" })}#coding-agent`}
+      prefetch={false}
+    >
+      Execution budgets in Settings
+    </Link>
+  );
+  return (
+    <ContentSection
+      actions={budget.kind === "unavailable" ? undefined : settings}
+      description={
+        budget.kind === "recorded"
+          ? `Limits belong to session #${run.sessionNumber}, not to one run. They were pinned from execution policy revision ${budget.policyRevision} when the session was created.`
+          : `Limits belong to session #${run.sessionNumber}, not to one run.`
+      }
+      headingId="budget-heading"
+      id="budget"
+      title="Where the session’s budget went"
+    >
+      {budget.kind === "recorded" ? (
+        <RecordedBudget budget={budget} run={run} />
+      ) : (
+        <div className="ui-sheet space-y-3 p-4 sm:p-5">
+          <p className="font-medium text-foreground">
+            {budget.kind === "unrecorded"
+              ? "No execution budget was pinned to this session."
+              : "Budget details couldn’t load."}
+          </p>
+          <p className="type-secondary text-muted">
+            {budget.kind === "unrecorded"
+              ? "Sessions created before execution budgets existed have no pinned limits."
+              : "The limits still apply. Refresh to read them again."}
+          </p>
+          {budget.kind === "unavailable" ? <RunsListRefresh /> : null}
+        </div>
+      )}
+    </ContentSection>
+  );
+}
+
+function RecordedBudget({
+  budget,
+  run,
+}: {
+  budget: Extract<RunInspectorBudget, { kind: "recorded" }>;
+  run: WorkspaceRunCatalogItem;
+}) {
+  const { limits } = budget;
+  const harness = RUN_PROVIDER_LABELS[run.modelProvider] ?? run.modelProvider;
+  const split = (usage: { total: number; run: number | null }, scale: number) => [
+    {
+      label: "Other runs in this session",
+      value: (usage.total - (usage.run ?? 0)) / scale,
+      color: "muted" as const,
+    },
+    ...(usage.run === null
+      ? []
+      : [{ label: "This attempt", value: usage.run / scale, color: 1 as const }]),
+  ];
+  const elapsedLeft = Math.max(0, limits.maxExecutionMs - budget.elapsedMs.total);
+  const repairsLeft = Math.max(0, limits.maxRepairAttempts - budget.repairAttemptsUsed);
+  const unreported = (usage: { unreported: boolean; reportedRuns: number }, what: string) =>
+    usage.unreported
+      ? usage.reportedRuns
+        ? `Some runs did not report ${what}; they are not counted.`
+        : `${harness} did not report ${what} for this session’s runs.`
+      : null;
+  const rows: { key: string; name: string; sub: ReactNode; bar: ReactNode; value: ReactNode }[] = [
+    {
+      key: "time",
+      name: "Execution time",
+      sub: `${formatDurationMs(elapsedLeft)} left`,
+      bar: (
+        <SegmentBar
+          format="dur"
+          label="Execution time used"
+          segments={split(budget.elapsedMs, 1000)}
+          total={limits.maxExecutionMs / 1000}
+        />
+      ),
+      value: `${formatDurationMs(budget.elapsedMs.total)} of ${formatDurationMs(limits.maxExecutionMs)}`,
+    },
+    {
+      key: "tokens",
+      name: "Tokens",
+      sub:
+        limits.maxTotalTokens === null
+          ? "No token limit set"
+          : `${formatCompact(Math.max(0, limits.maxTotalTokens - budget.tokens.total))} left`,
+      bar:
+        budget.tokens.reportedRuns === 0 ? (
+          <span className="type-secondary text-muted">{unreported(budget.tokens, "tokens")}</span>
+        ) : limits.maxTotalTokens === null ? (
+          <span className="type-secondary text-muted">{unreported(budget.tokens, "tokens")}</span>
+        ) : (
+          <SegmentBar
+            format="tok"
+            label="Tokens used"
+            segments={split(budget.tokens, 1)}
+            total={limits.maxTotalTokens}
+          />
+        ),
+      value:
+        budget.tokens.reportedRuns === 0
+          ? "unavailable"
+          : `${formatCompact(budget.tokens.total)}${budget.tokens.unreported ? "+" : ""}${
+              limits.maxTotalTokens === null ? "" : ` of ${formatCompact(limits.maxTotalTokens)}`
+            }`,
+    },
+    {
+      key: "repairs",
+      name: "Repair attempts",
+      sub:
+        limits.maxRepairAttempts === 0
+          ? "Repairs are off for this session"
+          : `${formatCount(repairsLeft)} left`,
+      bar:
+        limits.maxRepairAttempts === 0 ? null : (
+          <Meter
+            label="Repair attempts used"
+            max={limits.maxRepairAttempts}
+            tone={repairsLeft === 0 ? "warn" : "accent"}
+            value={budget.repairAttemptsUsed}
+          />
+        ),
+      value: `${formatCount(budget.repairAttemptsUsed)} of ${formatCount(limits.maxRepairAttempts)}`,
+    },
+    {
+      key: "spend",
+      name: "Spend",
+      sub:
+        limits.maxCostUsd === null
+          ? "No spend limit set"
+          : `${formatUsd(Math.max(0, limits.maxCostUsd - budget.costUsd.total))} left`,
+      bar:
+        budget.costUsd.reportedRuns === 0 || limits.maxCostUsd === null ? (
+          <span className="type-secondary text-muted">{unreported(budget.costUsd, "cost")}</span>
+        ) : (
+          <SegmentBar
+            format="usd"
+            label="Spend"
+            segments={split(budget.costUsd, 1)}
+            total={limits.maxCostUsd}
+          />
+        ),
+      value:
+        budget.costUsd.reportedRuns === 0
+          ? "unavailable"
+          : `${formatUsd(budget.costUsd.total)}${budget.costUsd.unreported ? "+" : ""}${
+              limits.maxCostUsd === null ? "" : ` of ${formatUsd(limits.maxCostUsd)}`
+            }`,
+    },
+  ];
+  return (
+    <div className="ui-sheet">
+      <div className="space-y-4 px-4 py-4 sm:px-5">
+        {budget.exhaustionCode ? (
+          <p className="type-secondary font-medium text-foreground">
+            Wallie recorded that this session reached a limit:{" "}
+            {budget.exhaustionCode.replaceAll("_", " ")}.
+          </p>
+        ) : null}
+        <Legend
+          items={[
+            { color: "muted", label: "Other runs in this session", shape: "dot" },
+            { color: 1, label: "This attempt", shape: "dot" },
+          ]}
+          label="Budget key"
+        />
+        <ul className="grid grid-cols-1 gap-y-4 sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_max-content] sm:items-center sm:gap-x-4">
+          {rows.map((row) => (
+            <li className="grid grid-cols-subgrid gap-y-1.5 sm:col-span-3" key={row.key}>
+              <span className="min-w-0">
+                <span className="block text-[13px] text-foreground">{row.name}</span>
+                <span className="block text-xs text-muted">{row.sub}</span>
+              </span>
+              <span className="min-w-0">{row.bar}</span>
+              <span className="text-[13px] font-medium tabular-nums text-foreground sm:text-right">
+                {row.value}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <p className="type-annotation border-t border-border px-4 py-3 text-muted sm:px-5">
+        Execution time counts started-to-finished time of all {formatCount(budget.startedRuns)}{" "}
+        started {plural(budget.startedRuns, "run")} in the session. Queue and review time do not
+        count.
+      </p>
+    </div>
+  );
+}
+
+function RunNextSteps({
+  run,
+  cause,
+  recovery,
+  budget,
+  newerRunHref,
+  archivedFactory,
+  workspaceSlug,
+  now,
+}: {
+  run: WorkspaceRunCatalogItem;
+  now: string;
+  cause: string | null;
+  recovery: Recovery | null;
+  budget?: RunInspectorBudget;
+  newerRunHref?: string;
+  archivedFactory: boolean;
+  workspaceSlug: string;
+}) {
+  const harness = RUN_PROVIDER_LABELS[run.modelProvider] ?? run.modelProvider;
+  const threshold = run.recovery?.activity.thresholdMs ?? null;
+  const gap =
+    run.finishedAt && run.lastActivityAt
+      ? Date.parse(run.finishedAt) - Date.parse(run.lastActivityAt)
+      : null;
+  const stalled = run.interrupted && threshold !== null && gap !== null && gap >= threshold;
+  const items: NextStep[] = [];
+  if (newerRunHref)
+    items.push({
+      key: "newer",
+      title: "Open the newer attempt",
+      detail: "The activity and outcome here still belong to this attempt.",
+      action: (
+        <Link className="ui-button px-2.5 py-1 text-xs" href={newerRunHref} prefetch={false}>
+          Open newer attempt
+        </Link>
+      ),
+    });
+  if (
+    !archivedFactory &&
+    (run.status === "error" || run.status === "canceled" || recovery?.sessionAction)
+  )
+    items.push({
+      key: "session",
+      title: "Use the session’s recovery actions",
+      detail: "Retry, cancel and recovery actions live in the session.",
+      action: (
+        <Link className="ui-link-action text-[13px]" href={run.sessionRunHref} prefetch={false}>
+          Open session
+        </Link>
+      ),
+    });
+  if (budget?.kind === "recorded" && run.status === "error" && !archivedFactory) {
+    const left = Math.max(0, budget.limits.maxExecutionMs - budget.elapsedMs.total);
+    const repairs = Math.max(0, budget.limits.maxRepairAttempts - budget.repairAttemptsUsed);
+    items.push({
+      key: "budget",
+      title: "Check that a retry can finish in time",
+      detail: `${formatDurationMs(left)} of execution time and ${formatCount(repairs)} ${plural(repairs, "repair")} are left in this session.`,
+      action: (
+        <a className="ui-link-action text-[13px]" href="#budget">
+          Budget
+        </a>
+      ),
+    });
+  }
+  if (run.status === "error")
+    items.push({
+      key: "similar",
+      title: "See whether this is a pattern",
+      detail: `Failed runs on ${run.stageName ?? "this stage"} with ${harness}.`,
+      action: (
+        <Link
+          className="ui-link-action text-[13px]"
+          href={withFactoryQuery(
+            workspaceRunsPath(workspaceSlug, {
+              status: "error",
+              stageId: run.stageId ?? undefined,
+              provider: run.modelProvider,
+            }),
+            run.factoryId,
+          )}
+          prefetch={false}
+        >
+          Similar runs
+        </Link>
+      ),
+    });
+  return (
+    <ContentSection
+      headingId="next-steps-heading"
+      id="next-steps"
+      title={cause ? "Why it stopped, and what to do next" : "What to do next"}
+    >
+      <div className="ui-sheet grid min-w-0 md:grid-cols-2">
+        <div className="min-w-0 space-y-4 p-4 sm:p-5">
+          {cause ? (
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="type-secondary font-semibold">Why it stopped</h3>
+                {run.failure?.categoryLabel ? (
+                  <span className={TAG_CLASS}>{run.failure.categoryLabel}</span>
+                ) : null}
+              </div>
+              <p className="type-body text-foreground">{cause}</p>
+              {stalled && gap !== null && threshold !== null ? (
+                <p className="type-secondary text-muted">
+                  Here it stopped reporting: no activity was saved for the last{" "}
+                  {formatDurationMs(gap, { style: "precise" })}, past the{" "}
+                  {formatDurationMs(threshold)} stall limit.
+                </p>
               ) : null}
             </div>
           ) : null}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border pt-1">
-            {recovery?.href ? (
-              <Link
-                className={cn(styles.recordLink, !hasAcceptedOutput && styles.recoveryLink)}
-                href={recovery.href}
-                prefetch={false}
-              >
-                Open newer attempt
-              </Link>
-            ) : null}
-            <Link
-              className={cn(
-                styles.recordLink,
-                !archivedFactory &&
-                  !hasAcceptedOutput &&
-                  recovery?.sessionAction &&
-                  styles.recoveryLink,
-              )}
-              href={run.sessionRunHref}
-              prefetch={false}
-            >
-              Open session #{run.sessionNumber}
-            </Link>
-            <a className={styles.recordLink} href="#run-transcript">
-              Transcript
-            </a>
-            <a className={styles.recordLink} href="#run-evidence">
-              Evidence
-            </a>
-          </div>
-        </section>
-
-        <div className={cn("ui-sheet", styles.recordBody)}>
-          <div id="run-transcript" className={styles.anchor} tabIndex={-1}>
-            {transcript}
-          </div>
-          <section
-            aria-labelledby="run-evidence-heading"
-            className={cn(styles.anchor, styles.evidence, "px-4 py-4 sm:px-5")}
-            id="run-evidence"
-            tabIndex={-1}
-          >
-            <h2 className="type-section-title mb-1" id="run-evidence-heading">
-              Evidence
-            </h2>
-            <ArtifactEvidenceInspector
-              source={{
-                kind: "run",
-                workspaceId,
-                runId: run.id,
-                sessionId: run.sessionId,
-                artifactId: artifact.kind === "available" ? artifact.id : null,
-              }}
-            />
-          </section>
-        </div>
-
-        {workflowInspection ? (
-          <div className="border-y border-border px-4 sm:px-5">
-            <WorkflowInspectionDisclosure
-              key={run.id}
-              header={workflowInspection}
-              initialNow={initialNow}
-              readOnly={archivedFactory}
-              workspaceSlug={workspaceSlug}
-            />
-          </div>
-        ) : null}
-        <section
-          aria-labelledby="run-details-heading"
-          className="ui-sheet space-y-2 px-4 py-4 sm:px-5"
-        >
-          <h2 className="type-heading" id="run-details-heading">
-            Run details
-          </h2>
-          <MetadataList>
-            {routingDecision?.kind !== "recorded" || !run.startedAt ? (
-              <MetadataItem
-                label={run.startedAt ? "Ran with" : "Run configuration"}
-                value={
-                  currentProfile && recorded
-                    ? `${RUN_PROVIDER_LABELS[recorded.provider]} · ${recorded.model}`
-                    : `${RUN_PROVIDER_LABELS[run.modelProvider] ?? run.modelProvider} · ${run.modelName}`
-                }
-              />
-            ) : null}
-            {credential && (!currentProfile || recorded?.authority.kind !== "service") && (
-              <RunCredentialFields
-                credential={credential}
-                initialNow={initialNow}
-                principalName={names?.principals[credential.servicePrincipalId]}
-              />
-            )}
-            <MetadataItem
-              label="Created"
-              value={<TimeDisplay initialNow={initialNow} value={run.createdAt} />}
-            />
-            <MetadataItem
-              label="Started"
-              value={
-                run.startedAt ? (
-                  <TimeDisplay initialNow={initialNow} value={run.startedAt} />
-                ) : (
-                  "Not started"
-                )
-              }
-            />
-            <MetadataItem
-              label="Finished"
-              value={
-                run.finishedAt ? (
-                  <TimeDisplay initialNow={initialNow} value={run.finishedAt} />
-                ) : active || run.status === "queued" ? (
-                  "Not finished"
-                ) : (
-                  "Not recorded"
-                )
-              }
-            />
-            <MetadataItem
-              label="Duration"
-              value={
-                run.startedAt && (active || run.finishedAt) ? (
-                  <TimeDisplay
-                    active={active}
-                    endValue={run.finishedAt}
-                    initialNow={initialNow}
-                    value={run.startedAt}
-                    variant="elapsed"
-                  />
-                ) : (
-                  "Unavailable"
-                )
-              }
-            />
-            <MetadataItem label="Tokens" value={tokenLabel(run)} />
-            <MetadataItem label="Cost" value={cost ?? "Unavailable"} />
-          </MetadataList>
-        </section>
-
-        {routingDecision?.kind === "recorded" ? (
-          <RunRoutingDecisionInspection
-            canOpenPolicy={canOpenRoutingPolicy}
-            names={names}
-            result={routingDecision}
-            execution={
-              run.startedAt
-                ? {
-                    name: run.modelName,
-                    provider: RUN_PROVIDER_LABELS[run.modelProvider] ?? run.modelProvider,
-                  }
-                : undefined
-            }
-            workspaceSlug={workspaceSlug}
-          />
-        ) : null}
-
-        {frozenContext?.kind === "recorded" && (
-          <RunContextInspection
-            result={frozenContext}
-            workspaceSlug={workspaceSlug}
-            initialNow={initialNow}
-            memoryProposalHref={memoryProposalHref}
-          />
-        )}
-
-        {recorded && (
-          <PageSection anchorId="execution-profile" title="Recorded execution profile">
-            <div className="ui-sheet space-y-2 px-4 py-5 sm:px-5">
-              {executionProfileAttempt !== undefined ? (
-                <p className="type-secondary text-muted">
-                  Recorded job attempt {executionProfileAttempt}
+          {recovery ? (
+            <div className={cn("space-y-1", cause && "border-t border-border pt-4")}>
+              <h3 className="type-secondary font-semibold">{recovery.title}</h3>
+              <p className="type-secondary text-muted">{recovery.description}</p>
+              {recovery.scheduledAt ? (
+                <p className="text-xs text-muted">
+                  Scheduled for <TimeDisplay initialNow={now} value={recovery.scheduledAt} />
                 </p>
               ) : null}
-              <p className="mb-3 text-xs text-muted">
-                Agent and member names are current. IDs and revisions are from this attempt.
-              </p>
-              <MetadataList>
-                <ExecutionProfileFields profile={recorded} />
-                <MetadataItem
-                  label="Worker runtime"
-                  value={recorded.workerRuntime === "node" ? "Node.js" : "Workerd"}
-                />
-                {!recorded.definitionRevisionId ? (
-                  <MetadataItem label="Factory definition" value="Legacy configuration" />
-                ) : null}
-                <MetadataItem
-                  label="Implementation agent"
-                  value={
-                    recorded.agentId
-                      ? (names?.agents[recorded.agentId] ?? "Recorded agent unavailable")
-                      : "Not recorded"
-                  }
-                />
-                <MetadataItem
-                  label="Agent prompt revision"
-                  value={
-                    recorded.agentId && recorded.promptRevisionId && names?.promptRevisionNumber ? (
-                      <Link
-                        className="text-foreground underline underline-offset-4"
-                        href={workspaceAgentDetailPath(workspaceSlug, recorded.agentId, {
-                          factory: recorded.factoryId,
-                          revision: recorded.promptRevisionId,
-                        })}
-                        prefetch={false}
-                      >
-                        Open prompt revision {names.promptRevisionNumber}
-                      </Link>
-                    ) : recorded.promptRevisionId ? (
-                      "Recorded revision unavailable"
-                    ) : (
-                      "Not recorded"
-                    )
-                  }
-                />
-                <MetadataItem
-                  label="Invoking member"
-                  value={
-                    recorded.invokingMemberId
-                      ? (names?.members[recorded.invokingMemberId] ?? "Member details unavailable")
-                      : "Not recorded"
-                  }
-                />
-                {recorded.triggeredByMemberId &&
-                  recorded.triggeredByMemberId !== recorded.invokingMemberId && (
-                    <MetadataItem
-                      label="Triggered by"
-                      value={
-                        names?.members[recorded.triggeredByMemberId] ?? "Member details unavailable"
-                      }
-                    />
-                  )}
-                {recorded.authority.kind === "human" ? (
-                  <MetadataItem
-                    label="Credential owner"
-                    value={
-                      names?.members[recorded.authority.memberId] ?? "Member details unavailable"
-                    }
-                  />
-                ) : recorded.authority.kind === "service" ? (
-                  <>
-                    <MetadataItem
-                      label="Execution grant"
-                      value={`Service execution grant · Version ${recorded.authority.grantVersion}`}
-                    />
-                    {credential && currentProfile ? (
-                      <RunCredentialFields
-                        credential={credential}
-                        initialNow={initialNow}
-                        principalName={names?.principals[credential.servicePrincipalId]}
-                      />
-                    ) : (
-                      <>
-                        <MetadataItem
-                          label="Credential owner"
-                          value={
-                            names?.principals[recorded.authority.servicePrincipalId] ??
-                            "Service principal details unavailable"
-                          }
-                        />
-                        <MetadataItem
-                          label="Service credential binding"
-                          value="Recorded service binding"
-                        />
-                      </>
-                    )}
-                  </>
-                ) : (
-                  <MetadataItem label="Credential authority" value="Not recorded" />
-                )}
-              </MetadataList>
             </div>
-          </PageSection>
-        )}
-
-        {skills.kind === "recorded" && skills.revisions.length ? (
-          <RunSkillRevisions revisions={skills.revisions} />
+          ) : null}
+        </div>
+        {items.length ? (
+          <div className="min-w-0 border-t border-border md:border-t-0 md:border-s">
+            <div className="px-4 pt-4 sm:px-5">
+              <h3 className="type-secondary font-semibold">What to do next</h3>
+              <p className="type-annotation text-muted">
+                In order. The session holds the actions; these help you decide.
+              </p>
+            </div>
+            <NextSteps items={items} />
+          </div>
         ) : null}
-
-        {mcp && mcp.manifest.servers.length > 0 && (
-          <PageSection
-            title={mcp.kind === "planned" ? "Planned MCP manifest" : "Pinned MCP manifest"}
-          >
-            <ul className="divide-y divide-border rounded-md border border-border">
-              {mcp.manifest.servers.map((server) => (
-                <li key={server.serverId} className="space-y-2 p-4">
-                  <p className="font-medium">
-                    {server.serverSlug} · Revision {server.revisionNumber}
-                  </p>
-                  <MetadataList>
-                    <MetadataItem
-                      label="Approved operations"
-                      value={server.operations.join(", ")}
-                    />
-                    <MetadataItem
-                      label="Endpoint"
-                      value={<span className="break-all">{server.endpoint}</span>}
-                    />
-                    {server.auth.kind === "bearer" && (
-                      <MetadataItem
-                        label="Credential binding"
-                        value={<span className="break-all">{server.auth.secretBindingId}</span>}
-                      />
-                    )}
-                  </MetadataList>
-                </li>
-              ))}
-            </ul>
-          </PageSection>
-        )}
-        {diagnosticRecords.length > 0 ? (
-          <section
-            aria-labelledby="run-records-heading"
-            className="ui-sheet space-y-2 px-4 py-4 sm:px-5"
-          >
-            <h2 className="type-heading" id="run-records-heading">
-              Diagnostic records
-            </h2>
-            <MetadataList className="gap-y-0">
-              {diagnosticRecords.map(({ id, kind, label }) => (
-                <MetadataItem
-                  className="scroll-mt-8"
-                  id={id}
-                  key={id}
-                  label={label}
-                  value={kind === "unavailable" ? "Unavailable" : "Not recorded"}
-                />
-              ))}
-            </MetadataList>
-          </section>
-        ) : null}
-        {evaluations}
       </div>
-    </PageContainer>
+    </ContentSection>
+  );
+}
+
+const recordStates = { unrecorded: "Not recorded", unavailable: "Unavailable" } as const;
+
+function RecordedConfiguration({
+  executionProfile,
+  executionProfileAttempt,
+  frozenContext,
+  mcp,
+  names,
+  routingDecision,
+  skills,
+  workflow,
+}: {
+  executionProfile?: RunInspectorExecutionProfile;
+  executionProfileAttempt?: number;
+  frozenContext?: RunInspectorContext;
+  mcp?: RunInspectorMcpManifest | null;
+  names?: RunInspectorNames;
+  routingDecision?: RunInspectorRoutingDecision;
+  skills: RunInspectorSkills;
+  workflow: boolean;
+}) {
+  const profile = executionProfile?.kind === "recorded" ? executionProfile.profile : null;
+  const rows: { id: string; label: string; value: ReactNode; recorded: boolean }[] = [];
+  if (executionProfile)
+    rows.push({
+      id: "execution-profile",
+      label:
+        executionProfileAttempt === undefined
+          ? "Execution profile"
+          : `Execution profile (job attempt ${executionProfileAttempt})`,
+      recorded: Boolean(profile),
+      value: profile
+        ? [
+            `${RUN_PROVIDER_LABELS[profile.provider]} · ${profile.model}`,
+            profile.agentId
+              ? `${names?.agents[profile.agentId] ?? "Recorded agent"}${
+                  names?.promptRevisionNumber
+                    ? ` · prompt revision ${names.promptRevisionNumber}`
+                    : ""
+                }`
+              : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : recordStates[executionProfile.kind as keyof typeof recordStates],
+    });
+  if (routingDecision)
+    rows.push({
+      id: "routing-decision",
+      label: "Routing decision",
+      recorded: routingDecision.kind === "recorded",
+      value:
+        routingDecision.kind === "recorded"
+          ? `Task class ${routingDecision.receipt.taskClassName ?? "Unmatched"}`
+          : recordStates[routingDecision.kind],
+    });
+  if (frozenContext)
+    rows.push({
+      id: "frozen-inputs",
+      label: "Frozen inputs",
+      recorded: frozenContext.kind === "recorded",
+      value: frozenContext.kind === "recorded" ? "Recorded" : recordStates[frozenContext.kind],
+    });
+  rows.push({
+    id: "skill-revisions",
+    label: "Skill revisions",
+    recorded: skills.kind === "recorded" && skills.revisions.length > 0,
+    value:
+      skills.kind === "recorded"
+        ? skills.revisions.length
+          ? `${formatCount(skills.revisions.length)} ${plural(skills.revisions.length, "revision")}`
+          : "None included"
+        : recordStates[skills.kind],
+  });
+  if (mcp && mcp.manifest.servers.length > 0)
+    rows.push({
+      id: "mcp-manifest",
+      label: mcp.kind === "planned" ? "Planned MCP manifest" : "Pinned MCP manifest",
+      recorded: true,
+      value: `${formatCount(mcp.manifest.servers.length)} ${plural(mcp.manifest.servers.length, "server")}`,
+    });
+  if (workflow) rows.push({ id: "workflow", label: "Workflow", recorded: true, value: "Recorded" });
+  return (
+    <ContentSection
+      description="What this attempt was pinned to when it started. Names are current; revisions are from this attempt."
+      headingId="recorded-configuration-heading"
+      id="recorded-configuration"
+      title="Recorded configuration"
+    >
+      <div className="ui-sheet min-w-0 overflow-x-auto">
+        <table className="w-full border-collapse text-[13px]">
+          <thead>
+            <tr className="type-annotation border-b border-border text-left font-semibold uppercase tracking-[0.06em] text-muted">
+              <th className="px-4 py-2.5 sm:px-5" scope="col">
+                Record
+              </th>
+              <th className="px-4 py-2.5 sm:px-5" scope="col">
+                Recorded for this attempt
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr
+                className="scroll-mt-8 border-b border-border last:border-b-0"
+                id={row.recorded ? undefined : row.id}
+                key={row.id}
+              >
+                <th className="px-4 py-3 text-left font-semibold sm:px-5" scope="row">
+                  {row.recorded ? (
+                    <a className="text-foreground hover:text-accent" href={`#${row.id}`}>
+                      {row.label}
+                    </a>
+                  ) : (
+                    row.label
+                  )}
+                </th>
+                <td
+                  className={cn(
+                    "px-4 py-3 [overflow-wrap:anywhere] sm:px-5",
+                    !row.recorded && "text-muted",
+                  )}
+                >
+                  {row.value}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </ContentSection>
   );
 }
 
@@ -605,7 +1329,11 @@ function RunSkillRevisions({
   revisions: Extract<RunInspectorSkills, { kind: "recorded" }>["revisions"];
 }) {
   return (
-    <PageSection title="Skill revisions" tagline="Revisions included in this attempt’s prompt.">
+    <PageSection
+      anchorId="skill-revisions"
+      title="Skill revisions"
+      tagline="Revisions included in this attempt’s prompt."
+    >
       <ul className="ui-sheet divide-y divide-border">
         {revisions.map((revision) => (
           <li key={revision.revisionId} className="min-w-0 space-y-3 px-4 py-5 sm:px-5">
@@ -632,13 +1360,6 @@ function RunSkillRevisions({
       </ul>
     </PageSection>
   );
-}
-
-function tokenLabel(run: WorkspaceRunCatalogItem) {
-  const { inputTokens, outputTokens, tokenProvenance, finalized } = run.usage;
-  if (inputTokens === null || outputTokens === null || tokenProvenance === "unavailable")
-    return "Unavailable";
-  return `${inputTokens.toLocaleString("en-US")} in · ${outputTokens.toLocaleString("en-US")} out · ${tokenProvenance}${finalized ? "" : " · Not final"}`;
 }
 
 function recoveryNotice(
