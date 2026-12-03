@@ -116,6 +116,7 @@ export async function ImprovementEvidence({
     };
   }
   const citedRuns = new Set(evidence.map(({ run_id }) => run_id)).size;
+  const anchored = new Set<string>();
   const enough = visible && diagnosis.support_count >= diagnosis.minimum_support;
   const groupHref = cohortId
     ? workspaceFailureGroupPath(workspaceSlug, cohortId, { factory: factoryId })
@@ -190,11 +191,8 @@ export async function ImprovementEvidence({
                       <th className="w-[46%] px-4 py-2 font-medium sm:pl-5" scope="col">
                         Likely cause
                       </th>
-                      <th className="px-3 py-2 font-medium" scope="col">
-                        Cited runs
-                      </th>
                       <th className="px-3 py-2 font-medium sm:pr-5" scope="col">
-                        Evidence
+                        Cited runs and evidence
                       </th>
                     </tr>
                   </thead>
@@ -213,12 +211,19 @@ export async function ImprovementEvidence({
                               {claim.uncertainty}
                             </p>
                           </td>
-                          <td className="px-3 py-3">
-                            <ul className="space-y-1.5">
+                          <td className="px-3 py-3 sm:pr-5">
+                            <ul className="space-y-2">
                               {members.map((member) => {
                                 const label = runLabel(member);
+                                const target = evidenceLink(workspaceSlug, member);
+                                // Saved links target `#evidence-<member_id>`; a member cited by
+                                // several causes keeps the id on its first row only.
+                                const anchor = anchored.has(member.member_id)
+                                  ? undefined
+                                  : `evidence-${member.member_id}`;
+                                anchored.add(member.member_id);
                                 return (
-                                  <li key={member.member_id}>
+                                  <li className="scroll-mt-24" id={anchor} key={member.member_id}>
                                     <Link
                                       className={link}
                                       href={workspaceRunDetailPath(workspaceSlug, member.run_id, {
@@ -230,23 +235,21 @@ export async function ImprovementEvidence({
                                     </Link>
                                     <span className="type-annotation block text-muted">
                                       {label.detail}
+                                      {target ? (
+                                        <>
+                                          {" · "}
+                                          <Link
+                                            className={link}
+                                            href={target.href}
+                                            prefetch={false}
+                                          >
+                                            {target.label}
+                                          </Link>
+                                        </>
+                                      ) : null}
                                     </span>
                                   </li>
                                 );
-                              })}
-                            </ul>
-                          </td>
-                          <td className="px-3 py-3 sm:pr-5">
-                            <ul className="space-y-1.5">
-                              {members.map((member) => {
-                                const target = evidenceLink(workspaceSlug, member);
-                                return target ? (
-                                  <li key={member.member_id}>
-                                    <Link className={link} href={target.href} prefetch={false}>
-                                      {target.label}
-                                    </Link>
-                                  </li>
-                                ) : null;
                               })}
                             </ul>
                           </td>

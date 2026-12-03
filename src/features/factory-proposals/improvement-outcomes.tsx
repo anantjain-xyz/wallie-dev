@@ -37,6 +37,18 @@ const percent = (bps: number) => percentage.format(bps / 10_000);
 const ratio = (bps: number | null) => (bps === null ? null : bps / 10_000);
 const link = "underline decoration-border-strong underline-offset-4 hover:text-accent";
 
+/**
+ * A cohort's known spend with its own coverage: partial sums carry "+", and an
+ * unknown amount stays a label rather than a number.
+ */
+export function spendSummary(spend: Cohort["spend"]) {
+  if (spend.knownUsd === null) return spendLabels[spend.state].toLowerCase();
+  const amount = formatUsd(spend.knownUsd);
+  if (spend.state === "partial") return `${amount}+ (partial)`;
+  if (spend.state === "estimated") return `${amount} (includes estimates)`;
+  return amount;
+}
+
 function CohortSpend({ spend }: { spend: Cohort["spend"] }) {
   return (
     <>
@@ -220,11 +232,7 @@ export function ImprovementOutcomes({
           />
           <StatTile
             label="Known run spend"
-            note={`${spendLabels[candidate.spend.state]} · ${before}: ${
-              baseline.spend.knownUsd === null
-                ? spendLabels[baseline.spend.state].toLowerCase()
-                : formatUsd(baseline.spend.knownUsd)
-            }`}
+            note={`${spendLabels[candidate.spend.state]} · ${before}: ${spendSummary(baseline.spend)}`}
             value={candidate.spend.knownUsd === null ? null : formatUsd(candidate.spend.knownUsd)}
           />
         </StatTiles>

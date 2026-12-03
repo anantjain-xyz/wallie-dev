@@ -181,3 +181,21 @@ it("shows a candidate pass-rate gain as a rise", () => {
   expect(html).toContain("↑");
   expect(html).not.toContain("↓");
 });
+
+it("shows stored thresholds and allowances at basis-point precision", () => {
+  const value = receipt("failed");
+  value.thresholds = {
+    ...value.thresholds,
+    minimumCandidatePassRateBps: 9049,
+    maxPassRateDropBps: 4,
+    maxMeanCostIncreaseBps: 1000,
+  };
+  value.targeted = {
+    ...value.targeted,
+    candidate: { ...value.targeted.candidate, meanCostUsd: 0.05502 },
+  };
+  const html = qualification(value);
+  expect(html).toContain("90.49%");
+  expect(html).toContain("0.04 pts");
+  expect(html).toContain("over the limit");
+});

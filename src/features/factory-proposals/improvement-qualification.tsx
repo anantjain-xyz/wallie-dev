@@ -3,9 +3,7 @@ import Link from "next/link";
 import {
   formatCount,
   formatDurationMs,
-  formatPercent,
   formatPercentFromBps,
-  formatPoints,
   formatUsd,
   formatUtcDateTime,
 } from "@/components/insights/format";
@@ -31,6 +29,13 @@ const comparisonResults = {
   inconclusive: { label: "Inconclusive", value: "needs_attention" },
 } as const;
 
+// Thresholds are stored in basis points: show both decimals they can hold.
+const precise = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 2 });
+const precisePercent = (ratio: number) => precise.format(ratio);
+const bpsPercent = (bps: number) => precise.format(bps / 10_000);
+const bpsPoints = (bps: number) =>
+  `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(bps / 100)} ${bps === 100 ? "pt" : "pts"}`;
+
 function increase(before: number | null, after: number | null) {
   return before === null || after === null || before === 0 ? null : (after - before) / before;
 }
@@ -52,24 +57,26 @@ function Allowance({
   const change = increase(before, after);
   const allowed = allowedBps / 10_000;
   const sign = change === null ? "" : change > 0 ? "+" : change < 0 ? "−" : "";
+  // Rounded values can read as equal to the allowance; say "over" when they are not.
+  const over = change !== null && change > allowed;
+  const text =
+    change === null
+      ? "Change unavailable"
+      : `${sign}${precisePercent(Math.abs(change))} of +${precisePercent(allowed)} allowed${over ? ", over the limit" : ""}`;
   return (
     <div className="min-w-[120px] space-y-1">
       <span className="block tabular-nums whitespace-nowrap">
         {format(before)} → {format(after)}
       </span>
-      <span className="type-annotation block text-muted">
-        {change === null
-          ? "Change unavailable"
-          : `${sign}${formatPercent(Math.abs(change))} of +${formatPercent(allowed)} allowed`}
-      </span>
+      <span className="type-annotation block text-muted">{text}</span>
       {change !== null && allowed > 0 ? (
         <Meter
           label={label}
           max={allowed}
           size="thin"
-          tone={change > allowed ? "bad" : "accent"}
+          tone={over ? "bad" : "accent"}
           value={Math.max(0, change)}
-          valueText={`${sign}${formatPercent(Math.abs(change))} of +${formatPercent(allowed)} allowed`}
+          valueText={text}
         />
       ) : null}
     </div>
@@ -282,10 +289,10 @@ export function ImprovementQualification({
             <div className="type-annotation flex flex-wrap justify-between gap-x-6 gap-y-1 border-t border-border px-4 py-3 text-muted sm:px-5">
               <span>
                 Thresholds: candidate pass rate at least{" "}
-                {formatPercentFromBps(thresholds.minimumCandidatePassRateBps)}, pass rate may drop
-                at most {formatPoints(thresholds.maxPassRateDropBps / 10_000)}, at least{" "}
+                {bpsPercent(thresholds.minimumCandidatePassRateBps)}, pass rate may drop at most{" "}
+                {bpsPoints(thresholds.maxPassRateDropBps)}, at least{" "}
                 {formatCount(thresholds.minimumIndependentTasks)} independent tasks, coverage at
-                least {formatPercentFromBps(thresholds.minimumCoverageBps)}.
+                least {bpsPercent(thresholds.minimumCoverageBps)}.
               </span>
               <span>As of {formatUtcDateTime(receipt.asOf)}</span>
             </div>
