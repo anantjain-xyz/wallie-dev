@@ -29,7 +29,10 @@ as $$
         'effort', coalesce(stage.value #> '{agent,effort}', 'null'::jsonb))
       from jsonb_array_elements(case when jsonb_typeof(p_definition -> 'stages') = 'array'
         then p_definition -> 'stages' else '[]'::jsonb end) stage(value)
-      where jsonb_typeof(stage.value) = 'object' and stage.value ->> 'id' = p_stage_id::text
+      -- Compared without case, braces, or hyphens: every spelling the uuid
+      -- type accepts matches, and a malformed id never raises a cast error.
+      where jsonb_typeof(stage.value) = 'object'
+        and lower(translate(stage.value ->> 'id', '{}-', '')) = replace(p_stage_id::text, '-', '')
         and jsonb_typeof(stage.value -> 'agent') = 'object'
       limit 1),
     jsonb_build_object('provider', p_definition #> '{agent,provider}',
@@ -97,8 +100,10 @@ begin
       or override - array['provider', 'model', 'effort'] <> '{}'::jsonb
       or jsonb_typeof(override -> 'provider') is distinct from 'string'
       or nullif(btrim(override ->> 'provider'), '') is null
+      or override ->> 'provider' <> btrim(override ->> 'provider')
       or jsonb_typeof(override -> 'model') is distinct from 'string'
       or nullif(btrim(override ->> 'model'), '') is null
+      or override ->> 'model' <> btrim(override ->> 'model')
       or coalesce(jsonb_typeof(override -> 'effort'), 'null') not in ('string', 'null') then
       raise exception 'A stage runtime override is invalid.' using errcode = 'PT422';
     end if;
@@ -264,9 +269,20 @@ begin
       or v_capability.agent_provider is distinct from v_runtime.provider
       or v_capability.agent_model is distinct from v_runtime.model
       or coalesce(cardinality(p_required_probes), 0) = 0
+      -- A plain entry (`git`) is required on every declared runtime's receipt.
+      -- A scoped entry (`codex:codexExternalSandbox`) is required only on the
+      -- receipts of runtimes with that agent provider. A malformed scoped entry
+      -- (empty provider or probe, or more than one colon) fails closed.
       or exists (
         select 1 from unnest(p_required_probes) required(probe)
-          where v_capability.capabilities #> array[required.probe, 'ok'] is distinct from 'true'::jsonb
+          where case
+            when required.probe is null or strpos(required.probe, ':') = 0 then
+              v_capability.capabilities #> array[required.probe, 'ok'] is distinct from 'true'::jsonb
+            when required.probe !~ '^[^:]+:[^:]+$' then true
+            when split_part(required.probe, ':', 1) is distinct from v_runtime.provider then false
+            else v_capability.capabilities #> array[split_part(required.probe, ':', 2), 'ok']
+              is distinct from 'true'::jsonb
+          end
       ) then
       raise exception 'A current capability check is required for this repository, sandbox, and agent.' using errcode = 'PT422';
     end if;
@@ -1857,5 +1873,112 @@ begin
     raise exception 'The expected matrix did not materialize exactly.' using errcode = '23514';
   end if;
   return internal.benchmark_experiment_receipt(experiment);
+end;
+$function$;
+
+-- A stage override must start on its own runtime. Stages without an override
+-- and routed sessions are unchanged.
+CREATE OR REPLACE FUNCTION internal.start_session_job_attempt(p_job_id uuid, p_attempt_count integer, p_expected_stage_id uuid, p_expected_artifact_version integer, p_model_provider text, p_model_name text, p_run_type text, p_branch_name text DEFAULT NULL::text)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare control internal.git_continuity_release_control; job public.agent_jobs; session public.sessions; execution_id uuid; routing jsonb;
+  stage_agent jsonb;
+  definition_agent jsonb;
+  workflow_root_id uuid;
+  budget_root_id uuid;
+  budget_parent_id uuid;
+  budget_execution internal.factory_workflow_executions;
+  budget_root public.sessions;
+begin
+  perform internal.assert_checkpoint_publication_service();
+  select * into strict control from internal.git_continuity_release_control where singleton for share;
+  select * into job from public.agent_jobs where id=p_job_id;
+  if not found or p_attempt_count is null or p_attempt_count<=0 or job.attempt_count<>p_attempt_count
+    or job.status not in('started','running') then return null; end if;
+  select * into session from public.sessions where id=job.session_id and workspace_id=job.workspace_id;
+  if not found then return null; end if;
+  if session.pipeline_id is not null and (not control.enabled or job.git_continuity_release_revision is distinct from control.revision
+    or not exists(select 1 from public.session_git_continuity_enrollments e where e.session_id=session.id and e.workspace_id=session.workspace_id)) then
+    raise exception 'Git continuity admission is paused or requires a fresh session.' using errcode='P499P';
+  end if;
+  perform 1 from public.workspaces where id=job.workspace_id for share;
+  if not found then return null; end if;
+  perform internal.assert_workspace_accepts_work(job.workspace_id);
+  workflow_root_id := internal.find_factory_workflow_lifecycle_root(session.id);
+  if workflow_root_id is not null then
+    perform internal.lock_factory_workflow_root(workflow_root_id, session.workspace_id, session.factory_id);
+    select workflow.* into budget_execution from internal.factory_workflow_executions workflow
+    where workflow.root_session_id = workflow_root_id for no key update;
+    if not found or budget_execution.lifecycle_status <> 'running' then return null; end if;
+    if budget_execution.workflow_json::jsonb ? 'delegationPolicy' then budget_root_id := workflow_root_id; end if;
+  end if;
+  if budget_root_id is not null then
+    select * into strict budget_root from public.sessions where id = budget_root_id;
+    if budget_root.archived_at is not null and budget_root.phase_status <> 'approved' then return null; end if;
+    if budget_root.id = session.id then
+      perform internal.recheck_session_execution_grant(budget_root);
+    else
+      select origin.parent_session_id into budget_parent_id
+      from (
+        select marker.parent_session_id from internal.factory_workflow_delegations marker
+        where (marker.root_session_id, marker.workspace_id, marker.factory_id, marker.child_session_id) =
+          (budget_root_id, session.workspace_id, session.factory_id, session.id)
+        union all
+        select target.parent_session_id from internal.factory_workflow_repository_validation_jobs integration
+        join internal.factory_workflow_repository_delivery_targets target using (root_session_id, join_id, repository_id)
+        where (integration.root_session_id, target.workspace_id, target.factory_id, integration.session_id, integration.job_id) =
+          (budget_root_id, session.workspace_id, session.factory_id, session.id, p_job_id)
+      ) origin;
+      if not found or not internal.recheck_factory_workflow_delegation_lineage(
+        budget_root_id, session.workspace_id, session.factory_id, budget_parent_id
+      ) then return null; end if;
+    end if;
+    if not internal.reserve_factory_workflow_attempt(
+      budget_execution, session.id, p_job_id, p_attempt_count
+    ) then return null; end if;
+  end if;
+  select owner.* into session from public.sessions owner
+  where (owner.id, owner.workspace_id) = (job.session_id, job.workspace_id) for no key update;
+  if not found then return null; end if;
+  if session.execution_purpose = 'production' and session.execute_pinned_definition then
+    routing := internal.effective_factory_routing_execution(session.workspace_id, session.factory_id, session.id);
+    if routing is not null and (job.claimed_worker_runtime, p_model_provider, p_model_name) is distinct from
+      (routing#>>'{configuration,workerRuntime}', routing#>>'{configuration,harness}', routing->>'modelName') then
+      raise exception 'The claimed attempt does not match the pinned routing configuration.' using errcode = '23514';
+    end if;
+    -- Only a stage whose runtime differs from the definition's is checked here.
+    -- A worker that is not stage-aware would otherwise start the definition-level
+    -- model. Without an override both sides are equal and nothing is enforced.
+    if routing is null then
+      select internal.factory_definition_stage_agent(revision.definition_json::jsonb, session.current_stage_id),
+        revision.definition_json::jsonb -> 'agent'
+      into stage_agent, definition_agent
+      from public.factory_definition_revisions revision
+      where (revision.workspace_id, revision.id) = (session.workspace_id, session.factory_definition_revision_id);
+      if found
+        and (stage_agent ->> 'provider', stage_agent ->> 'model')
+          is distinct from (definition_agent ->> 'provider', definition_agent ->> 'model')
+        and (btrim(p_model_provider), btrim(p_model_name))
+          is distinct from (stage_agent ->> 'provider', stage_agent ->> 'model') then
+        raise exception 'This worker cannot run the stage''s pinned runtime.' using errcode = '23514';
+      end if;
+    end if;
+  end if;
+  perform internal.recheck_session_execution_grant(session);
+  if not internal.session_execution_admissible(session.id,session.workspace_id) then return null; end if;
+  execution_id:=internal.start_session_job_attempt_before_release(p_job_id,p_attempt_count,p_expected_stage_id,p_expected_artifact_version,
+    p_model_provider,p_model_name,p_run_type,p_branch_name);
+  if execution_id is not null then
+    if budget_root_id is not null and not internal.bind_factory_workflow_attempt(
+      budget_root_id, p_job_id, p_attempt_count, execution_id
+    ) then
+      raise exception 'The workflow attempt reservation is unavailable.' using errcode = 'PT409';
+    end if;
+    perform internal.bind_manual_retry_feedback(p_job_id);
+  end if;
+  return execution_id;
 end;
 $function$;

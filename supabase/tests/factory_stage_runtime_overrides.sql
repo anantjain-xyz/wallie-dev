@@ -89,6 +89,31 @@ select throws_ok($$select internal.assert_factory_definition_stage_agents(pg_tem
 select throws_ok($$select internal.assert_factory_definition_stage_agents(pg_temp.helper_definition(
     '{"provider":"codex","model":"gpt-5.5","effort":null,"maxRetries":9}'))$$,
   'PT422', 'A stage runtime override is invalid.', 'an override cannot carry definition-level limits');
+select throws_ok($$select internal.assert_factory_definition_stage_agents(pg_temp.helper_definition(
+    '{"provider":" codex","model":"gpt-5.5","effort":null}'))$$,
+  'PT422', 'A stage runtime override is invalid.', 'an override provider with surrounding whitespace is rejected');
+select throws_ok($$select internal.assert_factory_definition_stage_agents(pg_temp.helper_definition(
+    '{"provider":"codex","model":"gpt-5.5 ","effort":null}'))$$,
+  'PT422', 'A stage runtime override is invalid.', 'an override model with surrounding whitespace is rejected');
+select is(internal.factory_definition_stage_agent(jsonb_build_object(
+    'agent', jsonb_build_object('provider', 'codex', 'model', 'gpt-5.5'),
+    'stages', jsonb_build_array(jsonb_build_object('id', upper(pg_temp.rid(901)::text),
+      'agent', jsonb_build_object('provider', 'claude-code', 'model', 'claude-sonnet-4-5', 'effort', null)))),
+    pg_temp.rid(901)),
+  '{"provider":"claude-code","model":"claude-sonnet-4-5","effort":null}'::jsonb,
+  'an uppercase stored stage id still resolves its override');
+select is(internal.factory_definition_stage_agent(jsonb_build_object(
+    'agent', jsonb_build_object('provider', 'codex', 'model', 'gpt-5.5'),
+    'stages', jsonb_build_array(jsonb_build_object('id', '{' || replace(pg_temp.rid(901)::text, '-', '') || '}',
+      'agent', jsonb_build_object('provider', 'claude-code', 'model', 'claude-sonnet-4-5', 'effort', null)))),
+    pg_temp.rid(901))->>'provider',
+  'claude-code', 'a braced stage id without hyphens still resolves its override');
+select is(internal.factory_definition_stage_agent(jsonb_build_object(
+    'agent', jsonb_build_object('provider', 'codex', 'model', 'gpt-5.5'),
+    'stages', jsonb_build_array(jsonb_build_object('id', 'not-a-uuid',
+      'agent', jsonb_build_object('provider', 'claude-code', 'model', 'claude-sonnet-4-5', 'effort', null)))),
+    pg_temp.rid(901))->>'provider',
+  'codex', 'a malformed stage id never raises inside the resolver');
 
 -- Human-credential fixture ------------------------------------------------------
 
@@ -194,6 +219,48 @@ select throws_ok($$select pg_temp.authority(pg_temp.claude_definition() || '{"mo
   'PT422', 'Model routing cannot be combined with a stage runtime override.',
   'authority rejects model routing combined with a stage override');
 
+-- Required probes may be scoped to one agent provider.
+create function pg_temp.opencode_definition() returns jsonb language sql immutable as $$
+  select pg_temp.definition('{"provider":"opencode","model":"opencode/qwen3-coder","effort":null}')
+$$;
+create function pg_temp.probe_caps(p_definition jsonb, p_provider text, p_model text, p_caps text[]) returns void
+language sql as $$
+  insert into public.sandbox_capability_checks(workspace_id, github_repository_id, status, capabilities,
+    sandbox_provider, agent_provider, agent_model, sandbox_connection_revision, factory_definition_digest, checked_at)
+  select c.workspace_id, pg_temp.rid(31), 'success',
+    (select jsonb_object_agg(probe, jsonb_build_object('ok', true, 'detail', null)) from unnest(p_caps) probe),
+    'e2b', p_provider, p_model, c.connection_revision, pg_temp.digest(p_definition), clock_timestamp()
+  from public.workspace_e2b_sandbox_connections c where c.workspace_id = pg_temp.rid(10);
+$$;
+create function pg_temp.authority_with(p_definition jsonb, p_required text[]) returns void language sql as $$
+  select internal.assert_factory_authority(pg_temp.rid(10), pg_temp.rid(1), p_definition,
+    pg_temp.digest(p_definition), array['e2b'], p_required, '{}'::jsonb)
+$$;
+insert into public.user_opencode_credentials(user_id, encrypted_api_key)
+  values (pg_temp.rid(1), 'stage-runtime-opencode-ciphertext');
+select pg_temp.probe_caps(pg_temp.opencode_definition(), 'codex', 'gpt-5.5',
+  pg_temp.probes() || 'codexExternalSandbox'::text);
+select pg_temp.probe_caps(pg_temp.opencode_definition(), 'opencode', 'opencode/qwen3-coder', pg_temp.probes());
+select lives_ok($$select pg_temp.authority_with(pg_temp.opencode_definition(),
+    pg_temp.probes() || 'codex:codexExternalSandbox'::text)$$,
+  'a provider-scoped probe is required only on that provider''s receipt');
+select lives_ok($$select pg_temp.authority_with(pg_temp.opencode_definition(),
+    pg_temp.probes() || 'cursor:cursorOnlyProbe'::text)$$,
+  'a probe scoped to an undeclared provider is not required');
+select throws_ok($$select pg_temp.authority_with(pg_temp.opencode_definition(),
+    pg_temp.probes() || 'codexExternalSandbox'::text)$$, 'PT422',
+  'A current capability check is required for this repository, sandbox, and agent.',
+  'an unscoped probe is still required on every runtime receipt');
+select throws_ok(format('select pg_temp.authority_with(pg_temp.opencode_definition(), pg_temp.probes() || %L::text)', entry),
+  'PT422', 'A current capability check is required for this repository, sandbox, and agent.',
+  format('a malformed scoped probe %s fails closed', entry))
+from unnest(array[':git', 'codex:', 'codex:git:extra', 'opencode::git']) entry;
+select pg_temp.probe_caps(pg_temp.opencode_definition(), 'codex', 'gpt-5.5', pg_temp.probes());
+select throws_ok($$select pg_temp.authority_with(pg_temp.opencode_definition(),
+    pg_temp.probes() || 'codex:codexExternalSandbox'::text)$$, 'PT422',
+  'A current capability check is required for this repository, sandbox, and agent.',
+  'a scoped probe missing from its provider''s latest receipt blocks publication');
+
 -- Capability-check reservations accept any declared runtime.
 insert into public.factory_definition_revisions(workspace_id, factory_id, schema_version, definition_json,
   canonical_digest, created_by)
@@ -279,10 +346,37 @@ select is((select profile.unavailable_reason from public.factories f
       array[pg_temp.rid(502)]) profile where f.workspace_id = pg_temp.rid(10) and f.is_default),
   'This definition overrides the runtime for a stage. Comparisons need one runtime.',
   'a definition with a stage override is not a comparison candidate');
-select is((select profile.unavailable_reason from public.factories f
-    cross join lateral internal.factory_benchmark_node_axis_profiles(f.workspace_id, f.id, gen_random_uuid(),
-      array[pg_temp.rid(501)]) profile where f.workspace_id = pg_temp.rid(10) and f.is_default),
-  null::text, 'a definition without overrides remains a comparison candidate');
+create temp table baseline_profiles as
+select profile.* from public.factories f
+cross join lateral internal.factory_benchmark_node_axis_profiles(f.workspace_id, f.id, gen_random_uuid(),
+  array[pg_temp.rid(501)]) profile where f.workspace_id = pg_temp.rid(10) and f.is_default;
+select is((select count(*) from baseline_profiles where definition_id = pg_temp.rid(501)), 1::bigint,
+  'the definition without overrides has exactly one comparison profile');
+select ok((select bool_and(unavailable_reason is null) from baseline_profiles where definition_id = pg_temp.rid(501)),
+  'a definition without overrides remains a comparison candidate');
+
+-- Attempt start requires a stage override's own runtime.
+create function pg_temp.start_attempt(p_job uuid, p_provider text, p_model text) returns uuid language plpgsql as $$
+declare owner public.sessions;
+begin
+  update public.agent_jobs j set git_continuity_release_revision = (select revision from public.get_git_continuity_release_state()),
+    status = 'running', attempt_count = 1 where j.id = p_job;
+  select s.* into strict owner from public.sessions s join public.agent_jobs j on j.session_id = s.id where j.id = p_job;
+  return public.start_session_job_attempt(p_job, 1, owner.current_stage_id, owner.current_artifact_version,
+    p_provider, p_model, 'code', 'wallie/stage-runtime-attempt-' || p_job::text);
+end;
+$$;
+create temp table attempt_session as select * from pg_temp.admit(11, 'Attempt start');
+select throws_ok(format('select pg_temp.start_attempt(%L, %L, %L)', job_id, 'codex', 'gpt-5.5'),
+  '23514', 'This worker cannot run the stage''s pinned runtime.',
+  'a worker that starts an overridden stage on the definition model is rejected') from attempt_session;
+select isnt((select pg_temp.start_attempt(job_id, 'claude-code', 'claude-sonnet-4-5') from attempt_session), null::uuid,
+  'a worker on the stage override runtime starts the attempt');
+select is((select (model_provider, model_name)::text from public.agent_runs
+    where agent_job_id = (select job_id from attempt_session) and attempt_count = 1),
+  '(claude-code,claude-sonnet-4-5)', 'the started run records the override runtime');
+select isnt((select pg_temp.start_attempt(job_id, 'codex', 'gpt-5.5') from build_queued), null::uuid,
+  'a stage without an override in the same definition starts on the definition model as before');
 
 -- Service-credential fixture ----------------------------------------------------
 
@@ -381,7 +475,11 @@ select is((select model_name from public.agent_runs where id = (select run_id fr
 select ok((select material.encrypted_value = 'synthetic-stage-runtime-material' and material.agent_provider = 'codex'
   from override_run run cross join lateral public.resolve_factory_run_credential(pg_temp.rid(60), run.job_id, run.run_id, 1) material),
   'a run on its stage effective model resolves the scoped credential');
-create temp table mismatched_run as select * from pg_temp.running_service_run('Definition model run', 'gpt-5.5');
+select throws_ok($$select * from pg_temp.running_service_run('Definition model run', 'gpt-5.5')$$,
+  '23514', 'This worker cannot run the stage''s pinned runtime.',
+  'a service worker cannot start an overridden stage on the definition model');
+create temp table mismatched_run as select * from pg_temp.running_service_run('Mismatched model run', 'gpt-5.5-mini');
+update public.agent_runs set model_name = 'gpt-5.5' where id = (select run_id from mismatched_run);
 select throws_ok(format('select * from public.resolve_factory_run_credential(%L, %L, %L, 1)',
     pg_temp.rid(60), job_id, run_id), '42501', 'The service credential authority is unavailable.',
   'a run on the definition model cannot resolve credentials for an overridden stage')
