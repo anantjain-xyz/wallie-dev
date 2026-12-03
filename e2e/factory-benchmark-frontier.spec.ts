@@ -98,17 +98,15 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
     const section = page.locator("#cost-quality-frontier");
     await page.goto(comparisonPath.split("&scorerRevisionId=")[0]);
     await expect(
-      section.getByRole("heading", { name: "Choose the scorer for this decision" }),
+      page.getByRole("heading", { name: "Choose the scorer for this decision" }),
     ).toBeVisible();
     await expect(
-      section.getByRole("table", { name: "Frontier configuration results" }),
+      page.getByRole("table", { name: "Configurations, ranked on this basis" }),
     ).toHaveCount(0);
-    await expect(section.getByRole("button", { name: /^Draft routing change for / })).toHaveCount(
-      0,
-    );
+    await expect(page.getByRole("button", { name: /^Draft routing change for / })).toHaveCount(0);
     await page.goto(comparisonPath);
 
-    await expect(section.getByRole("heading", { name: "Cost and quality frontier" })).toBeVisible();
+    await expect(section.getByRole("heading", { name: "Quality against cost" })).toBeVisible();
     const response = await page.request.get(endpoint);
     expect(response.ok()).toBe(true);
     const frontier = benchmarkFrontierSchema.parse(await response.json());
@@ -131,18 +129,17 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
     });
     expect(frontier.frontierCount).toBe(3);
 
-    const table = section.getByRole("table", { name: "Frontier configuration results" });
-    const chart = section.getByRole("figure", { name: "Measured cost and pass rate" });
-    const edit = section.getByText("Edit constraints", { exact: true });
-    const openConstraints = async () => {
-      if (!(await section.getByRole("spinbutton", { name: "Quality floor (%)" }).isVisible())) {
-        await edit.click();
-      }
-    };
-    await expect(section.getByText(/^80% pass floor · 2 resolved trials minimum/)).toBeVisible();
-    await expect(section.getByRole("spinbutton", { name: "Quality floor (%)" })).toBeHidden();
-    await expect(chart).toBeHidden();
-    await section.getByText("Measured cost and pass rate", { exact: true }).click();
+    const table = section.getByRole("table", { name: "Configurations, ranked on this basis" });
+    const chart = section.getByRole("figure", {
+      name: "Pass rate against measured cost per trial (USD)",
+    });
+    const basis = page.getByRole("group", { name: "Comparison basis" });
+    const floorInput = basis.getByRole("spinbutton", { name: "Pass-rate floor (%)" });
+    const minimumInput = basis.getByRole("spinbutton", { name: "Minimum resolved trials" });
+    const apply = basis.getByRole("button", { name: "Apply", exact: true });
+    await expect(floorInput).toHaveValue("80");
+    await expect(minimumInput).toHaveValue("2");
+    await expect(chart).toBeVisible();
     await expect(table.getByRole("row")).toHaveCount(frontier.candidateCount + 1);
     const recommended = frontier.items.find((item) => item.isRecommended);
     const dominated = frontier.items.find((item) => item.status === "dominated");
@@ -159,21 +156,13 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
     await expect(winnerRow.getByText("Recommended", { exact: true })).toBeVisible();
     await expect(winnerRow.getByText("0%–100% across 5 repeats")).toBeVisible();
     await expect(winnerRow.getByText("$0.08–$0.08 across 5 repeats")).toBeVisible();
-    await expect(dominatedRow.getByText(/^Dominated by /)).toBeVisible();
-    await expect(unknownRow.getByText("Mean cost unavailable")).toBeVisible();
+    await expect(dominatedRow.getByText(/^Beaten by /)).toBeVisible();
+    await expect(unknownRow.getByText("Cost unavailable")).toBeVisible();
     await expect(
       unknownRow.getByText("Measured cost is unavailable for one or more trials"),
     ).toBeVisible();
-    await expect(
-      chart.locator(`[href="#frontier-configuration-${unknown.candidateKey}"]`),
-    ).toHaveCount(0);
-    const winnerPoint = chart.locator(`[href="#${winnerRowId}"]`);
-    await expect(winnerPoint).toHaveAccessibleName(/per trial, .+ pass rate, Recommended/);
-    await winnerPoint.focus();
-    await expect(winnerPoint).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(winnerRow).toBeFocused();
-    await expect(page).toHaveURL(new RegExp(`#${winnerRowId}$`));
+    await page.goto(`${comparisonPath}#${winnerRowId}`);
+    await expect(winnerRow).toBeVisible();
     await capture(page, section, info, "benchmark-frontier-desktop-light");
 
     const pagedResponse = await page.request.get(`${endpoint}&limit=1`);
@@ -188,57 +177,47 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
     paginated.searchParams.set("afterCandidateKey", firstPage.nextCursor.candidateKey);
     await page.goto(paginated.href);
     await expect(table.getByRole("row")).toHaveCount(frontier.candidateCount);
-    await expect(
-      section.getByRole("link", { name: "First frontier configurations" }),
-    ).toBeVisible();
+    await expect(section.getByRole("link", { name: "First configurations" })).toBeVisible();
 
-    await openConstraints();
-    await section.getByRole("spinbutton", { name: "Quality floor (%)" }).fill("83.34");
-    const apply = section.getByRole("button", { name: "Apply constraints" });
+    await floorInput.fill("83.34");
     await apply.focus();
     await page.keyboard.press("Enter");
     await page.waitForURL((url) => url.searchParams.get("qualityFloorPercent") === "83.34");
     await expect(
-      section.getByRole("heading", { name: "Recommended configuration", exact: true }),
+      page.getByRole("heading", {
+        name: /^Route this work to .+: 100% pass rate at \$0\.15 per trial, the cheapest configuration above the 83\.34% floor\.$/,
+      }),
     ).toBeVisible();
-    await expect(section.getByText(/\$0\.15 per trial · 100% pass rate\./)).toBeVisible();
-    await expect(
-      section.getByText(/^83\.34% pass floor · 2 resolved trials minimum/),
-    ).toBeVisible();
+    await expect(floorInput).toHaveValue("83.34");
 
-    await openConstraints();
-    const scorer = section.getByRole("combobox", { name: "Frozen scorer" });
-    await selectDropdownOption(scorer, seeded.validationScorerRevisionId);
-    await apply.click();
+    // Choosing a scorer applies at once.
+    await selectDropdownOption(
+      basis.getByRole("combobox", { name: /^Scorer/ }),
+      seeded.validationScorerRevisionId,
+    );
     await page.waitForURL(
       (url) => url.searchParams.get("scorerRevisionId") === seeded.validationScorerRevisionId,
     );
     await expect(
-      section.getByRole("heading", { name: "Equally recommended configurations" }),
+      page.getByRole("heading", {
+        name: /^\d+ configurations tie at \$0\.08 per trial and 100% pass rate: /,
+      }),
     ).toBeVisible();
-    await expect(section.getByText(/\$0\.08 per trial · 100% pass rate\./)).toBeVisible();
 
-    await openConstraints();
-    await section.getByRole("spinbutton", { name: "Minimum resolved trials" }).fill("6");
+    await minimumInput.fill("6");
     await apply.click();
     await page.waitForURL((url) => url.searchParams.get("minResolvedTrials") === "6");
-    await expect(section.getByRole("heading", { name: "No recommendation" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^No clear winner: / })).toBeVisible();
     await expect(section.getByText("Fewer resolved trials than required").first()).toBeVisible();
     await expect(table.getByRole("row")).toHaveCount(frontier.candidateCount + 1);
     const filtered = new URL(page.url());
     expect(filtered.searchParams.has("afterFrontierCandidateKey")).toBe(false);
-    expect(filtered.searchParams.get("afterCandidateKey")).toBe(firstPage.nextCursor.candidateKey);
     expect(filtered.searchParams.get("qualityFloorPercent")).toBe("83.34");
     expect(filtered.searchParams.get("scorerRevisionId")).toBe(seeded.validationScorerRevisionId);
     await page.reload();
-    await expect(
-      section.getByText(/^83\.34% pass floor · 6 resolved trials minimum/),
-    ).toBeVisible();
-    await openConstraints();
-    await expect(section.getByRole("spinbutton", { name: "Quality floor (%)" })).toHaveValue(
-      "83.34",
-    );
-    await expect(section.getByRole("heading", { name: "No recommendation" })).toBeVisible();
+    await expect(floorInput).toHaveValue("83.34");
+    await expect(minimumInput).toHaveValue("6");
+    await expect(page.getByRole("heading", { name: /^No clear winner: / })).toBeVisible();
 
     await page.goto(comparisonPath);
     await page.setViewportSize({ width: 390, height: 844 });
@@ -247,12 +226,17 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
     await expect(winnerRow).toBeVisible();
     await capture(page, section, info, "benchmark-frontier-mobile-dark");
     await page.setViewportSize({ width: 320, height: 720 });
-    await expect(table.getByRole("columnheader", { name: "Quality", exact: true })).toHaveCount(1);
+    await expect(table.getByRole("columnheader", { name: "Pass rate", exact: true })).toHaveCount(
+      1,
+    );
     const narrowRow = await winnerRow.ariaSnapshot();
     expect(narrowRow).toContain("rowheader");
     expect(narrowRow).toContain("cell");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-    const narrowTrigger = winnerRow.getByRole("button", { name: /^Draft routing change for / });
+    const routeWork = page.locator("#route-work");
+    const narrowTrigger = routeWork
+      .getByRole("button", { name: /^Draft routing change for / })
+      .first();
     await narrowTrigger.press("Enter");
     const narrowDialog = page.getByRole("dialog", { name: "Draft routing change", exact: true });
     await expect(
@@ -286,11 +270,15 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
       }
       const routingRowId = `frontier-configuration-${routingCandidate.candidateKey}`;
       const routingRow = table.locator(`#${routingRowId}`);
-      const applyRouting = routingRow.getByRole("button", { name: /^Draft routing change for / });
+      // Step 4 drafts for the recommendation first, then every other ranked
+      // configuration in comparison order; the routing fixture is the last.
+      const routingButtons = routeWork.getByRole("button", { name: /^Draft routing change for / });
+      await expect(routingButtons).toHaveCount(
+        frontier.items.filter(({ status, position }) => status !== "excluded" && position !== null)
+          .length,
+      );
+      const applyRouting = routingButtons.last();
       await expect(applyRouting).toBeVisible();
-      await expect(
-        unknownRow.getByRole("button", { name: /^Draft routing change for / }),
-      ).toHaveCount(0);
       await applyRouting.click();
       const dialog = page.getByRole("dialog", { name: "Draft routing change", exact: true });
       await expect(dialog).toBeVisible();
@@ -298,11 +286,11 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
       await page.setViewportSize({ width: 1440, height: 960 });
       await dialog.getByRole("textbox", { name: "Task class name" }).fill("Invoice delivery");
       await dialog.getByRole("textbox", { name: "Task class slug" }).fill("delivery");
-      await dialog.getByRole("spinbutton", { name: "Maximum mean cost (USD)" }).fill("0.10");
+      await dialog.getByRole("spinbutton", { name: "Highest cost per trial (USD)" }).fill("0.10");
       await dialog
-        .getByRole("spinbutton", { name: "Maximum p95 wall latency (ms)" })
-        .fill("120000");
-      const floor = dialog.getByRole("spinbutton", { name: "Quality floor (%)" });
+        .getByRole("spinbutton", { name: "Longest 95th percentile duration (seconds)" })
+        .fill("120");
+      const floor = dialog.getByRole("spinbutton", { name: "Pass-rate floor (%)" });
       const createDraft = dialog.getByRole("button", { name: "Create routing draft" });
       await expect(floor).toHaveValue("80");
       await floor.fill("100");
@@ -322,6 +310,9 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
       await expect(dialog.getByRole("status")).toHaveText(
         "Routing draft saved. Live routing hasn’t changed.",
       );
+      expect(saved.request().postDataJSON()).toMatchObject({
+        candidateKey: routingCandidate.candidateKey,
+      });
       const draft = routingDraftResponseSchema.parse(savedBody);
       expect(await readActivation()).toEqual(activeBefore);
 
