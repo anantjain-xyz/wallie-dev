@@ -41,6 +41,32 @@ async function capture(page: Page, info: TestInfo, name: string, keepFocus = fal
   await info.attach(name, { path, contentType: "image/png" });
 }
 
+// Desktop: Insights views are a sidebar beside the page, and the Failures sections are a
+// 200px column between that sidebar and the page content, with the section current.
+async function expectInsightsSidebars(page: Page, section: string) {
+  const views = page.getByRole("navigation", { name: "Insights views", exact: true });
+  const sections = page.getByRole("navigation", { name: "Insights sections", exact: true });
+  await expect(views.getByRole("link", { name: "Failures", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(sections.getByRole("link", { name: section, exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  const heading = page.locator("#main-content").getByRole("heading", { level: 1 });
+  const [viewsBox, sectionsBox, headingBox] = await Promise.all(
+    [views, sections, heading].map(async (locator) => {
+      const box = await locator.boundingBox();
+      if (!box) throw new Error("An Insights navigation landmark is not laid out.");
+      return box;
+    }),
+  );
+  expect(viewsBox.x + viewsBox.width).toBeLessThanOrEqual(sectionsBox.x);
+  expect(sectionsBox.width).toBeLessThanOrEqual(200);
+  expect(sectionsBox.x + sectionsBox.width).toBeLessThan(headingBox.x);
+}
+
 test("reviews recurring failures and preserves source evidence across filters, splits and dismissal", async ({
   baseURL,
   browser,
@@ -93,6 +119,7 @@ test("reviews recurring failures and preserves source evidence across filters, s
       "href",
       `/w/${fixture.slug}/improvements?factory=${fixture.factoryId}`,
     );
+    await expectInsightsSidebars(page, "Failure groups");
     await expect(main.getByText(/Evidence missing for some runs/).first()).toBeVisible();
     await capture(page, info, "01-failure-groups-desktop");
 
@@ -180,6 +207,7 @@ test("reviews recurring failures and preserves source evidence across filters, s
       "href",
       new RegExp(`/runs/${scores.runs[0].runId}\\?evaluationAttempt=`),
     );
+    await expectInsightsSidebars(page, "Failure groups");
     const evaluationPath = z.string().parse(await evaluation.getAttribute("href"));
     await page.goto(evaluationPath, { waitUntil: "domcontentloaded" });
     await expect(page).toHaveURL(/evaluationAttempt=/);

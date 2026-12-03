@@ -338,18 +338,6 @@
     @apply inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-[6px] px-2 py-1 text-start text-sm font-medium text-muted underline decoration-border-strong underline-offset-4 hover:text-foreground hover:decoration-foreground;
   }
 
-  .ui-workspace-tab {
-    @apply inline-flex min-h-11 items-center border-b-2 border-transparent px-1 text-[13px] font-medium text-muted hover:text-foreground sm:min-h-10;
-  }
-
-  .ui-workspace-tab[aria-current="page"] {
-    @apply border-accent font-semibold text-foreground;
-  }
-
-  .ui-workspace-subnav-link[aria-current="page"] {
-    @apply font-semibold text-foreground underline decoration-border-strong underline-offset-4;
-  }
-
   .ui-factory-nav-link {
     @apply inline-flex min-h-11 shrink-0 touch-manipulation items-center rounded-[6px] border-s-2 border-transparent px-2.5 py-1 text-[13px]/5 font-medium whitespace-nowrap text-muted transition-colors duration-150 hover:bg-control-hover hover:text-foreground md:min-h-8 md:whitespace-normal;
   }
@@ -1674,8 +1662,6 @@
 }
 
 [data-shell-header] :where(button, a):focus-visible,
-.ui-workspace-tab:focus-visible,
-.ui-workspace-subnav-link:focus-visible,
 .ui-factory-nav-link:focus-visible {
   outline-offset: -2px;
   box-shadow: none;

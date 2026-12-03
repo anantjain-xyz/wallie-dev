@@ -165,13 +165,15 @@ test("compares exact admitted revisions and restores the baseline through Settin
     const adoptionBefore = await page.request.get(adoptionRoute);
     expect(adoptionBefore.status()).toBe(200);
     expect((await adoptionBefore.json()).adoption).toEqual(adoption);
-    await expect(outcome.getByText("Inconclusive", { exact: true })).toBeVisible();
+    await expect(outcome.getByText("Measuring", { exact: true })).toBeVisible();
     await expect(admitted.getByRole("cell")).toHaveText(["1", "2"]);
     await expect(spend).toContainText("$0.20");
     await expect(spend).toContainText("Partial");
     await expect(spend).toContainText("1 measured");
     await expect(spend).toContainText("1 pending");
-    await expect(outcome.getByRole("row", { name: /Approval limits/ })).toContainText("0%–50%");
+    await expect(outcome.getByRole("row", { name: /Range it can still take/ })).toContainText(
+      "0%–50%",
+    );
     const rollback = outcome.getByRole("link", { name: "Review rollback" });
     await expect(rollback).toHaveAttribute("href", rollbackTarget);
     await capture(page, info, "01-production-outcomes-light", outcome);
@@ -180,7 +182,7 @@ test("compares exact admitted revisions and restores the baseline through Settin
     try {
       await signInViaMagicLink(manager, workbench, { baseURL, email: fixture.managerEmail });
       await expect(
-        manager.locator("#outcomes:visible").getByText("Inconclusive", { exact: true }),
+        manager.locator("#outcomes:visible").getByText("Measuring", { exact: true }),
       ).toBeVisible();
       await expect(manager.getByRole("link", { name: "Review rollback" })).toHaveCount(0);
       const denied = await manager.request.post(definitionRoute, { headers, data: command });
@@ -230,6 +232,8 @@ test("compares exact admitted revisions and restores the baseline through Settin
     await expect(outcome.getByText("Baseline restored", { exact: true })).toBeVisible();
     await expect(admitted.getByRole("cell")).toHaveText(["1", "2"]);
     await expect(rollback).toHaveCount(0);
+    // Adopted proposals collapse the adoption step; open it to reach the GitHub receipt.
+    await page.locator("#adoption summary").click();
     await expect(
       page.locator("#adoption:visible").getByRole("link", { name: /GitHub pull request/ }),
     ).toHaveAttribute("href", adoption.review.pullUrl);

@@ -1,304 +1,328 @@
-import "server-only";
-
 import Link from "next/link";
+import type { ReactNode } from "react";
 
-import { PageSection } from "@/components/ui/page-shell";
-import { Status } from "@/components/ui/status";
-import { ImprovementAdoptionAction } from "@/features/factory-proposals/improvement-adoption-action";
-import { ImprovementOutcomes } from "@/features/factory-proposals/improvement-outcomes";
-import type { loadImprovementScope } from "@/features/factory-proposals/improvement-scope";
-import { ImprovementTime } from "@/features/factory-proposals/improvement-status";
-import { readFactoryImprovementAdoption } from "@/lib/factory-proposals/adoption-server";
-import { readFactoryImprovementPublication } from "@/lib/factory-proposals/publication-server";
+import { formatUtcDateTime } from "@/components/insights/format";
+import { ContentSection } from "@/components/ui/page-sections";
+import { Status, type StatusValue } from "@/components/ui/status";
+import type {
+  FactoryImprovementAdoption,
+  FactoryImprovementAdoptionCommand,
+} from "@/lib/factory-proposals/adoption-contracts";
+import type { FactoryImprovementPublication } from "@/lib/factory-proposals/publication-contracts";
 import { workspaceBenchmarkComparisonPath } from "@/lib/routes";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
-type Scope = NonNullable<Awaited<ReturnType<typeof loadImprovementScope>>>;
+import { ImprovementAdoptionAction } from "./improvement-adoption-action";
+import {
+  pullRequestLink,
+  qualificationStates,
+  type ActiveRelease,
+  type QualificationState,
+} from "./improvement-lifecycle";
+import type { SuiteLabel } from "./improvement-receipts";
 
-async function loadAdoptionReceipts(scope: Scope, proposalId: string, proposalRevisionId: string) {
-  const privilegedScope = {
-    client: createSupabaseAdminClient(),
-    workspaceId: scope.workspaceId,
-    factoryId: scope.factoryId,
-    actorUserId: scope.actorUserId,
-    proposalId,
-    proposalRevisionId,
-    signal: AbortSignal.timeout(10_000),
-  };
-  const [publication, adoption] = await Promise.allSettled([
-    readFactoryImprovementPublication(privilegedScope),
-    readFactoryImprovementAdoption(privilegedScope),
-  ]);
-  return {
-    publication: publication.status === "fulfilled" ? publication.value : null,
-    adoption: adoption.status === "fulfilled" ? adoption.value : null,
-    missing: publication.status === "rejected" || adoption.status === "rejected",
-  };
-}
+type Requirement = {
+  label: string;
+  status: { label: string; value: StatusValue };
+  detail: ReactNode;
+};
 
-function pullRequestLink(number: number, url: string) {
-  const expected = new RegExp(
-    `^https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/${number}$`,
-  );
-  return expected.test(url) ? { number, url } : null;
-}
+const pullRequestStates = {
+  draft: { label: "Draft", value: "in_progress" },
+  open: { label: "Open", value: "in_progress" },
+  merged: { label: "Merged", value: "complete" },
+  closed: { label: "Closed", value: "failed" },
+} satisfies Record<string, Requirement["status"]>;
 
-function DefinitionDigest({ label, digest }: { label: string; digest: string }) {
-  return (
-    <div className="min-w-0 space-y-1">
-      <dt className="type-annotation text-muted">{label}</dt>
-      <dd className="font-mono text-xs [overflow-wrap:anywhere]">{digest}</dd>
-    </div>
-  );
-}
+const link = "underline decoration-border-strong underline-offset-4 hover:text-accent";
 
-export async function ImprovementAdoption({
-  scope,
-  workspaceSlug,
-  proposalId,
-  proposalRevisionId,
-  historical,
-  dismissed,
-  latestRevisionHref,
-}: {
-  scope: Scope;
+export type AdoptionSectionProps = {
+  sectionId?: string;
+  canManage: boolean;
+  workspaceOperator: boolean;
   workspaceSlug: string;
-  proposalId: string;
-  proposalRevisionId: string;
-  historical: boolean;
-  dismissed: boolean;
-  latestRevisionHref: string;
-}) {
-  if (!scope.factory.canManage) {
+  factoryId: string;
+  baseActivationNumber: number;
+  qualification: QualificationState | null;
+  publication: FactoryImprovementPublication | null | undefined;
+  adoption: FactoryImprovementAdoption | null | undefined;
+  activeRelease: ActiveRelease | null | undefined;
+  suites: ReadonlyMap<string, SuiteLabel>;
+  command: FactoryImprovementAdoptionCommand | null;
+  endpoint: string;
+  /** Why this revision can't move forward (earlier revision, dismissed, archived factory). */
+  revisionBlocker: ReactNode;
+};
+
+/** One-line summary of an adoption, for the collapsed adopted layout. */
+export function adoptionSummary(adoption: FactoryImprovementAdoption) {
+  return `Release #${adoption.adopted.activationNumber} · adopted ${formatUtcDateTime(adoption.createdAt)} · Approved on GitHub by ${adoption.review.reviewerLogin}`;
+}
+
+export function ImprovementAdoption(props: AdoptionSectionProps) {
+  const {
+    activeRelease,
+    adoption,
+    baseActivationNumber,
+    canManage,
+    command,
+    publication,
+    revisionBlocker,
+  } = props;
+  const sectionId = props.sectionId ?? "adoption";
+  const description =
+    "A person approves and merges the pull request on GitHub. Then a workspace owner or admin adopts it for new sessions.";
+  if (!canManage) {
     return (
-      <PageSection anchorId="adoption" title="Adoption">
+      <ContentSection
+        description={description}
+        headingId={`${sectionId}-title`}
+        id={sectionId}
+        number={4}
+        title="Adoption"
+      >
         <p className="ui-sheet type-secondary p-4 text-muted sm:p-5">
           Factory managers can view adoption receipts. A workspace owner or admin can adopt a
           reviewed merge.
         </p>
-      </PageSection>
-    );
-  }
-  const revisionBlocker = historical ? (
-    <>
-      This is an earlier revision.{" "}
-      <Link className="underline underline-offset-4" href={latestRevisionHref}>
-        Review the latest proposal revision
-      </Link>
-      .
-    </>
-  ) : dismissed ? (
-    "This revision was dismissed and can no longer be published or adopted."
-  ) : scope.factory.status !== "active" ? (
-    "This factory is archived. Its adoption history remains read-only."
-  ) : null;
-  const { publication, adoption, missing } = await loadAdoptionReceipts(
-    scope,
-    proposalId,
-    proposalRevisionId,
-  );
-  const evidence = adoption
-    ? {
-        baseline: adoption.baseline,
-        candidate: adoption.adopted,
-        comparisons: adoption.comparisons,
-      }
-    : publication
-      ? {
-          baseline: publication.base,
-          candidate: publication.candidate,
-          comparisons: publication.comparisons,
-        }
-      : null;
-  if (!evidence) {
-    return (
-      <PageSection anchorId="adoption" title="Adoption">
-        <p className="ui-sheet type-secondary p-4 text-muted sm:p-5">
-          {missing
-            ? "Could not load the adoption receipts. Reload to retry."
-            : (revisionBlocker ??
-              "No GitHub publication is recorded for this revision. Adoption requires a pull request approved by a person and merged on GitHub.")}
-        </p>
-      </PageSection>
+      </ContentSection>
     );
   }
 
-  const {
-    baseline,
-    candidate,
-    comparisons: { targeted, holdout },
-  } = evidence;
-  const [{ data: suites }, { data: head, error: headError }] = await Promise.all([
-    scope.supabase
-      .from("factory_benchmark_suite_revisions")
-      .select("id, suite_id")
-      .eq("workspace_id", scope.workspaceId)
-      .eq("factory_id", scope.factoryId)
-      .in("id", [targeted.suiteRevisionId, holdout.suiteRevisionId]),
-    scope.supabase
-      .from("factory_definition_activations")
-      .select(
-        "activation_number, revision_id, factory_definition_revisions!factory_definition_activation_workspace_id_factory_id_revi_fkey(canonical_digest)",
-      )
-      .eq("workspace_id", scope.workspaceId)
-      .eq("factory_id", scope.factoryId)
-      .order("activation_number", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-  ]);
-
-  const activeDigest = head?.factory_definition_revisions?.canonical_digest;
-  const activeBase =
-    head?.activation_number === baseline.activationNumber &&
-    head.revision_id === baseline.revisionId &&
-    activeDigest === baseline.digest;
-  const sameHead = publication?.headCommitSha;
-  const pull = adoption
-    ? pullRequestLink(adoption.review.pullNumber, adoption.review.pullUrl)
-    : publication?.pullRequest
-      ? pullRequestLink(publication.pullRequest.number, publication.pullRequest.url)
-      : null;
-  const command =
-    !missing &&
-    !adoption &&
-    publication?.current &&
-    !revisionBlocker &&
-    activeBase &&
-    scope.workspaceOperator &&
-    pull &&
-    sameHead
-      ? {
-          publicationId: publication.id,
-          expectedActivationNumber: baseline.activationNumber,
-          candidateDigest: candidate.digest,
-          headCommitSha: sameHead,
-        }
-      : null;
-  const comparisons = [
-    { label: "Targeted comparison", comparison: targeted },
-    { label: "Held-out comparison", comparison: holdout },
-  ];
-
-  const adoptionPanel = (
-    <PageSection anchorId="adoption" title="Adoption">
-      <div className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">
-        <div className="flex flex-wrap items-center gap-2">
-          {adoption ? <Status compact label="Adopted" value="complete" /> : null}
-          {pull ? (
-            <a className="ui-button" href={pull.url}>
-              GitHub pull request #{pull.number}
-            </a>
-          ) : null}
-          {comparisons.map(({ label, comparison }) => {
-            const suite = suites?.find(({ id }) => id === comparison.suiteRevisionId);
-            return suite ? (
+  const comparisons = adoption?.comparisons ?? publication?.comparisons;
+  const comparisonLinks = comparisons
+    ? (
+        [
+          ["Targeted comparison", comparisons.targeted],
+          ["Held-out comparison", comparisons.holdout],
+        ] as const
+      ).map(([label, comparison], index) => {
+        const suite = props.suites.get(comparison.suiteRevisionId);
+        return (
+          <span key={label}>
+            {index ? ", " : ""}
+            {suite ? (
               <Link
-                className="ui-button"
+                className={link}
                 href={workspaceBenchmarkComparisonPath(
-                  workspaceSlug,
-                  suite.suite_id,
+                  props.workspaceSlug,
+                  suite.suiteId,
                   comparison.experimentId,
-                  { factory: scope.factoryId },
+                  { factory: props.factoryId },
                 )}
-                key={label}
                 prefetch={false}
               >
                 {label}
               </Link>
             ) : (
-              <span className="type-secondary text-muted" key={label}>
-                {label} unavailable
-              </span>
-            );
-          })}
-        </div>
-        <dl className="grid gap-3 sm:grid-cols-2">
-          <DefinitionDigest
-            label={`${activeBase ? "Active base" : "Recorded base"} · Activation ${baseline.activationNumber}`}
-            digest={baseline.digest}
-          />
-          <DefinitionDigest
-            label={
-              adoption
-                ? `Adopted configuration · Activation ${adoption.adopted.activationNumber}`
-                : "Candidate configuration"
-            }
-            digest={candidate.digest}
-          />
-          {head &&
-          activeDigest &&
-          !activeBase &&
-          head.activation_number !== adoption?.adopted.activationNumber ? (
-            <DefinitionDigest
-              label={`Current active configuration · Activation ${head.activation_number}`}
-              digest={activeDigest}
-            />
-          ) : null}
-          {adoption ? (
+              `${label} unavailable`
+            )}
+          </span>
+        );
+      })
+    : null;
+
+  const qualified = Boolean(adoption || publication) || props.qualification === "qualified";
+  const qualificationRow: Requirement = {
+    label: "Benchmark qualification",
+    status: qualified
+      ? qualificationStates.qualified
+      : props.qualification
+        ? qualificationStates[props.qualification]
+        : qualificationStates.unavailable,
+    detail: comparisonLinks ? (
+      <>Both comparisons met their thresholds: {comparisonLinks}.</>
+    ) : qualified ? (
+      "Both comparisons met their thresholds."
+    ) : (
+      "Adoption needs a qualified revision. See step 3."
+    ),
+  };
+
+  const recordedPull = adoption
+    ? { number: adoption.review.pullNumber, url: adoption.review.pullUrl, state: "merged" as const }
+    : publication?.pullRequest;
+  const pull = recordedPull ? pullRequestLink(recordedPull.number, recordedPull.url) : null;
+  const target = publication?.target;
+  const pullRow: Requirement = {
+    label: "Pull request",
+    status:
+      publication === undefined && !adoption
+        ? { label: "Unavailable", value: "blocked" }
+        : recordedPull
+          ? pullRequestStates[recordedPull.state]
+          : publication
+            ? { label: "Opening", value: "running" }
+            : { label: "Not opened", value: "not_started" },
+    detail:
+      publication === undefined && !adoption ? (
+        "Could not load the pull request record. Reload to retry."
+      ) : recordedPull ? (
+        <>
+          {pull ? (
+            <a className={link} href={pull.url}>
+              GitHub pull request #{pull.number}
+            </a>
+          ) : (
+            `Pull request #${recordedPull.number}`
+          )}
+          {target ? (
             <>
-              <DefinitionDigest
-                label="Reviewed head commit"
-                digest={adoption.review.headCommitSha}
-              />
-              <DefinitionDigest
-                label="GitHub merge commit"
-                digest={adoption.review.mergeCommitSha}
-              />
+              {" "}
+              in {target.repositoryFullName} into{" "}
+              <span className="font-mono text-xs">{target.baseBranch}</span>
             </>
           ) : null}
-        </dl>
-        {adoption ? (
-          <p className="type-secondary text-muted">
-            Approved on GitHub by {adoption.review.reviewerLogin}. Adopted{" "}
-            <ImprovementTime instant={adoption.createdAt} />.
-          </p>
-        ) : missing ? (
-          <p className="type-secondary text-muted">
-            Could not load all adoption receipts. Reload to retry.
-          </p>
-        ) : revisionBlocker ? (
-          <p className="type-secondary text-muted">{revisionBlocker}</p>
-        ) : headError ? (
-          <p className="type-secondary text-muted">
-            Could not verify the active configuration. Reload to retry.
-          </p>
-        ) : publication && !publication.current ? (
-          <p className="type-secondary text-muted">
-            Publication is no longer current. Review the latest revision and the GitHub publication.
-          </p>
-        ) : !activeBase ? (
-          <p className="type-secondary text-muted">
-            The active configuration is no longer the recorded base. Review the current factory
-            definition.
-          </p>
-        ) : command ? (
+          {publication ? `, recorded ${formatUtcDateTime(publication.createdAt)}` : null}
+        </>
+      ) : publication ? (
+        "Wallie is opening the pull request on GitHub."
+      ) : (
+        "No pull request yet. Adoption needs one that a person approves and merges on GitHub."
+      ),
+  };
+
+  const approvalRow: Requirement = adoption
+    ? {
+        label: "Approval by a person on GitHub",
+        status: { label: "Verified", value: "complete" },
+        detail: (
           <>
-            <p className="type-secondary text-muted">
-              Adopt after a human approves and merges this pull request on GitHub.
-            </p>
-            <ImprovementAdoptionAction
-              endpoint={`/api/workspaces/${scope.workspaceId}/factories/${scope.factoryId}/improvement-proposals/${proposalId}/revisions/${proposalRevisionId}/adoption`}
-              command={command}
-            />
+            Approved by {adoption.review.reviewerLogin} on{" "}
+            {formatUtcDateTime(adoption.review.reviewedAt)}, merged as{" "}
+            <span className="font-mono text-xs" title={adoption.review.mergeCommitSha}>
+              {adoption.review.mergeCommitSha.slice(0, 7)}
+            </span>
+            .
           </>
-        ) : !scope.workspaceOperator ? (
-          <p className="type-secondary text-muted">
-            A workspace owner or admin can adopt the reviewed merge.
-          </p>
-        ) : (
-          <p className="type-secondary text-muted">
-            No verified pull request is available for this revision.
-          </p>
-        )}
-      </div>
-    </PageSection>
-  );
+        ),
+      }
+    : {
+        label: "Approval by a person on GitHub",
+        status: { label: "Checked when you adopt", value: "not_started" },
+        detail:
+          "Wallie verifies the approving review and the merge commit at the moment you confirm.",
+      };
+
+  const recordedBase = adoption?.baseline.activationNumber ?? publication?.base.activationNumber;
+  const base = recordedBase ?? baseActivationNumber;
+  const baseRow: Requirement = adoption
+    ? {
+        label: "Base release",
+        status: { label: "Replaced", value: "complete" },
+        detail: `Release #${adoption.adopted.activationNumber} replaced release #${adoption.baseline.activationNumber} for new sessions.`,
+      }
+    : activeRelease === undefined
+      ? {
+          label: "Base release",
+          status: { label: "Unavailable", value: "blocked" },
+          detail: "Could not verify the active configuration. Reload to retry.",
+        }
+      : activeRelease?.activationNumber === base &&
+          (!publication ||
+            (activeRelease.revisionId === publication.base.revisionId &&
+              activeRelease.digest === publication.base.digest))
+        ? {
+            label: "Base release",
+            status: { label: "Unchanged", value: "complete" },
+            detail: `Release #${base} is still the active configuration, so the benchmark result still applies.`,
+          }
+        : {
+            label: "Base release",
+            status: { label: "Changed", value: "needs_attention" },
+            detail: activeRelease
+              ? `Release #${activeRelease.activationNumber} is now active; this revision was compared with release #${base}.`
+              : `This revision was compared with release #${base}, which is no longer active.`,
+          };
+
+  const accessRow: Requirement = props.workspaceOperator
+    ? {
+        label: "Your access",
+        status: { label: "Allowed", value: "complete" },
+        detail: "Workspace owners and admins can adopt.",
+      }
+    : {
+        label: "Your access",
+        status: { label: "Owner or admin needed", value: "not_started" },
+        detail: "A workspace owner or admin can adopt the reviewed merge.",
+      };
+
+  const requirements = [qualificationRow, pullRow, approvalRow, baseRow, accessRow];
+  const waitingOnYou = Boolean(command);
+
   return (
-    <>
-      {adoptionPanel}
-      {adoption ? (
-        <ImprovementOutcomes scope={scope} workspaceSlug={workspaceSlug} adoption={adoption} />
-      ) : null}
-    </>
+    <ContentSection
+      actions={
+        adoption ? (
+          <Status compact label="Adopted" value="complete" />
+        ) : waitingOnYou ? (
+          <Status compact label="Waiting on you" value="awaiting_review" />
+        ) : null
+      }
+      description={description}
+      headingId={`${sectionId}-title`}
+      id={sectionId}
+      number={4}
+      title="Adoption"
+    >
+      <div className="ui-sheet min-w-0">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] text-left text-[13px] leading-5">
+            <caption className="sr-only">Adoption requirements</caption>
+            <thead>
+              <tr className="type-annotation border-b border-border text-muted">
+                <th className="px-4 py-2 font-medium sm:pl-5" scope="col">
+                  Requirement
+                </th>
+                <th className="px-3 py-2 font-medium" scope="col">
+                  State
+                </th>
+                <th className="px-3 py-2 font-medium sm:pr-5" scope="col">
+                  Detail
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {requirements.map((row) => (
+                <tr className="align-top" key={row.label}>
+                  <th className="px-4 py-3 font-medium sm:pl-5" scope="row">
+                    {row.label}
+                  </th>
+                  <td className="px-3 py-3">
+                    <Status compact {...row.status} />
+                  </td>
+                  <td className="px-3 py-3 [overflow-wrap:anywhere] sm:pr-5">{row.detail}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="type-secondary flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 text-muted sm:px-5">
+          {adoption ? (
+            <>
+              <span>Adopted {formatUtcDateTime(adoption.createdAt)}.</span>
+              <a className={link} href={props.endpoint} rel="noreferrer" target="_blank">
+                Adoption receipt (JSON)
+              </a>
+            </>
+          ) : revisionBlocker ? (
+            <span>{revisionBlocker}</span>
+          ) : command ? (
+            <>
+              <span>
+                Adopting creates a new release for new sessions. Sessions already running keep
+                release #{base}.
+              </span>
+              <ImprovementAdoptionAction command={command} endpoint={props.endpoint} />
+            </>
+          ) : (
+            <span>
+              {!props.workspaceOperator && publication?.pullRequest
+                ? "A workspace owner or admin can adopt the reviewed merge."
+                : "Adoption becomes available once every requirement above is met."}
+            </span>
+          )}
+        </div>
+      </div>
+    </ContentSection>
   );
 }

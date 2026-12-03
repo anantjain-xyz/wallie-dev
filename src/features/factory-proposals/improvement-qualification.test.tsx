@@ -1,16 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
 import type { FactoryImprovementValidationReceipt } from "@/lib/factory-proposals/validation-contracts";
-import { readFactoryImprovementValidation } from "@/lib/factory-proposals/validation-server";
 
 import { ImprovementQualification } from "./improvement-qualification";
-
-vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: vi.fn() }));
-vi.mock("@/lib/factory-proposals/validation-server", () => ({
-  readFactoryImprovementValidation: vi.fn(),
-}));
-const read = vi.mocked(readFactoryImprovementValidation);
 
 const id = (slot: number) => `63800000-0000-4000-8000-${String(slot).padStart(12, "0")}`;
 const proposalId = id(1);
@@ -107,79 +100,102 @@ function receipt(
   };
 }
 
-async function qualification(canManage = true) {
-  const query = {
-    select: vi.fn().mockReturnThis(),
-    eq: vi.fn().mockReturnThis(),
-    in: vi.fn().mockResolvedValue({
-      data: [
-        { id: targetedRevisionId, suite_id: "targeted-suite" },
-        { id: holdoutRevisionId, suite_id: "held-out-suite" },
-      ],
-    }),
-  };
-  const scope = {
-    factory: { canManage },
-    factoryId: "fixture-factory",
-    workspaceId: "fixture-workspace",
-    actorUserId: "fixture-actor",
-    supabase: { from: vi.fn().mockReturnValue(query) },
-  } as unknown as Parameters<typeof ImprovementQualification>[0]["scope"];
-  const section = await ImprovementQualification({
-    scope,
-    workspaceSlug: "test",
-    proposalId,
-    proposalRevisionId,
-  });
-  return { html: renderToStaticMarkup(section), query };
+const suites = new Map([
+  [targetedRevisionId, { suiteId: "targeted-suite", name: "Fixture targeted suite" }],
+  [holdoutRevisionId, { suiteId: "held-out-suite", name: "Fixture held-out suite" }],
+]);
+
+function qualification(
+  receiptValue: FactoryImprovementValidationReceipt | null | undefined,
+  canManage = true,
+) {
+  return renderToStaticMarkup(
+    <ImprovementQualification
+      baseActivationNumber={3}
+      canManage={canManage}
+      factoryId="fixture-factory"
+      receipt={receiptValue}
+      suites={suites}
+      workspaceSlug="test"
+    />,
+  );
 }
 
-beforeEach(() => read.mockReset());
-
-it("shows qualification and both pinned comparisons without a publication", async () => {
-  read.mockResolvedValue(receipt("qualified"));
-  const { html, query } = await qualification();
-  expect(read).toHaveBeenCalledWith(
-    expect.objectContaining({
-      workspaceId: "fixture-workspace",
-      factoryId: "fixture-factory",
-      actorUserId: "fixture-actor",
-      proposalId,
-      proposalRevisionId,
-    }),
-  );
-  expect(query.eq.mock.calls).toEqual([
-    ["workspace_id", "fixture-workspace"],
-    ["factory_id", "fixture-factory"],
-  ]);
-  expect(query.in).toHaveBeenCalledWith("id", [targetedRevisionId, holdoutRevisionId]);
-  expect(html).toContain("Both benchmark comparisons met the recorded thresholds.");
+it("shows both pinned comparisons with links to their benchmark pages", () => {
+  const html = qualification(receipt("qualified"));
+  expect(html).toContain('id="benchmark-qualification"');
+  expect(html).toContain("Qualified");
   expect(html).toContain(
     `/targeted-suite/comparisons/${targetedExperimentId}?factory=fixture-factory`,
   );
   expect(html).toContain(
     `/held-out-suite/comparisons/${holdoutExperimentId}?factory=fixture-factory`,
   );
-  expect(html).toContain("of 6 pairs resolved");
+  expect(html).toContain("Fixture targeted suite");
+  expect(html).toContain("6 of 6");
+  expect(html).toContain("As of");
 });
 
-it("keeps missing and unavailable distinct and does not read evidence for viewers", async () => {
-  expect((await qualification(false)).html).toBe("");
-  expect(read).not.toHaveBeenCalled();
-  read.mockResolvedValueOnce(null).mockRejectedValueOnce(new Error("Unavailable"));
-  expect((await qualification()).html).toContain("No benchmark comparison was recorded");
-  expect((await qualification()).html).toContain("Could not load benchmark qualification");
+it("falls back to plain labels when a suite name could not be read", () => {
+  const html = renderToStaticMarkup(
+    <ImprovementQualification
+      baseActivationNumber={3}
+      canManage
+      factoryId="fixture-factory"
+      receipt={receipt("qualified")}
+      suites={new Map()}
+      workspaceSlug="test"
+    />,
+  );
+  expect(html).toContain("Suite name unavailable");
+  expect(html).not.toContain("/comparisons/");
+});
+
+it("keeps not run, unavailable and restricted distinct", () => {
+  expect(qualification(null)).toContain("Not run yet.");
+  expect(qualification(null)).toContain("Not run");
+  expect(qualification(undefined)).toContain("Could not load qualification");
+  const restricted = qualification(receipt("qualified"), false);
+  expect(restricted).toContain("Factory managers can see qualification results");
+  expect(restricted).not.toContain("/comparisons/");
 });
 
 it.each([
-  ["inconclusive", true, "Benchmark qualification is pending."],
+  ["inconclusive", true, "Qualifying"],
   ["inconclusive", false, "Inconclusive"],
-  ["failed", true, "Failed"],
-  ["stale", true, "A newer proposal revision exists."],
-] as const)(
-  "labels %s receipts independently of pending work (%s)",
-  async (status, pending, expected) => {
-    read.mockResolvedValue(receipt(status, pending));
-    expect((await qualification()).html).toContain(expected);
-  },
-);
+  ["failed", false, "Failed"],
+  ["stale", false, "A newer proposal revision exists."],
+] as const)("labels %s receipts by pending work (%s)", (status, pending, expected) => {
+  expect(qualification(receipt(status, pending))).toContain(expected);
+});
+
+it("shows a candidate pass-rate gain as a rise", () => {
+  const value = receipt("qualified");
+  value.targeted = {
+    ...value.targeted,
+    baseline: { ...value.targeted.baseline, passRateBps: 5000 },
+    candidate: { ...value.targeted.candidate, passRateBps: 8000 },
+  };
+  const html = qualification(value);
+  expect(html).toContain("50% → 80%");
+  expect(html).toContain("↑");
+  expect(html).not.toContain("↓");
+});
+
+it("shows stored thresholds and allowances at basis-point precision", () => {
+  const value = receipt("failed");
+  value.thresholds = {
+    ...value.thresholds,
+    minimumCandidatePassRateBps: 9049,
+    maxPassRateDropBps: 4,
+    maxMeanCostIncreaseBps: 1000,
+  };
+  value.targeted = {
+    ...value.targeted,
+    candidate: { ...value.targeted.candidate, meanCostUsd: 0.05502 },
+  };
+  const html = qualification(value);
+  expect(html).toContain("90.49%");
+  expect(html).toContain("0.04 pts");
+  expect(html).toContain("over the limit");
+});
