@@ -870,6 +870,30 @@ describe("Runs in flight", () => {
   });
   const complete = { queued: false, started: false, running: false };
 
+  it("reports the longest queued wait from a complete queued read", () => {
+    const older = active({
+      id: "d0000000-0000-4000-8000-000000000025",
+      status: "queued",
+      startedAt: null,
+      createdAt: "2026-11-14T20:00:00.000Z",
+      sessionTitle: "Older verify",
+    });
+    render(
+      <RunsList
+        initialNow={now}
+        data={{
+          workspaceId: WORKSPACE_ID,
+          workspaceSlug: "acme",
+          query: {},
+          inFlight: { kind: "ready", runs: [waiting, older], truncated: complete },
+          state: { kind: "ready", page: { runs: [run], nextCursor: null } },
+        }}
+      />,
+    );
+    const tiles = within(screen.getByRole("list", { name: "In flight now" }));
+    expect(tiles.getByRole("link", { name: /Queued/ })).toHaveTextContent("Oldest has waited 1h");
+  });
+
   it("counts what is unfinished and marks a count that hit its read limit", () => {
     expect(summarizeRunsInFlight([quiet, busy, starting, waiting], complete)).toEqual({
       running: 3,
@@ -956,6 +980,26 @@ describe("Runs in flight", () => {
       screen.getByRole("heading", { name: "1 running and 0 queued; none has gone quiet." }),
     ).toBeVisible();
     view.unmount();
+    // A running read that hit its limit cannot rule out a quiet run it did not load.
+    const partial = render(
+      <RunsList
+        initialNow={now}
+        data={{
+          workspaceId: WORKSPACE_ID,
+          workspaceSlug: "acme",
+          query: {},
+          inFlight: { kind: "ready", runs: [busy], truncated: { ...complete, running: true } },
+          state: { kind: "ready", page: { runs: [run], nextCursor: null } },
+        }}
+      />,
+    );
+    expect(
+      screen.getByRole("heading", {
+        name: "1+ running and 0 queued; none of the loaded running runs has gone quiet.",
+      }),
+    ).toBeVisible();
+    expect(screen.queryByText(/none has gone quiet/)).toBeNull();
+    partial.unmount();
     render(
       <RunsList
         initialNow={now}

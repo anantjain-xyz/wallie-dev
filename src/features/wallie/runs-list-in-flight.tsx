@@ -83,6 +83,14 @@ export function RunsListVerdict({
         tone="neutral"
       />
     );
+  if (counts.runningTruncated)
+    return (
+      <Verdict
+        detail="More running runs exist than one read loads, so a quiet run may not be shown here."
+        headline={`${formatCount(counts.running)}+ running and ${formatCount(counts.queued)}${more(counts.queuedTruncated)} queued; none of the loaded running runs has gone quiet.`}
+        tone="neutral"
+      />
+    );
   return (
     <Verdict
       detail={
@@ -90,7 +98,7 @@ export function RunsListVerdict({
           ? undefined
           : `A running run counts as quiet after ${formatDurationMs(threshold)} without saved activity.`
       }
-      headline={`${formatCount(counts.running)}${more(counts.runningTruncated)} running and ${formatCount(counts.queued)}${more(counts.queuedTruncated)} queued; none has gone quiet.`}
+      headline={`${formatCount(counts.running)} running and ${formatCount(counts.queued)}${more(counts.queuedTruncated)} queued; none has gone quiet.`}
       tone="good"
     />
   );
@@ -156,7 +164,8 @@ function InFlightSheet({
   const quietest = ordered.find(runIsQuiet);
   const quietFor = quietest ? runQuietMs(quietest, now) : null;
   const queued = ordered.filter((run) => run.status === "queued");
-  const oldestQueued = queued.at(-1);
+  // Queued runs are ordered oldest first.
+  const oldestQueued = queued[0];
   const filterHref = (status: RunCatalogQuery["status"]) =>
     runsListPageHref(workspaceSlug, { ...query, status }, undefined, factoryQuery);
   const nowMs = Date.parse(now);
