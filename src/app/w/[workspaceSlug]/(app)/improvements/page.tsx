@@ -1,17 +1,22 @@
 import Link from "next/link";
 
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
+import { FilterBar, FilterButton, FilterChip, Freshness } from "@/components/insights/filter-bar";
+import { formatUtcDateTime, formatUtcDay } from "@/components/insights/format";
+import { Verdict } from "@/components/insights/verdict";
+import { ContentSection } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { failureGroupTitle } from "@/features/factory-failures/failure-group-summary";
 import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { FactorySelector } from "@/features/factories/factory-selector";
 import { FactoryUnavailable } from "@/features/factories/factory-unavailable";
-import { ImprovementFilters } from "@/features/factory-proposals/improvement-filters";
-import { loadImprovementScope } from "@/features/factory-proposals/improvement-scope";
 import {
-  ImprovementStatus,
-  ImprovementTime,
-} from "@/features/factory-proposals/improvement-status";
+  improvementListVerdict,
+  improvementReviewStates,
+  type ListedProposal,
+} from "@/features/factory-proposals/improvement-lifecycle";
+import { loadImprovementScope } from "@/features/factory-proposals/improvement-scope";
+import { ImprovementStatus } from "@/features/factory-proposals/improvement-status";
 import { getFailureCohort } from "@/lib/factory-failures/cohorts";
 import { factoryProposalUuidSchema } from "@/lib/factory-proposals/contracts";
 import { proposalReviewDispositionSchema } from "@/lib/factory-proposals/workbench-contracts";
@@ -24,6 +29,9 @@ import {
 } from "@/lib/routes";
 
 const IMPROVEMENTS_FACTORY_RESET_PARAMS = ["cohort"] as const;
+const PAGE_DESCRIPTION =
+  "Configuration changes proposed from failure diagnoses, newest first, and where each one stands.";
+const textLink = "underline decoration-border-strong underline-offset-4 hover:text-accent";
 
 async function ImprovementsPage({
   params,
@@ -67,9 +75,18 @@ async function ImprovementsPage({
   if (!after.success || !cohort.success || !reviewState.success) {
     return (
       <PageContainer>
-        <PageHeader actions={factorySelector} actionsRightOnDesktop title="Improvements" />
+        <PageHeader
+          actions={factorySelector}
+          actionsRightOnDesktop
+          className="mb-6 sm:mb-6"
+          description={PAGE_DESCRIPTION}
+          title="Improvements"
+        />
         <section className="ui-sheet space-y-3 p-5">
           <h2 className="type-section-title">Invalid proposal filters</h2>
+          <p className="type-secondary text-muted">
+            The link has a filter value this page doesn’t recognise.
+          </p>
           <Link className="ui-button" href={workspaceImprovementsPath(workspaceSlug, factoryQuery)}>
             Clear filters
           </Link>
@@ -91,7 +108,25 @@ async function ImprovementsPage({
     cohort.data && workspaceFailureGroupPath(workspaceSlug, cohort.data, factoryQuery);
   const nextCursor = page.nextRevisionId ?? page.nextProposalId;
   const empty = !after.data && !reviewState.data && !page.proposals.length;
-  const path = workspaceImprovementsPath(workspaceSlug);
+  const verdict = after.data
+    ? null
+    : improvementListVerdict({
+        complete: !nextCursor,
+        forGroup: Boolean(cohort.data),
+        proposals: page.proposals,
+        reviewState: reviewState.data,
+      });
+  const proposalHref = (proposal: Pick<ListedProposal, "proposalId" | "revisionId">) =>
+    workspaceImprovementPath(workspaceSlug, proposal.proposalId, {
+      ...query,
+      revision: proposal.revisionId,
+    });
+  const filterHref = (state?: string) =>
+    workspaceImprovementsPath(workspaceSlug, {
+      ...factoryQuery,
+      cohort: cohort.data,
+      reviewState: state,
+    });
 
   return (
     <PageContainer>
@@ -99,129 +134,188 @@ async function ImprovementsPage({
         actions={factorySelector}
         actionsRightOnDesktop
         className="mb-6 sm:mb-6"
+        description={
+          groupHref ? (
+            <>
+              Proposals from the failure group{" "}
+              <Link className={textLink} href={groupHref} prefetch={false}>
+                {group ? failureGroupTitle(group.cohort) : "View failure group"}
+              </Link>
+              , newest first.
+            </>
+          ) : (
+            PAGE_DESCRIPTION
+          )
+        }
         title="Improvements"
       />
-      <div className="space-y-4">
-        {groupHref ? (
-          <nav
-            aria-label="Failure group filter"
-            className="type-secondary flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1 border-y border-border bg-control-hover px-4 py-2.5 sm:px-5"
-          >
-            <Link
-              className="max-w-full rounded-sm font-medium underline underline-offset-4 [overflow-wrap:anywhere] hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
-              href={groupHref}
-              prefetch={false}
-            >
-              {group ? `Failure group: ${failureGroupTitle(group.cohort)}` : "View failure group"}
-            </Link>
-            <Link
-              className="rounded-sm text-muted underline underline-offset-4 hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
-              href={workspaceImprovementsPath(workspaceSlug, factoryQuery)}
-            >
-              All proposals
-            </Link>
-          </nav>
-        ) : null}
-        <section aria-label="Improvement proposals" className="ui-sheet">
-          {!empty ? (
-            <ImprovementFilters
-              clearHref={workspaceImprovementsPath(workspaceSlug, {
+      {!empty || groupHref ? (
+        <FilterBar
+          freshness={<Freshness>Current as of {formatUtcDateTime(new Date())}</Freshness>}
+          label="Improvement filters"
+        >
+          {groupHref ? (
+            <FilterChip
+              href={workspaceImprovementsPath(workspaceSlug, {
                 ...factoryQuery,
-                cohort: cohort.data,
+                reviewState: reviewState.data,
               })}
-              cohort={cohort.data}
-              factoryId={scope.factoryId}
-              key={`${scope.factoryId}:${cohort.data ?? ""}`}
-              path={path}
-              reviewState={reviewState.data ?? ""}
-            />
-          ) : null}
-          {page.proposals.length ? (
-            <ul className="divide-y divide-border">
-              {page.proposals.map((proposal) => (
-                <li
-                  key={proposal.proposalId}
-                  className="grid min-w-0 gap-x-6 gap-y-2 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:p-5"
-                >
-                  <div className="min-w-0 space-y-1.5">
-                    <Link
-                      className="line-clamp-2 rounded-sm text-[15px] font-semibold underline decoration-border-strong underline-offset-4 [overflow-wrap:anywhere] hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                      href={workspaceImprovementPath(workspaceSlug, proposal.proposalId, {
-                        ...query,
-                        revision: proposal.revisionId,
-                      })}
-                      prefetch={false}
-                    >
-                      {proposal.rationale}
-                    </Link>
-                    <p className="type-secondary line-clamp-2 break-words text-muted">
-                      {proposal.expectedBenefit}
-                    </p>
-                  </div>
-                  <div className="space-y-2 sm:justify-self-end">
-                    <ImprovementStatus {...proposal} />
-                    <p className="type-annotation flex flex-wrap items-baseline gap-2 text-muted">
-                      <span>Revision {proposal.revisionNumber}</span>
-                      <span>
-                        Saved <ImprovementTime instant={proposal.createdAt} />
-                      </span>
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="space-y-2 p-5">
-              <h2 className="type-section-title">
-                {after.data
-                  ? "No more proposals"
-                  : reviewState.data
-                    ? "No proposals match this review state"
-                    : groupHref
-                      ? "No proposals for this group yet"
-                      : "No improvement proposals yet"}
-              </h2>
-              {empty ? (
-                <>
-                  <p className="type-secondary text-muted">
-                    Proposals appear after a failure diagnosis finishes.
-                  </p>
-                  {!groupHref ? (
-                    <Link
-                      className="ui-button"
-                      href={workspaceFailureGroupsPath(workspaceSlug, factoryQuery)}
-                    >
-                      View failure groups
-                    </Link>
-                  ) : null}
-                </>
-              ) : null}
-            </div>
-          )}
-          {after.data || nextCursor ? (
-            <nav
-              aria-label="Proposal pages"
-              className="flex flex-wrap gap-2 border-t border-border p-4"
+              pressed
             >
-              {after.data ? (
-                <Link className="ui-button" href={workspaceImprovementsPath(workspaceSlug, query)}>
-                  First page
-                </Link>
-              ) : null}
-              {nextCursor ? (
-                <Link
-                  className="ui-button"
-                  href={workspaceImprovementsPath(workspaceSlug, {
-                    ...query,
-                    after: nextCursor,
-                  })}
-                >
-                  More proposals
-                </Link>
-              ) : null}
-            </nav>
+              {group ? `Failure group: ${failureGroupTitle(group.cohort)}` : "Failure group"}
+            </FilterChip>
           ) : null}
-        </section>
+          <span className="type-secondary px-1 text-muted">Discussion</span>
+          <FilterChip href={filterHref()} pressed={!reviewState.data}>
+            All
+          </FilterChip>
+          {proposalReviewDispositionSchema.options.map((value) => (
+            <FilterChip href={filterHref(value)} key={value} pressed={reviewState.data === value}>
+              {improvementReviewStates[value].label}
+            </FilterChip>
+          ))}
+          {reviewState.data ? <FilterButton href={filterHref()}>Clear filters</FilterButton> : null}
+        </FilterBar>
+      ) : null}
+      <div className="space-y-8">
+        {verdict ? (
+          <Verdict
+            action={
+              verdict.proposal ? (
+                <Link
+                  className="ui-button ui-button-primary"
+                  href={proposalHref(verdict.proposal)}
+                  prefetch={false}
+                >
+                  {verdict.actionLabel}
+                </Link>
+              ) : (
+                <Link
+                  className="ui-button ui-button-primary"
+                  href={workspaceFailureGroupsPath(workspaceSlug, factoryQuery)}
+                >
+                  View failure groups
+                </Link>
+              )
+            }
+            count={verdict.count}
+            detail={verdict.detail}
+            headline={verdict.headline}
+          />
+        ) : null}
+
+        <ContentSection
+          description="Each proposal moves through five steps: evidence, change, qualification, adoption and outcome. Open one to see where it stands."
+          headingId="all-proposals-title"
+          id="all-proposals"
+          title="All proposals"
+        >
+          <section aria-label="Improvement proposals" className="ui-sheet min-w-0">
+            {page.proposals.length ? (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[520px] text-left text-[13px] leading-5">
+                  <caption className="sr-only">Improvement proposals, newest first</caption>
+                  <thead>
+                    <tr className="type-annotation border-b border-border text-muted">
+                      <th className="px-4 py-2 font-medium sm:pl-5" scope="col">
+                        Proposal
+                      </th>
+                      <th className="px-3 py-2 font-medium" scope="col">
+                        Status
+                      </th>
+                      <th className="px-3 py-2 text-right font-medium sm:pr-5" scope="col">
+                        Saved
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {page.proposals.map((proposal) => (
+                      <tr className="align-top" key={proposal.proposalId}>
+                        <td className="max-w-[28rem] px-4 py-3 sm:pl-5">
+                          <Link
+                            className="line-clamp-2 rounded-sm text-sm font-semibold underline decoration-border-strong underline-offset-4 [overflow-wrap:anywhere] hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                            href={proposalHref(proposal)}
+                            prefetch={false}
+                          >
+                            {proposal.rationale}
+                          </Link>
+                          <span className="type-annotation mt-0.5 line-clamp-1 block text-muted [overflow-wrap:anywhere]">
+                            Revision {proposal.revisionNumber} · {proposal.expectedBenefit}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3">
+                          <ImprovementStatus {...proposal} />
+                        </td>
+                        <td className="px-3 py-3 text-right tabular-nums whitespace-nowrap sm:pr-5">
+                          <time dateTime={proposal.createdAt}>
+                            {formatUtcDay(proposal.createdAt)}
+                          </time>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="space-y-2 p-5">
+                <h2 className="type-section-title">
+                  {after.data
+                    ? "No more proposals"
+                    : reviewState.data
+                      ? "No proposals match this discussion state"
+                      : groupHref
+                        ? "No proposals for this group yet"
+                        : "No improvement proposals yet"}
+                </h2>
+                {empty ? (
+                  <>
+                    <p className="type-secondary text-muted">
+                      Proposals appear after a failure diagnosis finishes.
+                    </p>
+                    {!groupHref ? (
+                      <Link
+                        className="ui-button"
+                        href={workspaceFailureGroupsPath(workspaceSlug, factoryQuery)}
+                      >
+                        View failure groups
+                      </Link>
+                    ) : null}
+                  </>
+                ) : reviewState.data && !after.data ? (
+                  <Link className="ui-button" href={filterHref()}>
+                    Show all discussion states
+                  </Link>
+                ) : null}
+              </div>
+            )}
+            {after.data || nextCursor ? (
+              <nav
+                aria-label="Proposal pages"
+                className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3 sm:px-5"
+              >
+                {after.data ? (
+                  <Link
+                    className="ui-button"
+                    href={workspaceImprovementsPath(workspaceSlug, query)}
+                  >
+                    First page
+                  </Link>
+                ) : null}
+                {nextCursor ? (
+                  <Link
+                    className="ui-button"
+                    href={workspaceImprovementsPath(workspaceSlug, {
+                      ...query,
+                      after: nextCursor,
+                    })}
+                  >
+                    More proposals
+                  </Link>
+                ) : null}
+              </nav>
+            ) : null}
+          </section>
+        </ContentSection>
       </div>
     </PageContainer>
   );

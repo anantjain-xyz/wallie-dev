@@ -3,7 +3,9 @@ import "server-only";
 import Link from "next/link";
 import type { z } from "zod/v4";
 
-import { PageSection } from "@/components/ui/page-shell";
+import { formatCount, formatUtcDay } from "@/components/insights/format";
+import { StatTile, StatTiles } from "@/components/insights/stat-tiles";
+import { ContentSection } from "@/components/ui/page-sections";
 import { Status } from "@/components/ui/status";
 import { runAttemptHref } from "@/features/factory-scorers/run-evaluation-governance";
 import { browserEvidencePath } from "@/features/wallie/browser-evidence-contracts";
@@ -23,61 +25,47 @@ type Diagnosis = z.infer<typeof diagnosisReceiptSchema>;
 type DiagnosisMember = z.infer<typeof diagnosisMemberSchema>;
 type Scope = NonNullable<Awaited<ReturnType<typeof loadImprovementScope>>>;
 
-function ExactEvidence({
-  member,
-  label,
-  workspaceSlug,
-}: {
-  member: DiagnosisMember;
-  label: string;
-  workspaceSlug: string;
-}) {
-  const evidenceLink =
-    member.source_kind === "scorer" && member.evaluation_attempt_id
-      ? {
-          href: runAttemptHref(workspaceSlug, member.run_id, member.evaluation_attempt_id),
-          label: "Open evaluation",
-        }
-      : member.source_kind === "validation"
-        ? {
-            href: browserEvidencePath(member.session_id, { runId: member.run_id }),
-            label: "Open validation receipt",
-          }
-        : null;
+const link =
+  "underline decoration-border-strong underline-offset-4 hover:text-accent [overflow-wrap:anywhere]";
 
-  return (
-    <li id={`evidence-${member.member_id}`} className="min-w-0 space-y-2 p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Link
-          className="type-label font-semibold underline-offset-4 hover:underline [overflow-wrap:anywhere]"
-          href={workspaceRunDetailPath(workspaceSlug, member.run_id, {
-            attempt: member.run_attempt_count,
-          })}
-          prefetch={false}
-        >
-          {label}
-        </Link>
-      </div>
-      {evidenceLink ? (
-        <Link className="ui-button" href={evidenceLink.href} prefetch={false}>
-          {evidenceLink.label}
-        </Link>
-      ) : null}
-    </li>
-  );
+function evidenceLink(workspaceSlug: string, member: DiagnosisMember) {
+  if (member.source_kind === "scorer" && member.evaluation_attempt_id) {
+    return {
+      href: runAttemptHref(workspaceSlug, member.run_id, member.evaluation_attempt_id),
+      label: "Open evaluation",
+    };
+  }
+  if (member.source_kind === "validation") {
+    return {
+      href: browserEvidencePath(member.session_id, { runId: member.run_id }),
+      label: "Open validation receipt",
+    };
+  }
+  return null;
+}
+
+/** One line for the collapsed adopted layout. */
+export function evidenceSummary(diagnosis: Diagnosis | null) {
+  if (diagnosis?.evidence_state !== "available") return "Evidence unavailable";
+  return `${formatCount(diagnosis.support_count)} sessions with usable evidence, ${formatCount(diagnosis.minimum_support)} needed · diagnosed ${formatUtcDay(diagnosis.finished_at ?? diagnosis.requested_at)}`;
 }
 
 export async function ImprovementEvidence({
+  cohortId,
   diagnosis,
   diagnosisId,
-  cohortId,
+  failureCount,
   scope,
+  sectionId = "evidence",
   workspaceSlug,
 }: {
+  cohortId: string | null;
   diagnosis: Diagnosis | null;
   diagnosisId: string;
-  cohortId: string | null;
+  /** Failures in the source group, or null when the group could not be read. */
+  failureCount: number | null;
   scope: Scope;
+  sectionId?: string;
   workspaceSlug: string;
 }) {
   const { supabase, workspaceId, factoryId } = scope;
@@ -110,110 +98,82 @@ export async function ImprovementEvidence({
       : null,
   ]);
   const byRun = new Map(runs?.data?.map((run) => [run.id, run]));
-  const labels = new Map<string, string>();
-  const counts = new Map<string, number>();
-  for (const member of evidence) {
+  function runLabel(member: DiagnosisMember) {
     const found = byRun.get(member.run_id);
     const run =
       found?.session_id === member.session_id && found.attempt_count === member.run_attempt_count
         ? found
         : null;
     const session = run?.session;
-    const stage = run?.stage_name || member.stage_slug || run?.stage_slug;
-    const label = [
-      session ? `Session #${session.number}: ${session.title}` : null,
-      stage || (!session ? "Run name unavailable" : null),
-      `Attempt ${member.run_attempt_count}`,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-    labels.set(member.member_id, label);
-    counts.set(label, (counts.get(label) ?? 0) + 1);
+    return {
+      title: session ? `Session #${session.number}: ${session.title}` : "Run name unavailable",
+      detail: [
+        run?.stage_name || member.stage_slug || run?.stage_slug,
+        `attempt ${member.run_attempt_count}`,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    };
   }
-  function runLabel(member: DiagnosisMember) {
-    const label =
-      labels.get(member.member_id) ?? `Run name unavailable · Attempt ${member.run_attempt_count}`;
-    return (counts.get(label) ?? 0) > 1 ? `${label} · ${member.run_id.slice(-8)}` : label;
-  }
+  const citedRuns = new Set(evidence.map(({ run_id }) => run_id)).size;
+  const anchored = new Set<string>();
+  const enough = visible && diagnosis.support_count >= diagnosis.minimum_support;
+  const groupHref = cohortId
+    ? workspaceFailureGroupPath(workspaceSlug, cohortId, { factory: factoryId })
+    : null;
 
   return (
-    <PageSection anchorId="evidence" title="Evidence and attribution">
-      <div className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">
-        <div className="flex flex-wrap items-center gap-2">
-          {cohortId ? (
-            <Link
-              className="ui-button"
-              href={workspaceFailureGroupPath(workspaceSlug, cohortId, { factory: factoryId })}
-              prefetch={false}
-            >
-              Open failure group
-            </Link>
-          ) : null}
-          {diagnosis ? (
-            <Link
-              className="ui-button"
-              href={`/api/workspaces/${workspaceId}/factories/${factoryId}/diagnoses/${diagnosisId}`}
-              prefetch={false}
-            >
-              Open diagnosis receipt (JSON)
-            </Link>
-          ) : null}
-        </div>
-        {diagnosis ? (
-          <dl className="grid gap-3 text-sm sm:grid-cols-2">
-            <div className="min-w-0 space-y-1">
-              <dt className="type-annotation text-muted">Diagnosis agent</dt>
-              <dd>
-                <Link
-                  className="underline underline-offset-4 [overflow-wrap:anywhere]"
-                  href={workspaceAgentDetailPath(workspaceSlug, diagnosis.agent_id, {
-                    factory: factoryId,
-                    revision: diagnosis.prompt_revision_id,
-                  })}
-                  prefetch={false}
-                >
-                  {prompt?.data
-                    ? `${prompt.data.factory_agents.name} · Prompt v${prompt.data.revision_number}`
-                    : "Diagnosis agent or prompt name unavailable"}
-                </Link>
-              </dd>
-            </div>
-            <div className="min-w-0 space-y-1">
-              <dt className="type-annotation text-muted">Diagnosis model</dt>
-              <dd className="[overflow-wrap:anywhere]">{diagnosis.model_id}</dd>
-            </div>
-          </dl>
-        ) : null}
+    <ContentSection
+      actions={
+        groupHref ? (
+          <Link className={`type-secondary ${link}`} href={groupHref} prefetch={false}>
+            Open failure group
+          </Link>
+        ) : undefined
+      }
+      description="Why this change was proposed: the diagnosis of the failure group and the runs it cites."
+      headingId={`${sectionId}-title`}
+      id={sectionId}
+      number={1}
+      title="Evidence"
+    >
+      <div className="ui-sheet min-w-0">
         {!visible ? (
-          <div className="space-y-2">
+          <div className="space-y-2 p-4 sm:p-5">
             <Status compact value="blocked" label="Evidence unavailable" />
             <p className="type-secondary text-muted">
-              The saved proposal and its discussion remain available.
+              The diagnosis evidence is no longer available. The saved proposal and its discussion
+              remain available.
             </p>
           </div>
         ) : (
           <>
-            <div className="space-y-2">
-              <Status
-                compact
-                value={
-                  diagnosis.support_count < diagnosis.minimum_support
-                    ? "needs_attention"
-                    : "complete"
-                }
-                label={
-                  diagnosis.support_count < diagnosis.minimum_support
-                    ? "Inconclusive evidence"
-                    : "Retained evidence"
-                }
+            <StatTiles label="Evidence">
+              <StatTile
+                label="Failures in group"
+                note={failureCount === null ? "The failure group could not be read." : undefined}
+                value={failureCount === null ? null : formatCount(failureCount)}
               />
-              <p className="type-secondary text-muted">
-                {diagnosis.support_count} of {diagnosis.minimum_support} independent sessions needed
-                for qualified support
-              </p>
-            </div>
+              <StatTile
+                label="Sessions with usable evidence"
+                note={
+                  <Status
+                    compact
+                    label={enough ? "Enough evidence" : "Not enough evidence"}
+                    value={enough ? "complete" : "needs_attention"}
+                  />
+                }
+                unit={`of ${formatCount(diagnosis.minimum_support)} needed`}
+                value={formatCount(diagnosis.support_count)}
+              />
+              <StatTile
+                label="Runs cited"
+                note={`Across ${formatCount(claims.length)} likely ${claims.length === 1 ? "cause" : "causes"}`}
+                value={formatCount(citedRuns)}
+              />
+            </StatTiles>
             {diagnosis.result ? (
-              <div className="space-y-1">
+              <div className="space-y-2 border-t border-border px-4 py-4 sm:px-5">
                 <p className="type-secondary whitespace-pre-wrap [overflow-wrap:anywhere]">
                   {diagnosis.result.summary}
                 </p>
@@ -223,53 +183,112 @@ export async function ImprovementEvidence({
               </div>
             ) : null}
             {claims.length ? (
-              <ul
-                className="divide-y divide-border rounded-md border border-border"
-                aria-label="Cited hypotheses"
-              >
-                {claims.map((claim, index) => (
-                  <li key={index} className="min-w-0 space-y-1 p-3">
-                    <p className="type-secondary whitespace-pre-wrap [overflow-wrap:anywhere]">
-                      {claim.inferred_cause}
-                    </p>
-                    <p className="type-secondary whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">
-                      {claim.uncertainty}
-                    </p>
-                    <div className="flex flex-wrap gap-x-3 gap-y-1">
-                      {evidence
-                        .filter((member) => claim.member_ids.includes(member.member_id))
-                        .map((member) => (
-                          <a
-                            key={member.member_id}
-                            className="type-annotation text-accent underline underline-offset-4 [overflow-wrap:anywhere]"
-                            href={`#evidence-${member.member_id}`}
-                          >
-                            {runLabel(member)}
-                          </a>
-                        ))}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {evidence.length ? (
-              <ul
-                aria-label="Cited run evidence"
-                className="divide-y divide-border rounded-md border border-border"
-              >
-                {evidence.map((member) => (
-                  <ExactEvidence
-                    key={member.member_id}
-                    member={member}
-                    label={runLabel(member)}
-                    workspaceSlug={workspaceSlug}
-                  />
-                ))}
-              </ul>
+              <div className="overflow-x-auto border-t border-border">
+                <table className="w-full min-w-[560px] text-left text-[13px] leading-5">
+                  <caption className="sr-only">Likely causes and cited runs</caption>
+                  <thead>
+                    <tr className="type-annotation border-b border-border text-muted">
+                      <th className="w-[46%] px-4 py-2 font-medium sm:pl-5" scope="col">
+                        Likely cause
+                      </th>
+                      <th className="px-3 py-2 font-medium sm:pr-5" scope="col">
+                        Cited runs and evidence
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {claims.map((claim, index) => {
+                      const members = evidence.filter((member) =>
+                        claim.member_ids.includes(member.member_id),
+                      );
+                      return (
+                        <tr className="align-top" key={index}>
+                          <td className="px-4 py-3 sm:pl-5">
+                            <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                              {claim.inferred_cause}
+                            </p>
+                            <p className="type-annotation mt-1 whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">
+                              {claim.uncertainty}
+                            </p>
+                          </td>
+                          <td className="px-3 py-3 sm:pr-5">
+                            <ul className="space-y-2">
+                              {members.map((member) => {
+                                const label = runLabel(member);
+                                const target = evidenceLink(workspaceSlug, member);
+                                // Saved links target `#evidence-<member_id>`; a member cited by
+                                // several causes keeps the id on its first row only.
+                                const anchor = anchored.has(member.member_id)
+                                  ? undefined
+                                  : `evidence-${member.member_id}`;
+                                anchored.add(member.member_id);
+                                return (
+                                  <li className="scroll-mt-24" id={anchor} key={member.member_id}>
+                                    <Link
+                                      className={link}
+                                      href={workspaceRunDetailPath(workspaceSlug, member.run_id, {
+                                        attempt: member.run_attempt_count,
+                                      })}
+                                      prefetch={false}
+                                    >
+                                      {label.title}
+                                    </Link>
+                                    <span className="type-annotation block text-muted">
+                                      {label.detail}
+                                      {target ? (
+                                        <>
+                                          {" · "}
+                                          <Link
+                                            className={link}
+                                            href={target.href}
+                                            prefetch={false}
+                                          >
+                                            {target.label}
+                                          </Link>
+                                        </>
+                                      ) : null}
+                                    </span>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             ) : null}
           </>
         )}
+        {diagnosis ? (
+          <div className="type-secondary flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border px-4 py-3 text-muted sm:px-5">
+            <span>
+              Diagnosed {formatUtcDay(diagnosis.finished_at ?? diagnosis.requested_at)} by{" "}
+              <Link
+                className={link}
+                href={workspaceAgentDetailPath(workspaceSlug, diagnosis.agent_id, {
+                  factory: factoryId,
+                  revision: diagnosis.prompt_revision_id,
+                })}
+                prefetch={false}
+              >
+                {prompt?.data
+                  ? `${prompt.data.factory_agents.name} · Prompt v${prompt.data.revision_number}`
+                  : "Diagnosis agent or prompt name unavailable"}
+              </Link>
+            </span>
+            <Link
+              className={link}
+              href={`/api/workspaces/${workspaceId}/factories/${factoryId}/diagnoses/${diagnosisId}`}
+              prefetch={false}
+            >
+              Diagnosis receipt (JSON)
+            </Link>
+          </div>
+        ) : null}
       </div>
-    </PageSection>
+    </ContentSection>
   );
 }
