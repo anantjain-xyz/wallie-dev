@@ -241,11 +241,12 @@ test("a manager freezes both Workerd harness pins and configures a live schedule
     );
     expect(await readResponse(otherConnection, 200)).toEqual({ connection: null });
 
-    await page.getByRole("link", { name: "Compare configurations", exact: true }).click();
+    await page.getByRole("link", { name: "Run comparison", exact: true }).first().click();
     const form = page.getByRole("form", { name: "Benchmark comparison" });
     const baseline = form.getByRole("group", { name: "Baseline" });
     const candidate = form.getByRole("group", { name: "Candidate" });
     await selectWorkerd(baseline, "codex", definitionId);
+    await candidate.getByRole("button", { name: "Several", exact: true }).click();
     await selectWorkerd(candidate, "opencode", definitionId);
     for (const [card, name, qualification] of [
       [baseline, "Codex 0.88.0", codexId],
@@ -261,7 +262,7 @@ test("a manager freezes both Workerd harness pins and configures a live schedule
     await selectDropdownOption(policy, suite.policyRevisionId);
     await expect(policy).toHaveText(/blocked/i);
     await form.getByRole("spinbutton", { name: "Repetitions" }).fill("1");
-    const freeze = form.getByRole("button", { name: "Freeze comparison", exact: true });
+    const freeze = form.getByRole("button", { name: "Save plan", exact: true });
     await expect(freeze).toBeEnabled();
     await capture(page, info, "benchmark-live-workerd-pins");
 
@@ -285,10 +286,10 @@ test("a manager freezes both Workerd harness pins and configures a live schedule
       materializedTrialCount: 2,
       eligibleTrialCount: 2,
     });
-    await expect(form.getByText("Comparison frozen", { exact: true })).toBeVisible();
     await expect(
-      form.getByText("2 planned · 2 eligible · 0 ineligible", { exact: true }),
+      form.getByText("Plan saved. Nothing is running yet.", { exact: true }),
     ).toBeVisible();
+    await expect(form.getByText("2 trials will run · 0 left out", { exact: true })).toBeVisible();
     await capture(page, info, "benchmark-live-workerd-frozen");
 
     const candidates = checked(

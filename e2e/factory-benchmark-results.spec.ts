@@ -50,8 +50,8 @@ test("comparison pages and immutable exports reconcile every frozen trial", asyn
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await signInViaMagicLink(page, suitePath, { baseURL: fixture.app, email: fixture.ownerEmail });
     const savedComparison = page
-      .locator("#frozen-comparisons")
-      .getByRole("link", { name: /^Comparison from / });
+      .locator("#results")
+      .getByRole("link", { name: /^Comparison saved / });
     await expect(savedComparison).toHaveCount(1);
     await savedComparison.focus();
     await page.keyboard.press("Enter");
