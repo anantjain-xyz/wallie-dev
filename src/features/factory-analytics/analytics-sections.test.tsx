@@ -157,7 +157,7 @@ it("asks for a scorer when none checks the factory, and still shows reverts", ()
           nextCohort: null,
           nextRevision: null,
           trend: null,
-          revisionId: undefined,
+          revisionId: "",
           policyId: undefined,
         },
         revisionHref: () => "#",

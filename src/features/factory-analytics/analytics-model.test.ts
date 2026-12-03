@@ -13,7 +13,7 @@ import {
   revertBreakdown,
   throughputRows,
 } from "./analytics-model";
-import { recoverAnalyticsFilters } from "./analytics-query";
+import { recoverAnalyticsFilters, type AnalyticsWindow } from "./analytics-query";
 import {
   blankPeriod,
   costSummary,
@@ -30,7 +30,10 @@ const { query } = recoverAnalyticsFilters(
 const previous = query.comparison!;
 const links = { reviews: "/inbox?kind=review", retry: "/analytics" };
 
-function withThroughput(window: typeof query, overrides: Parameters<typeof throughputSummary>[1]) {
+function withThroughput(
+  window: AnalyticsWindow,
+  overrides: Parameters<typeof throughputSummary>[1],
+) {
   return {
     ...readyPeriod(window),
     throughput: { status: "ready" as const, data: throughputSummary(window, overrides) },
@@ -98,7 +101,7 @@ describe("timing", () => {
       comparable: false,
       reason: "some sessions in this period have not merged yet",
     });
-    const done = (window: typeof query) => ({
+    const done = (window: AnalyticsWindow) => ({
       ...readyPeriod(window),
       flow: {
         status: "ready" as const,

@@ -189,9 +189,9 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
     await expect(page.getByRole("region", { name: "What it costs" })).toContainText(
       formatUsd(fixture.expected.knownCostUsd, { precision: "cents" }),
     );
-    const throughput = page.getByRole("region", { name: "What produced the merges" });
+    const merges = page.getByRole("region", { name: "What produced the merges" });
     const bucket = (label: string) =>
-      throughput
+      merges
         .getByRole("row", { name: new RegExp(`^${label}`) })
         .getByRole("cell")
         .first();
@@ -276,7 +276,7 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
     ).toHaveCount(0);
 
     await page.goto(analytics);
-    await throughput.getByRole("link", { name: "Browser", exact: true }).press("Enter");
+    await merges.getByRole("link", { name: "Browser", exact: true }).press("Enter");
     await expect(
       evidence.getByText("Credential and budget details are restricted to factory managers.", {
         exact: true,
@@ -289,18 +289,18 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
     await expect(evidence).toContainText(fixture.mergeObservationId);
     await expect(evidence).toContainText(fixture.browserRequestReceiptId);
     await page.goto(analytics);
-    await throughput.getByRole("link", { name: "Source not recorded", exact: true }).press("Enter");
+    await merges.getByRole("link", { name: "Source not recorded", exact: true }).press("Enter");
     await expect(
       evidence.locator(`a[href^="${workspace}/runs/${fixture.producingRunId}"]`),
     ).toHaveCount(0);
     await expect(evidence.getByRole("link", { name: "Session #81", exact: true })).toBeVisible();
 
     await page.goto(analytics);
-    await throughput.getByRole("link", { name: "Model", exact: true }).click();
+    await merges.getByRole("link", { name: "Model", exact: true }).click();
     await expect(page).toHaveURL(/[?&]dimension=model(?:&|#|$)/);
     await expect(bucket("gpt-5.5")).toContainText("1");
     await expect(bucket("No linked run")).toContainText("3");
-    await throughput.getByRole("link", { name: "gpt-5.5", exact: true }).press("Enter");
+    await merges.getByRole("link", { name: "gpt-5.5", exact: true }).press("Enter");
     await expect(evidence.getByRole("link", { name: /^Open run · attempt / })).toHaveAttribute(
       "href",
       `${workspace}/runs/${fixture.producingRunId}?attempt=1`,
@@ -309,7 +309,7 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
     await page.goto(
       `${workspace}/analytics?${new URLSearchParams({ ...scope, dimension: "model" })}`,
     );
-    await throughput.getByRole("link", { name: "Person", exact: true }).click();
+    await merges.getByRole("link", { name: "Person", exact: true }).click();
     await expect(page).toHaveURL(/[?&]dimension=person(?:&|#|$)/);
     await expect(bucket("Morgan Example · Owner")).toContainText("4");
 
