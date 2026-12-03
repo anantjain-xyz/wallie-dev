@@ -20,7 +20,6 @@ export type NavigationLink = {
   active: boolean;
   href: string;
   label: string;
-  opensInNewTab?: true;
 };
 
 export type NavigationGroup = {
@@ -87,7 +86,7 @@ export function getGroupedWorkspaceNavigation({
   }
 
   let tabs: NavigationLink[] = [];
-  let sections: NavigationLink[] = [];
+  let sections: NavigationGroup | null = null;
   let groups: NavigationGroup[] = [];
   if (destination === "insights") {
     tabs = [
@@ -96,8 +95,13 @@ export function getGroupedWorkspaceNavigation({
       tab("benchmarks", "Benchmarks"),
       tab("runs", "Runs"),
     ];
+    groups = [{ id: "insights", items: tabs }];
     if (location?.tab === "Failures") {
-      sections = [routeTab("failures", "Failure groups"), routeTab("improvements", "Improvements")];
+      sections = {
+        id: "failures",
+        label: "Failures",
+        items: [routeTab("failures", "Failure groups"), routeTab("improvements", "Improvements")],
+      };
     }
   } else if (destination === "factory") {
     const candidateGroups: NavigationGroup[] = [
