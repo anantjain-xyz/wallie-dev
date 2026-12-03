@@ -254,8 +254,9 @@ export function FailureGroupActions({
             : response.status === 409
               ? " A diagnosis for this group may already be running."
               : "";
-        // The server answered, so the next attempt is a new request.
-        previousDiagnosis.current = null;
+        // A refusal proves nothing was queued, so the next attempt is a new
+        // request. A server error doesn't, so a retry keeps the same ID.
+        if (response.status < 500) previousDiagnosis.current = null;
         setDiagnosis({
           kind: "error",
           message: `${error.success ? error.data.error : "Could not request the diagnosis."}${hint}`,
@@ -770,12 +771,15 @@ function SplitForm({
 /** The outcome of a split, or of a rename once its dialog has closed. */
 export function ReviewOutcome() {
   const { conflict, message, refreshing, reload } = useActions();
-  if (!message || message.action === "dismiss") return null;
-  if (message.action === "label" && message.error) return null;
+  // Dismissal and rename errors are shown inside their dialogs. Once a dialog
+  // closes on a conflict, the reload still has to be reachable here.
+  const shown =
+    message && message.action !== "dismiss" && !(message.action === "label" && message.error);
+  if (!shown && !conflict) return null;
   return (
     <div className="space-y-2 border-t border-border px-4 py-3 sm:px-5">
-      <p className="type-secondary" role={message.error ? "alert" : "status"}>
-        {message.text}
+      <p className="type-secondary" role={shown && !message.error ? "status" : "alert"}>
+        {shown ? message.text : "This group changed. Reload it before making another change."}
       </p>
       {conflict ? (
         <button className="ui-button" disabled={refreshing} onClick={reload} type="button">

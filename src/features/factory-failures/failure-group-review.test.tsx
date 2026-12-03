@@ -318,3 +318,49 @@ it("names the missing piece when the diagnosis can't be requested", async () => 
     within(await screen.findByRole("dialog")).getByRole("link", { name: "Open agents" }),
   ).toHaveProperty("href", expect.stringContaining("/agents"));
 });
+
+it("offers a reload after a dismissal conflict once the dialog closes", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValue(
+        Response.json({ error: "This group changed. Reload it before saving." }, { status: 409 }),
+      ),
+  );
+  render(
+    <Actions>
+      <DismissGroupButton />
+      <ReviewOutcome />
+    </Actions>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss group" }));
+  const dialog = await screen.findByRole("alertdialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Dismiss group" }));
+  await within(dialog).findByText("This group changed. Reload it before saving.");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "Reload group" }));
+  expect(refresh).toHaveBeenCalledOnce();
+});
+
+it("keeps the diagnosis request ID after a server error", async () => {
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ error: "Unexpected error." }, { status: 500 }))
+    .mockResolvedValueOnce(receipt("queued"));
+  vi.stubGlobal("fetch", fetchMock);
+  render(
+    <Actions agents={agents}>
+      <DiagnosisButton agentsHref="/agents" improvementsHref="/improvements" />
+    </Actions>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Request diagnosis" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Request diagnosis" }));
+  await within(dialog).findByRole("alert");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Request diagnosis" }));
+  await within(dialog).findByText("Diagnosis queued. This page updates while it runs.");
+  const [first, second] = fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init!.body)));
+  expect(second.requestId).toBe(first.requestId);
+});
