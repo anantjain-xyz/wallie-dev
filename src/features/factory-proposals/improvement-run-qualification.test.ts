@@ -15,6 +15,7 @@ const choices: QualificationChoices = {
   scorers: [],
   profiles: [],
   availability: {},
+  initial: { targeted: "", holdout: "" },
 };
 
 const fields = {
@@ -59,6 +60,12 @@ it.each([
   [{ holdoutSuite: id(4) }, "different targeted and held-out suites"],
   [{ minimumCoverage: "" }, "Fill in every limit and threshold."],
   [{ executionReserve: "5" }, "must cover one trial’s reserve"],
+  [{ minimumPassRate: "90.004" }, "at most two decimal places"],
 ])("refuses incomplete forms %#", (override, error) => {
   expect(qualificationCommand(choices, { ...fields, ...override }, id(9)).error).toContain(error);
+});
+
+it("keeps two decimal places of a percent as basis points", () => {
+  const result = qualificationCommand(choices, { ...fields, minimumPassRate: "90.01" }, id(9));
+  expect(result.command?.thresholds.minimumCandidatePassRateBps).toBe(9001);
 });

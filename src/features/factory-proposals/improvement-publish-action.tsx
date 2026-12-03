@@ -5,6 +5,12 @@ import { useState } from "react";
 
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 
+import {
+  ImprovementRequestStalled,
+  postImprovementCommand,
+  routeError,
+} from "./improvement-request";
+
 /**
  * Opens (or, when a previous attempt is still pending, resumes) the GitHub pull
  * request for a qualified revision. The route takes no body and is idempotent
@@ -27,13 +33,9 @@ export function ImprovementPublishAction({
     setPending(true);
     setError(null);
     try {
-      const response = await fetch(endpoint, { method: "POST" });
-      const result: unknown = await response.json().catch(() => null);
+      const response = await postImprovementCommand(endpoint, {});
       if (!response.ok) {
-        const message = result && typeof result === "object" && "error" in result && result.error;
-        throw new Error(
-          typeof message === "string" ? message : "Could not open the pull request. Try again.",
-        );
+        throw new Error(routeError(response.body) ?? "Could not open the pull request. Try again.");
       }
       setNotice(
         response.status === 202
@@ -44,7 +46,11 @@ export function ImprovementPublishAction({
       router.refresh();
     } catch (failure) {
       setError(
-        failure instanceof Error ? failure.message : "Could not open the pull request. Try again.",
+        failure instanceof ImprovementRequestStalled
+          ? "No response yet. Wallie may still be opening the pull request. Retry to resume the same revision, or reload to check."
+          : failure instanceof Error
+            ? failure.message
+            : "Could not open the pull request. Try again.",
       );
     } finally {
       setPending(false);

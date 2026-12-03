@@ -76,7 +76,10 @@ export async function loadQualificationChoices(
     if (!latest.has(revision.suite_id)) latest.set(revision.suite_id, revision);
   }
   const suiteRevisions = [...latest.values()].slice(0, MAX_SUITES);
-  if (suiteRevisions.length < 2) {
+  if (
+    !suiteRevisions.some(({ purpose }) => purpose === "regression") ||
+    !suiteRevisions.some(({ purpose }) => purpose === "holdout")
+  ) {
     return {
       kind: "blocked",
       reason: "Qualification needs two benchmark suites: one targeted and one held-out.",
@@ -100,6 +103,13 @@ export async function loadQualificationChoices(
       }),
     ),
   );
+  // A failed read is not a missing runtime: say so instead of asking for setup that may exist.
+  if (profileReads.some(({ error }) => error)) {
+    return {
+      kind: "blocked",
+      reason: "Could not load the runtime qualifications. Reload to retry.",
+    };
+  }
   const profiles = new Map<string, string>();
   const availability: Record<string, string[]> = {};
   suiteRevisions.forEach((suite, index) => {
@@ -125,11 +135,12 @@ export async function loadQualificationChoices(
       }
     }
   });
-  if (!profiles.size) {
+  const initial = firstSharedPair(suiteRevisions, availability);
+  if (!initial) {
     return {
       kind: "blocked",
       reason:
-        "No Workerd runtime qualification covers both the active release and this candidate. Qualify one in Benchmarks first.",
+        "No Workerd runtime qualification covers both the active release and this candidate on a targeted and a held-out suite. Qualify one in Benchmarks first.",
     };
   }
 
@@ -154,6 +165,26 @@ export async function loadQualificationChoices(
       })),
       profiles: [...profiles].map(([value, label]) => ({ value, label })),
       availability,
+      initial,
     },
   };
+}
+
+/**
+ * The first targeted (regression) and held-out suite pair that shares a usable
+ * runtime, or null. "Ready" must mean the form can submit the pair it opens with.
+ */
+export function firstSharedPair(
+  suites: readonly { id: string; purpose: string }[],
+  availability: Readonly<Record<string, readonly string[]>>,
+) {
+  for (const targeted of suites.filter(({ purpose }) => purpose === "regression")) {
+    for (const holdout of suites.filter(({ purpose }) => purpose === "holdout")) {
+      const shared = (availability[targeted.id] ?? []).some((id) =>
+        (availability[holdout.id] ?? []).includes(id),
+      );
+      if (shared) return { targeted: targeted.id, holdout: holdout.id };
+    }
+  }
+  return null;
 }

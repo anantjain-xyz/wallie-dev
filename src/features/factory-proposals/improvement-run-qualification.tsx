@@ -7,6 +7,12 @@ import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Dialog, DialogContent, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
 import { SelectField, type SelectOption } from "@/components/ui/select";
 
+import {
+  ImprovementRequestStalled,
+  postImprovementCommand,
+  routeError,
+} from "./improvement-request";
+
 export type QualificationChoices = {
   inferenceConnectionRevision: string;
   baseRevisionId: string;
@@ -17,9 +23,20 @@ export type QualificationChoices = {
   profiles: readonly SelectOption[];
   /** Runtime qualifications usable for both arms, per suite revision. */
   availability: Readonly<Record<string, readonly string[]>>;
+  /** A targeted and held-out pair that shares at least one runtime, selected first. */
+  initial: { targeted: string; holdout: string };
 };
 
 const percentToBps = (value: number) => Math.round(value * 100);
+/** Basis points hold two decimal places of a percent; anything finer would be rounded away. */
+const fitsBps = (value: number) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6;
+const percentFields = [
+  "minimumCoverage",
+  "minimumPassRate",
+  "maxPassRateDrop",
+  "maxCostIncrease",
+  "maxLatencyIncrease",
+];
 
 /**
  * Builds the validation command from the form. Percentages are entered as
@@ -59,6 +76,9 @@ export function qualificationCommand(
   ];
   if (numbers.some((name) => fields[name] === "" || !Number.isFinite(number(name)))) {
     return { error: "Fill in every limit and threshold." };
+  }
+  if (percentFields.some((name) => !fitsBps(number(name)))) {
+    return { error: "Enter percentages and points with at most two decimal places." };
   }
   if (
     number("executionReserve") > Math.min(number("targetedBudget"), number("holdoutBudget")) ||
@@ -155,12 +175,11 @@ export function ImprovementRunQualification({
   const [error, setError] = useState<string | null>(null);
   // One request ID per dialog session, so a retry after a lost response replays.
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
-  const [targeted, setTargeted] = useState(
-    () => choices.suites.find(({ purpose }) => purpose !== "holdout")?.value ?? "",
-  );
-  const [holdout, setHoldout] = useState(
-    () => choices.suites.find(({ purpose }) => purpose === "holdout")?.value ?? "",
-  );
+  const [targeted, setTargeted] = useState(choices.initial.targeted);
+  const [holdout, setHoldout] = useState(choices.initial.holdout);
+  // The validation RPC requires a regression suite as targeted and a holdout suite as held-out.
+  const targetedSuites = choices.suites.filter(({ purpose }) => purpose === "regression");
+  const holdoutSuites = choices.suites.filter(({ purpose }) => purpose === "holdout");
   const [profile, setProfile] = useState("");
   const usable = new Set(
     (choices.availability[targeted] ?? []).filter((id) =>
@@ -182,24 +201,24 @@ export function ImprovementRunQualification({
     setPending(true);
     setError(null);
     try {
-      const response = await fetch(endpoint, {
-        method: "POST",
+      const response = await postImprovementCommand(endpoint, {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(built.command),
       });
       if (!response.ok) {
-        const result: unknown = await response.json().catch(() => null);
-        const message = result && typeof result === "object" && "error" in result && result.error;
-        throw new Error(
-          typeof message === "string" ? message : "Could not start qualification. Try again.",
-        );
+        throw new Error(routeError(response.body) ?? "Could not start qualification. Try again.");
       }
       setStarted(true);
       setOpen(false);
       router.refresh();
     } catch (failure) {
+      // The form keeps its values and request ID, so a retry replays the same command.
       setError(
-        failure instanceof Error ? failure.message : "Could not start qualification. Try again.",
+        failure instanceof ImprovementRequestStalled
+          ? "No response yet. Qualification may already have started. Start again to resend the same request, or reload to check."
+          : failure instanceof Error
+            ? failure.message
+            : "Could not start qualification. Try again.",
       );
     } finally {
       setPending(false);
@@ -235,7 +254,7 @@ export function ImprovementRunQualification({
               label="Targeted suite"
               name="targetedSuite"
               onValueChange={setTargeted}
-              options={choices.suites}
+              options={targetedSuites}
               required
               value={targeted}
               wrap
@@ -244,7 +263,7 @@ export function ImprovementRunQualification({
               label="Held-out suite"
               name="holdoutSuite"
               onValueChange={setHoldout}
-              options={choices.suites}
+              options={holdoutSuites}
               required
               value={holdout}
               wrap
