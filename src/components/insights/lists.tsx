@@ -45,7 +45,7 @@ export function Stepper({
             step.state === "current" && "border-accent",
             step.state === "upcoming" && "border-border",
           )}
-          key={step.key ?? `${index}:${step.label}`}
+          key={step.key === undefined ? `step:${index}:${step.label}` : `key:${step.key}`}
         >
           <span
             aria-hidden="true"

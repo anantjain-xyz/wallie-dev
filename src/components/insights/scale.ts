@@ -135,6 +135,9 @@ export function axisFraction(axis: Pick<ValueAxis, "max" | "min">, value: number
   return (value - axis.min) / (axis.max - axis.min);
 }
 
+/** Enough to separate ticks a millionth of a percent apart; beyond that the short labels stand. */
+const MAX_EXTRA_TICK_DIGITS = 8;
+
 /**
  * Tick labels for an axis. The short tick format can round neighbouring ticks
  * to the same text (0.05% and 0.1% both print "0%"); when it does, the labels
@@ -148,7 +151,7 @@ export function tickLabels(axis: ValueAxis, format: ValueFormat): string[] {
     );
   const short = axis.ticks.map((tick) => formatTick(tick, format));
   if (distinct(short)) return short;
-  for (let digits = 1; digits <= 4; digits += 1) {
+  for (let digits = 1; digits <= MAX_EXTRA_TICK_DIGITS; digits += 1) {
     const precise = axis.ticks.map((tick) => preciseTick(tick, format, digits));
     // A money label must also be the tick's exact amount: $0.013 against a
     // tick at $0.0125 would misstate where the grid line sits.

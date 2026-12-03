@@ -47,6 +47,22 @@ describe("Stepper keys", () => {
     expect(errors).not.toHaveBeenCalled();
     errors.mockRestore();
   });
+
+  it("keeps a caller's key apart from another step's positional key", () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    render(
+      <Stepper
+        label="Review loop"
+        steps={[
+          { key: "1:Review", label: "Plan", state: "done" },
+          { label: "Review", state: "current" },
+        ]}
+      />,
+    );
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
+  });
 });
 
 describe("NextSteps", () => {
