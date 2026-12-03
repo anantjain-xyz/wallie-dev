@@ -12,11 +12,7 @@ import {
 } from "../src/lib/factory-proposals/workbench-contracts";
 import { signInViaMagicLink } from "./helpers/auth";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
-import {
-  selectDropdownOption,
-  selectWorkspaceFactory,
-  workspaceFactoryPicker,
-} from "./helpers/select";
+import { selectWorkspaceFactory, workspaceFactoryPicker } from "./helpers/select";
 
 const sourceSchema = z.object({
   cohortId: z.uuid(),
@@ -157,50 +153,46 @@ test("reviews exact proposal revisions and preserves discussion after dismissal"
     await expect(
       main.getByRole("link", { name: "Failure group: Reconciliation quality", exact: true }),
     ).toBeVisible();
-    await test.step("updates the review state on selection and preserves the failure group", async () => {
-      const filter = main.getByRole("combobox", { name: "Review state", exact: true });
-      const listbox = page.getByRole("listbox", { name: "Review state", exact: true });
+    await test.step("filters by discussion state and preserves the failure group", async () => {
+      const filters = main.getByRole("group", { name: "Improvement filters", exact: true });
       const filterUrl = new URL(page.url());
 
-      await expect(filter).toHaveText("All");
-      await filter.press("ArrowDown");
-      await expect(listbox.getByRole("option")).toHaveText([
+      await expect(filters.getByRole("link")).toHaveText([
+        "Failure group: Reconciliation quality",
         "All",
         "Open",
-        "Investigate",
+        "Investigating",
         "Revision requested",
         "Dismissed",
       ]);
-      await expect(listbox.getByRole("option", { selected: true })).toHaveText("All");
-      await page.keyboard.press("ArrowDown");
-      await expect(listbox.getByRole("option", { name: "Open", exact: true })).toBeFocused();
-      await page.keyboard.press("Escape");
-      await expect(listbox).toHaveCount(0);
-      await expect(filter).toBeFocused();
-      await expect(filter).toHaveText("All");
+      await expect(filters.getByRole("link", { name: "All", exact: true })).toHaveAttribute(
+        "aria-current",
+        "true",
+      );
 
-      await selectDropdownOption(filter, "dismissed");
-      await expect(filter).toHaveText("Dismissed");
+      await filters.getByRole("link", { name: "Dismissed", exact: true }).click();
       filterUrl.searchParams.set("reviewState", "dismissed");
       await expect(page).toHaveURL(filterUrl.href);
+      await expect(filters.getByRole("link", { name: "Dismissed", exact: true })).toHaveAttribute(
+        "aria-current",
+        "true",
+      );
       await expect(
-        main.getByRole("heading", { name: "No proposals match this review state" }),
+        main.getByRole("heading", { name: "No proposals match this discussion state" }),
       ).toBeVisible();
 
-      await filter.press("ArrowDown");
-      await expect(listbox.getByRole("option", { selected: true })).toHaveText("Dismissed");
-      await page.keyboard.press("Home");
-      await page.keyboard.press("ArrowDown");
-      await page.keyboard.press("Enter");
-      await expect(filter).toBeFocused();
-      await expect(filter).toHaveText("Open");
+      await filters.getByRole("link", { name: "Open", exact: true }).click();
       filterUrl.searchParams.set("reviewState", "open");
       await expect(page).toHaveURL(filterUrl.href);
 
-      await main.getByRole("link", { name: "Clear filters", exact: true }).click();
-      await expect(filter).toHaveText("All");
+      await filters.getByRole("link", { name: "Clear filters", exact: true }).click();
+      await expect(filters.getByRole("link", { name: "All", exact: true })).toHaveAttribute(
+        "aria-current",
+        "true",
+      );
       expect(new URL(page.url()).searchParams.get("cohort")).toBe(source.cohortId);
-      await selectDropdownOption(filter, "open");
+      expect(new URL(page.url()).searchParams.has("reviewState")).toBe(false);
+      await filters.getByRole("link", { name: "Open", exact: true }).click();
       await expect(page).toHaveURL(filterUrl.href);
     });
     await test.step("switches away from an exact scoped proposal page without carrying its cursor", async () => {
@@ -266,14 +258,15 @@ test("reviews exact proposal revisions and preserves discussion after dismissal"
       await capture(page, info, "01a-unavailable-proposal-revision");
     });
     await page.goto(firstPath, { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("heading", { name: "Evidence and attribution" })).toBeVisible();
-    await expect(main.getByText("Inconclusive evidence", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: rationale, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Evidence", exact: true })).toBeVisible();
+    await expect(main.getByText("Not enough evidence", { exact: true })).toBeVisible();
     await expect(
       main.locator("#benchmark-qualification").getByText("Not run", { exact: true }),
     ).toBeVisible();
     const runLink = main
-      .getByRole("list", { name: "Cited run evidence" })
-      .getByRole("link", { name: /Session #\d+.*Attempt 1/ });
+      .getByRole("table", { name: "Likely causes and cited runs" })
+      .getByRole("link", { name: /Session #\d+/ });
     await expect(runLink).toHaveAttribute(
       "href",
       `${workspacePath}/runs/${source.runId}?attempt=1`,
@@ -477,7 +470,7 @@ test("reviews exact proposal revisions and preserves discussion after dismissal"
     await dialog.getByRole("button", { name: "Dismiss revision", exact: true }).press("Enter");
     await expect(
       main
-        .getByRole("region", { name: "Proposal summary" })
+        .getByRole("group", { name: "Proposal revision", exact: true })
         .getByText("Dismissed", { exact: true }),
     ).toBeVisible();
 
@@ -488,7 +481,7 @@ test("reviews exact proposal revisions and preserves discussion after dismissal"
       30_000,
     );
     await page.goto(latestPath, { waitUntil: "domcontentloaded" });
-    await expect(main.getByText("Base changed", { exact: true })).toBeVisible();
+    await expect(main.getByText(/compared with release #\d+, no longer active/)).toBeVisible();
 
     const archive = await page.request.post(`/api/sessions/${source.sessionId}/archive`);
     expect(archive.ok()).toBe(true);
@@ -514,11 +507,13 @@ test("reviews exact proposal revisions and preserves discussion after dismissal"
       const readerMain = reader.locator("#main-content");
       await expect(
         readerMain
-          .getByRole("region", { name: "Proposal summary" })
+          .getByRole("group", { name: "Proposal revision", exact: true })
           .getByText("Dismissed", { exact: true }),
       ).toBeVisible();
       await expect(readerMain.getByText("Evidence unavailable", { exact: true })).toBeVisible();
-      await expect(readerMain.locator("#benchmark-qualification")).toHaveCount(0);
+      await expect(readerMain.locator("#benchmark-qualification")).toContainText(
+        "Factory managers can see qualification results",
+      );
       await expect(
         readerMain.getByRole("link", { name: "Open evaluation", exact: true }),
       ).toHaveCount(0);

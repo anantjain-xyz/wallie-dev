@@ -72,6 +72,12 @@ async function accepted(
   return response.json() as Promise<unknown>;
 }
 
+/** Adopted proposals collapse steps 1 to 4 into native disclosures; open them to read the records. */
+async function expandCompletedSteps(page: Page) {
+  const closed = page.locator("#main-content details:not([open]) > summary");
+  while ((await closed.count()) > 0) await closed.first().click();
+}
+
 async function expectEvidence(page: Page, app: string, factoryApi: string, manifest: Manifest) {
   const evidence = page.locator("#evidence:visible");
   const diagnosisRoute = `${factoryApi}/diagnoses/${manifest.diagnosisId}`;
@@ -81,7 +87,7 @@ async function expectEvidence(page: Page, app: string, factoryApi: string, manif
       factory: manifest.factoryId,
     }),
   );
-  await expect(evidence.getByRole("link", { name: "Open diagnosis receipt" })).toHaveAttribute(
+  await expect(evidence.getByRole("link", { name: "Diagnosis receipt (JSON)" })).toHaveAttribute(
     "href",
     diagnosisRoute,
   );
@@ -105,7 +111,7 @@ async function expectEvidence(page: Page, app: string, factoryApi: string, manif
   expect(new Set(runs.map((run) => run.member_id))).toEqual(citations);
   expect(new Set(runs.map((run) => run.run_id))).toEqual(new Set(manifest.sourceRunIds));
   expect(new Set(runs.map((run) => run.session_id)).size).toBeGreaterThanOrEqual(3);
-  const citedRuns = evidence.getByRole("list", { name: "Cited run evidence" });
+  const citedRuns = evidence.getByRole("table", { name: "Likely causes and cited runs" });
   for (const run of runs) {
     const href = workspaceRunDetailPath(manifest.workspaceSlug, run.run_id, {
       attempt: run.run_attempt_count,
@@ -614,9 +620,8 @@ liveTest.describe("Live reviewed qualification", () => {
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await authenticateQualificationOwner(page, manifest);
     await page.goto(workbench, { waitUntil: "domcontentloaded" });
-    await expect(
-      page.getByRole("heading", { name: "Improvement proposal", exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expandCompletedSteps(page);
 
     const before = adoptionRead.parse(await accepted(await page.request.get(adoptionApi), 200));
     const initial = await inspectQualificationProgress(manifest);
@@ -682,7 +687,9 @@ liveTest.describe("Live reviewed qualification", () => {
       "01-retained-production-evidence-light",
       evidence,
     );
-    await expect(page.locator("#candidate-diff:visible")).toContainText(manifest.candidate.digest);
+    await expect(
+      page.locator("#candidate-diff:visible").getByRole("heading", { name: "Change", exact: true }),
+    ).toBeVisible();
     const comparisonEvidence = before.adoption ?? before.publication;
     if (!comparisonEvidence) throw new Error("The retained comparison receipts are unavailable.");
     await expectComparisonLinks(
@@ -779,13 +786,15 @@ liveTest.describe("Live reviewed qualification", () => {
       Date.parse(adoption.review.mergedAt),
     );
     progress = await store.save({ ...progress, adoption });
-    await expect(adoptionPanel.getByText("Adopted", { exact: true })).toBeVisible();
+    const adoptionReceipt = adoptionPanel.locator("summary");
+    await expect(adoptionReceipt.getByText("Adopted", { exact: true })).toBeVisible();
     await expect(
-      adoptionPanel.getByText(adoption.review.mergeCommitSha, { exact: true }),
+      adoptionReceipt.getByText(`Approved on GitHub by ${adoption.review.reviewerLogin}`),
     ).toBeVisible();
+    await expandCompletedSteps(page);
     await expect(
-      adoptionPanel.getByText(`Approved on GitHub by ${adoption.review.reviewerLogin}`),
-    ).toBeVisible();
+      adoptionPanel.getByTitle(adoption.review.mergeCommitSha, { exact: true }),
+    ).toHaveText(adoption.review.mergeCommitSha.slice(0, 7));
     await captureQualificationEvidence(
       page,
       info,
@@ -903,6 +912,7 @@ liveTest.describe("Live reviewed qualification", () => {
     });
     await page.goto(workbench, { waitUntil: "domcontentloaded" });
     await expect(outcomes.getByText("Baseline restored", { exact: true })).toBeVisible();
+    await expandCompletedSteps(page);
     await expect(prLink).toHaveAttribute("href", manifest.publication.url);
     const retained = adoptionRead.parse(await accepted(await page.request.get(adoptionApi), 200));
     expect(retained.adoption).toEqual(adoption);
