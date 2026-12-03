@@ -708,6 +708,14 @@ describe("RunInspector", () => {
     expect(budgetRegion().queryByText(/\$6\.00 left/)).toBeNull();
     pending.unmount();
 
+    // A finalized run with a reported provenance but no amount is left out of the total.
+    const missing = show({}, undefined, undefined, undefined, undefined, false, {
+      budget: { ...recorded, costUsd: { ...recorded.costUsd, reportedRuns: 1 } },
+    });
+    expect(budgetRegion().getByText("Remaining unknown: some usage is missing")).toBeTruthy();
+    expect(budgetRegion().queryByText(/\$6\.00 left/)).toBeNull();
+    missing.unmount();
+
     show({}, undefined, undefined, undefined, undefined, false, {
       budget: { ...recorded, exhaustionCode: "cost_limit_reached" },
     });

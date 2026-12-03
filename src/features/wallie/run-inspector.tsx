@@ -892,8 +892,10 @@ function RecordedBudget({
   const repairsLeft = Math.max(0, limits.maxRepairAttempts - budget.repairAttemptsUsed);
   // A remaining amount is exact only when every run's usage is final and reported, and no limit
   // has been recorded as reached; otherwise admission can block whatever the subtraction says.
+  // A finalized run can carry a reported provenance with no amount, so the reported count is
+  // checked against the started runs as well.
   const headroom = (
-    usage: { total: number; unreported: boolean },
+    usage: { total: number; reportedRuns: number; unreported: boolean },
     limit: number,
     format: (value: number) => string,
   ) =>
@@ -903,7 +905,9 @@ function RecordedBudget({
         ? "Remaining unknown: some usage was not reported"
         : !budget.usageFinal
           ? "Remaining unknown until usage is final"
-          : `${format(Math.max(0, limit - usage.total))} left`;
+          : usage.reportedRuns < budget.startedRuns
+            ? "Remaining unknown: some usage is missing"
+            : `${format(Math.max(0, limit - usage.total))} left`;
   const uncappedSplit = (
     usage: { total: number; run: number | null },
     format: (value: number) => string,
