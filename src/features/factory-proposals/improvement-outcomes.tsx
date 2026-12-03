@@ -1,28 +1,25 @@
-import "server-only";
-
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { PageSection } from "@/components/ui/page-shell";
-import { Status, type StatusValue } from "@/components/ui/status";
-import { moneyFormat, numberFormat } from "@/features/factory-analytics/analytics-view-shared";
-import type { loadImprovementScope } from "@/features/factory-proposals/improvement-scope";
-import { ImprovementTime } from "@/features/factory-proposals/improvement-status";
+import {
+  formatCount,
+  formatPercentFromBps,
+  formatUsd,
+  formatUtcDateTime,
+} from "@/components/insights/format";
+import { Legend } from "@/components/insights/legend";
+import { RangeMark, SegmentBar } from "@/components/insights/marks";
+import { compareMeasures, StatTile, StatTiles } from "@/components/insights/stat-tiles";
+import { ContentSection } from "@/components/ui/page-sections";
+import { Status } from "@/components/ui/status";
 import type { FactoryImprovementAdoption } from "@/lib/factory-proposals/adoption-contracts";
 import type { FactoryImprovementOutcomes } from "@/lib/factory-proposals/outcome-contracts";
-import { readFactoryImprovementOutcomes } from "@/lib/factory-proposals/outcome-server";
 import { workspaceFactoryDefinitionPath } from "@/lib/routes";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
-type Scope = NonNullable<Awaited<ReturnType<typeof loadImprovementScope>>>;
+import { completedSessions, outcomeState, outcomeStates } from "./improvement-lifecycle";
+
 type Cohort = FactoryImprovementOutcomes["baseline"];
 type Metric = { label: string; value: (cohort: Cohort) => ReactNode };
-
-const statusLabels = {
-  observed: { value: "complete", label: "Observed" },
-  degraded: { value: "needs_attention", label: "Degradation observed" },
-  inconclusive: { value: "blocked", label: "Inconclusive" },
-} satisfies Record<FactoryImprovementOutcomes["status"], { value: StatusValue; label: string }>;
 
 const spendLabels = {
   no_attempts: "No attempts",
@@ -37,23 +34,22 @@ const percentage = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 2,
 });
 const percent = (bps: number) => percentage.format(bps / 10_000);
-const count = (value: number) => numberFormat.format(value);
+const ratio = (bps: number | null) => (bps === null ? null : bps / 10_000);
+const link = "underline decoration-border-strong underline-offset-4 hover:text-accent";
 
 function CohortSpend({ spend }: { spend: Cohort["spend"] }) {
   return (
     <>
-      <p>
-        {spend.knownUsd === null ? spendLabels[spend.state] : moneyFormat.format(spend.knownUsd)}
-      </p>
+      <p>{spend.knownUsd === null ? spendLabels[spend.state] : formatUsd(spend.knownUsd)}</p>
       {spend.knownUsd !== null ? (
         <p className="type-annotation mt-1 text-muted">{spendLabels[spend.state]}</p>
       ) : null}
       {spend.state !== "no_attempts" ? (
         <ul className="type-annotation mt-1 text-muted" aria-label="Spend coverage">
-          <li>{count(spend.measuredAttempts)} measured</li>
-          <li>{count(spend.estimatedAttempts)} estimated</li>
-          <li>{count(spend.unavailableAttempts)} unavailable</li>
-          <li>{count(spend.pendingAttempts)} pending</li>
+          <li>{formatCount(spend.measuredAttempts)} measured</li>
+          <li>{formatCount(spend.estimatedAttempts)} estimated</li>
+          <li>{formatCount(spend.unavailableAttempts)} unavailable</li>
+          <li>{formatCount(spend.pendingAttempts)} pending</li>
         </ul>
       ) : null}
     </>
@@ -61,19 +57,19 @@ function CohortSpend({ spend }: { spend: Cohort["spend"] }) {
 }
 
 const metrics: Metric[] = [
-  { label: "Admitted sessions", value: (cohort) => count(cohort.admittedSessions) },
-  { label: "Started sessions", value: (cohort) => count(cohort.startedSessions) },
-  { label: "Approved", value: (cohort) => count(cohort.approvedSessions) },
-  { label: "Execution exhausted", value: (cohort) => count(cohort.exhaustedSessions) },
-  { label: "Unresolved", value: (cohort) => count(cohort.unresolvedSessions) },
-  { label: "Sessions with verified merge", value: (cohort) => count(cohort.verifiedMerges) },
+  { label: "Admitted sessions", value: (cohort) => formatCount(cohort.admittedSessions) },
+  { label: "Started sessions", value: (cohort) => formatCount(cohort.startedSessions) },
+  { label: "Approved", value: (cohort) => formatCount(cohort.approvedSessions) },
+  { label: "Execution exhausted", value: (cohort) => formatCount(cohort.exhaustedSessions) },
+  { label: "Unresolved", value: (cohort) => formatCount(cohort.unresolvedSessions) },
+  { label: "Sessions with verified merge", value: (cohort) => formatCount(cohort.verifiedMerges) },
   {
     label: "Approval rate",
     value: (cohort) =>
       cohort.approvalRateBps === null ? "Unavailable" : percent(cohort.approvalRateBps),
   },
   {
-    label: "Possible approval range",
+    label: "Range it can still take",
     value: ({ approvalLimitsBps }) =>
       approvalLimitsBps
         ? `${percent(approvalLimitsBps.lower)}–${percent(approvalLimitsBps.upper)}`
@@ -82,132 +78,301 @@ const metrics: Metric[] = [
   { label: "Known run spend", value: ({ spend }) => <CohortSpend spend={spend} /> },
 ];
 
-export async function ImprovementOutcomes({
-  scope,
-  workspaceSlug,
+function sessionsEnded(cohort: Cohort) {
+  return [
+    { label: "approved", value: cohort.approvedSessions, color: "good" as const },
+    { label: "execution exhausted", value: cohort.exhaustedSessions, color: "bad" as const },
+    { label: "unresolved", value: cohort.unresolvedSessions, color: "muted" as const },
+  ];
+}
+
+export function ImprovementOutcomes({
   adoption,
+  factoryActive,
+  factoryId,
+  outcomes,
+  workspaceOperator,
+  workspaceSlug,
 }: {
-  scope: Scope;
+  adoption: FactoryImprovementAdoption | null | undefined;
+  factoryActive: boolean;
+  factoryId: string;
+  outcomes: FactoryImprovementOutcomes | null | undefined;
+  workspaceOperator: boolean;
   workspaceSlug: string;
-  adoption: FactoryImprovementAdoption;
 }) {
-  const outcomes = await readFactoryImprovementOutcomes({
-    client: createSupabaseAdminClient(),
-    workspaceId: scope.workspaceId,
-    factoryId: scope.factoryId,
-    actorUserId: scope.actorUserId,
-    proposalId: adoption.proposalId,
-    proposalRevisionId: adoption.proposalRevisionId,
-    signal: AbortSignal.timeout(10_000),
-  }).catch(() => null);
-  if (!outcomes || outcomes.adoptionId !== adoption.id) {
+  if (!adoption) {
     return (
-      <PageSection anchorId="outcomes" title="Production outcomes">
+      <ContentSection
+        description="Whether production sessions did better after adoption."
+        headingId="outcomes-title"
+        id="outcomes"
+        number={5}
+        title="Outcome"
+      >
+        <div className="ui-sheet space-y-1 px-4 py-6 text-center sm:px-5">
+          <h3 className="type-label">Not measured yet</h3>
+          <p className="type-secondary mx-auto max-w-[60ch] text-muted">
+            After adoption, Wallie compares sessions admitted under the release it replaced with
+            sessions admitted under the adopted release: approval rate, how sessions ended and run
+            spend.
+          </p>
+        </div>
+      </ContentSection>
+    );
+  }
+  if (!outcomes) {
+    return (
+      <ContentSection headingId="outcomes-title" id="outcomes" number={5} title="Outcome">
         <p className="ui-sheet type-secondary p-4 text-muted sm:p-5">
           Production observations are unavailable. Reload to retry.
         </p>
-      </PageSection>
+      </ContentSection>
     );
   }
 
-  const { baseline, candidate, restore, reasons } = outcomes;
+  const { baseline, candidate, restore } = outcomes;
+  const state = outcomeState(outcomes);
+  const before = `release #${baseline.activationNumber}`;
+  const after = `release #${candidate.activationNumber}`;
+  // compareMeasures(current, previous): current is the adopted release.
+  const approvalDelta = compareMeasures(
+    ratio(candidate.approvalRateBps),
+    ratio(baseline.approvalRateBps),
+    { better: "higher", mode: "points" },
+  );
+  const completed = completedSessions(candidate);
   const rollbackPath = workspaceFactoryDefinitionPath(workspaceSlug, {
-    factory: scope.factoryId,
+    factory: factoryId,
     revision: baseline.revisionId,
     activation: baseline.activationNumber,
     restoreFrom: candidate.activationNumber,
   });
+  const limits = [baseline, candidate].flatMap((cohort) =>
+    cohort.approvalLimitsBps ? [cohort.approvalLimitsBps] : [],
+  );
+  const ranges = [
+    { label: `Release #${baseline.activationNumber}, baseline`, cohort: baseline },
+    { label: `Release #${candidate.activationNumber}, adopted`, cohort: candidate },
+  ];
 
   return (
-    <PageSection
-      anchorId="outcomes"
-      title="Production outcomes"
-      statusBadge={<Status compact {...statusLabels[outcomes.status]} />}
+    <ContentSection
+      actions={
+        workspaceOperator ? (
+          <Link
+            className={`type-secondary ${link}`}
+            href={workspaceFactoryDefinitionPath(workspaceSlug, {
+              factory: factoryId,
+              revision: candidate.revisionId,
+            })}
+            prefetch={false}
+          >
+            Open release #{candidate.activationNumber}
+          </Link>
+        ) : undefined
+      }
+      description={`Sessions admitted under baseline ${before} against sessions admitted under adopted ${after}. Observed through ${formatUtcDateTime(outcomes.observedAt)}.`}
+      headingId="outcomes-title"
+      id="outcomes"
+      number={5}
+      title="Outcome"
     >
       <div className="ui-sheet min-w-0">
-        <div className="space-y-1 px-4 py-3 sm:px-5">
-          <p className="type-secondary text-muted">
-            Observed through <ImprovementTime instant={outcomes.observedAt} />
-          </p>
-          <p className="type-secondary text-muted">
-            The baseline and adopted groups ran in different periods. These observations don’t
-            establish that the configuration caused the difference.
-          </p>
-          {reasons.includes("insufficient_completed_sessions") ? (
-            <p className="type-secondary text-muted">
-              At least {count(outcomes.minimumCompleted)} completed sessions in each cohort are
-              needed to assess degradation.
-            </p>
-          ) : null}
-          {reasons.includes("incomplete_outcome_coverage") ? (
-            <p className="type-secondary text-muted">Outcome coverage is incomplete.</p>
-          ) : null}
+        <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3 sm:px-5">
+          <Status compact {...outcomeStates[state]} />
+          <span className="type-secondary text-muted">
+            The two groups ran in different periods, so a difference does not prove the change
+            caused it.
+          </span>
         </div>
-        <table className="w-full table-fixed border-y border-border text-left">
-          <caption className="sr-only">Production cohort comparison by admission</caption>
-          <thead>
-            <tr className="border-b border-border bg-surface">
-              <th scope="col" className="type-annotation w-[38%] px-3 py-2 text-muted sm:px-5">
-                Outcomes
-              </th>
-              <th scope="col" className="type-label px-2 py-2 align-top sm:px-5">
-                Baseline
-                <span className="type-annotation block font-normal text-muted">
-                  Release #{baseline.activationNumber}
+        <StatTiles label="Outcome, adopted release against baseline">
+          <StatTile
+            delta={
+              approvalDelta
+                ? {
+                    ...approvalDelta,
+                    versus: `vs ${before} (${formatPercentFromBps(baseline.approvalRateBps)})`,
+                  }
+                : undefined
+            }
+            label="Approval rate"
+            note={approvalDelta ? undefined : "Needs completed sessions under both releases."}
+            value={
+              candidate.approvalRateBps === null
+                ? null
+                : formatPercentFromBps(candidate.approvalRateBps)
+            }
+          />
+          <StatTile
+            label="Completed sessions"
+            meter={
+              state === "measuring"
+                ? {
+                    label: "Completed sessions against the minimum",
+                    max: outcomes.minimumCompleted,
+                    value: completed,
+                  }
+                : undefined
+            }
+            note={`${formatCount(completedSessions(baseline))} under ${before} · ${formatCount(outcomes.minimumCompleted)} needed on each side`}
+            value={formatCount(completed)}
+          />
+          <StatTile
+            label="Known run spend"
+            note={`${spendLabels[candidate.spend.state]} · ${before}: ${
+              baseline.spend.knownUsd === null
+                ? spendLabels[baseline.spend.state].toLowerCase()
+                : formatUsd(baseline.spend.knownUsd)
+            }`}
+            value={candidate.spend.knownUsd === null ? null : formatUsd(candidate.spend.knownUsd)}
+          />
+        </StatTiles>
+        <div className="grid border-t border-border md:grid-cols-2 md:divide-x md:divide-border">
+          <div className="min-w-0 space-y-3 px-4 py-4 sm:px-5">
+            <h3 className="type-label">Approval rate and the range it can still take</h3>
+            <ul className="space-y-2.5">
+              {ranges.map(({ label, cohort }) => (
+                <li
+                  className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_3rem] items-center gap-3 text-[13px]"
+                  key={label}
+                >
+                  <span className="truncate">{label}</span>
+                  <RangeMark
+                    high={ratio(cohort.approvalLimitsBps?.upper ?? null)}
+                    label={`${label} approval rate`}
+                    low={ratio(cohort.approvalLimitsBps?.lower ?? null)}
+                    tone={cohort === baseline ? "muted" : "accent"}
+                    value={ratio(cohort.approvalRateBps)}
+                  />
+                  <span className="text-right tabular-nums">
+                    {formatPercentFromBps(cohort.approvalRateBps)}
+                  </span>
+                </li>
+              ))}
+              <li
+                aria-hidden="true"
+                className="type-annotation grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_3rem] gap-3 text-muted"
+              >
+                <span />
+                <span className="flex justify-between tabular-nums">
+                  <span>0%</span>
+                  <span>50%</span>
+                  <span>100%</span>
                 </span>
-              </th>
-              <th scope="col" className="type-label px-2 py-2 align-top sm:px-5">
-                Adopted
-                <span className="type-annotation block font-normal text-muted">
-                  Release #{candidate.activationNumber}
-                </span>
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {metrics.map(({ label, value }) => (
-              <tr key={label}>
-                <th scope="row" className="type-secondary px-3 py-2 align-top font-medium sm:px-5">
-                  {label}
-                </th>
-                <td className="type-secondary px-2 py-2 align-top tabular-nums [overflow-wrap:anywhere] sm:px-5">
-                  {value(baseline)}
-                </td>
-                <td className="type-secondary px-2 py-2 align-top tabular-nums [overflow-wrap:anywhere] sm:px-5">
-                  {value(candidate)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <div className="space-y-3 px-4 py-3 sm:px-5">
-          <p className="type-secondary text-muted">
-            The range accounts for admitted sessions without a final outcome.
-          </p>
-          {restore.receipt ? (
-            <div className="space-y-1 border-t border-border pt-3">
-              <Status compact value="complete" label="Baseline restored" />
-              <p className="type-secondary">
-                Release #{restore.receipt.activationNumber} restored baseline release #
-                {restore.receipt.targetActivationNumber} for new sessions.
-              </p>
-              <ImprovementTime instant={restore.receipt.createdAt} />
-            </div>
-          ) : restore.eligible && scope.workspaceOperator ? (
-            <Link className="ui-button" href={`${rollbackPath}#candidate-tests`} prefetch={false}>
-              Review rollback
-            </Link>
-          ) : (
-            <p className="type-secondary text-muted">
-              {scope.factory.status !== "active"
-                ? "Rollback is unavailable for an archived factory."
-                : !scope.workspaceOperator
-                  ? "A workspace owner or admin can review rollback."
-                  : "The adopted release is no longer current. Review the current release before restoring a baseline."}
+                <span />
+              </li>
+            </ul>
+            <p className="type-annotation text-muted">
+              The band is the range the approval rate can still take once unresolved sessions
+              finish.{" "}
+              {limits.length === 2
+                ? "Wallie reports degradation only when the adopted range sits entirely below the baseline range."
+                : null}
             </p>
+          </div>
+          <div className="min-w-0 space-y-3 border-t border-border px-4 py-4 sm:px-5 md:border-t-0">
+            <h3 className="type-label">How admitted sessions ended</h3>
+            {ranges.map(({ label, cohort }) => (
+              <div className="space-y-1" key={label}>
+                <p className="type-secondary">
+                  {label} · {formatCount(cohort.admittedSessions)} sessions
+                </p>
+                {cohort.admittedSessions ? (
+                  <SegmentBar
+                    label={`How sessions admitted under ${label.toLowerCase()} ended`}
+                    segments={sessionsEnded(cohort)}
+                    size="tall"
+                  />
+                ) : (
+                  <p className="type-annotation text-muted">No sessions admitted yet.</p>
+                )}
+              </div>
+            ))}
+            <Legend
+              items={[
+                { color: "good", label: "Approved", shape: "dot" },
+                { color: "bad", label: "Execution exhausted", shape: "dot" },
+                { color: "muted", label: "Unresolved", shape: "dot" },
+              ]}
+            />
+            <p className="type-annotation text-muted">
+              Verified merges: {formatCount(baseline.verifiedMerges)} under {before},{" "}
+              {formatCount(candidate.verifiedMerges)} under {after}.
+            </p>
+          </div>
+        </div>
+        <div className="overflow-x-auto border-t border-border">
+          <table className="w-full min-w-[420px] table-fixed text-left">
+            <caption className="type-label px-4 pt-4 pb-2 text-left sm:px-5">
+              Outcome numbers by release
+            </caption>
+            <thead>
+              <tr className="border-y border-border bg-surface">
+                <th className="type-annotation w-[38%] px-3 py-2 text-muted sm:px-5" scope="col">
+                  Outcomes
+                </th>
+                <th className="type-label px-2 py-2 align-top sm:px-5" scope="col">
+                  Baseline
+                  <span className="type-annotation block font-normal text-muted">
+                    Release #{baseline.activationNumber}
+                  </span>
+                </th>
+                <th className="type-label px-2 py-2 align-top sm:px-5" scope="col">
+                  Adopted
+                  <span className="type-annotation block font-normal text-muted">
+                    Release #{candidate.activationNumber}
+                  </span>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {metrics.map(({ label, value }) => (
+                <tr key={label}>
+                  <th
+                    className="type-secondary px-3 py-2 align-top font-medium sm:px-5"
+                    scope="row"
+                  >
+                    {label}
+                  </th>
+                  <td className="type-secondary px-2 py-2 align-top tabular-nums [overflow-wrap:anywhere] sm:px-5">
+                    {value(baseline)}
+                  </td>
+                  <td className="type-secondary px-2 py-2 align-top tabular-nums [overflow-wrap:anywhere] sm:px-5">
+                    {value(candidate)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="type-secondary flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 text-muted sm:px-5">
+          {restore.receipt ? (
+            <span className="text-foreground">
+              Release #{restore.receipt.activationNumber} restored baseline release #
+              {restore.receipt.targetActivationNumber} for new sessions on{" "}
+              {formatUtcDateTime(restore.receipt.createdAt)}.
+            </span>
+          ) : restore.eligible && workspaceOperator ? (
+            <>
+              <span>
+                Rolling back restores release #{baseline.activationNumber} for new sessions.
+              </span>
+              <Link className="ui-button" href={`${rollbackPath}#candidate-tests`} prefetch={false}>
+                Review rollback
+              </Link>
+            </>
+          ) : (
+            <span>
+              {!factoryActive
+                ? "Rollback is unavailable for an archived factory."
+                : !workspaceOperator
+                  ? "A workspace owner or admin can review rollback."
+                  : `Rollback is not offered because release #${candidate.activationNumber} is no longer current. Review the current release before restoring a baseline.`}
+            </span>
           )}
         </div>
       </div>
-    </PageSection>
+    </ContentSection>
   );
 }

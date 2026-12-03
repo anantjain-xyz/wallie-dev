@@ -1,149 +1,296 @@
-import "server-only";
-
 import Link from "next/link";
 
-import { PageSection } from "@/components/ui/page-shell";
-import { Status, type StatusValue } from "@/components/ui/status";
-import { readFactoryImprovementValidation } from "@/lib/factory-proposals/validation-server";
+import {
+  formatCount,
+  formatDurationMs,
+  formatPercent,
+  formatPercentFromBps,
+  formatPoints,
+  formatUsd,
+  formatUtcDateTime,
+} from "@/components/insights/format";
+import { Dumbbell, Meter } from "@/components/insights/marks";
+import { compareMeasures, Delta } from "@/components/insights/stat-tiles";
+import { ContentSection } from "@/components/ui/page-sections";
+import { Status } from "@/components/ui/status";
 import type { FactoryImprovementValidationReceipt } from "@/lib/factory-proposals/validation-contracts";
 import { workspaceBenchmarkComparisonPath } from "@/lib/routes";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
-import type { loadImprovementScope } from "./improvement-scope";
+import {
+  qualificationReason,
+  qualificationState,
+  qualificationStates,
+} from "./improvement-lifecycle";
+import type { SuiteLabel } from "./improvement-receipts";
 
-const states = {
-  "not-run": { label: "Not run", value: "not_started" },
-  unavailable: { label: "Unavailable", value: "blocked" },
-  active: { label: "In progress", value: "running" },
-  failed: { label: "Failed", value: "blocked" },
-  inconclusive: { label: "Inconclusive", value: "needs_attention" },
+type Comparison = FactoryImprovementValidationReceipt["targeted"];
+
+const comparisonResults = {
   qualified: { label: "Qualified", value: "complete" },
-  stale: { label: "Stale", value: "needs_attention" },
-} satisfies Record<string, { label: string; value: StatusValue }>;
+  failed: { label: "Failed", value: "failed" },
+  inconclusive: { label: "Inconclusive", value: "needs_attention" },
+} as const;
 
-function improvementQualificationState(receipt: FactoryImprovementValidationReceipt) {
-  if (receipt.status !== "inconclusive") return receipt.status;
-  return [receipt.targeted, receipt.holdout].some(
-    (comparison) =>
-      comparison.scheduleState === "active" && comparison.reasons.includes("pending_work"),
-  )
-    ? "active"
-    : "inconclusive";
+function increase(before: number | null, after: number | null) {
+  return before === null || after === null || before === 0 ? null : (after - before) / before;
 }
 
-const reasonCopy: readonly [string, string][] = [
-  ["stale_proposal", "A newer proposal revision exists."],
-  ["stale_base", "The active definition no longer matches the recorded base."],
-  ["factory_unavailable", "The factory is no longer active."],
-  ["diagnosis_evidence_unavailable", "The source diagnosis evidence is no longer available."],
-  ["quality_below_floor", "The candidate did not meet the quality threshold."],
-  ["quality_regression", "The candidate exceeded the allowed quality drop."],
-  ["cost_regression", "The candidate exceeded the allowed cost increase."],
-  ["latency_regression", "The candidate exceeded the allowed latency increase."],
-  ["schedule_canceled", "A comparison schedule was canceled."],
-  ["insufficient_independent_tasks", "There aren’t enough independent tasks."],
-  ["insufficient_coverage", "The comparisons haven’t reached the required coverage."],
-  ["no_observed_improvement", "The targeted comparison didn’t show an improvement."],
-];
-
-export async function ImprovementQualification({
-  scope,
-  workspaceSlug,
-  proposalId,
-  proposalRevisionId,
+/** "+7% of +20% allowed" with a meter of the allowance used. */
+function Allowance({
+  allowedBps,
+  before,
+  after,
+  format,
+  label,
 }: {
-  scope: NonNullable<Awaited<ReturnType<typeof loadImprovementScope>>>;
-  workspaceSlug: string;
-  proposalId: string;
-  proposalRevisionId: string;
+  allowedBps: number;
+  before: number | null;
+  after: number | null;
+  format: (value: number | null) => string;
+  label: string;
 }) {
-  if (!scope.factory.canManage) return null;
+  const change = increase(before, after);
+  const allowed = allowedBps / 10_000;
+  const sign = change === null ? "" : change > 0 ? "+" : change < 0 ? "−" : "";
+  return (
+    <div className="min-w-[120px] space-y-1">
+      <span className="block tabular-nums whitespace-nowrap">
+        {format(before)} → {format(after)}
+      </span>
+      <span className="type-annotation block text-muted">
+        {change === null
+          ? "Change unavailable"
+          : `${sign}${formatPercent(Math.abs(change))} of +${formatPercent(allowed)} allowed`}
+      </span>
+      {change !== null && allowed > 0 ? (
+        <Meter
+          label={label}
+          max={allowed}
+          size="thin"
+          tone={change > allowed ? "bad" : "accent"}
+          value={Math.max(0, change)}
+          valueText={`${sign}${formatPercent(Math.abs(change))} of +${formatPercent(allowed)} allowed`}
+        />
+      ) : null}
+    </div>
+  );
+}
 
-  const receipt = await readFactoryImprovementValidation({
-    client: createSupabaseAdminClient(),
-    workspaceId: scope.workspaceId,
-    factoryId: scope.factoryId,
-    actorUserId: scope.actorUserId,
-    proposalId,
-    proposalRevisionId,
-    signal: AbortSignal.timeout(10_000),
-  }).catch(() => undefined);
-  const state = receipt
-    ? improvementQualificationState(receipt)
-    : receipt === null
-      ? "not-run"
-      : "unavailable";
-  const comparisons = receipt
+function ComparisonRow({
+  comparison,
+  label,
+  receipt,
+  suite,
+  href,
+}: {
+  comparison: Comparison;
+  label: string;
+  receipt: FactoryImprovementValidationReceipt;
+  suite?: SuiteLabel;
+  href?: string;
+}) {
+  const before = comparison.baseline.passRateBps;
+  const after = comparison.candidate.passRateBps;
+  const change = compareMeasures(
+    before === null ? null : before / 10_000,
+    after === null ? null : after / 10_000,
+    { better: "higher", mode: "points" },
+  );
+  return (
+    <tr className="align-top">
+      <th className="px-4 py-3 text-left font-normal sm:pl-5" scope="row">
+        {href ? (
+          <Link
+            className="type-label underline decoration-border-strong underline-offset-4 hover:text-accent"
+            href={href}
+            prefetch={false}
+          >
+            {label}
+          </Link>
+        ) : (
+          <span className="type-label">{label}</span>
+        )}
+        <span className="type-annotation block text-muted [overflow-wrap:anywhere]">
+          {[
+            suite ? suite.name : "Suite name unavailable",
+            `${formatCount(comparison.independentTasks)} independent tasks`,
+            `${formatCount(comparison.regressions)} ${comparison.regressions === 1 ? "regression" : "regressions"}`,
+          ].join(" · ")}
+        </span>
+      </th>
+      <td className="px-3 py-3">
+        <div className="min-w-[140px] space-y-1">
+          <Dumbbell
+            after={after === null ? null : after / 10_000}
+            before={before === null ? null : before / 10_000}
+            better="higher"
+            label={`${label} pass rate, release to candidate`}
+          />
+          <span className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
+            <span className="whitespace-nowrap">
+              {formatPercentFromBps(before)} → {formatPercentFromBps(after)}
+            </span>
+            {change ? <Delta {...change} /> : null}
+          </span>
+        </div>
+      </td>
+      <td className="px-3 py-3">
+        <Allowance
+          after={comparison.candidate.meanCostUsd}
+          allowedBps={receipt.thresholds.maxMeanCostIncreaseBps}
+          before={comparison.baseline.meanCostUsd}
+          format={(value) => formatUsd(value)}
+          label={`${label} mean cost increase against the allowance`}
+        />
+      </td>
+      <td className="px-3 py-3">
+        <Allowance
+          after={comparison.candidate.p95LatencyMs}
+          allowedBps={receipt.thresholds.maxP95LatencyIncreaseBps}
+          before={comparison.baseline.p95LatencyMs}
+          format={(value) => formatDurationMs(value, { style: "precise" })}
+          label={`${label} p95 latency increase against the allowance`}
+        />
+      </td>
+      <td className="px-3 py-3 text-right tabular-nums whitespace-nowrap">
+        {formatCount(comparison.resolvedPairs)} of {formatCount(comparison.plannedPairs)}
+      </td>
+      <td className="px-3 py-3 sm:pr-5">
+        <Status compact {...comparisonResults[comparison.status]} />
+      </td>
+    </tr>
+  );
+}
+
+export function ImprovementQualification({
+  baseActivationNumber,
+  canManage,
+  factoryId,
+  receipt,
+  suites,
+  workspaceSlug,
+}: {
+  baseActivationNumber: number;
+  canManage: boolean;
+  factoryId: string;
+  receipt: FactoryImprovementValidationReceipt | null | undefined;
+  suites: ReadonlyMap<string, SuiteLabel>;
+  workspaceSlug: string;
+}) {
+  const description = `Release #${baseActivationNumber} against the candidate, on the tasks that failed and on a held-out suite that guards against regressions.`;
+  if (!canManage) {
+    return (
+      <ContentSection
+        description={description}
+        headingId="benchmark-qualification-title"
+        id="benchmark-qualification"
+        number={3}
+        title="Qualification"
+      >
+        <p className="ui-sheet type-secondary p-4 text-muted sm:p-5">
+          Factory managers can see qualification results and start a qualification run.
+        </p>
+      </ContentSection>
+    );
+  }
+  const state = qualificationState(receipt);
+  const reason = receipt ? qualificationReason(receipt) : null;
+  const rows = receipt
     ? [
         { label: "Targeted comparison", comparison: receipt.targeted },
         { label: "Held-out comparison", comparison: receipt.holdout },
       ]
     : [];
-  const suites = receipt
-    ? (
-        await scope.supabase
-          .from("factory_benchmark_suite_revisions")
-          .select("id, suite_id")
-          .eq("workspace_id", scope.workspaceId)
-          .eq("factory_id", scope.factoryId)
-          .in(
-            "id",
-            comparisons.map(({ comparison }) => comparison.suiteRevisionId),
-          )
-      ).data
-    : null;
-  const reason = receipt && reasonCopy.find(([code]) => receipt.reasons.includes(code))?.[1];
+  const thresholds = receipt?.thresholds;
 
   return (
-    <PageSection
-      anchorId="benchmark-qualification"
-      className="min-w-0 [&>header]:mb-3 [&>header]:flex-wrap"
-      title="Benchmark qualification"
-      statusBadge={<Status compact {...states[state]} />}
+    <ContentSection
+      actions={<Status compact {...qualificationStates[state]} />}
+      description={description}
+      headingId="benchmark-qualification-title"
+      id="benchmark-qualification"
+      number={3}
+      title="Qualification"
     >
-      <div className="ui-sheet min-w-0 space-y-3 p-4 sm:p-5">
-        <p className="type-secondary text-muted">
-          {state === "not-run"
-            ? "No benchmark comparison was recorded for this revision."
-            : state === "unavailable"
-              ? "Could not load benchmark qualification. Reload to retry."
-              : state === "qualified"
-                ? "Both benchmark comparisons met the recorded thresholds."
-                : state === "active"
-                  ? "Benchmark qualification is pending."
-                  : (reason ?? "Open the exact comparisons to inspect the recorded evidence.")}
+      {!receipt ? (
+        <p className="ui-sheet type-secondary p-4 text-muted sm:p-5">
+          {receipt === null
+            ? `Not run yet. Qualification compares this candidate with release #${baseActivationNumber} on a targeted and a held-out benchmark suite.`
+            : "Could not load qualification. Reload to retry."}
         </p>
-        {comparisons.length ? (
-          <ul className="divide-y divide-border border-t border-border">
-            {comparisons.map(({ label, comparison }) => {
-              const suite = suites?.find(({ id }) => id === comparison.suiteRevisionId);
-              return (
-                <li className="space-y-1 py-2 first:pt-3 last:pb-0" key={label}>
-                  {suite ? (
-                    <Link
-                      className="type-label underline underline-offset-4"
-                      href={workspaceBenchmarkComparisonPath(
-                        workspaceSlug,
-                        suite.suite_id,
-                        comparison.experimentId,
-                        { factory: scope.factoryId },
-                      )}
-                      prefetch={false}
-                    >
-                      {label}
-                    </Link>
-                  ) : (
-                    <p className="type-label">{label} link unavailable</p>
-                  )}
-                  <p className="type-annotation text-muted tabular-nums">
-                    {comparison.resolvedPairs} of {comparison.plannedPairs} pairs resolved
-                  </p>
-                </li>
-              );
-            })}
-          </ul>
-        ) : null}
-      </div>
-    </PageSection>
+      ) : (
+        <div className="ui-sheet min-w-0">
+          {reason && state !== "qualified" && state !== "active" ? (
+            <p className="type-secondary border-b border-border px-4 py-3 sm:px-5">
+              {reason.charAt(0).toUpperCase()}
+              {reason.slice(1)}.
+            </p>
+          ) : null}
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] text-left text-[13px] leading-5">
+              <caption className="sr-only">Qualification comparisons</caption>
+              <thead>
+                <tr className="type-annotation border-b border-border text-muted">
+                  <th className="px-4 py-2 font-medium sm:pl-5" scope="col">
+                    Comparison
+                  </th>
+                  <th className="px-3 py-2 font-medium" scope="col">
+                    Pass rate, release → candidate
+                  </th>
+                  <th className="px-3 py-2 font-medium" scope="col">
+                    Mean cost per trial
+                  </th>
+                  <th className="px-3 py-2 font-medium" scope="col">
+                    p95 latency
+                  </th>
+                  <th className="px-3 py-2 text-right font-medium" scope="col">
+                    Pairs resolved
+                  </th>
+                  <th className="px-3 py-2 font-medium sm:pr-5" scope="col">
+                    Result
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {rows.map(({ label, comparison }) => {
+                  const suite = suites.get(comparison.suiteRevisionId);
+                  return (
+                    <ComparisonRow
+                      comparison={comparison}
+                      href={
+                        suite
+                          ? workspaceBenchmarkComparisonPath(
+                              workspaceSlug,
+                              suite.suiteId,
+                              comparison.experimentId,
+                              { factory: factoryId },
+                            )
+                          : undefined
+                      }
+                      key={label}
+                      label={label}
+                      receipt={receipt}
+                      suite={suite}
+                    />
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {thresholds ? (
+            <div className="type-annotation flex flex-wrap justify-between gap-x-6 gap-y-1 border-t border-border px-4 py-3 text-muted sm:px-5">
+              <span>
+                Thresholds: candidate pass rate at least{" "}
+                {formatPercentFromBps(thresholds.minimumCandidatePassRateBps)}, pass rate may drop
+                at most {formatPoints(thresholds.maxPassRateDropBps / 10_000)}, at least{" "}
+                {formatCount(thresholds.minimumIndependentTasks)} independent tasks, coverage at
+                least {formatPercentFromBps(thresholds.minimumCoverageBps)}.
+              </span>
+              <span>As of {formatUtcDateTime(receipt.asOf)}</span>
+            </div>
+          ) : null}
+        </div>
+      )}
+    </ContentSection>
   );
 }
