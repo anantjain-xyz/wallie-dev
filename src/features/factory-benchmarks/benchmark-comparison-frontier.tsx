@@ -125,8 +125,15 @@ export function ComparisonVerdict({
 
   if (mode === "choose") {
     headline = "Choose the scorer for this decision";
-    detail =
-      "Several scorer revisions were frozen with this comparison. Pick one in the Scorer filter above before comparing cost and quality or drafting a routing change.";
+    detail = (
+      <>
+        Several scorer revisions were frozen with this comparison. Pick one in the Scorer filter
+        above before comparing cost and quality or drafting a routing change.
+        {scheduleNote ? <span className="mt-1 block">{scheduleNote}</span> : null}
+      </>
+    );
+    // Starting or resuming trials doesn't depend on the scorer.
+    action = scheduleAction;
   } else if (mode === "progress") {
     const left = trialsToRun(comparison.counts);
     const eligible = comparison.counts.eligible;
@@ -498,7 +505,18 @@ export function QualityCostSection({
       },
     ];
   });
-  const yMin = axisFloor([...points.map(({ y }) => y), floorBps / 10_000]);
+  // The table's range marks share this scale, so it reaches every value they draw.
+  const yMin = axisFloor([
+    ...points.map(({ y }) => y),
+    ...frontier.items.flatMap((item) => {
+      const range = qualityRange(item);
+      return [
+        ...(item.quality.passRateBps === null ? [] : [item.quality.passRateBps / 10_000]),
+        ...(range ? [range.low / 10_000] : []),
+      ];
+    }),
+    floorBps / 10_000,
+  ]);
   return (
     <ContentSection
       description="Every configuration on the same axes. The line joins the ones nothing else beats on both."
@@ -722,8 +740,12 @@ export function RouteWorkSection({
   const { scorer, policy, cohort } = frontier;
   const eligible = routableItems(frontier);
   if (!scorer || !eligible.length) return null;
-  const primary = eligible.find(({ isRecommended }) => isRecommended) ?? eligible[0];
-  const others = eligible.filter(({ candidateKey }) => candidateKey !== primary.candidateKey);
+  // The primary target is what the verdict recommends. When the recommendation
+  // is on another page of configurations, nothing else takes its place.
+  const recommends =
+    frontier.recommendation.status === "recommended" || frontier.recommendation.status === "tied";
+  const primary = recommends ? eligible.find(({ isRecommended }) => isRecommended) : eligible[0];
+  const others = eligible.filter(({ candidateKey }) => candidateKey !== primary?.candidateKey);
   const latency = latencyByKey(comparison);
   const draftCandidate = (item: Candidate) => {
     const name = names.get(item);
@@ -735,36 +757,41 @@ export function RouteWorkSection({
       measuredP95: durationText(latency.get(item.candidateKey))?.p95 ?? null,
     };
   };
-  const primaryName = names.get(primary).name;
-  const p95 = durationText(latency.get(primary.candidateKey))?.p95;
-  const evidence = [
-    {
-      met: (primary.quality.passRateBps ?? -1) >= policy.qualityFloorBps,
-      text: `Pass rate ${passRate(primary.quality.passRateBps)}`,
-      note: `floor ${passRate(policy.qualityFloorBps, 2)}`,
-    },
-    {
-      met: primary.counts.resolved >= policy.minimumResolved,
-      text: plural(primary.counts.resolved, "resolved trial"),
-      note: `minimum ${formatCount(policy.minimumResolved)}`,
-    },
-    {
-      met: primary.cost.measuredTrials === cohort.eligibleSlotCount,
-      text: `Cost measured for ${formatCount(primary.cost.measuredTrials)} of ${formatCount(cohort.eligibleSlotCount)}`,
-      note:
-        primary.cost.meanCostUsd === null
-          ? "cost unavailable"
-          : `${usd(primary.cost.meanCostUsd)} per trial`,
-    },
-    {
-      met: null,
-      text: p95 ? `95th percentile duration ${p95}` : "95th percentile duration unavailable",
-      note: "ceiling set in the draft",
-    },
-  ];
+  const evidenceFor = (primary: Candidate) => {
+    const p95 = durationText(latency.get(primary.candidateKey))?.p95;
+    return [
+      {
+        met: (primary.quality.passRateBps ?? -1) >= policy.qualityFloorBps,
+        text: `Pass rate ${passRate(primary.quality.passRateBps)}`,
+        note: `floor ${passRate(policy.qualityFloorBps, 2)}`,
+      },
+      {
+        met: primary.counts.resolved >= policy.minimumResolved,
+        text: plural(primary.counts.resolved, "resolved trial"),
+        note: `minimum ${formatCount(policy.minimumResolved)}`,
+      },
+      {
+        met: primary.cost.measuredTrials === cohort.eligibleSlotCount,
+        text: `Cost measured for ${formatCount(primary.cost.measuredTrials)} of ${formatCount(cohort.eligibleSlotCount)}`,
+        note:
+          primary.cost.meanCostUsd === null
+            ? "cost unavailable"
+            : `${usd(primary.cost.meanCostUsd)} per trial`,
+      },
+      {
+        met: null,
+        text: p95 ? `95th percentile duration ${p95}` : "95th percentile duration unavailable",
+        note: "ceiling set in the draft",
+      },
+    ];
+  };
   return (
     <ContentSection
-      description={`Save a routing rule that sends one class of task to ${primaryName}. Live routing does not change until you activate the draft.`}
+      description={
+        primary
+          ? `Save a routing rule that sends one class of task to ${names.get(primary).name}. Live routing does not change until you activate the draft.`
+          : "Save a routing rule for one class of task. The recommended configuration is on another page of configurations. Live routing does not change until you activate the draft."
+      }
       headingId="route-work-heading"
       id="route-work"
       number={number}
@@ -794,45 +821,53 @@ export function RouteWorkSection({
             minimumResolved: policy.minimumResolved,
           }}
         >
-          <div className="grid min-w-0 divide-y divide-border border-t border-border md:grid-cols-2 md:divide-x md:divide-y-0">
-            <div className="min-w-0 space-y-3 p-4 sm:p-5">
-              <h3 className="type-label">Evidence the rule will carry</h3>
-              <ul className="type-secondary divide-y divide-border">
-                {evidence.map(({ met, note, text }) => (
-                  <li
-                    className="flex items-baseline justify-between gap-3 py-2 first:pt-0"
-                    key={text}
-                  >
-                    <span className="flex items-baseline gap-2">
-                      <i
-                        aria-hidden="true"
-                        className={cn(
-                          "h-2 w-2 shrink-0 rounded-full",
-                          met === null ? "bg-viz-muted" : met ? "bg-viz-good" : "bg-viz-warn",
-                        )}
-                      />
-                      <span>{text}</span>
-                    </span>
-                    <span className="text-right text-muted">{note}</span>
-                  </li>
-                ))}
-              </ul>
-              <p className="type-secondary text-muted">
-                Scored by {scorer.name} · Revision {scorer.revisionNumber} on {frontier.suite.name}{" "}
-                · Revision {frontier.suite.revisionNumber}. The floor and minimum come from the
-                filter row.
-              </p>
-            </div>
+          <div
+            className={cn(
+              "grid min-w-0 divide-y divide-border border-t border-border",
+              primary && "md:grid-cols-2 md:divide-x md:divide-y-0",
+            )}
+          >
+            {primary ? (
+              <div className="min-w-0 space-y-3 p-4 sm:p-5">
+                <h3 className="type-label">Evidence the rule will carry</h3>
+                <ul className="type-secondary divide-y divide-border">
+                  {evidenceFor(primary).map(({ met, note, text }) => (
+                    <li
+                      className="flex items-baseline justify-between gap-3 py-2 first:pt-0"
+                      key={text}
+                    >
+                      <span className="flex items-baseline gap-2">
+                        <i
+                          aria-hidden="true"
+                          className={cn(
+                            "h-2 w-2 shrink-0 rounded-full",
+                            met === null ? "bg-viz-muted" : met ? "bg-viz-good" : "bg-viz-warn",
+                          )}
+                        />
+                        <span>{text}</span>
+                      </span>
+                      <span className="text-right text-muted">{note}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="type-secondary text-muted">
+                  Scored by {scorer.name} · Revision {scorer.revisionNumber} on{" "}
+                  {frontier.suite.name} · Revision {frontier.suite.revisionNumber}. The floor and
+                  minimum come from the filter row.
+                </p>
+              </div>
+            ) : null}
             <div className="min-w-0 space-y-3 p-4 sm:p-5">
               <h3 className="type-label">Rule for a task class</h3>
               <p className="type-secondary text-muted">
-                Name the class of task this rule covers. You can also set a highest cost per trial
-                and a longest 95th percentile duration; the measured values are shown beside them.
+                Name the class of task this rule covers. You can also set a maximum mean cost per
+                trial and a longest 95th percentile duration; the measured values are shown beside
+                them.
               </p>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 {others.length ? (
                   <span className="type-secondary text-muted">
-                    Or draft for{" "}
+                    {primary ? "Or draft for " : "Draft for "}
                     {others.map((item, index) => (
                       <span key={item.candidateKey}>
                         {index ? (index === others.length - 1 ? " or " : ", ") : null}
@@ -841,12 +876,14 @@ export function RouteWorkSection({
                         </DraftRoutingChangeButton>
                       </span>
                     ))}{" "}
-                    instead.
+                    {primary ? "instead." : "on this page."}
                   </span>
                 ) : (
                   <span />
                 )}
-                <DraftRoutingChangeButton candidate={draftCandidate(primary)} variant="primary" />
+                {primary ? (
+                  <DraftRoutingChangeButton candidate={draftCandidate(primary)} variant="primary" />
+                ) : null}
               </div>
             </div>
           </div>
@@ -933,7 +970,9 @@ export function ProgressSection({
                 const { counts } = item;
                 const notPassed = counts.resolved - counts.pass;
                 const unscored = Math.max(0, counts.terminal - counts.resolved);
-                const unfinished = Math.max(0, counts.eligible - counts.terminal);
+                // Started but not ended, from the same cohort as the bar.
+                const running = Math.max(0, counts.started - counts.terminal);
+                const unfinished = Math.max(0, counts.eligible - counts.terminal - running);
                 const lasting = lastingExclusions(item);
                 const spend = run?.spend;
                 const knownCost =
@@ -956,7 +995,7 @@ export function ProgressSection({
                         segments={[
                           { color: "good", label: "passed", value: counts.pass },
                           { color: "bad", label: "not passed", value: notPassed },
-                          { color: 1, label: "running or scoring", value: unscored },
+                          { color: 1, label: "running or scoring", value: unscored + running },
                           { color: "muted", label: "not finished", value: unfinished },
                         ]}
                       />
@@ -991,7 +1030,13 @@ export function ProgressSection({
                         </>
                       ) : counts.terminal < counts.eligible || unscored ? (
                         <>
-                          <Status compact label="Running" value="running" />
+                          {running ? (
+                            <Status compact label="Running" value="running" />
+                          ) : unscored ? (
+                            <Status compact label="Scoring" value="running" />
+                          ) : (
+                            <Status compact label="Waiting" value="queued" />
+                          )}
                           <span className="block text-muted">
                             {plural(counts.eligible - counts.resolved, "trial")} to go
                           </span>
@@ -1015,6 +1060,14 @@ export function ProgressSection({
   );
 }
 
+/** Every trial has run, but the frontier still waits on scores. */
+export function scoringPending(
+  frontier: Pick<BenchmarkFrontier, "recommendation">,
+  counts: BenchmarkComparison["counts"],
+) {
+  return trialsToRun(counts) === 0 && frontier.recommendation.reason === "comparison_in_progress";
+}
+
 export function ProgressNextSteps({
   comparison,
   frontier,
@@ -1034,6 +1087,14 @@ export function ProgressNextSteps({
       key: "wait",
       title: `Wait for ${plural(left, "trial")} to finish`,
       detail: `${formatCount(counts.running)} running, ${formatCount(counts.pending)} waiting. The recommendation and the quality against cost chart appear when they are done.`,
+      action: refresh,
+    });
+  } else if (scheduleState === "active" && scoringPending(frontier, counts)) {
+    items.push({
+      key: "wait",
+      title: "Wait for scoring to finish",
+      detail:
+        "Every trial has run. The recommendation and the quality against cost chart appear once the scores are in.",
       action: refresh,
     });
   }

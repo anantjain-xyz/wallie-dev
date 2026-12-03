@@ -21,6 +21,7 @@ import {
   ProgressSection,
   QualityCostSection,
   RouteWorkSection,
+  scoringPending,
 } from "@/features/factory-benchmarks/benchmark-comparison-frontier";
 import {
   comparisonIdentities,
@@ -346,7 +347,8 @@ export default async function BenchmarkComparisonPage({
         eyebrowAsPlain
         actionsRightOnDesktop
         actions={
-          left > 0 && comparison.scheduleState === "active" ? (
+          comparison.scheduleState === "active" &&
+          (left > 0 || scoringPending(frontier, counts)) ? (
             <BenchmarkTrialRefresh />
           ) : (
             <Link className="ui-button" href="#result-exports">

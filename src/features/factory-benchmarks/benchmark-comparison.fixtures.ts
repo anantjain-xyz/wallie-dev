@@ -153,7 +153,7 @@ export function buildFrontier(
           planned: slots,
           eligible: slots,
           excluded: 0,
-          started: terminal,
+          started: terminal + (spec.running ?? 0),
           terminal,
           comparable: resolved,
           resolved,
