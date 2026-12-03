@@ -21,7 +21,12 @@ const context = {
   qualityFloorBps: 8275,
   minimumResolved: 8,
 };
-const candidate = { key: "a".repeat(64), label: "Candidate · Codex" };
+const candidate = {
+  key: "a".repeat(64),
+  label: "Candidate · Codex",
+  measuredCost: "$0.30",
+  measuredP95: "6m 40s",
+};
 
 function renderRoutingDraft() {
   render(
@@ -60,7 +65,7 @@ it("retains an unchanged draft request on retry and opens the exact saved draft"
       name: "Minimum resolved trials",
     }),
   ).toHaveValue(8);
-  expect(dialog.getByRole("spinbutton", { name: "Quality floor (%)" })).toHaveValue(82.75);
+  expect(dialog.getByRole("spinbutton", { name: "Pass-rate floor (%)" })).toHaveValue(82.75);
   expect(dialog.getByRole("spinbutton", { name: "Minimum resolved trials" })).toHaveValue(8);
   fireEvent.change(dialog.getByRole("textbox", { name: "Task class name" }), {
     target: { value: "Bug fix" },
@@ -68,9 +73,19 @@ it("retains an unchanged draft request on retry and opens the exact saved draft"
   fireEvent.change(dialog.getByRole("textbox", { name: "Task class slug" }), {
     target: { value: "bug-fix" },
   });
-  fireEvent.change(dialog.getByRole("spinbutton", { name: "Maximum mean cost (USD)" }), {
+  fireEvent.change(dialog.getByRole("spinbutton", { name: "Highest cost per trial (USD)" }), {
     target: { value: "0.25" },
   });
+  expect(
+    dialog.getByRole("spinbutton", { name: "Highest cost per trial (USD)" }),
+  ).toHaveAccessibleDescription("Measured $0.30");
+  expect(
+    dialog.getByRole("spinbutton", { name: "Longest 95th percentile duration (seconds)" }),
+  ).toHaveAccessibleDescription("Measured 6m 40s");
+  fireEvent.change(
+    dialog.getByRole("spinbutton", { name: "Longest 95th percentile duration (seconds)" }),
+    { target: { value: "90" } },
+  );
   const submit = () =>
     fireEvent.click(dialog.getByRole("button", { name: "Create routing draft" }));
 
@@ -114,7 +129,7 @@ it("retains an unchanged draft request on retry and opens the exact saved draft"
       qualityFloorBps: 8275,
       minResolvedTrials: 8,
       maxMeanCostUsd: 0.25,
-      maxLatencyMs: null,
+      maxLatencyMs: 90_000,
       minConfidenceBps: null,
     },
   });
