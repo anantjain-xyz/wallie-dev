@@ -63,10 +63,12 @@ export async function followUpSessionCommand(input: {
   let runConfig: Awaited<ReturnType<typeof resolveQueuedRunConfig>> | undefined;
   if (!hasReceipt) {
     try {
-      runConfig = await resolveQueuedRunConfig(admin, {
-        id: input.sessionId,
-        workspace_id: input.expectedWorkspaceId,
-      });
+      // Feedback re-runs the reviewed stage on its own runtime.
+      runConfig = await resolveQueuedRunConfig(
+        admin,
+        { id: input.sessionId, workspace_id: input.expectedWorkspaceId },
+        { stage: { stageId: input.expectedStageId } },
+      );
     } catch (error) {
       return { error: getErrorMessage(error, "Failed to queue Wallie retry."), success: false };
     }

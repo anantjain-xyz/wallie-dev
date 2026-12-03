@@ -34,7 +34,9 @@ export async function loadLinearRoutingConfig(
 export async function loadLinearRoutingSnapshot(admin: AdminClient, workspaceId: string) {
   const { data, error } = await admin
     .from("workspace_linear_routing")
-    .select("status_mappings, rework_stage_slug, land_stage_slug, updated_at")
+    .select(
+      "status_mappings, rework_stage_slug, land_stage_slug, rework_stage_id, land_stage_id, updated_at",
+    )
     .eq("workspace_id", workspaceId)
     .maybeSingle();
   if (error) throw error;
@@ -45,6 +47,10 @@ export async function loadLinearRoutingSnapshot(admin: AdminClient, workspaceId:
       reworkStageSlug: data.rework_stage_slug,
       statusMappings: data.status_mappings,
     }),
+    // The transition prefers a stable stage id over its slug when one is recorded.
+    ...(data.land_stage_id || data.rework_stage_id
+      ? { stageIds: { land: data.land_stage_id, rework: data.rework_stage_id } }
+      : {}),
     updatedAt: data.updated_at,
   };
 }

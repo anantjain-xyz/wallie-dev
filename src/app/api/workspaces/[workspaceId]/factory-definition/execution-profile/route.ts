@@ -3,6 +3,7 @@ import { z } from "zod";
 import { resolveFactoryExecutionProfile } from "@/lib/factory-definitions/execution-profile";
 import type { FactoryEditorExecutionProfileResponse } from "@/lib/factory-definitions/execution-profile-contracts";
 import { checkFactoryProfileCredentialReadiness } from "@/lib/factory-definitions/execution-profile-readiness";
+import { factoryDefinitionRuntimes } from "@/lib/factory-definitions/stage-agent";
 import {
   factoryDefinitionRouteParamsSchema,
   type FactoryDefinitionRouteContext,
@@ -53,7 +54,10 @@ async function checkSandboxReadiness({
   workspaceId: string;
   repositoryId: string;
   digest: string;
-  profile: FactoryEditorExecutionProfileResponse["profile"];
+  profile: Pick<
+    FactoryEditorExecutionProfileResponse["profile"],
+    "provider" | "model" | "sandboxProvider"
+  >;
 }) {
   const provider = profile.sandboxProvider;
   const label = providerLabel(provider);
@@ -148,32 +152,57 @@ export async function GET(request: Request, { params }: FactoryDefinitionRouteCo
               bindingId: authority.bindingId,
             },
     } satisfies FactoryEditorExecutionProfileResponse["profile"];
-    if (effective.unavailableReason) {
-      return respond({
-        profile,
-        readiness: { status: "unavailable", reason: effective.unavailableReason },
-      } satisfies FactoryEditorExecutionProfileResponse);
-    }
 
     const admin = createSupabaseAdminClient();
-    const [credential, sandbox] = await Promise.all([
-      checkFactoryProfileCredentialReadiness({
-        admin,
-        workspaceId,
-        factoryId: factory.id,
-        profile: effective,
-      }),
-      checkSandboxReadiness({
-        admin,
-        workspaceId,
-        repositoryId: definition.repositoryId,
-        digest: targetRow.canonical_digest,
-        profile,
-      }),
+    const checkReadiness = async (
+      stageProfile: typeof effective,
+    ): Promise<FactoryEditorExecutionProfileResponse["readiness"]> => {
+      if (stageProfile.unavailableReason) {
+        return { status: "unavailable", reason: stageProfile.unavailableReason };
+      }
+      const [credential, sandbox] = await Promise.all([
+        checkFactoryProfileCredentialReadiness({
+          admin,
+          workspaceId,
+          factoryId: factory.id,
+          profile: stageProfile,
+        }),
+        checkSandboxReadiness({
+          admin,
+          workspaceId,
+          repositoryId: definition.repositoryId,
+          digest: targetRow.canonical_digest,
+          profile: stageProfile,
+        }),
+      ]);
+      return { status: "checked", credential, sandbox };
+    };
+    // Each stage runtime override needs its own credential and capability check.
+    const stageProfiles = factoryDefinitionRuntimes(definition)
+      .slice(1)
+      .map(({ stageIds }) => ({
+        stageIds,
+        stageProfile: resolveFactoryExecutionProfile(definition, currentMember.id, stageIds[0]),
+      }));
+    const [readiness, ...stageReadiness] = await Promise.all([
+      checkReadiness(effective),
+      ...stageProfiles.map(({ stageProfile }) => checkReadiness(stageProfile)),
     ]);
     return respond({
       profile,
-      readiness: { status: "checked", credential, sandbox },
+      readiness,
+      ...(stageProfiles.length
+        ? {
+            stageRuntimes: stageProfiles.map(({ stageIds, stageProfile }, index) => ({
+              provider: stageProfile.provider,
+              model: stageProfile.model,
+              effort: stageProfile.effort,
+              maxTurns: stageProfile.maxTurns,
+              stageIds,
+              readiness: stageReadiness[index],
+            })),
+          }
+        : {}),
     } satisfies FactoryEditorExecutionProfileResponse);
   } catch {
     return respond({ error: "Could not load the effective execution profile." }, 500);

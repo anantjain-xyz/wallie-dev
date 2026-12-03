@@ -78,6 +78,65 @@ unavailable revisions. Draft storage and activation enforce the same scope.
 Version 1 definitions omit the field and retain their original canonical
 bytes. See [Scorer revisions and results](factory-definition-records.md#scorer-revisions-and-results).
 
+## Stage runtime overrides
+
+A stage can run on a different harness or model than the definition agent.
+Add an optional `agent` object to the stage:
+
+```json
+{
+  "id": "22222222-2222-4222-8222-222222222222",
+  "slug": "build",
+  "name": "Build",
+  "agent": { "provider": "claude-code", "model": "claude-sonnet-4-6", "effort": null }
+}
+```
+
+The override has exactly `provider`, `model`, and `effort`. It replaces all
+three for that stage. Effort isn't inherited: an omitted or `null` effort uses
+the harness default. Concurrency, stall timeout, retries, and max turns stay on
+the definition agent.
+
+The compiler validates each override with the same model and effort rules as
+the definition agent. It drops an override that matches the definition agent's
+provider, model, and effort. The compiled stage omits `agent` when it has no
+override, so existing definitions keep their canonical bytes and digest.
+
+At run time `resolveStageAgent` picks the runtime. Precedence:
+
+1. A session's routed execution, which applies to the whole session.
+2. The stage's override.
+3. The definition agent.
+
+The worker, queued-run stamps, and readiness checks all resolve the stage that
+runs. Approval stamps the next stage's runtime. Rejection, retry, and follow-up
+stamp the reviewed stage's runtime.
+
+The compiler enforces these restrictions:
+
+- With a service credential binding, an execution grant, or MCP bindings, an
+  override must keep the definition agent's provider. It may use another model.
+  With an OpenCode credential binding, the model must keep the same provider
+  prefix (the text before `/`).
+- A definition can't combine `modelRouting` with a stage override.
+- Each selected skill must support every harness that any stage uses.
+
+A revision with a stage override can't be a benchmark comparison candidate. A
+trial replays one stage on the definition agent, so the comparison would not
+describe the revision.
+
+Publication, session creation, and the execution-profile view require a
+current capability check and a usable credential for each distinct provider
+and model. Start a check for a stage runtime by passing `runtime` (or the
+`agentProvider` and `agentModel` query parameters) to the capability-check API.
+Without it the API checks the definition agent. When the runtimes use more than
+one harness, activation scopes each agent probe as `<agent provider>:<probe>`,
+so it applies only to checks for that provider. A single harness keeps plain
+probe names.
+
+The compiler trims provider and model values like the definition agent's, so
+stored overrides never carry surrounding whitespace.
+
 ## Stage order and prompt references
 
 - Stage prompts can reference artifacts from earlier stages. Shared operating rules can reference any stage. A conditional such as `{{#if artifact.previousStages.design-review}}…{{/if}}` lets shared rules wait until the artifact exists.

@@ -31,6 +31,10 @@ import { loadWorkspaceAgentConfig } from "@/lib/agent-runner";
 import { RECOMMENDED_AGENT_EFFORT } from "@/lib/agent-config/contracts";
 import { resolveFactoryExecutionProfile } from "@/lib/factory-definitions/execution-profile";
 import { checkFactoryProfileCredentialReadiness } from "@/lib/factory-definitions/execution-profile-readiness";
+import {
+  factoryDefinitionRuntimes,
+  nextFactoryStageId,
+} from "@/lib/factory-definitions/stage-agent";
 import type { RoutingOverride } from "@/lib/model-routing/operation-contracts";
 import {
   loadRoutedFactoryExecution,
@@ -242,30 +246,46 @@ export async function assertSessionFactoryCredentialReady(input: {
   definition: PinnedFactoryExecution | null;
   factoryId: string;
   routing?: RoutedFactoryExecution | null;
+  /**
+   * The stage about to run. Omit at session creation: every runtime the
+   * definition declares must then be ready, and the definition agent's
+   * profile is returned.
+   */
+  stageId?: string;
   workspaceId: string;
 }) {
   const { definition } = input;
   if (!definition) return null;
 
-  const profile = resolveRoutedFactoryExecutionProfile(
-    definition,
-    input.routing,
-    input.creatorMemberId,
-  );
-  if (profile.unavailableReason) {
-    throw new WallieActionError({
-      code: "factory_profile_unavailable",
-      message: profile.unavailableReason,
-      statusCode: 422,
+  const resolve = (stageId: string | undefined) =>
+    resolveRoutedFactoryExecutionProfile(definition, input.routing, input.creatorMemberId, stageId);
+  const profile = resolve(input.stageId);
+  // Routed execution is session-wide, so only unrouted sessions run stage runtimes.
+  const stageProfiles =
+    input.stageId === undefined && !input.routing
+      ? factoryDefinitionRuntimes(definition)
+          .slice(1)
+          .map(({ stageIds }) => resolve(stageIds[0]))
+      : [];
+  for (const candidate of [profile, ...stageProfiles]) {
+    if (candidate.unavailableReason) {
+      throw new WallieActionError({
+        code: "factory_profile_unavailable",
+        message: candidate.unavailableReason,
+        statusCode: 422,
+      });
+    }
+    const readiness = await checkFactoryProfileCredentialReadiness({
+      ...input,
+      profile: candidate,
     });
-  }
-  const readiness = await checkFactoryProfileCredentialReadiness({ ...input, profile });
-  if (readiness.status === "unavailable") {
-    throw new WallieActionError({
-      code: "factory_credential_unavailable",
-      message: readiness.reason,
-      statusCode: 422,
-    });
+    if (readiness.status === "unavailable") {
+      throw new WallieActionError({
+        code: "factory_credential_unavailable",
+        message: readiness.reason,
+        statusCode: 422,
+      });
+    }
   }
   return profile;
 }
@@ -640,6 +660,7 @@ async function validateQueuedRunRequest(input: {
     definition,
     factoryId: session.factory_id,
     routing,
+    stageId: session.current_stage_id,
     workspaceId: workspace.id,
   });
   const pinnedRepositoryId = definition
@@ -725,19 +746,34 @@ export type QueuedRunConfig = {
 };
 
 /**
+ * The stage whose run is being queued. Rejection, retry, and follow-up re-run
+ * a stage; approval queues the stage after the approved one. Omitted means the
+ * session's current stage.
+ */
+export type QueuedRunStage =
+  | { stageId: string }
+  | { stageSlug: string }
+  | { afterStageId: string }
+  | "after-current";
+
+/**
  * Model and run mode the next queued run for `session` must carry. Both the
  * TypeScript enqueue path and the `reject_session_stage` RPC caller stamp their
- * run rows from the same definition the worker uses. Compatibility sessions
- * continue to read the workspace configuration and effective repository.
+ * run rows from the same definition the worker uses, including the queued
+ * stage's runtime override. Compatibility sessions continue to read the
+ * workspace configuration and effective repository.
  */
 export async function resolveQueuedRunConfig(
   admin: AdminClient,
   session: Pick<SessionForEnqueue, "id" | "workspace_id">,
-  runType?: WallieRunMode,
+  options: { runType?: WallieRunMode; stage?: QueuedRunStage } = {},
 ): Promise<QueuedRunConfig> {
+  const { runType } = options;
   const { data, error } = await admin
     .from("sessions")
-    .select("execute_pinned_definition, factory_definition_revision_id, factory_id, workspace_id")
+    .select(
+      "current_stage_id, execute_pinned_definition, factory_definition_revision_id, factory_id, workspace_id",
+    )
     .eq("id", session.id)
     .eq("workspace_id", session.workspace_id)
     .maybeSingle();
@@ -747,7 +783,18 @@ export async function resolveQueuedRunConfig(
     const routing = definition.modelRouting
       ? await loadRoutedFactoryExecution(admin, { ...data, id: session.id })
       : null;
-    const profile = resolveRoutedFactoryExecutionProfile(definition, routing);
+    const target = options.stage;
+    const stageId =
+      target === undefined
+        ? data.current_stage_id
+        : target === "after-current"
+          ? nextFactoryStageId(definition, data.current_stage_id)
+          : "stageId" in target
+            ? target.stageId
+            : "stageSlug" in target
+              ? (definition.stages.find(({ slug }) => slug === target.stageSlug)?.id ?? null)
+              : nextFactoryStageId(definition, target.afterStageId);
+    const profile = resolveRoutedFactoryExecutionProfile(definition, routing, null, stageId);
     return {
       modelName: profile.model,
       modelProvider: profile.provider,
@@ -774,7 +821,10 @@ export async function enqueueSessionJobWithRun(
   input: EnqueueSessionJobWithRunInput,
 ): Promise<EnqueueWallieRunResult> {
   const { admin, session } = input;
-  const runConfig = await resolveQueuedRunConfig(admin, session, input.runType);
+  const runConfig = await resolveQueuedRunConfig(admin, session, {
+    runType: input.runType,
+    stage: { stageId: session.current_stage_id },
+  });
   const args = {
     p_session_id: session.id,
     p_workspace_id: session.workspace_id,

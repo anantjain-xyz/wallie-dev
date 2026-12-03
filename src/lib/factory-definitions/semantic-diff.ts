@@ -110,6 +110,10 @@ const stageFields = [
   { label: "Any member can approve", read: (value) => value.anyoneCanApprove },
   { label: "Approver member IDs", read: (value) => value.approverMemberIds },
   { label: "Previous stage references", read: (value) => value.previousStageIds },
+  // A stage without a runtime override uses the definition agent (shown as empty).
+  { label: "Stage agent provider", read: (value) => value.agent?.provider ?? null },
+  { label: "Stage agent model", read: (value) => value.agent?.model ?? null },
+  { label: "Stage agent effort", read: (value) => value.agent?.effort ?? null },
 ] satisfies readonly DiffField<Stage>[];
 
 function isEmpty(value: FactoryDiffValue) {

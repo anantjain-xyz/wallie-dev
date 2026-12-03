@@ -14,6 +14,7 @@ import type { CompiledFactoryDefinition } from "./compiler";
 import { loadFactoryMcpCatalog, type FactoryMcpCatalogSelection } from "./mcp-catalog";
 import type { FactoryDefinitionCatalog } from "./references";
 import { loadQualifiedModelRoutingConfigurations } from "./routing-catalog";
+import { factoryDefinitionRuntimes } from "./stage-agent";
 
 type AdminClient = SupabaseClient<Database>;
 type CatalogPage<T> = PromiseLike<{ data: T[] | null; error: unknown }>;
@@ -274,10 +275,19 @@ export function factoryActivationRequirements(bundle: CompiledFactoryDefinition)
   requiredProbes: string[];
 } {
   const probes = getSandboxProviderContract(bundle.sandboxProvider).capabilityProbes;
+  // Activation applies a plain probe name to the check of every declared
+  // runtime. With several harnesses, a `<agent provider>:<probe>` entry applies
+  // only to checks of runtimes on that provider. A single harness keeps the
+  // plain names it has always used.
+  const harnesses = [...new Set(factoryDefinitionRuntimes(bundle).map(({ provider }) => provider))];
+  const agentProbes =
+    harnesses.length === 1
+      ? probes.requiredByAgent[harnesses[0]]
+      : harnesses.flatMap((provider) =>
+          probes.requiredByAgent[provider].map((probe) => `${provider}:${probe}`),
+        );
   return {
     enabledSandboxProviders: getEnabledSandboxProviders(),
-    requiredProbes: [
-      ...new Set([...probes.required, ...probes.requiredByAgent[bundle.agent.provider]]),
-    ],
+    requiredProbes: [...new Set([...probes.required, ...agentProbes])],
   };
 }

@@ -9,6 +9,10 @@ import {
 import type { WallieSessionRepository } from "@/features/wallie/types";
 import { factoryWritableRepositoryIds } from "@/lib/factory-definitions/repository-bindings";
 import { loadActiveFactoryExecution } from "@/lib/factory-definitions/runtime-definition";
+import {
+  factoryDefinitionRuntimes,
+  hasStageAgentOverrides,
+} from "@/lib/factory-definitions/stage-agent";
 import { fetchLinearIssue, type LinearIssue } from "@/lib/linear/client";
 import { selectReviewedFactoryRoutingActivation } from "@/lib/model-routing/reviewed-activation";
 import { decryptSecretValue } from "@/lib/secrets/crypto";
@@ -555,14 +559,19 @@ export async function createSessionCommand({
         ...firstRunPrereqsResult.data,
         repository: repositoryForPreflight,
       });
-      await assertSessionSandboxCapabilityReady({
-        admin,
-        agentConfig,
-        ...(pinned ? { definitionDigest: pinned.canonicalDigest } : {}),
-        repository: repositoryForPreflight,
-        sandboxConnection: firstRunPrereqsResult.data.vercelSandboxConnection,
-        workspaceId: actor.workspaceId,
-      });
+      // Stages with their own runtime need a current check for that runtime too.
+      const stageRuntimes =
+        pinned && hasStageAgentOverrides(pinned) ? factoryDefinitionRuntimes(pinned).slice(1) : [];
+      for (const runtime of [agentConfig, ...stageRuntimes]) {
+        await assertSessionSandboxCapabilityReady({
+          admin,
+          agentConfig: runtime,
+          ...(pinned ? { definitionDigest: pinned.canonicalDigest } : {}),
+          repository: repositoryForPreflight,
+          sandboxConnection: firstRunPrereqsResult.data.vercelSandboxConnection,
+          workspaceId: actor.workspaceId,
+        });
+      }
     }
   } catch (error) {
     if (error instanceof WallieActionError) {

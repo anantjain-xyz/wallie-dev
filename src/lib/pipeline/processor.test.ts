@@ -2130,6 +2130,129 @@ describe("processPipelineJob (generic stage runner)", () => {
   );
 
   it.each([
+    {
+      stage: "plan",
+      provider: "claude-code",
+      model: "claude-sonnet-4-5",
+      runner: {
+        claudeCode: expect.objectContaining({
+          model: "claude-sonnet-4-5",
+          effort: "max",
+          maxTurns: 17,
+        }),
+      },
+      pin: { p_agent_effort: "max", p_max_turns: 17 },
+    },
+    {
+      stage: "build",
+      provider: "codex",
+      model: "gpt-5.5",
+      runner: { codex: expect.objectContaining({ model: "gpt-5.5", effort: "low" }) },
+      pin: { p_agent_effort: "low" },
+    },
+  ] as const)(
+    "runs the pinned $stage stage on its own runtime",
+    async ({ stage, provider, model, runner, pin }) => {
+      const id = (suffix: number) => `77a00000-0000-4000-8000-${String(suffix).padStart(12, "0")}`;
+      const [planId, buildId, pipelineId, repositoryId, revisionId] = [1, 2, 3, 4, 5].map(id);
+      const stageId = stage === "plan" ? planId : buildId;
+      const stageFields = {
+        description: "",
+        anyoneCanApprove: false,
+        approverMemberIds: [],
+        previousStageIds: [],
+      };
+      const { definitionJson, canonicalDigest } = serializeFactoryDefinition({
+        schemaVersion: 1,
+        kind: "serial",
+        pipelineId,
+        repositoryId,
+        sandboxProvider: "vercel",
+        agent: {
+          provider: "claude-code",
+          model: "claude-sonnet-4-5",
+          effort: "max",
+          concurrencyLimit: 2,
+          stallTimeoutMs: 120000,
+          maxRetries: 2,
+          maxTurns: 17,
+        },
+        operatingRulesMd: "",
+        operatingRuleStageIds: [],
+        executionPolicyRevisionId: null,
+        deliveryPolicyRevisionId: null,
+        skillIds: [],
+        toolIds: [],
+        stages: [
+          { ...stageFields, id: planId, slug: "plan", name: "Plan", promptTemplateMd: "Plan." },
+          {
+            ...stageFields,
+            id: buildId,
+            slug: "build",
+            name: "Build",
+            promptTemplateMd: "Build.",
+            agent: { provider: "codex", model: "gpt-5.5", effort: "low" },
+          },
+        ],
+      });
+      const { admin, rpc } = buildAdminMock({
+        session: baseSession({
+          execute_pinned_definition: true,
+          factory_definition_provenance: "pinned",
+          factory_definition_revision_id: revisionId,
+          pipeline_id: pipelineId,
+          current_stage_id: stageId,
+          github_repository_id: repositoryId,
+        }),
+        pinnedDefinition: { definition_json: definitionJson, canonical_digest: canonicalDigest },
+        originalInput: {
+          original_title: "Initial title",
+          original_prompt_md: "Initial user prompt",
+          definition_revision_id: revisionId,
+          github_repository_id: repositoryId,
+        },
+        priorGitInput: { repository_id: repositoryId },
+        githubRepositories: [{ id: repositoryId, full_name: "acme/app", default_branch: "main" }],
+      });
+
+      const result = await processPipelineJob({
+        admin,
+        job: baseJob({ stage_id: stageId, trigger_type: "manual_run" }),
+      });
+
+      expect(result.result).toBe("success");
+      // The database refuses an attempt whose runtime differs from the stage's
+      // effective agent, so the start already carries the stage's runtime.
+      const startIndex = rpc.mock.calls.findIndex(([name]) => name === "start_session_job_attempt");
+      expect(rpc.mock.calls[startIndex]?.[1]).toEqual(
+        expect.objectContaining({
+          p_expected_stage_id: stageId,
+          p_model_provider: provider,
+          p_model_name: model,
+        }),
+      );
+      expect(rpc.mock.invocationCallOrder[startIndex]).toBeLessThan(
+        mocked.createSessionSandbox.mock.invocationCallOrder[0],
+      );
+      expect(mocked.assertCurrentSandboxCapabilityCheck).toHaveBeenCalledWith(
+        expect.objectContaining({
+          agent: { provider, model },
+          definitionDigest: canonicalDigest,
+        }),
+      );
+      expect(mocked.createSessionSandbox).toHaveBeenCalledWith(
+        expect.objectContaining({ agentProvider: provider }),
+      );
+      expect(mocked.createAgentRunner).toHaveBeenCalledWith(provider, runner);
+      expect(rpc).toHaveBeenCalledWith(
+        "pin_session_attempt_manifest",
+        expect.objectContaining(pin),
+      );
+      expect(mocked.loadWorkspaceAgentConfig).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
     ["workerd", "medium", "medium"],
     ["workerd", null, "xhigh"],
     ["node", "medium", "medium"],
@@ -6519,6 +6642,32 @@ describe("handleApproval", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { approved: "plan", queued: { provider: "codex", model: "gpt-5.5" } },
+    { approved: "build", queued: { provider: "claude-code", model: "claude-sonnet-4-5" } },
+    { approved: "review", queued: { provider: "claude-code", model: "claude-sonnet-4-5" } },
+  ] as const)(
+    "stamps the queued run after $approved with the next stage's runtime",
+    async ({ approved: slug, queued }) => {
+      const approved = runtimeStageIds[slug];
+      const { admin, rpc } = buildReviewMock({
+        rpcResult: { data: [approvedRow], error: null },
+        pinned: { ...stageRuntimeDefinition(), currentStageId: approved },
+      });
+      await handleApproval({ admin, ...approvalInput, expectedStageId: approved });
+      expect(rpc).toHaveBeenCalledWith(
+        "approve_session_stage",
+        expect.objectContaining({
+          expected_stage_id: approved,
+          p_agent_model_provider: queued.provider,
+          p_agent_model_name: queued.model,
+          p_run_type: "code",
+        }),
+      );
+      expect(mocked.loadWorkspaceAgentConfig).not.toHaveBeenCalled();
+    },
+  );
+
   it("fails before changing review state if execution configuration cannot be resolved", async () => {
     const { admin, rpc } = buildReviewMock();
     mocked.loadWorkspaceAgentConfig.mockRejectedValueOnce(new Error("configuration unavailable"));
@@ -6539,6 +6688,12 @@ interface ReviewMockOptions {
   batchLookupError?: { message: string };
   /** Repository the session's pull request resolves to; drives the run mode. */
   sessionPullRequestRepositoryId?: string | null;
+  /** A session pinned to this compiled definition, currently at `currentStageId`. */
+  pinned?: {
+    definition_json: string;
+    canonical_digest: string;
+    currentStageId: string;
+  };
 }
 
 function rejectedSessionRow(overrides: Record<string, unknown> = {}) {
@@ -6555,6 +6710,55 @@ function rejectedSessionRow(overrides: Record<string, unknown> = {}) {
     workspace_id: "ws-1",
     ...overrides,
   };
+}
+
+const runtimeStageIds = {
+  plan: "77b00000-0000-4000-8000-000000000010",
+  build: "77b00000-0000-4000-8000-000000000011",
+  review: "77b00000-0000-4000-8000-000000000012",
+} as const;
+
+/** A pinned plan → build → review definition whose build stage runs on Codex. */
+function stageRuntimeDefinition() {
+  const stage = (slug: keyof typeof runtimeStageIds, extra: Record<string, unknown> = {}) => ({
+    id: runtimeStageIds[slug],
+    slug,
+    name: slug,
+    description: "",
+    promptTemplateMd: "",
+    anyoneCanApprove: true,
+    approverMemberIds: [],
+    previousStageIds: [],
+    ...extra,
+  });
+  const { definitionJson, canonicalDigest } = serializeFactoryDefinition({
+    schemaVersion: 1,
+    kind: "serial",
+    pipelineId: "77b00000-0000-4000-8000-000000000001",
+    repositoryId: "77b00000-0000-4000-8000-000000000002",
+    sandboxProvider: "vercel",
+    agent: {
+      provider: "claude-code",
+      model: "claude-sonnet-4-5",
+      effort: "max",
+      concurrencyLimit: 2,
+      stallTimeoutMs: 120000,
+      maxRetries: 2,
+      maxTurns: 17,
+    },
+    operatingRulesMd: "",
+    operatingRuleStageIds: [],
+    executionPolicyRevisionId: null,
+    deliveryPolicyRevisionId: null,
+    skillIds: [],
+    toolIds: [],
+    stages: [
+      stage("plan"),
+      stage("build", { agent: { provider: "codex", model: "gpt-5.5", effort: null } }),
+      stage("review"),
+    ],
+  });
+  return { definition_json: definitionJson, canonical_digest: canonicalDigest };
 }
 
 // Each review decision is a single RPC. The only table reads left in the TypeScript path
@@ -6636,9 +6840,26 @@ function buildReviewMock(opts: ReviewMockOptions = {}) {
       const builder = {
         eq: () => builder,
         maybeSingle: async () => ({
-          data: { factory_id: "factory-1", github_repository_id: null },
+          data: opts.pinned
+            ? {
+                current_stage_id: opts.pinned.currentStageId,
+                execute_pinned_definition: true,
+                factory_definition_revision_id: "revision-1",
+                factory_id: "factory-1",
+                workspace_id: "ws-1",
+              }
+            : { factory_id: "factory-1", github_repository_id: null },
           error: null,
         }),
+      };
+      return builder;
+    },
+  };
+  const definitionRevisionsTable = {
+    select: () => {
+      const builder = {
+        eq: () => builder,
+        maybeSingle: async () => ({ data: opts.pinned ?? null, error: null }),
       };
       return builder;
     },
@@ -6657,6 +6878,7 @@ function buildReviewMock(opts: ReviewMockOptions = {}) {
         return builder;
       },
     },
+    factory_definition_revisions: definitionRevisionsTable,
     github_repositories: githubRepositoriesTable,
     session_pull_requests: sessionPullRequestsTable,
     sessions: sessionsTable,
@@ -6721,6 +6943,33 @@ describe("followUpSessionCommand", () => {
       revisionRunId: "run-retry",
       success: true,
     });
+  });
+
+  it("re-runs a rejected stage on that stage's own runtime", async () => {
+    const { admin, rpc } = buildReviewMock({
+      pinned: { ...stageRuntimeDefinition(), currentStageId: runtimeStageIds.build },
+    });
+    await followUpSessionCommand({
+      admin,
+      factoryId: "factory-1",
+      expectedArtifactId: "artifact-1",
+      expectedStageId: runtimeStageIds.build,
+      expectedWorkspaceId: "ws-1",
+      feedbackText: "Try again",
+      requestedByMemberId: "mem-reviewer",
+      sessionId: "sess-1",
+      version: 1,
+    });
+    expect(rpc).toHaveBeenCalledWith(
+      "submit_session_follow_up_once",
+      expect.objectContaining({
+        p_expected_stage_id: runtimeStageIds.build,
+        p_agent_model_provider: "codex",
+        p_agent_model_name: "gpt-5.5",
+        p_run_type: "code",
+      }),
+    );
+    expect(mocked.loadWorkspaceAgentConfig).not.toHaveBeenCalled();
   });
 
   it("replays the same receipt even when queued-run configuration becomes unavailable", async () => {

@@ -411,8 +411,10 @@ async function runStage(input: {
       );
     }
 
+    // This stage's runtime: routed execution, else its override, else the definition agent.
     const profile =
-      pinned && resolveRoutedFactoryExecutionProfile(pinned, routing, session.creator_member_id);
+      pinned &&
+      resolveRoutedFactoryExecutionProfile(pinned, routing, session.creator_member_id, stage.id);
     if (
       routing &&
       pinned?.mcpManifest?.servers.length &&
@@ -1791,10 +1793,12 @@ export async function handleApproval(input: {
   // records approval and commits the next job/run together, or changes nothing.
   let runConfig: Awaited<ReturnType<typeof resolveQueuedRunConfig>>;
   try {
-    runConfig = await resolveQueuedRunConfig(admin, {
-      id: input.sessionId,
-      workspace_id: input.expectedWorkspaceId,
-    });
+    // Approval queues the following stage, so stamp that stage's runtime.
+    runConfig = await resolveQueuedRunConfig(
+      admin,
+      { id: input.sessionId, workspace_id: input.expectedWorkspaceId },
+      { stage: { afterStageId: input.expectedStageId } },
+    );
   } catch (error) {
     return {
       error: getErrorMessage(error, "Failed to prepare the next stage."),

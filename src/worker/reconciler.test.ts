@@ -231,6 +231,14 @@ describe("reconcileLinearState", () => {
       p_agent_model_name: "model",
       p_run_type: "project",
     });
+    // Rework moves the session to its configured stage; stamp that stage's runtime.
+    expect(mocks.runConfig).toHaveBeenCalledWith(
+      admin,
+      expect.objectContaining({ id: "session-1" }),
+      {
+        stage: { stageSlug: DEFAULT_LINEAR_ROUTING_CONFIG.reworkStageSlug },
+      },
+    );
     expect(mocks.cleanup).toHaveBeenCalledWith(
       admin,
       expect.objectContaining({
@@ -238,6 +246,19 @@ describe("reconcileLinearState", () => {
         workspaceId: "workspace-1",
       }),
     );
+  });
+
+  it("stamps a rework run for the stable configured stage id when one is recorded", async () => {
+    mocks.routing.mockResolvedValue({
+      config: DEFAULT_LINEAR_ROUTING_CONFIG,
+      stageIds: { land: null, rework: "stage-rework" },
+      updatedAt,
+    });
+    const { admin } = adminFor();
+    await reconcileLinearState(admin as never);
+    expect(mocks.runConfig).toHaveBeenCalledWith(admin, expect.anything(), {
+      stage: { stageId: "stage-rework" },
+    });
   });
   it("awaits committed cancellation before cleanup and performs no later session mutation", async () => {
     const { admin, rpc, reads } = adminFor();

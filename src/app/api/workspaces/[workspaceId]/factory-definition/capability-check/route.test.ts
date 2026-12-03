@@ -138,6 +138,47 @@ describe("GET saved factory definition capability check", () => {
     });
   });
 
+  it("reads and starts a check for one declared stage runtime", async () => {
+    const admin = authorize();
+    mocked.readFactoryDefinitionCapabilityCheck.mockResolvedValue({ ok: true, check });
+    mocked.startFactoryDefinitionCapabilityCheck.mockResolvedValue({
+      ok: true,
+      check,
+      complete: vi.fn(),
+    });
+    const target = { kind: "revision", id: targetId };
+    const runtime = { provider: "codex", model: "gpt-5.5" };
+
+    const response = await GET(
+      new Request(`${url}?revisionId=${targetId}&agentProvider=codex&agentModel=gpt-5.5`),
+      context(),
+    );
+    expect(response.status).toBe(200);
+    expect(mocked.readFactoryDefinitionCapabilityCheck).toHaveBeenCalledWith({
+      admin,
+      workspaceId,
+      target,
+      runtime,
+    });
+    expect((await post({ target, runtime })).status).toBe(202);
+    expect(mocked.startFactoryDefinitionCapabilityCheck).toHaveBeenCalledWith({
+      admin,
+      workspaceId,
+      actorUserId,
+      target,
+      runtime,
+    });
+
+    for (const query of [
+      `?revisionId=${targetId}&agentProvider=codex`,
+      `?revisionId=${targetId}&agentModel=gpt-5.5`,
+      `?revisionId=${targetId}&agentProvider=unknown&agentModel=gpt-5.5`,
+    ]) {
+      expect((await GET(new Request(`${url}${query}`), context())).status).toBe(400);
+    }
+    expect((await post({ target, runtime: { provider: "codex" } })).status).toBe(400);
+  });
+
   it("requires manager access to read capability results", async () => {
     mocked.requireWorkspaceAccessById.mockResolvedValue({
       ok: false,

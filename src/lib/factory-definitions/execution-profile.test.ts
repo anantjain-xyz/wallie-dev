@@ -101,4 +101,42 @@ describe("effective factory execution profile", () => {
       unavailableReason: expect.stringContaining("Cursor MCP is unavailable"),
     });
   });
+
+  it("resolves a stage's runtime override and keeps definition-wide limits", () => {
+    const definition = {
+      agent: { provider: "claude-code", model: "claude-opus-4-8", effort: "high", maxTurns: 9 },
+      sandboxProvider: "vercel",
+      stages: [
+        { id: "plan" },
+        { id: "build", agent: { provider: "codex", model: "gpt-5.5", effort: null } },
+        {
+          id: "review",
+          agent: { provider: "claude-code", model: "claude-sonnet-4-6", effort: null },
+        },
+      ],
+    } as const;
+    expect(resolveFactoryExecutionProfile(definition, "owner", "plan")).toMatchObject({
+      provider: "claude-code",
+      model: "claude-opus-4-8",
+      effort: "high",
+      maxTurns: 9,
+    });
+    // Effort is not inherited: an override without effort uses the runner default.
+    expect(resolveFactoryExecutionProfile(definition, "owner", "build")).toMatchObject({
+      provider: "codex",
+      model: "gpt-5.5",
+      effort: "xhigh",
+      maxTurns: null,
+      credentialAuthority: { kind: "human", memberId: "owner" },
+    });
+    expect(resolveFactoryExecutionProfile(definition, "owner", "review")).toMatchObject({
+      provider: "claude-code",
+      model: "claude-sonnet-4-6",
+      effort: "xhigh",
+      maxTurns: 9,
+    });
+    expect(resolveFactoryExecutionProfile(definition, "owner")).toEqual(
+      resolveFactoryExecutionProfile(definition, "owner", "plan"),
+    );
+  });
 });

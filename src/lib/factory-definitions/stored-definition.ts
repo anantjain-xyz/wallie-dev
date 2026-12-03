@@ -106,7 +106,12 @@ export function factoryDefinitionFromBundle(
     skills: skillIds,
     tools: [],
     ...(mcpManifest ? { mcpBindings: mcpBindingsFromManifest(mcpManifest) } : {}),
-    stages: stages.map(factoryStageDefinition),
+    // Stage runtimes are definition semantics, unlike the pipeline row fields
+    // that factoryStageDefinition shares with settings and archives.
+    stages: stages.map((stage) => ({
+      ...factoryStageDefinition(stage),
+      ...(stage.agent ? { agent: stage.agent } : {}),
+    })),
   };
 }
 
