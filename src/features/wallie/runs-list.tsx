@@ -11,9 +11,11 @@ import { withFactoryQuery } from "@/features/factories/factory-selection";
 import type { WorkspaceRunCatalogItem } from "@/features/wallie/run-catalog";
 import type { RunsListData } from "@/features/wallie/runs-list-data";
 import { RunsListFilters, RunsListRefresh } from "@/features/wallie/runs-list-filters";
+import { LiveRunDuration } from "@/features/wallie/run-live-duration";
 import { RunsInFlightSection, RunsListVerdict } from "@/features/wallie/runs-list-in-flight";
 import {
   RUN_PROVIDER_LABELS,
+  isRunActive,
   runCatalogCostCell,
   runCatalogRowDetail,
   runDurationLabel,
@@ -361,7 +363,11 @@ function RunListRow({
       <td className={NUMERIC_CELL_CLASS}>
         <span className={MOBILE_LABEL_CLASS}>Duration</span>
         <span className={cn(!run.startedAt || duration === "unavailable" ? "text-muted" : "")}>
-          {duration}
+          {run.startedAt && !run.finishedAt && isRunActive(run.status) ? (
+            <LiveRunDuration initialNow={initialNow} startedAt={run.startedAt} style="short" />
+          ) : (
+            duration
+          )}
         </span>
       </td>
       <td className={NUMERIC_CELL_CLASS}>
