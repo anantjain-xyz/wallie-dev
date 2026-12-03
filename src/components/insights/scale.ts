@@ -1,4 +1,13 @@
-import { formatTick, isAvailable, type Measure, type ValueFormat } from "./format";
+import {
+  formatNumber,
+  formatPercent,
+  formatPoints,
+  formatTick,
+  formatUsd,
+  isAvailable,
+  type Measure,
+  type ValueFormat,
+} from "./format";
 
 /**
  * Pure chart geometry: value axes, label thinning and the series palette.
@@ -126,8 +135,57 @@ export function axisFraction(axis: Pick<ValueAxis, "max" | "min">, value: number
   return (value - axis.min) / (axis.max - axis.min);
 }
 
+/** Extra decimals a tick label may gain before the short labels stand. */
+const MAX_EXTRA_TICK_DIGITS = 8;
+
+/**
+ * Tick labels for an axis. The short tick format can round neighbouring ticks
+ * to the same text (0.05% and 0.1% both print "0%"); when it does, the labels
+ * get just enough extra precision to tell adjacent ticks apart.
+ */
 export function tickLabels(axis: ValueAxis, format: ValueFormat): string[] {
-  return axis.ticks.map((tick) => formatTick(tick, format));
+  const distinct = (labels: string[]) =>
+    labels.every(
+      (label, index) =>
+        index === 0 || label !== labels[index - 1] || axis.ticks[index] === axis.ticks[index - 1],
+    );
+  const short = axis.ticks.map((tick) => formatTick(tick, format));
+  if (distinct(short)) return short;
+  let firstDistinct: string[] | null = null;
+  for (let digits = 1; digits <= MAX_EXTRA_TICK_DIGITS; digits += 1) {
+    const precise = axis.ticks.map((tick) => preciseTick(tick, format, digits));
+    if (!distinct(precise)) continue;
+    // A money label should also be the tick's exact amount: $0.013 against a
+    // tick at $0.0125 would misstate where the grid line sits. Ticks with no
+    // exact decimal (thirds of a cent) settle for the first distinct labels.
+    if (format !== "usd" || exactAt(axis.ticks, 2 + digits)) return precise;
+    firstDistinct ??= precise;
+  }
+  return firstDistinct ?? short;
+}
+
+function exactAt(ticks: number[], decimals: number): boolean {
+  const scale = 10 ** decimals;
+  return ticks.every((tick) => Math.abs(Math.round(tick * scale) - tick * scale) < 1e-6);
+}
+
+function preciseTick(value: number, format: ValueFormat, digits: number): string {
+  switch (format) {
+    case "pct":
+    case "pct1":
+      return formatPercent(value, { digits });
+    case "pts":
+      return formatPoints(value, { digits });
+    case "int":
+    case "num":
+    case "score":
+      return formatNumber(value, { digits });
+    case "usd":
+      // Money already prints two decimals, so extra precision starts at the third.
+      return formatUsd(value, { digits: 2 + digits });
+    default:
+      return formatTick(value, format);
+  }
 }
 
 /**
