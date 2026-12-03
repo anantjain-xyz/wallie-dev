@@ -150,9 +150,16 @@ export function tickLabels(axis: ValueAxis, format: ValueFormat): string[] {
   if (distinct(short)) return short;
   for (let digits = 1; digits <= 4; digits += 1) {
     const precise = axis.ticks.map((tick) => preciseTick(tick, format, digits));
-    if (distinct(precise)) return precise;
+    // A money label must also be the tick's exact amount: $0.013 against a
+    // tick at $0.0125 would misstate where the grid line sits.
+    if (distinct(precise) && (format !== "usd" || exactAt(axis.ticks, 2 + digits))) return precise;
   }
   return short;
+}
+
+function exactAt(ticks: number[], decimals: number): boolean {
+  const scale = 10 ** decimals;
+  return ticks.every((tick) => Math.abs(Math.round(tick * scale) - tick * scale) < 1e-6);
 }
 
 function preciseTick(value: number, format: ValueFormat, digits: number): string {
@@ -167,7 +174,8 @@ function preciseTick(value: number, format: ValueFormat, digits: number): string
     case "score":
       return formatNumber(value, { digits });
     case "usd":
-      return formatUsd(value);
+      // Money already prints two decimals, so extra precision starts at the third.
+      return formatUsd(value, { digits: 2 + digits });
     default:
       return formatTick(value, format);
   }

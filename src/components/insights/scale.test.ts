@@ -117,6 +117,22 @@ describe("tickLabels precision", () => {
     expect(labels).toEqual(["0%", "0.05%", "0.1%", "0.15%", "0.2%"]);
   });
 
+  it("gives a small money axis enough decimals to state each tick exactly", () => {
+    const axis = { max: 0.02, min: 0.01, ticks: [0.01, 0.0125, 0.015, 0.0175, 0.02] };
+    expect(tickLabels(axis, "usd")).toEqual([
+      "$0.0100",
+      "$0.0125",
+      "$0.0150",
+      "$0.0175",
+      "$0.0200",
+    ]);
+  });
+
+  it("keeps two-decimal money labels when they already differ", () => {
+    const axis = { max: 2, min: 0, ticks: [0, 0.5, 1, 1.5, 2] };
+    expect(tickLabels(axis, "usd")).toEqual(["$0.00", "$0.50", "$1.00", "$1.50", "$2.00"]);
+  });
+
   it("keeps the short labels when they already differ", () => {
     expect(tickLabels(valueAxis([0.4, 0.95], { format: "pct" }), "pct")).toEqual([
       "0%",
