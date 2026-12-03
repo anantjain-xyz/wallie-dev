@@ -27,14 +27,17 @@ it("counts proposals to review from a read filtered by review state", async () =
       data:
         args.p_review_state === "open"
           ? {
-              proposals: [proposal(9, "open")],
+              proposals: [proposal(8, "open"), proposal(9, "open")],
               nextProposalId: uuid(109),
               nextRevisionId: uuid(309),
             }
           : {
-              proposals: [proposal(1, "dismissed")],
-              nextProposalId: uuid(101),
-              nextRevisionId: uuid(301),
+              proposals: [
+                proposal(1, "dismissed"),
+                proposal(2, "investigate"),
+                proposal(3, "open"),
+              ],
+              nextProposalId: null,
             },
       error: null,
     }),
@@ -44,7 +47,8 @@ it("counts proposals to review from a read filtered by review state", async () =
     "list_factory_improvement_workbench",
     expect.objectContaining({ p_cohort_id: uuid(3), p_review_state: "open" }),
   );
-  expect(result).toEqual({ count: 1, more: true, toReview: 1, moreToReview: true });
+  // The count and its paging come from the unfiltered read; the waiting ones from the filtered read.
+  expect(result).toEqual({ count: 3, more: false, toReview: 2, moreToReview: true });
 });
 
 it("reports proposal state as unavailable instead of failing the page", async () => {

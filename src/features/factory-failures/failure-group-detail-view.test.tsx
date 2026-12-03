@@ -132,3 +132,20 @@ it("keeps the run filters when the revision filter is cleared", () => {
   expect(params.get("runSearch")).toBe("deploy");
   expect(params.get("observedOn")).toBe("2026-01-02");
 });
+
+it("says proposal state couldn't be loaded instead of reporting none", () => {
+  const html = view({ proposals: null });
+  expect(html).toContain("Improvement proposals for this group couldn’t be loaded.");
+  expect(html).not.toContain("No improvement proposals cite this group yet.");
+  expect(view()).toContain("No improvement proposals cite this group yet.");
+});
+
+it("links each agent prompt revision in the comparison when the configurations differ", () => {
+  const mixed = members.map((item, index) => ({
+    ...item,
+    configuration: { ...item.configuration, agent_prompt_revision_id: uuid(600 + index) },
+  }));
+  const html = view({ members: mixed, rows: mixed });
+  expect(html).toContain("Agent prompt revision");
+  for (const id of [uuid(600), uuid(601)]) expect(html).toContain(`revision=${id}`);
+});

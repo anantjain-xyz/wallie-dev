@@ -43,7 +43,7 @@ import {
   ReviewOutcome,
   SplitPanel,
   SplitToggle,
-  type DiagnosisAgent,
+  type DiagnosisAgents,
   type SplitPage,
 } from "./failure-group-review";
 import {
@@ -145,7 +145,7 @@ export type FailureGroupDetailViewProps = {
   split: SplitPage | null;
   splitGroups: { id: string; side: "remaining" | "selected" }[];
   proposals: GroupProposals;
-  diagnosisAgents: { agents: DiagnosisAgent[]; truncated: boolean } | null;
+  diagnosisAgents: DiagnosisAgents | null;
   promptRevisionNumbers: ReadonlyMap<string, number>;
   revisionOptions: ReadonlyMap<string, FailureRevisionOption>;
   revisionPage: FailureRevisionPage | null;
@@ -315,6 +315,7 @@ export function FailureGroupDetailView({
       <FailureGroupActions
         agents={diagnosisAgents?.agents}
         agentsTruncated={diagnosisAgents?.truncated}
+        agentsUnavailable={diagnosisAgents?.unavailable}
         diagnosisEndpoint={`/api/workspaces/${scope.workspaceId}/factories/${scope.factoryId}/failure-groups/${cohort.id}/diagnoses`}
         diagnosisReadEndpoint={`/api/workspaces/${scope.workspaceId}/factories/${scope.factoryId}/diagnoses`}
         endpoint={reviewEndpoint}
@@ -437,11 +438,13 @@ export function FailureGroupDetailView({
               ) : null}
               <div className="type-secondary flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border px-4 py-3 text-muted sm:px-5">
                 <span>
-                  {proposals?.count
-                    ? `${proposals.more ? "More than " : ""}${pluralize(proposals.count, "improvement proposal")} cite${
-                        proposals.count === 1 && !proposals.more ? "s" : ""
-                      } this group.`
-                    : "No improvement proposals cite this group yet."}{" "}
+                  {!proposals
+                    ? "Improvement proposals for this group couldn’t be loaded."
+                    : proposals.count
+                      ? `${proposals.more ? "More than " : ""}${pluralize(proposals.count, "improvement proposal")} cite${
+                          proposals.count === 1 && !proposals.more ? "s" : ""
+                        } this group.`
+                      : "No improvement proposals cite this group yet."}{" "}
                   Proposals drafted from a diagnosis are reviewed and adopted in Improvements.
                 </span>
                 <Link className="ui-link-action" href={improvementsHref} prefetch={false}>

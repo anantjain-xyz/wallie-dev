@@ -266,6 +266,14 @@ export function FailureGroupConfiguration({
       return `Revision ${key.slice(0, 8)}`;
     return key;
   };
+  // Revisions with their own page stay linked when the configurations differ.
+  const href = (dimension: ConfigurationDimension, key: string | null) => {
+    if (key === null) return undefined;
+    if (dimension === "definitionRevision") return labels.revisionHref(key);
+    if (dimension === "agentRevision") return labels.agentHref(cohort.agent_id, key);
+    if (dimension === "scorerRevision") return labels.scorerHref(key);
+    return undefined;
+  };
   return (
     <div className="ui-sheet">
       <div className="space-y-0.5 border-b border-border px-4 py-3 sm:px-5">
@@ -288,6 +296,7 @@ export function FailureGroupConfiguration({
                 rows={breakdown[dimension].map(({ key, runs: count }) => ({
                   key: key ?? "none",
                   label: name(dimension, key),
+                  href: href(dimension, key),
                   note: `of ${runs}`,
                   value: count,
                 }))}
