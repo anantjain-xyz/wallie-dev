@@ -154,6 +154,14 @@ describe("Sparkline", () => {
     expect(screen.getByRole("img", { name: "Failed runs, last 8 weeks" })).toBeInTheDocument();
   });
 
+  it("includes zero at the top of a zero-based scale for negative values", () => {
+    const { container } = render(<Sparkline height={24} values={[-10, -5]} />);
+    const d = container.querySelector("path")!.getAttribute("d")!;
+    const ys = [...d.matchAll(/[ML]\s*[\d.]+[ ,]([\d.]+)/g)].map((match) => Number(match[1]));
+    // Height 24 with 3px insets: -10 at the bottom (21), -5 halfway to zero (12), not the top (3).
+    expect(ys).toEqual([21, 12]);
+  });
+
   it("draws nothing with fewer than two known points", () => {
     const { container } = render(<Sparkline values={[null, 3]} />);
     expect(container).toBeEmptyDOMElement();

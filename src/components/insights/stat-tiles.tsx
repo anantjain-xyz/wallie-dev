@@ -132,7 +132,9 @@ export function Sparkline({
 }: SparklineProps) {
   const available = values.filter(isAvailable);
   if (available.length < 2) return null;
-  const max = Math.max(...available);
+  // Zero-based means the domain includes zero at either end, so an all-negative
+  // series sits below a zero top instead of stretching to the full height.
+  const max = zeroBased ? Math.max(0, ...available) : Math.max(...available);
   const min = zeroBased ? Math.min(0, ...available) : Math.min(...available);
   const x = (index: number) => 3 + ((width - 6) * index) / Math.max(1, values.length - 1);
   const y = (value: number) => height - 3 - ((height - 6) * (value - min)) / (max - min || 1);

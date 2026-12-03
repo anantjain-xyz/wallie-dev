@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 import { ChartFigure } from "./chart-figure";
-import { formatTick, formatValue, isAvailable, type Measure, type ValueFormat } from "./format";
+import { formatValue, isAvailable, type Measure, type ValueFormat } from "./format";
 import { Legend, type LegendItem, type LegendShape } from "./legend";
 import {
   axisFraction,
@@ -11,6 +11,7 @@ import {
   pct,
   seriesColor,
   thinLabels,
+  tickLabels,
   valueAxis,
   type SeriesColor,
   type ValueAxis,
@@ -101,8 +102,10 @@ function autoLegend(
   const items: readonly LegendItem[] =
     legend ??
     (series.length > 1
-      ? series.map((item, index) => ({
-          color: item.color ?? ((index + 1) as SeriesColor),
+      ? series.map((item) => ({
+          // Leave an unset colour unset: the legend resolves it from the item's
+          // index exactly as the marks do, so a 7th series is muted there too.
+          color: item.color,
           label: item.name,
           shape: shape(item),
         }))
@@ -120,6 +123,7 @@ function ValueGrid({
   format: ValueFormat;
   height: number;
 }) {
+  const labels = tickLabels(axis, format);
   return (
     <g>
       {axis.ticks.map((tick, index) => {
@@ -134,7 +138,7 @@ function ValueGrid({
               y2={y}
             />
             <text textAnchor="end" x="-8" y={y + 4}>
-              {formatTick(tick, format)}
+              {labels[index]}
             </text>
           </g>
         );
@@ -381,12 +385,17 @@ export function ColumnChart(props: ColumnChartProps) {
   const groupPx = stacked ? 24 : 24 * seriesCount + 2 * (seriesCount - 1);
   const groupPct = band * (stacked ? 0.6 : 0.7);
   const group = `min(${groupPx}px, ${groupPct.toFixed(3)}%)`;
-  const barWidth = stacked ? group : `((${group} - ${2 * (seriesCount - 1)}px) / ${seriesCount})`;
+  const gaps = seriesCount - 1;
+  // A fixed 2px gap goes negative once a group is narrower than its gaps (many
+  // categories on a narrow chart), and CSS then clamps every bar to zero width.
+  // Cap the gaps at a fifth of the group so bars always keep some width.
+  const gap = gaps > 0 ? `min(2px, ${group} * ${(0.2 / gaps).toFixed(4)})` : "0px";
+  const barWidth = stacked ? group : `((${group} - ${gaps} * ${gap}) / ${seriesCount})`;
 
   function barStyle(index: number, slot: number): CSSProperties {
     const left = stacked
       ? `calc(${(center(index) * 100).toFixed(3)}% - ${group} / 2)`
-      : `calc(${(center(index) * 100).toFixed(3)}% - ${group} / 2 + ${slot} * (${barWidth} + 2px))`;
+      : `calc(${(center(index) * 100).toFixed(3)}% - ${group} / 2 + ${slot} * (${barWidth} + ${gap}))`;
     return { width: `calc(${barWidth})`, x: left } as CSSProperties;
   }
   // Attribute fallback for renderers without CSS geometry: the same bar without the 24px cap.
@@ -706,6 +715,7 @@ export function ScatterChart(props: ScatterChartProps) {
     points.map((point) => point.x),
     { format: xFormat, max: props.xMax, min: props.xMin, ticks: 4 },
   );
+  const xLabels = tickLabels(xAxis, xFormat);
   const fx = (value: number) => clamp01(axisFraction(xAxis, value));
   const y = (value: number) => height * (1 - clamp01(axisFraction(yAxis, value)));
   const frontier = points.filter((point) => point.frontier).sort((a, b) => a.x - b.x);
@@ -736,7 +746,7 @@ export function ScatterChart(props: ScatterChartProps) {
             x={pct(fx(tick))}
             y={height + 17}
           >
-            {formatTick(tick, xFormat)}
+            {xLabels[index]}
           </text>
         ))}
         <text x="6" y="4">
@@ -765,7 +775,7 @@ export function ScatterChart(props: ScatterChartProps) {
             />
           </svg>
         ) : null}
-        {points.map((point) => {
+        {points.map((point, pointIndex) => {
           const color = point.color
             ? seriesColor(point.color, 0)
             : point.frontier
@@ -782,7 +792,8 @@ export function ScatterChart(props: ScatterChartProps) {
                 { name: props.yLabel, value: formatValue(point.y, yFormat) },
                 ...(point.note ? [{ name: point.note, value: "" }] : []),
               ])}
-              key={point.label}
+              // Labels can repeat (two configs with one name); the position cannot.
+              key={pointIndex}
             >
               <circle
                 className="ui-viz-dot"
