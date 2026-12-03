@@ -111,7 +111,8 @@ async function FailureGroupsPage({
   const [page, active, pending] = await Promise.all([
     listFailureCohorts(scope.supabase, scope, query.data),
     loadFailureActivation(scope.supabase, scope),
-    after ? null : loadPendingProposals(scope.supabase, scope),
+    // Every page needs it for the row status; totals use it on the first page only.
+    loadPendingProposals(scope.supabase, scope),
   ]);
   if (!page) return <UnavailableFactory factories={factories} />;
   const [revisions, pinned, agentNames] = await Promise.all([

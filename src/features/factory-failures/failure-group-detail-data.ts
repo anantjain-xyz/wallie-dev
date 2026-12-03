@@ -52,6 +52,11 @@ export async function loadPromptRevisionNumbers(client: Client, scope: Scope, id
     .eq("workspace_id", scope.workspaceId)
     .eq("factory_id", scope.factoryId)
     .in("id", [...new Set(ids)]);
-  if (error) throw error;
+  // Labels fall back to "revision unavailable"; an error here shouldn't hide
+  // the run evidence that has already loaded.
+  if (error) {
+    console.error("Could not read agent prompt revision numbers", error);
+    return new Map<string, number>();
+  }
   return new Map(data.map(({ id, revision_number }) => [id, revision_number]));
 }

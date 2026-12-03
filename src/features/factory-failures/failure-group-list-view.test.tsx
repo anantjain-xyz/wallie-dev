@@ -89,3 +89,9 @@ it("shows only the table for closed groups and later pages", () => {
   expect(dismissed).toContain("Dismissed groups");
   expect(view({ firstPage: false })).not.toContain("ready to investigate, and");
 });
+
+it("marks groups with a proposal waiting on later pages too", () => {
+  const later = view({ firstPage: false, pages: { first: "/first" } });
+  expect(later).toContain("Review proposal");
+  expect(later).not.toContain("Proposals to review");
+});
