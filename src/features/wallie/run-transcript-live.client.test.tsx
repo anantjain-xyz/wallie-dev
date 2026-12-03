@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
   RunTranscriptEntry,
@@ -9,12 +9,15 @@ import type {
 } from "@/features/wallie/run-transcript-contracts";
 import { RunTranscriptLive, SessionRunTranscript } from "@/features/wallie/run-transcript-live";
 
+type RecoveryEntry = { refresh: (signal: AbortSignal) => Promise<void> };
+
 const mocks = vi.hoisted(() => {
   const router = { refresh: vi.fn() };
   return {
     router,
+    registrations: [] as { entry: RecoveryEntry; active: boolean }[],
     recovery: {
-      register: vi.fn<(entry: { refresh: (signal: AbortSignal) => Promise<void> }) => () => void>(),
+      register: vi.fn<(entry: RecoveryEntry) => () => void>(),
       invalidate: vi.fn(),
       retry: vi.fn(),
     },
@@ -68,11 +71,33 @@ function rows() {
     .map((row) => within(row).getByText(/Recorded item/).textContent);
 }
 
-async function refresh() {
-  const entry = mocks.recovery.register.mock.calls.at(-1)?.[0];
-  expect(entry).toBeDefined();
-  await act(() => entry!.refresh(new AbortController().signal));
+/**
+ * The transcript registers with recovery in a passive effect, which can run
+ * after the render that shows it. Wait for the registration that is current.
+ */
+async function registeredEntry() {
+  return waitFor(() => {
+    const latest = mocks.registrations.at(-1);
+    expect(latest?.active).toBe(true);
+    return latest!.entry;
+  });
 }
+
+async function refresh(entry?: RecoveryEntry) {
+  const target = entry ?? (await registeredEntry());
+  await act(() => target.refresh(new AbortController().signal));
+}
+
+beforeEach(() => {
+  mocks.registrations.length = 0;
+  mocks.recovery.register.mockImplementation((entry) => {
+    const registration = { entry, active: true };
+    mocks.registrations.push(registration);
+    return () => {
+      registration.active = false;
+    };
+  });
+});
 
 afterEach(() => {
   cleanup();
@@ -127,7 +152,8 @@ describe("exact run transcript", () => {
       .mockResolvedValueOnce(Response.json(page([5, 6])));
     vi.stubGlobal("fetch", fetchTranscript);
     mount(page([2, 4]));
-    await refresh();
+    const registration = await registeredEntry();
+    await refresh(registration);
     expect(
       fetchTranscript.mock.calls.map(([url]) => new URL(url, "https://test.invalid").search),
     ).toEqual(["?cursor=4&direction=newer", "?cursor=5&direction=newer", ""]);
@@ -135,7 +161,10 @@ describe("exact run transcript", () => {
     const incomplete = "Capture is incomplete. Some activity may be missing or shortened.";
     expect(screen.getByText(incomplete)).toBeTruthy();
     expect(mocks.router.refresh).toHaveBeenCalledTimes(1);
-    await refresh();
+    // The terminal run has left live recovery; a late refresh from its old
+    // registration must still keep it terminal.
+    expect(mocks.registrations.at(-1)?.active).toBe(false);
+    await refresh(registration);
     expect(screen.getByText(incomplete)).toBeTruthy();
     expect(screen.queryByText("Running")).toBeNull();
     expect(rows()).toEqual([2, 3, 4, 5, 6].map((number) => `Recorded item ${number}`));
