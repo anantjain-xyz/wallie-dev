@@ -666,7 +666,7 @@ export function AnalyticsEvidence({
 
   return (
     <section
-      aria-labelledby="analytics-evidence-heading"
+      aria-label="Evidence"
       className="min-w-0 scroll-mt-4 space-y-6"
       id="analytics-evidence"
       tabIndex={-1}

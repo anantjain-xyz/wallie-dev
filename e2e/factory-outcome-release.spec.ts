@@ -1,12 +1,13 @@
 import { readFile } from "node:fs/promises";
 
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { z } from "zod/v4";
+
+import { formatDuration, formatUsd } from "@/components/insights/format";
 
 import { signInViaMagicLink } from "./helpers/auth";
 import { seedFactoryOutcomeRelease } from "./helpers/factory-outcome-release";
 import { assertFactoryOutcomeExportReconciles } from "./helpers/reconcile-factory-outcome-export";
-import { selectDropdownOption } from "./helpers/select";
 
 const windowSchema = z.object({
   from: z.iso.datetime({ offset: true }),
@@ -42,14 +43,6 @@ const snapshot = z.object({
   periods: z.tuple([period, period]),
 });
 
-const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
-const percent = new Intl.NumberFormat("en-US", { style: "percent" });
-const hours = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
-
-function duration(seconds: number) {
-  return seconds < 3600 ? `${hours.format(seconds / 60)} min` : `${hours.format(seconds / 3600)} h`;
-}
-
 async function screenshot(page: Page, info: TestInfo, name: string) {
   await page.evaluate(async () => {
     await document.fonts.ready;
@@ -64,17 +57,22 @@ async function screenshot(page: Page, info: TestInfo, name: string) {
   await info.attach(name, { contentType: "image/png", path });
 }
 
-function analyticsValue(page: Page, section: string, label: string, period = "Current period") {
+function tile(page: Page, label: string) {
   return page
-    .getByRole("table", { name: `${section} comparison table` })
-    .getByRole("link", { name: `${label}, ${period}, evidence,` });
+    .getByRole("list", { name: "Outcomes, this period" })
+    .getByRole("link", { name: new RegExp(`^${label}`) });
 }
 
-function highlight(page: Page, name: string) {
-  return page
-    .getByRole("region", { name: "Factory outcomes" })
-    .getByRole("link", { name, exact: true })
-    .locator("../..");
+async function openEvidenceDetails(evidence: Locator) {
+  for (const summary of await evidence.locator("summary", { hasText: /^Details$/ }).all())
+    await summary.click();
+}
+
+async function openExports(page: Page) {
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const exports = page.getByRole("region", { name: "Export analytics" });
+  await expect(exports).toBeVisible();
+  return exports;
 }
 
 async function download(page: Page, format: "CSV" | "JSON") {
@@ -135,10 +133,9 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
   const search = new URLSearchParams(scope);
   const analytics = `${workspace}/analytics?${search}`;
   const evidence = page.getByRole("region", { name: "Evidence", exact: true });
-  const deliveryCost = money.format(fixture.expected.costPerObservedMergeUsd) + " · partial";
-  const revertRate = percent.format(fixture.expected.revertRate);
-  const mergeLead = duration(fixture.expected.mergeMedianSeconds);
-  const deliveryLead = duration(fixture.expected.deploymentMedianSeconds);
+  const deliveryCost = formatUsd(fixture.expected.costPerObservedMergeUsd, { precision: "cents" });
+  const mergeLead = formatDuration(fixture.expected.mergeMedianSeconds);
+  const deliveryLead = formatDuration(fixture.expected.deploymentMedianSeconds);
   const requestCount = fixture.expected.mergeMeasured + fixture.expected.mergeUnknown;
 
   try {
@@ -159,117 +156,63 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
     await page.goto(analytics);
     await expect(page).toHaveURL(analytics);
     await expect(
-      page.getByRole("region", { name: "Reporting health" }).getByText("Current", { exact: true }),
+      page.getByRole("region", { name: "Data health", exact: true }).getByText("Current", {
+        exact: true,
+      }),
     ).toBeVisible();
-    await expect(highlight(page, "Time to delivery")).toContainText(mergeLead);
-    await expect(highlight(page, "Time to delivery")).toContainText(deliveryLead);
-    await expect(highlight(page, "Cost per merged PR")).toContainText(
-      money.format(fixture.expected.costPerObservedMergeUsd),
-    );
-    await expect(highlight(page, "Cost per merged PR")).toContainText("Known delivery · Partial");
-    await expect(
-      analyticsValue(
-        page,
-        "Cost per merged PR",
-        "Delivery cost per observed merge",
-        "Previous period",
-      ),
-    ).toContainText("No observed merges");
-    await expect(highlight(page, "PR throughput")).toContainText(
+    await expect(tile(page, "Median time to merge")).toContainText(mergeLead);
+    await expect(tile(page, "Median time to deploy")).toContainText(deliveryLead);
+    await expect(tile(page, "Cost per merged PR")).toContainText(deliveryCost);
+    await expect(tile(page, "Cost per merged PR")).toContainText("Partial");
+    await expect(tile(page, "Merged PRs")).toContainText(
       String(fixture.expected.observedMergeCount),
     );
-    await expect(highlight(page, "Revert rate")).toContainText(revertRate);
-
+    await expect(tile(page, "Merged PRs")).toContainText("Not compared:");
     await expect(
       page.getByRole("heading", { name: "Analytics", exact: true, level: 1 }),
     ).toBeVisible();
     expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual(scope);
+
+    const phases = page.getByRole("table", { name: /^Recorded time by phase/ });
     for (const [key, label] of [
       ["queued", "Queued"],
-      ["active", "Active"],
-      ["blocked", "Blocked"],
-      ["review", "Review"],
-      ["delivery", "Delivery"],
-      ["unknown", "Unknown phase"],
+      ["active", "Agent working"],
+      ["blocked", "Waiting on clarification"],
+      ["review", "Waiting on review"],
+      ["delivery", "Approved, waiting to merge"],
+      ["unknown", "Not classified"],
     ] as const) {
-      await expect(analyticsValue(page, "Phase time", label)).toContainText(
-        duration(fixture.expected.phaseSeconds[key]),
+      await expect(phases.getByRole("row", { name: new RegExp(`^${label}`) })).toContainText(
+        formatDuration(fixture.expected.phaseSeconds[key]),
       );
     }
-    await expect(analyticsValue(page, "Phase time", "Active")).toContainText("3 segments");
-    await expect(analyticsValue(page, "Phase time", "Queued", "Previous period")).toContainText(
-      "30 min",
+    await expect(page.getByRole("region", { name: "What it costs" })).toContainText(
+      formatUsd(fixture.expected.knownCostUsd, { precision: "cents" }),
     );
-    await expect(analyticsValue(page, "Time to delivery", "Request to merge Minimum")).toHaveText(
-      "2 h",
+    const throughput = page.getByRole("region", { name: "What produced the merges" });
+    const bucket = (label: string) =>
+      throughput
+        .getByRole("row", { name: new RegExp(`^${label}`) })
+        .getByRole("cell")
+        .first();
+    await expect(bucket("Browser")).toContainText(String(fixture.expected.browserAttributedMerges));
+    await expect(bucket("Source not recorded")).toContainText(
+      String(fixture.expected.unknownSourceMerges),
     );
-    await expect(analyticsValue(page, "Time to delivery", "Request to merge Median")).toHaveText(
-      mergeLead,
-    );
-    await expect(
-      analyticsValue(page, "Time to delivery", "Request to merge 95th percentile"),
-    ).toHaveText("5.85 h");
-    await expect(analyticsValue(page, "Time to delivery", "Request to merge Maximum")).toHaveText(
-      "6 h",
-    );
-    await expect(
-      analyticsValue(page, "Time to delivery", "Request to merge Unknown timing"),
-    ).toHaveText(String(fixture.expected.mergeUnknown));
-    await expect(
-      analyticsValue(page, "Time to delivery", "Request to deployment Median"),
-    ).toHaveText(deliveryLead);
-    await expect(
-      analyticsValue(page, "Time to delivery", "Request to deployment Measured"),
-    ).toHaveText(String(fixture.expected.deploymentMeasured));
-    await expect(
-      analyticsValue(page, "Cost per merged PR", "Delivery cost per observed merge"),
-    ).toHaveText(deliveryCost);
-    await expect(analyticsValue(page, "Cost per merged PR", "Delivery known cost")).toHaveText(
-      money.format(fixture.expected.knownCostUsd),
-    );
-    await expect(
-      analyticsValue(page, "Cost per merged PR", "Delivery Measured attempts"),
-    ).toHaveText(String(fixture.expected.measuredAttempts));
-    await expect(
-      analyticsValue(page, "Cost per merged PR", "Delivery Estimated attempts"),
-    ).toHaveText(String(fixture.expected.estimatedAttempts));
-    await expect(
-      analyticsValue(page, "Cost per merged PR", "Delivery Unavailable attempts"),
-    ).toHaveText(String(fixture.expected.unavailableAttempts));
-    await expect(
-      analyticsValue(page, "Pull request throughput", "Observed canonical merges"),
-    ).toHaveText(String(fixture.expected.observedMergeCount));
-    await expect(
-      analyticsValue(
-        page,
-        "Pull request throughput",
-        "Observed canonical merges",
-        "Previous period",
-      ),
-    ).toHaveText("Incomplete coverage");
-    await expect(analyticsValue(page, "Revert rate", "Verified revert rate")).toHaveText(
-      revertRate,
-    );
-    await expect(analyticsValue(page, "Revert rate", "Covered mature merges")).toHaveText(
-      String(fixture.expected.matureCoveredCount),
-    );
-    await expect(
-      analyticsValue(page, "Revert rate", "Verified reverts among covered merges"),
-    ).toHaveText(String(fixture.expected.revertedCoveredCount));
-    await expect(analyticsValue(page, "Revert rate", "Ambiguous relationship")).toHaveText(
-      String(fixture.expected.ambiguousRevertCount),
-    );
-    await expect(analyticsValue(page, "Revert rate", "Window still open")).toHaveText(
-      String(fixture.expected.immatureRevertCount),
+    await expect(page.getByRole("list", { name: "This period: revert outcomes" })).toContainText(
+      new RegExp(`Window still open\\s*${fixture.expected.immatureRevertCount}`),
     );
     await screenshot(page, info, "02-outcome-analytics-light");
 
-    await analyticsValue(page, "Phase time", "Queued", "Previous period").press("Enter");
+    await phases.getByRole("link", { name: "Queued", exact: true }).press("Enter");
+    await page.getByRole("link", { name: /^Previous \d+ days$/ }).press("Enter");
+    await expect(page).toHaveURL(/[?&]period=compare(?:&|#|$)/);
     await expect(evidence.getByRole("link", { name: "Session #72", exact: true })).toBeVisible();
     await expect(evidence.getByRole("link", { name: "Session #71", exact: true })).toHaveCount(0);
-    await analyticsValue(page, "Phase time", "Active").press("Enter");
+    await page.goto(`${analytics}&metric=flow&facet=active`);
     const intervals = evidence.getByText("Lifecycle observations", { exact: true });
     await expect(intervals).toHaveCount(3);
+    await openEvidenceDetails(evidence);
     for (const interval of await intervals.all()) await interval.click({ timeout: 10_000 });
     for (const runId of [fixture.failedRunId, fixture.estimatedRunId, fixture.producingRunId]) {
       await expect(
@@ -277,7 +220,18 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
       ).toBeVisible();
     }
 
-    await analyticsValue(page, "Time to delivery", "Request to deployment Median").press("Enter");
+    await page.goto(`${analytics}&metric=merge&facet=measured`);
+    const spread = page.getByRole("list", { name: "Spread" });
+    await expect(spread).toContainText(formatDuration(7200));
+    await expect(spread).toContainText(mergeLead);
+    await expect(spread).toContainText(formatDuration(21060));
+    await expect(spread).toContainText(formatDuration(21600));
+
+    await page.goto(analytics);
+    await page
+      .getByRole("region", { name: "Sessions started in this period" })
+      .getByRole("link", { name: "Deployed to production", exact: true })
+      .press("Enter");
     await expect(page).toHaveURL(/[?&]metric=deployment(?:&|#|$)/);
     await expect(page).toHaveURL(/[?&]facet=measured(?:&|#|$)/);
     await expect(evidence).toContainText(fixture.requestObservationId);
@@ -301,10 +255,7 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
       page.getByText("Ship invoice reconciliation", { exact: true }).first(),
     ).toBeVisible();
 
-    await page.goto(analytics);
-    await analyticsValue(page, "Time to delivery", "Request to merge Unknown timing").press(
-      "Enter",
-    );
+    await page.goto(`${analytics}&metric=merge&facet=unknown`);
     await expect(
       evidence.getByRole("link", { name: `Session #${fixture.unknownSessionNumber}`, exact: true }),
     ).toBeVisible();
@@ -315,9 +266,7 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
       }),
     ).toHaveCount(0);
 
-    await analyticsValue(page, "Cost per merged PR", "Delivery Unavailable attempts").press(
-      "Enter",
-    );
+    await page.goto(`${analytics}&metric=delivery-cost&facet=unavailable`);
     await expect(evidence.getByRole("link", { name: /^Open run · attempt / })).toHaveAttribute(
       "href",
       `${workspace}/runs/${fixture.failedRunId}?attempt=1`,
@@ -326,13 +275,8 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
       evidence.locator(`a[href^="${workspace}/runs/${fixture.producingRunId}"]`),
     ).toHaveCount(0);
 
-    await expect(analyticsValue(page, "Pull request throughput", "Browser")).toHaveText(
-      String(fixture.expected.browserAttributedMerges),
-    );
-    await expect(analyticsValue(page, "Pull request throughput", "Unknown")).toHaveText(
-      String(fixture.expected.unknownSourceMerges),
-    );
-    await analyticsValue(page, "Pull request throughput", "Browser").press("Enter");
+    await page.goto(analytics);
+    await throughput.getByRole("link", { name: "Browser", exact: true }).press("Enter");
     await expect(
       evidence.getByText("Credential and budget details are restricted to factory managers.", {
         exact: true,
@@ -344,43 +288,40 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
     );
     await expect(evidence).toContainText(fixture.mergeObservationId);
     await expect(evidence).toContainText(fixture.browserRequestReceiptId);
-    await analyticsValue(page, "Pull request throughput", "Unknown").press("Enter");
+    await page.goto(analytics);
+    await throughput.getByRole("link", { name: "Source not recorded", exact: true }).press("Enter");
     await expect(
       evidence.locator(`a[href^="${workspace}/runs/${fixture.producingRunId}"]`),
     ).toHaveCount(0);
     await expect(evidence.getByRole("link", { name: "Session #81", exact: true })).toBeVisible();
 
-    await selectDropdownOption(
-      page.getByRole("combobox", { name: /^Break down throughput by/u }),
-      "model",
-    );
+    await page.goto(analytics);
+    await throughput.getByRole("link", { name: "Model", exact: true }).click();
     await expect(page).toHaveURL(/[?&]dimension=model(?:&|#|$)/);
-    await expect(analyticsValue(page, "Pull request throughput", "gpt-5.5")).toHaveText("1");
-    await expect(analyticsValue(page, "Pull request throughput", "Unlinked")).toHaveText("3");
-    await analyticsValue(page, "Pull request throughput", "gpt-5.5").press("Enter");
+    await expect(bucket("gpt-5.5")).toContainText("1");
+    await expect(bucket("No linked run")).toContainText("3");
+    await throughput.getByRole("link", { name: "gpt-5.5", exact: true }).press("Enter");
     await expect(evidence.getByRole("link", { name: /^Open run · attempt / })).toHaveAttribute(
       "href",
       `${workspace}/runs/${fixture.producingRunId}?attempt=1`,
     );
     await expect(evidence).toContainText(fixture.mergeObservationId);
-    await selectDropdownOption(
-      page.getByRole("combobox", { name: /^Break down throughput by/u }),
-      "person",
+    await page.goto(
+      `${workspace}/analytics?${new URLSearchParams({ ...scope, dimension: "model" })}`,
     );
+    await throughput.getByRole("link", { name: "Person", exact: true }).click();
     await expect(page).toHaveURL(/[?&]dimension=person(?:&|#|$)/);
-    const requester = "Morgan Example · Owner";
-    await expect(analyticsValue(page, "Pull request throughput", requester)).toHaveText("4");
+    await expect(bucket("Morgan Example · Owner")).toContainText("4");
 
-    await analyticsValue(page, "Revert rate", "Ambiguous relationship").press("Enter");
+    await page.goto(`${analytics}&metric=revert&facet=ambiguous`);
     await expect(evidence).toContainText(fixture.ambiguousRevertMergeId);
     await expect(evidence).not.toContainText(fixture.verifiedRevertMergeId);
     await screenshot(page, info, "04-outcome-ambiguous-revert");
-    await analyticsValue(page, "Revert rate", "Verified reverts among covered merges").press(
-      "Enter",
-    );
+    await page.goto(`${analytics}&metric=revert&facet=verified`);
     await expect(evidence).toContainText(fixture.verifiedRevertMergeId);
     await expect(evidence).not.toContainText(fixture.ambiguousRevertMergeId);
     await expect(evidence).toContainText(fixture.revertCoverageId);
+    await openEvidenceDetails(evidence);
     await evidence
       .getByText("Revert relationship observations", { exact: true })
       .click({ timeout: 10_000 });
@@ -395,7 +336,7 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
     await expect(relationshipId).toBeVisible();
 
     await page.goto(analytics);
-    const exports = page.getByRole("region", { name: "Export analytics" });
+    const exports = await openExports(page);
     await exports.getByRole("button", { name: "Create snapshot", exact: true }).click();
     const json = await download(page, "JSON");
     const csv = await download(page, "CSV");
@@ -598,32 +539,39 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
     await fixture.observeSiblingPendingRequest();
     await page.goto(analytics);
     await expect(
-      page.getByRole("region", { name: "Reporting health" }).getByText("Current", { exact: true }),
+      page.getByRole("region", { name: "Data health", exact: true }).getByText("Current", {
+        exact: true,
+      }),
     ).toBeVisible();
 
     const correction = await fixture.applyLateCorrection();
     await fixture.drainProjections();
     await page.goto(analytics);
-    await expect(highlight(page, "Time to delivery")).toContainText(
-      duration(fixture.expected.correctedMergeMedianSeconds),
+    await expect(tile(page, "Median time to merge")).toContainText(
+      formatDuration(fixture.expected.correctedMergeMedianSeconds),
     );
-    await expect(highlight(page, "Time to delivery")).toContainText(
-      duration(fixture.expected.correctedDeploymentMedianSeconds),
+    await expect(tile(page, "Median time to deploy")).toContainText(
+      formatDuration(fixture.expected.correctedDeploymentMedianSeconds),
     );
-    await expect(highlight(page, "PR throughput")).toContainText(
+    await expect(tile(page, "Merged PRs")).toContainText(
       String(fixture.expected.observedMergeCount),
     );
     expect(await (await page.request.get(json.href)).body()).toEqual(json.bytes);
     expect(await (await page.request.get(csv.href)).body()).toEqual(csv.bytes);
-    await expect(analyticsValue(page, "Phase time", "Delivery")).toContainText(
-      duration(fixture.expected.correctedDeliveryPhaseSeconds),
-    );
-    await analyticsValue(page, "Time to delivery", "Request to deployment Median").press("Enter");
+    await expect(
+      page
+        .getByRole("table", { name: /^Recorded time by phase/ })
+        .getByRole("row", { name: /^Approved, waiting to merge/ }),
+    ).toContainText(formatDuration(fixture.expected.correctedDeliveryPhaseSeconds));
+    await page.goto(`${analytics}&metric=deployment&facet=measured`);
     await expect(evidence).toContainText(correction.mergeObservationId);
     await expect(evidence).toContainText(correction.deploymentObservationId);
     await expect(evidence).not.toContainText(fixture.deploymentObservationId);
 
-    await exports.getByRole("button", { name: "Create snapshot", exact: true }).click();
+    await page.goto(analytics);
+    await (await openExports(page))
+      .getByRole("button", { name: "Create snapshot", exact: true })
+      .click();
     const nextJson = await download(page, "JSON");
     const nextDocument: unknown = JSON.parse(nextJson.bytes.toString("utf8"));
     const next = snapshot.parse(nextDocument);
@@ -653,7 +601,9 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
     );
     await page.keyboard.press("Escape");
     await expect(menu).toBeFocused();
-    await expect(highlight(page, "Time to delivery")).toContainText("5 h");
+    await expect(tile(page, "Median time to deploy")).toContainText(
+      formatDuration(fixture.expected.correctedDeploymentMedianSeconds),
+    );
     await screenshot(page, info, "06-outcome-analytics-dark-mobile");
   } finally {
     try {

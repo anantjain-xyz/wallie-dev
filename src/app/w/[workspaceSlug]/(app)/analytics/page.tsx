@@ -173,8 +173,7 @@ async function AnalyticsPage({
     : Promise.resolve(query.routingCanaryId ? unavailableCanary : null);
   const coreFields = analyticsCoreFields(factory.id, query);
   const canaryHref = (override: Record<string, string | undefined>) =>
-    analyticsFieldsHref(path, { ...coreFields, ...scorerFields, ...override }) +
-    "#routing-canary";
+    analyticsFieldsHref(path, { ...coreFields, ...scorerFields, ...override }) + "#routing-canary";
   const canaryAlertHref = canaryRead.then((canary) =>
     canary?.kind === "ready" && canary.latestAlert
       ? canaryHref({
@@ -207,9 +206,7 @@ async function AnalyticsPage({
           </Suspense>
         ),
         dataHealth: (
-          <Suspense
-            fallback={<p className="type-secondary text-muted">Checking data health…</p>}
-          >
+          <Suspense fallback={<p className="type-secondary text-muted">Checking data health…</p>}>
             <DataHealth
               factoryId={factory.id}
               fieldsHref={(day) =>

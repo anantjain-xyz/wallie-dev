@@ -11,7 +11,7 @@ async function expectReflow(page: Page) {
 
 async function confirmProjection(page: Page, label: string) {
   await page
-    .getByRole("region", { name: "Reporting health" })
+    .getByRole("region", { name: "Data health", exact: true })
     .getByRole("button", { name: label })
     .click();
   await page
@@ -39,8 +39,9 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
   const search = new URLSearchParams(scope);
   const analyticsPath = `${workspace}/analytics`;
   const analytics = `${analyticsPath}?${search}`;
-  const outcomes = page.getByRole("region", { name: "Factory outcomes" });
-  const health = page.getByRole("region", { name: "Reporting health" });
+  const outcomes = page.getByRole("region", { name: "Outcomes", exact: true });
+  const health = page.getByRole("region", { name: "Data health", exact: true });
+  const filters = page.getByRole("group", { name: "Reporting filters" });
   const factory = page.getByRole("combobox", { name: "Factory", exact: true });
 
   try {
@@ -59,53 +60,51 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
     const retired = await page.request.get(`${workspace}/overview?${search}`, { maxRedirects: 0 });
     expect(retired.status()).toBe(404);
 
-    await page.goto(analytics + "#overview-filters");
-    await expect(page).toHaveURL(analytics + "#overview-filters");
-    await expect(page.getByLabel("Start date (UTC)")).toBeVisible();
-    await expect(page.getByLabel("Start date (UTC)")).toHaveValue(fixture.from);
-    await expect(page.getByLabel("End date (UTC, not included)")).toHaveValue(fixture.to);
-    await expect(
-      page.getByRole("checkbox", { name: "Compare with previous period" }),
-    ).toBeChecked();
+    await page.goto(analytics);
+    await expect(filters.getByRole("combobox", { name: /^Compare/ })).toHaveAttribute(
+      "data-value",
+      "previous",
+    );
+    await expect(filters.getByRole("combobox", { name: /^Deploy environment/ })).toHaveAttribute(
+      "data-value",
+      scope.environment,
+    );
+    await expect(page.getByText(/^Data current as of /u)).toBeVisible();
 
     await page.goto(analytics + "#overview-analytics");
     await expect(page).toHaveURL(analytics + "#overview-analytics");
-    await expect(page.getByRole("heading", { name: "Factory outcomes" })).toBeInViewport();
+    await expect(page.getByRole("heading", { level: 2, name: "Outcomes" })).toBeInViewport();
     await expect(factory).toHaveAttribute("data-value", fixture.factoryId);
-    await expect(outcomes.getByText("Flow and delivery current", { exact: true })).toBeVisible();
-    await expect(outcomes).toContainText("Partial merge coverage");
-    await expect(outcomes).toContainText("No merges with a complete revert window");
-    const summaryLink = outcomes.getByRole("link", { name: "PR throughput" });
-    await summaryLink.press("Enter");
+    const tiles = outcomes.getByRole("list", { name: "Outcomes, this period" });
+    await tiles.getByRole("link", { name: /^Merged PRs/ }).press("Enter");
     await expect(page).toHaveURL(analytics + "#throughput");
-    const throughput = page.getByRole("region", { name: "Pull request throughput" });
-    await expect(throughput).toBeFocused();
-    await expect(
-      throughput.getByRole("combobox", { name: "Break down throughput by" }),
-    ).toHaveAttribute("data-value", scope.dimension);
+    const throughput = page.getByRole("region", { name: "What produced the merges" });
+    await expect(throughput.getByRole("link", { name: "Model", exact: true })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
 
-    await health.locator("details").first().locator(":scope > summary").press("Enter");
-    await expect(health.getByText("Lifecycle capture began", { exact: true })).toBeVisible();
-    await expect(health.getByText("Advanced", { exact: true })).toHaveCount(0);
+    await expect(health.getByText("Current", { exact: true })).toBeVisible();
+    await expect(health.getByText("Recording since", { exact: true })).toBeVisible();
     await expect(health.getByRole("button", { name: "Pause projection" })).toHaveCount(0);
     const control = `/api/workspaces/${fixture.workspaceId}/factories/${fixture.factoryId}/projection-control`;
     expect((await page.request.post(control, { data: { action: "pause" } })).status()).toBe(404);
-    await expect(page.getByRole("region", { name: "Routing canary" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Routing change under test" })).toHaveCount(0);
 
-    const deployment = page.getByRole("region", { name: "Time to delivery" });
-    await deployment
-      .getByRole("link", { name: /^Request to deployment Median, Current period/ })
+    await page
+      .getByRole("region", { name: "Sessions started in this period" })
+      .getByRole("link", { name: "Deployed to production", exact: true })
       .click();
     const evidence = page.getByRole("region", { name: "Evidence", exact: true });
     await expect(evidence).toContainText(fixture.deploymentObservationId);
-    await evidence.getByRole("link", { name: "Close evidence" }).press("Enter");
+    await page.locator('a[href$="#time-to-delivery"]', { hasText: "Analytics" }).press("Enter");
     await expect(page).toHaveURL(analytics + "#time-to-delivery");
     await page.reload();
-    await expect(
-      deployment.getByRole("combobox", { name: "Environment for deployment timing" }),
-    ).toHaveAttribute("data-value", scope.environment);
-    await expect(page.getByLabel("Start date (UTC)")).toHaveValue(fixture.from);
-    await expect(page.getByLabel("End date (UTC, not included)")).toHaveValue(fixture.to);
+    await expect(filters.getByRole("combobox", { name: /^Deploy environment/ })).toHaveAttribute(
+      "data-value",
+      scope.environment,
+    );
+    await expect(page.getByText(/^Data current as of /u)).toBeVisible();
 
     for (const [request, selection] of [
       [new URLSearchParams({ ...scope, factory: fixture.siblingFactoryId }), "unavailable"],
@@ -170,7 +169,7 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
   }
 });
 
-test("Reporting health keeps projection actions scoped through stale, paused, and archived states", async ({
+test("Data health keeps projection actions scoped through stale, paused, and archived states", async ({
   baseURL,
   browser,
   page,
@@ -187,27 +186,19 @@ test("Reporting health keeps projection actions scoped through stale, paused, an
     dimension: "source",
     environment: "production",
   })}`;
-  const health = page.getByRole("region", { name: "Reporting health" });
-  const outcomes = page.getByRole("region", { name: "Factory outcomes" });
-  const flow = page.getByRole("region", { name: "Phase time" });
+  const health = page.getByRole("region", { name: "Data health", exact: true });
+  const outcomes = page.getByRole("region", { name: "Outcomes", exact: true });
+  const speed = page.getByRole("region", { name: "Where the time goes" });
 
   try {
     await signInViaMagicLink(page, analytics, { baseURL: fixture.app, email: fixture.ownerEmail });
     await fixture.observePendingRequest();
     await page.reload();
-    await expect(
-      outcomes.getByText("Flow and delivery reports delayed", { exact: true }),
-    ).toBeVisible();
-    await expect(outcomes).toContainText("Session work and data capture continue.");
+    await expect(page.getByText(/^Updating; showing data as of /u)).toBeVisible();
+    await expect(outcomes.getByText("Stale").first()).toBeVisible();
     await expect(health.getByText("Updating", { exact: true })).toBeVisible();
-    await expect(flow).toContainText("Updating · snapshot may be stale");
-    await health.locator("details").first().locator(":scope > summary").press("Enter");
+    await expect(speed).toContainText("Updating: these times are from the last completed update.");
     const pause = health.getByRole("button", { name: "Pause projection" });
-    await expect(pause).toHaveCount(0);
-    await health
-      .locator("summary")
-      .filter({ hasText: /^Advanced$/ })
-      .press("Enter");
     await expect(pause).toBeVisible();
     await pause.press("Enter");
     const dialog = page.getByRole("alertdialog", { name: "Pause projection?" });
@@ -218,26 +209,23 @@ test("Reporting health keeps projection actions scoped through stale, paused, an
 
     await confirmProjection(page, "Pause projection");
     await expect(health.getByText("Paused", { exact: true })).toBeVisible();
-    await expect(outcomes).toContainText("Projection paused");
-    await expect(flow).toContainText("Paused · snapshot may be stale");
+    await expect(page.getByText(/^Processing paused; showing data as of /u)).toBeVisible();
+    await expect(speed).toContainText("Paused: these times are from the last completed update.");
     await confirmProjection(page, "Rebuild projection");
-    await expect(health).toContainText("The queued rebuild starts after the projection resumes.");
-    await expect(page.getByRole("region", { name: "Cost per merged PR" })).toContainText(
-      "$12.50 · partial",
-    );
+    await expect(health).toContainText("The queued rebuild starts after processing resumes.");
+    await expect(page.getByRole("region", { name: "What it costs" })).toContainText("$12.50");
     await confirmProjection(page, "Resume projection");
     await expect(health.getByText("Paused", { exact: true })).toHaveCount(0);
     await fixture.drainProjections();
     await page.reload();
-    await health.locator("details").first().locator(":scope > summary").press("Enter");
-    await expect(health.getByText("Completed", { exact: true })).toBeVisible();
-    await expect(outcomes.getByText("Flow and delivery current", { exact: true })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Time to delivery" })).toContainText("4 h");
+    await expect(health).toContainText(/Rebuild\s*Completed/);
+    await expect(page.getByText(/^Data current as of /u)).toBeVisible();
+    await expect(page.getByRole("region", { name: "Time from session start" })).toContainText("4h");
 
     await fixture.markProjectionFailed();
     await page.reload();
     await expect(health.getByText("Failed", { exact: true })).toBeVisible();
-    await expect(outcomes).toContainText("Projection update failed");
+    await expect(page.getByText(/^Update failed; showing data as of /u)).toBeVisible();
 
     await fixture.grantViewerManager();
     const manager = await delegated.newPage();
@@ -245,12 +233,7 @@ test("Reporting health keeps projection actions scoped through stale, paused, an
       baseURL: fixture.app,
       email: fixture.viewerEmail,
     });
-    const managerHealth = manager.getByRole("region", { name: "Reporting health" });
-    await managerHealth.locator("details").first().locator(":scope > summary").press("Enter");
-    await managerHealth
-      .locator("summary")
-      .filter({ hasText: /^Advanced$/ })
-      .press("Enter");
+    const managerHealth = manager.getByRole("region", { name: "Data health", exact: true });
     await expect(managerHealth.getByRole("button", { name: "Pause projection" })).toBeVisible();
     await confirmProjection(manager, "Pause projection");
     await expect(managerHealth.getByText("Paused", { exact: true })).toBeVisible();

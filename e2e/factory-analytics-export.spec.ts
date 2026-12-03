@@ -43,6 +43,11 @@ test("Analytics downloads both formats from the same authorized frozen cohort", 
       baseURL: fixture.app,
       email: fixture.viewerEmail,
     });
+    // Export is the header's one action; the snapshot controls open beneath it.
+    const exportButton = page.getByRole("button", { name: "Export", exact: true });
+    await expect(exportButton).toHaveAttribute("aria-expanded", "false");
+    await exportButton.click();
+    await expect(exportButton).toHaveAttribute("aria-expanded", "true");
     const exports = page.getByRole("region", { name: "Export analytics" });
     await expect(exports).toBeVisible();
     await expect(exports.getByRole("link", { name: "Download JSON" })).toHaveCount(0);
