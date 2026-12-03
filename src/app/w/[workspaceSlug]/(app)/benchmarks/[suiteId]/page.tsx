@@ -120,6 +120,10 @@ export default async function BenchmarkSuitePage({
     compare: comparing ? "1" : undefined,
     edit: editing ? "suite" : undefined,
   };
+  // Results links also keep an open task, and so its unsaved edits; task links
+  // build from stayQuery and set or clear `task` themselves.
+  const selectedTaskId = typeof query.task === "string" ? query.task : undefined;
+  const resultsQuery = { ...stayQuery, task: selectedTaskId };
   const historical = selected.id !== latest.id;
   const now = new Date().toISOString();
   const stats = suiteTaskStats(members);
@@ -212,12 +216,12 @@ export default async function BenchmarkSuitePage({
           <SegmentedControl
             items={[
               {
-                href: `${suitePath({ ...stayQuery, results: "revision" })}#results`,
+                href: `${suitePath({ ...resultsQuery, results: "revision" })}#results`,
                 label: "Results for this revision",
                 value: "revision",
               },
               {
-                href: `${suitePath({ ...stayQuery, results: undefined })}#results`,
+                href: `${suitePath({ ...resultsQuery, results: undefined })}#results`,
                 label: "All revisions",
                 value: "all",
               },
@@ -251,6 +255,7 @@ export default async function BenchmarkSuitePage({
             comparisonHref,
             comparisons,
             editHref,
+            resultsScope,
             revisionNumber: selected.revision_number,
             runHref,
             stats,
@@ -261,6 +266,7 @@ export default async function BenchmarkSuitePage({
             label="Benchmark workflow for this suite"
             steps={suiteWorkflowSteps({
               comparisons,
+              resultsScope,
               revisionLabel: `Revision ${selected.revision_number}, saved ${formatUtcDate(selected.created_at)}`,
               stats,
             })}
@@ -326,7 +332,7 @@ export default async function BenchmarkSuitePage({
                     factoryId={factory.id}
                     latestTasks={latestTasks}
                     members={members}
-                    selectedTaskId={typeof query.task === "string" ? query.task : undefined}
+                    selectedTaskId={selectedTaskId}
                     selectionTags={selected.selection_tags}
                     taskHref={(id) => `${suitePath({ ...stayQuery, task: id })}#task-${id}`}
                     workspaceId={workspaceId}
@@ -415,7 +421,7 @@ export default async function BenchmarkSuitePage({
                       No comparison was saved for revision {selected.revision_number}.{" "}
                       <Link
                         className="underline underline-offset-4"
-                        href={`${suitePath({ ...stayQuery, results: undefined })}#results`}
+                        href={`${suitePath({ ...resultsQuery, results: undefined })}#results`}
                       >
                         Show all revisions
                       </Link>

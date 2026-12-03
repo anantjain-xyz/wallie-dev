@@ -326,16 +326,21 @@ export function catalogWorkflowSteps({
 
 export function suiteWorkflowSteps({
   comparisons,
+  resultsScope = "all",
   revisionLabel,
   stats,
 }: {
   comparisons: BenchmarkComparisonHistory | null;
+  /** Which comparisons were read: the selected revision's, or the factory's newest. */
+  resultsScope?: "all" | "revision";
   revisionLabel: string;
   stats: ReturnType<typeof suiteTaskStats>;
 }): StepperStep[] {
   const states = comparisons ? countComparisonStates(comparisons.items) : null;
   const saved = comparisons?.items.length ?? 0;
   const finished = states?.complete ?? 0;
+  const loadedWindow =
+    resultsScope === "revision" ? "this revision’s newest 500" : "the factory’s newest 500";
   const steps: StepperStep[] = [
     {
       caption: stats.total
@@ -357,7 +362,7 @@ export function suiteWorkflowSteps({
           : saved === 0
             ? comparisons.complete
               ? "No comparison yet"
-              : "None among the factory’s newest 500"
+              : `None among ${loadedWindow}`
             : comparisons.complete
               ? `${saved} saved${states?.running ? `, ${states.running} running` : ""}`
               : "Comparisons saved",
@@ -372,7 +377,7 @@ export function suiteWorkflowSteps({
           : finished === 0
             ? comparisons.complete
               ? "No finished comparison yet"
-              : "None finished among the factory’s newest 500"
+              : `None finished among ${loadedWindow}`
             : comparisons.complete
               ? `${finished} finished`
               : "Results ready",

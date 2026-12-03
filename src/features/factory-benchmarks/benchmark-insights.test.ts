@@ -299,4 +299,15 @@ describe("workflow steps", () => {
       })[2]?.caption,
     ).toBe("No comparison yet");
   });
+
+  it("names the history window the selected results scope read", () => {
+    const steps = suiteWorkflowSteps({
+      comparisons: { items: [], complete: false },
+      resultsScope: "revision",
+      revisionLabel: "R",
+      stats: suiteTaskStats([]),
+    });
+    expect(steps[2]?.caption).toBe("None among this revision’s newest 500");
+    expect(steps[3]?.caption).toBe("None finished among this revision’s newest 500");
+  });
 });

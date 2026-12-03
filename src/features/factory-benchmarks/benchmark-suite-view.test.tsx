@@ -51,3 +51,24 @@ it("leaves the revision out when the comparison used the selected one", () => {
     "Latest comparison, saved 1 Oct 2026, finished: 1 of 2 trials succeeded.",
   );
 });
+
+it("reports a failed history read before the revision's readiness", () => {
+  const verdict = suiteVerdict({
+    ...base,
+    comparisons: { items: [], complete: false, failed: true },
+    revisionNumber: 3,
+    stats: suiteTaskStats([]),
+  });
+  expect(verdict.headline).toBe("This suite’s comparisons could not be loaded.");
+  expect(verdict.detail).toBe(
+    "Revision 3 has no tasks. Reload the page to try reading comparisons again.",
+  );
+});
+
+it("names the selected revision when only its comparisons were read", () => {
+  const empty = { ...base, comparisons: { items: [], complete: true }, revisionNumber: 3 };
+  expect(suiteVerdict({ ...empty, resultsScope: "revision" }).headline).toBe(
+    "No comparison has run on revision 3 yet.",
+  );
+  expect(suiteVerdict(empty).headline).toBe("No comparison has run on this suite yet.");
+});

@@ -65,6 +65,7 @@ export function suiteVerdict({
   comparisonHref,
   comparisons,
   editHref,
+  resultsScope = "all",
   revisionNumber,
   runHref,
   stats,
@@ -72,6 +73,8 @@ export function suiteVerdict({
   comparisonHref: (comparison: BenchmarkComparisonItem) => string;
   comparisons: BenchmarkComparisonHistory | null;
   editHref?: string;
+  /** Which comparisons were read: this revision's, or the suite's across revisions. */
+  resultsScope?: "all" | "revision";
   revisionNumber: number;
   runHref?: string;
   stats: Stats;
@@ -140,6 +143,21 @@ export function suiteVerdict({
         };
     }
   }
+  // A failed read is reported first, with the revision's readiness as detail,
+  // so the verdict agrees with the caption and Results.
+  if (comparisons?.failed) {
+    const readiness =
+      stats.total === 0
+        ? `Revision ${revisionNumber} has no tasks.`
+        : stats.replayable === 0
+          ? `None of revision ${revisionNumber}’s ${plural(stats.total, "task")} can be replayed.`
+          : coverage;
+    return {
+      detail: `${readiness} Reload the page to try reading comparisons again.`,
+      headline: "This suite’s comparisons could not be loaded.",
+      tone: "warn",
+    };
+  }
   if (stats.total === 0) {
     return {
       action: editHref ? primary(editHref, "Edit suite") : undefined,
@@ -163,19 +181,17 @@ export function suiteVerdict({
       headline: coverage,
     };
   }
-  if (comparisons.failed) {
-    return {
-      detail: `${coverage} Reload the page to try reading comparisons again.`,
-      headline: "This suite’s comparisons could not be loaded.",
-      tone: "warn",
-    };
-  }
   return {
     action: runHref ? primary(runHref, "Run comparison") : undefined,
     detail: coverage,
-    headline: comparisons.complete
-      ? "No comparison has run on this suite yet."
-      : "No comparison on this suite is among the newest 500 in this factory.",
+    headline:
+      resultsScope === "revision"
+        ? comparisons.complete
+          ? `No comparison has run on revision ${revisionNumber} yet.`
+          : `No comparison is among revision ${revisionNumber}’s newest 500.`
+        : comparisons.complete
+          ? "No comparison has run on this suite yet."
+          : "No comparison on this suite is among the newest 500 in this factory.",
   };
 }
 
