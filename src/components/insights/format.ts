@@ -118,11 +118,14 @@ export type UsdPrecision = "auto" | "cents" | "compact";
  */
 export function formatUsd(
   value: number | string | null | undefined,
-  { precision = "auto" }: { precision?: UsdPrecision } = {},
+  { digits, precision = "auto" }: { digits?: number; precision?: UsdPrecision } = {},
 ): string {
   const amount = toMeasure(value);
   if (amount === null) return UNAVAILABLE;
   return signed(amount, (v) => {
+    if (digits !== undefined) {
+      return `$${v.toLocaleString("en-US", { maximumFractionDigits: digits, minimumFractionDigits: digits })}`;
+    }
     if (precision === "compact" && v >= 1_000) return `$${formatCompact(v)}`;
     if (precision === "auto" && v > 0 && v < 0.01) {
       const small = trimZeros(v.toFixed(4));

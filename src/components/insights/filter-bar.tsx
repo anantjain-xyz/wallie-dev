@@ -126,7 +126,8 @@ export function SegmentedControl({
     >
       {items.map((option) => {
         const selected = option.value === value;
-        return option.href ? (
+        // A disabled option must not navigate, so it falls back to a disabled button.
+        return option.href && !disabled ? (
           <Link
             aria-current={selected ? "true" : undefined}
             className={item}
@@ -196,7 +197,7 @@ export function FilterChip({
       ) : null}
     </>
   );
-  if (href !== undefined) {
+  if (href !== undefined && !disabled) {
     return (
       <Link
         aria-current={pressed ? "true" : undefined}
@@ -221,6 +222,20 @@ export function FilterChip({
   );
 }
 
+const BUTTON_ONLY_PROPS = new Set([
+  "disabled",
+  "form",
+  "formAction",
+  "formEncType",
+  "formMethod",
+  "formNoValidate",
+  "formTarget",
+  "name",
+  "popoverTarget",
+  "popoverTargetAction",
+  "value",
+]);
+
 /** A plain button or link in the filter row ("Clear", "Export"), at control height. */
 export function FilterButton({
   children,
@@ -229,9 +244,14 @@ export function FilterButton({
   ...props
 }: Omit<ComponentProps<"button">, "type"> & { href?: string }) {
   const classes = cn("ui-button shrink-0 gap-1.5 px-3 py-0", FILTER_CONTROL_CLASS, className);
-  if (href) {
+  if (href && !props.disabled) {
+    // Everything but button-only attributes carries over, so an icon-only link
+    // keeps its aria-label and handlers still run.
+    const linkProps = Object.fromEntries(
+      Object.entries(props).filter(([key]) => !BUTTON_ONLY_PROPS.has(key)),
+    ) as Omit<ComponentProps<"a">, "href">;
     return (
-      <Link className={classes} href={href}>
+      <Link {...linkProps} className={classes} href={href}>
         {children}
       </Link>
     );
