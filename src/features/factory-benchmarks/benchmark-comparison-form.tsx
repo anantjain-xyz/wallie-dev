@@ -38,7 +38,7 @@ import {
 } from "@/lib/factory-benchmarks/experiment-evaluation-contracts";
 import { workspaceBenchmarkComparisonPath } from "@/lib/routes";
 
-import { plannedTrials, plural } from "./benchmark-insights";
+import { plannedTrials, planStartBlocker, plural } from "./benchmark-insights";
 
 type Selection = {
   definitionRevisionId: string;
@@ -163,6 +163,14 @@ function keepToolchain(options: BenchmarkAxisCatalog, selection: Selection, prof
 }
 
 type ChangeAxis = Axis["name"] | "several";
+
+const axisNames: Axis["name"][] = ["modelKey", "harness", "workerRuntime", "definitionRevisionId"];
+const axisLabels: Record<Axis["name"], string> = {
+  modelKey: "model",
+  harness: "harness",
+  workerRuntime: "worker runtime",
+  definitionRevisionId: "factory revision",
+};
 
 /** Opens a collapsed disclosure so the browser can point at the invalid field inside it. */
 function revealInvalidField(event: SyntheticEvent<HTMLInputElement>) {
@@ -291,6 +299,11 @@ function CandidateFields({
   const statusId = useId();
   const { profiles, profile, reason } = resolved;
   const missing = axes.filter(({ name }) => !selection[name]);
+  // A single-axis candidate shows one field and inherits the rest from the
+  // baseline, so blanks it does not show can only be filled on the baseline.
+  const inheritedMissing = axisNames.filter(
+    (name) => !selection[name] && !axes.some((axis) => axis.name === name),
+  );
   return (
     <fieldset aria-describedby={statusId} className="min-w-0 space-y-3">
       <legend className="sr-only">{label}</legend>
@@ -367,9 +380,13 @@ function CandidateFields({
             ? `Capability check passed · ${profileLabel(profile)}`
             : profiles.length
               ? "Select a toolchain to continue."
-              : missing.length === 1
-                ? `Choose the ${missing[0]!.label.toLowerCase()} to check compatibility.`
-                : "Choose the four axes to check compatibility.")}
+              : missing.length === 0 && inheritedMissing.length
+                ? `Complete the baseline first: choose its ${inheritedMissing
+                    .map((name) => axisLabels[name])
+                    .join(", ")}.`
+                : missing.length === 1
+                  ? `Choose the ${missing[0]!.label.toLowerCase()} to check compatibility.`
+                  : "Choose the four axes to check compatibility.")}
       </p>
     </fieldset>
   );
@@ -490,7 +507,11 @@ export function BenchmarkComparisonForm({
   const [repetitions, setRepetitions] = useState("3");
   const [selectedScorers, setSelectedScorers] = useState(() => new Set<string>());
   const [message, setMessage] = useState<FlashMessage | null>(null);
-  const [receipt, setReceipt] = useState<BenchmarkAxisSnapshot | null>(null);
+  const [receipt, setReceipt] = useState<
+    (BenchmarkAxisSnapshot & { startBlocker: string | null }) | null
+  >(null);
+  // What the submitted plan pinned, to tell on success whether it can be started.
+  const submitted = useRef<{ policyRevisionId: string; workerRuntimes: string[] } | null>(null);
   const lastRequest = useRef<{ key: string; experimentId: string } | null>(null);
   const comparisonHref = (experimentId: string) =>
     workspaceBenchmarkComparisonPath(workspaceSlug, suiteId, experimentId, {
@@ -509,7 +530,16 @@ export function BenchmarkComparisonForm({
       const saved = benchmarkAxisSnapshotSchema.parse(payload);
       // Saving never starts trials, so the receipt links on to the comparison page instead
       // of navigating away: the admin can still adjust the form and save another plan.
-      setReceipt(saved);
+      setReceipt({
+        ...saved,
+        startBlocker: planStartBlocker({
+          policyProfile: options.policies.find(({ id }) => id === saved.policyRevisionId)?.profile,
+          workerRuntimes:
+            submitted.current?.policyRevisionId === saved.policyRevisionId
+              ? submitted.current.workerRuntimes
+              : [],
+        }),
+      });
       // The plan is now in the suite's comparison history; re-read it so Results
       // and the verdict agree with the receipt. Client state, the receipt included, stays.
       router.refresh();
@@ -676,6 +706,10 @@ export function BenchmarkComparisonForm({
       lastRequest.current = { key, experimentId: crypto.randomUUID() };
     }
     setMessage(null);
+    submitted.current = {
+      policyRevisionId: parsed.data.policyRevisionId,
+      workerRuntimes: parsed.data.candidates.map(({ workerRuntime }) => workerRuntime),
+    };
     void action.run({ experimentId: lastRequest.current.experimentId, ...parsed.data });
   }
 
@@ -827,6 +861,7 @@ export function BenchmarkComparisonForm({
             <div className="min-w-0 space-y-1">
               <SelectField
                 aria-describedby={policyHelpId}
+                aria-required
                 aria-invalid={policyRevisionId && !policyAvailable ? true : undefined}
                 className="space-y-1"
                 emptyOption={{
@@ -896,7 +931,7 @@ export function BenchmarkComparisonForm({
           </details>
         </Substep>
         <Substep
-          description="What will run. Saving the plan starts nothing."
+          description="What the plan holds. Saving it starts nothing."
           letter="d"
           title="Review and save"
         >
@@ -914,14 +949,14 @@ export function BenchmarkComparisonForm({
               <SegmentBar
                 label="Planned trials"
                 segments={[
-                  { color: 1, label: "will run", value: planned.willRun },
+                  { color: 1, label: "eligible", value: planned.eligible },
                   { color: "muted", label: "left out", value: planned.leftOut },
                 ]}
                 size="tall"
               />
               <Legend
                 items={[
-                  { color: 1, label: "Will run", shape: "dot", value: planned.willRun },
+                  { color: 1, label: "Eligible", shape: "dot", value: planned.eligible },
                   { color: "muted", label: "Left out", shape: "dot", value: planned.leftOut },
                 ]}
               />
@@ -935,7 +970,7 @@ export function BenchmarkComparisonForm({
             </div>
           ) : (
             <p className="type-secondary text-muted">
-              Enter between 1 and 100 repetitions to see how many trials will run.
+              Enter between 1 and 100 repetitions to see how many trials are eligible.
             </p>
           )}
           <p className="type-secondary rounded-md bg-control-muted px-3.5 py-2.5 text-muted">
@@ -955,8 +990,9 @@ export function BenchmarkComparisonForm({
             >
               <p className="type-label text-success">Plan saved. Nothing is running yet.</p>
               <p className="type-secondary">
-                {plural(receipt.eligibleTrialCount, "trial")} will run ·{" "}
-                {receipt.ineligibleTrialCount} left out
+                {plural(receipt.eligibleTrialCount, "trial")}{" "}
+                {receipt.eligibleTrialCount > 0 && !receipt.startBlocker ? "will run" : "eligible"}{" "}
+                · {receipt.ineligibleTrialCount} left out
               </p>
               {receipt.evaluation ? (
                 <div className="type-secondary space-y-1 pt-1">
@@ -976,7 +1012,7 @@ export function BenchmarkComparisonForm({
                   </ul>
                 </div>
               ) : null}
-              {receipt.eligibleTrialCount > 0 ? (
+              {receipt.eligibleTrialCount > 0 && !receipt.startBlocker ? (
                 <Link
                   className="ui-button ui-button-primary mt-2 w-fit"
                   href={comparisonHref(receipt.experimentId)}
@@ -986,7 +1022,9 @@ export function BenchmarkComparisonForm({
               ) : (
                 <>
                   <p className="type-secondary text-muted">
-                    Every trial was left out, so this plan has nothing to run.
+                    {receipt.eligibleTrialCount > 0
+                      ? receipt.startBlocker
+                      : "Every trial was left out, so this plan has nothing to run."}
                   </p>
                   <Link
                     className="ui-button mt-2 w-fit"

@@ -117,7 +117,8 @@ describe("catalogVerdict follows the newest comparison", () => {
       comparisonHref,
     });
     render(<>{verdict.action}</>);
-    expect(screen.getByRole("link", { name: "Start trials" })).toHaveAttribute(
+    // The list cannot tell whether the plan can be started, so the label promises no start.
+    expect(screen.getByRole("link", { name: "Open the comparison" })).toHaveAttribute(
       "href",
       `/comparisons/${id(2)}`,
     );
@@ -140,7 +141,7 @@ describe("RecentRunsForCapture", () => {
   it("says recent runs are unavailable, not that there are none, when the read failed", () => {
     render(
       <RecentRunsForCapture
-        browseHref="/runs?status=success"
+        browseHref="/runs"
         runs={null}
         workspaceId={id(1)}
         workspaceSlug="acme"
@@ -148,7 +149,15 @@ describe("RecentRunsForCapture", () => {
     );
     const section = screen.getByRole("region", { name: /Capture your first tasks/ });
     expect(within(section).getByText(/Recent runs could not be loaded/)).toBeVisible();
-    expect(within(section).queryByText(/no completed runs yet/)).toBeNull();
-    expect(within(section).getByRole("link", { name: "Browse all completed runs" })).toBeVisible();
+    expect(within(section).queryByText(/No successful runs yet/)).toBeNull();
+    expect(within(section).getByRole("link", { name: "Browse all runs" })).toBeVisible();
   });
+});
+
+it("labels an empty recent list as successful runs only", () => {
+  render(
+    <RecentRunsForCapture browseHref="/runs" runs={[]} workspaceId={id(1)} workspaceSlug="acme" />,
+  );
+  expect(screen.getByText(/No successful runs yet/)).toBeVisible();
+  expect(screen.getByRole("link", { name: "Browse all runs" })).toHaveAttribute("href", "/runs");
 });

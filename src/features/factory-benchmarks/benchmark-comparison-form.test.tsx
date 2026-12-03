@@ -99,7 +99,7 @@ it("retains the reviewable suite revision and blocks a changed digest until inte
   expect(candidate.queryByRole("combobox", { name: "Model" })).toBeNull();
   chooseCandidateRevision();
   expect(screen.getByText("Suite revision 5 · 2 tasks, 1 replayable")).toBeVisible();
-  expect(screen.getByRole("img", { name: "Planned trials: will run 6, left out 6" })).toBeVisible();
+  expect(screen.getByRole("img", { name: "Planned trials: eligible 6, left out 6" })).toBeVisible();
   const freeze = screen.getByRole("button", { name: "Save plan" });
   expect(freeze).toBeEnabled();
 
@@ -366,4 +366,50 @@ it("keeps the candidate's toolchain when the baseline revision changes", () => {
   choose(candidate.getByRole("combobox", { name: "Toolchain" }), /^OpenCode 21/);
   choose(baseline.getByRole("combobox", { name: "Factory revision" }), /Plan → Validate/);
   expect(candidate.getByText(/^Capability check passed · OpenCode 21/)).toBeVisible();
+});
+
+it("calls trials eligible and links to the comparison when the page cannot start them", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof globalThis.fetch>(async (_input, init) => {
+      const command = JSON.parse(String(init?.body));
+      return Response.json({
+        experimentId: command.experimentId,
+        suiteRevisionId: scope.suiteRevisionId,
+        policyRevisionId: options.policies[0].id,
+        repetitions: 3,
+        taskCount: scope.taskCount,
+        candidateCount: 2,
+        expectedTrialCount: 12,
+        materializedTrialCount: 12,
+        eligibleTrialCount: 6,
+        ineligibleTrialCount: 6,
+      });
+    }),
+  );
+  const node = { ...profile, workerRuntime: "node" as const };
+  render(<BenchmarkComparisonForm {...scope} options={{ ...options, profiles: [node] }} />);
+  chooseCandidateRevision();
+  fireEvent.click(screen.getByRole("button", { name: "Save plan" }));
+  expect(await screen.findByText("6 trials eligible · 6 left out")).toBeVisible();
+  expect(screen.getByText(/every configuration runs on Cloudflare Workers/)).toBeVisible();
+  expect(screen.queryByRole("link", { name: "Start trials" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Open the comparison" })).toBeVisible();
+});
+
+it("sends the admin to the baseline when the candidate inherits blank axes", () => {
+  const opencode = { ...profile, id: id(20), harness: "opencode" as const };
+  render(
+    <BenchmarkComparisonForm {...scope} options={{ ...options, profiles: [profile, opencode] }} />,
+  );
+  chooseCandidateRevision();
+  expect(
+    within(screen.getByRole("group", { name: "Candidate" })).getByText(
+      "Complete the baseline first: choose its model, harness, worker runtime.",
+    ),
+  ).toBeVisible();
+  expect(screen.getByRole("combobox", { name: "Replay policy revision" })).toHaveAttribute(
+    "aria-required",
+    "true",
+  );
 });

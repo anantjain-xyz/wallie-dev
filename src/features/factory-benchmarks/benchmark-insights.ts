@@ -66,7 +66,9 @@ export const comparisonStatus: Record<ComparisonState, { label: string; value: S
 export const comparisonAction: Record<ComparisonState, string> = {
   canceled: "Open the comparison",
   complete: "Read the result",
-  not_started: "Start trials",
+  // The list carries no pins, so it cannot tell whether the comparison page
+  // can start this plan; this label is true either way.
+  not_started: "Open the comparison",
   nothing_to_run: "Open the comparison",
   paused: "Open the comparison",
   running: "Watch progress",
@@ -230,9 +232,34 @@ export function plannedTrials({
 }) {
   if (!Number.isInteger(repetitions) || repetitions < 1 || repetitions > 100) return null;
   return {
-    willRun: replayableTasks * configurations * repetitions,
+    eligible: replayableTasks * configurations * repetitions,
     leftOut: (tasks - replayableTasks) * configurations * repetitions,
   };
+}
+
+/**
+ * Why the comparison page could not start a plan the form just saved, or null
+ * when nothing the form knows rules it out. The comparison page's schedule
+ * handoff starts qualified plans only under a blocked replay policy with every
+ * candidate on Cloudflare Workers and one sandbox connection (the form already
+ * refuses split connections). The factory's live inference connection is pinned
+ * by the server and not visible here, so null means "startable as far as the
+ * form knows", not a guarantee.
+ */
+export function planStartBlocker({
+  policyProfile,
+  workerRuntimes,
+}: {
+  policyProfile: string | undefined;
+  workerRuntimes: readonly string[];
+}): string | null {
+  if (policyProfile !== "blocked") {
+    return "The comparison page starts trials only under a blocked replay policy, so these trials can’t be started from it.";
+  }
+  if (workerRuntimes.some((runtime) => runtime !== "workerd")) {
+    return "The comparison page starts trials only when every configuration runs on Cloudflare Workers, so these trials can’t be started from it.";
+  }
+  return null;
 }
 
 /* ----------------------------------------------------------------- workflow */
@@ -262,7 +289,8 @@ export function catalogWorkflowSteps({
   suiteCount,
 }: {
   comparisons: BenchmarkComparisonHistory | null;
-  hasSuites: boolean;
+  /** Null when no row was loaded and the existence check failed. */
+  hasSuites: boolean | null;
   /** Null when the task read failed. */
   hasTasks: boolean | null;
   suiteCount: number | null;
@@ -282,11 +310,14 @@ export function catalogWorkflowSteps({
       state: hasTasks ? "done" : "upcoming",
     },
     {
-      caption: hasSuites
-        ? suiteCount === null
-          ? "Suites saved"
-          : plural(suiteCount, "suite")
-        : "Group tasks to replay together",
+      caption:
+        hasSuites === null
+          ? "Could not check for suites"
+          : hasSuites
+            ? suiteCount === null
+              ? "Suites saved"
+              : plural(suiteCount, "suite")
+            : "Group tasks to replay together",
       label: "Curate suites",
       state: hasSuites ? "done" : "upcoming",
     },
@@ -321,7 +352,10 @@ export function catalogWorkflowSteps({
   // A saved plan is not a run: until a comparison finishes there is nothing to
   // read, so "Run" stays current. Nothing records that a result was read or
   // adopted, so "Read results" is never marked done.
-  return markCurrent(steps, new Set(hasTasks === null ? [0] : []));
+  return markCurrent(
+    steps,
+    new Set([...(hasTasks === null ? [0] : []), ...(hasSuites === null ? [1] : [])]),
+  );
 }
 
 export function suiteWorkflowSteps({

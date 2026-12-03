@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   type BenchmarkComparisonItem,
   catalogWorkflowSteps,
+  planStartBlocker,
   failedComparisonHistory,
   comparisonState,
   countComparisonStates,
@@ -160,7 +161,7 @@ describe("suite tasks", () => {
 
   it("plans trials as replayable tasks × configurations × repetitions", () => {
     expect(plannedTrials({ repetitions: 3, replayableTasks: 1, tasks: 2 })).toEqual({
-      willRun: 6,
+      eligible: 6,
       leftOut: 6,
     });
     expect(plannedTrials({ repetitions: 0, replayableTasks: 1, tasks: 2 })).toBeNull();
@@ -309,5 +310,33 @@ describe("workflow steps", () => {
     });
     expect(steps[2]?.caption).toBe("None among this revision’s newest 500");
     expect(steps[3]?.caption).toBe("None finished among this revision’s newest 500");
+  });
+});
+
+describe("planStartBlocker", () => {
+  it("allows only a blocked policy with every configuration on Cloudflare Workers", () => {
+    expect(
+      planStartBlocker({ policyProfile: "blocked", workerRuntimes: ["workerd", "workerd"] }),
+    ).toBeNull();
+    expect(
+      planStartBlocker({ policyProfile: "blocked", workerRuntimes: ["workerd", "node"] }),
+    ).toMatch(/Cloudflare Workers/);
+    expect(
+      planStartBlocker({ policyProfile: "isolated_test", workerRuntimes: ["workerd", "workerd"] }),
+    ).toMatch(/blocked replay policy/);
+    expect(planStartBlocker({ policyProfile: undefined, workerRuntimes: [] })).not.toBeNull();
+  });
+});
+
+describe("catalog tracker with an unknown suite check", () => {
+  it("neither marks Curate suites done nor makes it current", () => {
+    const steps = catalogWorkflowSteps({
+      comparisons: { items: [], complete: true },
+      hasSuites: null,
+      hasTasks: true,
+      suiteCount: null,
+    });
+    expect(steps[1]).toMatchObject({ caption: "Could not check for suites", state: "upcoming" });
+    expect(steps[2]?.state).toBe("current");
   });
 });

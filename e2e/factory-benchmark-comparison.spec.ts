@@ -347,11 +347,21 @@ test("a manager holds the model fixed across harnesses and freezes exact factory
       await expect(
         form.getByText("Plan saved. Nothing is running yet.", { exact: true }),
       ).toBeVisible();
-      await expect(form.getByText("6 trials will run · 6 left out", { exact: true })).toBeVisible();
-      await expect(form.getByRole("link", { name: "Start trials", exact: true })).toHaveAttribute(
+      // A Node.js pair can be saved but not started from the comparison page, so the
+      // receipt calls its trials eligible and links to the comparison, not to Start trials.
+      await expect(form.getByText("6 trials eligible · 6 left out", { exact: true })).toBeVisible();
+      await expect(form.getByText(/every configuration runs on Cloudflare Workers/)).toBeVisible();
+      await expect(form.getByRole("link", { name: "Start trials", exact: true })).toHaveCount(0);
+      const comparisonLink = form.getByRole("link", { name: "Open the comparison", exact: true });
+      await expect(comparisonLink).toHaveAttribute(
         "href",
         new RegExp(`/comparisons/${receipt.experimentId}\\?`),
       );
+      // The destination agrees: it offers no start for this pair.
+      const destination = await page.request.get(
+        new URL(z.string().parse(await comparisonLink.getAttribute("href")), page.url()).toString(),
+      );
+      expect(await destination.text()).toContain("No existing runner can use this combination");
       expect(receipt).toMatchObject({
         suiteRevisionId: saved.id,
         candidateCount: 2,

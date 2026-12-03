@@ -72,7 +72,8 @@ const stateNotes: Record<ComparisonState, string> = {
   complete: "Trial results are on the comparison page",
   not_started: "The plan is saved; nothing is running",
   nothing_to_run: "None of its tasks can be replayed",
-  paused: "Trials are paused",
+  // A claimed trial can still finish after a pause, so only new starts stop.
+  paused: "Schedule paused; no new trials will start",
   running: "Results come once trials finish",
 };
 
@@ -195,7 +196,7 @@ export function catalogVerdict({
     const plan = newest;
     const paused = plan.scheduleState === "paused";
     return {
-      action: link(plan, paused ? "Open the comparison" : "Start trials"),
+      action: link(plan, "Open the comparison"),
       detail: paused
         ? "Paused trials do not start until the schedule resumes."
         : "Nothing runs, and nothing is spent, until its trials start.",
@@ -425,7 +426,7 @@ export function RecentRunsForCapture({
     <ContentSection
       actions={
         <Link className={cn(textLinkClass, "type-secondary")} href={browseHref}>
-          Browse all completed runs
+          Browse all runs
         </Link>
       }
       description="A task is a finished run plus the acceptance criteria you write for it. Adding the first one can also create your first suite."
@@ -436,18 +437,18 @@ export function RecentRunsForCapture({
     >
       <div className="ui-sheet">
         <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
-          <h3 className="text-sm font-semibold text-foreground">Recently completed runs</h3>
+          <h3 className="text-sm font-semibold text-foreground">Recent successful runs</h3>
           <p className="text-xs text-muted">Any finished run can become a task</p>
         </div>
         {runs === null ? (
           <p className="type-secondary px-4 py-5 text-muted sm:px-5">
-            Recent runs could not be loaded. Browse all completed runs to pick one, or reload the
-            page to try again.
+            Recent runs could not be loaded. Browse all runs to pick one, or reload the page to try
+            again.
           </p>
         ) : runs.length ? (
           <div className="overflow-x-auto">
             <table className={tableClass}>
-              <caption className="sr-only">Recently completed runs</caption>
+              <caption className="sr-only">Recent successful runs</caption>
               <thead>
                 <tr className={headRowClass}>
                   <th className={headCellClass} scope="col">
@@ -499,8 +500,8 @@ export function RecentRunsForCapture({
           </div>
         ) : (
           <p className="type-secondary px-4 py-5 text-muted sm:px-5">
-            This factory has no completed runs yet. Runs appear here once a session finishes a
-            stage.
+            No successful runs yet. Runs that ended in an error or were canceled can also become
+            tasks: browse all runs to find them.
           </p>
         )}
         <div className="border-t border-border px-4 py-4 sm:px-5">
