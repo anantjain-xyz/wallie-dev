@@ -51,6 +51,7 @@ import type {
 } from "@/features/wallie/run-inspector-data";
 import { RunRoutingDecisionInspection } from "@/features/wallie/run-inspector-routing";
 import { RunContextInspection } from "@/features/wallie/run-context-inspection";
+import { LiveRunDuration } from "@/features/wallie/run-live-duration";
 import { RunsListRefresh } from "@/features/wallie/runs-list-filters";
 import {
   RUN_PROVIDER_LABELS,
@@ -637,17 +638,25 @@ function RunWhatHappened({
           <StatTile
             label="Duration"
             note={
-              run.startedAt
-                ? `${formatUtcDateTime(run.startedAt)} to ${
-                    run.finishedAt
-                      ? formatUtcDay(run.finishedAt) === formatUtcDay(run.startedAt)
-                        ? `${formatUtcTime(run.finishedAt)} UTC`
-                        : formatUtcDateTime(run.finishedAt)
-                      : active
-                        ? "now"
-                        : "not recorded"
-                  }`
-                : `Queued ${formatUtcDateTime(run.createdAt)}`
+              run.startedAt && !run.finishedAt && active ? (
+                <>
+                  As of page load. Running for{" "}
+                  <LiveRunDuration initialNow={now} startedAt={run.startedAt} style="precise" />{" "}
+                  since {formatUtcDateTime(run.startedAt)}.
+                </>
+              ) : run.startedAt ? (
+                `${formatUtcDateTime(run.startedAt)} to ${
+                  run.finishedAt
+                    ? formatUtcDay(run.finishedAt) === formatUtcDay(run.startedAt)
+                      ? `${formatUtcTime(run.finishedAt)} UTC`
+                      : formatUtcDateTime(run.finishedAt)
+                    : active
+                      ? "now"
+                      : "not recorded"
+                }`
+              ) : (
+                `Queued ${formatUtcDateTime(run.createdAt)}`
+              )
             }
             value={run.startedAt ? duration : "Not started"}
           />
@@ -689,8 +698,8 @@ function RunWhatHappened({
                       : ""
                   }`
                 : active || queued
-                  ? "Counted when transcript capture ends."
-                  : "Capture did not record tool counts."
+                  ? "Counted when transcript capture ends. Refresh to update."
+                  : "No tool counts were recorded when this page loaded."
             }
             value={coverage ? formatCount(coverage.toolCalls) : queued ? "Not started" : null}
           />
@@ -881,6 +890,30 @@ function RecordedBudget({
   ];
   const elapsedLeft = Math.max(0, limits.maxExecutionMs - budget.elapsedMs.total);
   const repairsLeft = Math.max(0, limits.maxRepairAttempts - budget.repairAttemptsUsed);
+  // A remaining amount is exact only when every run's usage is final and reported, and no limit
+  // has been recorded as reached; otherwise admission can block whatever the subtraction says.
+  const headroom = (
+    usage: { total: number; unreported: boolean },
+    limit: number,
+    format: (value: number) => string,
+  ) =>
+    budget.exhaustionCode
+      ? "Remaining not shown: a limit was reached"
+      : usage.unreported
+        ? "Remaining unknown: some usage was not reported"
+        : !budget.usageFinal
+          ? "Remaining unknown until usage is final"
+          : `${format(Math.max(0, limit - usage.total))} left`;
+  const uncappedSplit = (
+    usage: { total: number; run: number | null },
+    format: (value: number) => string,
+  ) => (
+    <span className="type-secondary text-muted">
+      {usage.run === null
+        ? `This attempt not reported · other runs ${format(usage.total)}`
+        : `This attempt ${format(usage.run)} · other runs ${format(usage.total - usage.run)}`}
+    </span>
+  );
   const unreported = (usage: { unreported: boolean; reportedRuns: number }, what: string) =>
     usage.unreported
       ? usage.reportedRuns
@@ -908,12 +941,12 @@ function RecordedBudget({
       sub:
         limits.maxTotalTokens === null
           ? "No token limit set"
-          : `${formatCompact(Math.max(0, limits.maxTotalTokens - budget.tokens.total))} left`,
+          : headroom(budget.tokens, limits.maxTotalTokens, formatCompact),
       bar:
         budget.tokens.reportedRuns === 0 ? (
           <span className="type-secondary text-muted">{unreported(budget.tokens, "tokens")}</span>
         ) : limits.maxTotalTokens === null ? (
-          <span className="type-secondary text-muted">{unreported(budget.tokens, "tokens")}</span>
+          uncappedSplit(budget.tokens, formatCompact)
         ) : (
           <SegmentBar
             format="tok"
@@ -953,10 +986,12 @@ function RecordedBudget({
       sub:
         limits.maxCostUsd === null
           ? "No spend limit set"
-          : `${formatUsd(Math.max(0, limits.maxCostUsd - budget.costUsd.total))} left`,
+          : headroom(budget.costUsd, limits.maxCostUsd, formatUsd),
       bar:
-        budget.costUsd.reportedRuns === 0 || limits.maxCostUsd === null ? (
+        budget.costUsd.reportedRuns === 0 ? (
           <span className="type-secondary text-muted">{unreported(budget.costUsd, "cost")}</span>
+        ) : limits.maxCostUsd === null ? (
+          uncappedSplit(budget.costUsd, formatUsd)
         ) : (
           <SegmentBar
             format="usd"

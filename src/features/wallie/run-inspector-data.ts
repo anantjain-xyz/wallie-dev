@@ -300,6 +300,8 @@ export type RunInspectorBudget =
       repairAttemptsUsed: number;
       exhaustionCode: string | null;
       startedRuns: number;
+      /** Every started run has finalized usage; until then token and spend totals can still grow. */
+      usageFinal: boolean;
       elapsedMs: { total: number; run: number | null };
       tokens: BudgetUsage;
       costUsd: BudgetUsage;
@@ -347,6 +349,7 @@ export function summarizeRunBudget(
   const self = started.find((run) => run.id === runId);
   return {
     startedRuns: started.length,
+    usageFinal: started.every((run) => run.usage_finalized_at !== null),
     elapsedMs: {
       total: started.reduce((sum, run) => sum + elapsed(run), 0),
       run: self ? elapsed(self) : null,

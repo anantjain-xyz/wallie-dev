@@ -712,10 +712,20 @@ describe("session budget on the run page", () => {
     );
     expect(summary).toEqual({
       startedRuns: 3,
+      usageFinal: true,
       elapsedMs: { total: 25 * 60_000, run: 10 * 60_000 },
       tokens: { total: 300, run: 150, reportedRuns: 2, unreported: true },
       costUsd: { total: 0.5, run: null, reportedRuns: 1, unreported: true },
     });
+  });
+
+  it("marks usage as not final while any started run is unfinalized", () => {
+    const summary = summarizeRunBudget(
+      [usage({}), usage({ id: "active", finished_at: null, usage_finalized_at: null })],
+      run.id,
+      Date.parse("2026-11-14T20:30:00Z"),
+    );
+    expect(summary.usageFinal).toBe(false);
   });
 
   function budgetClient(tables: Record<string, unknown>, requests: URL[] = []) {

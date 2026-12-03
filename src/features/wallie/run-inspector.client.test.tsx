@@ -616,6 +616,7 @@ describe("RunInspector", () => {
           repairAttemptsUsed: 2,
           exhaustionCode: null,
           startedRuns: 2,
+          usageFinal: true,
           elapsedMs: { total: 3_900_000, run: 3_300_000 },
           tokens: { total: 0, run: null, reportedRuns: 0, unreported: true },
           costUsd: { total: 0, run: null, reportedRuns: 0, unreported: true },
@@ -669,6 +670,48 @@ describe("RunInspector", () => {
     expect(screen.getByRole("link", { name: "Open session #42" }).className).toBe(
       "ui-button-primary",
     );
+  });
+
+  it("splits uncapped usage and shows remaining amounts only when they are exact", () => {
+    const limits = {
+      version: 1 as const,
+      maxRepairAttempts: 3,
+      maxExecutionMs: 7_200_000,
+      maxTotalTokens: null,
+      maxCostUsd: 10,
+    };
+    const recorded = {
+      kind: "recorded" as const,
+      policyRevision: 4,
+      limits,
+      repairAttemptsUsed: 0,
+      exhaustionCode: null,
+      startedRuns: 2,
+      usageFinal: true,
+      elapsedMs: { total: 600_000, run: 300_000 },
+      tokens: { total: 600, run: 200, reportedRuns: 2, unreported: false },
+      costUsd: { total: 4, run: 1, reportedRuns: 2, unreported: false },
+    };
+    const budgetRegion = () =>
+      within(screen.getByRole("region", { name: "Where the session’s budget went" }));
+    const view = show({}, undefined, undefined, undefined, undefined, false, {
+      budget: recorded,
+    });
+    expect(budgetRegion().getByText("This attempt 200 · other runs 400")).toBeTruthy();
+    expect(budgetRegion().getByText("$6.00 left")).toBeTruthy();
+    view.unmount();
+
+    const pending = show({}, undefined, undefined, undefined, undefined, false, {
+      budget: { ...recorded, usageFinal: false },
+    });
+    expect(budgetRegion().getByText("Remaining unknown until usage is final")).toBeTruthy();
+    expect(budgetRegion().queryByText(/\$6\.00 left/)).toBeNull();
+    pending.unmount();
+
+    show({}, undefined, undefined, undefined, undefined, false, {
+      budget: { ...recorded, exhaustionCode: "cost_limit_reached" },
+    });
+    expect(budgetRegion().getByText("Remaining not shown: a limit was reached")).toBeTruthy();
   });
 
   it("says why a budget is missing instead of drawing empty limits", () => {
