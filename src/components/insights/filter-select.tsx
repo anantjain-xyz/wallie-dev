@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { FilterSelectTrigger } from "@/components/ui/filter-controls";
 import { Select, SelectContent, SelectItem, type SelectOption } from "@/components/ui/select";
@@ -38,6 +38,16 @@ export function FilterSelect({
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const [uncontrolled, setUncontrolled] = useState(defaultValue ?? "");
   const current = value ?? uncontrolled;
+
+  // Select restores its own value when the owning form resets; follow it, or
+  // the trigger would keep showing the old choice while the form submits the default.
+  useEffect(() => {
+    const form = trigger?.form;
+    if (!form || value !== undefined) return;
+    const onReset = () => setUncontrolled(defaultValue ?? "");
+    form.addEventListener("reset", onReset);
+    return () => form.removeEventListener("reset", onReset);
+  }, [defaultValue, trigger, value]);
   const selected = options.find((option) => option.value === current);
 
   return (
