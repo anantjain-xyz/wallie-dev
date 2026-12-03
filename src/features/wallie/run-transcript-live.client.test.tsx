@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -69,6 +69,9 @@ function rows() {
 }
 
 async function refresh() {
+  // The card reads its first page outside `act`, so the list can reach the DOM
+  // before the passive effect that registers with recovery has run.
+  await waitFor(() => expect(mocks.recovery.register).toHaveBeenCalled());
   const entry = mocks.recovery.register.mock.calls.at(-1)?.[0];
   expect(entry).toBeDefined();
   await act(() => entry!.refresh(new AbortController().signal));
