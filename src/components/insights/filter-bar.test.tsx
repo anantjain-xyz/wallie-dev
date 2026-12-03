@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { FILTER_CONTROL_CLASS } from "@/components/ui/filter-controls";
@@ -172,6 +172,68 @@ describe("FilterSelect", () => {
     fireEvent.click(screen.getByRole("combobox"));
     fireEvent.click(screen.getByRole("option", { name: "build" }));
     expect(onValueChange).toHaveBeenCalledWith("build");
+  });
+
+  it("shows the default again after its form resets", () => {
+    const { container } = render(
+      <form>
+        <FilterSelect
+          defaultValue="previous"
+          label="Compare"
+          name="compare"
+          options={[
+            { label: "Previous 30 days", value: "previous" },
+            { label: "No comparison", value: "none" },
+          ]}
+        />
+      </form>,
+    );
+    fireEvent.click(screen.getByRole("combobox"));
+    fireEvent.click(screen.getByRole("option", { name: "No comparison" }));
+    expect(screen.getByRole("combobox")).toHaveAccessibleName("Compare No comparison");
+    act(() => container.querySelector("form")!.reset());
+    expect(screen.getByRole("combobox")).toHaveAccessibleName("Compare Previous 30 days");
+    expect(new FormData(container.querySelector("form")!).get("compare")).toBe("previous");
+  });
+});
+
+describe("disabled link variants", () => {
+  it("render disabled buttons instead of links", () => {
+    render(
+      <>
+        <FilterChip disabled href="?status=open" pressed={false}>
+          Open
+        </FilterChip>
+        <FilterButton disabled href="?">
+          Clear
+        </FilterButton>
+        <SegmentedControl
+          disabled
+          items={[{ href: "?period=7d", label: "7d", value: "7d" }]}
+          label="Period"
+          value="7d"
+        />
+      </>,
+    );
+    expect(screen.queryAllByRole("link")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Open" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Clear" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "7d" })).toBeDisabled();
+  });
+});
+
+describe("FilterButton", () => {
+  it("keeps the accessible name and handlers on its link variant", () => {
+    const onClick = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+    render(
+      <FilterButton aria-label="Clear filters" href="?" id="clear" onClick={onClick}>
+        <svg aria-hidden="true" />
+      </FilterButton>,
+    );
+    const link = screen.getByRole("link", { name: "Clear filters" });
+    expect(link).toHaveAttribute("id", "clear");
+    fireEvent.click(link);
+    expect(onClick).toHaveBeenCalledOnce();
   });
 });
 
