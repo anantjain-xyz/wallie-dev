@@ -25,6 +25,7 @@ function renderBar(overrides: Partial<Parameters<typeof AnalyticsFilterBar>[0]> 
   return render(
     <AnalyticsFilterBar
       action={action}
+      comparing
       core={core}
       days={7}
       environments={["production", "staging"]}
@@ -111,4 +112,38 @@ it("explains a saved environment with no deployments and a failed environment re
   renderBar({ environments: null });
   expect(screen.getByText(/Couldn’t load deploy environments/)).toBeVisible();
   expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+});
+
+it("keeps the applied preset selected while the custom form is open", () => {
+  renderBar({ preset: "30d" });
+  fireEvent.click(screen.getByRole("button", { name: "Custom" }));
+  expect(screen.getByRole("form", { name: "Custom dates" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "30d" })).toHaveAttribute("aria-current", "true");
+  expect(screen.getByRole("button", { name: "Custom" })).toHaveAttribute("aria-pressed", "false");
+});
+
+it("resets an edited custom draft when another range is applied", () => {
+  const { rerender } = renderBar({ preset: "30d" });
+  fireEvent.click(screen.getByRole("button", { name: "Custom" }));
+  fireEvent.change(screen.getByLabelText("First day"), { target: { value: "2026-01-01" } });
+  rerender(
+    <AnalyticsFilterBar
+      action={action}
+      comparing
+      core={{ ...core, from: "2026-10-01", to: "2026-11-01" }}
+      days={31}
+      environments={["production", "staging"]}
+      preset="30d"
+      presets={[{ value: "30d", label: "30d", href: action }]}
+      rangeLabel="1 to 31 Oct 2026, UTC"
+      scorer={{ scorerRevision: "revision" }}
+    />,
+  );
+  expect(screen.getByLabelText("First day")).toHaveValue("2026-10-01");
+  expect(screen.getByLabelText("Last day")).toHaveValue("2026-10-31");
+});
+
+it("shows the comparison the report uses when the URL leaves it to the default", () => {
+  renderBar({ core: { ...core, compare: undefined } });
+  expect(screen.getByRole("combobox", { name: /Compare/ })).toHaveTextContent("Previous 7 days");
 });

@@ -35,6 +35,7 @@ export function AnalyticsFilterBar({
   rangeLabel,
   days,
   environments,
+  comparing,
   freshness,
 }: {
   action: string;
@@ -46,6 +47,8 @@ export function AnalyticsFilterBar({
   rangeLabel: string;
   days: number;
   environments: string[] | null;
+  /** Whether this report compares with the previous period (by default or by choice). */
+  comparing: boolean;
   freshness?: ReactNode;
 }) {
   const router = useRouter();
@@ -115,7 +118,9 @@ export function AnalyticsFilterBar({
         onValueChange={(value) => {
           if (value === "custom") setCustomOpen((open) => !open);
         }}
-        value={customOpen ? "custom" : preset}
+        // The applied period stays selected while the form is open; it changes
+        // only when a range is applied.
+        value={preset}
       />
       <span aria-live="polite" className="type-secondary whitespace-nowrap text-muted">
         {rangeLabel}
@@ -125,6 +130,8 @@ export function AnalyticsFilterBar({
           aria-label="Custom dates"
           className="flex flex-wrap items-center gap-2"
           id={formId}
+          // A new applied range (a preset, say) resets the inputs to it.
+          key={`${core.from ?? ""}/${core.to ?? ""}`}
           onSubmit={(event) => {
             event.preventDefault();
             const form = new FormData(event.currentTarget);
@@ -189,7 +196,7 @@ export function AnalyticsFilterBar({
           { label: `Previous ${days} ${days === 1 ? "day" : "days"}`, value: "previous" },
           { label: "Off", value: "off" },
         ]}
-        value={core.compare === "previous" ? "previous" : "off"}
+        value={comparing ? "previous" : "off"}
       />
       <FilterSelect
         label="Deploy environment"

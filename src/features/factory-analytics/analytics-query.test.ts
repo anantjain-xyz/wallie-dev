@@ -18,6 +18,7 @@ describe("analytics query", () => {
         from: "2026-10-21T00:00:00.000Z",
         to: "2026-11-20T00:00:00.000Z",
         comparison: { from: "2026-09-21T00:00:00.000Z", to: "2026-10-21T00:00:00.000Z" },
+        compare: "previous",
         factoryId: null,
         dimension: "source",
         environment: null,

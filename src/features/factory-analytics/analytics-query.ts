@@ -115,6 +115,8 @@ export type AnalyticsQuery = AnalyticsWindow & {
   dimension: z.infer<typeof analyticsDimensionSchema>;
   environment: string | null;
   comparison: AnalyticsWindow | null;
+  /** The comparison the URL asked for; undefined follows the page default for each range. */
+  compare?: "previous" | "off";
   evidence: AnalyticsEvidenceSelection | null;
   routingCanaryId?: string;
   routingAlertId?: string;
@@ -162,8 +164,13 @@ export function recoverAnalyticsFilters(
     factory: safe.factory.success ? safe.factory.data : undefined,
     from: datesOnly.success ? from : undefined,
     to: datesOnly.success ? to : undefined,
+    // An omitted comparison stays omitted, so repairing only the dates keeps the default.
     compare:
-      datesWithCompare.success || (!datesOnly.success && compare === "previous") ? compare : "off",
+      compare === undefined ||
+      datesWithCompare.success ||
+      (!datesOnly.success && compare === "previous")
+        ? compare
+        : "off",
     dimension: safe.dimension.success ? safe.dimension.data : undefined,
     environment: safe.environment.success ? safe.environment.data : undefined,
     routingCanary: safe.routingCanary.success ? safe.routingCanary.data : undefined,
@@ -267,6 +274,7 @@ export function parseAnalyticsQuery(
       dimension,
       environment: environment || null,
       comparison,
+      ...(compare ? { compare } : {}),
       evidence,
       ...(routingCanary ? { routingCanaryId: routingCanary } : {}),
       ...(routingAlert ? { routingAlertId: routingAlert } : {}),

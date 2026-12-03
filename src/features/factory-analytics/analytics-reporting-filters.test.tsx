@@ -123,3 +123,32 @@ it.each([
   expect(query.get("to")).toBe(dates.to);
   expect(query.has("environment")).toBe(false);
 });
+
+it("shows why a saved evidence link was rejected and keeps the reporting values", () => {
+  const recovery = recoverAnalyticsFilters(
+    { from: "2026-11-01", to: "2026-11-08", dimension: "model", metric: "unknown-metric" },
+    { compareByDefault: true },
+  );
+  expect(recovery.errors.other).toBeDefined();
+  render(
+    <AnalyticsReportingFilters
+      action={action}
+      dates={recovery.dates}
+      environments={["production"]}
+      errors={recovery.errors}
+      factoryId={factoryId}
+      query={recovery.query}
+      scorerFields={{}}
+    />,
+  );
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "The saved evidence or factory filter is invalid.",
+  );
+  const form = screen.getByLabelText("First day (UTC)", { exact: true }).closest("form")!;
+  expect(Object.fromEntries(new FormData(form))).toMatchObject({
+    from: "2026-11-01",
+    to: "2026-11-08",
+    compare: "previous",
+    dimension: "model",
+  });
+});

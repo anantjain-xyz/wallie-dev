@@ -102,7 +102,7 @@ async function FreshnessCaption({ periodsRead }: { periodsRead: PeriodsRead }) {
   if (!flow)
     return (
       <Freshness action={link} tone="warn">
-        Some reports couldn’t load
+        Flow and delivery timing couldn’t load
       </Freshness>
     );
   const { status, sourceSnapshotAt } = flow.freshness;
@@ -110,22 +110,24 @@ async function FreshnessCaption({ periodsRead }: { periodsRead: PeriodsRead }) {
   if (status === "ready" && asOf)
     return (
       <Freshness action={link} tone="good">
-        {`Data current as of ${asOf}`}
+        {`Flow and delivery current as of ${asOf}`}
       </Freshness>
     );
   const state = {
-    building: "Updating",
-    paused: "Processing paused",
-    failed: "Update failed",
-    unavailable: "Not processed yet",
-    ready: "Not processed yet",
+    building: "updating",
+    paused: "processing paused",
+    failed: "update failed",
+    unavailable: "not processed yet",
+    ready: "not processed yet",
   }[status];
   return (
     <Freshness
       action={link}
       tone={status === "failed" ? "bad" : status === "building" ? "idle" : "warn"}
     >
-      {asOf ? `${state}; showing data as of ${asOf}` : state}
+      {asOf
+        ? `Flow and delivery ${state}; showing data as of ${asOf}`
+        : `Flow and delivery ${state}`}
     </Freshness>
   );
 }
@@ -233,6 +235,7 @@ export function AnalyticsView({
     preset,
     rangeLabel: formatUtcRange(query.from, query.to, { endExclusive: true }),
     days,
+    comparing: Boolean(query.comparison),
   };
   const inbox = (kind: "clarification" | "review") =>
     workspaceInboxPath(workspaceSlug, { factory: factory.id, kind });

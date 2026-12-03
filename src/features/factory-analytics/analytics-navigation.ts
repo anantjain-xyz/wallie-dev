@@ -8,8 +8,9 @@ export function analyticsCoreFields(factoryId: string, query: AnalyticsQuery): F
     factory: factoryId,
     from: query.from.slice(0, 10),
     to: query.to.slice(0, 10),
-    // Explicit both ways: the page compares by default, so "off" must survive links.
-    compare: query.comparison ? "previous" : "off",
+    // The requested mode, not the computed window: an omitted comparison is
+    // re-evaluated for each new range, and an explicit choice survives links.
+    compare: query.compare,
     dimension: query.dimension,
     environment: query.environment ?? undefined,
     routingCanary: query.routingCanaryId,
@@ -52,7 +53,7 @@ export function applyAnalyticsFields(
   }
   return {
     ...next,
-    ...(nextEvidence.period === "compare" && next.compare !== "previous" ? {} : nextEvidence),
+    ...(nextEvidence.period === "compare" && next.compare === "off" ? {} : nextEvidence),
     ...nextScorer,
   };
 }
