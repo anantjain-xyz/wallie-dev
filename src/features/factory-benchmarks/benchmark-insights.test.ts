@@ -1,0 +1,213 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  type BenchmarkComparisonItem,
+  catalogWorkflowSteps,
+  comparisonState,
+  countComparisonStates,
+  latestComparisonBySuite,
+  plannedTrials,
+  suiteTaskStats,
+  suiteWorkflowSteps,
+  taskCoverage,
+  trialProgressText,
+  trialSegments,
+} from "./benchmark-insights";
+
+const id = (part: number) => `62000000-0000-4000-8000-${String(part).padStart(12, "0")}`;
+
+function comparison(
+  part: number,
+  {
+    suiteId = id(100),
+    scheduleState = "active",
+    counts = {},
+  }: {
+    suiteId?: string;
+    scheduleState?: BenchmarkComparisonItem["scheduleState"];
+    counts?: Partial<BenchmarkComparisonItem["counts"]>;
+  } = {},
+): BenchmarkComparisonItem {
+  return {
+    experimentId: id(part),
+    createdAt: "2026-10-01T12:00:00Z",
+    suite: { id: suiteId, revisionId: id(200), revisionNumber: 1, name: "Suite" },
+    repetitions: 1,
+    scheduleState,
+    counts: {
+      planned: 4,
+      eligible: 4,
+      excluded: 0,
+      admitted: 4,
+      started: 0,
+      pending: 4,
+      running: 0,
+      succeeded: 0,
+      failed: 0,
+      timedOut: 0,
+      canceled: 0,
+      unavailable: 0,
+      terminal: 0,
+      ...counts,
+    },
+  };
+}
+
+function member(
+  replay_eligibility: string,
+  source: { createdAt: string; stage: string | null } | null,
+  tags: string[] = [],
+) {
+  return { replay_eligibility, source, tags };
+}
+
+describe("comparisonState", () => {
+  it("reads the schedule before the trial counts", () => {
+    expect(comparisonState(comparison(1, { scheduleState: "canceled" }))).toBe("canceled");
+    expect(comparisonState(comparison(1, { counts: { eligible: 0 } }))).toBe("nothing_to_run");
+    expect(comparisonState(comparison(1, { scheduleState: "unconfigured" }))).toBe("not_started");
+    expect(comparisonState(comparison(1, { counts: { terminal: 4 } }))).toBe("complete");
+    expect(comparisonState(comparison(1, { scheduleState: "paused" }))).toBe("paused");
+    expect(comparisonState(comparison(1))).toBe("running");
+  });
+
+  it("counts states and keeps the newest comparison per suite", () => {
+    const items = [
+      comparison(1, { counts: { terminal: 4 } }),
+      comparison(2, { scheduleState: "unconfigured" }),
+      comparison(3, { suiteId: id(101) }),
+    ];
+    expect(countComparisonStates(items)).toMatchObject({
+      complete: 1,
+      not_started: 1,
+      running: 1,
+    });
+    const latest = latestComparisonBySuite(items);
+    expect(latest.get(id(100))?.experimentId).toBe(id(1));
+    expect(latest.get(id(101))?.experimentId).toBe(id(3));
+  });
+});
+
+describe("trial progress", () => {
+  it("splits eligible trials by outcome and reports failures together", () => {
+    const counts = comparison(1, {
+      counts: {
+        pending: 1,
+        running: 1,
+        succeeded: 3,
+        failed: 1,
+        timedOut: 1,
+        canceled: 1,
+        unavailable: 1,
+        eligible: 9,
+        terminal: 7,
+      },
+    }).counts;
+    expect(trialSegments(counts).map(({ value }) => value)).toEqual([3, 2, 2, 2]);
+    expect(trialProgressText(counts)).toBe("7 of 9 trials finished · 2 failed or timed out");
+    expect(trialProgressText({ ...counts, failed: 0, timedOut: 0 })).toBe("7 of 9 trials finished");
+  });
+});
+
+describe("suite tasks", () => {
+  const members = [
+    member("eligible", { createdAt: "2026-11-03T00:00:00Z", stage: "build" }, ["a", "b"]),
+    member("eligible", { createdAt: "2026-11-20T00:00:00Z", stage: "plan" }, ["a"]),
+    member("ineligible", { createdAt: "2026-11-10T00:00:00Z", stage: "build" }, ["c"]),
+    member("unknown", null),
+  ];
+
+  it("counts replay eligibility and source dates without inventing missing sources", () => {
+    expect(suiteTaskStats(members)).toEqual({
+      total: 4,
+      replayable: 2,
+      cannotReplay: 1,
+      notChecked: 1,
+      newestSource: "2026-11-20T00:00:00Z",
+      oldestSource: "2026-11-03T00:00:00Z",
+      withoutSource: 1,
+    });
+    expect(suiteTaskStats([])).toMatchObject({ total: 0, newestSource: null });
+  });
+
+  it("groups coverage and flags only known groups without a replayable task", () => {
+    const coverage = taskCoverage(members);
+    expect(
+      coverage.byStage.map(({ label, total, replayable }) => [label, total, replayable]),
+    ).toEqual([
+      ["build", 2, 1],
+      ["plan", 1, 1],
+      ["Source unavailable", 1, 0],
+    ]);
+    expect(coverage.byTag.map(({ label }) => label)).toEqual(["a", "b", "c", "No tag"]);
+    expect(coverage.uncoveredStages).toEqual([]);
+    expect(coverage.uncoveredTags).toEqual(["c"]);
+  });
+
+  it("plans trials as replayable tasks × configurations × repetitions", () => {
+    expect(plannedTrials({ repetitions: 3, replayableTasks: 1, tasks: 2 })).toEqual({
+      willRun: 6,
+      leftOut: 6,
+    });
+    expect(plannedTrials({ repetitions: 0, replayableTasks: 1, tasks: 2 })).toBeNull();
+    expect(plannedTrials({ repetitions: 1.5, replayableTasks: 1, tasks: 2 })).toBeNull();
+  });
+});
+
+describe("workflow steps", () => {
+  it("starts a new factory at capture and never marks routing adopted", () => {
+    const steps = catalogWorkflowSteps({
+      comparisons: { items: [], complete: true },
+      hasSuites: false,
+      hasTasks: false,
+      suiteCount: 0,
+    });
+    expect(steps.map(({ state }) => state)).toEqual([
+      "current",
+      "upcoming",
+      "upcoming",
+      "upcoming",
+      "upcoming",
+    ]);
+  });
+
+  it("moves to reading results once a comparison is saved", () => {
+    const steps = catalogWorkflowSteps({
+      comparisons: { items: [comparison(1, { counts: { terminal: 4 } })], complete: true },
+      hasSuites: true,
+      hasTasks: true,
+      suiteCount: 2,
+    });
+    expect(steps.map(({ state }) => state)).toEqual([
+      "done",
+      "done",
+      "done",
+      "current",
+      "upcoming",
+    ]);
+    expect(steps[1]?.caption).toBe("2 suites");
+    expect(steps[3]?.caption).toBe("1 finished");
+  });
+
+  it("does not count a partial history", () => {
+    const steps = suiteWorkflowSteps({
+      comparisons: { items: [comparison(1, { counts: { terminal: 4 } })], complete: false },
+      revisionLabel: "Revision 2",
+      stats: suiteTaskStats([
+        member("eligible", { createdAt: "2026-11-03T00:00:00Z", stage: "build" }),
+      ]),
+    });
+    expect(steps[2]?.caption).toBe("Comparisons saved");
+    expect(steps[3]?.caption).toBe("Results ready");
+  });
+
+  it("hides comparison progress from people who cannot read it", () => {
+    const steps = suiteWorkflowSteps({
+      comparisons: null,
+      revisionLabel: "Revision 1",
+      stats: suiteTaskStats([]),
+    });
+    expect(steps[2]?.caption).toBe("Visible to factory managers");
+    expect(steps[0]?.state).toBe("current");
+  });
+});

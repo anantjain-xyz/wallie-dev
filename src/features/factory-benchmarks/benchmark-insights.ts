@@ -1,0 +1,352 @@
+import type { z } from "zod";
+
+import type { StepperStep } from "@/components/insights/lists";
+import type { Segment } from "@/components/insights/marks";
+import type { StatusValue } from "@/components/ui/status";
+import type { benchmarkComparisonListSchema } from "@/lib/factory-benchmarks/comparison-contracts";
+
+/*
+ * View logic for the benchmark catalog and suite pages. Everything here is
+ * derived from data the pages already load: suite rows, suite members and the
+ * manager-only comparison list. Pass rate, cost and routing state are not in
+ * those reads, so nothing here pretends to know them.
+ */
+
+export type BenchmarkComparisonItem = z.infer<
+  typeof benchmarkComparisonListSchema
+>["items"][number];
+type Counts = BenchmarkComparisonItem["counts"];
+
+/** The comparison list, with whether it holds every comparison it was asked for. */
+export type BenchmarkComparisonHistory = {
+  items: BenchmarkComparisonItem[];
+  /** False when the history was cut off at the page limit, so counts over it are partial. */
+  complete: boolean;
+};
+
+export type ComparisonState =
+  | "canceled"
+  | "complete"
+  | "not_started"
+  | "nothing_to_run"
+  | "paused"
+  | "running";
+
+export function comparisonState({ counts, scheduleState }: BenchmarkComparisonItem) {
+  if (scheduleState === "canceled") return "canceled";
+  if (counts.eligible === 0) return "nothing_to_run";
+  if (scheduleState === "unconfigured") return "not_started";
+  if (counts.terminal === counts.eligible) return "complete";
+  if (scheduleState === "paused") return "paused";
+  return "running";
+}
+
+export const comparisonStatus: Record<ComparisonState, { label: string; value: StatusValue }> = {
+  canceled: { label: "Canceled", value: "canceled" },
+  complete: { label: "Complete", value: "complete" },
+  not_started: { label: "Not started", value: "not_started" },
+  nothing_to_run: { label: "Nothing to run", value: "needs_attention" },
+  paused: { label: "Paused", value: "needs_attention" },
+  running: { label: "Running", value: "running" },
+};
+
+/** The next step on a comparison, phrased as the link that leads to it. */
+export const comparisonAction: Record<ComparisonState, string> = {
+  canceled: "Open the comparison",
+  complete: "Read the result",
+  not_started: "Start trials",
+  nothing_to_run: "Open the comparison",
+  paused: "Open the comparison",
+  running: "Watch progress",
+};
+
+export function failedTrials(counts: Counts) {
+  return counts.failed + counts.timedOut;
+}
+
+/** The trials that will run, split by how they ended; the bar's whole is `eligible`. */
+export function trialSegments(counts: Counts): Segment[] {
+  return [
+    { color: "good", label: "Succeeded", value: counts.succeeded },
+    { color: "bad", label: "Failed or timed out", value: failedTrials(counts) },
+    {
+      color: "warn",
+      label: "Canceled or unavailable",
+      value: counts.canceled + counts.unavailable,
+    },
+    { color: "muted", label: "Not finished", value: counts.pending + counts.running },
+  ];
+}
+
+export function trialProgressText(counts: Counts) {
+  const failed = failedTrials(counts);
+  return `${counts.terminal} of ${plural(counts.eligible, "trial")} finished${
+    failed ? ` · ${failed} failed or timed out` : ""
+  }`;
+}
+
+/** Newest comparison per suite. The list arrives newest first. */
+export function latestComparisonBySuite(items: readonly BenchmarkComparisonItem[]) {
+  const latest = new Map<string, BenchmarkComparisonItem>();
+  for (const item of items) {
+    if (!latest.has(item.suite.id)) latest.set(item.suite.id, item);
+  }
+  return latest;
+}
+
+export function countComparisonStates(items: readonly BenchmarkComparisonItem[]) {
+  const counts: Record<ComparisonState, number> = {
+    canceled: 0,
+    complete: 0,
+    not_started: 0,
+    nothing_to_run: 0,
+    paused: 0,
+    running: 0,
+  };
+  for (const item of items) counts[comparisonState(item)] += 1;
+  return counts;
+}
+
+/* ------------------------------------------------------------- suite tasks */
+
+type MemberLike = {
+  replay_eligibility: string;
+  source: { createdAt: string; stage: string | null } | null;
+  tags: readonly string[];
+};
+
+export function suiteTaskStats(members: readonly MemberLike[]) {
+  let replayable = 0;
+  let cannotReplay = 0;
+  let newest: string | null = null;
+  let oldest: string | null = null;
+  let withSource = 0;
+  for (const member of members) {
+    if (member.replay_eligibility === "eligible") replayable += 1;
+    else if (member.replay_eligibility === "ineligible") cannotReplay += 1;
+    if (!member.source) continue;
+    withSource += 1;
+    const at = member.source.createdAt;
+    if (!newest || Date.parse(at) > Date.parse(newest)) newest = at;
+    if (!oldest || Date.parse(at) < Date.parse(oldest)) oldest = at;
+  }
+  return {
+    total: members.length,
+    replayable,
+    cannotReplay,
+    notChecked: members.length - replayable - cannotReplay,
+    newestSource: newest,
+    oldestSource: oldest,
+    /** Tasks whose source run could not be read; the newest/oldest dates skip them. */
+    withoutSource: members.length - withSource,
+  };
+}
+
+export type CoverageRow = {
+  key: string;
+  label: string;
+  total: number;
+  replayable: number;
+  /** A bucket for tasks without the attribute ("No tag"); never flagged as uncovered. */
+  unknown?: boolean;
+};
+
+function sortCoverage(rows: Iterable<CoverageRow>) {
+  return [...rows].sort(
+    (a, b) =>
+      Number(a.unknown ?? false) - Number(b.unknown ?? false) ||
+      b.total - a.total ||
+      a.label.localeCompare(b.label),
+  );
+}
+
+function addTo(rows: Map<string, CoverageRow>, key: string, label: string, replayable: boolean) {
+  const row = rows.get(key) ?? { key, label, total: 0, replayable: 0 };
+  row.total += 1;
+  if (replayable) row.replayable += 1;
+  rows.set(key, row);
+}
+
+export function taskCoverage(members: readonly MemberLike[]) {
+  const stages = new Map<string, CoverageRow>();
+  const tags = new Map<string, CoverageRow>();
+  for (const member of members) {
+    const replayable = member.replay_eligibility === "eligible";
+    const stage = member.source?.stage;
+    if (stage) addTo(stages, `stage:${stage}`, stage, replayable);
+    else addTo(stages, "stage:unknown", "Source unavailable", replayable);
+    if (member.tags.length) {
+      for (const tag of new Set(member.tags)) addTo(tags, `tag:${tag}`, tag, replayable);
+    } else {
+      addTo(tags, "tag:none", "No tag", replayable);
+    }
+  }
+  for (const key of ["stage:unknown", "tag:none"]) {
+    const row = stages.get(key) ?? tags.get(key);
+    if (row) row.unknown = true;
+  }
+  const byStage = sortCoverage(stages.values());
+  const byTag = sortCoverage(tags.values());
+  const uncovered = (rows: CoverageRow[]) =>
+    rows
+      .filter(({ unknown, replayable }) => !unknown && replayable === 0)
+      .map(({ label }) => label);
+  return {
+    byStage,
+    byTag,
+    uncoveredStages: uncovered(byStage),
+    uncoveredTags: uncovered(byTag),
+  };
+}
+
+/** Trials a two-configuration comparison will plan, split as the freeze RPC splits them. */
+export function plannedTrials({
+  configurations = 2,
+  repetitions,
+  replayableTasks,
+  tasks,
+}: {
+  configurations?: number;
+  repetitions: number;
+  replayableTasks: number;
+  tasks: number;
+}) {
+  if (!Number.isInteger(repetitions) || repetitions < 1 || repetitions > 100) return null;
+  return {
+    willRun: replayableTasks * configurations * repetitions,
+    leftOut: (tasks - replayableTasks) * configurations * repetitions,
+  };
+}
+
+/* ----------------------------------------------------------------- workflow */
+
+const ADOPT_STEP: StepperStep = {
+  caption: "Draft a routing change from a result",
+  label: "Adopt routing",
+  state: "upcoming",
+};
+
+function markCurrent(steps: StepperStep[]) {
+  const index = steps.findIndex(({ state }) => state !== "done");
+  if (index >= 0) steps[index] = { ...steps[index]!, state: "current" };
+  return steps;
+}
+
+/**
+ * The catalog's five-step strip. `suiteCount` is null when the catalog page
+ * cannot say how many suites exist (filtered or paged); `comparisons` is null
+ * for people who cannot read comparisons.
+ */
+export function catalogWorkflowSteps({
+  comparisons,
+  hasSuites,
+  hasTasks,
+  suiteCount,
+}: {
+  comparisons: BenchmarkComparisonHistory | null;
+  hasSuites: boolean;
+  hasTasks: boolean;
+  suiteCount: number | null;
+}): StepperStep[] {
+  const states = comparisons ? countComparisonStates(comparisons.items) : null;
+  const finished = states?.complete ?? 0;
+  const saved = comparisons?.items.length ?? 0;
+  const steps: StepperStep[] = [
+    {
+      caption: hasTasks ? "Tasks saved from finished runs" : "Start here: no tasks yet",
+      label: "Capture runs",
+      state: hasTasks ? "done" : "upcoming",
+    },
+    {
+      caption: hasSuites
+        ? suiteCount === null
+          ? "Suites saved"
+          : plural(suiteCount, "suite")
+        : "Group tasks to replay together",
+      label: "Curate suites",
+      state: hasSuites ? "done" : "upcoming",
+    },
+    {
+      caption: !comparisons
+        ? "Visible to factory managers"
+        : saved === 0
+          ? "Current configuration against one change"
+          : comparisons.complete
+            ? `${saved} saved${states?.running ? `, ${states.running} running` : ""}`
+            : "Comparisons saved",
+      label: "Run comparisons",
+      state: saved > 0 ? "done" : "upcoming",
+    },
+    {
+      caption: !comparisons
+        ? "Visible to factory managers"
+        : finished === 0
+          ? "Pass rate and cost per trial"
+          : comparisons.complete
+            ? `${finished} finished`
+            : "Results ready",
+      label: "Read results",
+      state: "upcoming",
+    },
+    ADOPT_STEP,
+  ];
+  // Nothing records that a result was read or adopted, so "Read results" is
+  // never marked done: with comparisons saved it is the current step.
+  return markCurrent(steps);
+}
+
+export function suiteWorkflowSteps({
+  comparisons,
+  revisionLabel,
+  stats,
+}: {
+  comparisons: BenchmarkComparisonHistory | null;
+  revisionLabel: string;
+  stats: ReturnType<typeof suiteTaskStats>;
+}): StepperStep[] {
+  const states = comparisons ? countComparisonStates(comparisons.items) : null;
+  const saved = comparisons?.items.length ?? 0;
+  const finished = states?.complete ?? 0;
+  const steps: StepperStep[] = [
+    {
+      caption: stats.total
+        ? `${plural(stats.total, "task")}, ${stats.replayable} replayable`
+        : "No tasks in this revision",
+      label: "Capture runs",
+      state: stats.total ? "done" : "upcoming",
+    },
+    {
+      caption: revisionLabel,
+      label: "Curate suite",
+      state: stats.total ? "done" : "upcoming",
+    },
+    {
+      caption: !comparisons
+        ? "Visible to factory managers"
+        : saved === 0
+          ? "No comparison yet"
+          : `${comparisons.complete ? `${saved} saved` : "Comparisons saved"}${
+              states?.running ? `, ${states.running} running` : ""
+            }`,
+      label: "Run comparison",
+      state: saved > 0 ? "done" : "upcoming",
+    },
+    {
+      caption: !comparisons
+        ? "Visible to factory managers"
+        : finished === 0
+          ? "No finished comparison yet"
+          : comparisons.complete
+            ? `${finished} finished`
+            : "Results ready",
+      label: "Read result",
+      state: "upcoming",
+    },
+    ADOPT_STEP,
+  ];
+  return markCurrent(steps);
+}
+
+export function plural(count: number, noun: string) {
+  return `${count.toLocaleString("en-US")} ${count === 1 ? noun : `${noun}s`}`;
+}

@@ -8,7 +8,14 @@ import {
   resolveFactorySelection,
 } from "@/features/factories/factory-selection";
 import { loadAuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
+import {
+  BenchmarkComparisonError,
+  listBenchmarkComparisons,
+} from "@/lib/factory-benchmarks/comparison";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { Json, Tables } from "@/lib/supabase/database.types";
+
+import type { BenchmarkComparisonHistory, BenchmarkComparisonItem } from "./benchmark-insights";
 
 const suiteFields = "id,suite_id,name,purpose,revision_number,selection_tags,created_at";
 const taskFields =
@@ -116,6 +123,49 @@ export async function loadBenchmarkSuites(
     suites,
     nextAfter: data.length > pageSize ? suites.at(-1)?.suite_id : undefined,
   };
+}
+
+const comparisonPageSize = 50;
+const comparisonPageLimit = 10;
+
+/**
+ * Every comparison for the factory (or one suite revision), newest first, read
+ * with the manager-only list RPC. Returns null for people who cannot read
+ * comparisons. Paging stops after 500, and `complete` says whether it did, so
+ * counts are only printed over the whole history.
+ */
+export async function loadBenchmarkComparisonHistory(
+  { factory, workspaceId }: Pick<Scope, "factory" | "workspaceId">,
+  { workspaceSlug, suiteRevisionId }: { workspaceSlug: string; suiteRevisionId?: string },
+): Promise<BenchmarkComparisonHistory | null> {
+  if (!factory.canManage) return null;
+  const { user } = await loadAuthenticatedWorkspaceContext(workspaceSlug);
+  const scope = {
+    admin: createSupabaseAdminClient(),
+    workspaceId,
+    factoryId: factory.id,
+    actorUserId: user.id,
+  };
+  const items: BenchmarkComparisonItem[] = [];
+  let before: { createdAt: string; experimentId: string } | null = null;
+  try {
+    for (let page = 0; page < comparisonPageLimit; page += 1) {
+      const result = await listBenchmarkComparisons(scope, {
+        limit: comparisonPageSize,
+        suiteRevisionId,
+        ...(before
+          ? { beforeCreatedAt: before.createdAt, beforeExperimentId: before.experimentId }
+          : {}),
+      });
+      items.push(...result.items);
+      if (!result.nextCursor) return { items, complete: true };
+      before = result.nextCursor;
+    }
+  } catch (error) {
+    if (error instanceof BenchmarkComparisonError && error.status === 403) return null;
+    throw error;
+  }
+  return { items, complete: false };
 }
 
 export async function loadBenchmarkTaskChoices(scope: TaskScope) {
