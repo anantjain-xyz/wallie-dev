@@ -63,7 +63,17 @@ async function expectInsightsTabs(page: Page, view: string) {
     }),
   );
   expect(viewsBox.y + viewsBox.height).toBeLessThanOrEqual(headingBox.y);
-  expect(Math.abs(viewsBox.x - headingBox.x)).toBeLessThanOrEqual(4);
+  // Tabs carry a few pixels of padding for their focus ring, so compare the first
+  // tab's text, not its box, with the title.
+  const firstTabTextX = await views
+    .getByRole("link")
+    .first()
+    .evaluate((link) => {
+      const range = document.createRange();
+      range.selectNodeContents(link);
+      return range.getBoundingClientRect().x;
+    });
+  expect(Math.abs(firstTabTextX - headingBox.x)).toBeLessThanOrEqual(1);
 }
 
 test("reviews recurring failures and preserves source evidence across filters, splits and dismissal", async ({

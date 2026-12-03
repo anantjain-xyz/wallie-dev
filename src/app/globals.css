@@ -339,7 +339,7 @@
   }
 
   .ui-workspace-tab {
-    @apply inline-flex min-h-11 shrink-0 touch-manipulation items-center border-b-2 border-transparent px-0.5 text-[13px]/5 font-medium whitespace-nowrap text-muted transition-colors duration-150 hover:text-foreground md:min-h-10;
+    @apply inline-flex min-h-11 shrink-0 touch-manipulation items-center border-b-2 border-transparent px-1 text-[13px]/5 font-medium whitespace-nowrap text-muted transition-colors duration-150 hover:text-foreground md:min-h-10;
   }
 
   .ui-workspace-tab[aria-current="page"] {

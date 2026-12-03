@@ -137,7 +137,7 @@ export function WorkspaceViewTabs({
       <div className="mx-auto max-w-[1080px] px-4 sm:px-8">
         <nav
           aria-label={`${label} views`}
-          className="-mx-0.5 -mb-px flex gap-x-5 overflow-x-auto overscroll-x-contain scroll-px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="-mx-1 -mb-px flex gap-x-4 overflow-x-auto overscroll-x-contain scroll-px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           onFocus={({ currentTarget, target }) => {
             if (target.matches(":focus-visible")) revealCurrentLink(currentTarget, target);
           }}
