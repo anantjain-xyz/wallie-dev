@@ -140,7 +140,7 @@ export default async function FailureGroupPage({
     observedOn,
   });
   const rows = complete ? newestFirst(members) : members;
-  const timeline = complete ? failureGroupTimeline(members, Date.now()) : null;
+  const timeline = complete ? failureGroupTimeline(members) : null;
   const uniqueRuns = new Map<string, { id: string; label: string; detail: string }>();
   for (const member of rows) {
     if (!uniqueRuns.has(member.run_id)) {

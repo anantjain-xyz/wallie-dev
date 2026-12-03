@@ -353,7 +353,7 @@ export function FailureEvidenceTable({
                     {number ? `Session ${number} · ` : ""}attempt {member.run_attempt_count}
                   </span>
                 </td>
-                <td className={cn(failureCellClass, "font-mono text-[12px]")}>
+                <td className={cn(failureCellClass, "font-mono text-xs")}>
                   {member.stage_name?.trim() || (
                     <span className="font-sans text-muted">Not recorded</span>
                   )}

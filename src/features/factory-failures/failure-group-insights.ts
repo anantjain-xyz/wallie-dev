@@ -87,7 +87,7 @@ export type FailureGroupTimeline = {
 /** First and last failure and a per-day count, from the complete member set. */
 export function failureGroupTimeline(
   members: readonly FailureCohortMember[],
-  now: number,
+  now: number = Date.now(),
   dayCount = 14,
 ): FailureGroupTimeline | null {
   if (!members.length) return null;
