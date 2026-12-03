@@ -1195,6 +1195,54 @@ describe("ShellHeader", () => {
     },
   );
 
+  it("shows Insights views as a second sidebar and Failures sections as a third column on detail pages", async () => {
+    mocked.pathname = "/w/acme-corp/failure-groups/cohort-1";
+    mocked.searchParams = new URLSearchParams();
+    render(shellElement({}, "Page body", { resourceFactoryId: creationFactory.id }));
+    const main = screen.getByRole("main");
+    const views = await within(main).findByRole("navigation", { name: "Insights views" });
+    expect(views.closest("[data-workspace-subnav]")).not.toBeNull();
+    expect(
+      within(views)
+        .getAllByRole("link")
+        .map((link) => [link.textContent, link.getAttribute("href")]),
+    ).toEqual([
+      ["Analytics", `/w/acme-corp/analytics?factory=${creationFactory.id}`],
+      ["Failures", `/w/acme-corp/failure-groups?factory=${creationFactory.id}`],
+      ["Benchmarks", `/w/acme-corp/benchmarks?factory=${creationFactory.id}`],
+      ["Runs", `/w/acme-corp/runs?factory=${creationFactory.id}`],
+    ]);
+    expect(Array.from(views.querySelectorAll('[aria-current="page"]'))).toEqual([
+      within(views).getByRole("link", { name: "Failures" }),
+    ]);
+    const sections = await within(main).findByRole("navigation", { name: "Insights sections" });
+    expect(sections.closest("[data-workspace-sections]")).toHaveTextContent("Page body");
+    expect(within(sections).getByRole("link", { name: "Failure groups" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(sections).getByRole("link", { name: "Improvements" })).toHaveAttribute(
+      "href",
+      `/w/acme-corp/improvements?factory=${creationFactory.id}`,
+    );
+    expect(screen.queryByRole("navigation", { name: /tabs/u })).toBeNull();
+  });
+
+  it.each(["analytics", "benchmarks", "runs"])(
+    "keeps /%s to the Insights second sidebar without a section column",
+    async (path) => {
+      mocked.pathname = `/w/acme-corp/${path}`;
+      mocked.searchParams = new URLSearchParams("factory=factory-1");
+      mountShell();
+      const views = await screen.findByRole("navigation", { name: "Insights views" });
+      expect(views.querySelector('[aria-current="page"]')).toHaveTextContent(
+        path[0].toUpperCase() + path.slice(1),
+      );
+      expect(screen.queryByRole("navigation", { name: "Insights sections" })).toBeNull();
+      expect(document.querySelector("[data-workspace-sections]")).toBeNull();
+    },
+  );
+
   it("keeps the desktop sidebar always expanded without a collapse control", () => {
     window.localStorage.setItem("wallie-sidebar:v1", "collapsed");
     mountShell();
