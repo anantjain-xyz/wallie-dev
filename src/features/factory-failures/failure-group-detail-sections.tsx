@@ -294,7 +294,7 @@ export function FailureGroupConfiguration({
                 label={`Failed runs by ${dimensionTitles[dimension].toLowerCase()}`}
                 max={runs}
                 rows={breakdown[dimension].map(({ key, runs: count }) => ({
-                  key: key ?? "none",
+                  key: key === null ? "missing" : `value:${key}`,
                   label: name(dimension, key),
                   href: href(dimension, key),
                   note: `of ${runs}`,

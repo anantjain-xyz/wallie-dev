@@ -263,7 +263,7 @@ export function FailureGroupDetailView({
           key: "diagnose",
           title: "Request a diagnosis",
           detail:
-            "An agent reads up to 12 of the most recent sessions with evidence and reports likely causes and how sure it is. The result is shown here.",
+            "An agent reads up to 12 of the most recent sessions with evidence and looks for likely causes. This page shows its progress; any proposals it drafts appear in Improvements.",
           action: diagnosisButton(false),
         },
         {

@@ -179,7 +179,12 @@ export default async function FailureGroupPage({
       ].filter((id): id is string => id !== null),
       active,
     ),
-    listFailureRevisionPage(scope.supabase, scope, active),
+    // The picker's list is optional: a failed read leaves the picker with the
+    // revisions this page already names instead of failing the page.
+    listFailureRevisionPage(scope.supabase, scope, active).catch((error: unknown) => {
+      console.error("Could not read factory revisions for the failure group filter", error);
+      return null;
+    }),
   ]);
   return (
     <FailureGroupDetailView
