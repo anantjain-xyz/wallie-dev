@@ -1,4 +1,9 @@
-import { agentProviderSupportsEffort, modelMatchesProvider } from "@/lib/agent-config/contracts";
+import {
+  agentProviderSupportsEffort,
+  modelMatchesProvider,
+  parseOpenCodeModelId,
+  type AgentProvider,
+} from "@/lib/agent-config/contracts";
 import {
   mcpBindingsFromManifest,
   mcpManifestScopeIds,
@@ -22,6 +27,7 @@ import {
   type SerialFactoryDefinition,
 } from "./schema";
 import { parseFactoryDefinitionJson, serializeFactoryDefinition } from "./serialization";
+import type { FactoryStageAgent } from "./stage-agent";
 
 export type { CompiledFactoryDefinition } from "./schema";
 
@@ -283,20 +289,30 @@ function compileSerialDefinition(
       message: `Sandbox provider "${sandboxProvider}" is unavailable for this factory.`,
     });
   }
-  if (!modelMatchesProvider(agent.provider, agent.model)) {
-    diagnostics.push({
-      path: ["agent", "model"],
-      code: "unsupported_capability",
-      message: `Choose a model supported by "${agent.provider}".`,
+  diagnostics.push(...agentRuntimeDiagnostics(agent, ["agent"]));
+  const stageAgents = definition.stages.map((stage, index) =>
+    stage.agent ? stageAgentOverride(definition, stage.agent, ["stages", index, "agent"]) : null,
+  );
+  diagnostics.push(...stageAgents.flatMap((result) => result?.diagnostics ?? []));
+  const stageAgentOverrides = stageAgents.map((result) => result?.agent ?? null);
+  if (definition.modelRouting) {
+    stageAgentOverrides.forEach((override, index) => {
+      if (!override) return;
+      diagnostics.push({
+        path: ["stages", index, "agent"],
+        code: "unsupported_capability",
+        message:
+          "Remove this stage runtime or the model routing policy. A definition can't use both.",
+      });
     });
   }
-  if (agent.effort !== null && !agentProviderSupportsEffort(agent.provider)) {
-    diagnostics.push({
-      path: ["agent", "effort"],
-      code: "unsupported_capability",
-      message: `Remove effort for "${agent.provider}". This agent uses its own defaults.`,
-    });
-  }
+  // Every harness a stage can run on must support the selected components.
+  const harnesses = [
+    ...new Set<AgentProvider>([
+      agent.provider,
+      ...stageAgentOverrides.flatMap((override) => (override ? [override.provider] : [])),
+    ]),
+  ];
 
   const selectedSkills = new Set<string>();
   definition.skills.forEach((reference, index) => {
@@ -308,11 +324,14 @@ function compileSerialDefinition(
       `Skill revision "${reference}" is unavailable in this factory. Choose an active revision.`,
     );
     if (!entry) return;
-    if (!supportsFactoryComponent(entry, agent.provider, sandboxProvider)) {
+    const unsupported = harnesses.find(
+      (provider) => !supportsFactoryComponent(entry, provider, sandboxProvider),
+    );
+    if (unsupported) {
       diagnostics.push({
         path,
         code: "unsupported_capability",
-        message: `"${reference}" is unavailable for ${agent.provider} on ${sandboxProvider}.`,
+        message: `"${reference}" is unavailable for ${unsupported} on ${sandboxProvider}.`,
       });
       return;
     }
@@ -352,7 +371,10 @@ function compileSerialDefinition(
   }
 
   const operatingRuleStageIds = promptStageIds(operatingRulesMd, ["operatingRulesMd"]);
-  const stages = definition.stages.map((stage, index) => {
+  const stages = definition.stages.map((sourceStage, index) => {
+    const stage = { ...sourceStage };
+    delete stage.agent;
+    const stageAgent = stageAgentOverrides[index];
     const approverMemberIds = new Set<string>();
     stage.approverMemberIds.forEach((id, approverIndex) => {
       const member = find(catalog.approvers, id, [
@@ -365,6 +387,9 @@ function compileSerialDefinition(
     });
     return {
       ...stage,
+      // An override equal to the definition agent is omitted, so the key is
+      // present only when this stage really runs on another runtime.
+      ...(stageAgent ? { agent: stageAgent } : {}),
       approverMemberIds: [...approverMemberIds].sort(),
       previousStageIds: promptStageIds(
         stage.promptTemplateMd,
@@ -412,6 +437,66 @@ function compileSerialDefinition(
     stages,
   };
   return { ok: true, bundle, ...serializeFactoryDefinition(bundle) };
+}
+
+function agentRuntimeDiagnostics(
+  { provider, model, effort }: FactoryStageAgent,
+  path: DefinitionPath,
+): FactoryDefinitionDiagnostic[] {
+  const diagnostics: FactoryDefinitionDiagnostic[] = [];
+  if (!modelMatchesProvider(provider, model)) {
+    diagnostics.push({
+      path: [...path, "model"],
+      code: "unsupported_capability",
+      message: `Choose a model supported by "${provider}".`,
+    });
+  }
+  if (effort !== null && !agentProviderSupportsEffort(provider)) {
+    diagnostics.push({
+      path: [...path, "effort"],
+      code: "unsupported_capability",
+      message: `Remove effort for "${provider}". This agent uses its own defaults.`,
+    });
+  }
+  return diagnostics;
+}
+
+/** Validate one stage runtime and drop it when it matches the definition agent. */
+function stageAgentOverride(
+  definition: SerialFactoryDefinition,
+  override: FactoryStageAgent,
+  path: DefinitionPath,
+): { agent: FactoryStageAgent | null; diagnostics: FactoryDefinitionDiagnostic[] } {
+  const { agent } = definition;
+  const diagnostics = agentRuntimeDiagnostics(override, path);
+  // Service credentials, execution grants, and MCP manifests are bound to one
+  // harness. Stages may change model under them, but not provider.
+  const singleHarness =
+    definition.credentialBindingId || definition.executionGrant || definition.mcpBindings?.length;
+  if (singleHarness && override.provider !== agent.provider) {
+    diagnostics.push({
+      path: [...path, "provider"],
+      code: "unsupported_capability",
+      message: `Use "${agent.provider}" for this stage. Service credentials, execution grants, and MCP bindings apply to the definition agent's provider.`,
+    });
+  } else if (
+    definition.credentialBindingId &&
+    override.provider === "opencode" &&
+    agent.provider === "opencode" &&
+    parseOpenCodeModelId(override.model)?.providerId !==
+      parseOpenCodeModelId(agent.model)?.providerId
+  ) {
+    diagnostics.push({
+      path: [...path, "model"],
+      code: "unsupported_capability",
+      message: `Choose an OpenCode model from the "${parseOpenCodeModelId(agent.model)?.providerId ?? agent.model}" provider. The service credential binding covers that provider only.`,
+    });
+  }
+  const matchesDefinition =
+    override.provider === agent.provider &&
+    override.model === agent.model &&
+    override.effort === agent.effort;
+  return { agent: matchesDefinition ? null : override, diagnostics };
 }
 
 function duplicateStageDiagnostics(

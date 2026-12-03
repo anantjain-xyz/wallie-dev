@@ -233,6 +233,127 @@ describe("factory Settings snapshots", () => {
     expect(fetchedPaths().at(-1)).toBe("/rest/v1/rpc/save_settings_factory_definition_draft");
   });
 
+  it("keeps a stage runtime override when Settings edits the pipeline", async () => {
+    const stageAgent = { provider: "claude-code", model: "claude-sonnet-4-6", effort: null };
+    const overridden = compileFactoryDefinition(
+      {
+        kind: "structured",
+        value: {
+          ...factoryDefinitionFromBundle(staged.bundle),
+          stages: [{ ...factoryDefinitionFromBundle(staged.bundle).stages[0], agent: stageAgent }],
+        },
+      },
+      { ...catalog, executionPolicyRevisions: [{ id: stagedPolicyId, workspaceId }] },
+    );
+    if (!overridden.ok) throw new Error("The stage runtime fixture must compile.");
+    let savedJson = "";
+    const { client } = testClient({
+      draft: { ...existingDraft, ...stored(overridden, draftId) },
+      rpc: (_name, body) => {
+        savedJson = (body as { p_definition_json: string }).p_definition_json;
+        return Response.json({ id: nextDraftId, canonical_digest: "a".repeat(64) });
+      },
+    });
+    await mutateFactorySettings({
+      client,
+      workspaceId,
+      actorUserId,
+      command: {
+        action: "save",
+        expectedActivationNumber: 3,
+        expectedDraftId: draftId,
+        patch: {
+          kind: "pipeline",
+          name: "Pipeline",
+          operatingRulesMd: "",
+          stages: [
+            {
+              id: stageId,
+              slug: "prepare",
+              name: "Prepare renamed",
+              description: "",
+              promptTemplateMd: "",
+              anyoneCanApprove: true,
+              approverMemberIds: [],
+            },
+          ],
+        },
+      },
+    });
+    expect(JSON.parse(savedJson).stages).toEqual([
+      expect.objectContaining({ id: stageId, name: "Prepare renamed", agent: stageAgent }),
+    ]);
+  });
+
+  it("keeps a stage runtime through archive and restore", async () => {
+    const stageAgent = { provider: "claude-code", model: "claude-sonnet-4-6", effort: null };
+    const base = factoryDefinitionFromBundle(staged.bundle);
+    const overridden = compileFactoryDefinition(
+      {
+        kind: "structured",
+        value: { ...base, stages: [{ ...base.stages[0], agent: stageAgent }] },
+      },
+      { ...catalog, executionPolicyRevisions: [{ id: stagedPolicyId, workspaceId }] },
+    );
+    if (!overridden.ok) throw new Error("The stage runtime fixture must compile.");
+    const replacement = {
+      slug: "replacement",
+      name: "Replacement",
+      description: "",
+      promptTemplateMd: "",
+      anyoneCanApprove: true,
+      approverMemberIds: [],
+    };
+    const save = async (
+      draft: DraftFixture,
+      stages: Array<typeof replacement & { id?: string }>,
+    ) => {
+      let saved = { p_definition_json: "", p_settings_metadata: {} as unknown };
+      const { client } = testClient({
+        draft,
+        rpc: (_name, body) => {
+          saved = body as typeof saved;
+          return Response.json({ id: nextDraftId, canonical_digest: "a".repeat(64) });
+        },
+      });
+      await mutateFactorySettings({
+        client,
+        workspaceId,
+        actorUserId,
+        command: {
+          action: "save",
+          expectedActivationNumber: 3,
+          expectedDraftId: draftId,
+          patch: { kind: "pipeline", name: "Pipeline", operatingRulesMd: "", stages },
+        },
+      });
+      return saved;
+    };
+
+    // Removing the stage archives it together with its runtime.
+    const archived = await save({ ...existingDraft, ...stored(overridden, draftId) }, [
+      replacement,
+    ]);
+    const archivedStages = (archived.p_settings_metadata as { archivedStages: unknown[] })
+      .archivedStages;
+    expect(archivedStages).toContainEqual(
+      expect.objectContaining({ id: stageId, agent: stageAgent }),
+    );
+
+    // Restoring it by id brings the runtime back; a new stage gets none.
+    const restored = await save(
+      {
+        ...existingDraft,
+        definition_json: archived.p_definition_json,
+        settings_metadata: archived.p_settings_metadata,
+      },
+      [{ ...replacement, id: stageId, slug: "prepare", name: "Prepare" }, replacement],
+    );
+    const [first, second] = JSON.parse(restored.p_definition_json).stages;
+    expect(first).toEqual(expect.objectContaining({ id: stageId, agent: stageAgent }));
+    expect(second).not.toHaveProperty("agent");
+  });
+
   it("refuses a write when the displayed base draft has changed", async () => {
     const { client, fetchedPaths } = testClient({ draft: existingDraft });
     await expect(

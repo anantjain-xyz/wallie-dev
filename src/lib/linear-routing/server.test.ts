@@ -154,6 +154,20 @@ describe("loadLinearRoutingSnapshot", () => {
       updatedAt: "2026-10-02T00:00:00Z",
     });
   });
+  it("returns recorded stage ids so transitions can stamp the exact stage runtime", async () => {
+    const reworkStageId = "5e000000-0000-4000-8000-000000000001";
+    const { admin } = buildAdmin({
+      land_stage_slug: null,
+      land_stage_id: null,
+      rework_stage_slug: "build",
+      rework_stage_id: reworkStageId,
+      status_mappings: DEFAULT_LINEAR_ROUTING_CONFIG.statusMappings,
+      updated_at: "2026-10-02T00:00:00Z",
+    });
+    await expect(loadLinearRoutingSnapshot(admin as never, "workspace")).resolves.toMatchObject({
+      stageIds: { land: null, rework: reworkStageId },
+    });
+  });
   it("rejects missing config instead of routing with defaults", async () => {
     const { admin } = buildAdmin(null);
     await expect(loadLinearRoutingSnapshot(admin as never, "workspace")).rejects.toThrow("missing");

@@ -104,7 +104,12 @@ export async function answerSessionSpecification(input: {
     session.current_artifact_version === answer.artifactVersion &&
     session.artifact_review_revision === answer.reviewRevision;
   const runConfig = needsRunConfig
-    ? await resolveQueuedRunConfig(admin, { id: session.id, workspace_id: session.workspace_id })
+    ? await resolveQueuedRunConfig(
+        admin,
+        { id: session.id, workspace_id: session.workspace_id },
+        // An answer re-runs the specification stage under review.
+        { stage: { stageId: session.current_stage_id } },
+      )
     : null;
 
   const { data, error } = await admin

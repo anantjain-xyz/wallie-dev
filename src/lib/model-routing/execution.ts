@@ -50,16 +50,23 @@ export async function loadRoutedFactoryExecution(
   return data === null ? null : routedExecutionSchema.parse(data);
 }
 
+/**
+ * Precedence: routed execution (session-wide) > the stage's runtime override >
+ * the definition agent. The compiler rejects routing together with stage
+ * overrides; routed execution still ignores them explicitly.
+ */
 export function resolveRoutedFactoryExecutionProfile(
   definition: Parameters<typeof resolveFactoryExecutionProfile>[0],
   routing: RoutedFactoryExecution | null | undefined,
   creatorMemberId?: string | null,
+  stageId?: string | null,
 ) {
-  if (!routing) return resolveFactoryExecutionProfile(definition, creatorMemberId);
+  if (!routing) return resolveFactoryExecutionProfile(definition, creatorMemberId, stageId);
   // Qualified replay and this profile share the Codex default when effort is unset.
   return resolveFactoryExecutionProfile(
     {
       ...definition,
+      stages: undefined,
       agent: {
         provider: routing.configuration.harness,
         model: routing.modelName,

@@ -139,7 +139,23 @@ async function routeLinkedSessions(
       // Exhausted repair work is already terminal. Other state changes still reconcile.
       if (session.execution_exhausted_at && repairRequired) continue;
       const needsRun = repairRequired || classification.action === "land";
-      const run = needsRun ? await resolveQueuedRunConfig(admin, session) : null;
+      // Rework and land move the session to their configured stage; other runs
+      // continue the current stage. Stamp the runtime of the stage that runs.
+      const routeStageId =
+        classification.action === "rework"
+          ? routing.stageIds?.rework
+          : classification.action === "land"
+            ? routing.stageIds?.land
+            : null;
+      const run = needsRun
+        ? await resolveQueuedRunConfig(admin, session, {
+            ...(routeStageId
+              ? { stage: { stageId: routeStageId } }
+              : classification.action === "rework" || classification.action === "land"
+                ? { stage: { stageSlug: classification.stageSlug } }
+                : {}),
+          })
+        : null;
       const { data, error } = await admin.rpc("apply_observed_linear_session_transition", {
         p_workspace_id: workspaceId,
         p_observation: linearSpanPayload(session.id, session.linear_issue_id, observation),

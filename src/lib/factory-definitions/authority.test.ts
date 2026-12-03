@@ -296,5 +296,38 @@ describe("factory activation authority inputs", () => {
     expect(codex.requiredProbes).toEqual(expect.arrayContaining(["git", "codexExternalSandbox"]));
     expect(cursor.requiredProbes).toContain("git");
     expect(cursor.requiredProbes).not.toContain("codexExternalSandbox");
+
+    // Several harnesses scope agent probes to their provider; one harness keeps
+    // today's plain names byte for byte.
+    const stage = {
+      id: "stage",
+      slug: "build",
+      name: "Build",
+      description: "",
+      promptTemplateMd: "",
+      anyoneCanApprove: true,
+      approverMemberIds: [],
+      previousStageIds: [],
+    };
+    const mixed = factoryActivationRequirements({
+      ...bundle,
+      stages: [
+        stage,
+        { ...stage, id: "review", agent: { provider: "cursor", model: "auto", effort: null } },
+      ],
+    });
+    expect(mixed.requiredProbes).toEqual([
+      ...cursor.requiredProbes,
+      ...codex.requiredProbes
+        .filter((probe) => !cursor.requiredProbes.includes(probe))
+        .map((probe) => `codex:${probe}`),
+    ]);
+    expect(mixed.requiredProbes).toContain("codex:codexExternalSandbox");
+    expect(mixed.requiredProbes).not.toContain("codexExternalSandbox");
+    const codexOnly = factoryActivationRequirements({
+      ...bundle,
+      stages: [{ ...stage, agent: { provider: "codex", model: "gpt-5.4", effort: null } }],
+    });
+    expect(codexOnly.requiredProbes).toEqual(codex.requiredProbes);
   });
 });

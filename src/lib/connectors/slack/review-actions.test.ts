@@ -156,6 +156,22 @@ describe("Slack review action drain", () => {
 
     expect(outbound.map(({ path }) => path)).toEqual([claimRpc, claimRpc, completeRpc, claimRpc]);
     expect(mocks.resolveQueuedRunConfig).toHaveBeenCalledOnce();
+    // An approval queues the stage after the one under review.
+    expect(mocks.resolveQueuedRunConfig).toHaveBeenCalledWith(
+      client,
+      { id: claim.session_id, workspace_id: claim.workspace_id },
+      { stage: "after-current" },
+    );
+  });
+
+  it("re-runs the stage under review for a clarification answer", async () => {
+    const { client } = fakeAdmin([[{ ...claim, action: "answer" }], "applied", []]);
+    await drainSlackReviewActionBatch(client);
+    expect(mocks.resolveQueuedRunConfig).toHaveBeenCalledWith(
+      client,
+      { id: claim.session_id, workspace_id: claim.workspace_id },
+      {},
+    );
   });
 
   it("reports a full batch so the fifth approval can be drained without another tick", async () => {

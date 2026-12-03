@@ -15,6 +15,10 @@ const readiness = z.discriminatedUnion("status", [
   z.object({ status: z.literal("ready") }).strict(),
   z.object({ status: z.literal("unavailable"), reason: z.string() }).strict(),
 ]);
+const profileReadiness = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("unavailable"), reason: z.string() }).strict(),
+  z.object({ status: z.literal("checked"), credential: readiness, sandbox: readiness }).strict(),
+]);
 
 export const factoryEditorExecutionProfileResponseSchema = z
   .object({
@@ -34,12 +38,16 @@ export const factoryEditorExecutionProfileResponseSchema = z
         ]),
       })
       .strict(),
-    readiness: z.discriminatedUnion("status", [
-      z.object({ status: z.literal("unavailable"), reason: z.string() }).strict(),
-      z
-        .object({ status: z.literal("checked"), credential: readiness, sandbox: readiness })
-        .strict(),
-    ]),
+    readiness: profileReadiness,
+    /**
+     * Runtimes that stages declare in place of the definition agent, each with
+     * its own readiness. Present only when a stage has a runtime override.
+     */
+    stageRuntimes: profileFields
+      .extend({ stageIds: z.array(uuid).min(1), readiness: profileReadiness })
+      .strict()
+      .array()
+      .optional(),
   })
   .strict();
 

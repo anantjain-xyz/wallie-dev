@@ -194,7 +194,70 @@ describe("saved factory capability checks", () => {
       workspaceId,
       repositoryId,
       definitionDigest: compiled.canonicalDigest,
+      agent,
     });
+  });
+
+  it("starts and reads a check for a declared stage runtime only", async () => {
+    const stageRuntime = { provider: "codex", model: "gpt-5.5" } as const;
+    const stageBundle = {
+      ...compiled.bundle,
+      stages: compiled.bundle.stages.map((stage) => ({
+        ...stage,
+        agent: { ...stageRuntime, effort: "high" as const },
+      })),
+    };
+    const stageDefinition = serializeFactoryDefinition(stageBundle);
+    const admin = testClient({
+      canonical_digest: stageDefinition.canonicalDigest,
+      definition_json: stageDefinition.definitionJson,
+    });
+    const check = { id: "check-1", sandboxConnectionRevision: "reserved-connection" };
+    mocks.start.mockResolvedValue({ check, repository: { id: repositoryId } });
+    mocks.latest.mockResolvedValue(check);
+
+    await expect(
+      startFactoryDefinitionCapabilityCheck({
+        admin,
+        workspaceId,
+        target,
+        actorUserId,
+        runtime: stageRuntime,
+      }),
+    ).resolves.toMatchObject({ ok: true, check });
+    expect(mocks.start).toHaveBeenCalledWith(
+      expect.objectContaining({
+        candidate: expect.objectContaining({
+          agent: stageRuntime,
+          definitionDigest: stageDefinition.canonicalDigest,
+        }),
+      }),
+    );
+    await expect(
+      readFactoryDefinitionCapabilityCheck({ admin, workspaceId, target, runtime: stageRuntime }),
+    ).resolves.toEqual({ ok: true, check });
+    expect(mocks.latest).toHaveBeenLastCalledWith(expect.objectContaining({ agent: stageRuntime }));
+    // Without a runtime the definition agent is still the default.
+    await readFactoryDefinitionCapabilityCheck({ admin, workspaceId, target });
+    expect(mocks.latest).toHaveBeenLastCalledWith(expect.objectContaining({ agent }));
+
+    mocks.start.mockClear();
+    mocks.latest.mockClear();
+    const undeclared = { provider: "cursor", model: "composer-1" } as const;
+    await expect(
+      startFactoryDefinitionCapabilityCheck({
+        admin,
+        workspaceId,
+        target,
+        actorUserId,
+        runtime: undeclared,
+      }),
+    ).resolves.toMatchObject({ ok: false, status: 422 });
+    await expect(
+      readFactoryDefinitionCapabilityCheck({ admin, workspaceId, target, runtime: undeclared }),
+    ).resolves.toMatchObject({ ok: false, status: 422 });
+    expect(mocks.start).not.toHaveBeenCalled();
+    expect(mocks.latest).not.toHaveBeenCalled();
   });
 
   it("reserves and reads an alternate writer's own pinned runtime check", async () => {
@@ -224,6 +287,7 @@ describe("saved factory capability checks", () => {
       workspaceId,
       repositoryId: writableRepositoryId,
       definitionDigest: compiled.canonicalDigest,
+      agent,
     });
   });
 

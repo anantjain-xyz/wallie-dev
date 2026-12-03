@@ -64,6 +64,17 @@ const agentSchema = z
     maxTurns: agentConfigValueSchemas.max_turns,
   })
   .strict();
+/**
+ * Optional per-stage runtime. When present it replaces the definition agent's
+ * provider, model, and effort for that stage only; nothing is inherited.
+ */
+export const stageAgentSchema = z
+  .object({
+    provider: agentSchema.shape.provider,
+    model: agentSchema.shape.model,
+    effort: agentSchema.shape.effort,
+  })
+  .strict();
 
 const stageSchema = z
   .object({
@@ -80,6 +91,7 @@ const stageSchema = z
     ),
     anyoneCanApprove: z.boolean().default(false),
     approverMemberIds: pipelineApproversSchema,
+    agent: stageAgentSchema.optional(),
   })
   .strict();
 

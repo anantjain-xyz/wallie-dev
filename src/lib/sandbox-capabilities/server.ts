@@ -296,6 +296,8 @@ export async function getLatestSandboxCapabilityCheck(input: {
   repositoryId: string;
   workspaceId: string;
   definitionDigest?: string;
+  /** Limit to one declared runtime when a definition has several. */
+  agent?: { provider: AgentProvider; model: string };
 }): Promise<SandboxCapabilityCheckState | null> {
   const query = input.admin
     .from("sandbox_capability_checks")
@@ -304,6 +306,9 @@ export async function getLatestSandboxCapabilityCheck(input: {
     .eq("github_repository_id", input.repositoryId);
   if (input.definitionDigest === undefined) query.is("factory_definition_digest", null);
   else query.eq("factory_definition_digest", input.definitionDigest);
+  if (input.agent) {
+    query.eq("agent_provider", input.agent.provider).eq("agent_model", input.agent.model);
+  }
   const { data, error } = await query
     .order("checked_at", { ascending: false })
     .order("id", { ascending: false })

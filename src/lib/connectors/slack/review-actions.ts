@@ -42,10 +42,12 @@ export async function drainSlackReviewActionBatch(admin: Admin, input: DrainInpu
     const action = claimResult.parse(claimed.data[0]);
     if (action.kind === "cleanup") continue;
 
-    const config = await resolveQueuedRunConfig(admin, {
-      id: action.session_id,
-      workspace_id: action.workspace_id,
-    });
+    // Approval queues the next stage; an answer re-runs the stage under review.
+    const config = await resolveQueuedRunConfig(
+      admin,
+      { id: action.session_id, workspace_id: action.workspace_id },
+      action.action === "approve" ? { stage: "after-current" } : {},
+    );
     if (action.action === "approve") {
       try {
         await evaluateSessionPrReadiness(admin, action.session_id, { record: true });

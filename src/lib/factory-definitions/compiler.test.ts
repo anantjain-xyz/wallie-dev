@@ -1291,3 +1291,305 @@ describe("compileFactoryDefinition", () => {
     expect(rendered).not.toContain("Private fixture title");
   });
 });
+
+describe("stage runtime overrides", () => {
+  const codex = { provider: "codex", model: "gpt-5.5", effort: "medium" } as const;
+  const withBuildAgent = <Base extends Pick<SerialFactoryDefinitionInput, "stages">>(
+    agent: unknown,
+    base: Base = candidate() as unknown as Base,
+  ) => ({
+    ...base,
+    stages: base.stages.map((stage, index) => (index === 1 ? { ...stage, agent } : stage)),
+  });
+  const promptMd = "Review the workspace task.";
+  const promptReferences = {
+    ...catalog,
+    agentPromptRevisions: [
+      {
+        id: promptRevisionId,
+        workspaceId,
+        agentId,
+        promptRevisionId,
+        promptMd,
+        promptSha256: createHash("sha256").update(promptMd, "utf8").digest("hex"),
+      },
+    ],
+  };
+
+  it("keeps the canonical bytes of a definition without overrides", () => {
+    const result = compile(candidate());
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // Existing revisions must keep their digest: no stage carries an agent key.
+    expect(result.canonicalDigest).toBe(
+      "1ffec22f7b394ec620e7681b1c39d687abb7e7146f72498f211ef1d0f2346aa6",
+    );
+    expect(result.bundle.stages.every((stage) => !("agent" in stage))).toBe(true);
+  });
+
+  it("pins a stage runtime and round-trips it through stored bytes", () => {
+    const result = compile(withBuildAgent(codex));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.bundle.stages[0]).not.toHaveProperty("agent");
+    expect(result.bundle.stages[1].agent).toEqual(codex);
+    expect(compiledFactoryDefinitionSchema.parse(result.bundle)).toEqual(result.bundle);
+    expect(factoryDefinitionFromBundle(result.bundle).stages[1].agent).toEqual(codex);
+    expect(
+      recompileStoredFactoryDefinition(result.definitionJson, result.canonicalDigest, catalog),
+    ).toEqual(result);
+    const plain = compile(candidate());
+    if (!plain.ok) throw new Error("The plain fixture must compile.");
+    expect(plain.canonicalDigest).not.toBe(result.canonicalDigest);
+    expect(compareFactoryDefinitions(plain.bundle, result.bundle)).toEqual({
+      fields: [],
+      stages: [
+        expect.objectContaining({
+          kind: "changed",
+          id: lastStageId,
+          fields: [
+            { label: "Stage agent provider", before: null, after: "codex" },
+            { label: "Stage agent model", before: null, after: "gpt-5.5" },
+            { label: "Stage agent effort", before: null, after: "medium" },
+          ],
+        }),
+      ],
+    });
+  });
+
+  it("does not inherit effort and omits an override equal to the definition agent", () => {
+    const noEffort = compile(
+      withBuildAgent({ provider: "claude-code", model: "claude-sonnet-4-6" }),
+    );
+    expect(noEffort).toMatchObject({ ok: true });
+    if (!noEffort.ok) return;
+    expect(noEffort.bundle.stages[1].agent).toEqual({
+      provider: "claude-code",
+      model: "claude-sonnet-4-6",
+      effort: null,
+    });
+
+    const plain = compile(candidate());
+    const same = compile(
+      withBuildAgent({ provider: "claude_code", model: "claude-sonnet-4-6", effort: "high" }),
+    );
+    if (!same.ok || !plain.ok) throw new Error("Both fixtures must compile.");
+    expect(same.bundle.stages[1]).not.toHaveProperty("agent");
+    expect(same.definitionJson).toBe(plain.definitionJson);
+    expect(same.canonicalDigest).toBe(plain.canonicalDigest);
+  });
+
+  it("never emits a stage runtime with surrounding whitespace", () => {
+    // Like the definition agent, input whitespace is trimmed; the stored bytes
+    // carry only trimmed values, which the database requires.
+    const padded = compile(withBuildAgent({ provider: " codex ", model: " gpt-5.5\t" }));
+    expect(padded).toMatchObject({ ok: true });
+    if (!padded.ok) return;
+    expect(padded.bundle.stages[1].agent).toEqual({
+      provider: "codex",
+      model: "gpt-5.5",
+      effort: null,
+    });
+    expect(JSON.parse(padded.definitionJson).stages[1].agent).toEqual({
+      provider: "codex",
+      model: "gpt-5.5",
+      effort: null,
+    });
+    const blank = compile(withBuildAgent({ provider: "codex", model: "   " }));
+    expect(blank.ok).toBe(false);
+    if (blank.ok) return;
+    expect(blank.diagnostics[0]).toMatchObject({
+      path: ["stages", 1, "agent", "model"],
+      message: "Model is required.",
+    });
+  });
+
+  it("validates each override like the definition agent", () => {
+    expect(compile(withBuildAgent({ provider: "codex", model: "claude-sonnet-4-6" }))).toEqual({
+      ok: false,
+      diagnostics: [
+        {
+          path: ["stages", 1, "agent", "model"],
+          code: "unsupported_capability",
+          message: 'Choose a model supported by "codex".',
+        },
+      ],
+    });
+    expect(compile(withBuildAgent({ provider: "cursor", model: "auto", effort: "high" }))).toEqual({
+      ok: false,
+      diagnostics: [
+        {
+          path: ["stages", 1, "agent", "effort"],
+          code: "unsupported_capability",
+          message: 'Remove effort for "cursor". This agent uses its own defaults.',
+        },
+      ],
+    });
+    expect(compile(withBuildAgent({ ...codex, maxTurns: 3 }))).toMatchObject({
+      ok: false,
+      diagnostics: [{ path: ["stages", 1, "agent", "maxTurns"], code: "invalid_schema" }],
+    });
+    expect(compile(withBuildAgent(null))).toMatchObject({
+      ok: false,
+      diagnostics: [{ path: ["stages", 1, "agent"], code: "invalid_schema" }],
+    });
+    expect(compile(withBuildAgent({ model: "gpt-5.5" }))).toMatchObject({
+      ok: false,
+      diagnostics: [{ path: ["stages", 1, "agent", "provider"], code: "invalid_schema" }],
+    });
+  });
+
+  it("keeps the provider of grant, credential, and MCP bound definitions", () => {
+    const granted = {
+      ...candidate(),
+      implementationAgent: promptRevisionId,
+      executionGrant: { id: agentId, version: 1 },
+    };
+    const providerDiagnostic = {
+      path: ["stages", 1, "agent", "provider"],
+      code: "unsupported_capability",
+      message:
+        'Use "claude-code" for this stage. Service credentials, execution grants, and MCP bindings apply to the definition agent\'s provider.',
+    };
+    expect(compile(withBuildAgent(codex, granted), promptReferences)).toEqual({
+      ok: false,
+      diagnostics: [providerDiagnostic],
+    });
+    const bound = { ...granted, credentialBindingId: "c5410000-0000-4000-8000-000000000018" };
+    expect(compile(withBuildAgent(codex, bound), promptReferences)).toEqual({
+      ok: false,
+      diagnostics: [providerDiagnostic],
+    });
+    // The same harness may run another model.
+    expect(
+      compile(
+        withBuildAgent({ provider: "claude-code", model: "claude-opus-4-6", effort: null }, bound),
+        promptReferences,
+      ),
+    ).toMatchObject({
+      ok: true,
+      bundle: { stages: [{}, { agent: { model: "claude-opus-4-6" } }] },
+    });
+
+    const { input, references } = mcpFixture();
+    expect(compile(withBuildAgent(codex, input), references)).toEqual({
+      ok: false,
+      diagnostics: [providerDiagnostic],
+    });
+  });
+
+  it("keeps the OpenCode provider prefix covered by a credential binding", () => {
+    const base = candidate();
+    const bound = {
+      ...base,
+      agent: { ...base.agent, provider: "opencode", model: "openrouter/qwen/qwen3", effort: null },
+      implementationAgent: promptRevisionId,
+      executionGrant: { id: agentId, version: 1 },
+      credentialBindingId: "c5410000-0000-4000-8000-000000000018",
+    };
+    expect(
+      compile(
+        withBuildAgent({ provider: "opencode", model: "anthropic/claude-sonnet-4-6" }, bound),
+        promptReferences,
+      ),
+    ).toEqual({
+      ok: false,
+      diagnostics: [
+        {
+          path: ["stages", 1, "agent", "model"],
+          code: "unsupported_capability",
+          message:
+            'Choose an OpenCode model from the "openrouter" provider. The service credential binding covers that provider only.',
+        },
+      ],
+    });
+    expect(
+      compile(
+        withBuildAgent({ provider: "opencode", model: "openrouter/deepseek/deepseek-r1" }, bound),
+        promptReferences,
+      ),
+    ).toMatchObject({ ok: true });
+    // Without a credential binding, any OpenCode provider may run the stage.
+    expect(
+      compile(
+        withBuildAgent(
+          { provider: "opencode", model: "anthropic/claude-sonnet-4-6" },
+          { ...bound, credentialBindingId: undefined, executionGrant: undefined },
+        ),
+        promptReferences,
+      ),
+    ).toMatchObject({ ok: true });
+  });
+
+  it("rejects model routing together with a stage override", () => {
+    const configuration = {
+      agentId,
+      definitionRevisionId: sourceRevisionId,
+      experimentId,
+      qualificationId,
+      scorerRevisionId,
+      harness: "claude-code",
+      modelKey: "anthropic/claude-sonnet-4-6",
+      workerRuntime: "node",
+    } as const;
+    const policy = {
+      version: 1,
+      taskClasses: [{ id: taskClassId, slug: "bug-fix", name: "Bug fix" }],
+      rules: [
+        {
+          id: ruleId,
+          taskClassId,
+          configuration,
+          constraints: {
+            qualityFloorBps: 8_000,
+            maxMeanCostUsd: null,
+            maxLatencyMs: 60_000,
+            minResolvedTrials: 10,
+            minConfidenceBps: 9_000,
+          },
+          onUnavailable: { kind: "escalate" },
+        },
+      ],
+      onUnmatched: { kind: "escalate" },
+    };
+    const references = {
+      ...catalog,
+      factoryId,
+      modelRoutingConfigurations: [{ ...configuration, workspaceId, factoryId }],
+    };
+    const routed = { ...candidate(), modelRouting: policy };
+    expect(compile(routed, references)).toMatchObject({ ok: true });
+    expect(compile(withBuildAgent(codex, routed), references)).toEqual({
+      ok: false,
+      diagnostics: [
+        {
+          path: ["stages", 1, "agent"],
+          code: "unsupported_capability",
+          message:
+            "Remove this stage runtime or the model routing policy. A definition can't use both.",
+        },
+      ],
+    });
+  });
+
+  it("requires every harness to support the selected skills", () => {
+    const references: FactoryDefinitionCatalog = {
+      ...catalog,
+      skills: [
+        { id: "review@1", workspaceId, aliases: ["Review"], agentProviders: ["claude-code"] },
+      ],
+    };
+    const source = { ...candidate(), skills: ["Review"] };
+    expect(compile(source, references)).toMatchObject({ ok: true });
+    expect(compile(withBuildAgent(codex, source), references)).toEqual({
+      ok: false,
+      diagnostics: [
+        {
+          path: ["skills", 0],
+          code: "unsupported_capability",
+          message: '"Review" is unavailable for codex on vercel.',
+        },
+      ],
+    });
+  });
+});

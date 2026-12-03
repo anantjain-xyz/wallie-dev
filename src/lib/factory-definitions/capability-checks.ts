@@ -18,6 +18,7 @@ import {
   selectStoredFactoryDefinition,
   type FactoryDefinitionTarget,
 } from "./storage";
+import { factoryDefinitionRuntimes, type FactoryStageAgent } from "./stage-agent";
 import { readVerifiedFactoryDefinition } from "./stored-definition";
 
 type CheckScope = {
@@ -26,6 +27,8 @@ type CheckScope = {
   factoryId?: string;
   target: FactoryDefinitionTarget;
   repositoryId?: string;
+  /** A runtime the definition declares. Defaults to the definition agent. */
+  runtime?: Pick<FactoryStageAgent, "provider" | "model">;
 };
 type CheckFailure = {
   ok: false;
@@ -43,6 +46,8 @@ export async function readFactoryDefinitionCapabilityCheck(
     if (!bundle) return invalidDefinition();
     const repositoryId = selectCheckRepository(bundle, scope.repositoryId);
     if (!repositoryId) return unavailableRepository();
+    const runtime = selectCheckRuntime(bundle, scope.runtime);
+    if (!runtime) return unavailableRuntime();
     return {
       ok: true,
       check: await getLatestSandboxCapabilityCheck({
@@ -50,6 +55,7 @@ export async function readFactoryDefinitionCapabilityCheck(
         workspaceId: scope.workspaceId,
         repositoryId,
         definitionDigest: stored.canonical_digest,
+        agent: runtime,
       }),
     };
   } catch (error) {
@@ -70,11 +76,13 @@ export async function startFactoryDefinitionCapabilityCheck(
     if (!bundle) return invalidDefinition();
     // The reservation checks current access to the selected writer and sandbox.
     // A probe of that runtime does not need the other resources used by execution.
-    const { agent, sandboxProvider } = bundle;
+    const { sandboxProvider } = bundle;
     const repositoryId = selectCheckRepository(bundle, scope.repositoryId);
     if (!repositoryId) return unavailableRepository();
+    const agent = selectCheckRuntime(bundle, scope.runtime);
+    if (!agent) return unavailableRuntime();
     const candidate: FactoryCapabilityCandidate = {
-      agent: { provider: agent.provider, model: agent.model },
+      agent,
       definitionDigest: stored.canonical_digest,
       executionIdentity: bundle.executionGrant ? "service-principal" : "human",
       sandboxProvider,
@@ -106,6 +114,25 @@ export async function startFactoryDefinitionCapabilityCheck(
 function selectCheckRepository(bundle: CompiledFactoryDefinition, requestedId?: string) {
   const id = requestedId ?? bundle.repositoryId;
   return factoryWritableRepositoryIds(bundle).includes(id) ? id : null;
+}
+
+function selectCheckRuntime(
+  bundle: CompiledFactoryDefinition,
+  requested?: Pick<FactoryStageAgent, "provider" | "model">,
+) {
+  const { provider, model } = requested ?? bundle.agent;
+  const declared = factoryDefinitionRuntimes(bundle).some(
+    (runtime) => runtime.provider === provider && runtime.model === model,
+  );
+  return declared ? { provider, model } : null;
+}
+
+function unavailableRuntime(): CheckFailure {
+  return {
+    ok: false,
+    status: 422,
+    error: "Choose an agent runtime declared by this factory definition.",
+  };
 }
 
 function unavailableRepository(): CheckFailure {
