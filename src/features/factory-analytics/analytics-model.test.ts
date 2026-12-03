@@ -116,6 +116,21 @@ describe("timing", () => {
     expect(tile.delta).toMatchObject({ direction: "flat", versus: "vs previous 7 days" });
   });
 
+  it("counts delivered sessions as the ones with a recorded time", () => {
+    const flow = flowSummary(query);
+    const tile = deliveryTile(
+      {
+        primary: { ...readyPeriod(query), flow: { status: "ready", data: flow } },
+        comparison: null,
+      },
+      query,
+      "merge",
+    );
+    expect(tile.note).toContain(
+      `${flow.merge.measured} of ${flow.merge.total} sessions merged with a recorded time`,
+    );
+  });
+
   it("keeps a missing median unavailable and says what it needs", () => {
     const flow = flowSummary(query, {
       merge: { total: 3, measured: 0, censored: 3, unknown: 0, distribution: null },

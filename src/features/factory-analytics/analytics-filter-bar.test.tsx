@@ -122,6 +122,22 @@ it("keeps the applied preset selected while the custom form is open", () => {
   expect(screen.getByRole("button", { name: "Custom" })).toHaveAttribute("aria-pressed", "false");
 });
 
+it("announces whether the custom dates form is open", () => {
+  renderBar({ preset: "30d" });
+  const custom = screen.getByRole("button", { name: "Custom" });
+  expect(custom).toHaveAttribute("aria-expanded", "false");
+  expect(custom).not.toHaveAttribute("aria-controls");
+  fireEvent.click(custom);
+  expect(custom).toHaveAttribute("aria-expanded", "true");
+  expect(custom).toHaveAttribute(
+    "aria-controls",
+    screen.getByRole("form", { name: "Custom dates" }).id,
+  );
+  fireEvent.click(custom);
+  expect(custom).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByRole("form", { name: "Custom dates" })).toBeNull();
+});
+
 it("resets an edited custom draft when another range is applied", () => {
   const { rerender } = renderBar({ preset: "30d" });
   fireEvent.click(screen.getByRole("button", { name: "Custom" }));

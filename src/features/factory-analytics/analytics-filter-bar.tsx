@@ -113,7 +113,10 @@ export function AnalyticsFilterBar({
       label="Reporting filters"
     >
       <SegmentedControl
-        items={[...presets, { value: "custom", label: "Custom" }]}
+        items={[
+          ...presets,
+          { value: "custom", label: "Custom", expanded: customOpen, controls: formId },
+        ]}
         label="Period"
         onValueChange={(value) => {
           if (value === "custom") setCustomOpen((open) => !open);

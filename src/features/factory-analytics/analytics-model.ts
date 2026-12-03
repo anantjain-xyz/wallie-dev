@@ -378,7 +378,9 @@ export function deliveryTile(
         }
       : undefined,
     note: joinNotes(
-      `${formatCount(current[kind].measured)} of ${formatCount(current[kind].total)} sessions ${kind === "merge" ? "merged" : "deployed"}${environment && !change ? ` · ${environment}` : ""}.`,
+      // The measured count is sessions with a recorded time; a session with
+      // unknown timing may also have got there, so the count says which it is.
+      `${formatCount(current[kind].measured)} of ${formatCount(current[kind].total)} sessions ${kind === "merge" ? "merged" : "deployed"} with a recorded time${environment && !change ? ` · ${environment}` : ""}.`,
       notCompared(comparison),
     ),
   };
