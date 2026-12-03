@@ -61,14 +61,14 @@ const routes = {
     destination: "insights",
     path: workspaceFailureGroupsPath,
     mode: "single",
-    tab: "Failures",
+    tab: "Failure groups",
     details: true,
   },
   improvements: {
     destination: "insights",
     path: workspaceImprovementsPath,
     mode: "single",
-    tab: "Failures",
+    tab: "Improvements",
     details: true,
   },
   benchmarks: {

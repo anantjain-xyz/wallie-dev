@@ -232,7 +232,7 @@ test("reviews exact proposal revisions and preserves discussion after dismissal"
       const unavailable = new URL(firstPath, fixture.app);
       const banner = page.getByRole("banner");
       const failureGroups = page
-        .getByRole("navigation", { name: "Insights sections" })
+        .getByRole("navigation", { name: "Insights views", exact: true })
         .getByRole("link", { name: "Failure groups", exact: true });
       for (const revision of ["not-a-revision", randomUUID()]) {
         unavailable.searchParams.set("revision", revision);
@@ -295,7 +295,7 @@ test("reviews exact proposal revisions and preserves discussion after dismissal"
     await expect(drawerTrigger).toBeFocused();
     await expect(
       page
-        .getByRole("navigation", { name: "Insights sections" })
+        .getByRole("navigation", { name: "Insights views", exact: true })
         .getByRole("link", { name: "Improvements", exact: true }),
     ).toHaveAttribute("aria-current", "page");
     await capture(page, info, "02-improvement-evidence-dark-mobile");

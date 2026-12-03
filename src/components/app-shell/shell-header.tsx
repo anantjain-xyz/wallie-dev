@@ -86,8 +86,10 @@ const LazyWorkspaceSubNavigation = dynamic(
   },
 );
 
-const LazyWorkspaceSectionNavigation = dynamic(() =>
-  preloadSubNavigation().then((mod) => mod.WorkspaceSectionNavigation),
+const LazyWorkspaceViewTabs = dynamic(
+  () => preloadSubNavigation().then((mod) => mod.WorkspaceViewTabs),
+  // Holds the tab row's height so the page doesn't move when the tabs arrive.
+  { loading: () => <div aria-hidden="true" className="h-11 border-b border-border md:h-10" /> },
 );
 
 type ShellHeaderProps = {
@@ -200,7 +202,7 @@ export function ShellHeader({
     viewerId,
     workspaceId: workspace.id,
   });
-  const { activeItem, groups, sections, sidebar } = getGroupedWorkspaceNavigation({
+  const { activeItem, groups, sidebar, tabs } = getGroupedWorkspaceNavigation({
     canManageDefinition: canManageFactoryDefinition,
     factories: currentFactories,
     pathname,
@@ -678,25 +680,13 @@ export function ShellHeader({
             {activeItem && groups.length > 0 ? (
               <div className="flex min-w-0 flex-1 flex-col md:min-h-[calc(100svh-var(--shell-scroll-padding))] md:flex-row">
                 <LazyWorkspaceSubNavigation groups={groups} label={activeItem.label} />
-                <div className="min-w-0 flex-1">
-                  {sections ? (
-                    // The section column takes the place of a page's "On this page"
-                    // list: 200px beside the page from lg, a row above it below, and the
-                    // same 1240px frame so the two stay together on wide screens.
-                    <div
-                      className="mx-auto grid min-w-0 max-w-[1240px] lg:grid-cols-[232px_minmax(0,1fr)]"
-                      data-workspace-sections=""
-                    >
-                      <div className="min-w-0 px-4 pt-4 sm:px-8 lg:pe-0 lg:pt-10">
-                        <LazyWorkspaceSectionNavigation group={sections} label={activeItem.label} />
-                      </div>
-                      <div className="min-w-0">{mainBody}</div>
-                    </div>
-                  ) : (
-                    mainBody
-                  )}
-                </div>
+                <div className="min-w-0 flex-1">{mainBody}</div>
               </div>
+            ) : activeItem && tabs.length > 0 ? (
+              <>
+                <LazyWorkspaceViewTabs label={activeItem.label} tabs={tabs} />
+                {mainBody}
+              </>
             ) : (
               mainBody
             )}

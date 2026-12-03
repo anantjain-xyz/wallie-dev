@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 
-import type { NavigationGroup } from "@/components/app-shell/grouped-workspace-navigation";
+import type {
+  NavigationGroup,
+  NavigationLink,
+} from "@/components/app-shell/grouped-workspace-navigation";
 import { cn } from "@/lib/utils";
 
 function revealCurrentLink(row: HTMLElement, tab: Element) {
@@ -14,7 +17,7 @@ function revealCurrentLink(row: HTMLElement, tab: Element) {
 }
 
 /**
- * The second-level sidebar for a destination with views (Factory, Insights):
+ * The second-level sidebar for a destination with many grouped views (Factory):
  * a sticky column beside the page from md up, a scrolling row above it below.
  */
 export function WorkspaceSubNavigation({
@@ -100,45 +103,59 @@ export function WorkspaceSubNavigation({
 }
 
 /**
- * The third-level column for a view with sections (Insights Failures): the
- * Factory "On this page" look, but each item is a route, so the current one
- * is `aria-current="page"` and it stays current on that section's detail pages.
+ * The view row for a destination with a handful of flat views (Insights):
+ * underlined tabs above the page, in the page's own 1080px frame so they line
+ * up with its title. Each tab is a route, so the current one is
+ * `aria-current="page"` and stays current on that view's detail pages. Below
+ * the width that fits them all, the row scrolls and keeps the current tab in view.
  */
-export function WorkspaceSectionNavigation({
-  group,
+export function WorkspaceViewTabs({
   label,
+  tabs,
 }: {
-  group: NavigationGroup;
   label: string;
+  tabs: readonly NavigationLink[];
 }) {
+  const rowRef = useRef<HTMLElement>(null);
+  const activeLabel = tabs.find(({ active }) => active)?.label;
+
+  useEffect(() => {
+    const row = rowRef.current;
+    const current = row?.querySelector('[aria-current="page"]');
+    if (!row || !current) return;
+    const reveal = () => revealCurrentLink(row, current);
+    reveal();
+    const resize = new ResizeObserver(reveal);
+    resize.observe(row);
+    return () => resize.disconnect();
+  }, [activeLabel, tabs.length]);
+
+  if (tabs.length === 0) return null;
+
   return (
-    <nav
-      aria-label={`${label} sections`}
-      className="min-w-0 lg:sticky lg:top-[calc(var(--shell-scroll-padding)+16px)] lg:max-h-[calc(100dvh-var(--shell-scroll-padding)-24px)] lg:self-start lg:overflow-y-auto"
-    >
-      {group.label ? (
-        <p className="type-label hidden px-3 pb-1 text-muted lg:block">{group.label}</p>
-      ) : null}
-      <ul
-        aria-label={group.label}
-        className="flex gap-1 overflow-x-auto pb-2 lg:block lg:space-y-0.5 lg:overflow-visible lg:pb-0"
-      >
-        {group.items.map(({ active, href, label: itemLabel }) => (
-          <li className="shrink-0" key={itemLabel}>
+    <div className="border-b border-border" data-workspace-view-tabs="">
+      <div className="mx-auto max-w-[1080px] px-4 sm:px-8">
+        <nav
+          aria-label={`${label} views`}
+          className="-mx-0.5 -mb-px flex gap-x-5 overflow-x-auto overscroll-x-contain scroll-px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          onFocus={({ currentTarget, target }) => {
+            if (target.matches(":focus-visible")) revealCurrentLink(currentTarget, target);
+          }}
+          ref={rowRef}
+        >
+          {tabs.map(({ active, href, label: itemLabel }) => (
             <Link
               aria-current={active ? "page" : undefined}
-              className={cn(
-                "settings-anchor whitespace-nowrap",
-                active && "settings-anchor-active",
-              )}
+              className="ui-workspace-tab"
               href={href}
+              key={itemLabel}
               prefetch={false}
             >
               {itemLabel}
             </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
+          ))}
+        </nav>
+      </div>
+    </div>
   );
 }

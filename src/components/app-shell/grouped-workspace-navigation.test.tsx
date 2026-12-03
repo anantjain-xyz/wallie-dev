@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
 import {
-  WorkspaceSectionNavigation,
   WorkspaceSubNavigation,
+  WorkspaceViewTabs,
 } from "@/components/app-shell/workspace-subnavigation";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 
@@ -60,7 +60,8 @@ describe("grouped workspace navigation", () => {
     expect(runs.tabs).toEqual(
       [
         ["Analytics", "analytics"],
-        ["Failures", "failure-groups"],
+        ["Failure groups", "failure-groups"],
+        ["Improvements", "improvements"],
         ["Benchmarks", "benchmarks"],
         ["Runs", "runs"],
       ].map(([label, route]) => ({
@@ -69,8 +70,8 @@ describe("grouped workspace navigation", () => {
         label,
       })),
     );
-    expect(runs.groups).toEqual([{ id: "insights", items: runs.tabs }]);
-    expect(runs.sections).toBeNull();
+    // Insights views are a tab row, so there is no sidebar group for them.
+    expect(runs.groups).toEqual([]);
   });
 
   it("offers Runs across factories from an Insights view that still needs a factory", () => {
@@ -85,52 +86,39 @@ describe("grouped workspace navigation", () => {
   it("preserves current Insights views on their existing URLs", () => {
     const improvement = nav({ pathname: "/w/tandem/improvements/proposal" });
     expect(improvement.activeItem?.id).toBe("insights");
-    expect(improvement.tabs.filter(({ active }) => active).map(({ label }) => label)).toEqual([
-      "Failures",
+    expect(improvement.tabs.filter(({ active }) => active)).toEqual([
+      { active: true, href: "/w/tandem/improvements?factory=mobile", label: "Improvements" },
     ]);
-    expect(improvement.sections).toEqual({
-      id: "failures",
-      label: "Failures",
-      items: [
-        { active: false, href: "/w/tandem/failure-groups?factory=mobile", label: "Failure groups" },
-        { active: true, href: "/w/tandem/improvements?factory=mobile", label: "Improvements" },
-      ],
-    });
   });
 
-  it("renders Insights views as the Factory-style second sidebar with one current view", () => {
-    const { groups } = nav({ pathname: "/w/tandem/benchmarks/suite-1/comparisons/comparison-1" });
-    const markup = renderToStaticMarkup(
-      <WorkspaceSubNavigation label="Insights" groups={groups} />,
-    );
-    expect(markup).toContain("data-workspace-subnav");
-    expect(markup).toContain("md:w-46");
-    expect(markup).toContain("md:dark:bg-canvas");
+  it("renders Insights views as one tab row above the page with one current view", () => {
+    const { tabs } = nav({ pathname: "/w/tandem/benchmarks/suite-1/comparisons/comparison-1" });
+    const markup = renderToStaticMarkup(<WorkspaceViewTabs label="Insights" tabs={tabs} />);
+    expect(markup).toContain("data-workspace-view-tabs");
+    expect(markup).not.toContain("data-workspace-subnav");
+    // The row shares the page's frame, so the first tab lines up with the page title.
+    expect(markup).toContain("mx-auto max-w-[1080px] px-4 sm:px-8");
     expect(markup.match(/<nav /gu)).toHaveLength(1);
     expect(markup).toContain('aria-label="Insights views"');
-    expect(markup).not.toContain('role="group"');
-    expect(markup.match(/class="ui-factory-nav-link"/gu)).toHaveLength(4);
+    expect(markup.match(/class="ui-workspace-tab"/gu)).toHaveLength(5);
     expect(markup.match(/aria-current="page"[^>]*>Benchmarks</gu)).toHaveLength(1);
     expect(markup.match(/aria-current="page"/gu)).toHaveLength(1);
   });
 
   it.each([
-    ["analytics", "Analytics", null],
-    ["failure-groups", "Failures", "Failure groups"],
-    ["failure-groups/cohort-1", "Failures", "Failure groups"],
-    ["failure-groups/cohort-1/validation/member-1", "Failures", "Failure groups"],
-    ["improvements", "Failures", "Improvements"],
-    ["improvements/proposal-1", "Failures", "Improvements"],
-    ["benchmarks", "Benchmarks", null],
-    ["benchmarks/suite-1/comparisons/comparison-1", "Benchmarks", null],
-    ["runs", "Runs", null],
-    ["runs/run-1", "Runs", null],
-  ])("marks one current view and section for /%s", (path, view, section) => {
-    const { sections, tabs } = nav({ pathname: `/w/tandem/${path}` });
+    ["analytics", "Analytics"],
+    ["failure-groups", "Failure groups"],
+    ["failure-groups/cohort-1", "Failure groups"],
+    ["failure-groups/cohort-1/validation/member-1", "Failure groups"],
+    ["improvements", "Improvements"],
+    ["improvements/proposal-1", "Improvements"],
+    ["benchmarks", "Benchmarks"],
+    ["benchmarks/suite-1/comparisons/comparison-1", "Benchmarks"],
+    ["runs", "Runs"],
+    ["runs/run-1", "Runs"],
+  ])("marks one current view for /%s", (path, view) => {
+    const { tabs } = nav({ pathname: `/w/tandem/${path}` });
     expect(tabs.filter(({ active }) => active).map(({ label }) => label)).toEqual([view]);
-    expect(
-      sections?.items.filter(({ active }) => active).map(({ label }) => label) ?? null,
-    ).toEqual(section ? [section] : null);
   });
 
   it.each([
@@ -138,28 +126,13 @@ describe("grouped workspace navigation", () => {
     [{ kind: "pick" }, "?factory=all"],
     [{ kind: "unavailable" }, "?factory=unavailable"],
     [{ kind: "resource-pending" }, ""],
-  ] as const)("carries the factory scope %j on every Failures section link", (scope, query) => {
-    const { sections } = nav({ pathname: "/w/tandem/failure-groups/cohort-1", scope });
-    expect(sections?.items.map(({ href }) => href)).toEqual([
-      `/w/tandem/failure-groups${query}`,
-      `/w/tandem/improvements${query}`,
-    ]);
-  });
-
-  it("renders Failures sections as route links in the third column", () => {
-    const { sections } = nav({ pathname: "/w/tandem/failure-groups/cohort-1" });
-    const markup = renderToStaticMarkup(
-      <WorkspaceSectionNavigation label="Insights" group={sections!} />,
+  ] as const)("carries the factory scope %j on every Insights tab", (scope, query) => {
+    const { tabs } = nav({ pathname: "/w/tandem/failure-groups/cohort-1", scope });
+    expect(tabs.map(({ href }) => href)).toEqual(
+      ["analytics", "failure-groups", "improvements", "benchmarks", "runs"].map(
+        (route) => `/w/tandem/${route}${query}`,
+      ),
     );
-    expect(markup.match(/<nav /gu)).toHaveLength(1);
-    expect(markup).toContain('aria-label="Insights sections"');
-    expect(markup).toContain(">Failures</p>");
-    expect(markup).toContain('aria-label="Failures"');
-    expect(markup.match(/settings-anchor-active/gu)).toHaveLength(1);
-    expect(markup).toMatch(
-      /aria-current="page" class="settings-anchor whitespace-nowrap settings-anchor-active" href="\/w\/tandem\/failure-groups\?factory=mobile"/u,
-    );
-    expect(markup).not.toContain('aria-current="location"');
   });
 
   it("recognizes Inbox as the origin of a review without carrying the inbox filter as the resource owner", () => {
@@ -178,7 +151,6 @@ describe("grouped workspace navigation", () => {
 
   it("groups Factory views around Overview, Execution, Building blocks, and Environment without API docs", () => {
     const factory = nav({ pathname: "/w/tandem/factory" });
-    expect(factory.sections).toBeNull();
     expect(
       factory.groups.map(({ label, items }) => [label ?? null, items.map((i) => i.label)]),
     ).toEqual([

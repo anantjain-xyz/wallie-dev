@@ -78,31 +78,21 @@ export function getGroupedWorkspaceNavigation({
     return { active: location?.tab === label, href: link(route), label };
   }
   function routeTab(route: WorkspaceRoute, label: string): NavigationLink {
-    return {
-      active: location?.route === route,
-      href: link(route, destination === "factory"),
-      label,
-    };
+    return { active: location?.route === route, href: link(route, true), label };
   }
 
   let tabs: NavigationLink[] = [];
-  let sections: NavigationGroup | null = null;
   let groups: NavigationGroup[] = [];
   if (destination === "insights") {
+    // Five views fit a tab row above the page, so Insights has no `groups`:
+    // those are the sidebar that Factory's longer, grouped list needs.
     tabs = [
       tab("analytics", "Analytics"),
-      tab("failures", "Failures"),
+      tab("failures", "Failure groups"),
+      tab("improvements", "Improvements"),
       tab("benchmarks", "Benchmarks"),
       tab("runs", "Runs"),
     ];
-    groups = [{ id: "insights", items: tabs }];
-    if (location?.tab === "Failures") {
-      sections = {
-        id: "failures",
-        label: "Failures",
-        items: [routeTab("failures", "Failure groups"), routeTab("improvements", "Improvements")],
-      };
-    }
   } else if (destination === "factory") {
     const candidateGroups: NavigationGroup[] = [
       {
@@ -139,5 +129,5 @@ export function getGroupedWorkspaceNavigation({
     tabs = groups.flatMap((group) => group.items);
   }
 
-  return { activeItem: sidebar.find((item) => item.active), groups, sections, sidebar, tabs };
+  return { activeItem: sidebar.find((item) => item.active), groups, sidebar, tabs };
 }
