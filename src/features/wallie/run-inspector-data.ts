@@ -23,6 +23,10 @@ import {
   recordedRunExecutionProfileSchema,
   type RecordedRunExecutionProfile,
 } from "@/lib/factory-definitions/execution-profile-contracts";
+import {
+  executionRequirementsSchema,
+  type ExecutionRequirements,
+} from "@/lib/execution-policy/contracts";
 import { factoryMcpManifestSchema } from "@/lib/factory-mcp/manifest";
 import { loadWorkflowInspectionHeader } from "@/lib/factory-workflows/inspection";
 import {
@@ -31,6 +35,7 @@ import {
 } from "@/lib/model-routing/decision-contracts";
 import { routingDraftEvidenceSchema } from "@/lib/model-routing/draft-contracts";
 import { runContextInspectionSchema } from "@/lib/run-context/contracts";
+import type { RunTranscriptPage } from "@/features/wallie/run-transcript-contracts";
 import { workspaceMemoryPath, workspaceSessionDetailPath } from "@/lib/routes";
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -279,6 +284,166 @@ export async function loadRunInspectorContext({
   return parsed.success ? { kind: "recorded", context: parsed.data } : { kind: "unavailable" };
 }
 
+const BUDGET_RUN_LIMIT = 500;
+
+/**
+ * The session's pinned execution limits and what its runs used, split into this attempt and the
+ * session's other runs. Usage follows the rules Postgres enforces: only started runs count, elapsed
+ * time runs from start to finish (or to now while active), and unreported tokens or cost are left
+ * out and flagged rather than counted as zero.
+ */
+export type RunInspectorBudget =
+  | {
+      kind: "recorded";
+      policyRevision: number;
+      limits: ExecutionRequirements;
+      repairAttemptsUsed: number;
+      exhaustionCode: string | null;
+      startedRuns: number;
+      /** Every started run has finalized usage; until then token and spend totals can still grow. */
+      usageFinal: boolean;
+      elapsedMs: { total: number; run: number | null };
+      tokens: BudgetUsage;
+      costUsd: BudgetUsage;
+    }
+  | { kind: "unrecorded" | "unavailable" };
+
+/** `reportedRuns` counts started runs whose harness reported the value; the rest are not summed. */
+type BudgetUsage = { total: number; run: number | null; reportedRuns: number; unreported: boolean };
+
+type BudgetRunRow = {
+  id: string;
+  started_at: string | null;
+  finished_at: string | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  token_provenance: string;
+  total_cost_usd: number | null;
+  cost_provenance: string;
+  usage_finalized_at: string | null;
+};
+
+export function summarizeRunBudget(
+  runs: readonly BudgetRunRow[],
+  runId: string,
+  nowMs: number,
+): Omit<
+  Extract<RunInspectorBudget, { kind: "recorded" }>,
+  "kind" | "policyRevision" | "limits" | "repairAttemptsUsed" | "exhaustionCode"
+> {
+  const reported = (provenance: string) => provenance === "measured" || provenance === "estimated";
+  const started = runs.filter((run) => run.started_at !== null);
+  const elapsed = (run: BudgetRunRow) =>
+    Math.max(
+      0,
+      (run.finished_at ? Date.parse(run.finished_at) : nowMs) - Date.parse(run.started_at ?? ""),
+    ) || 0;
+  const tokens = (run: BudgetRunRow) =>
+    reported(run.token_provenance) && run.input_tokens !== null && run.output_tokens !== null
+      ? run.input_tokens + run.output_tokens
+      : null;
+  const cost = (run: BudgetRunRow) =>
+    reported(run.cost_provenance) && run.total_cost_usd !== null
+      ? Number(run.total_cost_usd)
+      : null;
+  const self = started.find((run) => run.id === runId);
+  return {
+    startedRuns: started.length,
+    usageFinal: started.every((run) => run.usage_finalized_at !== null),
+    elapsedMs: {
+      total: started.reduce((sum, run) => sum + elapsed(run), 0),
+      run: self ? elapsed(self) : null,
+    },
+    tokens: {
+      total: started.reduce((sum, run) => sum + (tokens(run) ?? 0), 0),
+      run: self ? tokens(self) : null,
+      reportedRuns: started.filter((run) => tokens(run) !== null).length,
+      unreported: started.some(
+        (run) => run.usage_finalized_at !== null && !reported(run.token_provenance),
+      ),
+    },
+    costUsd: {
+      total: started.reduce((sum, run) => sum + (cost(run) ?? 0), 0),
+      run: self ? cost(self) : null,
+      reportedRuns: started.filter((run) => cost(run) !== null).length,
+      unreported: started.some(
+        (run) => run.usage_finalized_at !== null && !reported(run.cost_provenance),
+      ),
+    },
+  };
+}
+
+export async function loadRunInspectorBudget({
+  supabase,
+  workspaceId,
+  run,
+}: {
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>;
+  workspaceId: string;
+  run: Pick<WorkspaceRunCatalogItem, "id" | "sessionId">;
+}): Promise<RunInspectorBudget> {
+  const session = await supabase
+    .from("sessions")
+    .select("execution_policy_revision_id, execution_repair_attempts, execution_exhaustion_code")
+    .eq("workspace_id", workspaceId)
+    .eq("id", run.sessionId)
+    .maybeSingle();
+  if (session.error || !session.data) return { kind: "unavailable" };
+  const revisionId = session.data.execution_policy_revision_id;
+  if (!revisionId) return { kind: "unrecorded" };
+  const [policy, runs] = await Promise.all([
+    supabase
+      .from("execution_policy_revisions")
+      .select("revision, requirements")
+      .eq("workspace_id", workspaceId)
+      .eq("id", revisionId)
+      .maybeSingle(),
+    supabase
+      .from("agent_runs")
+      .select(
+        "id, started_at, finished_at, input_tokens, output_tokens, token_provenance, total_cost_usd, cost_provenance, usage_finalized_at",
+      )
+      .eq("workspace_id", workspaceId)
+      .eq("session_id", run.sessionId)
+      .order("created_at")
+      .limit(BUDGET_RUN_LIMIT + 1),
+  ]);
+  if (policy.error || !policy.data || runs.error) return { kind: "unavailable" };
+  // A partial set of runs would understate usage, so a session past the cap is unavailable.
+  if (runs.data.length > BUDGET_RUN_LIMIT) return { kind: "unavailable" };
+  const limits = executionRequirementsSchema.safeParse(policy.data.requirements);
+  if (!limits.success) return { kind: "unavailable" };
+  return {
+    kind: "recorded",
+    policyRevision: policy.data.revision,
+    limits: limits.data,
+    repairAttemptsUsed: session.data.execution_repair_attempts,
+    exhaustionCode: session.data.execution_exhaustion_code,
+    ...summarizeRunBudget(runs.data, run.id, Date.now()),
+  };
+}
+
+export type RunTranscriptCoverage = {
+  toolCalls: number;
+  toolResults: number;
+  unresolvedToolCalls: number;
+};
+
+/** Tool counts come from the capture-end record, which closes a finished transcript. */
+export function runTranscriptCoverage(
+  page: Pick<RunTranscriptPage, "entries"> | null,
+): RunTranscriptCoverage | null {
+  const end = page?.entries.findLast((entry) => entry.kind === "capture_end");
+  const coverage = end?.kind === "capture_end" ? end.payload.coverage : undefined;
+  return coverage
+    ? {
+        toolCalls: coverage.toolCalls,
+        toolResults: coverage.toolResults,
+        unresolvedToolCalls: coverage.unresolvedToolCalls,
+      }
+    : null;
+}
+
 export async function loadRunInspectorData(
   workspaceSlug: string,
   runId: string,
@@ -328,6 +493,7 @@ export async function loadRunInspectorData(
     routingDecision,
     workflowInspection,
     factories,
+    budget,
   ] = await Promise.all([
     loadRunInspectorArtifact({ ...context, run }),
     loadRunInspectorSkills({ ...context, run }),
@@ -341,6 +507,9 @@ export async function loadRunInspectorData(
     loadRunInspectorRoutingDecision({ ...context, run }),
     loadWorkflowInspectionHeader(supabase, run.sessionId, run.id),
     loadWorkspaceFactoryOptions(workspaceSlug).catch(() => []),
+    loadRunInspectorBudget({ ...context, run }).catch(
+      (): RunInspectorBudget => ({ kind: "unavailable" }),
+    ),
   ]);
   const canOpenRoutingPolicy =
     routingDecision.kind === "recorded" &&
@@ -388,6 +557,7 @@ export async function loadRunInspectorData(
         ({ id, status, canManage }) => id === run.factoryId && status === "active" && canManage,
       ),
     workflowInspection,
+    budget,
     memoryProposalHref:
       memoryProposal?.data === true &&
       frozenContext.kind === "recorded" &&

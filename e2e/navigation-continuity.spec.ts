@@ -274,7 +274,7 @@ test("desktop sidebar stays expanded and retains existing workbench, run and Set
   await expect(runs).toHaveAttribute("aria-current", "page");
   await expect(main.getByRole("navigation", { name: /^(Activity|Runs) views$/u })).toHaveCount(0);
   const runLink = page
-    .getByRole("list", { name: /^Runs/ })
+    .getByRole("table", { name: /^Runs/ })
     .getByRole("link", { name: /— .*?(?:attempt \d+|created )/u })
     .first();
   const runHref = await runLink.getAttribute("href");

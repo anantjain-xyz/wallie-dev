@@ -456,7 +456,7 @@ test("reviews recurring failures and preserves source evidence across filters, s
     const profileSection = page.locator("#execution-profile");
     await expect(profileSection.getByText("Recorded job attempt 2", { exact: true })).toBeVisible();
     await expect(
-      profileSection.getByRole("heading", { name: "Recorded execution profile", exact: true }),
+      profileSection.getByRole("heading", { name: "Execution profile", exact: true }),
     ).toBeVisible();
     profilePath.searchParams.set("attempt", "1");
     await page.goto(profilePath.toString(), { waitUntil: "domcontentloaded" });

@@ -7,9 +7,13 @@ import {
   loadWorkspaceRunCatalogPage,
   RunCatalogCursorError,
   RunCatalogWorkspaceUnavailableError,
+  type WorkspaceRunCatalogItem,
   type WorkspaceRunCatalogPage,
 } from "@/features/wallie/run-catalog";
-import type { RunCatalogQuery } from "@/features/wallie/run-catalog-contracts";
+import {
+  RUN_CATALOG_MAX_PAGE_SIZE,
+  type RunCatalogQuery,
+} from "@/features/wallie/run-catalog-contracts";
 import {
   loadRunPromptFilterLabel,
   loadRunSessionOptions,
@@ -24,6 +28,21 @@ export type RunsListState =
   | { kind: "ready"; page: WorkspaceRunCatalogPage }
   | { kind: "invalid-query" | "invalid-cursor" | "error" };
 
+const IN_FLIGHT_STATUSES = ["running", "started", "queued"] as const;
+type InFlightStatus = (typeof IN_FLIGHT_STATUSES)[number];
+
+/**
+ * Runs that have not finished, read per status with the page's other filters. Each read is one
+ * catalog page of at most 50 rows; a read that hit that limit is marked so counts say "50+".
+ */
+export type RunsInFlight =
+  | {
+      kind: "ready";
+      runs: WorkspaceRunCatalogItem[];
+      truncated: Record<InFlightStatus, boolean>;
+    }
+  | { kind: "error" };
+
 export type RunsListData = {
   workspaceId: string;
   workspaceSlug: string;
@@ -33,6 +52,7 @@ export type RunsListData = {
   stages?: RunStageOption[] | null;
   promptFilterLabel?: string | null;
   factoryNames?: Record<string, string>;
+  inFlight?: RunsInFlight;
 };
 
 export async function loadRunsListData(
@@ -66,19 +86,45 @@ export async function loadRunsListData(
       : Object.fromEntries(factories.map(({ id, name }) => [id, name])),
   };
   if (!parsed.success) return { ...common, state: { kind: "invalid-query" } };
-  try {
-    const page = await loadWorkspaceRunCatalogPage({
-      ...scope,
-      workspaceSlug: workspace.slug,
-      query: parsed.data,
-      browseFactoryIds: factories.map(({ id }) => id),
-    });
-    return { ...common, state: { kind: "ready", page } };
-  } catch (error) {
-    if (error instanceof RunCatalogWorkspaceUnavailableError) notFound();
-    return {
-      ...common,
-      state: { kind: error instanceof RunCatalogCursorError ? "invalid-cursor" : "error" },
-    };
-  }
+  const catalog = {
+    ...scope,
+    workspaceSlug: workspace.slug,
+    browseFactoryIds: factories.map(({ id }) => id),
+  };
+  // In flight ignores the status filter and paging: it always describes what is unfinished now.
+  const inFlightFilters = {
+    ...parsed.data,
+    status: undefined,
+    cursor: undefined,
+    limit: undefined,
+  };
+  const [result, inFlight] = await Promise.all([
+    loadWorkspaceRunCatalogPage({ ...catalog, query: parsed.data }).then(
+      (page) => ({ ok: true as const, page }),
+      (error: unknown) => ({ ok: false as const, error }),
+    ),
+    Promise.all(
+      IN_FLIGHT_STATUSES.map((status) =>
+        loadWorkspaceRunCatalogPage({
+          ...catalog,
+          query: { ...inFlightFilters, status, limit: RUN_CATALOG_MAX_PAGE_SIZE },
+        }),
+      ),
+    ).then(
+      (pages): RunsInFlight => ({
+        kind: "ready",
+        runs: pages.flatMap((page) => page.runs),
+        truncated: Object.fromEntries(
+          IN_FLIGHT_STATUSES.map((status, index) => [status, Boolean(pages[index]?.nextCursor)]),
+        ) as Record<InFlightStatus, boolean>,
+      }),
+      (): RunsInFlight => ({ kind: "error" }),
+    ),
+  ]);
+  if (result.ok) return { ...common, inFlight, state: { kind: "ready", page: result.page } };
+  if (result.error instanceof RunCatalogWorkspaceUnavailableError) notFound();
+  return {
+    ...common,
+    state: { kind: result.error instanceof RunCatalogCursorError ? "invalid-cursor" : "error" },
+  };
 }

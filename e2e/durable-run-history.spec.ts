@@ -248,7 +248,7 @@ test("reopens an exact retained run after browser closure and worker restart", a
     await test.step("Inspect the same run and its accepted evidence after the restart", async () => {
       await inspected.goto(`${workspacePath}/runs`);
       const exactRun = inspected
-        .getByRole("list", { name: /^Runs/ })
+        .getByRole("table", { name: /^Runs/ })
         .getByRole("link")
         .and(inspected.locator(`a[href="${runPath}"], a[href^="${runPath}?fromRuns="]`));
       await expect(exactRun).toHaveCount(1);
