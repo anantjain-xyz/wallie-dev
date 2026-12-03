@@ -1,11 +1,12 @@
-import { Status, type StatusValue } from "@/components/ui/status";
+import { Status } from "@/components/ui/status";
 
-export const improvementReviewStates = {
-  open: { value: "awaiting_review", label: "Open" },
-  investigate: { value: "needs_attention", label: "Investigate" },
-  revise: { value: "rejected", label: "Revision requested" },
-  dismissed: { value: "archived", label: "Dismissed" },
-} satisfies Record<string, { value: StatusValue; label: string }>;
+import {
+  improvementReviewStates,
+  listedProposalStatus,
+  type ListedProposal,
+} from "./improvement-lifecycle";
+
+export { improvementReviewStates };
 
 const reviewActions = {
   comment: "Commented",
@@ -28,24 +29,15 @@ export function ImprovementTime({ instant }: { instant: string }) {
   );
 }
 
-export function ImprovementStatus({
-  status,
-  disposition,
-  baseCurrent,
-}: {
-  status: "compiled" | "invalid";
-  disposition: keyof typeof improvementReviewStates;
-  baseCurrent: boolean;
-}) {
+/** A list row's statuses: a blocking fact (invalid, release changed) before the discussion state. */
+export function ImprovementStatus(
+  proposal: Pick<ListedProposal, "baseCurrent" | "disposition" | "status">,
+) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Status
-        compact
-        value={status === "compiled" ? "complete" : "blocked"}
-        label={status === "compiled" ? "Candidate compiled" : "Invalid candidate"}
-      />
-      {!baseCurrent ? <Status compact value="needs_attention" label="Base changed" /> : null}
-      <Status compact {...improvementReviewStates[disposition]} />
+    <div className="flex flex-wrap items-center gap-1.5">
+      {listedProposalStatus(proposal).map((status) => (
+        <Status compact key={status.label} {...status} />
+      ))}
     </div>
   );
 }
