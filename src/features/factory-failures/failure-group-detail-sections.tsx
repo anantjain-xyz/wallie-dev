@@ -188,8 +188,10 @@ function SharedConfiguration({
 
 const dimensionTitles: Record<ConfigurationDimension, string> = {
   definitionRevision: "Factory revision",
+  executionRevision: "Execution revision",
   agentRevision: "Agent prompt revision",
   model: "Model",
+  scorerRevision: "Scorer revision",
   stage: "Stage",
 };
 
@@ -223,7 +225,10 @@ export function FailureGroupConfiguration({
           <h3 className="text-sm font-semibold">
             One configuration produced all {pluralize(cohort.failure_count, "run")}
           </h3>
-          <p className="type-secondary text-muted">Each line opens the exact revision that ran.</p>
+          <p className="type-secondary text-muted">
+            The agent and scorer lines open the exact revision that ran. The factory revision line
+            lists the failure groups seen on that revision.
+          </p>
         </div>
         <SharedConfiguration
           cohort={cohort}
@@ -257,6 +262,8 @@ export function FailureGroupConfiguration({
     if (key === null) return "Not recorded";
     if (dimension === "definitionRevision") return revisionName(labels.revisions.get(key));
     if (dimension === "agentRevision") return agentRevisionName(labels, key);
+    if (dimension === "executionRevision" || dimension === "scorerRevision")
+      return `Revision ${key.slice(0, 8)}`;
     return key;
   };
   return (
@@ -270,24 +277,31 @@ export function FailureGroupConfiguration({
           before deciding.
         </p>
       </div>
-      <div className="grid gap-x-8 gap-y-5 px-4 py-4 sm:px-5 md:grid-cols-2">
-        {dimensions.map((dimension) => (
-          <div className="min-w-0 space-y-2" key={dimension}>
-            <h4 className="type-label text-muted">{dimensionTitles[dimension]}</h4>
-            <RankedBars
-              label={`Failed runs by ${dimensionTitles[dimension].toLowerCase()}`}
-              max={runs}
-              rows={breakdown[dimension].map(({ key, runs: count }) => ({
-                key: key ?? "none",
-                label: name(dimension, key),
-                note: `of ${runs}`,
-                value: count,
-              }))}
-              valueHeader="Failed runs"
-            />
-          </div>
-        ))}
-      </div>
+      {dimensions.length ? (
+        <div className="grid gap-x-8 gap-y-5 px-4 py-4 sm:px-5 md:grid-cols-2">
+          {dimensions.map((dimension) => (
+            <div className="min-w-0 space-y-2" key={dimension}>
+              <h4 className="type-label text-muted">{dimensionTitles[dimension]}</h4>
+              <RankedBars
+                label={`Failed runs by ${dimensionTitles[dimension].toLowerCase()}`}
+                max={runs}
+                rows={breakdown[dimension].map(({ key, runs: count }) => ({
+                  key: key ?? "none",
+                  label: name(dimension, key),
+                  note: `of ${runs}`,
+                  value: count,
+                }))}
+                valueHeader="Failed runs"
+              />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="type-secondary px-4 py-4 text-muted sm:px-5">
+          None of the parts shown here differ between the runs. Compare the runs in the run evidence
+          below.
+        </p>
+      )}
     </div>
   );
 }

@@ -54,7 +54,12 @@ import {
   pluralize,
 } from "./failure-group-summary";
 
-export type GroupProposals = { count: number; more: boolean; toReview: number } | null;
+export type GroupProposals = {
+  count: number;
+  more: boolean;
+  toReview: number;
+  moreToReview: boolean;
+} | null;
 
 function lifecycle(
   cohort: FailureCohortSummary,
@@ -97,13 +102,9 @@ function lifecycle(
     evidence,
     {
       label: "Diagnosis",
-      // Whether a diagnosis is pending isn't readable per group yet; a
-      // proposal proves one finished.
-      caption: proposed
-        ? "Finished"
-        : proposed === false
-          ? "None finished yet"
-          : "Status unavailable",
+      // Diagnosis status isn't readable per group, and a diagnosis can end
+      // without drafting a proposal. Only a proposal proves one finished.
+      caption: proposed ? "Finished" : "Status unavailable",
       state: proposed ? "done" : qualified ? "current" : "upcoming",
     },
     {
@@ -112,7 +113,9 @@ function lifecycle(
         ? "Status unavailable"
         : proposals.count
           ? `${proposals.more ? "More than " : ""}${pluralize(proposals.count, "proposal")}${
-              proposals.toReview ? `, ${proposals.toReview} to review` : ""
+              proposals.toReview
+                ? `, ${proposals.moreToReview ? "more than " : ""}${proposals.toReview} to review`
+                : ""
             }`
           : "None yet",
       state: proposals?.toReview ? "current" : proposed ? "done" : "upcoming",
@@ -343,6 +346,8 @@ export function FailureGroupDetailView({
             ...factoryQuery,
             ...filters,
             revision: undefined,
+            runSearch,
+            observedOn,
           })}
           path={workspaceFailureGroupPath(workspaceSlug, cohortParam)}
           pinned={[...revisionOptions.values()]}

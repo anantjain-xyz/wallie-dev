@@ -128,7 +128,13 @@ export function newestFirst(members: readonly FailureCohortMember[]) {
   );
 }
 
-export type ConfigurationDimension = "agentRevision" | "definitionRevision" | "model" | "stage";
+export type ConfigurationDimension =
+  | "agentRevision"
+  | "definitionRevision"
+  | "executionRevision"
+  | "model"
+  | "scorerRevision"
+  | "stage";
 
 export type ConfigurationShare = { key: string | null; runs: number };
 
@@ -140,6 +146,11 @@ export function configurationBreakdown(members: readonly FailureCohortMember[]) 
   const dimensions: Record<ConfigurationDimension, (member: FailureCohortMember) => string | null> =
     {
       definitionRevision: (member) => member.configuration.definition_revision_id,
+      // The group's configuration count also tells apart execution and scorer
+      // revisions, so the breakdown has to show them for the counts to agree.
+      executionRevision: (member) => member.configuration.execution_revision_id,
+      scorerRevision: (member) =>
+        member.source.kind === "scorer" ? member.source.scorer_revision_id : null,
       agentRevision: (member) => member.configuration.agent_prompt_revision_id,
       model: (member) =>
         `${member.configuration.model_provider} / ${member.configuration.model_name}`,
