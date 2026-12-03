@@ -168,3 +168,16 @@ it.each([
 ] as const)("labels %s receipts by pending work (%s)", (status, pending, expected) => {
   expect(qualification(receipt(status, pending))).toContain(expected);
 });
+
+it("shows a candidate pass-rate gain as a rise", () => {
+  const value = receipt("qualified");
+  value.targeted = {
+    ...value.targeted,
+    baseline: { ...value.targeted.baseline, passRateBps: 5000 },
+    candidate: { ...value.targeted.candidate, passRateBps: 8000 },
+  };
+  const html = qualification(value);
+  expect(html).toContain("50% → 80%");
+  expect(html).toContain("↑");
+  expect(html).not.toContain("↓");
+});

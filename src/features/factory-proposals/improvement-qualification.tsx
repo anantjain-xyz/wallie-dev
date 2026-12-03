@@ -91,9 +91,10 @@ function ComparisonRow({
 }) {
   const before = comparison.baseline.passRateBps;
   const after = comparison.candidate.passRateBps;
+  // compareMeasures(current, previous): the candidate is current.
   const change = compareMeasures(
-    before === null ? null : before / 10_000,
     after === null ? null : after / 10_000,
+    before === null ? null : before / 10_000,
     { better: "higher", mode: "points" },
   );
   return (
