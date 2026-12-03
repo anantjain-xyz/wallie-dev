@@ -114,6 +114,19 @@ it("reads only what a focused evidence view needs", async () => {
   expect(mocks.scoreTrends).not.toHaveBeenCalled();
 });
 
+it("skips previous-period summaries an evidence view doesn’t show", async () => {
+  mocks.periods.mockReturnValue(pending());
+  mocks.evidence.mockReturnValue(pending());
+  const revert = await open(factoryId, { metric: "revert" });
+  await revert.props.children[1].type(revert.props.children[1].props);
+  expect(mocks.periods.mock.calls[0]![0].query.comparison).toBeNull();
+  expect(mocks.evidence.mock.calls[0]![0].query.comparison).not.toBeNull();
+  mocks.periods.mockClear();
+  const merge = await open(factoryId, { metric: "merge" });
+  await merge.props.children[1].type(merge.props.children[1].props);
+  expect(mocks.periods.mock.calls[0]![0].query.comparison).not.toBeNull();
+});
+
 it.each(["all", "63700000-0000-4000-8000-000000000003"])(
   "does not start reporting reads for an unavailable scope %s",
   async (factory) => {

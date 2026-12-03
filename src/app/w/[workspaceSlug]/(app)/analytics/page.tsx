@@ -127,9 +127,15 @@ async function AnalyticsPage({
       </PageContainer>
     );
   }
-  const periodsRead = loadAnalyticsPeriods(scope);
-
   if (query.evidence) {
+    // The previous period's summaries feed only the compare-period view, the
+    // merge and deploy spread comparison, and a throughput group's label.
+    const usesComparison =
+      query.evidence.period === "compare" ||
+      ["merge", "deployment", "throughput"].includes(query.evidence.metric);
+    const periodsRead = loadAnalyticsPeriods(
+      usesComparison ? scope : { ...scope, query: { ...query, comparison: null } },
+    );
     const evidenceRead = loadAnalyticsEvidence(scope);
     const labelsRead = Promise.all([periodsRead, evidenceRead]).then(([periods, evidence]) =>
       loadAnalyticsLabels(
@@ -152,6 +158,7 @@ async function AnalyticsPage({
     );
   }
 
+  const periodsRead = loadAnalyticsPeriods(scope);
   const environmentsRead = loadDeploymentEnvironments(scope);
   const labelsRead = periodsRead.then((periods) =>
     loadAnalyticsLabels(scope, [periods.primary, periods.comparison], null),

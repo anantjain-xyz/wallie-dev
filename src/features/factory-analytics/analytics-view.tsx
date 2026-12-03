@@ -193,6 +193,43 @@ function ExportMenu({
   );
 }
 
+/**
+ * The header both views share. The report and an evidence view render the
+ * same element structure here, so moving between them with the same filters
+ * keeps the Export control mounted along with its receipt or pending request.
+ */
+function AnalyticsHeader({
+  back,
+  selector,
+  exportMenu,
+  title,
+  description,
+}: {
+  back: ReactNode;
+  selector: ReactNode;
+  exportMenu: ReactNode;
+  title: string;
+  description: string;
+}) {
+  return (
+    <>
+      {back}
+      <PageHeader
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {selector}
+            {exportMenu}
+          </div>
+        }
+        actionsRightOnDesktop
+        className="mb-5"
+        description={description}
+        title={title}
+      />
+    </>
+  );
+}
+
 type SectionReads = {
   periodsRead: PeriodsRead;
   labelsRead: Promise<AnalyticsLabels>;
@@ -248,18 +285,13 @@ export function AnalyticsView({
 
   return (
     <PageContainer>
-      <PageHeader
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {factorySelector}
-            <ExportMenu factoryId={factory.id} query={query} workspaceId={workspaceId} />
-          </div>
-        }
-        actionsRightOnDesktop
-        className="mb-5"
+      <AnalyticsHeader
+        back={null}
         description={
           factorySelector ? ANALYTICS_DESCRIPTION : `${factory.name}. ${ANALYTICS_DESCRIPTION}`
         }
+        exportMenu={<ExportMenu factoryId={factory.id} query={query} workspaceId={workspaceId} />}
+        selector={factorySelector}
         title="Analytics"
       />
       <Suspense fallback={<div className="mb-6 h-[74px] border-y border-border" />}>
@@ -387,18 +419,19 @@ export function AnalyticsEvidenceView({
   const selection = query.evidence;
   return (
     <PageContainer>
-      <BackLink
-        className="mb-2 text-[13px] text-muted hover:text-foreground"
-        href={evidenceBackHref(links.href, selection.metric)}
-        prefetch={false}
-      >
-        Analytics
-      </BackLink>
-      <PageHeader
-        actions={<ExportMenu factoryId={factory.id} query={query} workspaceId={workspaceId} />}
-        actionsRightOnDesktop
-        className="mb-5"
+      <AnalyticsHeader
+        back={
+          <BackLink
+            className="mb-2 text-[13px] text-muted hover:text-foreground"
+            href={evidenceBackHref(links.href, selection.metric)}
+            prefetch={false}
+          >
+            Analytics
+          </BackLink>
+        }
         description={`${factory.name}. The records behind this number, 25 at a time.`}
+        exportMenu={<ExportMenu factoryId={factory.id} query={query} workspaceId={workspaceId} />}
+        selector={null}
         title={evidenceTitles[selection.metric]}
       />
       <Suspense fallback={<SectionFallback title="Loading evidence…" />}>
