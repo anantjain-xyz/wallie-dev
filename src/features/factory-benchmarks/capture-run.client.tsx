@@ -44,10 +44,10 @@ function SnapshotPreview({ source }: { source: BenchmarkCapturePreview["source"]
       <h3 className="type-label text-foreground">Snapshot preview</h3>
       <p className="type-secondary break-words text-foreground">{source.name}</p>
       {source.eligibility.status === "eligible" ? (
-        <p className="type-secondary font-medium text-success">Eligible for replay</p>
+        <p className="type-secondary font-medium text-success">Replayable</p>
       ) : (
         <div className="rounded-md border border-warning/20 bg-warning-soft p-3 text-warning">
-          <p className="type-secondary font-medium">Ineligible for replay</p>
+          <p className="type-secondary font-medium">Can’t be replayed</p>
           <ul className="type-secondary mt-1 list-disc space-y-1 pl-4">
             {source.eligibility.reasons.map((reason) => (
               <li className="break-words" key={reason}>

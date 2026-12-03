@@ -498,7 +498,7 @@ export function SuiteCurationForm({
             <div className="type-secondary space-y-1 text-muted">
               <p>
                 No benchmark tasks in this factory yet. Open a finished run and choose “Add to
-                benchmark.”
+                suite”.
               </p>
               <Link
                 className="ui-button"

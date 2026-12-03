@@ -117,7 +117,7 @@ it("saves a holdout suite by normalized tags with a separately described input",
   expect(screen.getByRole("textbox", { name: /^Selection tags$/ })).toHaveValue(" UI, invoice ");
   expect(screen.getByRole("button", { name: /^invoice$/ })).toBeVisible();
   expect(screen.getByRole("status")).toHaveTextContent("1 matching task");
-  expect(screen.getByText(/Revision 2 · Eligible/)).toBeVisible();
+  expect(screen.getByText(/Revision 2 · Replayable/)).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Save suite" }));
   await waitFor(() => expect(replace).toHaveBeenCalledOnce());
   expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toEqual({
@@ -232,7 +232,7 @@ it("keeps a frozen tag rule and the pinned task revisions on a rename", async ()
   expect(screen.getByRole("radio", { name: "Keep frozen selection" })).toBeChecked();
   expect(screen.getByText("Selection tags: ui")).toBeVisible();
   expect(screen.getByRole("status")).toHaveTextContent("1 frozen task");
-  expect(screen.getByText(/Revision 1 · Eligible/)).toBeVisible();
+  expect(screen.getByText(/Revision 1 · Replayable/)).toBeVisible();
   fireEvent.click(screen.getByText("Review Invoice UI"));
   expect(
     screen.getByRole("link", { name: "April invoice import · Review · Attempt 2" }),
@@ -312,7 +312,7 @@ it("shows refresh deltas and keeps the draft when the server finds a changed mat
   expect(name).toHaveValue("Updated tag suite");
   expect(save).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "Refresh preview" }));
-  expect(await screen.findByText(/Revision 3 · Eligible/)).toBeVisible();
+  expect(await screen.findByText(/Revision 3 · Replayable/)).toBeVisible();
   await waitFor(() => expect(save).toBeEnabled());
   expect(fetch).toHaveBeenNthCalledWith(2, previewUrl);
   expect(refresh).not.toHaveBeenCalled();
@@ -361,7 +361,7 @@ it("keeps the draft and blocks saving when the preview read detects a newer suit
   expect(name).toHaveValue("Unsaved draft");
   expect(tags).toHaveValue("Invoice");
   expect(mode).toBeChecked();
-  expect(screen.getByText(/Revision 2 · Eligible/)).toBeVisible();
+  expect(screen.getByText(/Revision 2 · Replayable/)).toBeVisible();
   expect(screen.getByRole("link", { name: "Reload latest revision" })).toBeVisible();
   expect(save).toBeDisabled();
   fireEvent.submit(screen.getByRole("form", { name: "Edit suite" }));
