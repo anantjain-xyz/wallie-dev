@@ -145,6 +145,12 @@ describe("Runs list", () => {
     expect(screen.getByText("2 runs on this page")).toBeTruthy();
     expect(screen.getAllByText(/Release lab/)).toHaveLength(2);
     expect(screen.getByText("$0.125")).toBeVisible();
+    // Figures never break mid-number when a long title claims the table's width.
+    for (const label of ["Duration", "Cost", "Started"]) {
+      for (const cell of screen.getAllByText(label, { selector: "td > span" })) {
+        expect(cell.closest("td")).toHaveClass("md:whitespace-nowrap");
+      }
+    }
     expect(screen.getAllByText("measured")).toHaveLength(1);
     // Unknown cost is never blank: the row without a reported amount says so.
     expect(screen.getByText("unavailable")).toBeVisible();

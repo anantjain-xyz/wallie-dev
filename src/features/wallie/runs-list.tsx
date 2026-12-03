@@ -33,7 +33,9 @@ const TABLE_CLASS =
 const ROW_CLASS =
   "border-b border-border last:border-b-0 align-top hover:bg-control-hover focus-within:bg-control-hover max-md:grid max-md:grid-cols-2 max-md:gap-x-4 max-md:gap-y-2 max-md:px-4 max-md:py-3";
 const CELL_CLASS = "min-w-0 px-3 py-3 max-md:p-0 [overflow-wrap:anywhere]";
-const NUMERIC_CELL_CLASS = cn(CELL_CLASS, "tabular-nums md:text-right");
+// `overflow-wrap: anywhere` lets auto table layout shrink a column to one character, so the wide
+// title column would squeeze short figures into mid-number breaks. Figures keep their own width.
+const NUMERIC_CELL_CLASS = cn(CELL_CLASS, "tabular-nums md:whitespace-nowrap md:text-right");
 const MOBILE_LABEL_CLASS = "type-annotation block text-muted md:sr-only";
 
 export function RunsList({
