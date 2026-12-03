@@ -35,6 +35,13 @@ describe("Meter", () => {
     expect(meter).toHaveAttribute("aria-valuetext", "4 of 3");
   });
 
+  it("keeps aria-valuenow within the bounds for a negative value", () => {
+    render(<Meter label="Balance" max={10} value={-2} />);
+    const meter = screen.getByRole("meter");
+    expect(meter).toHaveAttribute("aria-valuenow", "0");
+    expect(meter).toHaveAttribute("aria-valuetext", "−2 of 10");
+  });
+
   it.each([
     [null, 20],
     [5, null],
@@ -78,7 +85,22 @@ describe("SegmentBar", () => {
     expect(screen.getByRole("img")).toHaveAccessibleName(
       "Execution time: Earlier runs 10m, This attempt 20m, 30m left of 1h",
     );
-    expect(container.querySelector(".bg-control-muted")).toHaveStyle({ flex: "1800 0 0" });
+    expect(container.querySelector<HTMLElement>(".bg-control-muted")?.style.flexGrow).toBe("50");
+  });
+
+  it("fills the track when the total is a fraction", () => {
+    const { container } = render(
+      <SegmentBar
+        format="num"
+        label="Hours"
+        segments={[{ label: "Used", value: 0.25 }]}
+        total={0.5}
+      />,
+    );
+    const [used, rest] = container.querySelectorAll<HTMLElement>("[role=img] > span");
+    // Grow factors below 1 in total would leave half the track unpainted.
+    expect(used?.style.flexGrow).toBe("50");
+    expect(rest?.style.flexGrow).toBe("50");
   });
 
   it("prints labels inside tall segments", () => {
@@ -222,6 +244,42 @@ describe("HeatStrip", () => {
     expect(heatLevel(5, 10)).toBe(3);
     expect(heatLevel(10, 10)).toBe(5);
     expect(heatLevel(3, 0)).toBe(0);
+  });
+
+  it("reports the observed peak when the ramp maximum is set higher", () => {
+    render(
+      <HeatStrip
+        cells={[
+          { label: "1 Jan", value: 0 },
+          { label: "2 Jan", value: 4 },
+          { label: "3 Jan", value: null },
+        ]}
+        label="Failed runs per day"
+        max={10}
+      />,
+    );
+    expect(screen.getByRole("img")).toHaveAccessibleName(
+      "Failed runs per day: 3 cells, highest 4 on 2 Jan, 1 unavailable",
+    );
+  });
+
+  it("lists every reading for screen readers, outside the image", () => {
+    render(
+      <HeatStrip
+        cells={[
+          { label: "13:02", value: 3 },
+          { label: "13:07", value: null },
+        ]}
+        label="Events per 5 min"
+      />,
+    );
+    const list = screen.getByRole("list", { name: "Events per 5 min, each value" });
+    expect(
+      within(list)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["13:02: 3", "13:07: unavailable"]);
+    expect(screen.getByRole("img")).not.toContainElement(list);
   });
 
   it("summarises the peak and counts unavailable cells", () => {

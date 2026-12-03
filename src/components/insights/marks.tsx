@@ -71,7 +71,7 @@ export function Meter({
       aria-label={label}
       aria-valuemax={max}
       aria-valuemin={0}
-      aria-valuenow={Math.min(value, max)}
+      aria-valuenow={Math.min(Math.max(value, 0), max)}
       aria-valuetext={valueText ?? `${formatCount(value)} of ${formatCount(max)}`}
       className={cn(
         "relative block min-w-[60px] rounded-full",
@@ -133,6 +133,14 @@ export function SegmentBar({
     );
   const sum = live.reduce((acc, segment) => acc + segment.value, 0);
   const remaining = isAvailable(total) ? Math.max(0, total - sum) : 0;
+  // Grow factors that sum below 1 leave part of a flex track empty, so a
+  // fractional total (0.5 hours) would not fill the bar. Weigh in percent of the whole.
+  const whole = sum + remaining;
+  const weight = (value: number): CSSProperties => ({
+    flexBasis: 0,
+    flexGrow: Number(((value / whole) * 100).toFixed(4)),
+    flexShrink: 0,
+  });
   const spoken = [
     ...segments.map((segment) => `${segment.label} ${formatValue(segment.value, format)}`),
     ...(isAvailable(total)
@@ -162,7 +170,7 @@ export function SegmentBar({
               tall && (segment.color === "muted" ? "text-foreground" : "text-white"),
             )}
             key={segment.index}
-            style={{ background: color, flex: `${segment.value} 0 0` }}
+            style={{ background: color, ...weight(segment.value) }}
             title={text}
           >
             {tall ? text : null}
@@ -172,7 +180,7 @@ export function SegmentBar({
       {remaining > 0 ? (
         <span
           className={cn("min-w-0.5 bg-control-muted", tall && "rounded-[4px]")}
-          style={{ flex: `${remaining} 0 0` }}
+          style={weight(remaining)}
         />
       ) : null}
     </div>
@@ -570,58 +578,74 @@ export function HeatStrip({
   size = "sm",
 }: HeatStripProps) {
   const values = cells.map((cell) => cell.value).filter(isAvailable);
-  const top = max ?? Math.max(0, ...values);
+  // The spoken peak is the highest observed cell; `max` only sets the colour ramp.
+  const peak = Math.max(0, ...values);
+  const top = max ?? peak;
   const peakIndex = cells.findIndex(
-    (cell) => isAvailable(cell.value) && cell.value === top && top > 0,
+    (cell) => isAvailable(cell.value) && cell.value === peak && peak > 0,
   );
   const missing = cells.length - values.length;
   const summary = [
     `${cells.length} cells`,
     peakIndex >= 0
-      ? `highest ${formatValue(top, format)} on ${cells[peakIndex]!.label}`
+      ? `highest ${formatValue(peak, format)} on ${cells[peakIndex]!.label}`
       : "none above zero",
     ...(missing > 0 ? [`${missing} unavailable`] : []),
   ].join(", ");
   return (
-    <div
-      aria-label={`${label}: ${summary}`}
-      className={cn(
-        size === "sm" && "inline-flex gap-0.5",
-        size === "md" && "grid gap-0.5",
-        size === "fill" && "flex h-4 gap-0.5",
-        className,
-      )}
-      role="img"
-      style={
-        size === "md"
-          ? ({ gridTemplateColumns: `repeat(${columns ?? 7}, minmax(0, 1fr))` } as CSSProperties)
-          : undefined
-      }
-    >
-      {cells.map((cell, index) => {
-        const available = isAvailable(cell.value);
-        const level = available ? heatLevel(cell.value as number, top) : 0;
-        return (
-          <i
-            className={cn(
-              "block rounded-[2px]",
-              size === "sm" && "h-2 w-2",
-              size === "md" && "aspect-square max-h-[22px]",
-              size === "fill" && "flex-1",
-              !available && "border border-dashed border-border-strong",
-            )}
-            key={index}
-            style={{
-              background: !available
-                ? "transparent"
-                : level === 0
-                  ? "var(--control-muted)"
-                  : `var(--viz-seq-${level})`,
-            }}
-            title={`${cell.label}: ${formatValue(cell.value, format)}`}
-          />
-        );
-      })}
-    </div>
+    <>
+      <div
+        aria-label={`${label}: ${summary}`}
+        className={cn(
+          size === "sm" && "inline-flex gap-0.5",
+          size === "md" && "grid gap-0.5",
+          size === "fill" && "flex h-4 gap-0.5",
+          className,
+        )}
+        role="img"
+        style={
+          size === "md"
+            ? ({ gridTemplateColumns: `repeat(${columns ?? 7}, minmax(0, 1fr))` } as CSSProperties)
+            : undefined
+        }
+      >
+        {cells.map((cell, index) => {
+          const available = isAvailable(cell.value);
+          const level = available ? heatLevel(cell.value as number, top) : 0;
+          return (
+            <i
+              className={cn(
+                "block rounded-[2px]",
+                size === "sm" && "h-2 w-2",
+                size === "md" && "aspect-square max-h-[22px]",
+                size === "fill" && "flex-1",
+                !available && "border border-dashed border-border-strong",
+              )}
+              key={index}
+              style={{
+                background: !available
+                  ? "transparent"
+                  : level === 0
+                    ? "var(--control-muted)"
+                    : `var(--viz-seq-${level})`,
+              }}
+              title={`${cell.label}: ${formatValue(cell.value, format)}`}
+            />
+          );
+        })}
+      </div>
+      {cells.length > 0 ? (
+        // The image is named by its summary; each reading the tooltips show is
+        // listed here too. sr-only is absolutely positioned, so it takes no grid
+        // or flex slot next to the strip.
+        <ul aria-label={`${label}, each value`} className="sr-only">
+          {cells.map((cell, index) => (
+            <li key={index}>
+              {cell.label}: {formatValue(cell.value, format)}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </>
   );
 }
