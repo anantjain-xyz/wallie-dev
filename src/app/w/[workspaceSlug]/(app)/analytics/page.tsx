@@ -250,7 +250,7 @@ async function RoutingCanarySection({
   );
 }
 
-async function DataHealth({
+function DataHealth({
   periodsRead,
   fieldsHref,
   ...props
@@ -258,8 +258,13 @@ async function DataHealth({
   periodsRead: ReturnType<typeof loadAnalyticsPeriods>;
   fieldsHref: (day: string) => string;
 }) {
-  const periods = await periodsRead.catch(() => null);
-  return <ReportingHealth {...props} periods={periods} showSinceHref={fieldsHref} />;
+  return (
+    <ReportingHealth
+      {...props}
+      periods={periodsRead.catch(() => null)}
+      showSinceHref={fieldsHref}
+    />
+  );
 }
 
 export default scopeFactoryIndex(AnalyticsPage, {

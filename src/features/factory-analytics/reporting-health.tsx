@@ -46,18 +46,25 @@ export async function ReportingHealth({
   supabase,
   workspaceId,
   factoryId,
-  periods,
+  periods: periodsRead,
   showSinceHref,
 }: {
   supabase: AuthenticatedWorkspaceContext["supabase"];
   workspaceId: string;
   factoryId: string;
-  /** Null while the outcome reads failed: coverage is then not shown. */
-  periods: Periods | null;
+  /**
+   * Null while the outcome reads failed: coverage is then not shown. A pending
+   * read is awaited alongside the health read, so a slow report never delays
+   * the projection status and controls' own timeout.
+   */
+  periods: Periods | null | Promise<Periods | null>;
   /** The page starting on the given day (YYYY-MM-DD). */
   showSinceHref: (day: string) => string;
 }) {
-  const health = await readHealth(supabase, workspaceId, factoryId);
+  const [health, periods] = await Promise.all([
+    readHealth(supabase, workspaceId, factoryId),
+    periodsRead,
+  ]);
   const status = health
     ? projectionStatuses[health.status]
     : { label: "Health unavailable", value: "needs_attention" as const };

@@ -77,7 +77,8 @@ it("shows freshness facts, report coverage and the first recorded day", async ()
       supabase: { rpc: () => ({ abortSignal }) } as unknown as Supabase,
       workspaceId: "workspace",
       factoryId: "factory",
-      periods: { primary, comparison: null },
+      // A pending report read is awaited alongside the health read.
+      periods: Promise.resolve({ primary, comparison: null }),
       showSinceHref: (day) => `?from=${day}`,
     }),
   );

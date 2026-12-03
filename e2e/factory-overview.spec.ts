@@ -69,7 +69,7 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
       "data-value",
       scope.environment,
     );
-    await expect(page.getByText(/^Data current as of /u)).toBeVisible();
+    await expect(page.getByText(/^Flow and delivery current as of /u)).toBeVisible();
 
     await page.goto(analytics + "#overview-analytics");
     await expect(page).toHaveURL(analytics + "#overview-analytics");
@@ -104,7 +104,7 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
       "data-value",
       scope.environment,
     );
-    await expect(page.getByText(/^Data current as of /u)).toBeVisible();
+    await expect(page.getByText(/^Flow and delivery current as of /u)).toBeVisible();
 
     for (const [request, selection] of [
       [new URLSearchParams({ ...scope, factory: fixture.siblingFactoryId }), "unavailable"],
@@ -194,7 +194,7 @@ test("Data health keeps projection actions scoped through stale, paused, and arc
     await signInViaMagicLink(page, analytics, { baseURL: fixture.app, email: fixture.ownerEmail });
     await fixture.observePendingRequest();
     await page.reload();
-    await expect(page.getByText(/^Updating; showing data as of /u)).toBeVisible();
+    await expect(page.getByText(/^Flow and delivery updating; showing data as of /u)).toBeVisible();
     await expect(outcomes.getByText("Stale").first()).toBeVisible();
     await expect(health.getByText("Updating", { exact: true })).toBeVisible();
     await expect(speed).toContainText("Updating: these times are from the last completed update.");
@@ -209,7 +209,9 @@ test("Data health keeps projection actions scoped through stale, paused, and arc
 
     await confirmProjection(page, "Pause projection");
     await expect(health.getByText("Paused", { exact: true })).toBeVisible();
-    await expect(page.getByText(/^Processing paused; showing data as of /u)).toBeVisible();
+    await expect(
+      page.getByText(/^Flow and delivery processing paused; showing data as of /u),
+    ).toBeVisible();
     await expect(speed).toContainText("Paused: these times are from the last completed update.");
     await confirmProjection(page, "Rebuild projection");
     await expect(health).toContainText("The queued rebuild starts after processing resumes.");
@@ -219,13 +221,15 @@ test("Data health keeps projection actions scoped through stale, paused, and arc
     await fixture.drainProjections();
     await page.reload();
     await expect(health).toContainText(/Rebuild\s*Completed/);
-    await expect(page.getByText(/^Data current as of /u)).toBeVisible();
+    await expect(page.getByText(/^Flow and delivery current as of /u)).toBeVisible();
     await expect(page.getByRole("region", { name: "Time from session start" })).toContainText("4h");
 
     await fixture.markProjectionFailed();
     await page.reload();
     await expect(health.getByText("Failed", { exact: true })).toBeVisible();
-    await expect(page.getByText(/^Update failed; showing data as of /u)).toBeVisible();
+    await expect(
+      page.getByText(/^Flow and delivery update failed; showing data as of /u),
+    ).toBeVisible();
 
     await fixture.grantViewerManager();
     const manager = await delegated.newPage();

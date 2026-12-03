@@ -184,15 +184,17 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
 
     await fixture.observePendingRequest();
     await page.goto(comparison);
-    await expect(page.getByText(/^Updating; showing data as of /u)).toBeVisible();
+    await expect(page.getByText(/^Flow and delivery updating; showing data as of /u)).toBeVisible();
     await expect(
       page.getByRole("list", { name: "Outcomes, this period" }).getByText("Stale").first(),
     ).toBeVisible();
     await capture(page, info, "05-analytics-updating");
     await fixture.drainProjections();
     await page.reload();
-    await expect(page.getByText(/^Data current as of /u)).toBeVisible();
-    await expect(page.getByText(/^Updating; showing data as of /u)).toHaveCount(0);
+    await expect(page.getByText(/^Flow and delivery current as of /u)).toBeVisible();
+    await expect(page.getByText(/^Flow and delivery updating; showing data as of /u)).toHaveCount(
+      0,
+    );
 
     const restrictedFilter = new URLSearchParams(analyticsFilter);
     restrictedFilter.set("factory", fixture.siblingFactoryId);
