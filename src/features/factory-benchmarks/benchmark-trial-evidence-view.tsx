@@ -92,16 +92,35 @@ function ExactBrowserMedia({
 /** Files and lines changed, counted from the unified patch already in the payload. */
 export function patchSize(patch: string) {
   let files = 0;
+  let headers = 0;
   let added = 0;
   let removed = 0;
+  // Lines left in the current hunk, from its "@@ -a,b +c,d @@" header, so
+  // content that starts with "+++" or "---" is not mistaken for a file header.
+  let oldLeft = 0;
+  let newLeft = 0;
   for (const line of patch.split("\n")) {
-    if (line.startsWith("diff --git ")) files += 1;
-    else if (line.startsWith("+++") || line.startsWith("---")) continue;
-    else if (line.startsWith("+")) added += 1;
-    else if (line.startsWith("-")) removed += 1;
+    if (oldLeft > 0 || newLeft > 0) {
+      if (line.startsWith("+")) {
+        added += 1;
+        newLeft -= 1;
+      } else if (line.startsWith("-")) {
+        removed += 1;
+        oldLeft -= 1;
+      } else if (!line.startsWith("\\")) {
+        oldLeft -= 1;
+        newLeft -= 1;
+      }
+      continue;
+    }
+    const hunk = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(line);
+    if (hunk) {
+      oldLeft = hunk[1] === undefined ? 1 : Number(hunk[1]);
+      newLeft = hunk[2] === undefined ? 1 : Number(hunk[2]);
+    } else if (line.startsWith("diff --git ")) files += 1;
+    else if (line.startsWith("+++ ")) headers += 1;
   }
-  if (!files) files = patch.split("\n").filter((line) => line.startsWith("+++ ")).length;
-  return { added, files, removed };
+  return { added, files: files || headers, removed };
 }
 
 function scorerName(score: Score) {

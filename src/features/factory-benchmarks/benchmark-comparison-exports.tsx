@@ -255,8 +255,8 @@ export function BenchmarkComparisonExports({
               </ul>
             ) : (
               <p className="type-secondary px-4 py-3 text-muted sm:px-5">
-                No snapshots yet. A snapshot saves the trials, their source records and the totals
-                as they are now, so you can hand them to someone else.
+                No snapshots yet. A snapshot saves the trial rows, the configuration rows and the
+                totals as they are now, so you can hand them to someone else.
               </p>
             )}
             {pagination}

@@ -286,7 +286,9 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
       await page.setViewportSize({ width: 1440, height: 960 });
       await dialog.getByRole("textbox", { name: "Task class name" }).fill("Invoice delivery");
       await dialog.getByRole("textbox", { name: "Task class slug" }).fill("delivery");
-      await dialog.getByRole("spinbutton", { name: "Highest cost per trial (USD)" }).fill("0.10");
+      await dialog
+        .getByRole("spinbutton", { name: "Maximum mean cost per trial (USD)" })
+        .fill("0.10");
       await dialog
         .getByRole("spinbutton", { name: "Longest 95th percentile duration (seconds)" })
         .fill("120");

@@ -246,7 +246,9 @@ test("qualifies an exact benchmark candidate and rolls back its canary while an 
       await expect(dialog.getByRole("spinbutton", { name: "Minimum resolved trials" })).toHaveValue(
         "2",
       );
-      await dialog.getByRole("spinbutton", { name: "Highest cost per trial (USD)" }).fill("0.10");
+      await dialog
+        .getByRole("spinbutton", { name: "Maximum mean cost per trial (USD)" })
+        .fill("0.10");
       await dialog
         .getByRole("spinbutton", { name: "Longest 95th percentile duration (seconds)" })
         .fill("120");

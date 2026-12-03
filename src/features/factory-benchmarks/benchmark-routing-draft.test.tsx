@@ -73,11 +73,11 @@ it("retains an unchanged draft request on retry and opens the exact saved draft"
   fireEvent.change(dialog.getByRole("textbox", { name: "Task class slug" }), {
     target: { value: "bug-fix" },
   });
-  fireEvent.change(dialog.getByRole("spinbutton", { name: "Highest cost per trial (USD)" }), {
+  fireEvent.change(dialog.getByRole("spinbutton", { name: "Maximum mean cost per trial (USD)" }), {
     target: { value: "0.25" },
   });
   expect(
-    dialog.getByRole("spinbutton", { name: "Highest cost per trial (USD)" }),
+    dialog.getByRole("spinbutton", { name: "Maximum mean cost per trial (USD)" }),
   ).toHaveAccessibleDescription("Measured $0.30");
   expect(
     dialog.getByRole("spinbutton", { name: "Longest 95th percentile duration (seconds)" }),

@@ -292,7 +292,7 @@ export function BenchmarkRoutingDraft({
                 <fieldset className="grid min-w-0 grid-cols-2 items-end gap-2.5 sm:gap-3">
                   <legend className="type-label mb-1.5 text-muted">Optional ceilings</legend>
                   <label className="type-label grid gap-1.5">
-                    Highest cost per trial (USD)
+                    Maximum mean cost per trial (USD)
                     <input
                       aria-describedby={candidate?.measuredCost ? costHintId : undefined}
                       className="ui-input w-full min-w-0"

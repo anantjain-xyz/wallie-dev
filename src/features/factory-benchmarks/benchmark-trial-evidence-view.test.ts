@@ -31,13 +31,15 @@ describe("patchSize", () => {
       "diff --git a/a.ts b/a.ts",
       "--- a/a.ts",
       "+++ b/a.ts",
-      "@@ -1,2 +1,2 @@",
+      "@@ -1,2 +1,3 @@",
+      " keep",
       "-old",
       "+new",
       "+more",
       "diff --git a/b.ts b/b.ts",
       "--- a/b.ts",
       "+++ b/b.ts",
+      "@@ -1 +0,0 @@",
       "-gone",
     ].join("\n");
     expect(patchSize(patch)).toEqual({ files: 2, added: 2, removed: 2 });
@@ -76,4 +78,17 @@ describe("trial verdict", () => {
       detail: "It was not scored.",
     });
   });
+});
+
+it("counts hunk lines that start with +++ or --- as changes", () => {
+  const patch = [
+    "diff --git a/notes.md b/notes.md",
+    "--- a/notes.md",
+    "+++ b/notes.md",
+    "@@ -1,2 +1,2 @@",
+    " title",
+    "----",
+    "++++",
+  ].join("\n");
+  expect(patchSize(patch)).toEqual({ files: 1, added: 1, removed: 1 });
 });
