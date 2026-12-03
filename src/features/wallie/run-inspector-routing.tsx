@@ -7,6 +7,10 @@ import type { RunInspectorNames } from "@/features/wallie/run-inspector-names";
 import { RUN_PROVIDER_LABELS } from "@/features/wallie/runs-list-state";
 import { routingDecisionReasonLabels } from "@/lib/model-routing/decision-contracts";
 import {
+  routingEvidenceCost,
+  routingEvidenceCostLabels,
+} from "@/lib/model-routing/draft-contracts";
+import {
   workspaceBenchmarkComparisonPath,
   workspaceBenchmarkSuitePath,
   workspaceFactoryDefinitionPath,
@@ -163,8 +167,8 @@ export function RunRoutingDecisionInspection({
                   />
                   <MetadataItem label="Resolved trials" value={evidence.resolvedTrials} />
                   <MetadataItem
-                    label="Measured mean cost"
-                    value={`$${evidence.measuredMeanCostUsd}`}
+                    label={routingEvidenceCostLabels[routingEvidenceCost(evidence).provenance]}
+                    value={`$${routingEvidenceCost(evidence).meanCostUsd}`}
                   />
                   {evidence.p95WallLatencyMs !== null ? (
                     <MetadataItem

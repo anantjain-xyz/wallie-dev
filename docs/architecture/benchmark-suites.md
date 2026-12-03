@@ -311,7 +311,7 @@ The API base is `/api/workspaces/{workspaceId}/factories/{factoryId}/benchmarks`
 | `GET /experiments/{experimentId}/exports/{exportId}/parts/{ordinal}`           | Download a numbered trial part.                                                                                                                         |
 | `GET /experiments/{experimentId}/exports/{exportId}/candidate-parts/{ordinal}` | Download a numbered candidate part.                                                                                                                     |
 
-## Compare measured cost and quality
+## Compare cost and quality
 
 The cost and quality frontier uses a selected frozen scorer. Its default policy
 requires at least an 80% pass rate and two resolved trials. Choose different
@@ -323,23 +323,69 @@ a pass or fail from a comparable judge. Exact executed failures and timeouts
 count as non-passes. The table reports cancellations, absent or pending
 scores, unmatched executions, and exclusions with their coverage counts.
 
-The cost axis is mean measured USD per eligible trial. It includes execution
-and every started attempt for the selected scorer, including failed attempts
-and retries. The existing comparison totals include all selected scorers.
+The cost axis is mean USD per eligible trial. It includes execution and every
+started attempt for the selected scorer, including failed attempts and
+retries. The existing comparison totals include all selected scorers.
 Estimated dollars, reserved spend, and measured tokens have their own
-provenance. A candidate needs complete measured dollars to enter the frontier.
+provenance. A candidate needs complete measured or priced dollars to enter
+the frontier. Estimated dollars still exclude a candidate.
+
+A trial's execution cost is **priced** when the execution has no measured or
+estimated dollars, the trial recorded measured token usage, and the candidate
+has a pinned workspace price. Priced cost is the trial's measured tokens times
+that price. Judge dollars stay measured. A candidate's mean is labelled priced
+when any contributing trial is priced; the frontier's policy revision is
+`measured-or-priced-usd-v2`. Priced cost never counts as measured spend: the
+schedule's budget, reserves, and comparison spending totals are unchanged.
+
+## Model prices
+
+Workspace owners and admins enter a model's price in USD per million tokens.
+Wallie seeds no prices. Each save appends an immutable revision keyed by the
+workspace and the candidate's exact canonical model key (for example
+`openai/gpt-4.1-2025-04-14`). A revision records the input price, an optional
+cached-input price, the output price, a source note, its author, and its time.
+Saves send the current revision number, and a stale save returns `PT409`.
+Workspace members can read prices. Only workspace deletion removes them.
+
+| Recorded token category                        | Price used                                                  |
+| ---------------------------------------------- | ----------------------------------------------------------- |
+| Input tokens                                   | Input price                                                 |
+| Cached input tokens, when usage separates them | Cached-input price, or the input price when none is entered |
+| Output tokens, including reasoning tokens      | Output price                                                |
+
+The live OpenAI Responses relay records input tokens with the cached share
+included and does not separate it, so every input token is billed at the input
+price. When the provider charges less for cached input, priced cost is an upper
+bound. Missing or partial token usage leaves the trial's cost unavailable,
+never zero. Prices have at most six decimal places. Token counts times prices
+divided by one million are exact, with at most twelve decimal places, so
+Wallie does not round a trial's priced cost. Means use the same exact decimal
+division as measured cost.
+
+Freezing a comparison pins the current price revision for each candidate's
+model. Later price saves never change an existing comparison. A comparison
+frozen before a price was saved keeps unavailable cost. To get priced cost,
+save the price and freeze a new comparison.
+
+| Request                                                                   | Parameters and result                                                                                                                                          |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/workspaces/{workspaceId}/benchmark-model-prices?modelKey={key}` | Returns the current `price` or `null` and whether the caller `canManage` prices. Prices are decimal strings.                                                   |
+| `PUT /api/workspaces/{workspaceId}/benchmark-model-prices`                | Send `modelKey`, `expectedRevision`, `inputUsdPerMillion`, `cachedInputUsdPerMillion` (or `null`), `outputUsdPerMillion` as decimal strings, and `sourceNote`. |
 
 The frontier contains configurations for which the eligible candidates offer
 no cheaper matching quality and no better quality at the same cost. The
-recommendation favors the cheapest qualifying frontier point. Equal measured
-cost and quality share the recommendation. The table gives the reason for
+recommendation favors the cheapest qualifying frontier point and reports its
+cost provenance. Equal cost and quality share the recommendation. The
+recommendation reason codes keep their original names, such as
+`lowest_measured_cost`, when the winning cost is priced. The table gives the reason for
 each exclusion, the underlying counts, and the observed range for complete
 repetitions over the same task set. These ranges describe the repetitions
 that ran. Routing and approvals remain separate operator decisions.
 
-The live OpenAI Responses relay currently records provider token coverage.
-Where provider dollar cost is unavailable, the price and recommendation for
-those candidates stay unavailable.
+The live OpenAI Responses relay currently records provider token coverage but
+no provider dollar cost. Without a pinned price, the cost and recommendation
+for those candidates stay unavailable.
 
 ## Inspect trial evidence
 

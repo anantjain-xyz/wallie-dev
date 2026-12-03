@@ -60,23 +60,49 @@ const candidateCounts = z
       counts.resolved === counts.scored + counts.nonPassFailure,
   );
 
+/** Cost derived from measured tokens and a pinned workspace price. Never measured. */
+export const benchmarkCostProvenanceSchema = z.enum(["measured", "priced"]);
+export type BenchmarkCostProvenance = z.infer<typeof benchmarkCostProvenanceSchema>;
+
+const priceRevision = z.strictObject({
+  id,
+  revision: z.number().int().positive(),
+  createdAt: z.string().datetime({ offset: true }),
+});
+
 const candidate = candidateIdentity.extend({
   plannedRuntime: z.string(),
+  canonicalModelKey: z.string().nullable(),
+  /** The workspace price pinned when the comparison was frozen, if any. */
+  priceRevision: priceRevision.nullable(),
   counts: candidateCounts,
   quality: z.strictObject({
     passRateBps: basisPoints.nullable(),
     scoredPassRateBps: basisPoints.nullable(),
   }),
-  cost: z.strictObject({
-    measuredUsd: decimalUsd.nullable(),
-    estimatedUsd: decimalUsd.nullable(),
-    meanCostUsd: decimalUsd.nullable(),
-    measuredTrials: count,
-    estimatedTrials: count,
-    unavailableTrials: count,
-    pendingTrials: count,
-    neverStartedTrials: count,
-  }),
+  cost: z
+    .strictObject({
+      measuredUsd: decimalUsd.nullable(),
+      estimatedUsd: decimalUsd.nullable(),
+      /** Execution dollars priced from measured tokens. Judge dollars stay measured. */
+      pricedUsd: decimalUsd.nullable(),
+      meanCostUsd: decimalUsd.nullable(),
+      measuredTrials: count,
+      estimatedTrials: count,
+      pricedTrials: count,
+      unavailableTrials: count,
+      pendingTrials: count,
+      neverStartedTrials: count,
+      /** Priced when any contributing trial is priced. Null without a complete mean. */
+      provenance: benchmarkCostProvenanceSchema.nullable(),
+    })
+    .refine(
+      (cost) =>
+        (cost.provenance === null) === (cost.meanCostUsd === null) &&
+        (cost.provenance !== "priced" || cost.pricedTrials > 0) &&
+        (cost.provenance !== "measured" || cost.pricedTrials === 0) &&
+        (cost.pricedTrials === 0) === (cost.pricedUsd === null),
+    ),
   spread: z.strictObject({
     qualityRepetitions: repetitionCount,
     costRepetitions: repetitionCount,
@@ -120,6 +146,7 @@ const recommendation = z
     candidateCount: count,
     meanCostUsd: decimalUsd.nullable(),
     passRateBps: basisPoints.nullable(),
+    costProvenance: benchmarkCostProvenanceSchema.nullable(),
   })
   .refine((decision) => {
     if (decision.status === "unavailable") {
@@ -127,14 +154,16 @@ const recommendation = z
         decision.candidateCount === 0 &&
         decision.candidates.length === 0 &&
         decision.meanCostUsd === null &&
-        decision.passRateBps === null
+        decision.passRateBps === null &&
+        decision.costProvenance === null
       );
     }
     return (
       decision.candidateCount >= (decision.status === "tied" ? 2 : 1) &&
       decision.candidates.length === Math.min(8, decision.candidateCount) &&
       decision.meanCostUsd !== null &&
-      decision.passRateBps !== null
+      decision.passRateBps !== null &&
+      decision.costProvenance !== null
     );
   });
 
@@ -149,7 +178,7 @@ export const benchmarkFrontierSchema = z
       name: z.string(),
     }),
     policy: z.strictObject({
-      revision: z.literal("measured-usd-v1"),
+      revision: z.literal("measured-or-priced-usd-v2"),
       qualityFloorBps: basisPoints,
       minimumResolved,
       costBasis: z.literal("execution_plus_selected_judge"),

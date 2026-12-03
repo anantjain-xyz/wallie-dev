@@ -82,7 +82,7 @@ export const routingDecisionReasonLabels = {
   authority_unavailable: "The configuration's execution authority is unavailable.",
   confidence_unavailable: "The benchmark has no comparable confidence measurement.",
   configuration_unavailable: "The exact benchmark configuration is unavailable.",
-  cost_unavailable: "Measured cost is missing from the benchmark evidence.",
+  cost_unavailable: "Measured or priced cost is missing from the benchmark evidence.",
   credential_unavailable: "The required credential is unavailable.",
   evidence_unavailable: "The benchmark has no complete, comparable evidence for this scorer.",
   invalid_policy: "The routing policy is invalid.",

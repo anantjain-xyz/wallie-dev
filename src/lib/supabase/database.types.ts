@@ -851,6 +851,89 @@ export type Database = {
           },
         ]
       }
+      benchmark_model_price_revisions: {
+        Row: {
+          cached_input_usd_per_million: number | null
+          created_at: string
+          created_by: string
+          id: string
+          input_usd_per_million: number
+          model_key: string
+          output_usd_per_million: number
+          revision: number
+          source_note: string
+          workspace_id: string
+        }
+        Insert: {
+          cached_input_usd_per_million?: number | null
+          created_at?: string
+          created_by: string
+          id?: string
+          input_usd_per_million: number
+          model_key: string
+          output_usd_per_million: number
+          revision: number
+          source_note: string
+          workspace_id: string
+        }
+        Update: {
+          cached_input_usd_per_million?: number | null
+          created_at?: string
+          created_by?: string
+          id?: string
+          input_usd_per_million?: number
+          model_key?: string
+          output_usd_per_million?: number
+          revision?: number
+          source_note?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "benchmark_model_price_revisions_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      benchmark_model_prices: {
+        Row: {
+          current_revision_id: string
+          model_key: string
+          revision: number
+          workspace_id: string
+        }
+        Insert: {
+          current_revision_id: string
+          model_key: string
+          revision: number
+          workspace_id: string
+        }
+        Update: {
+          current_revision_id?: string
+          model_key?: string
+          revision?: number
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "benchmark_model_prices_workspace_id_current_revision_id_fkey"
+            columns: ["workspace_id", "current_revision_id"]
+            isOneToOne: false
+            referencedRelation: "benchmark_model_price_revisions"
+            referencedColumns: ["workspace_id", "id"]
+          },
+          {
+            foreignKeyName: "benchmark_model_prices_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       codex_device_auth_flows: {
         Row: {
           account_email: string | null
@@ -1429,6 +1512,7 @@ export type Database = {
           harness: string
           live_inference_connection_revision: string | null
           model: string
+          price_revision_id: string | null
           qualification_id: string | null
           sandbox_connection_revision: string | null
           sandbox_provider: string
@@ -1448,6 +1532,7 @@ export type Database = {
           harness: string
           live_inference_connection_revision?: string | null
           model: string
+          price_revision_id?: string | null
           qualification_id?: string | null
           sandbox_connection_revision?: string | null
           sandbox_provider: string
@@ -1467,6 +1552,7 @@ export type Database = {
           harness?: string
           live_inference_connection_revision?: string | null
           model?: string
+          price_revision_id?: string | null
           qualification_id?: string | null
           sandbox_connection_revision?: string | null
           sandbox_provider?: string
@@ -1489,6 +1575,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "factory_benchmark_experiments"
             referencedColumns: ["workspace_id", "factory_id", "id"]
+          },
+          {
+            foreignKeyName: "factory_benchmark_experiment_candidates_price_fkey"
+            columns: ["workspace_id", "price_revision_id"]
+            isOneToOne: false
+            referencedRelation: "benchmark_model_price_revisions"
+            referencedColumns: ["workspace_id", "id"]
           },
         ]
       }
@@ -17700,6 +17793,36 @@ export type Database = {
           scopes: Database["public"]["Enums"]["factory_command_scope"][]
           status: string
         }[]
+      }
+      save_benchmark_model_price: {
+        Args: {
+          p_actor_user_id: string
+          p_cached_input_usd_per_million?: string
+          p_expected_revision: number
+          p_input_usd_per_million: string
+          p_model_key: string
+          p_output_usd_per_million: string
+          p_source_note: string
+          p_workspace_id: string
+        }
+        Returns: {
+          cached_input_usd_per_million: number | null
+          created_at: string
+          created_by: string
+          id: string
+          input_usd_per_million: number
+          model_key: string
+          output_usd_per_million: number
+          revision: number
+          source_note: string
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "benchmark_model_price_revisions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       save_delivery_policy: {
         Args: {

@@ -1,7 +1,11 @@
 import Link from "next/link";
 
 import { MetadataItem, MetadataList, PageSection } from "@/components/ui/page-shell";
-import type { RoutingDraftEvidence } from "@/lib/model-routing/draft-contracts";
+import {
+  type RoutingDraftEvidence,
+  routingEvidenceCost,
+  routingEvidenceCostLabels,
+} from "@/lib/model-routing/draft-contracts";
 import { workspaceBenchmarkComparisonPath, workspaceBenchmarkSuitePath } from "@/lib/routes";
 
 export function routingDraftEvidenceHrefs({
@@ -46,6 +50,7 @@ export function RoutingDraftEvidencePanel({
 }) {
   const { suite, constraints } = evidence;
   const hrefs = routingDraftEvidenceHrefs({ evidence, factoryId, workspaceSlug });
+  const cost = routingEvidenceCost(evidence);
 
   return (
     <PageSection anchorId="routing-draft-evidence" title="Routing draft evidence" className="mb-6">
@@ -63,7 +68,10 @@ export function RoutingDraftEvidencePanel({
           <MetadataItem label="Quality floor" value={constraints.qualityFloorBps / 100 + "%"} />
           <MetadataItem label="Resolved trials" value={evidence.resolvedTrials} />
           <MetadataItem label="Minimum resolved trials" value={constraints.minResolvedTrials} />
-          <MetadataItem label="Measured mean cost" value={"$" + evidence.measuredMeanCostUsd} />
+          <MetadataItem
+            label={routingEvidenceCostLabels[cost.provenance]}
+            value={"$" + cost.meanCostUsd}
+          />
           {constraints.maxMeanCostUsd === null ? null : (
             <MetadataItem label="Mean cost ceiling" value={"$" + constraints.maxMeanCostUsd} />
           )}

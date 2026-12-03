@@ -297,7 +297,7 @@ $$;
 select throws_ok($$select pg_temp.apply_routing_finding(1, 11, 9000)$$, 'PT422',
   'The measured pass rate is below the selected quality floor.', 'a low-quality candidate cannot create a draft');
 select throws_ok($$select pg_temp.apply_routing_finding(4, 12)$$, 'PT422',
-  'The candidate needs measured cost for all comparable trials.', 'a candidate with an unpriced slot cannot create a draft');
+  'The candidate needs measured or priced cost for all comparable trials.', 'a candidate with an unpriced slot cannot create a draft');
 select throws_ok($$select pg_temp.apply_routing_finding(1, 13, p_cost => 0.079)$$, 'PT422',
   'The measured mean cost exceeds the selected ceiling.', 'the measured total is checked against the exact decimal limit');
 select throws_ok($$select pg_temp.apply_routing_finding(1, 14, p_suite_id => pg_temp.live_id(299))$$, 'PT409',
