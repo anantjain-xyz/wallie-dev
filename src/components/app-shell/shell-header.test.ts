@@ -1238,6 +1238,18 @@ describe("ShellHeader", () => {
     expect(document.querySelector("[data-workspace-subnav]")).toBeNull();
   });
 
+  it.each([
+    ["/w/acme-corp/runs", "max-w-[1080px]"],
+    // A run page uses the wider "On this page" frame, so its tab row does too.
+    ["/w/acme-corp/runs/run-1", "max-w-[1240px]"],
+  ])("frames the Insights tab row like the page under it at %s", async (pathname, frame) => {
+    mocked.pathname = pathname;
+    mocked.searchParams = new URLSearchParams();
+    render(shellElement({}, "Page body", { resourceFactoryId: creationFactory.id }));
+    const views = await screen.findByRole("navigation", { name: "Insights views" });
+    expect(views.parentElement).toHaveClass("mx-auto", frame);
+  });
+
   it("keeps the desktop sidebar always expanded without a collapse control", () => {
     window.localStorage.setItem("wallie-sidebar:v1", "collapsed");
     mountShell();

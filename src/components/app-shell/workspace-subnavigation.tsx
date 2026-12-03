@@ -7,6 +7,7 @@ import type {
   NavigationGroup,
   NavigationLink,
 } from "@/components/app-shell/grouped-workspace-navigation";
+import { PAGE_WIDTH_WITH_NAV } from "@/components/ui/page-sections";
 import { cn } from "@/lib/utils";
 
 function revealCurrentLink(row: HTMLElement, tab: Element) {
@@ -104,17 +105,20 @@ export function WorkspaceSubNavigation({
 
 /**
  * The view row for a destination with a handful of flat views (Insights):
- * underlined tabs above the page, in the page's own 1080px frame so they line
- * up with its title. Each tab is a route, so the current one is
+ * underlined tabs above the page, in the page's own frame (1080px, or the wider
+ * one a page with an "On this page" column uses) so they line up with its title. Each tab is a route, so the current one is
  * `aria-current="page"` and stays current on that view's detail pages. Below
  * the width that fits them all, the row scrolls and keeps the current tab in view.
  */
 export function WorkspaceViewTabs({
   label,
   tabs,
+  wide = false,
 }: {
   label: string;
   tabs: readonly NavigationLink[];
+  /** The page under the row uses the wider "On this page" frame (a run page). */
+  wide?: boolean;
 }) {
   const rowRef = useRef<HTMLElement>(null);
   const activeLabel = tabs.find(({ active }) => active)?.label;
@@ -134,7 +138,7 @@ export function WorkspaceViewTabs({
 
   return (
     <div className="border-b border-border" data-workspace-view-tabs="">
-      <div className="mx-auto max-w-[1080px] px-4 sm:px-8">
+      <div className={cn("mx-auto px-4 sm:px-8", wide ? PAGE_WIDTH_WITH_NAV : "max-w-[1080px]")}>
         <nav
           aria-label={`${label} views`}
           className="-mx-1 -mb-px flex gap-x-4 overflow-x-auto overscroll-x-contain scroll-px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"

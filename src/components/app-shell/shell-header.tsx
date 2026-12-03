@@ -689,7 +689,12 @@ export function ShellHeader({
               </div>
             ) : activeItem && tabs.length > 0 ? (
               <>
-                <LazyWorkspaceViewTabs label={activeItem.label} tabs={tabs} />
+                <LazyWorkspaceViewTabs
+                  label={activeItem.label}
+                  tabs={tabs}
+                  // A run page is the one Insights page in the wider "On this page" frame.
+                  wide={location?.route === "runs" && location.detail}
+                />
                 {mainBody}
               </>
             ) : (

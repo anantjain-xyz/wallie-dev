@@ -97,7 +97,11 @@ describe("grouped workspace navigation", () => {
     expect(markup).toContain("data-workspace-view-tabs");
     expect(markup).not.toContain("data-workspace-subnav");
     // The row shares the page's frame, so the first tab lines up with the page title.
-    expect(markup).toContain("mx-auto max-w-[1080px] px-4 sm:px-8");
+    expect(markup).toContain("mx-auto px-4 sm:px-8 max-w-[1080px]");
+    // A run page uses the wider "On this page" frame, and its tab row follows it.
+    const wide = renderToStaticMarkup(<WorkspaceViewTabs label="Insights" tabs={tabs} wide />);
+    expect(wide).toContain("mx-auto px-4 sm:px-8 max-w-[1240px]");
+    expect(wide).not.toContain("max-w-[1080px]");
     expect(markup.match(/<nav /gu)).toHaveLength(1);
     expect(markup).toContain('aria-label="Insights views"');
     expect(markup.match(/class="ui-workspace-tab"/gu)).toHaveLength(5);
