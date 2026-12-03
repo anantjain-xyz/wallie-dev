@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
@@ -81,10 +82,14 @@ function SnapshotPreview({ source }: { source: BenchmarkCapturePreview["source"]
 export function CaptureBenchmarkRun({
   workspaceId,
   runId,
+  refreshOnSave = false,
 }: {
   workspaceId: string;
   runId: string;
+  /** Re-read the page when the dialog closes after a save, for pages that list suites or tasks. */
+  refreshOnSave?: boolean;
 }) {
+  const router = useRouter();
   const [view, setView] = useState<CaptureView>({ kind: "closed" });
   const [suiteId, setSuiteId] = useState("");
   const [message, setMessage] = useState<FlashMessage | null>(null);
@@ -160,6 +165,7 @@ export function CaptureBenchmarkRun({
       return;
     }
     if (action.isBusy) return;
+    if (refreshOnSave && view.kind === "saved") router.refresh();
     previewRequest.current?.abort();
     newSuiteId.current = null;
     setSuiteId("");

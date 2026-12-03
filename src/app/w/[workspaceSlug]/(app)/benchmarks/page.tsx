@@ -113,12 +113,22 @@ async function BenchmarksPage({
       ? loadBenchmarkSuites(scope, { after: after.data, name, purpose })
       : { suites: [], nextAfter: undefined },
     // A filtered or paged list cannot say whether the factory has any suite.
+    // The probe is optional: a failure is unknown, never a reason to drop the
+    // list the search did load.
     firstUnfilteredPage
       ? null
-      : loadBenchmarkSuites(scope, {}).then(({ suites: first }) => first.length > 0),
+      : loadBenchmarkSuites(scope, {}).then(
+          ({ suites: first }) => first.length > 0,
+          (error: unknown) => {
+            console.error("[benchmarks] could not check whether the factory has suites", error);
+            return null;
+          },
+        ),
     hasBenchmarkTasks(scope),
   ]);
-  const hasSuites = anySuites ?? suites.length > 0;
+  // Rows on this page prove a suite exists; otherwise only a probe that read
+  // an empty catalog shows first-run guidance, and an unknown probe does not.
+  const hasSuites = suites.length > 0 || (!firstUnfilteredPage && anySuites !== false);
   const completedRunsHref = workspaceRunsPath(workspaceSlug, {
     ...factoryQuery,
     status: "success",
@@ -144,6 +154,7 @@ async function BenchmarksPage({
   );
 
   if (!hasSuites) {
+    // A failed run read leaves the guidance in place and says the list is unavailable.
     const recentRuns =
       canEdit && hasTasks === false
         ? await loadWorkspaceRunCatalogPage({
@@ -152,7 +163,13 @@ async function BenchmarksPage({
             workspaceSlug,
             factoryId: factory.id,
             query: { status: "success", limit: 5 },
-          })
+          }).then(
+            ({ runs }) => ({ runs }),
+            (error: unknown) => {
+              console.error("[benchmarks] could not load recent runs", error);
+              return { runs: null };
+            },
+          )
         : null;
     return (
       <PageContainer className="pt-5 sm:pt-10">
@@ -192,9 +209,14 @@ async function BenchmarksPage({
           ) : (
             <Verdict
               action={
-                <Link className="ui-button ui-button-primary" href={completedRunsHref}>
-                  Browse completed runs
-                </Link>
+                <span className="flex flex-wrap gap-2">
+                  <Link className="ui-button ui-button-primary" href={completedRunsHref}>
+                    Browse completed runs
+                  </Link>
+                  <Link className="ui-button" href={newSuiteHref}>
+                    New suite
+                  </Link>
+                </span>
               }
               count={1}
               detail="A benchmark replays work this factory already finished, so the first step happens on a run, not here."

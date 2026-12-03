@@ -152,9 +152,16 @@ export function catalogVerdict({
   const atLeast = complete ? "" : "at least ";
   const find = (...states: ComparisonState[]) =>
     items.filter((item) => states.includes(comparisonState(item)));
-  const [finished] = find("complete");
   const running = find("running");
   const waiting = find("not_started", "paused");
+  // The verdict follows the newest comparison that can still say something, as
+  // the suite rows do: canceled plans and plans with nothing to run are skipped.
+  const newest = items.find((item) => {
+    const state = comparisonState(item);
+    return state !== "canceled" && state !== "nothing_to_run";
+  });
+  const newestState = newest ? comparisonState(newest) : undefined;
+  const finished = newestState === "complete" ? newest : undefined;
   const link = (comparison: BenchmarkComparisonItem, label: string) => (
     <Link className="ui-button ui-button-primary" href={comparisonHref(comparison)}>
       {label}
@@ -176,16 +183,16 @@ export function catalogVerdict({
       headline: `The latest finished comparison is on ${finished.suite.name}: ${counts.succeeded} of ${plural(counts.eligible, "trial")} succeeded.`,
     };
   }
-  if (running[0]) {
-    const [current] = running;
+  if (newestState === "running" && newest) {
+    const current = newest;
     return {
       action: link(current, "Watch progress"),
       detail: "Results come once its trials finish.",
       headline: `A comparison on ${current.suite.name} is running: ${current.counts.terminal} of ${plural(current.counts.eligible, "trial")} finished.`,
     };
   }
-  if (waiting[0]) {
-    const [plan] = waiting;
+  if ((newestState === "not_started" || newestState === "paused") && newest) {
+    const plan = newest;
     const paused = plan.scheduleState === "paused";
     return {
       action: link(plan, paused ? "Open the comparison" : "Start trials"),
@@ -409,7 +416,8 @@ export function RecentRunsForCapture({
   workspaceSlug,
 }: {
   browseHref: string;
-  runs: readonly WorkspaceRunCatalogItem[];
+  /** Null when the run read failed: the list is unavailable, not empty. */
+  runs: readonly WorkspaceRunCatalogItem[] | null;
   workspaceId: string;
   workspaceSlug: string;
 }) {
@@ -431,7 +439,12 @@ export function RecentRunsForCapture({
           <h3 className="text-sm font-semibold text-foreground">Recently completed runs</h3>
           <p className="text-xs text-muted">Any finished run can become a task</p>
         </div>
-        {runs.length ? (
+        {runs === null ? (
+          <p className="type-secondary px-4 py-5 text-muted sm:px-5">
+            Recent runs could not be loaded. Browse all completed runs to pick one, or reload the
+            page to try again.
+          </p>
+        ) : runs.length ? (
           <div className="overflow-x-auto">
             <table className={tableClass}>
               <caption className="sr-only">Recently completed runs</caption>
@@ -477,7 +490,7 @@ export function RecentRunsForCapture({
                       {run.finishedAt ? formatUtcDateTime(run.finishedAt) : "unavailable"}
                     </td>
                     <td className={cn(cellClass, "text-right")}>
-                      <CaptureBenchmarkRun runId={run.id} workspaceId={workspaceId} />
+                      <CaptureBenchmarkRun refreshOnSave runId={run.id} workspaceId={workspaceId} />
                     </td>
                   </tr>
                 ))}

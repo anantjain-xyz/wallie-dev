@@ -72,3 +72,32 @@ it("reports task presence as unknown when the task read fails", async () => {
   } as unknown as Parameters<typeof hasBenchmarkTasks>[0];
   await expect(hasBenchmarkTasks(taskScope)).resolves.toBeNull();
 });
+
+it("follows the cursor and combines pages", async () => {
+  const cursor = { createdAt: "2026-10-01T00:00:00Z", experimentId: "experiment-1" };
+  const second = { experimentId: "experiment-2" };
+  listBenchmarkComparisons
+    .mockResolvedValueOnce({ items: [item], nextCursor: cursor })
+    .mockResolvedValueOnce({ items: [second], nextCursor: null });
+  await expect(loadBenchmarkComparisonHistory(scope, { workspaceSlug: "acme" })).resolves.toEqual({
+    items: [item, second],
+    complete: true,
+  });
+  expect(listBenchmarkComparisons).toHaveBeenCalledTimes(2);
+  expect(listBenchmarkComparisons.mock.calls[1]?.[1]).toMatchObject({
+    limit: 50,
+    beforeCreatedAt: cursor.createdAt,
+    beforeExperimentId: cursor.experimentId,
+  });
+});
+
+it("stops after ten pages and marks the history incomplete", async () => {
+  listBenchmarkComparisons.mockResolvedValue({
+    items: [item],
+    nextCursor: { createdAt: "2026-10-01T00:00:00Z", experimentId: "experiment-1" },
+  });
+  const history = await loadBenchmarkComparisonHistory(scope, { workspaceSlug: "acme" });
+  expect(history).toMatchObject({ complete: false });
+  expect(history?.items).toHaveLength(10);
+  expect(listBenchmarkComparisons).toHaveBeenCalledTimes(10);
+});

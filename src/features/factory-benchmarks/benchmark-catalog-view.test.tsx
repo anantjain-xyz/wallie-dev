@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { BenchmarkSuitesTable, catalogVerdict } from "./benchmark-catalog-view";
+import {
+  BenchmarkSuitesTable,
+  catalogVerdict,
+  RecentRunsForCapture,
+} from "./benchmark-catalog-view";
 import { type BenchmarkComparisonItem, failedComparisonHistory } from "./benchmark-insights";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
@@ -101,5 +105,50 @@ describe("BenchmarkSuitesTable", () => {
     expect(screen.getByRole("link", { name: "Invoices" })).toBeVisible();
     expect(screen.queryByRole("columnheader", { name: "Next step" })).toBeNull();
     expect(screen.queryByText("No comparison yet")).toBeNull();
+  });
+});
+
+describe("catalogVerdict follows the newest comparison", () => {
+  it("leads with a newer saved plan over an older finished result", () => {
+    const older = comparison(1, "active");
+    older.counts = { ...older.counts, terminal: 2, succeeded: 2, pending: 0 };
+    const verdict = catalogVerdict({
+      comparisons: { items: [comparison(2, "unconfigured"), older], complete: true },
+      comparisonHref,
+    });
+    render(<>{verdict.action}</>);
+    expect(screen.getByRole("link", { name: "Start trials" })).toHaveAttribute(
+      "href",
+      `/comparisons/${id(2)}`,
+    );
+  });
+
+  it("skips a canceled newest comparison", () => {
+    const older = comparison(1, "active");
+    older.counts = { ...older.counts, terminal: 2, succeeded: 1, failed: 1, pending: 0 };
+    const verdict = catalogVerdict({
+      comparisons: { items: [comparison(2, "canceled"), older], complete: true },
+      comparisonHref,
+    });
+    expect(verdict.headline).toBe(
+      "The latest finished comparison is on Invoices: 1 of 2 trials succeeded.",
+    );
+  });
+});
+
+describe("RecentRunsForCapture", () => {
+  it("says recent runs are unavailable, not that there are none, when the read failed", () => {
+    render(
+      <RecentRunsForCapture
+        browseHref="/runs?status=success"
+        runs={null}
+        workspaceId={id(1)}
+        workspaceSlug="acme"
+      />,
+    );
+    const section = screen.getByRole("region", { name: /Capture your first tasks/ });
+    expect(within(section).getByText(/Recent runs could not be loaded/)).toBeVisible();
+    expect(within(section).queryByText(/no completed runs yet/)).toBeNull();
+    expect(within(section).getByRole("link", { name: "Browse all completed runs" })).toBeVisible();
   });
 });
