@@ -244,8 +244,11 @@ function applySettingsPatch(context: SettingsContext, patch: FactorySettingsPatc
       );
       if (patch.stages.some(({ id }) => id && !availableIds.has(normalizeFactoryId(id))))
         return null;
-      // Settings edit pipeline fields only. Keep each existing stage's runtime.
-      const stageAgents = new Map(source.stages.map(({ id, agent }) => [id, agent]));
+      // Settings edit pipeline fields only. Keep each existing stage's runtime,
+      // and give a restored stage the runtime it was archived with.
+      const stageAgents = new Map(
+        [...pipeline.archivedStages, ...source.stages].map(({ id, agent }) => [id, agent]),
+      );
       source.stages = patch.stages.map((stage) => {
         const id = stage.id ? normalizeFactoryId(stage.id) : randomUUID();
         const agent = stageAgents.get(id);

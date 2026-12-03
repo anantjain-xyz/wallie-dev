@@ -137,6 +137,11 @@ probe names.
 The compiler trims provider and model values like the definition agent's, so
 stored overrides never carry surrounding whitespace.
 
+A worker released before stage runtimes can't read a revision that has one, and
+a session keeps its pinned revision. Deploy the web app and every worker (Node
+and Cloudflare) before publishing a definition with a stage runtime. Definitions
+without one keep their bytes, so they run on old and new workers alike.
+
 ## Stage order and prompt references
 
 - Stage prompts can reference artifacts from earlier stages. Shared operating rules can reference any stage. A conditional such as `{{#if artifact.previousStages.design-review}}…{{/if}}` lets shared rules wait until the artifact exists.

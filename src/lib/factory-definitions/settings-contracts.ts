@@ -3,6 +3,7 @@ import { z } from "zod";
 import { agentConfigValueSchemas as config } from "@/lib/agent-config/contracts";
 import { deliveryRequirementsSchema } from "@/lib/delivery-policy/contracts";
 import { executionRequirementsSchema } from "@/lib/execution-policy/contracts";
+import { stageAgentSchema } from "@/lib/factory-definitions/schema";
 import {
   pipelineApproversSchema,
   pipelineOperatingRulesSchema,
@@ -25,7 +26,12 @@ const stage = z.object({
   approverMemberIds: pipelineApproversSchema,
 });
 const displayedStage = stage.extend({ id: uuid, pipelineId: uuid, position: z.number().int() });
-export const archivedFactoryStageSchema = displayedStage.extend({ archivedAt: z.string() });
+// An archived stage keeps its runtime so restoring it does not silently move
+// the stage back to the definition agent.
+export const archivedFactoryStageSchema = displayedStage.extend({
+  archivedAt: z.string(),
+  agent: stageAgentSchema.optional(),
+});
 
 export const factorySettingsAgentSchema = z.object({
   provider: config.agent_provider,

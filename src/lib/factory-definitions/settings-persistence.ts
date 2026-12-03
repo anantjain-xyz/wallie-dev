@@ -53,6 +53,7 @@ export function archiveRemovedFactoryStages(
     if (activeIds.has(stage.id)) return;
     archive.set(stage.id, {
       ...factoryStageDefinition(stage),
+      ...(stage.agent ? { agent: stage.agent } : {}),
       pipelineId: previous.pipelineId,
       position: index + 1,
       archivedAt,
