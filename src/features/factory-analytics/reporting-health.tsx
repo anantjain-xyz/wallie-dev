@@ -1,9 +1,10 @@
 import "server-only";
 
-import type { ReactNode } from "react";
-
+import { formatDuration, formatUtcDate, formatUtcDateTime } from "@/components/insights/format";
+import { FactList, type Fact } from "@/components/insights/lists";
+import { Timeline } from "@/components/insights/timeline";
+import { ContentSection } from "@/components/ui/page-sections";
 import { Status } from "@/components/ui/status";
-import { durationLabel, timeLabel } from "@/features/factory-analytics/analytics-view-shared";
 import { ProjectionControls } from "@/features/factory-overview/projection-controls";
 import { projectionHealthSchema } from "@/features/factory-overview/projection-health-contracts";
 import {
@@ -12,17 +13,20 @@ import {
 } from "@/features/factory-overview/projection-health-labels";
 import type { AuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
 
-export async function ReportingHealth({
-  supabase,
-  captureStartedAt,
-  workspaceId,
-  factoryId,
-}: {
-  supabase: AuthenticatedWorkspaceContext["supabase"];
-  captureStartedAt: ReactNode;
-  workspaceId: string;
-  factoryId: string;
-}) {
+import {
+  coverageLanes,
+  coverageText,
+  flowOf,
+  recordingStartDay,
+  type Periods,
+} from "./analytics-model";
+import { SheetFoot, SheetNote, TextLink } from "./analytics-ui";
+
+async function readHealth(
+  supabase: AuthenticatedWorkspaceContext["supabase"],
+  workspaceId: string,
+  factoryId: string,
+) {
   const result = await Promise.resolve(
     supabase
       .rpc("get_factory_flow_projection_health", {
@@ -31,97 +35,165 @@ export async function ReportingHealth({
       })
       .abortSignal(AbortSignal.timeout(5_000)),
   ).catch(() => null);
-  const health =
-    result && !result.error ? projectionHealthSchema.safeParse(result.data).data : undefined;
+  return result && !result.error ? projectionHealthSchema.safeParse(result.data).data : undefined;
+}
+
+/**
+ * "Data health": whether the numbers above are complete and current. Last on
+ * the page; the freshness caption under the filter row links here.
+ */
+export async function ReportingHealth({
+  supabase,
+  workspaceId,
+  factoryId,
+  periods,
+  showSinceHref,
+}: {
+  supabase: AuthenticatedWorkspaceContext["supabase"];
+  workspaceId: string;
+  factoryId: string;
+  /** Null while the outcome reads failed: coverage is then not shown. */
+  periods: Periods | null;
+  /** The page starting on the given day (YYYY-MM-DD). */
+  showSinceHref: (day: string) => string;
+}) {
+  const health = await readHealth(supabase, workspaceId, factoryId);
   const status = health
     ? projectionStatuses[health.status]
     : { label: "Health unavailable", value: "needs_attention" as const };
   const rebuild = health?.rebuild;
+  const primary = periods?.primary ?? null;
+  const flow = primary ? flowOf(primary) : null;
+  const lanes = primary ? coverageLanes(primary) : null;
+  const sinceDay =
+    primary && flow ? recordingStartDay(primary.window, flow.coverage.lifecycleFrom) : null;
+  const facts: Fact[] = health
+    ? [
+        {
+          label: "Last update",
+          value: health.sourceSnapshotAt
+            ? formatUtcDateTime(health.sourceSnapshotAt)
+            : "Not built yet",
+        },
+        {
+          label: "Waiting to be processed",
+          value:
+            health.lagSeconds === null ? "nothing" : `${formatDuration(health.lagSeconds)} behind`,
+        },
+        {
+          label: "Recording since",
+          value: flow?.coverage.lifecycleFrom
+            ? formatUtcDate(flow.coverage.lifecycleFrom)
+            : "unavailable",
+        },
+        ...(rebuild && rebuild.state !== "idle"
+          ? [
+              {
+                label: "Rebuild",
+                value: `${projectionRebuildLabels[rebuild.state]}${
+                  rebuild.state === "completed" && rebuild.completedAt
+                    ? ` ${formatUtcDateTime(rebuild.completedAt)}`
+                    : rebuild.requestedAt
+                      ? `, requested ${formatUtcDateTime(rebuild.requestedAt)}`
+                      : ""
+                }`,
+              },
+            ]
+          : []),
+        ...(health.pausedAt
+          ? [{ label: "Paused since", value: formatUtcDateTime(health.pausedAt) }]
+          : []),
+        ...(health.failedAt
+          ? [{ label: "Last failure", value: formatUtcDateTime(health.failedAt) }]
+          : []),
+        ...(health.retryAfter
+          ? [{ label: "Next retry", value: formatUtcDateTime(health.retryAfter) }]
+          : []),
+      ]
+    : [];
+  const axisStart = periods?.comparison?.window.from ?? primary?.window.from;
+  const axisEnd = primary?.window.to;
   return (
-    <details>
-      <summary className="cursor-pointer rounded-md px-4 py-3 marker:text-muted hover:bg-control-muted focus-visible:outline-2 focus-visible:outline-accent sm:px-5">
-        <span className="ml-2 inline-flex flex-wrap items-center gap-x-3 gap-y-1 align-middle">
-          <span className="type-section-title">Reporting health</span>
-          <Status compact label={status.label} value={status.value} />
-        </span>
-      </summary>
-      {!health ? (
-        <div className="border-t border-border px-4 py-3 sm:px-5">
-          <p className="type-secondary text-muted">
-            Projection details couldn’t load. Reload this page to try again.
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-3 border-t border-border px-4 py-3 sm:px-5">
-          <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <HealthField label="Lifecycle capture began" text={captureStartedAt} />
-            <HealthField
-              label="Projection snapshot"
-              text={health.sourceSnapshotAt ? timeLabel(health.sourceSnapshotAt) : "Not built yet"}
-            />
-            {health.oldestPendingAt && (
-              <HealthField
-                label="Oldest pending observation"
-                text={timeLabel(health.oldestPendingAt)}
-              />
-            )}
-            <HealthField
-              label="Projection lag"
-              text={
-                health.lagSeconds === null
-                  ? "No queued observations"
-                  : durationLabel(health.lagSeconds)
+    <ContentSection
+      actions={<Status compact label={status.label} value={status.value} />}
+      className="scroll-mt-4"
+      description="Whether the numbers above are complete and up to date."
+      headingId="data-health-heading"
+      id="data-health"
+      title="Data health"
+    >
+      <div className="ui-sheet min-w-0 divide-y divide-border" id="reporting-health" tabIndex={-1}>
+        {!health ? (
+          <SheetNote>
+            Processing details couldn’t load. Reload this page to try again; session work and
+            recording continue.
+          </SheetNote>
+        ) : (
+          <div className="space-y-2 p-4 sm:p-5">
+            <FactList items={facts} layout="inline" />
+            {health.paused && rebuild?.state === "queued" ? (
+              <p className="text-xs text-muted">
+                The queued rebuild starts after processing resumes.
+              </p>
+            ) : null}
+          </div>
+        )}
+        {lanes && axisStart && axisEnd && primary ? (
+          <div className="space-y-2 p-4 sm:p-5">
+            <h3 className="text-sm font-semibold">What each report covers</h3>
+            <Timeline
+              end={axisEnd}
+              label="Recording coverage against the reporting periods"
+              lanes={lanes.map((lane) => ({
+                key: lane.key,
+                label: lane.label,
+                value: coverageText({ from: axisStart, to: axisEnd }, lane.from),
+                spans:
+                  lane.from && Date.parse(lane.from) < Date.parse(axisEnd)
+                    ? [
+                        {
+                          start:
+                            Date.parse(lane.from) > Date.parse(axisStart) ? lane.from : axisStart,
+                          end: axisEnd,
+                          tone: "good" as const,
+                          label: `${lane.label} recorded`,
+                        },
+                      ]
+                    : [],
+              }))}
+              markers={
+                periods?.comparison
+                  ? [{ at: primary.window.from, label: "This period starts" }]
+                  : []
               }
+              start={axisStart}
             />
-            <HealthField
-              label="Rebuild"
-              text={rebuild ? projectionRebuildLabels[rebuild.state] : "Unknown"}
-            />
-            {rebuild?.requestedAt && (
-              <HealthField label="Rebuild requested" text={timeLabel(rebuild.requestedAt)} />
-            )}
-            {rebuild?.completedAt && (
-              <HealthField label="Rebuild completed" text={timeLabel(rebuild.completedAt)} />
-            )}
-            {health?.pausedAt && (
-              <HealthField label="Paused since" text={timeLabel(health.pausedAt)} />
-            )}
-            {health?.failedAt && (
-              <HealthField label="Last projection failure" text={timeLabel(health.failedAt)} />
-            )}
-            {health?.retryAfter && (
-              <HealthField label="Next retry eligible" text={timeLabel(health.retryAfter)} />
-            )}
-          </dl>
-          {health.paused && rebuild?.state === "queued" && (
-            <p className="type-secondary text-muted">
-              The queued rebuild starts after the projection resumes.
+          </div>
+        ) : null}
+        {sinceDay ? (
+          <SheetFoot
+            links={
+              <TextLink href={showSinceHref(sinceDay)}>
+                {`Show since ${formatUtcDate(sinceDay)}`}
+              </TextLink>
+            }
+          >
+            <p>
+              Recording began inside this period, so earlier days have no data. Start the period on
+              the first recorded day to read only recorded days.
             </p>
-          )}
-        </div>
-      )}
-      {health?.canManage && (
-        <details className="border-t border-border" key={`${workspaceId}:${factoryId}`}>
-          <summary className="type-secondary cursor-pointer rounded-md px-4 py-3 font-medium marker:text-muted hover:bg-control-muted focus-visible:outline-2 focus-visible:outline-accent sm:px-5">
-            Advanced
-          </summary>
+          </SheetFoot>
+        ) : null}
+        {health?.canManage ? (
           <ProjectionControls
             factoryId={factoryId}
-            workspaceId={workspaceId}
+            key={`${workspaceId}:${factoryId}`}
             paused={health.paused}
             rebuilding={rebuild?.state === "queued" || rebuild?.state === "building"}
+            workspaceId={workspaceId}
           />
-        </details>
-      )}
-    </details>
-  );
-}
-
-function HealthField({ label, text }: { label: string; text: ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <dt className="type-label text-muted">{label}</dt>
-      <dd className="type-secondary break-words font-medium tabular-nums">{text}</dd>
-    </div>
+        ) : null}
+      </div>
+    </ContentSection>
   );
 }

@@ -1,0 +1,139 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+import { Delta, type DeltaProps } from "@/components/insights/stat-tiles";
+import { cn } from "@/lib/utils";
+
+import type { AnalyticsLabels } from "./analytics-labels";
+import type { Periods } from "./analytics-model";
+import type { AnalyticsQuery } from "./analytics-query";
+import type { AnalyticsHref } from "./analytics-view-shared";
+
+/*
+ * Small layout pieces the Insights kit doesn't have, shared by the Analytics
+ * sections: a sheet footer, a titled block inside a sheet, label | mark |
+ * value | change rows, and the "How is this measured?" disclosure.
+ */
+
+export const linkClass =
+  "rounded-sm text-foreground underline decoration-border-strong underline-offset-4 hover:text-accent hover:decoration-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
+export function TextLink({
+  children,
+  className,
+  href,
+}: {
+  children: ReactNode;
+  className?: string;
+  href: string;
+}) {
+  return (
+    <Link className={cn(linkClass, className)} href={href} prefetch={false}>
+      {children}
+    </Link>
+  );
+}
+
+/** The last row of a sheet: one sentence of context, then links. */
+export function SheetFoot({ children, links }: { children?: ReactNode; links?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border px-4 py-3 text-[13px] leading-5 text-muted sm:px-5">
+      {children ? <div className="min-w-0 max-w-[75ch]">{children}</div> : <span />}
+      {links ? <div className="flex flex-wrap items-center gap-x-4 gap-y-1">{links}</div> : null}
+    </div>
+  );
+}
+
+/** A titled block inside a sheet. */
+export function Panel({
+  aside,
+  caption,
+  children,
+  className,
+  id,
+  title,
+}: {
+  aside?: ReactNode;
+  caption?: ReactNode;
+  children: ReactNode;
+  className?: string;
+  id?: string;
+  title: string;
+}) {
+  return (
+    <section aria-label={title} className={cn("min-w-0 space-y-3 p-4 sm:p-5", className)} id={id}>
+      <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+          {caption ? <p className="text-xs leading-5 text-muted">{caption}</p> : null}
+        </div>
+        {aside}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+export type ValuePair = {
+  key: string;
+  label: ReactNode;
+  sublabel?: ReactNode;
+  mark: ReactNode;
+  value: ReactNode;
+  delta?: DeltaProps | null;
+};
+
+/** Label | mark | value | change, one row per measure (before-and-after dumbbells). */
+export function ValuePairs({ label, rows }: { label: string; rows: readonly ValuePair[] }) {
+  return (
+    <dl
+      aria-label={label}
+      className="grid grid-cols-[minmax(0,max-content)_minmax(72px,1fr)_max-content_minmax(3.5rem,max-content)] items-center gap-x-4 gap-y-3 text-[13px] leading-5"
+    >
+      {rows.map((row) => (
+        <div className="contents" key={row.key}>
+          <dt className="min-w-0">
+            {row.label}
+            {row.sublabel ? <span className="block text-xs text-muted">{row.sublabel}</span> : null}
+          </dt>
+          <dd className="min-w-0">{row.mark}</dd>
+          <dd className="text-right font-semibold tabular-nums">{row.value}</dd>
+          <dd className="min-w-0">{row.delta ? <Delta {...row.delta} /> : null}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function MeasureDetails({ children }: { children: ReactNode }) {
+  return (
+    <details className="group">
+      <summary className="w-fit cursor-pointer rounded-sm text-foreground underline decoration-border-strong underline-offset-4 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+        How is this measured?
+      </summary>
+      <div className="mt-2 max-w-[75ch] space-y-1.5">{children}</div>
+    </details>
+  );
+}
+
+/** A note inside a sheet that says why something is missing and what fills it. */
+export function SheetNote({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="space-y-2 p-4 sm:p-5">
+      <p className="type-secondary max-w-[65ch] text-muted">{children}</p>
+      {action ? <div className="flex flex-wrap gap-2">{action}</div> : null}
+    </div>
+  );
+}
+
+export type AnalyticsSectionProps = {
+  periods: Periods;
+  query: AnalyticsQuery;
+  /** A link to the evidence behind a number (the focused view). */
+  href: AnalyticsHref;
+  /** A link to this page with some filters changed, e.g. the breakdown attribute. */
+  fieldsHref: (
+    changes: Partial<Record<"compare" | "dimension" | "environment" | "from" | "to", string>>,
+  ) => string;
+  labels: AnalyticsLabels;
+};
