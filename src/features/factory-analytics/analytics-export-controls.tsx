@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
+import { formatUtcDateTime, formatUtcRange } from "@/components/insights/format";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
@@ -14,16 +15,6 @@ import {
   analyticsExportReceiptSchema,
   factoryAnalyticsExportsPath,
 } from "./analytics-export-contracts";
-
-const dateTime = new Intl.DateTimeFormat("en-US", {
-  timeZone: "UTC",
-  timeZoneName: "short",
-  year: "numeric",
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
 
 export function AnalyticsExportControls({
   workspaceId,
@@ -136,62 +127,45 @@ export function AnalyticsExportControls({
   }
 
   return (
-    <section
-      aria-labelledby="analytics-export-heading"
-      className="min-w-0 space-y-2 px-4 py-2 sm:px-5"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="sr-only" id="analytics-export-heading">
-            Export analytics
-          </h2>
-          <details className="type-secondary text-muted">
-            <summary className="w-fit cursor-pointer rounded-sm py-1 font-medium hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-              Export scope
-            </summary>
-            <div className="mt-1 max-w-96 space-y-1">
-              <p>
-                Exports factory outcomes for the applied filters, not the selected evidence rows.
-                Scorer trends and routing canaries aren’t included.
-              </p>
-              <p className="type-label">
-                {filters.from} to {filters.to} UTC (end excluded) ·{" "}
-                {filters.compare ? "Includes previous period" : "Current period only"}
-              </p>
-            </div>
-          </details>
-        </div>
-        <button
-          className="ui-button min-h-9 px-3 py-1.5 text-sm"
-          disabled={action.isBusy || downloading !== null}
-          onClick={() => {
-            setMessage(null);
-            void action.run();
-          }}
-          type="button"
-        >
-          <ActionButtonLabel
-            idle={expired || snapshotUnavailable ? "Create new snapshot" : "Create snapshot"}
-            pending={action.isBusy}
-            pendingLabel="Creating snapshot…"
-          />
-        </button>
+    <section aria-labelledby="analytics-export-heading" className="min-w-0 space-y-3">
+      <div className="space-y-1">
+        <h2 className="text-sm font-semibold text-foreground" id="analytics-export-heading">
+          Export analytics
+        </h2>
+        <p className="type-secondary text-muted">
+          Creates one snapshot of the outcomes for these filters, then offers CSV and JSON. Scorer
+          verdicts and the routing change under test aren’t included.
+        </p>
+        <p className="text-xs text-muted">
+          {formatUtcRange(filters.from, filters.to, { endExclusive: true })} ·{" "}
+          {filters.compare ? "Includes the previous period" : "This period only"}
+        </p>
       </div>
+      <button
+        className="ui-button min-h-9 px-3 py-1.5 text-sm"
+        disabled={action.isBusy || downloading !== null}
+        onClick={() => {
+          setMessage(null);
+          void action.run();
+        }}
+        type="button"
+      >
+        <ActionButtonLabel
+          idle={expired || snapshotUnavailable ? "Create new snapshot" : "Create snapshot"}
+          pending={action.isBusy}
+          pendingLabel="Creating snapshot…"
+        />
+      </button>
       <InlineActionMessage message={message} />
       {snapshot && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border pt-3">
           <p className="type-secondary text-muted" role="status">
             {expired ? "Snapshot expired. " : "Captured "}
             {!expired && (
               <>
-                <time dateTime={snapshot.createdAt}>
-                  {dateTime.format(new Date(snapshot.createdAt))}
-                </time>
-                . Expires{" "}
-                <time dateTime={snapshot.expiresAt}>
-                  {dateTime.format(new Date(snapshot.expiresAt))}
-                </time>
-                .
+                <time dateTime={snapshot.createdAt}>{formatUtcDateTime(snapshot.createdAt)}</time>.
+                Expires{" "}
+                <time dateTime={snapshot.expiresAt}>{formatUtcDateTime(snapshot.expiresAt)}</time>.
               </>
             )}
           </p>
@@ -214,5 +188,52 @@ export function AnalyticsExportControls({
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * The header's one action. The panel stays mounted while closed so a created
+ * snapshot and its download links survive closing and reopening it.
+ */
+export function AnalyticsExportMenu(props: Parameters<typeof AnalyticsExportControls>[0]) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: PointerEvent) => {
+      if (root.current && !root.current.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [open]);
+  return (
+    <div
+      className="relative"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && open) {
+          setOpen(false);
+          root.current?.querySelector<HTMLButtonElement>("button[aria-controls]")?.focus();
+        }
+      }}
+      ref={root}
+    >
+      <button
+        aria-controls={panelId}
+        aria-expanded={open}
+        className="ui-button min-h-9 px-3 py-1.5 text-sm"
+        onClick={() => setOpen((value) => !value)}
+        type="button"
+      >
+        Export
+      </button>
+      <div
+        className="absolute right-0 z-30 mt-2 w-[min(24rem,calc(100vw-2rem))] rounded-[6px] border border-border bg-sheet p-4 shadow-lg"
+        hidden={!open}
+        id={panelId}
+      >
+        <AnalyticsExportControls {...props} />
+      </div>
+    </div>
   );
 }

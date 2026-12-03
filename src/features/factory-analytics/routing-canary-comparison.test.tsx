@@ -109,6 +109,10 @@ const alert: RoutingCanaryAlert = {
 
 afterEach(cleanup);
 
+function openAllMeasures() {
+  screen.getByText("All measures by group").closest("details")!.open = true;
+}
+
 it("shows assigned arms, support, retry-inclusive usage and links to exact revisions", () => {
   render(
     <RoutingCanaryComparison
@@ -118,12 +122,17 @@ it("shows assigned arms, support, retry-inclusive usage and links to exact revis
       workspaceSlug="acme"
     />,
   );
-  const region = within(screen.getByRole("region", { name: "Routing canary" }));
+  const region = within(screen.getByRole("region", { name: "Routing change under test" }));
+  openAllMeasures();
   expect(region.getByText("invoice-delivery · 12.75% candidate share target")).toBeVisible();
   expect(
     region.getByText("Needs at least 5 sessions per group. 4 sessions outside this task class."),
   ).toBeVisible();
   expect(region.getByText("Comparable")).toBeVisible();
+  expect(
+    region.getByRole("img", { name: /Scored pass rate, baseline to candidate/ }),
+  ).toBeVisible();
+  expect(region.getByRole("link", { name: "Open release #8" })).toBeVisible();
   expect(region.getByRole("link", { name: "Release #7" })).toHaveAttribute(
     "href",
     `/w/acme/settings/factory-definition?factory=${id(9)}&revision=${report.canary.baselineRevisionId}&activation=7#revision-history`,
@@ -171,7 +180,8 @@ it("distinguishes unavailable measurements from zero and explains an inconclusiv
       workspaceSlug="acme"
     />,
   );
-  const region = within(screen.getByRole("region", { name: "Routing canary" }));
+  const region = within(screen.getByRole("region", { name: "Routing change under test" }));
+  openAllMeasures();
   expect(region.getByText("Inconclusive", { exact: true })).toBeVisible();
   expect(
     within(region.getByRole("list", { name: "Comparison limits" })).getAllByRole("listitem"),
@@ -185,6 +195,12 @@ it("distinguishes unavailable measurements from zero and explains an inconclusiv
   expect(routingEvidence.getAllByText("0 unverified or mismatched")).toHaveLength(2);
   expect(routingEvidence.getByText("2 overrides · 2 fallbacks")).toBeVisible();
   expect(
+    region.getByText(
+      /2 overrides, 2 fallbacks, 0 with unverified or mismatched execution\. A session can appear in more than one count\./,
+    ),
+  ).toBeVisible();
+  expect(region.queryByText(/followed the assignment/)).not.toBeInTheDocument();
+  expect(
     within(region.getByRole("row", { name: /Scored pass rate/ })).getByText("Unavailable"),
   ).toBeVisible();
   const spend = within(region.getByRole("row", { name: /Known spend/ }));
@@ -192,7 +208,8 @@ it("distinguishes unavailable measurements from zero and explains an inconclusiv
   expect(spend.getByText(/13 unavailable · 1 pending/)).toBeVisible();
   expect(region.queryByRole("link")).toBeNull();
   expect(region.queryByText(report.canary.candidateRevisionId)).toBeNull();
-  expect(region.getByText(/Independent of the reporting dates/)).toBeVisible();
+  expect(region.getByText(/ignores the range above/)).toBeVisible();
+  expect(region.getByText(/Needs at least 5 sessions per group/)).toBeVisible();
 });
 
 it("keeps a missing exact comparison unavailable", () => {
@@ -203,7 +220,7 @@ it("keeps a missing exact comparison unavailable", () => {
       workspaceSlug="acme"
     />,
   );
-  expect(screen.getByText("This canary comparison is unavailable.")).toBeVisible();
+  expect(screen.getByText(/This canary comparison is unavailable/)).toBeVisible();
   expect(screen.queryByRole("table")).toBeNull();
 });
 
@@ -221,7 +238,10 @@ it("links the live report to the exact retained alert while keeping live metrics
     "href",
     href,
   );
-  expect(screen.getByText("$0.25")).toBeVisible();
+  openAllMeasures();
+  expect(
+    within(screen.getByRole("row", { name: /Mean spend per complete session/ })).getByText("$0.25"),
+  ).toBeVisible();
   expect(screen.queryByRole("region", { name: "Retained routing alert evidence" })).toBeNull();
 });
 

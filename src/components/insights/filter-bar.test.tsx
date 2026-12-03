@@ -125,6 +125,23 @@ describe("SegmentedControl", () => {
     expect(onValueChange).toHaveBeenCalledWith("7d");
   });
 
+  it("announces a panel a button option opens, and only for that option", () => {
+    const items = (expanded: boolean) => [
+      { label: "7d", value: "7d" },
+      { controls: "dates", expanded, label: "Custom", value: "custom" },
+    ];
+    const { rerender } = render(
+      <SegmentedControl items={items(false)} label="Period" value="7d" />,
+    );
+    const custom = screen.getByRole("button", { name: "Custom" });
+    expect(custom).toHaveAttribute("aria-expanded", "false");
+    expect(custom).not.toHaveAttribute("aria-controls");
+    expect(screen.getByRole("button", { name: "7d" })).not.toHaveAttribute("aria-expanded");
+    rerender(<SegmentedControl items={items(true)} label="Period" value="7d" />);
+    expect(custom).toHaveAttribute("aria-expanded", "true");
+    expect(custom).toHaveAttribute("aria-controls", "dates");
+  });
+
   it("uses links with aria-current for server pages", () => {
     render(
       <SegmentedControl

@@ -432,6 +432,7 @@ type EvidencePage<Metric extends AnalyticsEvidenceSelection["metric"], Item> = {
   items: Item[];
   nextCursor: string | null;
   sessionNumbers: Record<string, number>;
+  sessionTitles: Record<string, string>;
 };
 export type AnalyticsEvidence =
   | (EvidencePage<"flow", z.infer<typeof flowEvidence>> & { metricRevision: number })
@@ -501,19 +502,24 @@ async function evidencePage<
 ): Promise<EvidencePage<Metric, Item>> {
   const sessionIds = [...new Set(items.map((item) => item.sessionId))];
   const sessionNumbers: Record<string, number> = {};
+  const sessionTitles: Record<string, string> = {};
   if (sessionIds.length > 0) {
     const { data } = await context.supabase
       .from("sessions")
-      .select("id, number")
+      .select("id, number, title")
       .eq("workspace_id", context.workspaceId)
       .eq("factory_id", context.factoryId)
       .in("id", sessionIds);
-    for (const session of data ?? []) sessionNumbers[session.id] = session.number;
+    for (const session of data ?? []) {
+      sessionNumbers[session.id] = session.number;
+      if (session.title.trim()) sessionTitles[session.id] = session.title.trim();
+    }
   }
   return {
     metric,
     items,
     sessionNumbers,
+    sessionTitles,
     nextCursor:
       cursor === null
         ? null

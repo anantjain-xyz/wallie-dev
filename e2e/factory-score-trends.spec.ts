@@ -130,27 +130,18 @@ test("a factory reader inspects frozen score coverage and exact run evidence", a
 
     await page.setViewportSize({ width: 1440, height: 960 });
     await page.getByRole("button", { name: "Switch to light mode" }).click();
-    await page.goto(`${base}/analytics?${scope}`);
-    const revisionPicker = trend.getByRole("combobox", { name: "Scorer revision" });
-    const initialRevisionList = await openDropdownListbox(revisionPicker);
+    await page.goto(`${base}/analytics?${scope}&scorerRevision=${data.revisions[1]}`);
+    // Analytics keeps the verdict chart and coverage; the run list lives on the scorer page.
+    const quality = page.locator("#scorer-trends");
+    const scorerPicker = quality.getByRole("combobox", { name: "Scorer" });
+    await expectDropdownValue(scorerPicker, data.revisions[1]);
+    await expect(quality.getByRole("heading", { name: "Scorer verdicts per day" })).toBeVisible();
     await expect(
-      initialRevisionList.locator(
-        `[role="option"][data-value=${JSON.stringify(data.revisions[1])}]`,
-      ),
-    ).toHaveCount(0);
-    await page.keyboard.press("Escape");
-    await trend.getByRole("link", { name: "Older scorer revisions", exact: true }).click();
-    await selectDropdownOption(revisionPicker, data.revisions[1]);
-    await trend.getByRole("button", { name: "Show revision" }).click();
-    await expectDropdownValue(revisionPicker, data.revisions[1]);
-    await expectDropdownValue(cohortPicker, data.policies[1]);
-    await expect(
-      trend.locator("#scorer-cohort-results").getByText("Missing evidence", { exact: true }),
+      quality.getByRole("heading", { name: "How many runs the scorer saw" }),
     ).toBeVisible();
-    await capture(page, info, "03-analytics-scorer-revision", trend);
-    await trend.getByRole("link", { name: "Open run", exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`/runs/${data.runs[3].runId}#scorer-evaluations$`));
-    await expect(evaluations.getByText("Missing evidence", { exact: true })).toBeVisible();
+    await capture(page, info, "03-analytics-scorer-revision", quality);
+    await quality.getByRole("link", { name: "Scorer details", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/scorers/${data.scorerId}$`));
 
     const restricted = await page.request.get(
       `/api/workspaces/${fixture.workspaceId}/factories/${fixture.siblingFactoryId}/evaluations/${data.runs[0].jobId}`,

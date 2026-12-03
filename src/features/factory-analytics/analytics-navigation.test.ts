@@ -92,7 +92,38 @@ describe("Analytics navigation", () => {
       expect(changed).not.toHaveProperty(key);
     }
     expect(
-      applyAnalyticsFields(fields, core, { ...evidence, period: "compare" }, scorer),
+      applyAnalyticsFields(
+        { ...fields, compare: "off" },
+        core,
+        { ...evidence, period: "compare" },
+        scorer,
+      ),
     ).not.toHaveProperty("metric");
+  });
+
+  it("keeps the requested comparison mode instead of the computed window", () => {
+    const omitted = recoverAnalyticsFilters(
+      { from: "0001-01-01", to: "0001-01-02" },
+      { compareByDefault: true },
+    ).query;
+    expect(omitted.comparison).toBeNull();
+    expect(analyticsCoreFields(factoryId, omitted).compare).toBeUndefined();
+    const off = recoverAnalyticsFilters({ ...dates, compare: "off" }, { compareByDefault: true });
+    expect(analyticsCoreFields(factoryId, off.query).compare).toBe("off");
+    const chosen = recoverAnalyticsFilters(
+      { ...dates, compare: "previous" },
+      { compareByDefault: true },
+    );
+    expect(analyticsCoreFields(factoryId, chosen.query).compare).toBe("previous");
+  });
+
+  it("keeps the default comparison when the user repairs only the dates", () => {
+    const { query, errors } = recoverAnalyticsFilters(
+      { from: "2026-11-08", to: "2026-11-01" },
+      { compareByDefault: true },
+    );
+    expect(errors.range).toBeDefined();
+    expect(query.comparison).not.toBeNull();
+    expect(analyticsCoreFields(factoryId, query).compare).toBeUndefined();
   });
 });

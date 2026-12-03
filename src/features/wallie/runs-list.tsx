@@ -1,26 +1,40 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 
+import { formatUtcDay, formatUtcTime } from "@/components/insights/format";
 import { formatUtcTimestamp } from "@/components/shared/time-format";
 import { TimeDisplay } from "@/components/shared/time-display";
+import { ContentSection } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { Status, agentRunStatusValue } from "@/components/ui/status";
 import { withFactoryQuery } from "@/features/factories/factory-selection";
 import type { WorkspaceRunCatalogItem } from "@/features/wallie/run-catalog";
 import type { RunsListData } from "@/features/wallie/runs-list-data";
 import { RunsListFilters, RunsListRefresh } from "@/features/wallie/runs-list-filters";
+import { LiveRunDuration } from "@/features/wallie/run-live-duration";
+import { RunsInFlightSection, RunsListVerdict } from "@/features/wallie/runs-list-in-flight";
 import {
   RUN_PROVIDER_LABELS,
-  runCatalogCostLabel,
+  isRunActive,
+  runCatalogCostCell,
   runCatalogRowDetail,
+  runDurationLabel,
   runFromListHref,
+  runStatusLabel,
   runsListHasFilters,
   runsListPageHref,
 } from "@/features/wallie/runs-list-state";
 import { workspaceSessionsPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
-import styles from "./runs-ledger.module.css";
+// Below md the table stacks: each row becomes a two-column card with inline labels.
+const TABLE_CLASS =
+  "w-full border-collapse text-[13px] max-md:block max-md:[&_tbody]:block max-md:[&_thead]:sr-only";
+const ROW_CLASS =
+  "border-b border-border last:border-b-0 align-top hover:bg-control-hover focus-within:bg-control-hover max-md:grid max-md:grid-cols-2 max-md:gap-x-4 max-md:gap-y-2 max-md:px-4 max-md:py-3";
+const CELL_CLASS = "min-w-0 px-3 py-3 max-md:p-0 [overflow-wrap:anywhere]";
+const NUMERIC_CELL_CLASS = cn(CELL_CLASS, "tabular-nums md:text-right");
+const MOBILE_LABEL_CLASS = "type-annotation block text-muted md:sr-only";
 
 export function RunsList({
   data,
@@ -38,26 +52,32 @@ export function RunsList({
   const { workspaceSlug, query, state } = data;
   const runs = state.kind === "ready" ? state.page.runs : [];
   const latestHref = runsListPageHref(workspaceSlug, query, undefined, factoryQuery);
+  const clearHref = runsListPageHref(
+    workspaceSlug,
+    { limit: query.limit },
+    undefined,
+    factoryQuery,
+  );
   const sessionsHref = withFactoryQuery(workspaceSessionsPath(workspaceSlug), factoryQuery);
   const filtered = runsListHasFilters(query);
+  const firstRun = state.kind === "ready" && !runs.length && !filtered && !query.cursor;
+  const scope = { workspaceSlug, query, factoryQuery, now: initialNow };
 
   return (
     <PageContainer className="pt-5 sm:pt-10">
       <PageHeader
-        actions={
-          <>
-            {factorySelector}
-            {state.kind === "error" ? null : <RunsListRefresh />}
-          </>
-        }
+        actions={factorySelector}
         actionsRightOnDesktop
         className="mb-4 sm:mb-5"
+        description="Every agent attempt, one row each. See what is in flight now, then open a run for its timeline, budget and transcript."
         title="Runs"
       />
       <RunsListFilters
         key={factoryQuery}
+        canRefresh={state.kind !== "error"}
         factoryQuery={factoryQuery}
         invalidQuery={state.kind === "invalid-query"}
+        loadedAt={state.kind === "ready" ? initialNow : undefined}
         query={query}
         sessionOption={data.sessionOption}
         stages={data.stages}
@@ -72,92 +92,187 @@ export function RunsList({
           : ""}
       </p>
       {state.kind !== "ready" ? (
-        <section className="ui-sheet px-6 py-12 text-center" role="alert">
-          <h2 className="text-sm font-semibold text-foreground">
-            {state.kind === "error"
+        <RunsListNotice
+          action={
+            state.kind === "error" ? (
+              <RunsListRefresh label="Try again" />
+            ) : state.kind === "invalid-query" ? (
+              <Link className="ui-button" href={clearHref} prefetch={false}>
+                Clear filters
+              </Link>
+            ) : (
+              <Link className="ui-button" href={latestHref}>
+                View latest runs
+              </Link>
+            )
+          }
+          alert
+          description={
+            state.kind === "error"
+              ? "The run list could not be read. Nothing here means there are no runs."
+              : state.kind === "invalid-query"
+                ? "This address has a filter value Wallie doesn’t recognize."
+                : "This page link is out of date or belongs to other filters."
+          }
+          title={
+            state.kind === "error"
               ? "Runs couldn’t load"
               : state.kind === "invalid-query"
                 ? "Invalid run filters"
-                : "This page of runs is unavailable"}
-          </h2>
-          {state.kind !== "invalid-query" ? (
-            <div className="mt-5">
-              {state.kind === "error" ? (
-                <RunsListRefresh label="Try again" />
-              ) : (
-                <Link className="ui-button" href={latestHref}>
-                  View latest runs
-                </Link>
-              )}
-            </div>
-          ) : null}
-        </section>
-      ) : runs.length === 0 ? (
-        <section className="ui-sheet border-dashed px-6 py-14 text-center">
-          <h2 className="text-sm font-semibold text-foreground">
-            {query.cursor ? "No older runs" : filtered ? "No matching runs" : "No runs yet"}
-          </h2>
-          {query.cursor ? (
-            <Link className="ui-button mt-4" href={latestHref}>
-              Latest runs
+                : "This page of runs is unavailable"
+          }
+        />
+      ) : firstRun ? (
+        <RunsListNotice
+          action={
+            <Link className="ui-button" href={sessionsHref}>
+              View sessions
             </Link>
-          ) : filtered ? null : (
-            <>
-              <p className="mt-2 text-sm text-muted">
-                Runs appear here when a session starts work.
-              </p>
-              <Link className="ui-button mt-4" href={sessionsHref}>
-                View sessions
-              </Link>
-            </>
-          )}
-        </section>
+          }
+          description="A run is one agent attempt at a stage. Runs appear here when a session starts work."
+          title="No runs yet"
+        />
       ) : (
-        <>
-          <div className="ui-sheet">
-            <div aria-hidden="true" className={cn(styles.columns, styles.columnLabels)}>
-              <span>Status</span>
-              <span>Work</span>
-              <span>Harness</span>
-              <span className="text-end">Created</span>
-            </div>
-            <ol
-              aria-label={factoryName ? `Runs in ${factoryName}` : "Runs"}
-              className="divide-y divide-border"
-            >
-              {runs.map((run) => (
-                <RunListRow
-                  key={run.id}
-                  factoryName={data.factoryNames?.[run.factoryId]}
-                  initialNow={initialNow}
-                  run={run}
-                  href={runFromListHref(workspaceSlug, run.id, query, factoryQuery)}
-                />
-              ))}
-            </ol>
-          </div>
-          {query.cursor || state.page.nextCursor ? (
-            <nav aria-label="Run list pages" className="mt-5 flex flex-wrap justify-end gap-2">
-              {query.cursor ? (
-                <Link className="ui-button" href={latestHref} prefetch={false}>
-                  Latest runs
-                </Link>
-              ) : null}
-              {state.page.nextCursor ? (
-                <Link
-                  className="ui-button"
-                  href={runsListPageHref(workspaceSlug, query, state.page.nextCursor, factoryQuery)}
-                  prefetch={false}
-                >
-                  Older runs
-                </Link>
-              ) : null}
-            </nav>
+        <div className="space-y-8">
+          {data.inFlight?.kind === "ready" ? (
+            <RunsListVerdict inFlight={data.inFlight} now={initialNow} />
           ) : null}
-        </>
+          {data.inFlight ? (
+            <RunsInFlightSection
+              factoryNames={data.factoryNames}
+              inFlight={data.inFlight}
+              scope={scope}
+            />
+          ) : null}
+          <ContentSection
+            description="One row per attempt, newest first. Open a run to see its timeline, budget and transcript."
+            headingId="runs-table-heading"
+            id="runs-table"
+            title={query.cursor ? "Older runs" : "All runs"}
+          >
+            {runs.length === 0 ? (
+              <RunsListNotice
+                action={
+                  query.cursor ? (
+                    <Link className="ui-button" href={latestHref}>
+                      Latest runs
+                    </Link>
+                  ) : (
+                    <Link className="ui-button" href={clearHref} prefetch={false}>
+                      Clear filters
+                    </Link>
+                  )
+                }
+                description={
+                  query.cursor
+                    ? "Every older run has been shown."
+                    : "Widen or clear the filters to see more runs."
+                }
+                title={query.cursor ? "No older runs" : "No runs match these filters"}
+              />
+            ) : (
+              <div className="ui-sheet min-w-0">
+                <div className="md:overflow-x-auto">
+                  <table
+                    aria-label={factoryName ? `Runs in ${factoryName}` : "Runs"}
+                    className={TABLE_CLASS}
+                  >
+                    <thead>
+                      <tr className="type-annotation border-b border-border text-left font-semibold uppercase tracking-[0.06em] text-muted">
+                        <th className="px-3 py-2.5 ps-4 sm:ps-5" scope="col">
+                          Run
+                        </th>
+                        <th className="px-3 py-2.5" scope="col">
+                          Status
+                        </th>
+                        <th className="px-3 py-2.5" scope="col">
+                          Harness
+                        </th>
+                        <th className="px-3 py-2.5 text-right" scope="col">
+                          Duration
+                        </th>
+                        <th className="px-3 py-2.5 text-right" scope="col">
+                          Cost
+                        </th>
+                        <th className="px-3 py-2.5 pe-4 text-right sm:pe-5" scope="col">
+                          Started
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {runs.map((run) => (
+                        <RunListRow
+                          key={run.id}
+                          factoryName={data.factoryNames?.[run.factoryId]}
+                          initialNow={initialNow}
+                          run={run}
+                          href={runFromListHref(workspaceSlug, run.id, query, factoryQuery)}
+                        />
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 sm:px-5">
+                  <p className="type-annotation text-muted">
+                    {runs.length} {runs.length === 1 ? "run" : "runs"} on this page. Times are UTC.
+                  </p>
+                  {query.cursor || state.page.nextCursor ? (
+                    <nav aria-label="Run list pages" className="flex flex-wrap gap-2">
+                      {query.cursor ? (
+                        <Link className="ui-button" href={latestHref} prefetch={false}>
+                          Latest runs
+                        </Link>
+                      ) : null}
+                      {state.page.nextCursor ? (
+                        <Link
+                          className="ui-button"
+                          href={runsListPageHref(
+                            workspaceSlug,
+                            query,
+                            state.page.nextCursor,
+                            factoryQuery,
+                          )}
+                          prefetch={false}
+                        >
+                          Older runs
+                        </Link>
+                      ) : null}
+                    </nav>
+                  ) : null}
+                </div>
+              </div>
+            )}
+          </ContentSection>
+        </div>
       )}
     </PageContainer>
   );
+}
+
+function RunsListNotice({
+  action,
+  alert = false,
+  description,
+  title,
+}: {
+  action?: ReactNode;
+  alert?: boolean;
+  description?: ReactNode;
+  title: string;
+}) {
+  return (
+    <section className="ui-sheet space-y-3 p-4 sm:p-5" role={alert ? "alert" : undefined}>
+      <h2 className="type-section-title">{title}</h2>
+      {description ? <p className="type-secondary max-w-[65ch] text-muted">{description}</p> : null}
+      {action ? <div className="flex flex-wrap gap-2">{action}</div> : null}
+    </section>
+  );
+}
+
+function startedLabel(value: string, now: string) {
+  return formatUtcDay(value) === formatUtcDay(now)
+    ? formatUtcTime(value)
+    : `${formatUtcDay(value)}, ${formatUtcTime(value)}`;
 }
 
 function RunListRow({
@@ -173,46 +288,15 @@ function RunListRow({
 }) {
   const attemptLabel = run.stageOrdinal === null ? null : `Attempt ${run.stageOrdinal}`;
   const detail = runCatalogRowDetail(run);
-  const cost = runCatalogCostLabel(run);
+  const cost = runCatalogCostCell(run);
   const hasDetail = Boolean(detail.cause || detail.action || detail.superseded);
+  const duration = runDurationLabel(run, initialNow);
   return (
-    <li
-      className={cn(
-        styles.columns,
-        "group min-w-0 py-3 first:rounded-t-md last:rounded-b-md focus-within:bg-control-hover hover:bg-control-hover",
-      )}
-    >
-      <div className={styles.status}>
-        <Status
-          compact
-          label={
-            run.interrupted ? "Interrupted" : run.status === "started" ? "Starting" : undefined
-          }
-          value={agentRunStatusValue(run.status)}
-        />
-        {hasDetail ? (
-          <p className={styles.detail}>
-            {detail.cause ? <span className="text-foreground">{detail.cause}</span> : null}
-            {detail.cause && (detail.action || detail.superseded) ? <span>{" · "}</span> : null}
-            {detail.action ? (
-              <span className="font-medium text-warning">
-                {detail.action}
-                {detail.retryAt ? (
-                  <>
-                    {" · "}
-                    <TimeDisplay initialNow={initialNow} value={detail.retryAt} />
-                  </>
-                ) : null}
-              </span>
-            ) : null}
-            {detail.superseded ? <span>Newer attempt exists</span> : null}
-          </p>
-        ) : null}
-      </div>
-      <div className={cn(styles.work, "min-w-0")}>
+    <tr className={ROW_CLASS}>
+      <td className={cn(CELL_CLASS, "ps-4 max-md:col-span-2 sm:ps-5")}>
         <Link
           aria-label={`${run.sessionTitle} — ${run.stageName ?? "Session"}, ${attemptLabel?.toLowerCase() ?? `created ${formatUtcTimestamp(run.createdAt)}`}`}
-          className="type-body rounded-sm font-semibold text-foreground [overflow-wrap:anywhere] group-hover:text-accent"
+          className="type-body rounded-sm font-semibold text-foreground hover:text-accent"
           href={href}
           prefetch={false}
         >
@@ -249,17 +333,64 @@ function RunListRow({
             </span>
           ) : null}
         </div>
-      </div>
-      <div className="type-secondary flex min-w-0 flex-wrap items-baseline gap-x-2 [overflow-wrap:anywhere] lg:block">
-        <span className="sr-only">Harness: </span>
+      </td>
+      <td className={cn(CELL_CLASS, "max-md:col-span-2")}>
+        <Status compact label={runStatusLabel(run)} value={agentRunStatusValue(run.status)} />
+        {hasDetail ? (
+          <p className="mt-1 text-xs text-muted">
+            {detail.cause ? <span className="text-foreground">{detail.cause}</span> : null}
+            {detail.cause && (detail.action || detail.superseded) ? <span>{" · "}</span> : null}
+            {detail.action ? (
+              <span className="font-medium text-warning">
+                {detail.action}
+                {detail.retryAt ? (
+                  <>
+                    {" · "}
+                    <TimeDisplay initialNow={initialNow} value={detail.retryAt} />
+                  </>
+                ) : null}
+              </span>
+            ) : null}
+            {detail.superseded ? <span>Newer attempt exists</span> : null}
+          </p>
+        ) : null}
+      </td>
+      <td className={CELL_CLASS}>
+        <span className={MOBILE_LABEL_CLASS}>Harness</span>
         <span>{RUN_PROVIDER_LABELS[run.modelProvider] ?? run.modelProvider}</span>
-        <span className="text-xs text-muted lg:block">{run.modelName}</span>
-      </div>
-      <div className="type-secondary min-w-0 text-end text-muted tabular-nums [overflow-wrap:anywhere]">
-        <span className="sr-only">Created: </span>
-        <TimeDisplay initialNow={initialNow} value={run.createdAt} variant="relative" />
-        {cost ? <p className="text-xs">{cost}</p> : null}
-      </div>
-    </li>
+        <span className="block text-xs text-muted">{run.modelName}</span>
+      </td>
+      <td className={NUMERIC_CELL_CLASS}>
+        <span className={MOBILE_LABEL_CLASS}>Duration</span>
+        <span className={cn(!run.startedAt || duration === "unavailable" ? "text-muted" : "")}>
+          {run.startedAt && !run.finishedAt && isRunActive(run.status) ? (
+            <LiveRunDuration initialNow={initialNow} startedAt={run.startedAt} style="short" />
+          ) : (
+            duration
+          )}
+        </span>
+      </td>
+      <td className={NUMERIC_CELL_CLASS}>
+        <span className={MOBILE_LABEL_CLASS}>Cost</span>
+        <span className={cost.known ? undefined : "text-muted"}>{cost.value}</span>
+        {cost.note ? <span className="block text-xs text-muted">{cost.note}</span> : null}
+      </td>
+      <td className={cn(NUMERIC_CELL_CLASS, "pe-4 sm:pe-5")}>
+        <span className={MOBILE_LABEL_CLASS}>Started</span>
+        {run.startedAt ? (
+          <span>{startedLabel(run.startedAt, initialNow)}</span>
+        ) : (
+          <span className="text-muted">not started</span>
+        )}
+        <span className="block text-xs text-muted">
+          {run.startedAt ? null : run.status === "queued" ? "queued " : "created "}
+          <TimeDisplay
+            initialNow={initialNow}
+            value={run.startedAt ?? run.createdAt}
+            variant="relative"
+          />
+        </span>
+      </td>
+    </tr>
   );
 }
