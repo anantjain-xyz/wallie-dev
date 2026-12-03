@@ -3,7 +3,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ColumnChart, LineChart, ScatterChart } from "./charts";
 
@@ -291,6 +291,26 @@ describe("ScatterChart", () => {
       ["baseline", "$0.70", "90%", ""],
       ["beaten", "$0.50", "70%", ""],
     ]);
+  });
+
+  it("draws points that share a label without a duplicate-key warning", () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { container } = render(
+      <ScatterChart
+        points={[
+          { label: "same", x: 0.1, y: 0.5 },
+          { label: "same", x: 0.2, y: 0.6 },
+        ]}
+        title="Repeated labels"
+        xFormat="usd"
+        xLabel="Cost"
+        yFormat="pct"
+        yLabel="Pass rate"
+      />,
+    );
+    expect(container.querySelectorAll('[data-tip="same"]')).toHaveLength(2);
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
   });
 
   it("joins frontier points with a step line and rings the emphasised point", () => {

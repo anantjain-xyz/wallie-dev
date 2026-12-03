@@ -2,7 +2,7 @@
 
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { FactList, NextSteps, Stepper } from "./lists";
 
@@ -26,6 +26,26 @@ describe("Stepper", () => {
     expect(items[1]).toHaveAttribute("aria-current", "step");
     expect(items[2]).not.toHaveAttribute("aria-current");
     expect(items[2]).toHaveTextContent("3ActivateNot started");
+  });
+});
+
+describe("Stepper keys", () => {
+  it("renders repeated step labels without a duplicate-key warning", () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    render(
+      <Stepper
+        label="Review loop"
+        steps={[
+          { label: "Review", state: "done" },
+          { label: "Revise", state: "done" },
+          { key: "second-review", label: "Review", state: "current" },
+          { label: "Review", state: "upcoming" },
+        ]}
+      />,
+    );
+    expect(screen.getAllByRole("listitem")).toHaveLength(4);
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
   });
 });
 

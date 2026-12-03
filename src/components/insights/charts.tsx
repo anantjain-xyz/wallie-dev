@@ -775,7 +775,7 @@ export function ScatterChart(props: ScatterChartProps) {
             />
           </svg>
         ) : null}
-        {points.map((point) => {
+        {points.map((point, pointIndex) => {
           const color = point.color
             ? seriesColor(point.color, 0)
             : point.frontier
@@ -792,7 +792,8 @@ export function ScatterChart(props: ScatterChartProps) {
                 { name: props.yLabel, value: formatValue(point.y, yFormat) },
                 ...(point.note ? [{ name: point.note, value: "" }] : []),
               ])}
-              key={point.label}
+              // Labels can repeat (two configs with one name); the position cannot.
+              key={pointIndex}
             >
               <circle
                 className="ui-viz-dot"
