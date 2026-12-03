@@ -2,13 +2,15 @@
 
 import { useState } from "react";
 
-import { FILTER_CONTROL_CLASS } from "@/components/ui/filter-controls";
-import { SelectField } from "@/components/ui/select";
+import { FilterSelect } from "@/components/insights/filter-select";
 import {
   failureRevisionPageSchema,
   type FailureRevisionOption,
   type FailureRevisionPage,
 } from "@/lib/factory-failures/cohort-contracts";
+
+/** Picking this option loads the next page of revisions into the list. */
+export const OLDER_REVISIONS_VALUE = "__older__";
 
 export function FailureRevisionPicker({
   endpoint,
@@ -23,30 +25,30 @@ export function FailureRevisionPicker({
   selected: string;
   pinned: FailureRevisionOption[];
 }) {
-  const [olderPage, setOlderPage] = useState<FailureRevisionPage | null>(null);
-  const [retained, setRetained] = useState<FailureRevisionOption>();
+  // Older pages are appended rather than swapped in, so the list only grows
+  // and the selected revision never drops out of it.
+  const [loaded, setLoaded] = useState<FailureRevisionOption[]>([]);
+  const [next, setNext] = useState(initialPage.next);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
-  const page = olderPage ?? initialPage;
   const options = Array.from(
     new Map(
-      [...(retained ? [retained] : []), ...pinned, ...page.options].map((option) => [
-        option.id,
-        option,
-      ]),
+      [...pinned, ...initialPage.options, ...loaded].map((option) => [option.id, option]),
     ).values(),
   );
 
   async function loadOlder() {
-    if (!page.next || pending) return;
+    if (!next || pending) return;
     setPending(true);
     setFailed(false);
     try {
       const url = new URL(endpoint, window.location.origin);
-      url.searchParams.set("before", page.next);
+      url.searchParams.set("before", next);
       const response = await fetch(url, { cache: "no-store" });
       if (!response.ok) throw new Error();
-      setOlderPage(failureRevisionPageSchema.parse(await response.json()));
+      const page = failureRevisionPageSchema.parse(await response.json());
+      setLoaded((previous) => [...previous, ...page.options]);
+      setNext(page.next);
     } catch {
       setFailed(true);
     } finally {
@@ -55,56 +57,42 @@ export function FailureRevisionPicker({
   }
 
   return (
-    <div className="min-w-0 space-y-2">
-      <SelectField
+    <>
+      <FilterSelect
+        className="max-w-[22rem]"
+        label="Factory revision"
         name="revision"
-        label="Factory definition revision"
-        labelClassName="type-label"
-        value={selected}
         onValueChange={(id) => {
-          setRetained(options.find((option) => option.id === id));
-          onValueChange(id);
+          if (id === OLDER_REVISIONS_VALUE) void loadOlder();
+          else onValueChange(id);
         }}
         options={[
-          { label: "Any revision", value: "" },
-          ...options.map(({ id, label, detail }) => ({
-            label: detail ? `${label} · ${detail}` : label,
-            value: id,
-          })),
+          { label: "Any", value: "" },
+          ...options.map(({ id, label, detail }) => {
+            // The control already says "Factory revision".
+            const name = label.replace(/^Factory revision · /, "");
+            return { label: detail ? `${name} · ${detail}` : name, value: id };
+          }),
+          ...(next
+            ? [
+                {
+                  disabled: pending,
+                  label: pending ? "Loading older revisions…" : "Show older revisions",
+                  value: OLDER_REVISIONS_VALUE,
+                },
+              ]
+            : []),
         ]}
-        triggerClassName={FILTER_CONTROL_CLASS}
-        wrap
+        value={selected}
       />
-      {olderPage || page.next ? (
-        <div className="flex flex-wrap items-center gap-x-3">
-          {olderPage ? (
-            <button
-              className="ui-button"
-              type="button"
-              onClick={() => {
-                setOlderPage(null);
-                setFailed(false);
-              }}
-              disabled={pending}
-            >
-              Latest revisions
-            </button>
-          ) : null}
-          {page.next ? (
-            <button className="ui-button" type="button" onClick={loadOlder} disabled={pending}>
-              {pending ? "Loading revisions…" : "Older revisions"}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-      <p className={pending || olderPage ? "type-annotation text-muted" : "sr-only"} role="status">
-        {pending ? "Loading revisions…" : olderPage ? "Showing older revisions." : ""}
-      </p>
+      <span className="sr-only" role="status">
+        {pending ? "Loading older revisions…" : loaded.length ? "Older revisions added." : ""}
+      </span>
       {failed ? (
-        <p className="type-secondary text-muted" role="alert">
-          Couldn’t load older revisions. Try again.
-        </p>
+        <span className="type-secondary basis-full text-muted" role="alert">
+          Couldn’t load older revisions. Open the list and try again.
+        </span>
       ) : null}
-    </div>
+    </>
   );
 }

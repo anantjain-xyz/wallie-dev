@@ -111,7 +111,7 @@ test("reviews recurring failures and preserves source evidence across filters, s
     await signInViaMagicLink(page, groupsPath, { baseURL: fixture.app, email: fixture.ownerEmail });
     await expect(page.getByRole("heading", { name: "Failure groups", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: /^reconciliation-tests · .+ · / })).toBeVisible();
-    await expect(main.getByText("Ready to investigate", { exact: true })).toBeVisible();
+    await expect(main.getByText("Ready to investigate", { exact: true }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: /^Reconciliation quality · .+ · / })).toBeVisible();
     const insightsSections = page.getByRole("navigation", { name: "Insights sections" });
     const improvements = insightsSections.getByRole("link", { name: "Improvements", exact: true });
@@ -120,7 +120,7 @@ test("reviews recurring failures and preserves source evidence across filters, s
       `/w/${fixture.slug}/improvements?factory=${fixture.factoryId}`,
     );
     await expectInsightsSidebars(page, "Failure groups");
-    await expect(main.getByText("Missing evidence")).toBeVisible();
+    await expect(main.getByText(/Evidence missing for some runs/).first()).toBeVisible();
     await capture(page, info, "01-failure-groups-desktop");
 
     await page.setViewportSize({ width: 390, height: 844 });
@@ -140,20 +140,16 @@ test("reviews recurring failures and preserves source evidence across filters, s
     await expect(
       insightsSections.getByRole("link", { name: "Failure groups", exact: true }),
     ).toHaveAttribute("aria-current", "page");
-    const symptom = page.getByRole("combobox", { name: "Symptom", exact: true });
-    const revision = page.getByRole("combobox", {
-      name: "Factory definition revision",
-      exact: true,
-    });
+    // A filter select is named by its label followed by its current value.
+    const symptom = page.getByRole("combobox", { name: /^Failure type\b/ });
+    const revision = page.getByRole("combobox", { name: /^Factory revision\b/ });
     await selectDropdownOption(symptom, "validation");
     await expect(page).toHaveURL(/[?&]symptom=validation(?:&|$)/);
     await symptom.focus();
     await symptom.press("Tab");
     await expect(revision).toBeFocused();
     const revisions = await openDropdownListbox(revision);
-    await revisions
-      .getByRole("option", { name: /Factory revision · Activation \d+ · .* · Active · / })
-      .click();
+    await revisions.getByRole("option", { name: /^Activation \d+ · .* · Active · / }).click();
     await expectDropdownValue(revision, seeded.revisions[1]);
     await expect(page).toHaveURL(new RegExp(`revision=${seeded.revisions[1]}`));
     expect(new URL(page.url()).searchParams.get("symptom")).toBe("validation");
@@ -168,8 +164,10 @@ test("reviews recurring failures and preserves source evidence across filters, s
     await expect(
       page.getByRole("heading", { name: "Validation failure", exact: true }),
     ).toBeVisible();
-    await expect(main.getByText("Evidence unavailable", { exact: false })).toBeVisible();
-    await expect(page.getByRole("link", { name: /^Open validation evidence for / })).toHaveCount(0);
+    await expect(
+      main.getByRole("cell", { name: "Unavailable", exact: true }).first(),
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: /^Open check output for / })).toHaveCount(0);
     await capture(page, info, "03-missing-evidence-mobile");
 
     const emptyGroups = new URL(groupsPath, fixture.app);
@@ -187,10 +185,13 @@ test("reviews recurring failures and preserves source evidence across filters, s
     await expect(page).toHaveURL(new URL(groupsPath, fixture.app).href);
     await expectDropdownValue(symptom, "");
     await expectDropdownValue(revision, "");
-    await expectDropdownValue(
-      page.getByRole("combobox", { name: "Review state", exact: true }),
-      "",
-    );
+    // Review state is a set of chips; none is current once filters are cleared.
+    for (const chip of ["Open", "Dismissed", "Split"]) {
+      await expect(main.getByRole("link", { name: chip, exact: true })).not.toHaveAttribute(
+        "aria-current",
+        "true",
+      );
+    }
     await capture(page, info, "04a-cleared-filter-inputs");
 
     await page.setViewportSize({ width: 1440, height: 960 });
@@ -255,10 +256,11 @@ test("reviews recurring failures and preserves source evidence across filters, s
     const cancel = confirmation.getByRole("button", { name: "Cancel", exact: true });
     await expect(cancel).toBeFocused();
     await cancel.press("Enter");
-    await expect(main.getByText("Open", { exact: true })).toBeVisible();
+    await expect(confirmation).toHaveCount(0);
+    await expect(main.getByText("Dismissed", { exact: true })).toHaveCount(0);
     await dismiss.click();
     await confirmation.getByRole("button", { name: "Dismiss group", exact: true }).click();
-    await expect(main.getByText("Dismissed", { exact: true })).toBeVisible();
+    await expect(main.getByText("Dismissed", { exact: true }).first()).toBeVisible();
     await expect(evaluation).toBeVisible();
     await expect(page.getByRole("button", { name: "Dismiss group" })).toHaveCount(0);
     await capture(page, info, "05-dismissed-group-desktop");
@@ -267,30 +269,26 @@ test("reviews recurring failures and preserves source evidence across filters, s
     const originalGroup = page.getByRole("link", { name: /^reconciliation-tests · / });
     const originalGroupPath = z.string().parse(await originalGroup.getAttribute("href"));
     await originalGroup.click();
-    await expect(page.getByRole("link", { name: /^Open validation evidence for / })).toHaveCount(
-      25,
-    );
-    await expect(
-      page.getByRole("link", { name: "Producing configuration", exact: true }),
-    ).toHaveCount(25);
+    await expect(page.getByRole("link", { name: /^Open check output for / })).toHaveCount(25);
     const staleReviewer = await page.context().newPage();
     try {
       await staleReviewer.goto(originalGroupPath);
       await expect(
         staleReviewer.getByRole("heading", { name: "reconciliation-tests", exact: true }),
       ).toBeVisible();
-      await page.getByRole("textbox", { name: "Reviewed label" }).fill(reviewedLabel);
-      await page.getByRole("button", { name: "Save label", exact: true }).click();
+      await page.getByRole("button", { name: "Rename group", exact: true }).click();
+      const rename = page.getByRole("dialog", { name: "Rename group" });
+      await rename.getByRole("textbox", { name: "Group name" }).fill(reviewedLabel);
+      await rename.getByRole("button", { name: "Save name", exact: true }).click();
+      await expect(rename).toHaveCount(0);
       await expect(page.getByRole("heading", { name: reviewedLabel, exact: true })).toBeVisible();
 
-      await staleReviewer
-        .getByRole("textbox", { name: "Reviewed label" })
-        .fill("Superseded review");
-      await staleReviewer.getByRole("button", { name: "Save label", exact: true }).click();
-      await expect(staleReviewer.locator("#main-content").getByRole("alert")).toContainText(
-        "Reload it before saving",
-      );
-      await staleReviewer.getByRole("button", { name: "Reload group", exact: true }).click();
+      await staleReviewer.getByRole("button", { name: "Rename group", exact: true }).click();
+      const staleRename = staleReviewer.getByRole("dialog", { name: "Rename group" });
+      await staleRename.getByRole("textbox", { name: "Group name" }).fill("Superseded review");
+      await staleRename.getByRole("button", { name: "Save name", exact: true }).click();
+      await expect(staleRename.getByRole("alert")).toContainText("Reload it before saving");
+      await staleRename.getByRole("button", { name: "Reload group", exact: true }).click();
       await expect(
         staleReviewer.getByRole("heading", { name: reviewedLabel, exact: true }),
       ).toBeVisible();
@@ -299,7 +297,7 @@ test("reviews recurring failures and preserves source evidence across filters, s
     }
     await capture(page, info, "06-reviewed-group-desktop");
 
-    await main.getByText("Split by run", { exact: true }).press("Enter");
+    await main.getByRole("button", { name: "Select runs", exact: true }).press("Enter");
     const splitRuns = page.getByRole("checkbox", {
       name: /^Validation regression .* · Attempt 1$/,
     });
@@ -338,9 +336,7 @@ test("reviews recurring failures and preserves source evidence across filters, s
     await expect(
       page.getByRole("link", { name: "Remaining runs group", exact: true }),
     ).toBeVisible();
-    await expect(page.getByRole("link", { name: /^Open validation evidence for / })).toHaveCount(
-      25,
-    );
+    await expect(page.getByRole("link", { name: /^Open check output for / })).toHaveCount(25);
     await capture(page, info, "07-original-group-after-split");
 
     const selectedGroupPath = z
@@ -354,9 +350,9 @@ test("reviews recurring failures and preserves source evidence across filters, s
     await expect(
       page.getByRole("heading", { name: "reconciliation-tests · Selected runs", exact: true }),
     ).toBeVisible();
-    await expect(page.getByRole("link", { name: /^Open validation evidence for / })).toHaveCount(2);
+    await expect(page.getByRole("link", { name: /^Open check output for / })).toHaveCount(2);
     await expect(
-      page.getByRole("link", { name: "View original group’s proposals" }),
+      page.getByRole("link", { name: "Improvements for the original group" }),
     ).toHaveAttribute(
       "href",
       new RegExp(
@@ -364,15 +360,16 @@ test("reviews recurring failures and preserves source evidence across filters, s
       ),
     );
     for (const run of [firstRun, secondRun]) {
-      await expect(main.locator(`a[href$="/runs/${run}?attempt=1"]`)).toHaveText(
-        /Validation regression .* · Attempt 1/,
+      // The link shows the session title; the stage and attempt are in its accessible name.
+      await expect(main.locator(`a[href$="/runs/${run}?attempt=1"]`)).toHaveAccessibleName(
+        /Validation regression .* · Attempt 1$/,
       );
     }
     await capture(page, info, "08-selected-split-group");
     await main
-      .getByRole("listitem")
+      .getByRole("row")
       .filter({ has: page.locator(`a[href$="/runs/${firstRun}?attempt=1"]`) })
-      .getByRole("link", { name: /^Open validation evidence for / })
+      .getByRole("link", { name: /^Open check output for / })
       .click();
     await expect(
       page.getByRole("heading", { name: "Validation evidence", exact: true }),
@@ -423,12 +420,18 @@ test("reviews recurring failures and preserves source evidence across filters, s
         reader.getByRole("link", { name: "Selected runs group", exact: true }),
       ).toBeVisible();
       await reader.goto(missingGroupPath);
-      await expect(readerMain.getByText("Evidence unavailable", { exact: false })).toBeVisible();
-      await expect(reader.getByRole("button", { name: "Save label", exact: true })).toHaveCount(0);
+      await expect(
+        readerMain.getByRole("cell", { name: "Unavailable", exact: true }).first(),
+      ).toBeVisible();
+      await expect(reader.getByRole("button", { name: "Rename group", exact: true })).toHaveCount(
+        0,
+      );
       await reader.goto(scorerGroupPath);
-      await expect(readerMain.getByText("Dismissed", { exact: true })).toBeVisible();
+      await expect(readerMain.getByText("Dismissed", { exact: true }).first()).toBeVisible();
       await expect(reader.getByRole("link", { name: /^Open evaluation for / })).toBeVisible();
-      await expect(reader.getByRole("button", { name: "Save label", exact: true })).toHaveCount(0);
+      await expect(reader.getByRole("button", { name: "Rename group", exact: true })).toHaveCount(
+        0,
+      );
       const denied = await reader.request.post(
         `/api/workspaces/${fixture.workspaceId}/factories/${fixture.factoryId}/failure-groups/${scorerGroupId}/review`,
         {
@@ -446,12 +449,13 @@ test("reviews recurring failures and preserves source evidence across filters, s
     }
 
     await page.goto(missingGroupPath, { waitUntil: "domcontentloaded" });
-    const profile = page.getByRole("link", { name: "Producing configuration", exact: true });
-    await expect(profile).toHaveAttribute(
-      "href",
-      new RegExp(`/runs/${seeded.runs.at(-1)}\\?attempt=2#execution-profile$`),
+    // Each run links to its exact attempt; the recorded profile is a section of that page.
+    const run = main.locator(`a[href$="/runs/${seeded.runs.at(-1)}?attempt=2"]`);
+    await expect(run).toBeVisible();
+    const profilePath = new URL(
+      `${z.string().parse(await run.getAttribute("href"))}#execution-profile`,
+      fixture.app,
     );
-    const profilePath = new URL(z.string().parse(await profile.getAttribute("href")), fixture.app);
     await page.goto(profilePath.toString(), { waitUntil: "domcontentloaded" });
     const profileSection = page.locator("#execution-profile");
     await expect(profileSection.getByText("Recorded job attempt 2", { exact: true })).toBeVisible();

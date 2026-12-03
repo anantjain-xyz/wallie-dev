@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 
-import { FILTER_CONTROL_CLASS } from "@/components/ui/filter-controls";
-import { SelectField } from "@/components/ui/select";
+import { FilterBar, FilterButton, FilterChip } from "@/components/insights/filter-bar";
+import { FilterSelect } from "@/components/insights/filter-select";
 import { useInsightFilters } from "@/features/insights/use-insight-filters";
 import type {
   FailureRevisionOption,
@@ -11,6 +11,12 @@ import type {
 } from "@/lib/factory-failures/cohort-contracts";
 
 import { FailureRevisionPicker } from "./failure-revision-picker";
+
+const DISPOSITIONS = [
+  { value: "open", label: "Open" },
+  { value: "dismissed", label: "Dismissed" },
+  { value: "split", label: "Split" },
+] as const;
 
 export function FailureGroupFilters({
   path,
@@ -29,90 +35,76 @@ export function FailureGroupFilters({
   clearHref: string;
   revisionProblem?: "missing" | "malformed";
 }) {
-  const { filters, pending, update } = useInsightFilters(
-    path,
-    { factory: factoryId, order: "failures" },
-    applied,
-  );
+  const scope = { factory: factoryId, order: "failures" };
+  const { filters, pending, update } = useInsightFilters(path, scope, applied);
   const filtered = filters.symptom || filters.disposition || (filters.revision && !revisionProblem);
-  const clearRevision = new URLSearchParams({ factory: factoryId, order: "failures" });
-  if (filters.symptom) clearRevision.set("symptom", filters.symptom);
-  if (filters.disposition) clearRevision.set("disposition", filters.disposition);
+
+  function href(next: typeof applied) {
+    const params = new URLSearchParams(scope);
+    for (const [key, value] of Object.entries(next)) if (value) params.set(key, value);
+    return `${path}?${params}`;
+  }
 
   return (
-    <div
-      aria-busy={pending}
-      aria-label="Failure group filters"
-      className="grid gap-3 border-b border-border p-4 sm:grid-cols-[1fr_minmax(0,1.6fr)_1fr_minmax(6rem,auto)] sm:items-start sm:px-5"
-      role="group"
-    >
-      <SelectField
-        label="Symptom"
-        labelClassName="type-label"
-        name="symptom"
-        onValueChange={(value) => {
-          if (value !== filters.symptom) update({ ...filters, symptom: value });
-        }}
-        options={[
-          { label: "All symptoms", value: "" },
-          { label: "Scorer failures", value: "scorer" },
-          { label: "Validation failures", value: "validation" },
-        ]}
-        triggerClassName={FILTER_CONTROL_CLASS}
-        value={filters.symptom}
-      />
-      <FailureRevisionPicker
-        endpoint={`${path}/revisions?factory=${factoryId}`}
-        initialPage={revisions}
-        onValueChange={(value) => {
-          if (value !== filters.revision || revisionProblem === "malformed") {
-            update({ ...filters, revision: value });
-          }
-        }}
-        pinned={pinned}
-        selected={filters.revision}
-      />
-      <SelectField
-        label="Review state"
-        labelClassName="type-label"
-        name="disposition"
-        onValueChange={(value) => {
-          if (value !== filters.disposition) update({ ...filters, disposition: value });
-        }}
-        options={[
-          { label: "All states", value: "" },
-          { label: "Open", value: "open" },
-          { label: "Dismissed", value: "dismissed" },
-          { label: "Split", value: "split" },
-        ]}
-        triggerClassName={FILTER_CONTROL_CLASS}
-        value={filters.disposition}
-      />
-      {filtered ? (
-        <Link
-          className={`ui-button justify-self-start sm:mt-6 ${FILTER_CONTROL_CLASS}`}
-          href={clearHref}
-          prefetch={false}
-          scroll={false}
-        >
-          Clear filters
-        </Link>
-      ) : null}
-      {revisionProblem ? (
-        <p className="type-secondary text-muted sm:col-span-full" role="status">
-          {revisionProblem === "missing"
-            ? "This revision isn’t available in this factory. Choose another revision."
-            : "The revision in this link is invalid. Showing all revisions."}{" "}
-          <Link
-            className="rounded-sm font-medium underline underline-offset-4 hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
-            href={`${path}?${clearRevision}`}
-            prefetch={false}
-            scroll={false}
-          >
-            Clear revision filter
-          </Link>
-        </p>
-      ) : null}
+    <div aria-busy={pending}>
+      <FilterBar
+        freshness={
+          revisionProblem ? (
+            <p className="type-secondary text-muted" role="status">
+              {revisionProblem === "missing"
+                ? "This revision isn’t available in this factory. Choose another revision."
+                : "The revision in this link is invalid. Showing all revisions."}{" "}
+              <Link
+                className="rounded-sm font-medium underline underline-offset-4 hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+                href={href({ ...filters, revision: "" })}
+                prefetch={false}
+                scroll={false}
+              >
+                Clear revision filter
+              </Link>
+            </p>
+          ) : null
+        }
+        label="Failure group filters"
+      >
+        <FilterSelect
+          label="Failure type"
+          name="symptom"
+          onValueChange={(value) => {
+            if (value !== filters.symptom) update({ ...filters, symptom: value });
+          }}
+          options={[
+            { label: "All", value: "" },
+            { label: "Validation check", value: "validation" },
+            { label: "Scorer", value: "scorer" },
+          ]}
+          value={filters.symptom}
+        />
+        <FailureRevisionPicker
+          endpoint={`${path}/revisions?factory=${factoryId}`}
+          initialPage={revisions}
+          onValueChange={(value) => {
+            if (value !== filters.revision || revisionProblem === "malformed") {
+              update({ ...filters, revision: value });
+            }
+          }}
+          pinned={pinned}
+          selected={filters.revision}
+        />
+        {DISPOSITIONS.map(({ value, label }) => {
+          const pressed = filters.disposition === value;
+          return (
+            <FilterChip
+              href={href({ ...filters, disposition: pressed ? "" : value })}
+              key={value}
+              pressed={pressed}
+            >
+              {label}
+            </FilterChip>
+          );
+        })}
+        {filtered ? <FilterButton href={clearHref}>Clear filters</FilterButton> : null}
+      </FilterBar>
     </div>
   );
 }

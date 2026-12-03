@@ -4,8 +4,9 @@ import { expect, it } from "vitest";
 import type { FailureCohortSummary } from "@/lib/factory-failures/cohort-contracts";
 
 import {
-  FailureGroupCounts,
-  FailureGroupLimits,
+  failureGroupReasons,
+  failureGroupRule,
+  failureGroupState,
   FailureGroupStatus,
   failureGroupTask,
   failureGroupTitle,
@@ -29,34 +30,66 @@ const group = {
   split_cohort_ids: [],
 } satisfies FailureCohortSummary;
 
+const open = { ...group, review: { ...group.review, disposition: "open" as const } };
+
 it("formats a recorded task-class slug for display", () => {
   expect(failureGroupTask({ ...group, task_class_slug: "verify-build" })).toBe("Verify Build");
 });
 
-it("renders a reviewed label without hiding the independent evidence limits", () => {
-  const html = renderToStaticMarkup(
-    <section>
-      <h2>{failureGroupTitle(group)}</h2>
-      <FailureGroupStatus cohort={group} />
-      <FailureGroupLimits cohort={group} />
-      <FailureGroupCounts cohort={group} />
-    </section>,
-  );
-  expect(html).toContain("Flaky build step");
-  expect(html).toContain("Dismissed");
-  expect(html).toContain("Inconclusive");
-  expect(html).toContain("Too few sessions with available evidence");
-  expect(html).toContain("Missing evidence");
-  expect(html).toContain("1 · 3 needed");
+it("shows one status per group, with closed states ahead of the evidence verdict", () => {
+  expect(failureGroupState(group)).toEqual({ label: "Dismissed", value: "archived" });
+  expect(failureGroupState({ ...open, partition: "remaining" }).label).toBe("Split from original");
+  expect(
+    failureGroupState({ ...open, review: { ...open.review, disposition: "split" } }).label,
+  ).toBe("Split");
+  expect(failureGroupState(open)).toEqual({ label: "Inconclusive", value: "queued" });
+  // The state that needs the admin takes the attention colour.
+  expect(failureGroupState({ ...open, qualification: "qualified" })).toEqual({
+    label: "Ready to investigate",
+    value: "awaiting_review",
+  });
+  expect(failureGroupState(open, { proposalToReview: true }).label).toBe("Proposal to review");
+  expect(renderToStaticMarkup(<FailureGroupStatus cohort={group} />)).toContain("Dismissed");
 });
 
-it("labels open and split snapshots independently of evidence", () => {
-  const open = { ...group, review: { ...group.review, disposition: "open" as const } };
-  expect(renderToStaticMarkup(<FailureGroupStatus cohort={open} />)).toContain(">Open<");
+it("states why a group is inconclusive as sentences with the numbers in them", () => {
+  expect(failureGroupReasons(group)).toEqual([
+    "2 more sessions with evidence needed",
+    "Evidence missing for some runs",
+  ]);
   expect(
-    renderToStaticMarkup(<FailureGroupStatus cohort={{ ...open, partition: "remaining" }} />),
-  ).toContain("Split snapshot");
+    failureGroupReasons({
+      ...group,
+      support_count: 2,
+      qualification_reasons: ["insufficient_support", "mixed_versions", "missing_identity"],
+      task_class_slug: null,
+    }),
+  ).toEqual([
+    "1 more session with evidence needed",
+    "Runs used 2 configurations",
+    "Task class not recorded",
+  ]);
+});
+
+it("states the grouping rule for the group", () => {
+  expect(failureGroupRule(open, "Builder")).toBe(
+    "Every run where the Builder agent failed the validation check Build checks on Build tasks.",
+  );
   expect(
-    failureGroupTitle({ ...open, symptom_label: null, review: { ...open.review, label: null } }),
-  ).toBe("Validation failure");
+    failureGroupRule(
+      { ...open, symptom_kind: "scorer", symptom_label: null, task_class_slug: null },
+      undefined,
+    ),
+  ).toBe(
+    "Every run where an agent whose name is unavailable failed a scorer whose name is unavailable on tasks with no recorded task class.",
+  );
+});
+
+it("titles groups by reviewed name, then symptom, and marks split parts", () => {
+  expect(failureGroupTitle(group)).toBe("Flaky build step");
+  const unnamed = { ...open, review: { ...open.review, label: null } };
+  expect(failureGroupTitle({ ...unnamed, partition: "selected" })).toBe(
+    "Build checks · Selected runs",
+  );
+  expect(failureGroupTitle({ ...unnamed, symptom_label: null })).toBe("Validation failure");
 });
