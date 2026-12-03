@@ -117,7 +117,7 @@ describe("tickLabels precision", () => {
     expect(labels).toEqual(["0%", "0.05%", "0.1%", "0.15%", "0.2%"]);
   });
 
-  it("keeps labels distinct on an axis a millionth of a percent wide", () => {
+  it("keeps labels distinct on an axis 0.0002% wide", () => {
     const labels = tickLabels(valueAxis([0.000001, 0.000002], { format: "pct" }), "pct");
     expect(new Set(labels).size).toBe(labels.length);
   });
@@ -131,6 +131,11 @@ describe("tickLabels precision", () => {
       "$0.0175",
       "$0.0200",
     ]);
+  });
+
+  it("keeps money labels distinct when the ticks have no exact decimal", () => {
+    const labels = tickLabels(valueAxis([0.01], { format: "usd", max: 0.01, ticks: 3 }), "usd");
+    expect(labels).toEqual(["$0.000", "$0.003", "$0.007", "$0.010"]);
   });
 
   it("keeps two-decimal money labels when they already differ", () => {

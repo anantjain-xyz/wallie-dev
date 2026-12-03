@@ -135,7 +135,7 @@ export function axisFraction(axis: Pick<ValueAxis, "max" | "min">, value: number
   return (value - axis.min) / (axis.max - axis.min);
 }
 
-/** Enough to separate ticks a millionth of a percent apart; beyond that the short labels stand. */
+/** Extra decimals a tick label may gain before the short labels stand. */
 const MAX_EXTRA_TICK_DIGITS = 8;
 
 /**
@@ -151,13 +151,17 @@ export function tickLabels(axis: ValueAxis, format: ValueFormat): string[] {
     );
   const short = axis.ticks.map((tick) => formatTick(tick, format));
   if (distinct(short)) return short;
+  let firstDistinct: string[] | null = null;
   for (let digits = 1; digits <= MAX_EXTRA_TICK_DIGITS; digits += 1) {
     const precise = axis.ticks.map((tick) => preciseTick(tick, format, digits));
-    // A money label must also be the tick's exact amount: $0.013 against a
-    // tick at $0.0125 would misstate where the grid line sits.
-    if (distinct(precise) && (format !== "usd" || exactAt(axis.ticks, 2 + digits))) return precise;
+    if (!distinct(precise)) continue;
+    // A money label should also be the tick's exact amount: $0.013 against a
+    // tick at $0.0125 would misstate where the grid line sits. Ticks with no
+    // exact decimal (thirds of a cent) settle for the first distinct labels.
+    if (format !== "usd" || exactAt(axis.ticks, 2 + digits)) return precise;
+    firstDistinct ??= precise;
   }
-  return short;
+  return firstDistinct ?? short;
 }
 
 function exactAt(ticks: number[], decimals: number): boolean {
