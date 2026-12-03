@@ -303,3 +303,67 @@ it("marks a replay policy that is no longer offered as invalid", () => {
     "true",
   );
 });
+
+it("blocks a pair split across sandbox connections, which could never start", () => {
+  const other = {
+    ...profile,
+    id: id(12),
+    sandboxConnectionRevision: id(13),
+    definitionIds: [id(8)],
+  };
+  render(
+    <BenchmarkComparisonForm
+      {...scope}
+      options={{ ...options, profiles: [{ ...profile, definitionIds: [id(7)] }, other] }}
+    />,
+  );
+  chooseCandidateRevision();
+  expect(screen.getByText(/use different sandbox connections/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Save plan" })).toBeDisabled();
+});
+
+it("keeps Cancel from leaving while a plan is being saved", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => new Promise<Response>(() => {})),
+  );
+  render(<BenchmarkComparisonForm {...scope} cancelHref="/suite" options={options} />);
+  expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute("href", "/suite");
+  chooseCandidateRevision();
+  fireEvent.click(screen.getByRole("button", { name: "Save plan" }));
+  expect(await screen.findByRole("button", { name: "Cancel" })).toBeDisabled();
+  expect(screen.queryByRole("link", { name: "Cancel" })).toBeNull();
+});
+
+it("keeps the candidate's toolchain when the baseline revision changes", () => {
+  const opencode = (part: number, digest: string) => ({
+    ...profile,
+    id: id(part),
+    harness: "opencode" as const,
+    harnessModel: modelKey,
+    toolchain: `OpenCode ${part}`,
+    toolchainDigest: digest.repeat(64),
+  });
+  const first = opencode(20, "f");
+  const second = opencode(21, "9");
+  render(
+    <BenchmarkComparisonForm
+      {...scope}
+      options={{ ...options, profiles: [profile, first, second] }}
+    />,
+  );
+  const baseline = within(screen.getByRole("group", { name: "Baseline" }));
+  choose(baseline.getByRole("combobox", { name: "Model" }), modelKey);
+  choose(baseline.getByRole("combobox", { name: "Harness" }), "Codex");
+  choose(baseline.getByRole("combobox", { name: "Worker runtime" }), "Cloudflare Workers");
+  const candidate = within(screen.getByRole("group", { name: "Candidate" }));
+  fireEvent.click(
+    within(candidate.getByRole("group", { name: "What changes" })).getByRole("button", {
+      name: "Harness",
+    }),
+  );
+  choose(candidate.getByRole("combobox", { name: "Harness" }), "OpenCode");
+  choose(candidate.getByRole("combobox", { name: "Toolchain" }), /^OpenCode 21/);
+  choose(baseline.getByRole("combobox", { name: "Factory revision" }), /Plan → Validate/);
+  expect(candidate.getByText(/^Capability check passed · OpenCode 21/)).toBeVisible();
+});

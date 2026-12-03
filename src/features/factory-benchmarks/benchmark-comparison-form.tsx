@@ -215,7 +215,7 @@ function candidateFrom(
   candidate: Selection,
   axis: Axis["name"],
 ) {
-  return keepToolchain(
+  const derived = keepToolchain(
     options,
     selectAxes(options, {
       ...baseline,
@@ -223,6 +223,20 @@ function candidateFrom(
     }),
     baseline.profileKey,
   );
+  // The candidate's own toolchain survives a baseline edit when it still
+  // qualifies and adds no change of its own: the harness changed with it, or it
+  // matches the baseline's toolchain and sandbox connection.
+  const own = keepToolchain(options, derived, candidate.profileKey);
+  if (own === derived) return derived;
+  const ownProfile = resolveSelection(options, own).profile;
+  const baseProfile = resolveSelection(options, baseline).profile;
+  const addsNoChange =
+    !!ownProfile &&
+    (!baseProfile ||
+      ((own.harness !== baseline.harness ||
+        ownProfile.toolchainDigest === baseProfile.toolchainDigest) &&
+        ownProfile.sandboxConnectionRevision === baseProfile.sandboxConnectionRevision));
+  return addsNoChange ? own : derived;
 }
 
 function Substep({
@@ -562,6 +576,13 @@ export function BenchmarkComparisonForm({
       Number(toolchainChanged) >
       1;
   const needsSeveral = changeAxis !== "several" && comparesMultipleAxes;
+  // Starting trials requires every candidate to pin one sandbox connection, so a
+  // pair split across connections could be saved but never run.
+  const splitConnection =
+    !!baselineResult.profile &&
+    !!candidateResult.profile &&
+    baselineResult.profile.sandboxConnectionRevision !==
+      candidateResult.profile.sandboxConnectionRevision;
   // In single-axis mode the named axis must be the change; a toolchain switch on
   // its own is not one of the axes the admin chose.
   const selectedAxis =
@@ -584,6 +605,7 @@ export function BenchmarkComparisonForm({
     !sameConfiguration &&
     !axisUnchanged &&
     !needsSeveral &&
+    !splitConnection &&
     !receipt;
 
   function selectScorer(id: string, checked: boolean) {
@@ -741,6 +763,11 @@ export function BenchmarkComparisonForm({
           {sameConfiguration ? (
             <p aria-live="polite" className="type-secondary text-danger">
               Choose a different configuration for the candidate.
+            </p>
+          ) : splitConnection ? (
+            <p aria-live="polite" className="type-secondary text-danger">
+              The baseline and candidate use different sandbox connections, so their trials could
+              not start together. Choose toolchains checked on the same connection.
             </p>
           ) : axisUnchanged && selectedAxis ? (
             <p aria-live="polite" className="type-secondary text-danger">
@@ -976,9 +1003,16 @@ export function BenchmarkComparisonForm({
               <ActionButtonLabel idle="Save plan" pending={action.isBusy} pendingLabel="Saving…" />
             </button>
             {cancelHref ? (
-              <Link className="ui-button" href={cancelHref} scroll={false}>
-                Cancel
-              </Link>
+              action.isBusy ? (
+                // Leaving mid-save would lose the receipt and its Start trials link.
+                <button className="ui-button" disabled type="button">
+                  Cancel
+                </button>
+              ) : (
+                <Link className="ui-button" href={cancelHref} scroll={false}>
+                  Cancel
+                </Link>
+              )
             ) : null}
           </div>
         </Substep>
