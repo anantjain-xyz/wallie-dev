@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import AnalyticsPage from "./page";
@@ -10,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   environments: vi.fn(),
   evidence: vi.fn(),
   routingCanary: vi.fn(),
+  scoreTrends: vi.fn(),
+  labels: vi.fn(),
 }));
 
 vi.mock("@/features/factories/factory-options-data", () => ({
@@ -28,6 +29,12 @@ vi.mock("@/features/factory-analytics/analytics-data", () => ({
 vi.mock("@/features/factory-analytics/routing-canary-data", () => ({
   loadRoutingCanaryComparison: mocks.routingCanary,
 }));
+vi.mock("@/features/factory-analytics/analytics-labels", () => ({
+  loadAnalyticsLabels: mocks.labels,
+}));
+vi.mock("@/lib/factory-evaluations/score-trends", () => ({
+  loadScoreTrendPanel: mocks.scoreTrends,
+}));
 
 const factoryId = "63700000-0000-4000-8000-000000000002";
 const supabase = { rpc: vi.fn() };
@@ -44,17 +51,21 @@ beforeEach(() => {
   });
 });
 
-function open(factory: string) {
+function open(factory: string, search: Record<string, string> = {}) {
   return AnalyticsPage({
     params: Promise.resolve({ workspaceSlug: "example" }),
-    searchParams: Promise.resolve({ factory, from: "2026-11-01", to: "2026-11-08" }),
+    searchParams: Promise.resolve({ factory, from: "2026-11-01", to: "2026-11-08", ...search }),
   });
 }
 
-it("starts one scoped outcome read without awaiting it or optional details before rendering health", async () => {
-  const periods = new Promise(() => {});
+const pending = () => new Promise(() => {});
+
+it("starts each scoped read once, in parallel, and hands the pending reads to the sections", async () => {
+  const periods = pending();
   mocks.periods.mockReturnValue(periods);
-  mocks.environments.mockReturnValue(new Promise(() => {}));
+  mocks.environments.mockReturnValue(pending());
+  mocks.routingCanary.mockReturnValue(pending());
+  mocks.scoreTrends.mockReturnValue(pending());
 
   const route = await open(factoryId);
   const body = route.props.children[1];
@@ -67,15 +78,53 @@ it("starts one scoped outcome read without awaiting it or optional details befor
     query: expect.objectContaining({
       from: "2026-11-01T00:00:00.000Z",
       to: "2026-11-08T00:00:00.000Z",
+      // The page compares with the previous period unless told not to.
+      comparison: { from: "2026-10-25T00:00:00.000Z", to: "2026-11-01T00:00:00.000Z" },
     }),
   });
-  expect(page.props.periods).toBe(periods);
-  expect(page.props.reportingHealth.type).toBe(Suspense);
-  expect(page.props.details.type).toBe(Suspense);
-  expect(page.props.details.props.children.props.periodsRead).toBe(periods);
+  expect(page.props.reads.periodsRead).toBe(periods);
+  expect(mocks.environments).toHaveBeenCalledOnce();
+  expect(mocks.routingCanary).toHaveBeenCalledOnce();
+  expect(mocks.scoreTrends).toHaveBeenCalledOnce();
   expect(mocks.evidence).not.toHaveBeenCalled();
-  expect(mocks.routingCanary).not.toHaveBeenCalled();
   expect(supabase.rpc).not.toHaveBeenCalled();
+});
+
+it("keeps comparison off when the link says so", async () => {
+  mocks.periods.mockReturnValue(pending());
+  mocks.environments.mockReturnValue(pending());
+  mocks.routingCanary.mockReturnValue(pending());
+  mocks.scoreTrends.mockReturnValue(pending());
+  const route = await open(factoryId, { compare: "off" });
+  const body = route.props.children[1];
+  await body.type(body.props);
+  expect(mocks.periods.mock.calls[0]![0].query.comparison).toBeNull();
+});
+
+it("reads only what a focused evidence view needs", async () => {
+  mocks.periods.mockReturnValue(pending());
+  mocks.evidence.mockReturnValue(pending());
+  const route = await open(factoryId, { metric: "merge" });
+  const body = route.props.children[1];
+  await body.type(body.props);
+  expect(mocks.evidence).toHaveBeenCalledOnce();
+  expect(mocks.periods).toHaveBeenCalledOnce();
+  expect(mocks.environments).not.toHaveBeenCalled();
+  expect(mocks.routingCanary).not.toHaveBeenCalled();
+  expect(mocks.scoreTrends).not.toHaveBeenCalled();
+});
+
+it("skips previous-period summaries an evidence view doesn’t show", async () => {
+  mocks.periods.mockReturnValue(pending());
+  mocks.evidence.mockReturnValue(pending());
+  const revert = await open(factoryId, { metric: "revert" });
+  await revert.props.children[1].type(revert.props.children[1].props);
+  expect(mocks.periods.mock.calls[0]![0].query.comparison).toBeNull();
+  expect(mocks.evidence.mock.calls[0]![0].query.comparison).not.toBeNull();
+  mocks.periods.mockClear();
+  const merge = await open(factoryId, { metric: "merge" });
+  await merge.props.children[1].type(merge.props.children[1].props);
+  expect(mocks.periods.mock.calls[0]![0].query.comparison).not.toBeNull();
 });
 
 it.each(["all", "63700000-0000-4000-8000-000000000003"])(

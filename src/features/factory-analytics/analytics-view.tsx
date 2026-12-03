@@ -1,46 +1,244 @@
 import { Suspense, type ReactNode } from "react";
 
+import { Freshness } from "@/components/insights/filter-bar";
+import { formatUtcDateTime, formatUtcRange } from "@/components/insights/format";
+import { BackLink } from "@/components/ui/back-link";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
-import { Status } from "@/components/ui/status";
-import type {
-  loadAnalyticsEvidence,
-  loadAnalyticsPeriods,
-} from "@/features/factory-analytics/analytics-data";
-import { AnalyticsEvidence } from "@/features/factory-analytics/analytics-view-evidence";
-import { type AnalyticsExportFilters } from "@/features/factory-analytics/analytics-export-contracts";
-import { AnalyticsExportControls } from "@/features/factory-analytics/analytics-export-controls";
-import {
-  AnalyticsHighlights,
-  AnalyticsMetrics,
-} from "@/features/factory-analytics/analytics-view-metrics";
+import type { FactorySelectionOption } from "@/features/factories/factory-selection";
+import type { ScoreTrendPanelData } from "@/lib/factory-evaluations/score-trends";
+import { workspaceAnalyticsPath, workspaceInboxPath } from "@/lib/routes";
+
+import type { loadAnalyticsEvidence, loadAnalyticsPeriods } from "./analytics-data";
+import { AnalyticsCost } from "./analytics-cost";
+import type { AnalyticsExportFilters } from "./analytics-export-contracts";
+import { AnalyticsExportMenu } from "./analytics-export-controls";
+import { AnalyticsFilterBar, type AnalyticsPreset } from "./analytics-filter-bar";
 import { type AnalyticsLabels, throughputLabel } from "./analytics-labels";
+import { analyticsNextSteps, flowOf, periodDays, type Periods } from "./analytics-model";
 import {
   analyticsCoreFields,
   analyticsEvidenceFields,
   analyticsFieldsHref,
+  applyAnalyticsFields,
 } from "./analytics-navigation";
-import type { AnalyticsQuery } from "@/features/factory-analytics/analytics-query";
-import { AnalyticsReportingFilters } from "@/features/factory-analytics/analytics-reporting-filters";
-import {
-  type AnalyticsHref,
-  analyticsCohortHref,
-  timeLabel,
-  windowLabel,
-} from "@/features/factory-analytics/analytics-view-shared";
-import type { FactorySelectionOption } from "@/features/factories/factory-selection";
-import { workspaceAnalyticsPath } from "@/lib/routes";
+import { AnalyticsNextSteps } from "./analytics-next-steps";
+import { AnalyticsOutcomes, AnalyticsVerdict } from "./analytics-outcomes";
+import { AnalyticsQuality, scorerSignal, type ScorerPanel } from "./analytics-quality";
+import type { AnalyticsQuery } from "./analytics-query";
+import { AnalyticsSpeed } from "./analytics-speed";
+import { AnalyticsThroughput } from "./analytics-throughput";
+import type { AnalyticsSectionProps } from "./analytics-ui";
+import { AnalyticsEvidence, evidenceBackHref, evidenceTitles } from "./analytics-view-evidence";
+import { type AnalyticsHref, analyticsCohortHref } from "./analytics-view-shared";
 
-const disclosureClass =
-  "type-secondary cursor-pointer rounded-sm px-4 py-3 font-medium marker:text-muted hover:bg-control-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:px-5";
-const reportLinkClass =
-  "type-secondary rounded-sm underline underline-offset-4 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
-const delayReasons = {
-  ready: null,
-  unavailable: null,
-  building: "Projection updating",
-  paused: "Projection paused",
-  failed: "Projection update failed",
-} as const;
+type PeriodsRead = ReturnType<typeof loadAnalyticsPeriods>;
+type Fields = Record<string, string | undefined>;
+
+const DAY_MS = 86_400_000;
+const PRESET_DAYS = [7, 30, 90] as const;
+
+export const ANALYTICS_DESCRIPTION =
+  "What this factory delivered, how fast, at what cost, and whether the work held up.";
+
+/** Links and filter state shared by the page frame and its sections. */
+export function analyticsLinks({
+  workspaceSlug,
+  factoryId,
+  query,
+  scorerFields,
+}: {
+  workspaceSlug: string;
+  factoryId: string;
+  query: AnalyticsQuery;
+  scorerFields: Fields;
+}) {
+  const action = workspaceAnalyticsPath(workspaceSlug);
+  const core = analyticsCoreFields(factoryId, query);
+  const evidence = analyticsEvidenceFields(query.evidence);
+  const href: AnalyticsHref = (selection) =>
+    analyticsCohortHref(workspaceSlug, factoryId, query, selection, scorerFields);
+  const fieldsHref: AnalyticsSectionProps["fieldsHref"] = (changes) =>
+    analyticsFieldsHref(action, applyAnalyticsFields(changes, core, {}, scorerFields));
+  const retry = analyticsFieldsHref(action, { ...core, ...evidence, ...scorerFields });
+  return { action, core, href, fieldsHref, retry };
+}
+
+/** 7d / 30d / 90d end on the default end (today, UTC); 30d is the default and needs no dates. */
+export function analyticsPresets(
+  query: AnalyticsQuery,
+  fieldsHref: AnalyticsSectionProps["fieldsHref"],
+  search: { from?: unknown; to?: unknown },
+  now = new Date(),
+): { presets: AnalyticsPreset[]; preset: string } {
+  const end = Math.floor(now.getTime() / DAY_MS) * DAY_MS;
+  const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  const presets = PRESET_DAYS.map((days) => ({
+    value: `${days}d`,
+    label: `${days}d`,
+    href:
+      days === 30
+        ? fieldsHref({ from: undefined, to: undefined })
+        : fieldsHref({ from: day(end - days * DAY_MS), to: day(end) }),
+  }));
+  const explicit = search.from !== undefined || search.to !== undefined;
+  const days = periodDays(query);
+  const preset = !explicit
+    ? "30d"
+    : Date.parse(query.to) === end && PRESET_DAYS.some((value) => value === days)
+      ? `${days}d`
+      : "custom";
+  return { presets, preset };
+}
+
+/** The caption under the filter row: how current the numbers are, linking to Data health. */
+async function FreshnessCaption({ periodsRead }: { periodsRead: PeriodsRead }) {
+  const { primary } = await periodsRead;
+  const flow = flowOf(primary);
+  const link = (
+    <a className="underline underline-offset-2 hover:text-foreground" href="#data-health">
+      Data health
+    </a>
+  );
+  if (!flow)
+    return (
+      <Freshness action={link} tone="warn">
+        Flow and delivery timing couldn’t load
+      </Freshness>
+    );
+  const { status, sourceSnapshotAt } = flow.freshness;
+  const asOf = sourceSnapshotAt ? formatUtcDateTime(sourceSnapshotAt) : null;
+  if (status === "ready" && asOf)
+    return (
+      <Freshness action={link} tone="good">
+        {`Flow and delivery current as of ${asOf}`}
+      </Freshness>
+    );
+  const state = {
+    building: "updating",
+    paused: "processing paused",
+    failed: "update failed",
+    unavailable: "not processed yet",
+    ready: "not processed yet",
+  }[status];
+  return (
+    <Freshness
+      action={link}
+      tone={status === "failed" ? "bad" : status === "building" ? "idle" : "warn"}
+    >
+      {asOf
+        ? `Flow and delivery ${state}; showing data as of ${asOf}`
+        : `Flow and delivery ${state}`}
+    </Freshness>
+  );
+}
+
+async function FilterRow({
+  environmentsRead,
+  periodsRead,
+  ...props
+}: Omit<Parameters<typeof AnalyticsFilterBar>[0], "environments" | "freshness"> & {
+  environmentsRead: Promise<string[] | null>;
+  periodsRead: PeriodsRead;
+}) {
+  const environments = await environmentsRead;
+  return (
+    <AnalyticsFilterBar
+      {...props}
+      environments={environments}
+      freshness={
+        <Suspense fallback={<p className="text-xs leading-4 text-muted">Checking data…</p>}>
+          <FreshnessCaption periodsRead={periodsRead} />
+        </Suspense>
+      }
+    />
+  );
+}
+
+function SectionFallback({ title }: { title: string }) {
+  return (
+    <div aria-busy="true" className="space-y-4">
+      <h2 className="type-section-title text-muted">{title}</h2>
+      <div className="ui-sheet h-40 animate-pulse" />
+    </div>
+  );
+}
+
+function exportFilters(query: AnalyticsQuery): AnalyticsExportFilters {
+  return {
+    from: query.from.slice(0, 10),
+    to: query.to.slice(0, 10),
+    compare: query.comparison ? "previous" : undefined,
+    dimension: query.dimension,
+    environment: query.environment ?? undefined,
+  };
+}
+
+function ExportMenu({
+  workspaceId,
+  factoryId,
+  query,
+}: {
+  workspaceId: string;
+  factoryId: string;
+  query: AnalyticsQuery;
+}) {
+  const filters = exportFilters(query);
+  return (
+    <AnalyticsExportMenu
+      factoryId={factoryId}
+      filters={filters}
+      key={JSON.stringify([workspaceId, factoryId, filters])}
+      workspaceId={workspaceId}
+    />
+  );
+}
+
+/**
+ * The header both views share. The report and an evidence view render the
+ * same element structure here, so moving between them with the same filters
+ * keeps the Export control mounted along with its receipt or pending request.
+ */
+function AnalyticsHeader({
+  back,
+  selector,
+  exportMenu,
+  title,
+  description,
+}: {
+  back: ReactNode;
+  selector: ReactNode;
+  exportMenu: ReactNode;
+  title: string;
+  description: string;
+}) {
+  return (
+    <>
+      {back}
+      <PageHeader
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {selector}
+            {exportMenu}
+          </div>
+        }
+        actionsRightOnDesktop
+        className="mb-5"
+        description={description}
+        title={title}
+      />
+    </>
+  );
+}
+
+type SectionReads = {
+  periodsRead: PeriodsRead;
+  labelsRead: Promise<AnalyticsLabels>;
+  scorerRead: Promise<ScoreTrendPanelData | null>;
+  /** Null when the viewer can't read the routing canary or none is running. */
+  canary: ReactNode;
+  canaryAlertHref: Promise<string | undefined>;
+  dataHealth: ReactNode;
+};
 
 export function AnalyticsView({
   workspaceId,
@@ -48,218 +246,220 @@ export function AnalyticsView({
   factory,
   factorySelector,
   query,
+  search,
   scorerFields,
-  periods,
-  reportingHealth,
-  details,
+  environmentsRead,
+  reads,
 }: {
   workspaceId: string;
   workspaceSlug: string;
   factory: FactorySelectionOption;
   factorySelector?: ReactNode;
   query: AnalyticsQuery;
-  scorerFields: Record<string, string | undefined>;
-  periods: ReturnType<typeof loadAnalyticsPeriods>;
-  reportingHealth: ReactNode;
-  details: ReactNode;
+  search: { from?: unknown; to?: unknown };
+  scorerFields: Fields;
+  environmentsRead: Promise<string[] | null>;
+  reads: SectionReads;
 }) {
-  const action = workspaceAnalyticsPath(workspaceSlug);
-  const retryHref = analyticsFieldsHref(action, {
-    ...analyticsCoreFields(factory.id, query),
-    ...analyticsEvidenceFields(query.evidence),
-    ...scorerFields,
-  });
-  const exportFilters: AnalyticsExportFilters = {
-    from: query.from.slice(0, 10),
-    to: query.to.slice(0, 10),
-    compare: query.comparison ? "previous" : undefined,
-    dimension: query.dimension,
-    environment: query.environment ?? undefined,
+  const links = analyticsLinks({ workspaceSlug, factoryId: factory.id, query, scorerFields });
+  const { presets, preset } = analyticsPresets(query, links.fieldsHref, search);
+  const days = periodDays(query);
+  const filterProps = {
+    action: links.action,
+    core: links.core,
+    scorer: scorerFields,
+    presets,
+    preset,
+    rangeLabel: formatUtcRange(query.from, query.to, { endExclusive: true }),
+    days,
+    comparing: Boolean(query.comparison),
   };
+  const inbox = (kind: "clarification" | "review") =>
+    workspaceInboxPath(workspaceSlug, { factory: factory.id, kind });
+  const sectionBase = { query, href: links.href, fieldsHref: links.fieldsHref };
+  const scorerPanel = (data: ScoreTrendPanelData | null): ScorerPanel => ({
+    data,
+    revisionHref: (revisionId) =>
+      `${analyticsFieldsHref(links.action, { ...links.core, scorerRevision: revisionId })}#scorer-trends`,
+  });
+
   return (
     <PageContainer>
-      <PageHeader
-        actions={factorySelector}
-        className="mb-5 sm:mb-6"
-        description={factorySelector ? undefined : factory.name}
+      <AnalyticsHeader
+        back={null}
+        description={
+          factorySelector ? ANALYTICS_DESCRIPTION : `${factory.name}. ${ANALYTICS_DESCRIPTION}`
+        }
+        exportMenu={<ExportMenu factoryId={factory.id} query={query} workspaceId={workspaceId} />}
+        selector={factorySelector}
         title="Analytics"
       />
-      <div className="space-y-5">
-        <section aria-labelledby="overview-analytics" className="ui-sheet min-w-0">
-          <div className="space-y-3 px-4 pt-4 pb-3 sm:px-5">
-            <h2 className="type-section-title scroll-mt-4" id="overview-analytics" tabIndex={-1}>
-              Factory outcomes
-            </h2>
-            <div className="type-secondary grid max-w-3xl gap-x-6 gap-y-2 text-muted sm:grid-cols-2">
-              <p>
-                <strong className="block font-semibold text-foreground">Current period</strong>
-                {windowLabel(query)} (end excluded)
-              </p>
-              {query.comparison && (
-                <p>
-                  <strong className="block font-semibold text-foreground">
-                    {"Previous period: "}
-                  </strong>
-                  {windowLabel(query.comparison)} (end excluded).
-                </p>
-              )}
-            </div>
-          </div>
-          <details className="min-w-0 border-t border-border">
-            <summary className={disclosureClass}>Reporting filters</summary>
-            <AnalyticsReportingFilters
-              action={action}
-              factoryId={factory.id}
+      <Suspense fallback={<div className="mb-6 h-[74px] border-y border-border" />}>
+        <FilterRow
+          {...filterProps}
+          environmentsRead={environmentsRead}
+          periodsRead={reads.periodsRead}
+        />
+      </Suspense>
+      <Suspense
+        fallback={
+          <div className="mb-8 h-[74px] animate-pulse rounded-[6px] border border-border" />
+        }
+      >
+        <Await read={reads.periodsRead}>
+          {(periods) => (
+            <AnalyticsVerdict
+              links={{ reviews: inbox("review"), retry: links.retry }}
+              periods={periods}
               query={query}
-              scorerFields={scorerFields}
-              mode="period"
             />
-          </details>
-          <Suspense
-            fallback={
-              <p className="type-secondary px-4 py-3 text-muted sm:px-5">
-                Loading factory outcomes…
-              </p>
-            }
-          >
-            <AnalyticsOutcomeBody periods={periods} retryHref={retryHref} />
-          </Suspense>
-          <div className="border-t border-border">
-            <AnalyticsExportControls
-              factoryId={factory.id}
-              filters={exportFilters}
-              key={JSON.stringify([workspaceId, factory.id, exportFilters])}
-              workspaceId={workspaceId}
-            />
-          </div>
-        </section>
-        <section
-          aria-label="Reporting health"
-          className="ui-sheet min-w-0 scroll-mt-4"
-          id="reporting-health"
-          tabIndex={-1}
-        >
-          {reportingHealth}
-        </section>
-        {details}
+          )}
+        </Await>
+      </Suspense>
+      <div className="space-y-10">
+        <Suspense fallback={<SectionFallback title="Outcomes" />}>
+          <Await read={reads.periodsRead}>
+            {(periods) => <AnalyticsOutcomes periods={periods} query={query} />}
+          </Await>
+        </Suspense>
+        <Suspense fallback={<SectionFallback title="What produced the merges" />}>
+          <Await read={Promise.all([reads.periodsRead, reads.labelsRead])}>
+            {([periods, labels]) => (
+              <AnalyticsThroughput {...sectionBase} labels={labels} periods={periods} />
+            )}
+          </Await>
+        </Suspense>
+        <Suspense fallback={<SectionFallback title="Where the time goes" />}>
+          <Await read={reads.periodsRead}>
+            {(periods) => (
+              <AnalyticsSpeed {...sectionBase} labels={EMPTY_LABELS} periods={periods} />
+            )}
+          </Await>
+        </Suspense>
+        <Suspense fallback={<SectionFallback title="What it costs" />}>
+          <Await read={reads.periodsRead}>
+            {(periods) => (
+              <AnalyticsCost {...sectionBase} labels={EMPTY_LABELS} periods={periods} />
+            )}
+          </Await>
+        </Suspense>
+        <Suspense fallback={<SectionFallback title="Is the work holding up" />}>
+          <Await read={Promise.all([reads.periodsRead, reads.scorerRead])}>
+            {([periods, scorer]) => (
+              <AnalyticsQuality
+                {...sectionBase}
+                factoryId={factory.id}
+                labels={EMPTY_LABELS}
+                periods={periods}
+                scorer={scorerPanel(scorer)}
+                workspaceSlug={workspaceSlug}
+              />
+            )}
+          </Await>
+        </Suspense>
+        {reads.canary}
+        <Suspense fallback={null}>
+          <Await read={Promise.all([reads.periodsRead, reads.scorerRead, reads.canaryAlertHref])}>
+            {([periods, scorer, routingAlertHref]) => (
+              <AnalyticsNextSteps
+                steps={analyticsNextSteps({
+                  periods,
+                  links: {
+                    reviews: inbox("review"),
+                    clarifications: inbox("clarification"),
+                    reverts: links.href({ metric: "revert", period: "primary", facet: "verified" }),
+                  },
+                  scorer: scorerSignal(scorer, workspaceSlug, query),
+                  routingAlertHref,
+                })}
+              />
+            )}
+          </Await>
+        </Suspense>
+        {reads.dataHealth}
       </div>
     </PageContainer>
   );
 }
 
-async function AnalyticsOutcomeBody({
-  periods,
-  retryHref,
+const EMPTY_LABELS: AnalyticsLabels = { buckets: new Map(), runStages: new Map() };
+
+/** Renders its children once a read settles; each use sits in its own Suspense boundary. */
+async function Await<T>({
+  read,
+  children,
 }: {
-  periods: ReturnType<typeof loadAnalyticsPeriods>;
-  retryHref: string;
+  read: Promise<T>;
+  children: (value: T) => ReactNode;
 }) {
-  const { primary, comparison } = await periods;
-  const freshness = primary.flow.status === "ready" ? primary.flow.data.freshness : null;
-  const snapshot = freshness?.status === "ready" ? freshness.sourceSnapshotAt : null;
-  const delay = freshness && delayReasons[freshness.status];
+  return children(await read);
+}
+
+/** The focused view behind one number. Reads only what the evidence needs. */
+export function AnalyticsEvidenceView({
+  workspaceId,
+  workspaceSlug,
+  factory,
+  query,
+  scorerFields,
+  periodsRead,
+  evidenceRead,
+  labelsRead,
+}: {
+  workspaceId: string;
+  workspaceSlug: string;
+  factory: FactorySelectionOption;
+  query: AnalyticsQuery & { evidence: NonNullable<AnalyticsQuery["evidence"]> };
+  scorerFields: Fields;
+  periodsRead: PeriodsRead;
+  evidenceRead: ReturnType<typeof loadAnalyticsEvidence>;
+  labelsRead: Promise<AnalyticsLabels>;
+}) {
+  const links = analyticsLinks({ workspaceSlug, factoryId: factory.id, query, scorerFields });
+  const selection = query.evidence;
   return (
-    <>
-      {(snapshot || delay) && (
-        <div className="type-label flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-4 pb-3 text-muted sm:px-5">
-          {snapshot ? (
-            <>
-              <Status compact label="Flow and delivery current" value="healthy" />
-              <time dateTime={snapshot}>Snapshot {timeLabel(snapshot)}</time>
-            </>
-          ) : (
-            <>
-              <Status compact label="Flow and delivery reports delayed" value="needs_attention" />
-              <span>{delay}. Session work and data capture continue.</span>
-            </>
+    <PageContainer>
+      <AnalyticsHeader
+        back={
+          <BackLink
+            className="mb-2 text-[13px] text-muted hover:text-foreground"
+            href={evidenceBackHref(links.href, selection.metric)}
+            prefetch={false}
+          >
+            Analytics
+          </BackLink>
+        }
+        description={`${factory.name}. The records behind this number, 25 at a time.`}
+        exportMenu={<ExportMenu factoryId={factory.id} query={query} workspaceId={workspaceId} />}
+        selector={null}
+        title={evidenceTitles[selection.metric]}
+      />
+      <Suspense fallback={<SectionFallback title="Loading evidence…" />}>
+        <Await read={Promise.all([periodsRead, evidenceRead, labelsRead])}>
+          {([periods, evidence, labels]) => (
+            <AnalyticsEvidence
+              bucketLabel={bucketLabel(query, periods, labels)}
+              evidence={evidence}
+              href={links.href}
+              labels={labels}
+              periods={periods}
+              query={query}
+              workspaceSlug={workspaceSlug}
+            />
           )}
-        </div>
-      )}
-      <AnalyticsHighlights comparison={comparison} period={primary} retryHref={retryHref} />
-    </>
+        </Await>
+      </Suspense>
+    </PageContainer>
   );
 }
 
-export function AnalyticsDetailsView({
-  workspaceSlug,
-  factoryId,
-  query,
-  environments,
-  labels,
-  scorerFields,
-  periods,
-  evidence,
-  routingCanaryComparison,
-  scorerTrends,
-  noScorerCohorts,
-}: {
-  workspaceSlug: string;
-  factoryId: string;
-  query: AnalyticsQuery;
-  environments: string[] | null;
-  labels: AnalyticsLabels;
-  scorerFields: Record<string, string | undefined>;
-  periods: Awaited<ReturnType<typeof loadAnalyticsPeriods>>;
-  evidence: Awaited<ReturnType<typeof loadAnalyticsEvidence>>;
-  routingCanaryComparison: ReactNode;
-  scorerTrends: ReactNode;
-  noScorerCohorts: boolean;
-}) {
-  const action = workspaceAnalyticsPath(workspaceSlug);
-  const filterProps = { action, environments, factoryId, query, scorerFields };
-  const href: AnalyticsHref = (selection) =>
-    analyticsCohortHref(workspaceSlug, factoryId, query, selection, scorerFields);
+function bucketLabel(query: AnalyticsQuery, periods: Periods, labels: AnalyticsLabels) {
   const bucket = query.evidence?.metric === "throughput" ? query.evidence.bucket : null;
-  const recordedBucketLabel = bucket
-    ? [periods.primary, periods.comparison]
-        .flatMap((period) =>
-          period?.throughput.status === "ready" ? period.throughput.data.buckets : [],
-        )
-        .find(({ key }) => key === bucket)?.label
-    : undefined;
-  const bucketLabel =
-    bucket && recordedBucketLabel
-      ? throughputLabel(labels.buckets, query.dimension, bucket, recordedBucketLabel)
-      : undefined;
-
-  return (
-    <>
-      {(scorerTrends || routingCanaryComparison) && (
-        <nav className="flex flex-wrap gap-x-4 gap-y-2" aria-label="Additional reports">
-          {scorerTrends && (
-            <a className={reportLinkClass} href="#scorer-trends">
-              Scorer trends
-            </a>
-          )}
-          {routingCanaryComparison && (
-            <a className={reportLinkClass} href="#routing-canary">
-              Routing canary
-            </a>
-          )}
-        </nav>
-      )}
-
-      {query.evidence && (
-        <AnalyticsEvidence
-          bucketLabel={bucketLabel}
-          query={query}
-          evidence={evidence}
-          href={href}
-          labels={labels}
-          workspaceSlug={workspaceSlug}
-        />
-      )}
-      <AnalyticsMetrics
-        query={query}
-        periods={periods}
-        href={href}
-        bucketLabels={labels.buckets}
-        environmentFilter={<AnalyticsReportingFilters {...filterProps} mode="environment" />}
-        dimensionFilter={<AnalyticsReportingFilters {...filterProps} mode="dimension" />}
-        noScorerCohorts={noScorerCohorts}
-      />
-      {scorerTrends}
-      {routingCanaryComparison}
-    </>
-  );
+  if (!bucket) return undefined;
+  const recorded = [periods.primary, periods.comparison]
+    .flatMap((period) =>
+      period?.throughput.status === "ready" ? period.throughput.data.buckets : [],
+    )
+    .find(({ key }) => key === bucket)?.label;
+  return recorded ? throughputLabel(labels.buckets, query.dimension, bucket, recorded) : undefined;
 }

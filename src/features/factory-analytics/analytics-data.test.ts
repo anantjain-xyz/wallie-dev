@@ -121,7 +121,8 @@ describe("factory analytics reads", () => {
           ],
           nextCursor: { at, sessionId, endAt },
         };
-      if (path.endsWith("/sessions")) return [{ id: sessionId, number: 42 }];
+      if (path.endsWith("/sessions"))
+        return [{ id: sessionId, number: 42, title: "Tighten exports" }];
       return undefined;
     });
     expect(await loadAnalyticsEvidence({ ...client, query: query() })).toBeNull();
@@ -134,6 +135,7 @@ describe("factory analytics reads", () => {
         metric: "flow",
         items: [{ observationIds: [observationId] }],
         sessionNumbers: { [sessionId]: 42 },
+        sessionTitles: { [sessionId]: "Tighten exports" },
       },
     });
     if (first?.status !== "ready" || !first.data.nextCursor)

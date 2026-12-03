@@ -68,29 +68,27 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
       .locator(`[role="option"][data-value="${fixture.factoryId}"]`)
       .click();
     await expect(page).toHaveURL(new RegExp(`[?&]factory=${fixture.factoryId}(?:&|$)`));
-    const editDates = () => page.getByText("Reporting filters", { exact: true }).click();
-    await editDates();
-    await page.getByLabel("Start date (UTC)", { exact: true }).fill(fixture.from);
-    await page.getByLabel("End date (UTC, not included)", { exact: true }).fill(fixture.to);
-    await page.getByRole("checkbox", { name: "Compare with previous period" }).check();
-    await page.getByRole("button", { name: "Apply filters", exact: true }).click();
-    await expect(page).toHaveURL(/[?&]compare=previous(?:&|$)/);
-    await page
-      .getByRole("combobox", { name: "Environment for deployment timing", exact: true })
-      .click();
+    // One filter row: presets, a custom range, comparison and deploy environment.
+    const filters = page.getByRole("group", { name: "Reporting filters", exact: true });
+    await filters.getByRole("button", { name: "Custom", exact: true }).click();
+    const lastDay = new Date(Date.parse(fixture.to) - 86_400_000).toISOString().slice(0, 10);
+    await filters.getByLabel("First day", { exact: true }).fill(fixture.from);
+    await filters.getByLabel("Last day", { exact: true }).fill(lastDay);
+    await filters.getByRole("button", { name: "Apply dates", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`[?&]to=${fixture.to}(?:&|#|$)`));
+    await expect(page).toHaveURL(/[?&]compare=previous(?:&|#|$)/);
+    await filters.getByRole("combobox", { name: /^Deploy environment/ }).click();
     await page.getByRole("option", { name: "production", exact: true }).click();
     await expect(page).toHaveURL(/[?&]environment=production(?:&|#|$)/);
-    await expect(page.getByLabel("Start date (UTC)", { exact: true })).toHaveValue(fixture.from);
-    await expect(page.getByLabel("End date (UTC, not included)", { exact: true })).toHaveValue(
-      fixture.to,
-    );
+    expect(new URL(page.url()).searchParams.get("from")).toBe(fixture.from);
+
     const invalidEnvironment = new URLSearchParams(analyticsFilter);
     invalidEnvironment.set("environment", "Production");
     await page.goto(`${analyticsPath}?${invalidEnvironment}`);
     await expect(
       page.getByRole("region", { name: "Reporting filters" }).getByRole("alert"),
     ).toContainText("Choose a deployment environment");
-    await expect(page.getByLabel("Start date (UTC)", { exact: true })).toHaveValue(fixture.from);
+    await expect(page.getByLabel("First day (UTC)", { exact: true })).toHaveValue(fixture.from);
     await expect(page.getByRole("combobox", { name: "Factory", exact: true })).toHaveAttribute(
       "data-value",
       fixture.factoryId,
@@ -99,67 +97,66 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
     const staleEnvironment = new URLSearchParams(analyticsFilter);
     staleEnvironment.set("environment", "not-observed");
     await page.goto(`${analyticsPath}?${staleEnvironment}`);
-    await expect(page.getByText("Saved environment (not listed)", { exact: true })).toBeVisible();
-    await page
-      .getByRole("region", { name: "Deployment filter" })
-      .getByRole("link", { name: "Clear environment", exact: true })
-      .click();
+    await expect(
+      filters.getByText("Saved environment (not listed)", { exact: true }),
+    ).toBeVisible();
+    await filters.getByRole("link", { name: "Clear environment", exact: true }).click();
     await expect(page).not.toHaveURL(/[?&]environment=/);
     expect(new URL(page.url()).searchParams.get("to")).toBe(fixture.to);
-    await page.goto(comparison);
-    const formatDate = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
-    await expect(
-      page.getByText(
-        new RegExp(`Previous period: ${formatDate.format(new Date(fixture.comparisonFrom))}`, "u"),
-      ),
-    ).toBeVisible();
-    await expect(page.getByText("Current period outcomes", { exact: true })).toBeVisible();
 
+    await page.goto(comparison);
+    await expect(filters.getByRole("combobox", { name: /^Compare/ })).toHaveAttribute(
+      "data-value",
+      "previous",
+    );
     for (const section of [
-      "Phase time",
-      "Time to delivery",
-      "Cost per merged PR",
-      "Pull request throughput",
-      "Revert rate",
+      "Outcomes",
+      "What produced the merges",
+      "Where the time goes",
+      "What it costs",
+      "Is the work holding up",
+      "Data health",
     ]) {
-      await expect(page.getByRole("heading", { name: section, exact: true })).toBeVisible();
-      await expect(page.getByRole("table", { name: `${section} comparison table` })).toBeVisible();
+      await expect(
+        page.getByRole("heading", { level: 2, name: section, exact: true }),
+      ).toBeVisible();
     }
-    const cost = page.getByRole("table", { name: "Cost per merged PR comparison table" });
-    await expect(cost).toContainText(/\$12\.50/);
-    await expect(cost).toContainText(/partial/i);
-    await expect(cost).toContainText(/no observed merges/i);
-    const delivery = page.getByRole("table", { name: "Time to delivery comparison table" });
-    await expect(delivery.getByText("3 h", { exact: true })).toHaveCount(4);
-    await expect(delivery.getByText("4 h", { exact: true })).toHaveCount(4);
-    const revert = page.getByRole("table", { name: "Revert rate comparison table" });
-    await expect(
-      revert
-        .getByRole("row", { name: /Window still open/ })
-        .getByRole("cell")
-        .first(),
-    ).toHaveText("1");
+    const outcomes = page.getByRole("list", { name: "Outcomes, this period" });
+    await expect(outcomes.getByRole("link")).toHaveCount(5);
+    const cost = page.getByRole("region", { name: "What it costs" });
+    await expect(cost).toContainText("$12.50");
+    await expect(cost).toContainText(/Partial/);
+    const times = page.getByRole("region", { name: "Time from session start" });
+    await expect(times.getByText("3h", { exact: true }).first()).toBeVisible();
+    await expect(times.getByText("4h", { exact: true }).first()).toBeVisible();
+    const reverts = page.getByRole("img", { name: /^This period: merged PRs by revert outcome/ });
+    await expect(reverts).toBeVisible();
+    await expect(page.getByRole("list", { name: "This period: revert outcomes" })).toContainText(
+      /Window still open\s*1/,
+    );
     await expect(page.getByText("Restricted outcome canary", { exact: true })).toHaveCount(0);
     await capture(page, info, "01-analytics-light");
 
-    const activeTable = page.getByRole("link", {
-      name: /^Active, Current period, evidence/,
-    });
-    const activeHref = await activeTable.getAttribute("href");
-    expect(activeHref).toContain("facet=active");
-    await expect(activeTable).toHaveCount(1);
-    await activeTable.click();
+    const activePhase = page
+      .getByRole("table", { name: /^Recorded time by phase/ })
+      .getByRole("link", { name: "Agent working", exact: true });
+    expect(await activePhase.getAttribute("href")).toContain("facet=active");
+    await activePhase.click();
     await expect(page).toHaveURL(/[?&]metric=flow(?:&|#|$)/);
     await expect(page).toHaveURL(/[?&]facet=active(?:&|#|$)/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Recorded time by phase", exact: true }),
+    ).toBeVisible();
     await expect(
       evidence.getByRole("link", { name: `Session #${fixture.deliveredSessionNumber}` }).first(),
     ).toHaveAttribute("href", `${workspacePath}/sessions/${fixture.deliveredSessionNumber}`);
     await expect(evidence.getByRole("link", { name: "Session #72", exact: true })).toHaveCount(0);
 
+    await page.locator('a[href$="#work-flow"]', { hasText: "Analytics" }).click();
+    await expect(page).toHaveURL(/#work-flow$/);
     await page
-      .getByRole("link", {
-        name: /^Request to deployment Median, Current period, evidence/,
-      })
+      .getByRole("region", { name: "Sessions started in this period" })
+      .getByRole("link", { name: "Deployed to production", exact: true })
       .click();
     await expect(page).toHaveURL(/[?&]metric=deployment(?:&|#|$)/);
     await expect(page).toHaveURL(/[?&]facet=measured(?:&|#|$)/);
@@ -169,6 +166,7 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
     await expect(
       evidence.getByRole("link", { name: `Session #${fixture.deliveredSessionNumber}` }),
     ).toHaveAttribute("href", `${workspacePath}/sessions/${fixture.deliveredSessionNumber}`);
+    await expect(page.getByRole("list", { name: "Spread" })).toBeVisible();
     await capture(page, info, "02-analytics-deployment-evidence");
 
     await page.goto(`${comparison}&metric=delivery-cost`);
@@ -186,17 +184,17 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
 
     await fixture.observePendingRequest();
     await page.goto(comparison);
-    await expect(page.getByText(/Updating · snapshot may be stale/u).first()).toBeVisible();
+    await expect(page.getByText(/^Flow and delivery updating; showing data as of /u)).toBeVisible();
     await expect(
-      page
-        .getByRole("region", { name: "Factory outcomes" })
-        .getByText(/Stale snapshot/)
-        .first(),
+      page.getByRole("list", { name: "Outcomes, this period" }).getByText("Stale").first(),
     ).toBeVisible();
     await capture(page, info, "05-analytics-updating");
     await fixture.drainProjections();
     await page.reload();
-    await expect(page.getByText(/Updating · snapshot may be stale/u)).toHaveCount(0);
+    await expect(page.getByText(/^Flow and delivery current as of /u)).toBeVisible();
+    await expect(page.getByText(/^Flow and delivery updating; showing data as of /u)).toHaveCount(
+      0,
+    );
 
     const restrictedFilter = new URLSearchParams(analyticsFilter);
     restrictedFilter.set("factory", fixture.siblingFactoryId);
@@ -213,8 +211,10 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
       baseURL: fixture.app,
       email: fixture.ownerEmail,
     });
-    await waitForAnalytics(ownerPage);
-    await expect(ownerPage.getByRole("table", { name: "Contributing evidence" })).toBeVisible();
+    await expect(
+      ownerPage.getByRole("heading", { level: 1, name: "Merged PRs", exact: true }),
+    ).toBeVisible();
+    await expect(ownerPage.getByRole("table", { name: "Merged PRs" })).toBeVisible();
     await expect(ownerPage.getByText(privateRoles, { exact: true })).toHaveCount(0);
     const correctionPath = `/api/workspaces/${fixture.workspaceId}/factories/${fixture.factoryId}/outcome-reverts`;
     const change = {
@@ -249,12 +249,15 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
     );
     await page.keyboard.press("Escape");
     await expect(menu).toBeFocused();
-    await activeTable.press("Enter");
+    await page
+      .getByRole("table", { name: /^Recorded time by phase/ })
+      .getByRole("link", { name: "Agent working", exact: true })
+      .press("Enter");
     await expect(
       evidence.getByRole("link", { name: `Session #${fixture.deliveredSessionNumber}` }).first(),
     ).toBeVisible();
     await capture(page, info, "04-analytics-mobile-evidence");
-    await evidence.getByRole("link", { name: "Close evidence" }).press("Enter");
+    await page.locator('a[href$="#work-flow"]', { hasText: "Analytics" }).press("Enter");
     await expect(page).toHaveURL(/#work-flow$/);
     await expect(evidence).toHaveCount(0);
   } finally {
