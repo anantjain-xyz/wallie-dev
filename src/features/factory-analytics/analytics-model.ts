@@ -386,6 +386,19 @@ export function deliveryTile(
 
 const costBadges = { partial: "Partial", estimated: "Estimated" } as const;
 
+/**
+ * A cost per merged PR. A partial ratio leaves out attempts with no cost yet,
+ * so it is a lower bound and reads "$8.33+"; measured and estimated amounts
+ * are shown as they are (estimates carry their own badge).
+ */
+export function formatCostRatio(
+  value: number,
+  ratioState: CostSummary["costs"]["delivery"]["ratioState"],
+) {
+  const amount = formatUsd(value, { precision: "cents" });
+  return ratioState === "partial" ? `${amount}+` : amount;
+}
+
 export function costTile(periods: Periods, query: AnalyticsQuery): OutcomeTile {
   const base = { key: "cost", label: "Cost per merged PR", href: "#cost" } as const;
   const current = costOf(periods.primary);
@@ -414,7 +427,7 @@ export function costTile(periods: Periods, query: AnalyticsQuery): OutcomeTile {
   const missing = attemptsWithoutCost(measure);
   return {
     ...base,
-    value: formatUsd(value, { precision: "cents" }),
+    value: formatCostRatio(value, measure.ratioState),
     badge:
       measure.ratioState === "partial" || measure.ratioState === "estimated"
         ? costBadges[measure.ratioState]
@@ -438,6 +451,8 @@ export function revertTile(periods: Periods): OutcomeTile {
   const current = revertOf(periods.primary);
   if (!current) return { ...base, value: null, note: "Reverts couldn’t load." };
   const days = revertWindowDays(current);
+  // One rule for the tile, the breakdown and the evidence view.
+  const { rate } = revertBreakdown(current);
   if (current.observedMergeCount === 0) {
     return current.coverage.partial
       ? { ...base, value: null, note: "Revert recording doesn’t cover this period." }
@@ -451,8 +466,8 @@ export function revertTile(periods: Periods): OutcomeTile {
     note:
       current.immatureCount > 0
         ? `${formatCount(current.immatureCount)} still inside the ${days}-day window.`
-        : current.revertRate !== null
-          ? `${formatPercent(current.revertRate, { digits: 1 })} reverted within ${days} days.`
+        : rate !== null
+          ? `${formatPercent(rate, { digits: 1 })} reverted within ${days} days.`
           : undefined,
   };
 }
@@ -544,11 +559,17 @@ export function analyticsVerdict(
   const merged = throughput.observedMergeCount;
   if (merged === 0) {
     const started = flow?.merge.total ?? 0;
+    const before =
+      !partial && compareThroughput(periods)?.comparable && periods.comparison
+        ? (throughputOf(periods.comparison)?.observedMergeCount ?? 0)
+        : 0;
     return {
-      tone: "neutral",
+      tone: before > 0 && !flowStaleness(flow) ? "warn" : "neutral",
       headline: partial
         ? "PR recording doesn’t cover these dates, so merged PRs can’t be counted yet."
-        : "Nothing merged in this period, so there are no outcomes to compare.",
+        : before > 0
+          ? `No PRs merged in this period, ${formatCount(before)} fewer than the ${previousLabel(query)}.`
+          : "Nothing merged in this period, so there are no outcomes to compare.",
       detail:
         [
           flow && started > 0
@@ -577,7 +598,7 @@ export function analyticsVerdict(
         ? `, the same as the ${previousLabelText}`
         : `, ${formatCount(Math.abs(diff))} ${diff > 0 ? "more" : "fewer"} than the ${previousLabelText}`;
     if (diff < 0) worse = true;
-    else better = true;
+    else if (diff > 0) better = true;
   }
   const mergeComparison = compareFlow(periods, "merge");
   const nowMedian = flow?.merge.distribution?.p50Seconds;

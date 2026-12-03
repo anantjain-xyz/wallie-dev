@@ -153,6 +153,9 @@ export function AnalyticsThroughput({
                   ? `, ${formatCount(previous.observedMergeCount)} in the ${previousText}.`
                   : ".",
                 comparison && !comparison.comparable ? ` Not compared: ${comparison.reason}.` : "",
+                partialThroughputCoverage(periods.primary, current)
+                  ? " This count is partial: PR recording doesn’t cover the full period."
+                  : "",
                 current.omittedBucketMembershipCount > 0
                   ? ` ${plural(current.omittedBucketMembershipCount, "merged PR")} ${current.omittedBucketMembershipCount === 1 ? "is" : "are"} in groups not listed.`
                   : "",

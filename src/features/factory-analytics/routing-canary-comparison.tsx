@@ -390,7 +390,7 @@ export function RoutingCanaryComparison({
           }
         >
           <p>
-            {`Routing followed the assignment in ${count(assigned - deviations)} of ${count(assigned)} sessions: ${plural(fallbacks, "fallback")}, ${plural(overrides, "override")}.`}{" "}
+            {`Of ${plural(assigned, "assigned session")}: ${plural(overrides, "override")}, ${plural(fallbacks, "fallback")}, ${count(deviations)} with unverified or mismatched execution. A session can appear in more than one count.`}{" "}
             {`Observed as of ${formatUtcDateTime(window.asOf)}.`}
           </p>
         </SheetFoot>

@@ -101,7 +101,7 @@ function SessionsReached({
     const verb = kind === "merge" ? "merged" : "deployed";
     return [
       censored > 0 ? `${formatCount(censored)} not ${verb} yet` : null,
-      unknown > 0 ? `${formatCount(unknown)} unknown` : null,
+      unknown > 0 ? `${formatCount(unknown)} with unknown timing` : null,
     ]
       .filter(Boolean)
       .join(", ");
@@ -186,9 +186,13 @@ function DeliveryTimes({
   });
   const max = durationScaleMax(values.flatMap(({ now, then }) => [now ?? 0, then ?? 0]));
   const anyCompared = values.some(({ now, then }) => now !== null && then !== null);
-  const notCompared = (["merge", "deployment"] as const)
-    .map((kind) => comparisons[kind])
-    .find((comparison) => comparison && !comparison.comparable);
+  // Each measure says why it wasn't compared; one that passed keeps its comparison.
+  const notCompared = (["merge", "deployment"] as const).flatMap((kind) => {
+    const comparison = comparisons[kind];
+    return comparison && !comparison.comparable
+      ? [`${kind === "merge" ? "Merge" : "Deploy"} times not compared: ${comparison.reason}.`]
+      : [];
+  });
   const rows: ValuePair[] = measures.map((measure, index) => {
     const { now, then } = values[index];
     const change =
@@ -251,7 +255,7 @@ function DeliveryTimes({
           : "This period.",
         values.some(({ now }) => now !== null) ? `Scale 0 to ${formatDuration(max)}.` : null,
         query.environment ? `Deploys to ${query.environment}.` : null,
-        notCompared && !notCompared.comparable ? `Not compared: ${notCompared.reason}.` : null,
+        ...notCompared,
       ]
         .filter(Boolean)
         .join(" ")}

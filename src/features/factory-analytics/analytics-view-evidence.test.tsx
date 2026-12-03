@@ -142,10 +142,55 @@ it("titles a delivery drill-down, counts its facets from the period summary and 
     "href",
     expect.not.stringContaining("facet="),
   );
+  expect(
+    screen.getByText(
+      `${flow!.merge.measured} of ${flow!.merge.total} sessions merged with a recorded time; ${flow!.merge.unknown} has unknown timing.`,
+    ),
+  ).toBeVisible();
   expect(screen.getByRole("list", { name: "Spread" })).toBeVisible();
   expect(screen.getByRole("columnheader", { name: "Time to merge" })).toBeVisible();
   expect(screen.getByRole("link", { name: "Next 25" })).toHaveAttribute(
     "href",
     expect.stringContaining("cursor=next"),
   );
+});
+
+it("clears the throughput group when an empty group offers Show all", () => {
+  const { query } = recoverAnalyticsFilters(
+    { from: "2026-11-01", to: "2026-11-08", metric: "throughput", bucket: "model-a" },
+    { compareByDefault: true },
+  );
+  const href = (selection?: Record<string, unknown>) =>
+    `/w/demo/analytics?${new URLSearchParams(
+      Object.entries(selection ?? {}).filter(([, value]) => value !== undefined) as [
+        string,
+        string,
+      ][],
+    )}`;
+  render(
+    <AnalyticsEvidence
+      bucketLabel="model-a"
+      query={query}
+      evidence={
+        {
+          status: "ready",
+          data: {
+            metric: "throughput",
+            metricRevision: 1,
+            nextCursor: null,
+            sessionNumbers: {},
+            sessionTitles: {},
+            items: [],
+          },
+        } as never
+      }
+      href={href as never}
+      labels={{ buckets: new Map(), runStages: new Map() }}
+      periods={{ primary: readyPeriod(query), comparison: readyPeriod(query.comparison!) }}
+      workspaceSlug="demo"
+    />,
+  );
+  const showAll = screen.getByRole("link", { name: "Show all" });
+  expect(showAll).toHaveAttribute("href", expect.stringContaining("metric=throughput"));
+  expect(showAll).toHaveAttribute("href", expect.not.stringContaining("bucket="));
 });

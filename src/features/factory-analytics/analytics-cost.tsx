@@ -10,6 +10,7 @@ import {
   compareCost,
   costAttempts,
   costOf,
+  formatCostRatio,
   partialCostCoverage,
   plural,
   previousLabel,
@@ -149,7 +150,8 @@ function CostPanel({
   const missing = attemptsWithoutCost(measure);
   const comparison = compareCost(periods, basis);
   const previous = periods.comparison ? costOf(periods.comparison) : null;
-  const before = previous?.costs[basis].knownCostPerObservedMergeUsd ?? null;
+  const previousMeasure = previous?.costs[basis] ?? null;
+  const before = previousMeasure?.knownCostPerObservedMergeUsd ?? null;
   const change =
     comparison?.comparable && value !== null && before !== null
       ? compareMeasures(value, before, { better: "lower", format: "usd" })
@@ -179,7 +181,7 @@ function CostPanel({
           </span>
         ) : (
           <span className="text-[26px] leading-8 font-semibold tracking-[-0.02em] tabular-nums">
-            {money(value)}
+            {formatCostRatio(value, measure.ratioState)}
           </span>
         )}
         {change ? <Delta {...change} versus={`vs ${previousLabel(query)}`} /> : null}
@@ -211,7 +213,7 @@ function CostPanel({
       ) : null}
       <p className="text-xs leading-5 text-muted">
         {periods.comparison
-          ? `${previousText}: ${before !== null ? money(before) : "unavailable"}.${
+          ? `${previousText}: ${before !== null && previousMeasure ? `${formatCostRatio(before, previousMeasure.ratioState)}${previousMeasure.ratioState === "partial" ? " (partial)" : previousMeasure.ratioState === "estimated" ? " (estimated)" : ""}` : "unavailable"}.${
               comparison && !comparison.comparable ? ` Not compared: ${comparison.reason}.` : ""
             }`
           : null}

@@ -7,10 +7,12 @@ import {
   compareFlow,
   costTile,
   deliveryTile,
+  formatCostRatio,
   mergedTile,
   phaseSeconds,
   recordingStartDay,
   revertBreakdown,
+  revertTile,
   throughputRows,
 } from "./analytics-model";
 import { recoverAnalyticsFilters, type AnalyticsWindow } from "./analytics-query";
@@ -281,4 +283,59 @@ it("offers the first whole recorded day inside the period", () => {
   expect(recordingStartDay(query, "2026-11-03T09:00:00Z")).toBe("2026-11-04");
   expect(recordingStartDay(query, "2026-10-01T00:00:00Z")).toBeNull();
   expect(recordingStartDay(query, null)).toBeNull();
+});
+
+describe("review fixes", () => {
+  it("marks a partial cost per merged PR as a lower bound and leaves others as they are", () => {
+    expect(formatCostRatio(8.33, "partial")).toBe("$8.33+");
+    expect(formatCostRatio(8.33, "measured")).toBe("$8.33");
+    expect(formatCostRatio(8.33, "estimated")).toBe("$8.33");
+    expect(costTile({ primary: readyPeriod(query), comparison: null }, query).value).toMatch(/\+$/);
+  });
+
+  it("shows a revert rate on the tile only when the breakdown would show it", () => {
+    const subset = revertSummary(query, {
+      observedMergeCount: 4,
+      coveredMatureCount: 3,
+      revertedCoveredCount: 1,
+      verifiedRevertedCount: 1,
+      immatureCount: 0,
+      partialCount: 1,
+      revertRate: 1 / 3,
+    });
+    const tile = revertTile({
+      primary: { ...readyPeriod(query), revert: { status: "ready", data: subset } },
+      comparison: null,
+    });
+    expect(revertBreakdown(subset).rate).toBeNull();
+    expect(tile.note ?? "").not.toMatch(/%/);
+  });
+
+  it("keeps an unchanged merge count neutral", () => {
+    const verdict = analyticsVerdict(
+      {
+        primary: withThroughput(query, { observedMergeCount: 9 }),
+        comparison: withThroughput(previous, { observedMergeCount: 9 }),
+      },
+      query,
+      links,
+    );
+    expect(verdict.headline).toMatch(/^9 PRs merged, the same as the previous 7 days/);
+    expect(verdict.tone).toBe("neutral");
+  });
+
+  it("compares a fully recorded zero with the previous period", () => {
+    const verdict = analyticsVerdict(
+      {
+        primary: withThroughput(query, { observedMergeCount: 0, buckets: [] }),
+        comparison: withThroughput(previous, { observedMergeCount: 12 }),
+      },
+      query,
+      links,
+    );
+    expect(verdict.headline).toBe(
+      "No PRs merged in this period, 12 fewer than the previous 7 days.",
+    );
+    expect(verdict.tone).toBe("warn");
+  });
 });

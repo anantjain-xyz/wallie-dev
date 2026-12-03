@@ -541,7 +541,12 @@ function evidenceVerdict(selection: Selection, periods: Periods, query: Analytic
       const verb = selection.metric === "merge" ? "merged" : "deployed";
       const spread = d.distribution;
       return {
-        headline: `${formatCount(d.measured)} of ${formatCount(d.total)} sessions have ${verb}.`,
+        // Unknown-timing sessions may or may not have got there, so they are counted apart.
+        headline: `${formatCount(d.measured)} of ${formatCount(d.total)} sessions ${verb} with a recorded time${
+          d.unknown > 0
+            ? `; ${formatCount(d.unknown)} ${d.unknown === 1 ? "has" : "have"} unknown timing`
+            : ""
+        }.`,
         detail: spread
           ? `Half got there within ${formatDuration(spread.p50Seconds)}; the slowest took ${formatDuration(spread.maxSeconds)}.`
           : undefined,
@@ -653,6 +658,17 @@ export function AnalyticsEvidence({
     else next.facet = value;
     return href(next as Parameters<AnalyticsHref>[0]);
   };
+  // "Show all" drops the facet and the throughput group, keeping metric and period.
+  const showAllHref = (() => {
+    const {
+      cursor: _cursor,
+      facet: _facet,
+      bucket: _bucket,
+      ...rest
+    } = selection as Record<string, unknown>;
+    void [_cursor, _facet, _bucket];
+    return href(rest as Parameters<AnalyticsHref>[0]);
+  })();
   const verdict = evidenceVerdict(selection, periods, query);
   const comparison =
     selection.metric === "merge" || selection.metric === "deployment"
@@ -780,7 +796,7 @@ export function AnalyticsEvidence({
                   Nothing matches these filters in this period.{" "}
                   <Link
                     className="text-accent underline underline-offset-4"
-                    href={facetHref(undefined)}
+                    href={showAllHref}
                     prefetch={false}
                   >
                     Show all

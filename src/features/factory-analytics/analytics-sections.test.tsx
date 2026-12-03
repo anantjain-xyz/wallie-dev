@@ -7,7 +7,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { AnalyticsCost } from "./analytics-cost";
 import { AnalyticsOutcomes, AnalyticsVerdict } from "./analytics-outcomes";
 import { AnalyticsQuality } from "./analytics-quality";
-import { recoverAnalyticsFilters } from "./analytics-query";
+import { recoverAnalyticsFilters, type AnalyticsWindow } from "./analytics-query";
 import { AnalyticsSpeed } from "./analytics-speed";
 import { blankPeriod, flowSummary, readyPeriod } from "./analytics-test-fixtures";
 import { AnalyticsThroughput } from "./analytics-throughput";
@@ -179,4 +179,45 @@ it("asks for a scorer when none checks the factory, and still shows reverts", ()
     "href",
     expect.stringContaining("facet=verified"),
   );
+});
+
+it("shows partial costs as lower bounds in both periods", () => {
+  render(<AnalyticsCost {...base} periods={both} />);
+  const delivery = within(screen.getByRole("region", { name: "Delivery cost per merged PR" }));
+  expect(delivery.getByText("$8.33+")).toBeVisible();
+  expect(delivery.getByText(/^Previous 7 days: \$8\.33\+ \(partial\)\./)).toBeVisible();
+});
+
+it("names each timing measure that couldn’t be compared", () => {
+  const done = (window: AnalyticsWindow) => {
+    const flow = flowSummary(window);
+    return {
+      ...readyPeriod(window),
+      flow: {
+        status: "ready" as const,
+        data: { ...flow, merge: { ...flow.merge, measured: 37, censored: 0, unknown: 0 } },
+      },
+    };
+  };
+  render(
+    <AnalyticsSpeed
+      {...base}
+      periods={{ primary: done(query), comparison: done(query.comparison!) }}
+    />,
+  );
+  expect(screen.getByText(/Deploy times not compared: /)).toBeVisible();
+  expect(screen.queryByText(/Merge times not compared/)).not.toBeInTheDocument();
+  expect(screen.getAllByRole("img", { name: /^To merge, median, previous 7 days/ })).toHaveLength(
+    1,
+  );
+});
+
+it("labels a merged count as partial when PR recording doesn’t cover the period", () => {
+  const primary = readyPeriod(query);
+  if (primary.throughput.status !== "ready") throw new Error("fixture");
+  primary.throughput.data.coverage.partial = true;
+  render(<AnalyticsThroughput {...base} periods={{ primary, comparison: null }} />);
+  expect(
+    screen.getByText(/This count is partial: PR recording doesn’t cover the full period/),
+  ).toBeVisible();
 });

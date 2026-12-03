@@ -195,6 +195,12 @@ it("distinguishes unavailable measurements from zero and explains an inconclusiv
   expect(routingEvidence.getAllByText("0 unverified or mismatched")).toHaveLength(2);
   expect(routingEvidence.getByText("2 overrides · 2 fallbacks")).toBeVisible();
   expect(
+    region.getByText(
+      /2 overrides, 2 fallbacks, 0 with unverified or mismatched execution\. A session can appear in more than one count\./,
+    ),
+  ).toBeVisible();
+  expect(region.queryByText(/followed the assignment/)).not.toBeInTheDocument();
+  expect(
     within(region.getByRole("row", { name: /Scored pass rate/ })).getByText("Unavailable"),
   ).toBeVisible();
   const spend = within(region.getByRole("row", { name: /Known spend/ }));
