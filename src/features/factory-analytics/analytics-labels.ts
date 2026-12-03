@@ -1,5 +1,6 @@
 import "server-only";
 
+import { formatUtcDate } from "@/components/insights/format";
 import type { AuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
 
 import type { AnalyticsEvidence, AnalyticsPeriodData } from "./analytics-data";
@@ -15,7 +16,6 @@ export type AnalyticsLabels = {
 };
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
-const date = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
 
 export function throughputLabel(
   labels: AnalyticsLabels["buckets"],
@@ -32,8 +32,8 @@ export function throughputLabel(
     );
   }
   if (dimension === "definition") {
-    if (uuid.test(key)) return labels.get(key) ?? "Definition revision details unavailable";
-    if (key === "unknown") return "Definition revision unknown";
+    if (uuid.test(key)) return labels.get(key) ?? "Release details unavailable";
+    if (key === "unknown") return "Release not recorded";
   }
   return recordedLabel;
 }
@@ -160,8 +160,8 @@ export async function loadAnalyticsLabels(
     buckets.set(
       revision.id,
       firstActivation
-        ? `Definition revision · First activated as #${firstActivation.activation_number} · ${date.format(new Date(firstActivation.created_at))} UTC`
-        : `Definition revision · Created ${date.format(new Date(revision.created_at))} UTC`,
+        ? `Release #${firstActivation.activation_number} · live ${formatUtcDate(firstActivation.created_at)}`
+        : `Unreleased revision · created ${formatUtcDate(revision.created_at)}`,
     );
   }
   const runStages = new Map<string, string>();

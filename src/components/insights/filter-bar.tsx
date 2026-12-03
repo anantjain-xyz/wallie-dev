@@ -89,6 +89,13 @@ export type SegmentedItem = {
   label: ReactNode;
   /** Render this option as a link (server pages). */
   href?: string;
+  /**
+   * For a button option that opens a panel instead of choosing a value
+   * ("Custom" opening a date form): whether that panel is open now.
+   */
+  expanded?: boolean;
+  /** The id of the panel `expanded` describes. */
+  controls?: string;
 };
 
 /**
@@ -140,6 +147,8 @@ export function SegmentedControl({
           </Link>
         ) : (
           <button
+            aria-controls={option.expanded ? option.controls : undefined}
+            aria-expanded={option.expanded}
             aria-pressed={selected}
             className={item}
             data-selected={selected}

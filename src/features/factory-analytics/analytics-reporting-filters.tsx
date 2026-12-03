@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useOptimistic, useTransition } from "react";
+import { useTransition } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { SelectField } from "@/components/ui/select";
@@ -24,7 +24,6 @@ export function AnalyticsReportingFilters({
   scorerFields,
   errors,
   dates,
-  mode = "recovery",
 }: {
   action: string;
   factoryId: string;
@@ -33,64 +32,35 @@ export function AnalyticsReportingFilters({
   scorerFields: Record<string, string | undefined>;
   errors?: AnalyticsFilterErrors;
   dates?: { from: string; to: string };
-  mode?: "period" | "dimension" | "environment" | "recovery";
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const core = analyticsCoreFields(factoryId, query);
   const evidence = analyticsEvidenceFields(query.evidence);
-  const showPeriod = mode === "period" || mode === "recovery";
-  const showDimension = mode === "dimension" || mode === "recovery";
-  const showEnvironment = mode === "environment" || mode === "recovery";
-  const anchor =
-    mode === "dimension" ? "#throughput" : mode === "environment" ? "#time-to-delivery" : "";
   const environment = query.environment ?? "";
-  const [instantValue, setInstantValue] = useOptimistic(
-    mode === "dimension" ? query.dimension : environment,
-  );
+  const defaultCompare = query.comparison ? "previous" : "off";
   const fieldsHref = (changes: Parameters<typeof applyAnalyticsFields>[0]) =>
-    analyticsFieldsHref(action, applyAnalyticsFields(changes, core, evidence, scorerFields)) +
-    anchor;
-  function applySelection(name: "dimension" | "environment", value: string) {
-    if (value === instantValue) return;
-    startTransition(() => {
-      setInstantValue(value);
-      router.push(fieldsHref({ [name]: value || undefined }), { scroll: false });
-    });
-  }
+    analyticsFieldsHref(action, applyAnalyticsFields(changes, core, evidence, scorerFields));
   const missingEnvironment = Boolean(
     environment && environments && !environments.includes(environment),
   );
-  const clearEnvironment =
-    analyticsFieldsHref(action, {
-      ...applyAnalyticsFields({ environment: undefined }, core, evidence, scorerFields),
-      ...dates,
-    }) + anchor;
+  const clearEnvironment = analyticsFieldsHref(action, {
+    ...applyAnalyticsFields({ environment: undefined }, core, evidence, scorerFields),
+    ...dates,
+  });
   return (
     <section
-      aria-label={
-        showPeriod
-          ? "Reporting filters"
-          : mode === "dimension"
-            ? "Throughput breakdown"
-            : "Deployment filter"
-      }
-      className={showPeriod ? "scroll-mt-4" : undefined}
-      id={showPeriod ? "analytics-filters" : undefined}
-      tabIndex={showPeriod ? -1 : undefined}
+      aria-label="Reporting filters"
+      className="scroll-mt-4"
+      id="analytics-filters"
+      tabIndex={-1}
     >
       <form
-        action={action + anchor}
+        action={action}
         aria-busy={pending}
-        className={
-          mode === "recovery"
-            ? "ui-sheet space-y-3 p-4"
-            : mode === "period"
-              ? "space-y-3 px-4 pb-4 sm:px-5"
-              : "space-y-2"
-        }
-        id={showPeriod ? "overview-filters" : undefined}
-        tabIndex={showPeriod ? -1 : undefined}
+        className="ui-sheet space-y-3 p-4 sm:p-5"
+        id="overview-filters"
+        tabIndex={-1}
         method="get"
         onSubmit={(event) => {
           event.preventDefault();
@@ -101,6 +71,10 @@ export function AnalyticsReportingFilters({
               form.get(name)?.toString() || undefined,
             ]),
           );
+          // A URL without `compare` follows the page default for each range;
+          // keep it that way unless the user changed the Compare control.
+          if (query.compare === undefined && changes.compare === defaultCompare)
+            changes.compare = undefined;
           const href = fieldsHref(changes);
           startTransition(() => router.push(href, { scroll: false }));
         }}
@@ -112,141 +86,100 @@ export function AnalyticsReportingFilters({
             routingAlert: query.routingAlertId,
             scorerRevision: scorerFields.scorerRevision,
             cohort: scorerFields.cohort,
-            ...(showPeriod ? {} : { from: core.from, to: core.to, compare: core.compare }),
-            ...(showDimension ? {} : { dimension: core.dimension }),
-            ...(showEnvironment ? {} : { environment: core.environment }),
           }).map(([name, value]) =>
             value ? <input key={name} name={name} type="hidden" value={value} /> : null,
           )}
-          {showPeriod && (
-            <label className="type-label flex min-w-0 flex-col gap-1.5">
-              Start date (UTC)
-              <input
-                aria-describedby={errors?.range ? "analytics-range-error" : undefined}
-                aria-invalid={Boolean(errors?.range)}
-                autoComplete="off"
-                className="ui-input"
-                defaultValue={dates?.from ?? core.from}
-                key={dates?.from ?? core.from}
-                name="from"
-                required
-                type="date"
-              />
-            </label>
-          )}
-          {showPeriod && (
-            <label className="type-label flex min-w-0 flex-col gap-1.5">
-              End date (UTC, not included)
-              <input
-                aria-describedby={errors?.range ? "analytics-range-error" : undefined}
-                aria-invalid={Boolean(errors?.range)}
-                autoComplete="off"
-                className="ui-input"
-                defaultValue={dates?.to ?? core.to}
-                key={dates?.to ?? core.to}
-                name="to"
-                required
-                type="date"
-              />
-            </label>
-          )}
-          {showDimension && (
-            <SelectField
-              aria-describedby={errors?.dimension ? "analytics-dimension-error" : undefined}
-              aria-invalid={errors?.dimension ? true : undefined}
-              className="min-w-44 max-w-full"
-              defaultValue={mode === "recovery" ? query.dimension : undefined}
-              key={mode === "recovery" ? query.dimension : undefined}
-              label="Break down throughput by"
-              labelClassName="type-label"
-              name="dimension"
-              onValueChange={
-                mode === "dimension" ? (value) => applySelection("dimension", value) : undefined
-              }
-              options={Object.entries(dimensionLabels).map(([value, label]) => ({ label, value }))}
-              value={mode === "dimension" ? instantValue : undefined}
+          <label className="type-label flex min-w-0 flex-col gap-1.5">
+            First day (UTC)
+            <input
+              aria-describedby={errors?.range ? "analytics-range-error" : undefined}
+              aria-invalid={Boolean(errors?.range)}
+              autoComplete="off"
+              className="ui-input"
+              defaultValue={dates?.from ?? core.from}
+              key={dates?.from ?? core.from}
+              name="from"
+              required
+              type="date"
             />
-          )}
-          {showEnvironment && (
-            <SelectField
-              aria-describedby={
-                errors?.environment
-                  ? "analytics-environment-error"
-                  : missingEnvironment
-                    ? "analytics-environment-missing"
-                    : undefined
-              }
-              aria-invalid={errors?.environment ? true : undefined}
-              className="min-w-44 max-w-full"
-              defaultValue={mode === "recovery" ? environment : undefined}
-              emptyOption={{ label: "All environments", value: "" }}
-              key={mode === "recovery" ? environment : undefined}
-              label="Environment for deployment timing"
-              labelClassName="type-label"
-              name="environment"
-              onValueChange={
-                mode === "environment" ? (value) => applySelection("environment", value) : undefined
-              }
-              options={[
-                ...(environment && (missingEnvironment || !environments)
-                  ? [
-                      {
-                        label: missingEnvironment ? "Saved environment (not listed)" : environment,
-                        value: environment,
-                      },
-                    ]
-                  : []),
-                ...(environments ?? []).map((value) => ({ label: value, value })),
-              ]}
-              value={mode === "environment" ? instantValue : undefined}
-              wrap
+          </label>
+          <label className="type-label flex min-w-0 flex-col gap-1.5">
+            End date (UTC, not included)
+            <input
+              aria-describedby={errors?.range ? "analytics-range-error" : undefined}
+              aria-invalid={Boolean(errors?.range)}
+              autoComplete="off"
+              className="ui-input"
+              defaultValue={dates?.to ?? core.to}
+              key={dates?.to ?? core.to}
+              name="to"
+              required
+              type="date"
             />
-          )}
-          {showPeriod && (
-            <label className="type-label flex min-h-9 items-center gap-2">
-              <input
-                aria-describedby={errors?.compare ? "analytics-compare-error" : undefined}
-                aria-invalid={errors?.compare ? true : undefined}
-                defaultChecked={Boolean(query.comparison)}
-                key={String(Boolean(query.comparison))}
-                name="compare"
-                type="checkbox"
-                value="previous"
-              />
-              Compare with previous period
-            </label>
-          )}
-          {showPeriod && (
-            <button className="ui-button" disabled={pending} type="submit">
-              <ActionButtonLabel
-                idle="Apply filters"
-                pending={pending}
-                pendingLabel="Applying filters…"
-              />
-            </button>
-          )}
-          {mode === "period" && (
-            <Link
-              className="ui-button"
-              href={fieldsHref({ from: undefined, to: undefined, compare: undefined })}
-              prefetch={false}
-              scroll={false}
-            >
-              Reset dates
-            </Link>
-          )}
-          {mode === "dimension" && query.dimension !== "source" && (
-            <Link
-              className="ui-button"
-              href={fieldsHref({ dimension: "source" })}
-              prefetch={false}
-              scroll={false}
-            >
-              Reset breakdown
-            </Link>
-          )}
+          </label>
+          <SelectField
+            aria-describedby={errors?.dimension ? "analytics-dimension-error" : undefined}
+            aria-invalid={errors?.dimension ? true : undefined}
+            className="min-w-44 max-w-full"
+            defaultValue={query.dimension}
+            key={query.dimension}
+            label="Break down merged PRs by"
+            labelClassName="type-label"
+            name="dimension"
+            options={Object.entries(dimensionLabels).map(([value, label]) => ({ label, value }))}
+          />
+          <SelectField
+            aria-describedby={
+              errors?.environment
+                ? "analytics-environment-error"
+                : missingEnvironment
+                  ? "analytics-environment-missing"
+                  : undefined
+            }
+            aria-invalid={errors?.environment ? true : undefined}
+            className="min-w-44 max-w-full"
+            defaultValue={environment}
+            emptyOption={{ label: "All", value: "" }}
+            key={environment}
+            label="Deploy environment"
+            labelClassName="type-label"
+            name="environment"
+            options={[
+              ...(environment && (missingEnvironment || !environments)
+                ? [
+                    {
+                      label: missingEnvironment ? "Saved environment (not listed)" : environment,
+                      value: environment,
+                    },
+                  ]
+                : []),
+              ...(environments ?? []).map((value) => ({ label: value, value })),
+            ]}
+            wrap
+          />
+          <SelectField
+            aria-describedby={errors?.compare ? "analytics-compare-error" : undefined}
+            aria-invalid={errors?.compare ? true : undefined}
+            className="min-w-44 max-w-full"
+            defaultValue={defaultCompare}
+            key={String(Boolean(query.comparison))}
+            label="Compare"
+            labelClassName="type-label"
+            name="compare"
+            options={[
+              { label: "Previous period", value: "previous" },
+              { label: "Off", value: "off" },
+            ]}
+          />
+          <button className="ui-button" disabled={pending} type="submit">
+            <ActionButtonLabel
+              idle="Apply filters"
+              pending={pending}
+              pendingLabel="Applying filters…"
+            />
+          </button>
         </div>
-        {showEnvironment && missingEnvironment && (
+        {missingEnvironment && (
           <p className="type-secondary text-muted" id="analytics-environment-missing">
             The saved environment <code className="break-all">{environment}</code> has no recorded
             deployments for this factory.{" "}
@@ -255,15 +188,7 @@ export function AnalyticsReportingFilters({
             </a>
           </p>
         )}
-        {mode === "environment" && environment && !missingEnvironment && (
-          <a
-            className="type-secondary text-accent underline underline-offset-4"
-            href={clearEnvironment}
-          >
-            Clear environment
-          </a>
-        )}
-        {showEnvironment && !environments && (
+        {!environments && (
           <p className="type-secondary text-muted">
             Could not load deployment environments.{" "}
             <button
