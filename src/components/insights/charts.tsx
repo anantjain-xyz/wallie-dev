@@ -102,7 +102,7 @@ function autoLegend(
   const items: readonly LegendItem[] =
     legend ??
     (series.length > 1
-      ? series.map((item, index) => ({
+      ? series.map((item) => ({
           // Leave an unset colour unset: the legend resolves it from the item's
           // index exactly as the marks do, so a 7th series is muted there too.
           color: item.color,
