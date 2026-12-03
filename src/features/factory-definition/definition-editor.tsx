@@ -2165,6 +2165,7 @@ export function FactoryDefinitionEditor({
                 })}
                 contextHref={workspaceContextPath(workspaceSlug, { factory: factoryId })}
                 contextProposal={contextProposal}
+                diagnostics={diagnostics}
                 governanceHref={`${workspaceGovernancePath(workspaceSlug, {
                   factory: factoryId,
                 })}#execution-grants`}

@@ -43,6 +43,8 @@ import { MAX_MCP_BINDINGS, mcpOperationScopeId } from "@/lib/factory-mcp/manifes
 import { MAX_FACTORY_SKILL_REVISIONS } from "@/lib/factory-skills/contracts";
 import { sandboxProviderSchema } from "@/lib/sandbox-connections/contracts";
 
+import type { EditorDiagnostic } from "./editor-requests";
+
 import {
   displayedReference,
   findReference,
@@ -50,6 +52,16 @@ import {
   ReferenceSelectionList,
   type ReferencePickerCatalog,
 } from "./named-references";
+import {
+  initialStageRuntime,
+  runtimeLabel,
+  runtimeErrors,
+  stageRuntimeMatchesDefault,
+  stageRuntimeRestriction,
+  stageRuntimeRestrictionText,
+  withStageRuntime,
+  type StageRuntimeErrors,
+} from "./stage-runtime";
 
 type ToolBinding = NonNullable<SerialFactoryDefinition["mcpBindings"]>[number];
 type Stage = SerialFactoryDefinition["stages"][number];
@@ -110,13 +122,17 @@ function Field({ children, label }: { children: ReactNode; label: string }) {
 }
 
 function TextField({
+  describedBy,
   id,
+  invalid,
   label,
   maxLength,
   onChange,
   value,
 }: {
+  describedBy?: string;
   id?: string;
+  invalid?: boolean;
   label: string;
   maxLength?: number;
   onChange: (value: string) => void;
@@ -125,7 +141,9 @@ function TextField({
   return (
     <Field label={label}>
       <input
-        className="ui-input"
+        aria-describedby={describedBy}
+        aria-invalid={invalid || undefined}
+        className={invalid ? "ui-input border-danger" : "ui-input"}
         id={id}
         maxLength={maxLength}
         onChange={(event) => onChange(event.target.value)}
@@ -133,6 +151,203 @@ function TextField({
         value={value}
       />
     </Field>
+  );
+}
+
+function FieldError({ id, message }: { id: string; message?: string }) {
+  return message ? (
+    <p className="text-xs font-medium text-danger" id={id}>
+      {message}
+    </p>
+  ) : null;
+}
+
+type RuntimeValue = Pick<SerialFactoryDefinition["agent"], "provider" | "model" | "effort">;
+
+/**
+ * Agent provider, model, and reasoning effort. The definition agent and each
+ * stage runtime use these same controls. Stage runtimes hide effort for a
+ * harness without it; the definition agent keeps the control and disables it.
+ */
+function AgentRuntimeFields({
+  disabled,
+  errors = {},
+  hideUnsupportedEffort,
+  idPrefix,
+  onChange,
+  value,
+}: {
+  disabled?: boolean;
+  errors?: StageRuntimeErrors;
+  hideUnsupportedEffort?: boolean;
+  idPrefix: string;
+  onChange: (patch: Partial<RuntimeValue>) => void;
+  value: RuntimeValue;
+}) {
+  const effortSupported = agentProviderSupportsEffort(value.provider);
+  const errorId = (key: string) => `${idPrefix}-${key}-error`;
+  return (
+    <>
+      <div className="min-w-0 space-y-1.5">
+        <SelectField
+          aria-describedby={errors.provider ? errorId("provider") : undefined}
+          aria-invalid={errors.provider ? true : undefined}
+          id={`${idPrefix}-provider`}
+          disabled={disabled}
+          label="Agent provider"
+          onValueChange={(next) => {
+            if (disabled) return;
+            const provider = agentConfigValueSchemas.agent_provider.safeParse(next);
+            if (!provider.success || provider.data === value.provider) return;
+            onChange({
+              provider: provider.data,
+              model: getRecommendedAgentModel(provider.data),
+              effort: agentProviderSupportsEffort(provider.data) ? value.effort : null,
+            });
+          }}
+          options={AGENT_PROVIDERS.map((provider) => ({
+            label: AGENT_PROVIDER_LABELS[provider],
+            value: provider,
+          }))}
+          value={value.provider}
+        />
+        <FieldError id={errorId("provider")} message={errors.provider} />
+      </div>
+      <div className="min-w-0 space-y-1.5">
+        <TextField
+          describedBy={errors.model ? errorId("model") : undefined}
+          id={`${idPrefix}-model`}
+          invalid={Boolean(errors.model)}
+          label="Model"
+          onChange={(model) => onChange({ model })}
+          value={value.model}
+        />
+        <FieldError id={errorId("model")} message={errors.model} />
+      </div>
+      {hideUnsupportedEffort && !effortSupported && value.effort === null ? null : (
+        <div className="min-w-0 space-y-1.5">
+          <SelectField
+            aria-describedby={errors.effort ? errorId("effort") : undefined}
+            aria-invalid={errors.effort ? true : undefined}
+            id={`${idPrefix}-effort`}
+            disabled={disabled || (!effortSupported && value.effort === null)}
+            emptyOption={AGENT_EFFORT_EMPTY_OPTION}
+            label="Reasoning effort"
+            onValueChange={(effort) => {
+              if (disabled) return;
+              if (!effort) {
+                onChange({ effort: null });
+                return;
+              }
+              const parsed = agentConfigValueSchemas.agent_effort.safeParse(effort);
+              if (parsed.success) onChange({ effort: parsed.data });
+            }}
+            options={AGENT_EFFORT_SELECT_OPTIONS}
+            value={value.effort ?? ""}
+          />
+          <FieldError id={errorId("effort")} message={errors.effort} />
+        </div>
+      )}
+    </>
+  );
+}
+
+function effortLabel(effort: RuntimeValue["effort"]) {
+  return AGENT_EFFORT_SELECT_OPTIONS.find((option) => option.value === effort)?.label;
+}
+
+function StageRuntimeField({
+  agent,
+  definition,
+  disabled,
+  errors,
+  index,
+  onChange,
+  stage,
+  stagePrefix,
+}: {
+  agent: SerialFactoryDefinition["agent"];
+  definition: SerialFactoryDefinition;
+  disabled?: boolean;
+  errors: StageRuntimeErrors;
+  index: number;
+  onChange: (stage: Stage) => void;
+  stage: Stage;
+  stagePrefix: string;
+}) {
+  const stageField = `definition-field-stages-${index}`;
+  const runtime = stage.agent;
+  const restriction = stageRuntimeRestriction(definition);
+  const restrictionText =
+    restriction && (restriction.kind === "routing" || runtime)
+      ? stageRuntimeRestrictionText(restriction)
+      : null;
+  const defaultEffort = effortLabel(agent.effort);
+  const hintId = `${stageField}-agent-hint`;
+  const errorId = `${stageField}-agent-error`;
+  const describedBy =
+    [restrictionText ? hintId : null, errors.runtime ? errorId : null].filter(Boolean).join(" ") ||
+    undefined;
+  return (
+    <fieldset aria-describedby={describedBy} className="min-w-0 space-y-2">
+      <legend className="text-[13px] font-medium">Runtime</legend>
+      <label className="flex min-h-9 items-start gap-2 py-2 text-[13px]">
+        <input
+          checked={!runtime}
+          className="mt-0.5 size-4 shrink-0 accent-accent"
+          id={`${stageField}-agent-default`}
+          name={`${stagePrefix}-runtime`}
+          onChange={() => onChange(withStageRuntime(stage, undefined))}
+          type="radio"
+        />
+        <span className="min-w-0">
+          Use factory default
+          <span className="block text-muted [overflow-wrap:anywhere]">
+            {runtimeLabel(agent)}
+            {defaultEffort ? ` · ${defaultEffort} effort` : ""}
+          </span>
+        </span>
+      </label>
+      <label className="flex min-h-9 items-center gap-2 text-[13px]">
+        <input
+          checked={Boolean(runtime)}
+          className="size-4 shrink-0 accent-accent"
+          id={`${stageField}-agent`}
+          name={`${stagePrefix}-runtime`}
+          onChange={() => {
+            if (!runtime) onChange(withStageRuntime(stage, initialStageRuntime(agent)));
+          }}
+          type="radio"
+        />
+        Choose a runtime for this stage
+      </label>
+      {restrictionText ? (
+        <p className="type-annotation text-muted" id={hintId}>
+          {restrictionText}
+        </p>
+      ) : null}
+      <FieldError id={errorId} message={errors.runtime} />
+      {runtime ? (
+        <div className="space-y-2 border-l-2 border-border pl-3 sm:pl-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <AgentRuntimeFields
+              disabled={disabled}
+              errors={errors}
+              hideUnsupportedEffort
+              idPrefix={`${stageField}-agent`}
+              onChange={(patch) => onChange(withStageRuntime(stage, { ...runtime, ...patch }))}
+              value={runtime}
+            />
+          </div>
+          {stageRuntimeMatchesDefault(runtime, agent) ? (
+            <p className="type-annotation text-muted">
+              This matches the factory default. Change the provider, model, or effort to give this
+              stage its own runtime.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+    </fieldset>
   );
 }
 
@@ -159,6 +374,7 @@ export function StructuredFactoryDefinitionEditor({
   contextHref,
   contextProposal,
   governanceHref,
+  diagnostics = [],
   disabled,
   extras,
   firstSectionNumber = 1,
@@ -181,6 +397,8 @@ export function StructuredFactoryDefinitionEditor({
   contextHref?: string;
   contextProposal?: ContextDocumentReference;
   governanceHref?: string;
+  /** Compiler diagnostics from the last validation, shown by the controls they name. */
+  diagnostics?: readonly Pick<EditorDiagnostic, "path" | "message">[];
   disabled?: boolean;
   /** Panels shown under a section's fields: what they resolve to, or a check to run. */
   extras?: Partial<Record<DefinitionSectionKey, ReactNode>>;
@@ -232,6 +450,7 @@ export function StructuredFactoryDefinitionEditor({
       (workingAgent?.revisionId === value.implementationAgent ? workingAgent.agentId : undefined))
     : undefined;
   const approvers = namedReferences?.options.approvers ?? [];
+  const agentErrors = runtimeErrors(diagnostics, ["agent"]);
   const stageKeys = new Set<string>();
 
   useLayoutEffect(() => {
@@ -278,6 +497,13 @@ export function StructuredFactoryDefinitionEditor({
       stages.map((stage, currentIndex) =>
         currentIndex === index ? { ...stage, ...patch } : stage,
       ),
+    );
+  }
+
+  function replaceStage(index: number, next: Stage) {
+    update(
+      "stages",
+      stages.map((stage, currentIndex) => (currentIndex === index ? next : stage)),
     );
   }
 
@@ -334,12 +560,18 @@ export function StructuredFactoryDefinitionEditor({
     promptTemplateMd,
     anyoneCanApprove,
     approverMemberIds,
+    agent: runtime,
   }: Stage) {
     focusNext.current = `${editorId}-stage-${stages.length}-title`;
     setStageAnnouncement(`Restored ${name} to the draft.`);
+    // A stage keeps the runtime it was archived with. If that runtime is no
+    // longer allowed, the compiler reports it on the stage's runtime control.
     update("stages", [
       ...stages,
-      { id, slug, name, description, promptTemplateMd, anyoneCanApprove, approverMemberIds },
+      withStageRuntime(
+        { id, slug, name, description, promptTemplateMd, anyoneCanApprove, approverMemberIds },
+        runtime,
+      ),
     ]);
   }
 
@@ -504,6 +736,16 @@ export function StructuredFactoryDefinitionEditor({
                           />
                         </Field>
                         <PipelineVariableHelp priorStages={stages.slice(0, index)} />
+                        <StageRuntimeField
+                          agent={agent}
+                          definition={value}
+                          disabled={disabled}
+                          errors={runtimeErrors(diagnostics, ["stages", index, "agent"])}
+                          index={index}
+                          onChange={(next) => replaceStage(index, next)}
+                          stage={stage}
+                          stagePrefix={stagePrefix}
+                        />
                         <fieldset className="space-y-2">
                           <legend className="text-[13px] font-medium">Who can approve?</legend>
                           {[true, false].map((anyone) => (
@@ -714,51 +956,12 @@ export function StructuredFactoryDefinitionEditor({
                 options={sandboxOptions}
                 value={value.sandboxProvider}
               />
-              <SelectField
-                id="definition-field-agent-provider"
+              <AgentRuntimeFields
                 disabled={disabled}
-                label="Agent provider"
-                onValueChange={(next) => {
-                  if (disabled) return;
-                  const provider = agentConfigValueSchemas.agent_provider.safeParse(next);
-                  if (!provider.success || provider.data === agent.provider) return;
-                  updateAgent({
-                    provider: provider.data,
-                    model: getRecommendedAgentModel(provider.data),
-                    effort: agentProviderSupportsEffort(provider.data) ? agent.effort : null,
-                  });
-                }}
-                options={AGENT_PROVIDERS.map((provider) => ({
-                  label: AGENT_PROVIDER_LABELS[provider],
-                  value: provider,
-                }))}
-                value={agent.provider}
-              />
-              <TextField
-                id="definition-field-agent-model"
-                label="Model"
-                onChange={(model) => updateAgent({ model })}
-                value={agent.model}
-              />
-              <SelectField
-                id="definition-field-agent-effort"
-                disabled={
-                  disabled ||
-                  (!agentProviderSupportsEffort(agent.provider) && agent.effort === null)
-                }
-                emptyOption={AGENT_EFFORT_EMPTY_OPTION}
-                label="Reasoning effort"
-                onValueChange={(effort) => {
-                  if (disabled) return;
-                  if (!effort) {
-                    updateAgent({ effort: null });
-                    return;
-                  }
-                  const parsed = agentConfigValueSchemas.agent_effort.safeParse(effort);
-                  if (parsed.success) updateAgent({ effort: parsed.data });
-                }}
-                options={AGENT_EFFORT_SELECT_OPTIONS}
-                value={agent.effort ?? ""}
+                errors={agentErrors}
+                idPrefix="definition-field-agent"
+                onChange={updateAgent}
+                value={agent}
               />
               {numericAgentFields.map(({ key, label, min, max }) => {
                 const number =

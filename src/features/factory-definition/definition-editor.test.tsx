@@ -1079,6 +1079,31 @@ it("uses the upstream provider from the saved OpenCode model for service credent
   expect(query.get("openCodeProviderId")).toBe("openrouter");
 });
 
+it("keeps a stage runtime when switching between JSON and structured editing", async () => {
+  setup();
+  await screen.findByRole("textbox", { name: "Model" });
+  const stageAgent = { provider: "claude-code", model: "claude-sonnet-4-6", effort: null };
+  fireEvent.click(screen.getByRole("button", { name: "JSON source" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Definition JSON" }), {
+    target: {
+      value: JSON.stringify({
+        ...source,
+        stages: [{ ...source.stages[0], agent: stageAgent }],
+      }),
+    },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Structured" }));
+  const runtime = within(await screen.findByRole("group", { name: "Runtime" }, { timeout: 3_000 }));
+  expect(runtime.getByRole("radio", { name: "Choose a runtime for this stage" })).toBeChecked();
+  expect(runtime.getByRole("textbox", { name: "Model" })).toHaveValue("claude-sonnet-4-6");
+
+  fireEvent.click(screen.getByRole("button", { name: "JSON source" }));
+  const json = JSON.parse(
+    (screen.getByRole("textbox", { name: "Definition JSON" }) as HTMLTextAreaElement).value,
+  ) as SerialFactoryDefinition;
+  expect(json.stages[0]?.agent).toEqual(stageAgent);
+});
+
 it("round-trips source edits with scorer pins and publishes the exact saved draft", async () => {
   const { requests, completeTest } = setup();
   const scorerRevisionIds = [id(76)];

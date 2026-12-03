@@ -1,3 +1,7 @@
+import {
+  AGENT_EFFORT_SELECT_OPTIONS,
+  AGENT_PROVIDER_LABELS,
+} from "@/components/shared/agent-provider-options";
 import { Status } from "@/components/ui/status";
 import type { CompiledFactoryDefinition } from "@/lib/factory-definitions/compiler";
 import type { FactoryEditorDocument } from "@/lib/factory-definitions/editor-contracts";
@@ -37,6 +41,28 @@ function DiffValue({ value }: { value: FactoryDiffValue }) {
   );
 }
 
+/**
+ * Stage runtime fields read as the editor shows them. A stage without its
+ * own runtime uses the factory default rather than having no value.
+ */
+export function stageRuntimeDiffValue(label: string, value: FactoryDiffValue): FactoryDiffValue {
+  switch (label) {
+    case "Stage agent provider":
+      if (value === null) return "Factory default";
+      return typeof value === "string" && Object.hasOwn(AGENT_PROVIDER_LABELS, value)
+        ? AGENT_PROVIDER_LABELS[value as keyof typeof AGENT_PROVIDER_LABELS]
+        : value;
+    case "Stage agent model":
+      return value ?? "Factory default";
+    case "Stage agent effort":
+      return value === null
+        ? "Default"
+        : (AGENT_EFFORT_SELECT_OPTIONS.find((option) => option.value === value)?.label ?? value);
+    default:
+      return value;
+  }
+}
+
 function FieldChanges({
   changes,
   beforeLabel,
@@ -60,7 +86,10 @@ function FieldChanges({
               { label: beforeLabel, value: change.before },
               { label: afterLabel, value: change.after },
             ].map(({ label, value }, index) => {
-              const named = display ? display(change.label, value, index) : value;
+              const named = stageRuntimeDiffValue(
+                change.label,
+                display ? display(change.label, value, index) : value,
+              );
               return (
                 <div
                   className="min-w-0 rounded-[4px] border border-border bg-sheet p-2.5"

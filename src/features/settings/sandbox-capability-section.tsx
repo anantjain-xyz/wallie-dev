@@ -15,6 +15,7 @@ import type { SettingsPageData } from "@/features/settings/data";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { useApiAction } from "@/features/settings/use-api-action";
 import { workspaceActionError } from "@/features/settings/workspace-action-error";
+import type { AgentProvider } from "@/lib/agent-config/contracts";
 import type {
   SandboxCapabilityCheckLatestResponse,
   SandboxCapabilityCheckResponse,
@@ -32,6 +33,13 @@ type DefinitionTarget = {
   repositoryId: string;
   endpoint: string;
   onRepositoryChange?: (repositoryId: string) => void;
+  /** Hide the repository control when a parent shows it once for several checks. */
+  repositoryHidden?: boolean;
+  /**
+   * One runtime the definition declares. Omitted checks the definition agent.
+   * `labelId` names the element that describes this runtime's check button.
+   */
+  runtime?: { provider: AgentProvider; model: string; labelId?: string };
 };
 
 type SandboxCapabilitySectionProps = {
@@ -39,6 +47,8 @@ type SandboxCapabilitySectionProps = {
   canManage: boolean;
   initialCheck: SettingsPageData["latestSandboxCapabilityCheck"];
   matchesCurrentSetup?: (check: SandboxCapabilityCheckState) => boolean;
+  /** Whether the shown check passed and still verifies the current setup. */
+  onCurrentChange?: (current: boolean) => void;
   onCheckChange?: (check: NonNullable<SettingsPageData["latestSandboxCapabilityCheck"]>) => void;
   preferredRepositoryId?: string | null;
   repositories: readonly CapabilityRepository[];
@@ -96,6 +106,7 @@ export function SandboxCapabilitySection({
   initialCheck,
   matchesCurrentSetup,
   onCheckChange,
+  onCurrentChange,
   preferredRepositoryId,
   repositories,
   sandboxConnected,
@@ -122,11 +133,13 @@ export function SandboxCapabilitySection({
   const repository = selectableRepositories.find(({ id }) => id === definitionTarget?.repositoryId);
   const endpoint =
     definitionTarget?.endpoint ?? `/api/workspaces/${workspaceId}/sandbox-capability-check`;
+  const runtime = definitionTarget?.runtime;
   const targetQuery =
     definitionTarget && repository
       ? new URLSearchParams({
           [definitionTarget.kind === "draft" ? "draftId" : "revisionId"]: definitionTarget.id,
           repositoryId: definitionTarget.repositoryId,
+          ...(runtime ? { agentProvider: runtime.provider, agentModel: runtime.model } : {}),
         }).toString()
       : null;
   const loading = targetQuery !== null && targetQuery !== loadedTargetQuery;
@@ -146,6 +159,12 @@ export function SandboxCapabilitySection({
       check.githubRepositoryId !== selectedRepositoryId) ||
       (check.status === "success" && matchesCurrentSetup && !matchesCurrentSetup(check))),
   );
+  const current = Boolean(check?.status === "success" && !previousCheck);
+
+  useEffect(() => {
+    onCurrentChange?.(current);
+  }, [current, onCurrentChange]);
+
   const repositoryIdsKey = selectableRepositories.map((repository) => repository.id).join("|");
 
   useEffect(() => {
@@ -193,6 +212,9 @@ export function SandboxCapabilitySection({
             ? {
                 target: { kind: definitionTarget.kind, id: definitionTarget.id },
                 repositoryId: definitionTarget.repositoryId,
+                ...(runtime
+                  ? { runtime: { provider: runtime.provider, model: runtime.model } }
+                  : {}),
               }
             : { repositoryId: selectedRepositoryId || undefined },
         ),
@@ -286,7 +308,8 @@ export function SandboxCapabilitySection({
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end gap-3">
-        {definitionTarget && !definitionTarget.onRepositoryChange ? (
+        {definitionTarget?.repositoryHidden ? null : definitionTarget &&
+          !definitionTarget.onRepositoryChange ? (
           <div className="min-w-0 flex-1">
             <p className="text-xs font-medium text-muted">Repository</p>
             <p className="break-words text-sm text-foreground">
@@ -311,6 +334,7 @@ export function SandboxCapabilitySection({
           />
         )}
         <button
+          aria-describedby={runtime?.labelId}
           className="ui-button-primary"
           disabled={
             !canManage ||

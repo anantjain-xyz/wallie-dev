@@ -33,13 +33,19 @@ Open **Factory definition** as a workspace owner or admin and select a factory. 
 - Saving writes a shared draft against the activation and draft version shown when editing began. On a conflict, reload to inspect the latest version and choose whether to apply the retained edits or discard them.
 - Browser publication uses the latest-draft compare-and-swap. It publishes the tested version for new sessions without rewriting the pipeline rows used by legacy sessions.
 - Revision history retains the exact definition for each published revision. A revision permalink or source draft link opens that immutable record. Selecting a revision compares it with the current one.
+- Each stage has a **Runtime** choice. **Use factory default** runs the stage on the agent provider and model from Runtime and shows which one that is. **Choose a runtime for this stage** shows the same agent provider, model, and reasoning effort controls as Runtime. Reasoning effort appears only for a provider that supports it. A new stage runtime starts as a copy of the factory default, and the compiler drops it until something differs. Switching back to the default removes the stage's `agent` key. JSON source shows and keeps the same `agent` object.
+- The stage runtime control explains the compiler's rules before validation. With a model routing policy, a stage can't have its own runtime. With a service credential, an execution grant, or tool bindings, a stage must keep the factory's agent provider but can use another model. The compiler still decides; its diagnostics for a stage runtime appear under the matching control and in the validation list.
 - Use the sandbox capability check on the saved draft or selected revision when activation requires a fresh receipt. Publishing a draft or rolling back to an earlier revision affects new sessions. Existing sessions retain their admission revision.
+- When stages use more than one runtime, the check shows one row per distinct agent provider and model, with the stages that use it. Each row has its own status and **Run sandbox check** action, and a summary such as "1 of 2 runtimes checked" shows what publishing still needs. Without stage runtimes the check is a single row, as before. The execution profile lists each stage runtime's credential and capability readiness under **Stage runtimes**.
+- Review changes and the revision comparison show a stage's agent provider, model, and effort. A stage without its own runtime reads as "Factory default".
 
 A current passing [candidate smoke test](factory-candidate-smoke.md) is required before publishing a draft or rolling back to a revision.
 
 ## Checking a saved runtime
 
 Managers can run a capability check at `/api/workspaces/[workspaceId]/factory-definition/capability-check`. Submit `{"target":{"kind":"draft","id":"<draft UUID>"}}` or use `"revision"` and its UUID. The API returns `202` and runs the probe against the saved definition’s repository, agent, model, and sandbox provider. Poll the same endpoint with `draftId` or `revisionId`.
+
+A definition whose stages use another agent provider or model needs one check per runtime. Add `"runtime":{"provider":"<agent provider>","model":"<model>"}` to the request, and `agentProvider` and `agentModel` to the poll, to check one of them. Without them the API checks the definition agent. A runtime the saved definition doesn't declare returns `422`. Activation needs a current receipt for every runtime.
 
 The probe uses the current sandbox connection and current manager credential. Its receipt belongs to the saved definition digest. Onboarding and the existing worker continue to read workspace runtime checks. Activation prefers the latest receipt for the saved digest and can use an exact matching workspace receipt when the definition has no prospective check.
 

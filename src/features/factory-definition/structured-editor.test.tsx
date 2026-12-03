@@ -12,6 +12,7 @@ import {
   routingConfigurationKey,
 } from "@/lib/factory-definitions/named-reference-contracts";
 import { mcpOperationScopeId } from "@/lib/factory-mcp/manifest";
+import type { FactoryEditorSnapshot } from "@/lib/factory-definitions/editor-contracts";
 import type { SerialFactoryDefinition } from "@/lib/factory-definitions/schema";
 
 const planId = "00000000-0000-4000-8000-000000000001";
@@ -71,6 +72,8 @@ function renderEditor(
   initial = initialDefinition,
   benchmarksHref?: string,
   options: ReferencePickerCatalog["options"] = {},
+  diagnostics: { path: (string | number)[]; message: string }[] = [],
+  pipeline?: FactoryEditorSnapshot["pipeline"],
 ) {
   const onChange = vi.fn<(definition: SerialFactoryDefinition) => void>();
 
@@ -79,6 +82,8 @@ function renderEditor(
     return (
       <StructuredFactoryDefinitionEditor
         benchmarksHref={benchmarksHref}
+        diagnostics={diagnostics}
+        pipeline={pipeline}
         enabledSandboxProviders={["vercel", "e2b", "daytona"]}
         namedReferences={{
           options: {
@@ -602,4 +607,151 @@ it("adds and orders routing classes and rules through the structured definition"
   expect(current().modelRouting?.taskClasses.map(({ slug }) => slug)).toEqual(["plan"]);
   expect(current().modelRouting?.rules).toHaveLength(1);
   expect(current().stages).toEqual(initialDefinition.stages);
+});
+
+describe("stage runtime", () => {
+  /** The Runtime choice inside one stage, with that stage opened. */
+  function stageRuntime(name: string) {
+    const stage = screen.getByRole("listitem", { name: new RegExp(`\\d\\. ${name}$`) });
+    const disclosure = stage.querySelector("details");
+    if (disclosure) disclosure.open = true;
+    return within(within(stage).getByRole("group", { name: "Runtime" }));
+  }
+
+  const planWith = (agent: NonNullable<SerialFactoryDefinition["stages"][number]["agent"]>) => [
+    { ...initialDefinition.stages[0]!, agent },
+    initialDefinition.stages[1]!,
+  ];
+
+  it("uses the factory default and shows which runtime that is", () => {
+    renderEditor();
+    const plan = stageRuntime("Plan");
+    expect(plan.getByRole("radio", { name: /Use factory default/ })).toBeChecked();
+    expect(plan.getByText("Codex · gpt-5.6-sol · High effort")).toBeVisible();
+    expect(plan.queryByRole("combobox", { name: "Agent provider" })).toBeNull();
+    // Only the definition agent's controls are on the page.
+    expect(screen.getAllByRole("combobox", { name: "Agent provider" })).toHaveLength(1);
+  });
+
+  it("adds a runtime to one stage and removes the key when returning to the default", () => {
+    const { current } = renderEditor();
+    const plan = stageRuntime("Plan");
+    fireEvent.click(plan.getByRole("radio", { name: "Choose a runtime for this stage" }));
+    expect(current().stages[0]?.agent).toEqual({
+      provider: "codex",
+      model: "gpt-5.6-sol",
+      effort: "high",
+    });
+    expect(plan.getByText(/This matches the factory default/)).toBeVisible();
+
+    fireEvent.click(plan.getByRole("combobox", { name: "Agent provider" }));
+    fireEvent.click(
+      within(screen.getByRole("listbox", { name: "Agent provider" })).getByRole("option", {
+        name: "Cursor",
+      }),
+    );
+    expect(current().stages[0]?.agent).toMatchObject({ provider: "cursor", effort: null });
+    // Cursor has no reasoning effort, so the stage hides that control.
+    expect(plan.queryByRole("combobox", { name: "Reasoning effort" })).toBeNull();
+    fireEvent.change(plan.getByRole("textbox", { name: "Model" }), {
+      target: { value: "cursor-fast" },
+    });
+    expect(current().stages[0]?.agent?.model).toBe("cursor-fast");
+    expect(plan.queryByText(/This matches the factory default/)).toBeNull();
+    expect(current().agent).toEqual(initialDefinition.agent);
+    expect(current().stages[1]).toEqual(initialDefinition.stages[1]);
+
+    fireEvent.click(plan.getByRole("radio", { name: /Use factory default/ }));
+    expect(current().stages[0]).toEqual(initialDefinition.stages[0]);
+    expect(Object.hasOwn(current().stages[0]!, "agent")).toBe(false);
+  });
+
+  it("shows compiler diagnostics by the runtime control they name", () => {
+    renderEditor(
+      {
+        ...initialDefinition,
+        stages: planWith({ provider: "cursor", model: "x", effort: "low" }),
+      },
+      undefined,
+      {},
+      [
+        { path: ["stages", 0, "agent", "model"], message: 'Choose a model supported by "cursor".' },
+        { path: ["stages", 0, "agent", "effort"], message: "Remove effort." },
+        { path: ["stages", 0, "agent"], message: "Remove this stage runtime." },
+        { path: ["stages", 1, "agent", "model"], message: "Another stage." },
+        { path: ["agent", "model"], message: "Choose a factory model." },
+      ],
+    );
+    const plan = stageRuntime("Plan");
+    expect(plan.getByRole("textbox", { name: "Model" })).toHaveAccessibleDescription(
+      'Choose a model supported by "cursor".',
+    );
+    expect(plan.getByRole("combobox", { name: "Reasoning effort" })).toHaveAccessibleDescription(
+      "Remove effort.",
+    );
+    expect(screen.getAllByRole("group", { name: "Runtime" })[0]).toHaveAccessibleDescription(
+      "Remove this stage runtime.",
+    );
+    expect(plan.getByText("Remove this stage runtime.")).toBeVisible();
+    expect(screen.queryByText("Another stage.")).toBeNull();
+    expect(document.getElementById("definition-field-agent-model")).toHaveAccessibleDescription(
+      "Choose a factory model.",
+    );
+  });
+
+  it("restores an archived stage with the runtime it was archived with", () => {
+    const sonnet = { provider: "claude-code", model: "claude-sonnet-4-6", effort: null } as const;
+    const archived = {
+      ...initialDefinition.stages[1]!,
+      id: namedId(50),
+      slug: "review",
+      name: "Review",
+      pipelineId: namedId(51),
+      position: 3,
+      archivedAt: "2026-11-01T00:00:00.000Z",
+    };
+    const { current } = renderEditor(initialDefinition, undefined, {}, [], {
+      id: initialDefinition.pipeline,
+      name: "Default",
+      liveName: "Default",
+      archivedStages: [
+        { ...archived, agent: sonnet },
+        { ...archived, id: namedId(52), slug: "land", name: "Land" },
+      ],
+    });
+    fireEvent.click(screen.getByText("Archived stages (2)"));
+    fireEvent.click(screen.getByRole("button", { name: "Restore Review to draft" }));
+    expect(current().stages[2]).toMatchObject({ id: namedId(50), agent: sonnet });
+    const review = stageRuntime("Review");
+    expect(review.getByRole("radio", { name: "Choose a runtime for this stage" })).toBeChecked();
+    expect(review.getByRole("textbox", { name: "Model" })).toHaveValue("claude-sonnet-4-6");
+
+    // A stage archived on the factory default comes back on the default.
+    fireEvent.click(screen.getByRole("button", { name: "Restore Land to draft" }));
+    expect(Object.hasOwn(current().stages[3]!, "agent")).toBe(false);
+    expect(stageRuntime("Land").getByRole("radio", { name: /Use factory default/ })).toBeChecked();
+  });
+
+  it("explains which runtimes a stage can use before validation", () => {
+    renderEditor({
+      ...initialDefinition,
+      executionGrant: { id: namedId(40), version: 2 },
+      stages: planWith({ provider: "codex", model: "gpt-5.5", effort: null }),
+    });
+    expect(
+      stageRuntime("Plan").getByText(
+        "This factory uses an execution grant, so this stage must use Codex. You can choose a different model.",
+      ),
+    ).toBeVisible();
+    // A stage on the factory default isn't affected by the grant.
+    expect(stageRuntime("Build").queryByText(/must use Codex/)).toBeNull();
+    cleanup();
+
+    renderEditor();
+    expect(stageRuntime("Build").queryByText(/model routing/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add routing policy" }));
+    expect(
+      stageRuntime("Build").getByText(/Stage runtimes can’t be combined with model routing/),
+    ).toBeVisible();
+  });
 });
