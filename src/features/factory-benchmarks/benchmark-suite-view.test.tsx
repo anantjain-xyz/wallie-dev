@@ -1,9 +1,13 @@
+// @vitest-environment jsdom
+
+import "@testing-library/jest-dom/vitest";
+import { render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 
 import { type BenchmarkComparisonItem, suiteTaskStats } from "./benchmark-insights";
-import { suiteVerdict } from "./benchmark-suite-view";
+import { SuiteResultsTable, suiteVerdict } from "./benchmark-suite-view";
 
 const finished: BenchmarkComparisonItem = {
   experimentId: "experiment-1",
@@ -71,4 +75,16 @@ it("names the selected revision when only its comparisons were read", () => {
     "No comparison has run on revision 3 yet.",
   );
   expect(suiteVerdict(empty).headline).toBe("No comparison has run on this suite yet.");
+});
+
+it("names the revision's window under a capped revision-scoped list", () => {
+  render(
+    <SuiteResultsTable
+      comparisonHref={() => "/comparison"}
+      comparisons={{ items: [finished], complete: false }}
+      empty={null}
+      resultsScope="revision"
+    />,
+  );
+  expect(screen.getByText("Showing this revision’s newest 500 comparisons.")).toBeVisible();
 });

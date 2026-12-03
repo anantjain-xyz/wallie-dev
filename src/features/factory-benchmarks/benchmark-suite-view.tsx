@@ -533,10 +533,13 @@ export function SuiteResultsTable({
   comparisonHref,
   comparisons,
   empty,
+  resultsScope = "all",
 }: {
   comparisonHref: (comparison: BenchmarkComparisonItem) => string;
   comparisons: BenchmarkComparisonHistory;
   empty: ReactNode;
+  /** Which comparisons were read, so a capped list names its own window. */
+  resultsScope?: "all" | "revision";
 }) {
   if (!comparisons.items.length) {
     return <div className="ui-sheet px-4 py-5 sm:px-5">{empty}</div>;
@@ -602,7 +605,9 @@ export function SuiteResultsTable({
         <span>
           {comparisons.complete
             ? "Trial results are on each comparison’s page."
-            : "Showing the comparisons among this factory’s newest 500."}
+            : resultsScope === "revision"
+              ? "Showing this revision’s newest 500 comparisons."
+              : "Showing the comparisons among this factory’s newest 500."}
         </span>
         {trialLegend}
       </div>

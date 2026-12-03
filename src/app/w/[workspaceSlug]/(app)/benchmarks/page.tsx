@@ -129,10 +129,17 @@ async function BenchmarksPage({
   // Rows on this page prove a suite exists; otherwise only a probe that read
   // an empty catalog shows first-run guidance, and an unknown probe does not.
   const hasSuites = suites.length > 0 || (!firstUnfilteredPage && anySuites !== false);
-  const completedRunsHref = workspaceRunsPath(workspaceSlug, {
-    ...factoryQuery,
-    status: "success",
-  });
+  // For the tracker only a row or a probe that found suites proves one exists;
+  // a failed probe stays unknown rather than marking Curate suites done.
+  const suitesKnown =
+    suites.length > 0 || anySuites === true
+      ? true
+      : anySuites === null && !firstUnfilteredPage
+        ? null
+        : false;
+  // Capture accepts runs that finished in success, error or cancelation, and the
+  // runs list filters one status at a time, so browsing is left unfiltered.
+  const completedRunsHref = workspaceRunsPath(workspaceSlug, factoryQuery);
   const newSuiteHref = `${workspaceBenchmarksPath(workspaceSlug, { ...filters, after: after.data, newSuite: "1" })}#new-suite`;
   const header = (action?: ReactNode) => (
     <PageHeader
@@ -153,7 +160,8 @@ async function BenchmarksPage({
     />
   );
 
-  if (!hasSuites) {
+  // An invalid page link keeps its recovery message even in an empty factory.
+  if (!hasSuites && after.success) {
     // A failed run read leaves the guidance in place and says the list is unavailable.
     const recentRuns =
       canEdit && hasTasks === false
@@ -211,7 +219,7 @@ async function BenchmarksPage({
               action={
                 <span className="flex flex-wrap gap-2">
                   <Link className="ui-button ui-button-primary" href={completedRunsHref}>
-                    Browse completed runs
+                    Browse runs
                   </Link>
                   <Link className="ui-button" href={newSuiteHref}>
                     New suite
@@ -308,7 +316,12 @@ async function BenchmarksPage({
         />
         <BenchmarkWorkflow
           description={`Each step feeds the next. Counts are for ${factory.name}.`}
-          steps={catalogWorkflowSteps({ comparisons, hasSuites, hasTasks, suiteCount })}
+          steps={catalogWorkflowSteps({
+            comparisons,
+            hasSuites: suitesKnown,
+            hasTasks,
+            suiteCount,
+          })}
         />
         <ContentSection
           count={suiteCount ?? undefined}

@@ -140,10 +140,9 @@ export default async function BenchmarkSuitePage({
       ? `${suitePath({ ...revisionQuery, compare: "1" })}#run-comparison`
       : undefined;
   const editHref = editable ? `${suitePath({ edit: "suite" })}#edit-suite` : undefined;
-  const completedRunsHref = workspaceRunsPath(workspaceSlug, {
-    ...factoryQuery,
-    status: "success",
-  });
+  // Capture accepts runs that finished in success, error or cancelation, and the
+  // runs list filters one status at a time, so browsing is left unfiltered.
+  const completedRunsHref = workspaceRunsPath(workspaceSlug, factoryQuery);
   const revisionLabel = (entry: { revision_number: number; created_at: string; id: string }) =>
     `Revision ${entry.revision_number}${entry.id === latest.id ? " · latest" : ""}, saved ${formatUtcDate(entry.created_at)}`;
   const revisionOptions = (
@@ -231,12 +230,12 @@ export default async function BenchmarkSuitePage({
           />
         ) : null}
         {page.data.before ? (
-          <FilterButton href={suitePath({ ...revisionQuery, before: undefined })}>
+          <FilterButton href={suitePath({ ...resultsQuery, before: undefined })}>
             Latest revisions
           </FilterButton>
         ) : null}
         {nextBefore ? (
-          <FilterButton href={suitePath({ ...revisionQuery, before: nextBefore })}>
+          <FilterButton href={suitePath({ ...resultsQuery, before: nextBefore })}>
             Older revisions
           </FilterButton>
         ) : null}
@@ -412,6 +411,7 @@ export default async function BenchmarkSuitePage({
             <SuiteResultsTable
               comparisonHref={comparisonHref}
               comparisons={comparisons}
+              resultsScope={resultsScope}
               empty={
                 <p className="type-secondary text-muted">
                   {comparisons.failed ? (
