@@ -1,531 +1,347 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { MetadataItem, MetadataList, PageSection } from "@/components/ui/page-shell";
-import { Status } from "@/components/ui/status";
+import { formatCount, formatDurationMs, formatUsd, toMeasure } from "@/components/insights/format";
+import { Legend } from "@/components/insights/legend";
+import { FactList } from "@/components/insights/lists";
+import { SegmentBar } from "@/components/insights/marks";
+import { ContentSection } from "@/components/ui/page-sections";
+import { Status, type StatusValue } from "@/components/ui/status";
 import type {
   BenchmarkComparison,
   BenchmarkComparisonTrial,
 } from "@/lib/factory-benchmarks/comparison-contracts";
-import { benchmarkScorerLabel } from "@/lib/factory-benchmarks/comparison-labels";
 
-import {
-  BenchmarkComparisonSchedule,
-  type BenchmarkScheduleHandoff,
-} from "./benchmark-comparison-schedule";
+import type { ConfigurationNamer } from "./benchmark-comparison-model";
 import { BenchmarkComparisonTrialFocus } from "./benchmark-comparison-trial-focus";
-import {
-  benchmarkCandidateRole,
-  benchmarkHarnessNames,
-  benchmarkReasonLabel,
-  benchmarkRuntimeNames,
-  benchmarkTrialDisplayState,
-} from "./benchmark-trial-labels";
+import { benchmarkReasonLabel, benchmarkTrialDisplayState } from "./benchmark-trial-labels";
 
-type Candidate = BenchmarkComparison["candidates"][number];
-type Counts = BenchmarkComparison["counts"];
-type Spend = BenchmarkComparison["spend"];
-type Scorer = BenchmarkComparison["scorers"][number];
+type Score = BenchmarkComparisonTrial["scores"][number];
 
-const number = new Intl.NumberFormat("en-US");
-const qualityLabels = {
-  pass: "Pass",
-  fail: "Fail",
-  inconclusive: "Inconclusive",
-  skipped: "Skipped",
-  error: "Error",
-  unavailable: "Unavailable",
-  pending: "Pending",
-} satisfies Record<BenchmarkComparisonTrial["scores"][number]["status"], string>;
+const scoreStates = {
+  pass: { label: "Passed", value: "approved" },
+  fail: { label: "Failed", value: "failed" },
+  inconclusive: { label: "Inconclusive", value: "needs_attention" },
+  skipped: { label: "Skipped", value: "skipped" },
+  error: { label: "Scorer error", value: "failed" },
+  unavailable: { label: "Unavailable", value: "blocked" },
+  pending: { label: "Scoring", value: "queued" },
+} satisfies Record<Score["status"], { label: string; value: StatusValue }>;
 
-function usd(value: string) {
-  const [whole, fraction = ""] = value.split(".");
-  const decimals = fraction.replace(/0+$/, "").padEnd(2, "0");
-  return `$${number.format(BigInt(whole))}.${decimals}`;
+/** Replay policy profiles, named so that "blocked" doesn't read as a failure. */
+export const replayPolicyNames: Record<string, string> = {
+  blocked: "Tool calls blocked",
+  recorded_fixtures: "Recorded fixtures",
+  isolated_test: "Isolated test",
+};
+
+function selectedScore(trial: BenchmarkComparisonTrial, scorerRevisionId: string | null) {
+  if (scorerRevisionId)
+    return trial.scores.find((score) => score.scorerRevisionId === scorerRevisionId);
+  return trial.scores.length === 1 ? trial.scores[0] : undefined;
 }
 
-function duration(ms: number) {
-  return ms < 1_000 ? `${number.format(ms)} ms` : `${number.format(ms / 1_000)} s`;
-}
-
-function TrialCounts({ counts }: { counts: Counts }) {
-  const tallies: ReadonlyArray<Readonly<Record<string, number>>> = [
-    {
-      Planned: counts.planned,
-      Ended: counts.terminal,
-      Pending: counts.pending,
-      Running: counts.running,
-      Excluded: counts.excluded,
-    },
-    {
-      Eligible: counts.eligible,
-      Admitted: counts.admitted,
-      Started: counts.started,
-      Succeeded: counts.succeeded,
-      Failed: counts.failed,
-      "Timed out": counts.timedOut,
-      Canceled: counts.canceled,
-      Unavailable: counts.unavailable,
-    },
-  ];
-  return (
-    <div className="space-y-2 tabular-nums">
-      {tallies.map((tally, index) => (
-        <dl
-          className={
-            index
-              ? "flex flex-wrap gap-x-4 gap-y-1 text-muted"
-              : "flex flex-wrap gap-x-4 gap-y-1 font-medium"
-          }
-          key={index}
-        >
-          {Object.entries(tally).map(([label, value]) => (
-            <div className="flex gap-1.5" key={label}>
-              <dt className="text-muted">{label}</dt>
-              <dd>{number.format(value)}</dd>
-            </div>
-          ))}
-        </dl>
-      ))}
-    </div>
-  );
-}
-
-function SpendBreakdown({ spend }: { spend: Spend }) {
-  const { combined, execution, evaluation } = spend;
-  const hasKnown = combined.measuredAttemptCount > 0 || combined.estimatedAttemptCount > 0;
-  return (
-    <div className="space-y-2">
-      <p className="type-secondary">
-        <span className="font-medium">
-          {hasKnown ? `${usd(combined.knownUsd)} reported cost` : "No reported cost"}
-        </span>
-        {spend.costUnavailableTrialCount > 0 && (
-          <span className="text-muted">
-            {" · "}
-            {number.format(spend.costUnavailableTrialCount)}{" "}
-            {spend.costUnavailableTrialCount === 1 ? "trial has" : "trials have"} unavailable cost
-          </span>
-        )}
-      </p>
-      <details>
-        <summary className="type-label w-fit cursor-pointer">Spend breakdown</summary>
-        <p className="mt-2 text-muted">Reserves aren’t charges.</p>
-        <div className="mt-2 grid gap-3 sm:grid-cols-2">
-          {[
-            { label: "Execution", axis: execution },
-            { label: "Evaluation", axis: evaluation },
-          ].map(({ label, axis }) => (
-            <dl className="space-y-1 text-muted tabular-nums" key={label}>
-              <div>
-                <dt className="inline font-medium text-foreground">{label}</dt>
-                <dd className="ml-2 inline">
-                  {axis.measuredAttemptCount || axis.estimatedAttemptCount
-                    ? [
-                        axis.measuredAttemptCount
-                          ? `${usd(axis.measuredUsd)} measured (${axis.measuredAttemptCount})`
-                          : null,
-                        axis.estimatedAttemptCount
-                          ? `${usd(axis.estimatedUsd)} estimated (${axis.estimatedAttemptCount})`
-                          : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")
-                    : "No reported cost"}
-                </dd>
-              </div>
-              {Number(axis.reservedUsd) > 0 ? (
-                <div>
-                  <dt className="sr-only">Budget reserve</dt>
-                  <dd>
-                    {usd(axis.reservedUsd)} reserved for budgeting
-                    {Number(axis.unavailableHoldUsd) > 0
-                      ? `, including ${usd(axis.unavailableHoldUsd)} held because cost is unavailable`
-                      : null}
-                  </dd>
-                </div>
-              ) : null}
-              <div>
-                <dt className="sr-only">Attempt status</dt>
-                <dd>
-                  {axis.unavailableAttemptCount} unavailable · {axis.pendingAttemptCount} pending ·{" "}
-                  {axis.neverStartedAttemptCount} never started
-                </dd>
-              </div>
-            </dl>
-          ))}
-        </div>
-      </details>
-    </div>
-  );
-}
-
-function ScorerLabel({ scorer }: { scorer?: Scorer }) {
-  return scorer
-    ? benchmarkScorerLabel(scorer.name, scorer.revisionNumber)
-    : "Scorer revision unavailable";
-}
-
-function QualityBreakdown({
-  quality,
-  scorers,
-}: {
-  quality: Candidate["quality"];
-  scorers: ReadonlyMap<string, Scorer>;
-}) {
-  if (!quality.length) return <p className="text-muted">No scorers selected</p>;
-  return (
-    <div>
-      <p className="type-label mb-2">Quality</p>
-      <ul className="divide-y divide-border">
-        {quality.map((dimension) => {
-          const scorer = scorers.get(dimension.scorerRevisionId);
-          return (
-            <li className="space-y-1 py-2 first:pt-0" key={dimension.scorerRevisionId}>
-              <div className="font-medium">
-                <ScorerLabel scorer={scorer} />
-              </div>
-              <p className="text-muted">
-                {dimension.pass} passed / {dimension.denominator} eligible
-              </p>
-              <dl className="flex flex-wrap gap-x-3 gap-y-1 text-muted tabular-nums">
-                {[
-                  ["Fail", dimension.fail],
-                  ["Inconclusive", dimension.inconclusive],
-                  ["Skipped", dimension.skipped],
-                  ["Error", dimension.error],
-                  ["Unavailable", dimension.unavailable],
-                  ["Pending", dimension.pending],
-                ].map(([label, value]) => (
-                  <div className="flex gap-1" key={label}>
-                    <dt>{label}</dt>
-                    <dd>{value}</dd>
-                  </div>
-                ))}
-              </dl>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
-
-function Configurations({
-  candidates,
-  definitionLabels,
-  scorers,
-  firstHref,
-  nextHref,
-}: {
-  candidates: BenchmarkComparison["candidates"];
-  definitionLabels: Readonly<Record<string, string>>;
-  scorers: ReadonlyMap<string, Scorer>;
-  firstHref?: string;
-  nextHref?: string;
-}) {
-  return (
-    <PageSection anchorId="comparison-configurations" title="Configuration results">
-      <div className="ui-sheet min-w-0">
-        {candidates.length ? (
-          <table className="type-secondary w-full table-fixed text-left [overflow-wrap:anywhere]">
-            <caption className="sr-only">Configuration results</caption>
-            <thead className="text-muted">
-              <tr>
-                <th className="w-[41%] px-4 py-3 font-medium sm:w-[32%] sm:px-5" scope="col">
-                  Configuration
-                </th>
-                <th className="px-4 py-3 font-medium sm:px-5" scope="col">
-                  Results
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {candidates.map((candidate) => (
-                <tr className="border-t border-border align-top" key={candidate.candidateKey}>
-                  <th className="space-y-1 px-4 py-4 font-normal sm:px-5" scope="row">
-                    <p className="type-label">
-                      {benchmarkCandidateRole(candidate.position) ??
-                        benchmarkHarnessNames[candidate.plannedHarness] ??
-                        candidate.plannedHarness}
-                    </p>
-                    {candidate.position !== null ? (
-                      <p>
-                        {benchmarkHarnessNames[candidate.plannedHarness] ??
-                          candidate.plannedHarness}
-                      </p>
-                    ) : null}
-                    <p className="text-muted">{candidate.plannedModel}</p>
-                    <p className="text-muted">
-                      {benchmarkRuntimeNames[candidate.plannedRuntime] ?? candidate.plannedRuntime}
-                    </p>
-                    <p>
-                      {definitionLabels[
-                        `${candidate.definitionRevisionId}:${candidate.definitionDigest}`
-                      ] ?? "Factory revision details unavailable"}
-                    </p>
-                    {candidate.toolchain ? (
-                      <p className="text-muted">{candidate.toolchain}</p>
-                    ) : null}
-                  </th>
-                  <td className="space-y-3 px-4 py-4 sm:px-5">
-                    <TrialCounts counts={candidate.counts} />
-                    <p>
-                      {candidate.latency.medianMs !== null
-                        ? `Median ${duration(candidate.latency.medianMs)} · `
-                        : ""}
-                      {candidate.latency.p95Ms !== null
-                        ? `p95 ${duration(candidate.latency.p95Ms)} · `
-                        : ""}
-                      <span className="text-muted">
-                        {candidate.latency.sampleCount
-                          ? `${candidate.latency.sampleCount} observed ${candidate.latency.sampleCount === 1 ? "timing" : "timings"}`
-                          : "No observed latency"}
-                      </span>
-                    </p>
-                    <SpendBreakdown spend={candidate.spend} />
-                    <QualityBreakdown quality={candidate.quality} scorers={scorers} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="type-secondary px-4 py-4 text-muted sm:px-5">
-            No configurations on this page.
-          </p>
-        )}
-        {firstHref || nextHref ? (
-          <nav
-            aria-label="Configuration pages"
-            className="flex flex-wrap gap-2 border-t border-border px-4 py-3 sm:px-5"
-          >
-            {firstHref ? (
-              <Link className="ui-button" href={firstHref} prefetch={false}>
-                First configurations
-              </Link>
-            ) : null}
-            {nextHref ? (
-              <Link className="ui-button" href={nextHref} prefetch={false}>
-                Next configurations
-              </Link>
-            ) : null}
-          </nav>
+function ScoreCell({ score, trial }: { score?: Score; trial: BenchmarkComparisonTrial }) {
+  if (score) {
+    const state = scoreStates[score.status];
+    return (
+      <>
+        <Status compact label={state.label} value={state.value} />
+        {score.reason && score.status !== "pass" && score.status !== "fail" ? (
+          <span className="mt-1 block text-muted">{benchmarkReasonLabel(score.reason)}</span>
         ) : null}
-      </div>
-    </PageSection>
+      </>
+    );
+  }
+  const text =
+    trial.status === "failed" || trial.status === "timed_out"
+      ? "Not scored · counts as not passed"
+      : trial.status === "excluded"
+        ? (trial.eligibilityReason ?? "Left out of the comparison")
+        : trial.status === "pending" || trial.status === "running"
+          ? "Scored after the run"
+          : "Not scored";
+  return <span className="text-muted">{text}</span>;
+}
+
+function notRun(trial: BenchmarkComparisonTrial) {
+  return !trial.started && (trial.status === "excluded" || trial.status === "pending");
+}
+
+function CostCell({ trial }: { trial: BenchmarkComparisonTrial }) {
+  const { combined, costUnavailableTrialCount } = trial.spend;
+  if (notRun(trial)) return <span className="text-muted">Not run</span>;
+  if (costUnavailableTrialCount) return <span className="text-muted">unavailable</span>;
+  if (combined.measuredAttemptCount + combined.estimatedAttemptCount === 0)
+    return (
+      <span className="text-muted">{trial.status === "running" ? "Not yet" : "unavailable"}</span>
+    );
+  return (
+    <>
+      {formatUsd(combined.knownUsd)}
+      {combined.estimatedAttemptCount ? (
+        <span className="block text-muted">includes estimate</span>
+      ) : null}
+    </>
   );
 }
 
-function TrialRows({
-  rows,
-  pageKey,
-  scorers,
-  trialHref,
+export function BenchmarkComparisonTrials({
+  comparison,
   firstHref,
+  names,
   nextHref,
+  pageKey,
+  scorerRevisionId,
+  trialHref,
 }: {
-  rows: BenchmarkComparison["trialRows"];
-  pageKey: string;
-  trialHref: (trialId: string) => string;
-  scorers: ReadonlyMap<string, Scorer>;
+  comparison: Pick<BenchmarkComparison, "counts" | "repetitions" | "trialRows">;
   firstHref?: string;
+  names: ConfigurationNamer;
   nextHref?: string;
+  pageKey: string;
+  scorerRevisionId: string | null;
+  trialHref: (trialId: string) => string;
 }) {
+  const rows = comparison.trialRows;
   return (
-    <PageSection anchorId="comparison-trials" className="scroll-mt-24" title="Trials">
+    <ContentSection
+      actions={
+        rows.length ? (
+          <span className="type-secondary text-muted tabular-nums">
+            {formatCount(rows.length)} of {formatCount(comparison.counts.planned)} on this page
+          </span>
+        ) : null
+      }
+      className="scroll-mt-24"
+      description="Every frozen trial behind the numbers above. Open one to read the task, the output and the score."
+      headingId="comparison-trials-heading"
+      id="comparison-trials"
+      title="Trials"
+    >
       <BenchmarkComparisonTrialFocus pageKey={pageKey} />
       <div className="ui-sheet min-w-0">
         {rows.length ? (
-          <table className="type-secondary w-full table-fixed text-left [overflow-wrap:anywhere]">
-            <caption className="sr-only">Frozen trials</caption>
-            <thead className="text-muted">
-              <tr>
-                <th className="w-[49%] px-4 py-3 font-medium sm:w-[40%] sm:px-5" scope="col">
-                  Trial
-                </th>
-                <th className="px-4 py-3 font-medium sm:px-5" scope="col">
-                  Outcome
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((trial) => {
-                const { label, value } = benchmarkTrialDisplayState(trial);
-                return (
-                  <tr className="border-t border-border align-top" key={trial.trialId}>
-                    <th className="space-y-1 px-4 py-3 font-normal sm:px-5" scope="row">
-                      <Link
-                        className="type-label scroll-mt-24 underline decoration-border underline-offset-4 hover:text-accent"
-                        href={trialHref(trial.trialId)}
-                        id={`trial-${trial.trialId}`}
-                        prefetch={false}
-                      >
-                        {trial.task.name}
-                        <span className="sr-only">
-                          {" · "}
-                          {benchmarkCandidateRole(trial.candidatePosition) ??
-                            benchmarkHarnessNames[trial.plannedHarness] ??
-                            trial.plannedHarness}
-                          {" · "}
-                          {trial.plannedModel} · Repetition {trial.repetition}
+          <div className="min-w-0 overflow-x-auto">
+            <table className="type-secondary w-full min-w-[760px] text-left tabular-nums">
+              <caption className="sr-only">Frozen trials</caption>
+              <thead className="type-annotation text-muted">
+                <tr>
+                  <th className="px-4 py-2.5 font-medium sm:pl-5" scope="col">
+                    Trial
+                  </th>
+                  <th className="px-4 py-2.5 font-medium" scope="col">
+                    Configuration
+                  </th>
+                  <th className="px-4 py-2.5 font-medium" scope="col">
+                    Run
+                  </th>
+                  <th className="px-4 py-2.5 font-medium" scope="col">
+                    Score
+                  </th>
+                  <th className="px-4 py-2.5 text-right font-medium" scope="col">
+                    Duration
+                  </th>
+                  <th className="px-4 py-2.5 text-right font-medium sm:pr-5" scope="col">
+                    Cost
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((trial) => {
+                  const { label, value } = benchmarkTrialDisplayState(trial);
+                  const name = names.get({
+                    candidateKey: trial.candidateKey,
+                    plannedHarness: trial.plannedHarness,
+                    plannedModel: trial.plannedModel,
+                    position: trial.candidatePosition,
+                  });
+                  const runReason =
+                    trial.reason &&
+                    trial.reason !== "schedule_unconfigured" &&
+                    trial.reason !== trial.eligibilityReason &&
+                    trial.status !== "excluded"
+                      ? benchmarkReasonLabel(trial.reason)
+                      : trial.deadlineElapsed && trial.status !== "timed_out"
+                        ? "Deadline elapsed"
+                        : null;
+                  return (
+                    <tr className="border-t border-border align-top" key={trial.trialId}>
+                      <th className="px-4 py-3 font-normal sm:pl-5" scope="row">
+                        <Link
+                          className="scroll-mt-24 font-semibold text-foreground underline decoration-border underline-offset-4 hover:text-accent"
+                          href={trialHref(trial.trialId)}
+                          id={`trial-${trial.trialId}`}
+                          prefetch={false}
+                        >
+                          {trial.task.name}
+                          <span className="sr-only">
+                            {" · "}
+                            {name.name} · Repeat {trial.repetition}
+                          </span>
+                        </Link>
+                        <span className="block text-muted">
+                          Repeat {trial.repetition} of {comparison.repetitions}
                         </span>
-                      </Link>
-                      <p className="text-muted">
-                        {[
-                          benchmarkCandidateRole(trial.candidatePosition),
-                          benchmarkHarnessNames[trial.plannedHarness] ?? trial.plannedHarness,
-                          trial.plannedModel,
-                          `Repetition ${trial.repetition}`,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </p>
-                    </th>
-                    <td className="space-y-1.5 px-4 py-3 sm:px-5">
-                      <Status label={label} value={value} />
-                      {trial.eligibilityReason ? (
-                        <p className="text-muted">{trial.eligibilityReason}</p>
-                      ) : null}
-                      {trial.reason &&
-                      trial.reason !== "schedule_unconfigured" &&
-                      trial.reason !== trial.eligibilityReason ? (
-                        <p className="text-muted">{benchmarkReasonLabel(trial.reason)}</p>
-                      ) : null}
-                      {trial.deadlineElapsed && trial.status !== "timed_out" ? (
-                        <p className="text-muted">Deadline elapsed</p>
-                      ) : null}
-                      {trial.wallRuntimeMs !== null ? (
-                        <p className="text-muted">{duration(trial.wallRuntimeMs)} observed</p>
-                      ) : null}
-                      {trial.spend.combined.measuredAttemptCount > 0 ||
-                      trial.spend.combined.estimatedAttemptCount > 0 ? (
-                        <p>{usd(trial.spend.combined.knownUsd)} reported cost</p>
-                      ) : null}
-                      {trial.spend.costUnavailableTrialCount > 0 ? (
-                        <p className="text-muted">Cost unavailable</p>
-                      ) : null}
-                      {trial.scores.length ? (
-                        <details>
-                          <summary className="type-label w-fit cursor-pointer">Scores</summary>
-                          <ul className="mt-2 space-y-2">
-                            {trial.scores.map((score) => {
-                              const scorer = scorers.get(score.scorerRevisionId);
-                              return (
-                                <li key={score.scorerRevisionId}>
-                                  <div>
-                                    <ScorerLabel scorer={scorer} />
-                                    {" · "}
-                                    {qualityLabels[score.status]}
-                                    {score.score ? ` · ${String(score.score.value)}` : null}
-                                  </div>
-                                  {score.reason ? (
-                                    <p className="text-muted">
-                                      {benchmarkReasonLabel(score.reason)}
-                                    </p>
-                                  ) : null}
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        </details>
-                      ) : null}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                      </th>
+                      <td className="px-4 py-3">
+                        <span className="block text-foreground">{name.name}</span>
+                        <span className="block text-muted">{name.detail}</span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <Status compact label={label} value={value} />
+                        {runReason ? (
+                          <span className="mt-1 block text-muted">{runReason}</span>
+                        ) : null}
+                      </td>
+                      <td className="max-w-56 px-4 py-3">
+                        <ScoreCell score={selectedScore(trial, scorerRevisionId)} trial={trial} />
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        {notRun(trial) ? (
+                          <span className="text-muted">Not run</span>
+                        ) : trial.wallRuntimeMs === null ? (
+                          <span className="text-muted">
+                            {trial.status === "running" ? "Running" : "unavailable"}
+                          </span>
+                        ) : (
+                          formatDurationMs(trial.wallRuntimeMs, { style: "precise" })
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap sm:pr-5">
+                        <CostCell trial={trial} />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         ) : (
           <p className="type-secondary px-4 py-4 text-muted sm:px-5">No trials on this page.</p>
         )}
-        {firstHref || nextHref ? (
-          <nav
-            aria-label="Trial pages"
-            className="flex flex-wrap gap-2 border-t border-border px-4 py-3 sm:px-5"
-          >
-            {firstHref ? (
-              <Link className="ui-button" href={firstHref} prefetch={false}>
-                First trials
-              </Link>
-            ) : null}
-            {nextHref ? (
-              <Link className="ui-button" href={nextHref} prefetch={false}>
-                Next trials
-              </Link>
-            ) : null}
-          </nav>
-        ) : null}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3 sm:px-5">
+          <span className="type-secondary text-muted">Ordered by task, then configuration.</span>
+          {firstHref || nextHref ? (
+            <nav aria-label="Trial pages" className="flex flex-wrap gap-2">
+              {firstHref ? (
+                <Link className="ui-button" href={firstHref} prefetch={false}>
+                  First trials
+                </Link>
+              ) : null}
+              {nextHref ? (
+                <Link className="ui-button" href={nextHref} prefetch={false}>
+                  Next trials
+                </Link>
+              ) : null}
+            </nav>
+          ) : null}
+        </div>
       </div>
-    </PageSection>
+    </ContentSection>
   );
 }
 
-export function BenchmarkComparisonResults({
+function plural(count: number, one: string, many = `${one}s`) {
+  return `${formatCount(count)} ${count === 1 ? one : many}`;
+}
+
+/** The left half of "Run details and exports": what was frozen and what it cost. */
+export function BenchmarkComparisonRunDetails({
   comparison,
-  definitionLabels,
   policyLabel,
-  scheduleHandoff,
-  trialPageKey,
-  frontier,
-  trialHref,
-  firstTrialsHref,
-  nextTrialsHref,
-  firstConfigurationsHref,
-  nextConfigurationsHref,
+  scheduleNote,
+  scheduleSummary,
+  suiteHref,
 }: {
   comparison: BenchmarkComparison;
-  definitionLabels: Readonly<Record<string, string>>;
   policyLabel: string;
-  scheduleHandoff?: BenchmarkScheduleHandoff;
-  trialPageKey: string;
-  frontier?: ReactNode;
-  trialHref: (trialId: string) => string;
-  firstTrialsHref?: string;
-  nextTrialsHref?: string;
-  firstConfigurationsHref?: string;
-  nextConfigurationsHref?: string;
+  scheduleNote?: ReactNode;
+  scheduleSummary: string;
+  suiteHref: string;
 }) {
-  const { counts, candidates, scorers, spend, suite } = comparison;
-  const scorerByRevision = new Map(scorers.map((scorer) => [scorer.id, scorer]));
-
+  const { counts, spend, suite } = comparison;
+  const { execution, evaluation, combined } = spend;
+  const measured = combined.measuredAttemptCount > 0;
+  const runs = toMeasure(execution.measuredUsd);
+  const scoring = toMeasure(evaluation.measuredUsd);
+  const reserved = toMeasure(combined.reservedUsd) ?? 0;
+  const caveats = [
+    combined.estimatedAttemptCount
+      ? `${formatUsd(combined.estimatedUsd)} estimated`
+      : "nothing estimated",
+    spend.costUnavailableTrialCount
+      ? `${plural(spend.costUnavailableTrialCount, "trial")} with unavailable cost`
+      : "nothing unavailable",
+  ];
   return (
-    <>
-      {frontier}
-      <PageSection title="Comparison summary">
-        <div className="ui-sheet type-secondary divide-y divide-border">
-          <BenchmarkComparisonSchedule state={comparison.scheduleState} handoff={scheduleHandoff} />
-          <div className="space-y-3 px-4 py-4 sm:px-5">
-            <TrialCounts counts={counts} />
-            <SpendBreakdown spend={spend} />
-          </div>
-          <div className="px-4 py-4 sm:px-5">
-            <MetadataList>
-              <MetadataItem label="Suite revision" value={`Revision ${suite.revisionNumber}`} />
-              <MetadataItem label="Replay policy" value={policyLabel} />
-              <MetadataItem label="Repetitions" value={comparison.repetitions} />
-              <MetadataItem label="Configurations" value={comparison.candidateCount} />
-              <MetadataItem label="Seed" value={comparison.seed} />
-              <MetadataItem label="Trial timeout" value={duration(comparison.timeoutMs)} />
-            </MetadataList>
-          </div>
-        </div>
-      </PageSection>
-      <Configurations
-        candidates={candidates}
-        definitionLabels={definitionLabels}
-        scorers={scorerByRevision}
-        firstHref={firstConfigurationsHref}
-        nextHref={nextConfigurationsHref}
+    <div className="min-w-0 space-y-3 p-4 sm:p-5">
+      <h3 className="type-label">Cost of running this comparison</h3>
+      {measured ? (
+        <>
+          <SegmentBar
+            format="usd"
+            label="Measured cost by part"
+            segments={[
+              { color: 1, label: "runs", value: runs },
+              { color: 2, label: "scoring", value: scoring },
+            ]}
+            size="tall"
+          />
+          <Legend
+            items={[
+              { color: 1, label: "Runs", shape: "dot", value: formatUsd(runs) },
+              { color: 2, label: "Scoring", shape: "dot", value: formatUsd(scoring) },
+            ]}
+            label="Cost parts"
+          />
+        </>
+      ) : null}
+      <p className="type-secondary">
+        <strong>
+          {measured ? `${formatUsd(combined.measuredUsd)} measured` : "No measured cost yet"}
+        </strong>{" "}
+        <span className="text-muted">
+          {caveats.join(" · ")}.
+          {reserved > 0 ? ` ${formatUsd(reserved)} is held in budget reserves.` : ""} Budget
+          reserves are not charges.
+        </span>
+      </p>
+      <FactList
+        items={[
+          {
+            label: "Suite",
+            value: (
+              <Link className="underline underline-offset-4 hover:text-accent" href={suiteHref}>
+                {suite.name} · Revision {suite.revisionNumber}
+              </Link>
+            ),
+          },
+          { label: "Configurations", value: formatCount(comparison.candidateCount) },
+          {
+            label: "Repeats",
+            value: `${formatCount(comparison.repetitions)} per task and configuration`,
+          },
+          {
+            label: "Trials",
+            value: `${formatCount(counts.planned)} planned · ${formatCount(counts.eligible)} compared · ${formatCount(counts.excluded)} excluded`,
+          },
+          { label: "Replay policy", value: policyLabel },
+          { label: "Trial timeout", value: formatDurationMs(comparison.timeoutMs) },
+          { label: "Seed", value: <span className="font-mono">{comparison.seed}</span> },
+          {
+            label: "Schedule",
+            value: (
+              <>
+                {scheduleSummary}
+                {scheduleNote ? (
+                  <span className="mt-1 block text-muted">{scheduleNote}</span>
+                ) : null}
+              </>
+            ),
+          },
+        ]}
       />
-      <TrialRows
-        rows={comparison.trialRows}
-        pageKey={trialPageKey}
-        trialHref={trialHref}
-        scorers={scorerByRevision}
-        firstHref={firstTrialsHref}
-        nextHref={nextTrialsHref}
-      />
-    </>
+    </div>
   );
 }

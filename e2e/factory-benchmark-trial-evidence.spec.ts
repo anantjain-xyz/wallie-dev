@@ -91,7 +91,7 @@ test("refreshing an active benchmark trial updates its transcript and status", a
       baseURL: fixture.app,
       email: fixture.ownerEmail,
     });
-    const refresh = page.getByRole("button", { name: "Refresh trial evidence" });
+    const refresh = page.getByRole("button", { name: "Refresh", exact: true });
     const main = page.locator("#main-content:visible");
     const transcript = main.getByRole("region", { name: "Transcript", exact: true });
     await expect(refresh).toBeVisible();
@@ -126,7 +126,11 @@ test("refreshing an active benchmark trial updates its transcript and status", a
       ),
     ).toBe(true);
     await refresh.press("Enter");
-    await expect(page.getByRole("status").filter({ hasText: /^Failed$/ })).toBeVisible();
+    await expect(
+      main.getByRole("heading", {
+        name: "Not passed: the run failed, so it counts as not passed.",
+      }),
+    ).toBeVisible();
     await expect(refresh).toBeFocused();
     await expect(main.getByText("No accepted output.", { exact: true })).toBeVisible();
     await expect(transcript.getByText(activity, { exact: true })).toBeVisible();
@@ -256,15 +260,10 @@ test("a benchmark trial shares exact private evidence and rechecks access at del
       exact: true,
     });
     await expect(header).toBeVisible();
-    const back = page.getByRole("link", { name: "Back to trial results" });
-    await expect(back).toHaveCount(2);
-    await expect(back.first()).toHaveAttribute(
-      "href",
-      new RegExp(`#trial-${saved.successfulTrialId}$`),
-    );
-    await expect(back.last()).toHaveAttribute("href", (await back.first().getAttribute("href"))!);
-    if (prior)
-      await expect(back.first()).toHaveAttribute("href", new RegExp(`afterTrialId=${prior}`));
+    const back = page.getByRole("link", { name: "Comparison", exact: true });
+    await expect(back).toHaveCount(1);
+    await expect(back).toHaveAttribute("href", new RegExp(`#trial-${saved.successfulTrialId}$`));
+    if (prior) await expect(back).toHaveAttribute("href", new RegExp(`afterTrialId=${prior}`));
     await expect(page.getByText(input.commit, { exact: true }).first()).toBeVisible();
     await expect(
       page
@@ -299,7 +298,7 @@ test("a benchmark trial shares exact private evidence and rechecks access at del
     ).toBeVisible();
 
     const outputEvidence = page.locator("section").filter({
-      has: page.getByRole("heading", { name: "Trial output", exact: true }),
+      has: page.getByRole("heading", { name: "Browser evidence: this output", exact: true }),
     });
     const screenshots = outputEvidence.getByRole("button", {
       name: "Browser screenshots",

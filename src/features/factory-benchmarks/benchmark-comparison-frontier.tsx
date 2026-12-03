@@ -1,710 +1,1142 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 
-import { PageSection } from "@/components/ui/page-shell";
-import { SelectField } from "@/components/ui/select";
-import { benchmarkScorerLabel } from "@/lib/factory-benchmarks/comparison-labels";
+import { ScatterChart, type ScatterPoint } from "@/components/insights/charts";
+import {
+  formatCount,
+  formatDurationMs,
+  formatPercent,
+  formatPoints,
+  toMeasure,
+} from "@/components/insights/format";
+import { Legend } from "@/components/insights/legend";
+import { NextSteps, Stepper, type NextStep } from "@/components/insights/lists";
+import { RangeMark, SegmentBar } from "@/components/insights/marks";
+import { compareMeasures, StatTile, StatTiles } from "@/components/insights/stat-tiles";
+import { Verdict, type VerdictTone } from "@/components/insights/verdict";
+import { ContentSection } from "@/components/ui/page-sections";
+import { Status } from "@/components/ui/status";
+import type { BenchmarkComparison } from "@/lib/factory-benchmarks/comparison-contracts";
 import type {
   BenchmarkFrontier,
   BenchmarkFrontierCandidate,
 } from "@/lib/factory-benchmarks/frontier-contracts";
+import { cn } from "@/lib/utils";
 
-import { BenchmarkRoutingDraft, DraftRoutingChangeButton } from "./benchmark-routing-draft";
 import {
-  benchmarkCandidateRole,
-  benchmarkHarnessNames,
-  benchmarkRuntimeNames,
-} from "./benchmark-trial-labels";
+  baselineOf,
+  costRangeText,
+  exclusionLabel,
+  frontierIsComplete,
+  lastingExclusions,
+  passRate,
+  qualityDifference,
+  qualityRange,
+  qualityRangeText,
+  recommendedOf,
+  relativeCost,
+  standing,
+  trialsToRun,
+  usd,
+  type ConfigurationNamer,
+  type Standing,
+} from "./benchmark-comparison-model";
+import { BenchmarkRoutingDraft, DraftRoutingChangeButton } from "./benchmark-routing-draft";
 
 type Candidate = BenchmarkFrontierCandidate;
-type Identity = BenchmarkFrontier["recommendation"]["candidates"][number];
-type Point = {
-  candidate: Candidate;
-  cost: string;
-  rate: number;
-  recommended: boolean;
-};
-type MarkerKind = "recommended" | "frontier" | "dominated";
+type Latency = BenchmarkComparison["candidates"][number]["latency"];
 
-const number = new Intl.NumberFormat("en-US");
-const percent = new Intl.NumberFormat("en-US", {
-  style: "percent",
-  maximumFractionDigits: 2,
-});
+const link =
+  "rounded-sm font-medium text-accent underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
-const markerLabels = {
-  recommended: "Recommended",
-  frontier: "Non-dominated",
-  dominated: "Dominated",
-} satisfies Record<MarkerKind, string>;
-
-const exclusionLabels = {
-  no_scorer: "No frozen scorer selected",
-  no_eligible_trials: "No shared eligible trials",
-  incomplete_execution: "Incomplete comparable execution",
-  incomplete_quality: "Incomplete quality evidence",
-  unverified_judge_profile: "Judge profile could not be verified",
-  mixed_judge_profile: "Judge profiles differ across scored trials",
-  insufficient_samples: "Fewer resolved trials than required",
-  unavailable_cost: "Measured cost is unavailable for one or more trials",
-  estimated_cost: "One or more trials have estimated cost",
-  below_quality_floor: "Below the pass-rate floor",
-} satisfies Record<Candidate["exclusions"][number], string>;
-
-const unavailableReasons = {
-  lowest_measured_cost: "Lowest measured cost at the applied quality and support thresholds.",
-  equal_measured_cost_quality: "Equal measured cost and pass rate at the applied thresholds.",
-  no_scorer: "No scorer revision was frozen for this comparison.",
-  no_eligible_trials: "There are no shared eligible trials.",
-  comparison_in_progress: "Comparable trials or scoring are still in progress.",
-  mixed_judge_profile: "Comparable scoring requires the same verified judge profile.",
-  no_eligible_candidate: "No configuration meets the applied policy.",
-} satisfies Record<BenchmarkFrontier["recommendation"]["reason"], string>;
-
-function usd(value: string) {
-  const [whole, fraction = ""] = value.split(".");
-  return `$${number.format(BigInt(whole))}.${fraction.replace(/0+$/, "").padEnd(2, "0")}`;
-}
-
-function rate(value: number) {
-  return percent.format(value / 10_000);
-}
-
-function candidateLabel(candidate: Identity) {
-  const role = benchmarkCandidateRole(candidate.position);
-  return [role, candidateConfiguration(candidate)].filter(Boolean).join(" · ");
-}
-
-function candidateConfiguration(candidate: Identity) {
-  const harness = benchmarkHarnessNames[candidate.plannedHarness] ?? candidate.plannedHarness;
-  return [harness, candidate.plannedModel].filter(Boolean).join(" · ");
-}
-
-function rowId(key: string) {
+export function rowId(key: string) {
   return `frontier-configuration-${key}`;
 }
 
-function Constraints({
+function plural(count: number, one: string, many = `${one}s`) {
+  return `${formatCount(count)} ${count === 1 ? one : many}`;
+}
+
+function joinNames(names: readonly string[]) {
+  if (names.length < 2) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
+function latencyByKey(comparison: Pick<BenchmarkComparison, "candidates">) {
+  return new Map(comparison.candidates.map(({ candidateKey, latency }) => [candidateKey, latency]));
+}
+
+function durationText(latency: Latency | undefined) {
+  if (!latency?.sampleCount) return null;
+  return {
+    median:
+      latency.medianMs === null ? null : formatDurationMs(latency.medianMs, { style: "precise" }),
+    p95: latency.p95Ms === null ? null : formatDurationMs(latency.p95Ms, { style: "precise" }),
+  };
+}
+
+/* ---------------------------------------------------------------- verdict */
+
+export type ComparisonMode = "choose" | "progress" | "result";
+
+export function comparisonMode(
+  frontier: BenchmarkFrontier,
+  comparison: Pick<BenchmarkComparison, "counts">,
+  requiresScorerChoice: boolean,
+): ComparisonMode {
+  if (requiresScorerChoice) return "choose";
+  const { status, reason } = frontier.recommendation;
+  if (reason === "comparison_in_progress") return "progress";
+  return status === "unavailable" && trialsToRun(comparison.counts) > 0 ? "progress" : "result";
+}
+
+export function ComparisonVerdict({
+  comparison,
   frontier,
-  action,
-  preservedQuery,
-  requiresScorerChoice,
+  mode,
+  names,
+  routingAvailable,
+  scheduleAction,
+  scheduleNote,
+  suiteHref,
 }: {
+  comparison: Pick<BenchmarkComparison, "counts" | "scheduleState">;
   frontier: BenchmarkFrontier;
-  action: string;
-  preservedQuery: Readonly<Record<string, string | undefined>>;
-  requiresScorerChoice: boolean;
+  mode: ComparisonMode;
+  names: ConfigurationNamer;
+  routingAvailable: boolean;
+  /** Start or resume, when the schedule route would accept it from this member. */
+  scheduleAction?: ReactNode;
+  /** Why trials can't be started from here, when they can't. */
+  scheduleNote?: ReactNode;
+  suiteHref: string;
 }) {
-  const { policy, scorer, scorers } = frontier;
-  const form = scorer ? (
-    <form
-      action={action}
-      method="get"
-      className="grid min-w-0 grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap"
-    >
-      {Object.entries(preservedQuery).map(([name, value]) =>
-        value === undefined ? null : <input key={name} name={name} type="hidden" value={value} />,
-      )}
-      <SelectField
-        className="col-span-2 sm:min-w-48"
-        defaultValue={requiresScorerChoice ? "" : scorer.id}
-        emptyOption={
-          requiresScorerChoice ? { label: "Choose a frozen scorer", value: "" } : undefined
-        }
-        key={requiresScorerChoice ? "choose-scorer" : scorer.id}
-        label="Frozen scorer"
-        labelClassName="type-label"
-        name="scorerRevisionId"
-        options={scorers.map(({ id, name, revisionNumber }) => ({
-          label: benchmarkScorerLabel(name, revisionNumber),
-          value: id,
-        }))}
-        required
-        wrap
-      />
-      <label className="type-label grid gap-1.5">
-        Quality floor (%)
-        <input
-          className="ui-input w-full sm:w-32"
-          name="qualityFloorPercent"
-          type="number"
-          min={0}
-          max={100}
-          step={0.01}
-          defaultValue={policy.qualityFloorBps / 100}
-          required
-        />
-      </label>
-      <label className="type-label grid gap-1.5">
-        Minimum resolved trials
-        <input
-          className="ui-input w-full sm:w-40"
-          name="minResolvedTrials"
-          type="number"
-          min={2}
-          max={10_000}
-          defaultValue={policy.minimumResolved}
-          required
-        />
-      </label>
-      <button className="ui-button col-span-2 justify-self-start" type="submit">
-        {requiresScorerChoice ? "Show results for scorer" : "Apply constraints"}
-      </button>
-    </form>
+  const { recommendation, policy, cohort } = frontier;
+  const floor = passRate(policy.qualityFloorBps, 2);
+  let tone: VerdictTone = "neutral";
+  let headline: ReactNode;
+  let detail: ReactNode = null;
+  let action: ReactNode = null;
+  const routeAction = routingAvailable ? (
+    <a className="ui-button ui-button-primary" href="#route-work">
+      Draft routing change
+    </a>
   ) : null;
-  return (
-    <div className="space-y-2 px-4 py-3 sm:px-5">
-      {requiresScorerChoice && form}
-      <p className="type-secondary max-w-[75ch] text-muted">
-        {rate(policy.qualityFloorBps)} pass floor · {number.format(policy.minimumResolved)} resolved
-        trials minimum. Cost includes measured execution and all attempts of the selected scorer
-        across the same eligible trials.
-      </p>
-      {!requiresScorerChoice && form && (
-        <details className="min-w-0">
-          <summary className="type-secondary min-h-11 w-fit cursor-pointer rounded-sm py-2 font-semibold text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-0 sm:py-0.5">
-            Edit constraints
-          </summary>
-          <div className="pt-2">{form}</div>
-        </details>
-      )}
-    </div>
-  );
-}
 
-function Recommendation({ frontier }: { frontier: BenchmarkFrontier }) {
-  const { cohort, recommendation, scorer } = frontier;
-  const { status, candidates, candidateCount, meanCostUsd, passRateBps, reason } = recommendation;
-  const visibleKeys = new Set(frontier.items.map(({ candidateKey }) => candidateKey));
-  const heading = {
-    recommended: "Recommended configuration",
-    tied: "Equally recommended configurations",
-    unavailable: "No recommendation",
-  }[status];
-  return (
-    <div className="grid gap-3 rounded-t-[var(--content-radius)] bg-control-hover px-4 py-4 sm:px-5 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] md:gap-6">
-      <div className="min-w-0 space-y-2">
-        <h3 className="text-lg leading-tight font-semibold tracking-tight sm:text-xl">{heading}</h3>
-        {candidates.length ? (
-          <ul className="type-secondary space-y-0.5">
-            {candidates.map((candidate) => (
-              <li className="break-words font-medium" key={candidate.candidateKey}>
-                {visibleKeys.has(candidate.candidateKey) ? (
-                  <a
-                    className="rounded-sm text-accent underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                    href={`#${rowId(candidate.candidateKey)}`}
-                  >
-                    {candidateLabel(candidate)}
-                  </a>
-                ) : (
-                  candidateLabel(candidate)
-                )}
-              </li>
-            ))}
-            {candidateCount > candidates.length ? (
-              <li className="text-muted">
-                +{number.format(candidateCount - candidates.length)} more
-              </li>
-            ) : null}
-          </ul>
-        ) : null}
-        <p className="type-secondary max-w-[70ch] text-muted tabular-nums">
-          {meanCostUsd !== null && passRateBps !== null
-            ? `${usd(meanCostUsd)} per trial · ${rate(passRateBps)} pass rate. `
-            : null}
-          {unavailableReasons[reason]}
-          {reason === "no_scorer"
-            ? " Freeze a new comparison with the scorer you want to use."
-            : null}
-        </p>
-        {status === "unavailable" && scorer ? (
-          <Link className="type-secondary underline underline-offset-4" href="#comparison-trials">
-            Inspect trial evidence
+  if (mode === "choose") {
+    headline = "Choose the scorer for this decision";
+    detail = (
+      <>
+        Several scorer revisions were frozen with this comparison. Pick one in the Scorer filter
+        above before comparing cost and quality or drafting a routing change.
+        {scheduleNote ? <span className="mt-1 block">{scheduleNote}</span> : null}
+      </>
+    );
+    // Starting or resuming trials doesn't depend on the scorer.
+    action = scheduleAction;
+  } else if (mode === "progress") {
+    const left = trialsToRun(comparison.counts);
+    const eligible = comparison.counts.eligible;
+    if (comparison.scheduleState === "unconfigured" && comparison.counts.terminal === 0) {
+      headline = `No trials have run: this comparison has not been started.`;
+      detail =
+        scheduleNote ??
+        `${plural(eligible, "trial")} are planned. Nothing runs until trials are started.`;
+      action = scheduleAction;
+    } else if (comparison.scheduleState === "paused") {
+      tone = "warn";
+      headline = `Paused with ${plural(left, "trial")} left to run.`;
+      detail =
+        scheduleNote ??
+        "No new trials start while paused. The recommendation appears once every trial has finished.";
+      action = scheduleAction;
+    } else if (comparison.scheduleState === "canceled") {
+      tone = "warn";
+      headline = `No recommendation: the schedule was canceled with ${plural(left, "trial")} not run.`;
+      detail =
+        "A canceled schedule can’t be resumed. Freeze a new comparison from the suite to finish the work.";
+      action = (
+        <Link className="ui-button" href={suiteHref}>
+          Open the suite
+        </Link>
+      );
+    } else {
+      headline = left
+        ? `No recommendation yet: ${formatCount(left)} of ${plural(eligible, "trial")} are still to run.`
+        : "No recommendation yet: scoring is still in progress.";
+      detail = `Configurations are ranked only when each has finished the same ${plural(cohort.eligibleSlotCount, "trial")} with measured cost. Numbers below are counts so far, not results.`;
+      action =
+        comparison.counts.terminal > 0 ? (
+          <a className="ui-button" href="#comparison-trials">
+            Inspect finished trials
+          </a>
+        ) : null;
+    }
+  } else if (recommendation.status === "recommended") {
+    tone = "good";
+    const recommended = recommendedOf(frontier);
+    const identity = recommendation.candidates[0];
+    const name = names.get(identity).name;
+    headline = `Route this work to ${name}: ${passRate(recommendation.passRateBps, 0)} pass rate at ${usd(recommendation.meanCostUsd)} per trial, the cheapest configuration above the ${floor} floor.`;
+    const baseline = baselineOf(frontier);
+    if (recommended && baseline && baseline.candidateKey !== recommended.candidateKey) {
+      const cost = relativeCost(recommended.cost.meanCostUsd, baseline.cost.meanCostUsd);
+      const difference = qualityDifference(recommended, baseline, names);
+      detail = `Against the baseline ${names.get(baseline).name} it passed ${formatCount(recommended.counts.pass)} of ${plural(cohort.eligibleSlotCount, "trial")} to the baseline’s ${formatCount(baseline.counts.pass)}${cost ? ` and ${cost}` : ""}. ${difference.text}`;
+    } else if (recommended?.position === 1) {
+      detail = "The baseline is already the cheapest configuration above the floor.";
+    }
+    action = routeAction;
+  } else if (recommendation.status === "tied") {
+    tone = "good";
+    const tied = recommendation.candidates.map((candidate) => names.get(candidate).name);
+    const more = recommendation.candidateCount - tied.length;
+    headline = `${formatCount(recommendation.candidateCount)} configurations tie at ${usd(recommendation.meanCostUsd)} per trial and ${passRate(recommendation.passRateBps, 0)} pass rate: ${joinNames(more > 0 ? [...tied, `${formatCount(more)} more`] : tied)}.`;
+    detail = `They are the cheapest configurations above the ${floor} floor. Either can take this work.`;
+    action = routeAction;
+  } else {
+    tone = "warn";
+    switch (recommendation.reason) {
+      case "no_scorer":
+        headline = "No recommendation: this comparison was frozen without a scorer.";
+        detail = "Freeze a new comparison with the scorer you want to judge quality by.";
+        action = (
+          <Link className="ui-button" href={suiteHref}>
+            Open the suite
           </Link>
-        ) : null}
+        );
+        break;
+      case "no_eligible_trials":
+        headline = "No recommendation: no trial is shared by every configuration.";
+        detail =
+          "Every trial was left out for at least one configuration, so nothing can be compared like for like. Review the suite revision’s excluded tasks.";
+        action = (
+          <Link className="ui-button" href={suiteHref}>
+            Open the suite revision
+          </Link>
+        );
+        break;
+      case "mixed_judge_profile":
+        headline = "No recommendation: trials were scored with different judge profiles.";
+        detail = "Comparable scoring needs the same verified judge profile on every trial.";
+        action = (
+          <a className="ui-button" href="#comparison-trials">
+            Inspect trials
+          </a>
+        );
+        break;
+      default:
+        headline = `No clear winner: no configuration meets the ${floor} floor with complete measured cost.`;
+        detail = `Each configuration needs at least ${plural(policy.minimumResolved, "resolved trial")}, a pass rate at or above the floor, and measured cost for every trial.`;
+        action = (
+          <a className="ui-button" href="#cost-quality-frontier">
+            See why each was left out
+          </a>
+        );
+    }
+  }
+  return <Verdict action={action} detail={detail} headline={headline} tone={tone} />;
+}
+
+/* ------------------------------------------------------- what you give up */
+
+/** Step 1 needs a single recommendation that is not the baseline itself. */
+export function hasGiveUp(frontier: BenchmarkFrontier) {
+  const recommended = recommendedOf(frontier);
+  const baseline = baselineOf(frontier);
+  return (
+    frontier.recommendation.status === "recommended" &&
+    recommended !== null &&
+    baseline !== null &&
+    recommended.candidateKey !== baseline.candidateKey
+  );
+}
+
+export function GiveUpSection({
+  comparison,
+  frontier,
+  names,
+  number,
+}: {
+  comparison: Pick<BenchmarkComparison, "candidates" | "repetitions">;
+  frontier: BenchmarkFrontier;
+  names: ConfigurationNamer;
+  number: number;
+}) {
+  const recommended = recommendedOf(frontier);
+  const baseline = baselineOf(frontier);
+  if (!hasGiveUp(frontier) || !recommended || !baseline) return null;
+  const latency = latencyByKey(comparison);
+  const ours = latency.get(recommended.candidateKey);
+  const theirs = latency.get(baseline.candidateKey);
+  const rate = (bps: number | null) => (bps === null ? null : bps / 10_000);
+  const quality = compareMeasures(
+    rate(recommended.quality.passRateBps),
+    rate(baseline.quality.passRateBps),
+    { better: "higher", mode: "points" },
+  );
+  const cost = compareMeasures(
+    toMeasure(recommended.cost.meanCostUsd),
+    toMeasure(baseline.cost.meanCostUsd),
+    { better: "lower", mode: "relative" },
+  );
+  const duration = compareMeasures(ours?.medianMs ?? null, theirs?.medianMs ?? null, {
+    better: "lower",
+    mode: "relative",
+  });
+  const ourDuration = durationText(ours);
+  const theirDuration = durationText(theirs);
+  const name = names.get(recommended).name;
+  const baselineName = names.get(baseline).name;
+  return (
+    <ContentSection
+      description={`${name} against the baseline ${baselineName}, on the same ${plural(frontier.cohort.taskRevisionCount, "task")} and ${plural(frontier.cohort.repetitions, "repeat")}.`}
+      headingId="give-up-heading"
+      id="give-up"
+      number={number}
+      title="What you give up"
+    >
+      <div className="ui-sheet overflow-hidden">
+        <StatTiles label={`${name} against the baseline`}>
+          <StatTile
+            delta={
+              quality
+                ? { ...quality, versus: `vs baseline ${passRate(baseline.quality.passRateBps)}` }
+                : undefined
+            }
+            label="Pass rate"
+            note={`${formatCount(recommended.counts.pass)} of ${plural(frontier.cohort.eligibleSlotCount, "trial")} passed`}
+            value={
+              recommended.quality.passRateBps === null
+                ? null
+                : passRate(recommended.quality.passRateBps)
+            }
+          />
+          <StatTile
+            delta={
+              cost
+                ? { ...cost, versus: `vs baseline ${usd(baseline.cost.meanCostUsd)}` }
+                : undefined
+            }
+            label="Cost per trial"
+            note={
+              recommended.cost.estimatedTrials || recommended.cost.unavailableTrials
+                ? "Run plus scoring, not all measured"
+                : "Run plus scoring, all measured"
+            }
+            value={recommended.cost.meanCostUsd === null ? null : usd(recommended.cost.meanCostUsd)}
+          />
+          <StatTile
+            delta={
+              duration && theirDuration?.median
+                ? { ...duration, versus: `vs baseline ${theirDuration.median}` }
+                : undefined
+            }
+            label="Median trial duration"
+            note={
+              ourDuration?.median
+                ? ourDuration.p95
+                  ? `95th percentile ${ourDuration.p95}`
+                  : undefined
+                : "No trial timings were recorded for this configuration on this page."
+            }
+            value={ourDuration?.median ?? null}
+          />
+        </StatTiles>
       </div>
-      <div className="min-w-0 space-y-1.5 border-t border-border pt-2.5 md:border-t-0 md:pt-0">
-        {scorer ? (
-          <p className="type-secondary font-medium break-words">
-            Scoring basis: {benchmarkScorerLabel(scorer.name, scorer.revisionNumber)}
-          </p>
+    </ContentSection>
+  );
+}
+
+/* ------------------------------------------------------ quality vs cost */
+
+function StandingBadge({ standing }: { standing: Standing }) {
+  if (standing.kind === "not-ranked") {
+    return <Status compact label={standing.label} value="needs_attention" />;
+  }
+  return (
+    <span
+      className={cn(
+        "type-annotation inline-flex rounded-full px-2 py-0.5 font-medium",
+        standing.kind === "recommended"
+          ? "bg-accent-soft text-accent"
+          : "bg-control-muted text-muted",
+      )}
+    >
+      {standing.label}
+    </span>
+  );
+}
+
+function axisFloor(values: readonly number[]) {
+  const lowest = Math.min(...values);
+  if (!Number.isFinite(lowest)) return 0;
+  return Math.max(0, Math.floor(lowest * 10) / 10 - 0.1);
+}
+
+function HowSure({ frontier, names }: { frontier: BenchmarkFrontier; names: ConfigurationNamer }) {
+  const recommended = recommendedOf(frontier);
+  const baseline = baselineOf(frontier);
+  const { cohort, items } = frontier;
+  const complete = frontierIsComplete(frontier);
+  const difference =
+    recommended && baseline && recommended.candidateKey !== baseline.candidateKey
+      ? qualityDifference(recommended, baseline, names)
+      : null;
+  const resolved = items.reduce((sum, item) => sum + item.counts.resolved, 0);
+  const scored = items.reduce((sum, item) => sum + item.counts.scored, 0);
+  const runFailures = items.reduce((sum, item) => sum + item.counts.nonPassFailure, 0);
+  const shared = cohort.eligibleSlotCount * items.length;
+  const costGaps = items.filter(
+    ({ cost }) => cost.estimatedTrials > 0 || cost.unavailableTrials > 0,
+  ).length;
+  return (
+    <div className="min-w-0 space-y-3 p-4 sm:p-5">
+      <h3 className="type-label">How sure is this</h3>
+      {difference ? (
+        <p
+          className={cn(
+            "type-secondary rounded-[6px] border px-3 py-2",
+            difference.established
+              ? "border-border bg-control-hover"
+              : "border-warning/40 bg-warning-soft text-foreground",
+          )}
+        >
+          <strong>
+            {difference.established
+              ? "Quality difference holds across repeats."
+              : "Quality difference not established."}
+          </strong>{" "}
+          {difference.text}
+        </p>
+      ) : null}
+      <ul className="type-secondary space-y-2">
+        <li>
+          <strong>{plural(cohort.eligibleSlotCount, "trial")} per configuration.</strong>{" "}
+          <span className="text-muted">
+            {plural(cohort.taskRevisionCount, "task")} × {plural(cohort.repetitions, "repeat")}.
+            {cohort.eligibleSlotCount > 0
+              ? ` One trial moves a pass rate by ${formatPoints(1 / cohort.eligibleSlotCount)}.`
+              : null}
+          </span>
+        </li>
+        {complete && shared > 0 ? (
+          <li>
+            <strong>
+              {resolved === shared
+                ? `All ${formatCount(shared)} resolved.`
+                : `${formatCount(resolved)} of ${formatCount(shared)} resolved.`}
+            </strong>{" "}
+            <span className="text-muted">
+              {plural(scored, "run")} scored
+              {runFailures
+                ? `; ${plural(runFailures, "failed or timed-out run")} ${runFailures === 1 ? "counts" : "count"} as not passed.`
+                : "."}
+            </span>
+          </li>
         ) : null}
-        <dl className="type-annotation grid grid-cols-2 gap-x-3 gap-y-1 tabular-nums">
-          {Object.entries({
-            "Configurations on frontier": frontier.frontierCount,
-            "Shared eligible slots per configuration": cohort.eligibleSlotCount,
-            "Matched task revisions": cohort.taskRevisionCount,
-            "Planned trials": cohort.plannedTrialCount,
-            "Eligible trials": cohort.eligibleTrialCount,
-            "Excluded trials": cohort.excludedTrialCount,
-          }).map(([label, value]) => (
-            <div className="flex min-w-0 items-baseline gap-1.5" key={label}>
-              <dt className="text-muted">{label}</dt>
-              <dd className="font-semibold">{number.format(value)}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
+        {complete ? (
+          <li>
+            <strong>{costGaps ? "Cost not fully measured." : "Cost fully measured."}</strong>{" "}
+            <span className="text-muted">
+              {costGaps
+                ? `${plural(costGaps, "configuration")} ${costGaps === 1 ? "has" : "have"} estimated or unavailable cost and ${costGaps === 1 ? "is" : "are"} not ranked.`
+                : "No estimated or unavailable cost in any configuration."}
+            </span>
+          </li>
+        ) : null}
+        {cohort.excludedTrialCount ? (
+          <li>
+            <strong>
+              {formatCount(cohort.excludedTrialCount)} of{" "}
+              {plural(cohort.plannedTrialCount, "planned trial")} left out.
+            </strong>{" "}
+            <span className="text-muted">The Trials table gives the reason for each.</span>
+          </li>
+        ) : null}
+      </ul>
+      <p className="type-annotation text-muted">
+        Ranges are the lowest and highest repeat, not confidence intervals.
+      </p>
     </div>
   );
 }
 
-function Marker({ kind }: { kind: MarkerKind }) {
-  const shape = {
-    recommended: "rotate-45 rounded-[2px] border-foreground bg-accent",
-    frontier: "rounded-full border-accent bg-accent",
-    dominated: "rounded-[2px] border-muted bg-background",
-  }[kind];
-  return <span aria-hidden="true" className={`block size-3 shrink-0 border-2 ${shape}`} />;
-}
-
-function pointKind(points: Point[]): MarkerKind {
-  if (points.some(({ recommended }) => recommended)) return "recommended";
-  return points.some(({ candidate }) => candidate.status === "frontier") ? "frontier" : "dominated";
-}
-
-function plotPoints(items: Candidate[]) {
-  const groups = new Map<string, Point[]>();
-  for (const candidate of items) {
-    const cost = candidate.cost.meanCostUsd;
-    const rate = candidate.quality.passRateBps;
-    if (candidate.status === "excluded" || cost === null || rate === null) continue;
-    const key = `${usd(cost)}:${rate}`;
-    const point = {
-      candidate,
-      cost,
-      rate,
-      recommended: candidate.isRecommended,
-    };
-    const group = groups.get(key);
-    if (group) group.push(point);
-    else groups.set(key, [point]);
-  }
-  return [...groups.values()];
-}
-
-function qualitySpread({ spread }: Candidate) {
-  if (spread.minPassRateBps === null || spread.maxPassRateBps === null) return null;
-  return `${rate(spread.minPassRateBps)}–${rate(spread.maxPassRateBps)}`;
-}
-
-function costSpread({ spread }: Candidate) {
-  if (spread.minMeanCostUsd === null || spread.maxMeanCostUsd === null) return null;
-  return `${usd(spread.minMeanCostUsd)}–${usd(spread.maxMeanCostUsd)}`;
-}
-
-function FrontierChart({ frontier }: { frontier: BenchmarkFrontier }) {
-  const groups = plotPoints(frontier.items);
-  const pointCount = groups.reduce((count, group) => count + group.length, 0);
-  const points = groups.flat();
-  const axisMax = points.reduce((largest, { cost, candidate }) => {
-    const upper = candidate.spread.maxMeanCostUsd;
-    return Math.max(largest, Number(cost), upper === null ? 0 : Number(upper));
-  }, 0);
-  const maxLabel = points
-    .flatMap(({ cost, candidate }) => [cost, candidate.spread.maxMeanCostUsd])
-    .find((value) => value !== null && Number(value) === axisMax);
-  const x = (value: string) => (axisMax > 0 ? (Number(value) / axisMax) * 100 : 0);
-
-  return (
-    <figure className="space-y-2 px-4 py-4 sm:px-5" aria-labelledby="frontier-plot-caption">
-      {points.length ? (
-        <>
-          <p className="type-secondary text-muted">
-            {number.format(pointCount)} plotted of {number.format(frontier.items.length)}
-            {" configurations on this page. Markers link to the table."}
-          </p>
-          <p className="type-secondary text-muted">Pass rate over shared eligible trials (%)</p>
-          <div className="pr-3 pl-12">
-            <div className="relative h-38 border-b border-l border-border-strong sm:h-46">
-              {[0, 2500, 5000, 7500, 10000].map((tick) => (
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-x-0 border-t border-border"
-                  style={{ bottom: `${tick / 100}%` }}
-                  key={tick}
-                >
-                  <span className="type-annotation absolute right-full -translate-y-1/2 pr-2 text-muted tabular-nums">
-                    {rate(tick)}
-                  </span>
-                </div>
-              ))}
-              {frontier.policy.qualityFloorBps > 0 && frontier.policy.qualityFloorBps < 10000 ? (
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-x-0 border-t border-dashed border-accent"
-                  style={{
-                    bottom: `${frontier.policy.qualityFloorBps / 100}%`,
-                  }}
-                />
-              ) : null}
-              {points.map(({ candidate, cost, rate }) => {
-                const { minPassRateBps, maxPassRateBps, minMeanCostUsd, maxMeanCostUsd } =
-                  candidate.spread;
-                return (
-                  <div aria-hidden="true" key={candidate.candidateKey}>
-                    {minPassRateBps !== null && maxPassRateBps !== null ? (
-                      <div
-                        className="absolute border-l border-muted"
-                        style={{
-                          left: `${x(cost)}%`,
-                          bottom: `${minPassRateBps / 100}%`,
-                          height: `${(maxPassRateBps - minPassRateBps) / 100}%`,
-                        }}
-                      />
-                    ) : null}
-                    {minMeanCostUsd !== null && maxMeanCostUsd !== null ? (
-                      <div
-                        className="absolute border-t border-muted"
-                        style={{
-                          left: `${x(minMeanCostUsd)}%`,
-                          bottom: `${rate / 100}%`,
-                          width: `${x(maxMeanCostUsd) - x(minMeanCostUsd)}%`,
-                        }}
-                      />
-                    ) : null}
-                  </div>
-                );
-              })}
-              {groups.map((group) => {
-                const point = group[0];
-                const kind = pointKind(group);
-                return (
-                  <a
-                    aria-label={`${group.map(({ candidate }) => candidateLabel(candidate)).join(", ")}, ${usd(point.cost)} per trial, ${rate(point.rate)} pass rate, ${markerLabels[kind]}. View configuration table.`}
-                    className="absolute z-10 grid size-7 -translate-x-1/2 translate-y-1/2 place-items-center rounded-sm focus-visible:z-20 focus-visible:outline-2 focus-visible:outline-accent"
-                    href={`#${rowId(point.candidate.candidateKey)}`}
-                    key={point.candidate.candidateKey}
-                    style={{
-                      left: `${x(point.cost)}%`,
-                      bottom: `${point.rate / 100}%`,
-                    }}
-                  >
-                    <Marker kind={kind} />
-                  </a>
-                );
-              })}
-            </div>
-            <div
-              aria-hidden="true"
-              className="type-annotation mt-3 flex justify-between text-muted tabular-nums"
-            >
-              <span>$0.00</span>
-              {axisMax > 0 && maxLabel ? <span>{usd(maxLabel)}</span> : null}
-            </div>
-          </div>
-          <p className="type-secondary text-muted">Mean measured USD per shared eligible trial</p>
-          <ul className="type-secondary flex flex-wrap gap-x-4 gap-y-2 text-muted">
-            {(["recommended", "frontier", "dominated"] satisfies MarkerKind[])
-              .filter((kind) => groups.some((group) => pointKind(group) === kind))
-              .map((kind) => (
-                <li className="flex items-center gap-2" key={kind}>
-                  <Marker kind={kind} />
-                  {markerLabels[kind]}
-                </li>
-              ))}
-            {frontier.policy.qualityFloorBps > 0 && frontier.policy.qualityFloorBps < 10000 ? (
-              <li className="flex items-center gap-2">
-                <span aria-hidden="true" className="w-4 border-t border-dashed border-accent" />
-                Quality floor
-              </li>
-            ) : null}
-          </ul>
-          {points.some(({ candidate }) => qualitySpread(candidate) || costSpread(candidate)) ? (
-            <p className="type-secondary text-muted">
-              Lines show observed variability across complete repetitions, not confidence intervals.
-            </p>
-          ) : null}
-        </>
-      ) : (
-        <p className="type-secondary text-muted">
-          This page has no configurations with comparable measured cost and quality.
-        </p>
-      )}
-    </figure>
-  );
-}
-
-function CandidateRows({
-  frontier,
-  canApplyRouting = false,
-}: {
-  frontier: BenchmarkFrontier;
-  canApplyRouting?: boolean;
-}) {
-  return (
-    <table
-      className="type-secondary w-full table-fixed text-left tabular-nums max-sm:block"
-      role="table"
-    >
-      <caption className="sr-only">Frontier configuration results</caption>
-      <thead className="bg-control-hover max-sm:sr-only" role="rowgroup">
-        <tr className="text-muted" role="row">
-          <th
-            className="w-[35%] px-2 py-2 pl-4 font-medium sm:px-5"
-            role="columnheader"
-            scope="col"
-          >
-            Configuration
-          </th>
-          <th className="w-[30%] px-2 py-2 font-medium sm:px-5" role="columnheader" scope="col">
-            Quality
-          </th>
-          <th
-            className="w-[35%] px-2 py-2 pr-4 font-medium sm:px-5"
-            role="columnheader"
-            scope="col"
-          >
-            Cost
-          </th>
-        </tr>
-      </thead>
-      <tbody className="max-sm:block" role="rowgroup">
-        {frontier.items.map((candidate) => {
-          const { candidateKey, status, counts, quality, cost, spread, dominatedBy } = candidate;
-          const label =
-            status === "excluded"
-              ? "Excluded from frontier"
-              : markerLabels[candidate.isRecommended ? "recommended" : status];
-          const observedQualitySpread = qualitySpread(candidate);
-          const observedCostSpread = costSpread(candidate);
-          return (
-            <tr
-              className="scroll-mt-10 border-t border-border align-top focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent max-sm:grid max-sm:grid-cols-2"
-              id={rowId(candidateKey)}
-              key={candidateKey}
-              role="row"
-              tabIndex={-1}
-            >
-              <th
-                className="min-w-0 space-y-1 px-4 py-3 font-normal [overflow-wrap:anywhere] max-sm:col-span-2 sm:px-5 data-[recommended=true]:border-s-2 data-[recommended=true]:border-s-accent"
-                data-recommended={candidate.isRecommended}
-                role="rowheader"
-                scope="row"
-              >
-                {candidate.position !== null && (
-                  <span className="block text-sm font-semibold">
-                    {benchmarkCandidateRole(candidate.position)}
-                  </span>
-                )}
-                <span className="block text-muted">{candidateConfiguration(candidate)}</span>
-                <span className="block text-muted">
-                  {benchmarkRuntimeNames[candidate.plannedRuntime] ?? candidate.plannedRuntime}
-                </span>
-                <span className="block font-medium">{label}</span>
-                {dominatedBy ? (
-                  <span className="block text-muted">
-                    Dominated by {candidateLabel(dominatedBy)}
-                  </span>
-                ) : null}
-                {candidate.exclusions.length ? (
-                  <ul className="space-y-1 text-muted">
-                    {candidate.exclusions.map((reason) => (
-                      <li key={reason}>{exclusionLabels[reason]}</li>
-                    ))}
-                  </ul>
-                ) : null}
-                <span className="block text-muted">
-                  {number.format(counts.eligible)} eligible / {number.format(counts.planned)}{" "}
-                  planned
-                  {" · "}
-                  {number.format(counts.excluded)} excluded
-                </span>
-                {canApplyRouting && status !== "excluded" && candidate.position !== null ? (
-                  <DraftRoutingChangeButton
-                    candidate={{ key: candidateKey, label: candidateLabel(candidate) }}
-                  />
-                ) : null}
-              </th>
-              <td
-                className="min-w-0 space-y-1 px-4 pb-3 [overflow-wrap:anywhere] sm:px-5 sm:pt-3"
-                role="cell"
-              >
-                <span
-                  className="type-annotation block font-semibold text-muted sm:hidden"
-                  aria-hidden="true"
-                >
-                  Quality
-                </span>
-                <p className="text-base leading-tight font-semibold tracking-tight sm:text-lg">
-                  {quality.passRateBps === null
-                    ? "Pass rate unavailable"
-                    : `${rate(quality.passRateBps)} pass rate`}
-                </p>
-                <p className="text-muted">
-                  {number.format(counts.pass)} passed /{" "}
-                  {number.format(frontier.cohort.eligibleSlotCount)} shared eligible trials
-                </p>
-                <p className="text-muted">
-                  {number.format(counts.resolved)} resolved · {number.format(counts.unresolved)}{" "}
-                  unresolved
-                </p>
-                {quality.scoredPassRateBps !== null ? (
-                  <p className="text-muted">
-                    {rate(quality.scoredPassRateBps)} of {number.format(counts.scored)} scored
-                  </p>
-                ) : null}
-                <p className="text-muted">
-                  {observedQualitySpread
-                    ? `${observedQualitySpread} across ${number.format(spread.qualityRepetitions)} repeats`
-                    : "Repeat spread unavailable"}
-                </p>
-              </td>
-              <td
-                className="min-w-0 space-y-1 px-4 pb-3 [overflow-wrap:anywhere] sm:px-5 sm:pt-3"
-                role="cell"
-              >
-                <span
-                  className="type-annotation block font-semibold text-muted sm:hidden"
-                  aria-hidden="true"
-                >
-                  Cost
-                </span>
-                <p className="text-base leading-tight font-semibold tracking-tight sm:text-lg">
-                  {cost.meanCostUsd === null
-                    ? "Mean cost unavailable"
-                    : `${usd(cost.meanCostUsd)} per trial`}
-                </p>
-                {cost.measuredUsd !== null ? (
-                  <p className="text-muted">
-                    {usd(cost.measuredUsd)} measured{" "}
-                    {cost.meanCostUsd === null ? "subtotal" : "total"}
-                  </p>
-                ) : null}
-                <p className="text-muted">
-                  {number.format(cost.measuredTrials)} measured /{" "}
-                  {number.format(frontier.cohort.eligibleSlotCount)} shared
-                </p>
-                {cost.estimatedTrials > 0 ? (
-                  <p className="text-muted">
-                    {number.format(cost.estimatedTrials)} estimated
-                    {cost.estimatedUsd !== null ? ` · ${usd(cost.estimatedUsd)}` : null}
-                  </p>
-                ) : null}
-                {cost.unavailableTrials > 0 ? (
-                  <p className="text-muted">{number.format(cost.unavailableTrials)} unavailable</p>
-                ) : null}
-                {cost.pendingTrials > 0 ? (
-                  <p className="text-muted">{number.format(cost.pendingTrials)} pending</p>
-                ) : null}
-                {cost.neverStartedTrials > 0 ? (
-                  <p className="text-muted">
-                    {number.format(cost.neverStartedTrials)} never started
-                  </p>
-                ) : null}
-                <p className="text-muted">
-                  {observedCostSpread
-                    ? `${observedCostSpread} across ${number.format(spread.costRepetitions)} repeats`
-                    : "Repeat spread unavailable"}
-                </p>
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
-  );
-}
-
-export function BenchmarkComparisonFrontier({
-  frontier,
-  action,
-  preservedQuery,
-  requiresScorerChoice,
+export function QualityCostSection({
+  comparison,
+  definitionLabels,
   firstHref,
+  frontier,
+  names,
   nextHref,
+  number,
+}: {
+  comparison: Pick<BenchmarkComparison, "candidates">;
+  /** The factory definition revision each configuration pins, by candidate key. */
+  definitionLabels?: ReadonlyMap<string, string>;
+  firstHref?: string;
+  frontier: BenchmarkFrontier;
+  names: ConfigurationNamer;
+  nextHref?: string;
+  number?: number;
+}) {
+  const latency = latencyByKey(comparison);
+  const floorBps = frontier.policy.qualityFloorBps;
+  const floor = passRate(floorBps, 2);
+  const standings = new Map(
+    frontier.items.map((item) => [item.candidateKey, standing(item, frontier, names)]),
+  );
+  const pointLabel = (item: Candidate) => {
+    const { name } = names.get(item);
+    return item.position === 1 && !name.includes("Baseline") ? `${name} (baseline)` : name;
+  };
+  const points: ScatterPoint[] = frontier.items.flatMap((item) => {
+    const cost = toMeasure(item.cost.meanCostUsd);
+    if (cost === null || item.quality.passRateBps === null) return [];
+    return [
+      {
+        emphasis: item.isRecommended,
+        frontier: item.status === "frontier",
+        label: pointLabel(item),
+        note: `${standings.get(item.candidateKey)?.label} · ${qualityRangeText(item)}`,
+        showLabel: true,
+        x: cost,
+        y: item.quality.passRateBps / 10_000,
+      },
+    ];
+  });
+  // The table's range marks share this scale, so it reaches every value they draw.
+  const yMin = axisFloor([
+    ...points.map(({ y }) => y),
+    ...frontier.items.flatMap((item) => {
+      const range = qualityRange(item);
+      return [
+        ...(item.quality.passRateBps === null ? [] : [item.quality.passRateBps / 10_000]),
+        ...(range ? [range.low / 10_000] : []),
+      ];
+    }),
+    floorBps / 10_000,
+  ]);
+  return (
+    <ContentSection
+      description="Every configuration on the same axes. The line joins the ones nothing else beats on both."
+      headingId="cost-quality-frontier-heading"
+      id="cost-quality-frontier"
+      number={number}
+      title="Quality against cost"
+    >
+      <div className="ui-sheet min-w-0">
+        <div className="grid min-w-0 divide-y divide-border lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:divide-x lg:divide-y-0">
+          <div className="min-w-0 p-4 sm:p-5">
+            {points.length ? (
+              <ScatterChart
+                description="Up and to the left is better"
+                height={260}
+                legend={[
+                  { color: 1, label: "Nothing beats it on both", shape: "dot" },
+                  { color: "muted", label: "Beaten or not ranked", shape: "dot" },
+                ]}
+                pointTitle="Configuration"
+                points={points}
+                reference={
+                  floorBps > 0 ? { label: `${floor} floor`, value: floorBps / 10_000 } : undefined
+                }
+                title="Pass rate against measured cost per trial (USD)"
+                xFormat="usd"
+                xLabel="Cost per trial"
+                yFormat="pct"
+                yLabel="Pass rate"
+                yMax={1}
+                yMin={yMin}
+              />
+            ) : (
+              <p className="type-secondary text-muted">
+                No configuration on this page has both a measured cost and a pass rate on this
+                basis, so there is nothing to plot. The table below says what each one is missing.
+              </p>
+            )}
+          </div>
+          <HowSure frontier={frontier} names={names} />
+        </div>
+        {frontier.items.length ? (
+          <div className="min-w-0 overflow-x-auto border-t border-border">
+            <table className="type-secondary w-full min-w-[860px] text-left tabular-nums">
+              <caption className="sr-only">Configurations, ranked on this basis</caption>
+              <thead className="type-annotation text-muted">
+                <tr>
+                  {[
+                    ["Configuration", ""],
+                    ["Standing", ""],
+                    ["Pass rate", "text-right"],
+                    [`Repeat range, ${formatPercent(yMin)}–100%`, ""],
+                    ["Cost per trial", "text-right"],
+                    ["Median · p95 duration", "text-right"],
+                    ["Resolved", "text-right"],
+                  ].map(([label, align]) => (
+                    <th
+                      className={cn("px-4 py-2.5 font-medium first:pl-4 sm:first:pl-5", align)}
+                      key={label}
+                      scope="col"
+                    >
+                      {label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {frontier.items.map((item) => {
+                  const name = names.get(item);
+                  const itemStanding = standings.get(item.candidateKey)!;
+                  const range = qualityRange(item);
+                  const costRange = costRangeText(item);
+                  const duration = durationText(latency.get(item.candidateKey));
+                  return (
+                    <tr
+                      className={cn(
+                        "scroll-mt-10 border-t border-border align-top focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
+                        item.isRecommended && "bg-accent-soft/40",
+                      )}
+                      id={rowId(item.candidateKey)}
+                      key={item.candidateKey}
+                      tabIndex={-1}
+                    >
+                      <th className="min-w-0 px-4 py-3 font-normal sm:pl-5" scope="row">
+                        <span className="block font-semibold text-foreground [overflow-wrap:anywhere]">
+                          {name.name}
+                        </span>
+                        <span className="block text-muted">{name.detail}</span>
+                        {definitionLabels?.get(item.candidateKey) ? (
+                          <span className="block text-muted [overflow-wrap:anywhere]">
+                            {definitionLabels.get(item.candidateKey)}
+                          </span>
+                        ) : null}
+                      </th>
+                      <td className="max-w-64 space-y-1 px-4 py-3">
+                        <StandingBadge standing={itemStanding} />
+                        <span className="block text-muted">{itemStanding.detail}</span>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <strong className="block">{passRate(item.quality.passRateBps)}</strong>
+                        <span className="block text-muted">
+                          {formatCount(item.counts.pass)} of{" "}
+                          {formatCount(frontier.cohort.eligibleSlotCount)}
+                        </span>
+                      </td>
+                      <td className="min-w-48 px-4 py-3">
+                        {item.quality.passRateBps === null ? null : (
+                          <RangeMark
+                            high={range ? range.high / 10_000 : null}
+                            label={`${name.name} pass rate`}
+                            low={range ? range.low / 10_000 : null}
+                            min={yMin}
+                            reference={floorBps > 0 ? floorBps / 10_000 : undefined}
+                            tone={item.status === "frontier" ? "accent" : "muted"}
+                            value={item.quality.passRateBps / 10_000}
+                          />
+                        )}
+                        <span className="mt-1 block text-muted">{qualityRangeText(item)}</span>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <strong className="block">
+                          {item.cost.meanCostUsd === null
+                            ? "Cost unavailable"
+                            : usd(item.cost.meanCostUsd)}
+                        </strong>
+                        {costRange ? <span className="block text-muted">{costRange}</span> : null}
+                        {item.cost.estimatedTrials ? (
+                          <span className="block text-muted">
+                            {plural(item.cost.estimatedTrials, "trial")} estimated
+                          </span>
+                        ) : null}
+                        {item.cost.unavailableTrials ? (
+                          <span className="block text-muted">
+                            {plural(item.cost.unavailableTrials, "trial")} unavailable
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        {duration
+                          ? `${duration.median ?? "unavailable"} · ${duration.p95 ?? "unavailable"}`
+                          : "unavailable"}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        {formatCount(item.counts.resolved)} of{" "}
+                        {formatCount(frontier.cohort.eligibleSlotCount)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+        <p className="type-annotation border-t border-border px-4 py-3 text-muted sm:px-5">
+          Dot: pass rate over all {plural(frontier.cohort.eligibleSlotCount, "trial")}. Band: lowest
+          to highest repeat.{floorBps > 0 ? ` Dashed line: the ${floor} floor.` : ""} Cost is the
+          run plus every scoring attempt by the selected scorer.
+        </p>
+        <ConfigurationPager firstHref={firstHref} nextHref={nextHref} />
+      </div>
+    </ContentSection>
+  );
+}
+
+function ConfigurationPager({ firstHref, nextHref }: { firstHref?: string; nextHref?: string }) {
+  if (!firstHref && !nextHref) return null;
+  return (
+    <nav
+      aria-label="Configuration pages"
+      className="flex flex-wrap gap-2 border-t border-border px-4 py-3 sm:px-5"
+    >
+      {firstHref ? (
+        <Link className="ui-button" href={firstHref} prefetch={false}>
+          First configurations
+        </Link>
+      ) : null}
+      {nextHref ? (
+        <Link className="ui-button" href={nextHref} prefetch={false}>
+          Next configurations
+        </Link>
+      ) : null}
+    </nav>
+  );
+}
+
+/* ----------------------------------------------------------- route work */
+
+export type RoutingDraftContext = {
+  workspaceId: string;
+  workspaceSlug: string;
+  factoryId: string;
+  factoryName: string;
+};
+
+function routableItems(frontier: BenchmarkFrontier) {
+  return frontier.items.filter(
+    ({ status, position }) => status !== "excluded" && position !== null,
+  );
+}
+
+/** Whether there is anything a routing draft would accept on this basis. */
+export function canRoute(frontier: BenchmarkFrontier) {
+  return frontier.scorer !== null && routableItems(frontier).length > 0;
+}
+
+export function RouteWorkSection({
+  comparison,
+  definitionHref,
+  frontier,
+  names,
+  number,
   routingDraft,
 }: {
+  comparison: Pick<BenchmarkComparison, "candidates" | "counts">;
+  definitionHref: string;
   frontier: BenchmarkFrontier;
-  action: string;
-  preservedQuery: Readonly<Record<string, string | undefined>>;
-  requiresScorerChoice: boolean;
-  firstHref?: string;
-  nextHref?: string;
-  routingDraft?: {
-    workspaceId: string;
-    workspaceSlug: string;
-    factoryId: string;
-    factoryName: string;
-  };
+  names: ConfigurationNamer;
+  number?: number;
+  routingDraft: RoutingDraftContext;
 }) {
-  const constraints = (
-    <Constraints
-      frontier={frontier}
-      action={action}
-      preservedQuery={preservedQuery}
-      requiresScorerChoice={requiresScorerChoice}
-    />
-  );
-  if (requiresScorerChoice) {
-    return (
-      <PageSection anchorId="cost-quality-frontier" title="Cost and quality frontier">
-        <div className="ui-sheet min-w-0">
-          <div className="space-y-1 px-4 pt-4 sm:px-5">
-            <h3 className="type-label">Choose the scorer for this decision</h3>
-            <p className="type-secondary text-muted">
-              Multiple scorer revisions were frozen. Select the rubric you want before comparing
-              cost and quality or drafting a routing change.
-            </p>
-          </div>
-          {constraints}
-        </div>
-      </PageSection>
-    );
-  }
+  const { scorer, policy, cohort } = frontier;
+  const eligible = routableItems(frontier);
+  if (!scorer || !eligible.length) return null;
+  // The primary target is what the verdict recommends. When the recommendation
+  // is on another page of configurations, nothing else takes its place.
+  const recommends =
+    frontier.recommendation.status === "recommended" || frontier.recommendation.status === "tied";
+  const primary = recommends ? eligible.find(({ isRecommended }) => isRecommended) : eligible[0];
+  const others = eligible.filter(({ candidateKey }) => candidateKey !== primary?.candidateKey);
+  const latency = latencyByKey(comparison);
+  const draftCandidate = (item: Candidate) => {
+    const name = names.get(item);
+    return {
+      key: item.candidateKey,
+      label: `${name.name} · ${name.detail}`,
+      measuredCost:
+        item.cost.meanCostUsd === null ? null : `${usd(item.cost.meanCostUsd)} per trial`,
+      measuredP95: durationText(latency.get(item.candidateKey))?.p95 ?? null,
+    };
+  };
+  const evidenceFor = (primary: Candidate) => {
+    const p95 = durationText(latency.get(primary.candidateKey))?.p95;
+    return [
+      {
+        met: (primary.quality.passRateBps ?? -1) >= policy.qualityFloorBps,
+        text: `Pass rate ${passRate(primary.quality.passRateBps)}`,
+        note: `floor ${passRate(policy.qualityFloorBps, 2)}`,
+      },
+      {
+        met: primary.counts.resolved >= policy.minimumResolved,
+        text: plural(primary.counts.resolved, "resolved trial"),
+        note: `minimum ${formatCount(policy.minimumResolved)}`,
+      },
+      {
+        met: primary.cost.measuredTrials === cohort.eligibleSlotCount,
+        text: `Cost measured for ${formatCount(primary.cost.measuredTrials)} of ${formatCount(cohort.eligibleSlotCount)}`,
+        note:
+          primary.cost.meanCostUsd === null
+            ? "cost unavailable"
+            : `${usd(primary.cost.meanCostUsd)} per trial`,
+      },
+      {
+        met: null,
+        text: p95 ? `95th percentile duration ${p95}` : "95th percentile duration unavailable",
+        note: "ceiling set in the draft",
+      },
+    ];
+  };
   return (
-    <PageSection
-      anchorId="cost-quality-frontier"
-      className="min-w-0 [&>header]:mb-3"
-      title="Cost and quality frontier"
+    <ContentSection
+      description={
+        primary
+          ? `Save a routing rule that sends one class of task to ${names.get(primary).name}. Live routing does not change until you activate the draft.`
+          : "Save a routing rule for one class of task. The recommended configuration is on another page of configurations. Live routing does not change until you activate the draft."
+      }
+      headingId="route-work-heading"
+      id="route-work"
+      number={number}
+      title="Route work"
     >
-      <div className="ui-sheet min-w-0 divide-y divide-border">
-        <Recommendation frontier={frontier} />
-        {constraints}
-        {frontier.items.length ? (
-          routingDraft && frontier.scorer ? (
-            <BenchmarkRoutingDraft
-              context={{
-                ...routingDraft,
-                experimentId: frontier.experimentId,
-                suiteRevisionId: frontier.suite.revisionId,
-                scorerRevisionId: frontier.scorer.id,
-                qualityFloorBps: frontier.policy.qualityFloorBps,
-                minimumResolved: frontier.policy.minimumResolved,
-              }}
-            >
-              <CandidateRows frontier={frontier} canApplyRouting />
-            </BenchmarkRoutingDraft>
-          ) : (
-            <CandidateRows frontier={frontier} />
-          )
-        ) : null}
-        <details className="min-w-0">
-          <summary
-            className="type-secondary min-h-11 cursor-pointer rounded-sm px-4 py-3 font-semibold text-accent hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:px-5"
-            id="frontier-plot-caption"
+      <div className="ui-sheet min-w-0">
+        <Stepper
+          label="Route work"
+          steps={[
+            {
+              label: "Compare",
+              caption: `${plural(comparison.counts.terminal, "trial")} finished`,
+              state: "done",
+            },
+            { label: "Review result", caption: "The steps above", state: "done" },
+            { label: "Draft routing change", caption: "Saves a draft only", state: "current" },
+            { label: "Activate", caption: "In Factory definition", state: "upcoming" },
+          ]}
+        />
+        <BenchmarkRoutingDraft
+          context={{
+            ...routingDraft,
+            experimentId: frontier.experimentId,
+            suiteRevisionId: frontier.suite.revisionId,
+            scorerRevisionId: scorer.id,
+            qualityFloorBps: policy.qualityFloorBps,
+            minimumResolved: policy.minimumResolved,
+          }}
+        >
+          <div
+            className={cn(
+              "grid min-w-0 divide-y divide-border border-t border-border",
+              primary && "md:grid-cols-2 md:divide-x md:divide-y-0",
+            )}
           >
-            Measured cost and pass rate
-          </summary>
-          <FrontierChart frontier={frontier} />
-        </details>
-        {firstHref || nextHref ? (
-          <nav
-            aria-label="Frontier configuration pages"
-            className="flex flex-wrap gap-2 px-4 py-3 sm:px-5"
-          >
-            {firstHref ? (
-              <Link className="ui-button" href={firstHref} prefetch={false}>
-                First frontier configurations
-              </Link>
+            {primary ? (
+              <div className="min-w-0 space-y-3 p-4 sm:p-5">
+                <h3 className="type-label">Evidence the rule will carry</h3>
+                <ul className="type-secondary divide-y divide-border">
+                  {evidenceFor(primary).map(({ met, note, text }) => (
+                    <li
+                      className="flex items-baseline justify-between gap-3 py-2 first:pt-0"
+                      key={text}
+                    >
+                      <span className="flex items-baseline gap-2">
+                        <i
+                          aria-hidden="true"
+                          className={cn(
+                            "h-2 w-2 shrink-0 rounded-full",
+                            met === null ? "bg-viz-muted" : met ? "bg-viz-good" : "bg-viz-warn",
+                          )}
+                        />
+                        <span>{text}</span>
+                      </span>
+                      <span className="text-right text-muted">{note}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="type-secondary text-muted">
+                  Scored by {scorer.name} · Revision {scorer.revisionNumber} on{" "}
+                  {frontier.suite.name} · Revision {frontier.suite.revisionNumber}. The floor and
+                  minimum come from the filter row.
+                </p>
+              </div>
             ) : null}
-            {nextHref ? (
-              <Link className="ui-button" href={nextHref} prefetch={false}>
-                Next frontier configurations
-              </Link>
-            ) : null}
-          </nav>
-        ) : null}
+            <div className="min-w-0 space-y-3 p-4 sm:p-5">
+              <h3 className="type-label">Rule for a task class</h3>
+              <p className="type-secondary text-muted">
+                Name the class of task this rule covers. You can also set a maximum mean cost per
+                trial and a longest 95th percentile duration; the measured values are shown beside
+                them.
+              </p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                {others.length ? (
+                  <span className="type-secondary text-muted">
+                    {primary ? "Or draft for " : "Draft for "}
+                    {others.map((item, index) => (
+                      <span key={item.candidateKey}>
+                        {index ? (index === others.length - 1 ? " or " : ", ") : null}
+                        <DraftRoutingChangeButton candidate={draftCandidate(item)} variant="link">
+                          {names.get(item).name}
+                        </DraftRoutingChangeButton>
+                      </span>
+                    ))}{" "}
+                    {primary ? "instead." : "on this page."}
+                  </span>
+                ) : (
+                  <span />
+                )}
+                {primary ? (
+                  <DraftRoutingChangeButton candidate={draftCandidate(primary)} variant="primary" />
+                ) : null}
+              </div>
+            </div>
+          </div>
+        </BenchmarkRoutingDraft>
+        <div className="type-secondary flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3 text-muted sm:px-5">
+          <span>
+            Saving creates a draft in Factory definition with this comparison attached as evidence.
+          </span>
+          <Link className={link} href={definitionHref}>
+            Factory definition
+          </Link>
+        </div>
       </div>
-    </PageSection>
+    </ContentSection>
+  );
+}
+
+/* ------------------------------------------------------------- progress */
+
+const progressLegend = [
+  { color: "good" as const, label: "Passed", shape: "dot" as const },
+  { color: "bad" as const, label: "Not passed", shape: "dot" as const },
+  { color: 1 as const, label: "Running or scoring", shape: "dot" as const },
+  { color: "muted" as const, label: "Not finished", shape: "dot" as const },
+];
+
+export function ProgressSection({
+  comparison,
+  firstHref,
+  frontier,
+  names,
+  nextHref,
+  scheduleSentence,
+}: {
+  comparison: Pick<BenchmarkComparison, "candidates" | "scheduleState">;
+  firstHref?: string;
+  frontier: BenchmarkFrontier;
+  names: ConfigurationNamer;
+  nextHref?: string;
+  scheduleSentence: string;
+}) {
+  const runs = new Map(
+    comparison.candidates.map((candidate) => [candidate.candidateKey, candidate]),
+  );
+  const floor = frontier.policy.qualityFloorBps;
+  return (
+    <ContentSection
+      actions={<Legend items={progressLegend} label="Trial states" />}
+      description="What has run, what is left, and whether each configuration can be ranked once it finishes."
+      headingId="progress-heading"
+      id="cost-quality-frontier"
+      title="Progress by configuration"
+    >
+      <div className="ui-sheet min-w-0">
+        <div className="min-w-0 overflow-x-auto">
+          <table className="type-secondary w-full min-w-[760px] text-left tabular-nums">
+            <caption className="sr-only">Progress by configuration</caption>
+            <thead className="type-annotation text-muted">
+              <tr>
+                <th className="px-4 py-2.5 font-medium sm:pl-5" scope="col">
+                  Configuration
+                </th>
+                <th className="w-[30%] px-4 py-2.5 font-medium" scope="col">
+                  {plural(frontier.cohort.eligibleSlotCount, "trial")} each
+                </th>
+                <th className="px-4 py-2.5 text-right font-medium" scope="col">
+                  Finished
+                </th>
+                <th className="px-4 py-2.5 text-right font-medium" scope="col">
+                  Passed so far
+                </th>
+                <th className="px-4 py-2.5 text-right font-medium" scope="col">
+                  Cost so far
+                </th>
+                <th className="px-4 py-2.5 font-medium" scope="col">
+                  Can it be ranked
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {frontier.items.map((item) => {
+                const name = names.get(item);
+                const run = runs.get(item.candidateKey);
+                const { counts } = item;
+                const notPassed = counts.resolved - counts.pass;
+                const unscored = Math.max(0, counts.terminal - counts.resolved);
+                // A trial can end without starting (canceled, or past its deadline
+                // before it began), so started minus ended undercounts what is
+                // running. Take the larger of that and the run read's own count,
+                // and never more than the trials this cohort has left.
+                const running = Math.min(
+                  Math.max(0, counts.eligible - counts.terminal),
+                  Math.max(0, counts.started - counts.terminal, run?.counts.running ?? 0),
+                );
+                const unfinished = Math.max(0, counts.eligible - counts.terminal - running);
+                const lasting = lastingExclusions(item);
+                const spend = run?.spend;
+                const knownCost =
+                  spend &&
+                  spend.combined.measuredAttemptCount + spend.combined.estimatedAttemptCount > 0;
+                return (
+                  <tr
+                    className="border-t border-border align-top"
+                    id={rowId(item.candidateKey)}
+                    key={item.candidateKey}
+                    tabIndex={-1}
+                  >
+                    <th className="px-4 py-3 font-normal sm:pl-5" scope="row">
+                      <span className="block font-semibold text-foreground">{name.name}</span>
+                      <span className="block text-muted">{name.detail}</span>
+                    </th>
+                    <td className="px-4 py-3.5">
+                      <SegmentBar
+                        label={`${name.name} trials`}
+                        segments={[
+                          { color: "good", label: "passed", value: counts.pass },
+                          { color: "bad", label: "not passed", value: notPassed },
+                          { color: 1, label: "running or scoring", value: unscored + running },
+                          { color: "muted", label: "not finished", value: unfinished },
+                        ]}
+                      />
+                      {run && (run.counts.running || run.counts.pending) ? (
+                        <span className="mt-1.5 block text-muted">
+                          {formatCount(run.counts.running)} running ·{" "}
+                          {formatCount(run.counts.pending)} waiting
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      {formatCount(counts.terminal)} of {formatCount(counts.eligible)}
+                    </td>
+                    <td className="px-4 py-3 text-right">{formatCount(counts.pass)}</td>
+                    <td className="px-4 py-3 text-right">
+                      <span className="block whitespace-nowrap">
+                        {knownCost ? usd(spend.combined.knownUsd) : "None yet"}
+                      </span>
+                      {spend?.costUnavailableTrialCount ? (
+                        <span className="block text-muted">
+                          {plural(spend.costUnavailableTrialCount, "trial")} unavailable
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className="max-w-64 space-y-1 px-4 py-3">
+                      {lasting.length ? (
+                        <>
+                          <Status compact label="Not ranked" value="needs_attention" />
+                          <span className="block text-muted">
+                            {lasting.map((reason) => exclusionLabel(reason, floor)).join(". ")}
+                          </span>
+                        </>
+                      ) : counts.terminal < counts.eligible || unscored ? (
+                        <>
+                          {running ? (
+                            <Status compact label="Running" value="running" />
+                          ) : unscored ? (
+                            <Status compact label="Scoring" value="running" />
+                          ) : (
+                            <Status compact label="Waiting" value="queued" />
+                          )}
+                          <span className="block text-muted">
+                            {plural(counts.eligible - counts.resolved, "trial")} to go
+                          </span>
+                        </>
+                      ) : (
+                        <Status compact label="Ready" value="complete" />
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <p className="type-secondary border-t border-border px-4 py-3 text-muted sm:px-5">
+          {scheduleSentence}
+        </p>
+        <ConfigurationPager firstHref={firstHref} nextHref={nextHref} />
+      </div>
+    </ContentSection>
+  );
+}
+
+/** Every trial has run, but the frontier still waits on scores. */
+export function scoringPending(
+  frontier: Pick<BenchmarkFrontier, "recommendation">,
+  counts: BenchmarkComparison["counts"],
+) {
+  return trialsToRun(counts) === 0 && frontier.recommendation.reason === "comparison_in_progress";
+}
+
+export function ProgressNextSteps({
+  comparison,
+  frontier,
+  names,
+  refresh,
+}: {
+  comparison: Pick<BenchmarkComparison, "counts" | "scheduleState">;
+  frontier: BenchmarkFrontier;
+  names: ConfigurationNamer;
+  refresh: ReactNode;
+}) {
+  const { counts, scheduleState } = comparison;
+  const left = trialsToRun(counts);
+  const items: NextStep[] = [];
+  if (scheduleState === "active" && left) {
+    items.push({
+      key: "wait",
+      title: `Wait for ${plural(left, "trial")} to finish`,
+      detail: `${formatCount(counts.running)} running, ${formatCount(counts.pending)} waiting. The recommendation and the quality against cost chart appear when they are done.`,
+      action: refresh,
+    });
+  } else if (scheduleState === "active" && scoringPending(frontier, counts)) {
+    items.push({
+      key: "wait",
+      title: "Wait for scoring to finish",
+      detail:
+        "Every trial has run. The recommendation and the quality against cost chart appear once the scores are in.",
+      action: refresh,
+    });
+  }
+  if (frontierIsComplete(frontier)) {
+    const notPassed = frontier.items.reduce(
+      (sum, item) => sum + item.counts.resolved - item.counts.pass,
+      0,
+    );
+    if (notPassed) {
+      items.push({
+        key: "failures",
+        title: `Look at the ${plural(notPassed, "trial")} that did not pass`,
+        detail: "Nothing needs to finish before you read why a task failed.",
+        action: (
+          <a className={link} href="#comparison-trials">
+            Trials
+          </a>
+        ),
+      });
+    }
+  }
+  for (const item of frontier.items) {
+    const lasting = lastingExclusions(item);
+    if (!lasting.length) continue;
+    items.push({
+      key: item.candidateKey,
+      title: `${names.get(item).name} will stay unranked`,
+      detail: `${lasting.map((reason) => exclusionLabel(reason, frontier.policy.qualityFloorBps)).join(". ")}.`,
+    });
+  }
+  if (!items.length) return null;
+  return (
+    <ContentSection headingId="next-steps-heading" id="next-steps" title="What to do next">
+      <div className="ui-sheet min-w-0">
+        <NextSteps items={items} />
+      </div>
+    </ContentSection>
   );
 }

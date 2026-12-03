@@ -231,18 +231,27 @@ test("qualifies an exact benchmark candidate and rolls back its canary while an 
       await expect(row.getByText("$0.08–$0.08 across 5 repeats")).toBeVisible();
       await capture(page, section, info, "routing-frozen-comparison-before-review");
 
-      await row.getByRole("button", { name: /^Draft routing change for / }).click();
+      // The recommended configuration is the primary draft action in "Route work".
+      await page
+        .locator("#route-work")
+        .getByRole("button", { name: /^Draft routing change for / })
+        .first()
+        .click();
       const dialog = page.getByRole("dialog", { name: "Draft routing change", exact: true });
       await dialog.getByRole("textbox", { name: "Task class name" }).fill(taskClassSource.name);
       await dialog.getByRole("textbox", { name: "Task class slug" }).fill(taskClassSource.slug);
-      await expect(dialog.getByRole("spinbutton", { name: "Quality floor (%)" })).toHaveValue("80");
+      await expect(dialog.getByRole("spinbutton", { name: "Pass-rate floor (%)" })).toHaveValue(
+        "80",
+      );
       await expect(dialog.getByRole("spinbutton", { name: "Minimum resolved trials" })).toHaveValue(
         "2",
       );
-      await dialog.getByRole("spinbutton", { name: "Maximum mean cost (USD)" }).fill("0.10");
       await dialog
-        .getByRole("spinbutton", { name: "Maximum p95 wall latency (ms)" })
-        .fill("120000");
+        .getByRole("spinbutton", { name: "Maximum mean cost per trial (USD)" })
+        .fill("0.10");
+      await dialog
+        .getByRole("spinbutton", { name: "Longest 95th percentile duration (seconds)" })
+        .fill("120");
       const [response] = await Promise.all([
         page.waitForResponse(
           (entry) =>
