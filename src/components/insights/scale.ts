@@ -1,4 +1,13 @@
-import { formatTick, isAvailable, type Measure, type ValueFormat } from "./format";
+import {
+  formatNumber,
+  formatPercent,
+  formatPoints,
+  formatTick,
+  formatUsd,
+  isAvailable,
+  type Measure,
+  type ValueFormat,
+} from "./format";
 
 /**
  * Pure chart geometry: value axes, label thinning and the series palette.
@@ -126,8 +135,42 @@ export function axisFraction(axis: Pick<ValueAxis, "max" | "min">, value: number
   return (value - axis.min) / (axis.max - axis.min);
 }
 
+/**
+ * Tick labels for an axis. The short tick format can round neighbouring ticks
+ * to the same text (0.05% and 0.1% both print "0%"); when it does, the labels
+ * get just enough extra precision to tell adjacent ticks apart.
+ */
 export function tickLabels(axis: ValueAxis, format: ValueFormat): string[] {
-  return axis.ticks.map((tick) => formatTick(tick, format));
+  const distinct = (labels: string[]) =>
+    labels.every(
+      (label, index) =>
+        index === 0 || label !== labels[index - 1] || axis.ticks[index] === axis.ticks[index - 1],
+    );
+  const short = axis.ticks.map((tick) => formatTick(tick, format));
+  if (distinct(short)) return short;
+  for (let digits = 1; digits <= 4; digits += 1) {
+    const precise = axis.ticks.map((tick) => preciseTick(tick, format, digits));
+    if (distinct(precise)) return precise;
+  }
+  return short;
+}
+
+function preciseTick(value: number, format: ValueFormat, digits: number): string {
+  switch (format) {
+    case "pct":
+    case "pct1":
+      return formatPercent(value, { digits });
+    case "pts":
+      return formatPoints(value, { digits });
+    case "int":
+    case "num":
+    case "score":
+      return formatNumber(value, { digits });
+    case "usd":
+      return formatUsd(value);
+    default:
+      return formatTick(value, format);
+  }
 }
 
 /**

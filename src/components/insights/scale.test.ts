@@ -110,3 +110,21 @@ describe("seriesColor", () => {
     expect(seriesColor("bad", 0)).toBe("var(--viz-bad)");
   });
 });
+
+describe("tickLabels precision", () => {
+  it("keeps adjacent labels distinct on a small percentage axis", () => {
+    const labels = tickLabels(valueAxis([0.001, 0.002], { format: "pct" }), "pct");
+    expect(labels).toEqual(["0%", "0.05%", "0.1%", "0.15%", "0.2%"]);
+  });
+
+  it("keeps the short labels when they already differ", () => {
+    expect(tickLabels(valueAxis([0.4, 0.95], { format: "pct" }), "pct")).toEqual([
+      "0%",
+      "20%",
+      "40%",
+      "60%",
+      "80%",
+      "100%",
+    ]);
+  });
+});
