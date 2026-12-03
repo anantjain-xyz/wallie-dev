@@ -8,7 +8,8 @@ import type { BenchmarkAxisCatalog } from "@/lib/factory-benchmarks/experiment-a
 
 import { BenchmarkComparisonForm } from "./benchmark-comparison-form";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+const { push } = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh: vi.fn() }) }));
 
 const id = (part: number) => `61900000-0000-4000-8000-${String(part).padStart(12, "0")}`;
 const modelKey = "openai/gpt-4.1-2025-04-14";
@@ -54,10 +55,12 @@ const scope = {
   suiteRevisionId: id(4),
   suiteRevisionNumber: 5,
   taskCount: 2,
+  replayableTaskCount: 1,
 };
 
 afterEach(() => {
   cleanup();
+  push.mockClear();
   vi.unstubAllGlobals();
 });
 
@@ -66,19 +69,9 @@ function choose(picker: HTMLElement, label: string | RegExp) {
   fireEvent.click(screen.getByRole("option", { name: label }));
 }
 
-function choosePair() {
-  for (const side of ["Baseline", "Candidate"]) {
-    const fields = within(screen.getByRole("group", { name: side }));
-    choose(fields.getByRole("combobox", { name: /^Model$/ }), modelKey);
-    choose(fields.getByRole("combobox", { name: "Harness" }), "Codex");
-    choose(fields.getByRole("combobox", { name: "Worker runtime" }), "Cloudflare Workers");
-    if (side === "Baseline") {
-      fireEvent.click(fields.getByRole("button", { name: "Use current revision" }));
-    } else {
-      choose(fields.getByRole("combobox", { name: "Factory revision" }), /Plan → Validate/);
-    }
-  }
-  choose(screen.getByRole("combobox", { name: "Replay policy revision" }), "Revision 2 · Blocked");
+function chooseCandidateRevision() {
+  const candidate = within(screen.getByRole("group", { name: "Candidate" }));
+  choose(candidate.getByRole("combobox", { name: "Factory revision" }), /Plan → Validate/);
 }
 
 it("retains the reviewable suite revision and blocks a changed digest until intentionally reselected", async () => {
@@ -99,9 +92,14 @@ it("retains the reviewable suite revision and blocks a changed digest until inte
   });
   vi.stubGlobal("fetch", fetch);
   const { rerender } = render(<BenchmarkComparisonForm {...scope} options={options} />);
-  choosePair();
-  expect(screen.getByText("Suite revision 5 · 2 tasks")).toBeVisible();
-  const freeze = screen.getByRole("button", { name: "Freeze comparison" });
+  const baseline = within(screen.getByRole("group", { name: "Baseline" }));
+  expect(baseline.getByText(/^Capability check passed · Codex 0.88.0/)).toBeVisible();
+  const candidate = within(screen.getByRole("group", { name: "Candidate" }));
+  expect(candidate.queryByRole("combobox", { name: "Model" })).toBeNull();
+  chooseCandidateRevision();
+  expect(screen.getByText("Suite revision 5 · 2 tasks, 1 replayable")).toBeVisible();
+  expect(screen.getByRole("img", { name: "Planned trials: will run 6, left out 6" })).toBeVisible();
+  const freeze = screen.getByRole("button", { name: "Save plan" });
   expect(freeze).toBeEnabled();
 
   const changed = { ...profile, toolchainDigest: "d".repeat(64) };
@@ -111,13 +109,16 @@ it("retains the reviewable suite revision and blocks a changed digest until inte
   fireEvent.submit(screen.getByRole("form", { name: "Benchmark comparison" }));
   expect(fetch).not.toHaveBeenCalled();
 
-  for (const side of ["Baseline", "Candidate"]) {
-    const fields = within(screen.getByRole("group", { name: side }));
-    choose(
-      fields.getByRole("combobox", { name: "Qualified toolchain" }),
-      /Codex 0.88.0 · Vercel · Benchmark project · Checked/,
-    );
-  }
+  // Reselecting the baseline's toolchain carries the unchanged axes over to the candidate.
+  choose(
+    within(screen.getByRole("group", { name: "Baseline" })).getByRole("combobox", {
+      name: "Toolchain",
+    }),
+    /Codex 0.88.0 · Vercel · Benchmark project · Checked/,
+  );
+  expect(
+    within(screen.getByRole("group", { name: "Candidate" })).getByText(/^Capability check passed/),
+  ).toBeVisible();
   fireEvent.click(freeze);
   await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
   const command = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body));
@@ -130,16 +131,46 @@ it("retains the reviewable suite revision and blocks a changed digest until inte
       expectedToolchainDigest: changed.toolchainDigest,
     })),
   });
-  expect(await screen.findByText(/Trials haven’t started/)).toBeVisible();
+  expect(await screen.findByText("Plan saved. Nothing is running yet.")).toBeVisible();
+  expect(screen.getByText("6 trials will run · 6 left out")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Start trials" })).toHaveAttribute(
+    "href",
+    `/w/acme/benchmarks/${scope.suiteId}/comparisons/${command.experimentId}?factory=${scope.factoryId}`,
+  );
+  expect(push).not.toHaveBeenCalled();
 });
 
 it("does not submit an intentionally saved empty revision", () => {
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
-  render(<BenchmarkComparisonForm {...scope} options={options} taskCount={0} />);
-  choosePair();
+  render(
+    <BenchmarkComparisonForm {...scope} options={options} replayableTaskCount={0} taskCount={0} />,
+  );
+  chooseCandidateRevision();
   expect(screen.getByText(/An empty suite can be saved/)).toBeVisible();
-  expect(screen.getByRole("button", { name: "Freeze comparison" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Save plan" })).toBeDisabled();
   fireEvent.submit(screen.getByRole("form", { name: "Benchmark comparison" }));
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it("changes one axis by default and shows every axis when several change", () => {
+  render(<BenchmarkComparisonForm {...scope} options={options} />);
+  const candidate = within(screen.getByRole("group", { name: "Candidate" }));
+  const changes = within(candidate.getByRole("group", { name: "What changes" }));
+  expect(changes.getByRole("button", { name: "Factory revision" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(candidate.getAllByRole("combobox")).toHaveLength(1);
+  fireEvent.click(changes.getByRole("button", { name: "Several" }));
+  for (const name of ["Model", "Harness", "Worker runtime", "Factory revision"]) {
+    expect(candidate.getByRole("combobox", { name })).toBeVisible();
+  }
+  expect(candidate.getByRole("combobox", { name: "Model" })).toHaveTextContent(modelKey);
+  expect(candidate.getByRole("combobox", { name: "Harness" })).toHaveTextContent("Codex");
+});
+
+it("warns that a comparison without scorers has no pass rate", () => {
+  render(<BenchmarkComparisonForm {...scope} options={options} />);
+  expect(screen.getByText(/Without a scorer there is no pass rate/)).toBeVisible();
 });
