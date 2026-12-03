@@ -1,0 +1,105 @@
+// @vitest-environment jsdom
+
+import "@testing-library/jest-dom/vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { BenchmarkSuitesTable, catalogVerdict } from "./benchmark-catalog-view";
+import { type BenchmarkComparisonItem, failedComparisonHistory } from "./benchmark-insights";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+
+const id = (part: number) => `62100000-0000-4000-8000-${String(part).padStart(12, "0")}`;
+
+function comparison(
+  part: number,
+  scheduleState: BenchmarkComparisonItem["scheduleState"],
+): BenchmarkComparisonItem {
+  return {
+    experimentId: id(part),
+    createdAt: "2026-10-01T12:00:00Z",
+    suite: { id: id(100), revisionId: id(200), revisionNumber: 1, name: "Invoices" },
+    repetitions: 1,
+    scheduleState,
+    counts: {
+      planned: 2,
+      eligible: 2,
+      excluded: 0,
+      admitted: 2,
+      started: 0,
+      pending: 2,
+      running: 0,
+      succeeded: 0,
+      failed: 0,
+      timedOut: 0,
+      canceled: 0,
+      unavailable: 0,
+      terminal: 0,
+    },
+  };
+}
+
+const comparisonHref = (item: BenchmarkComparisonItem) => `/comparisons/${item.experimentId}`;
+
+afterEach(cleanup);
+
+describe("catalogVerdict", () => {
+  it("reports a failed history read instead of an empty one", () => {
+    const verdict = catalogVerdict({ comparisons: failedComparisonHistory, comparisonHref });
+    expect(verdict.headline).toBe("Comparison history could not be loaded.");
+    expect(verdict.tone).toBe("warn");
+    expect(verdict.action).toBeUndefined();
+  });
+
+  it("qualifies counts and the no-result sentence when the history was cut off", () => {
+    const canceled = catalogVerdict({
+      comparisons: { items: [comparison(1, "canceled")], complete: false },
+      comparisonHref,
+    });
+    expect(canceled.headline).toBe(
+      "None of this factory’s newest 500 comparisons has a result yet.",
+    );
+
+    const finished = { ...comparison(2, "active"), counts: { ...comparison(2, "active").counts } };
+    finished.counts.terminal = 2;
+    finished.counts.succeeded = 2;
+    const items = [finished, comparison(3, "active"), comparison(4, "unconfigured")];
+    expect(
+      catalogVerdict({ comparisons: { items, complete: false }, comparisonHref }).detail,
+    ).toMatch(
+      /Also: at least 1 comparison still running, at least 1 saved plan not started or paused\.$/,
+    );
+    expect(
+      catalogVerdict({ comparisons: { items, complete: true }, comparisonHref }).detail,
+    ).toMatch(/Also: 1 comparison still running, 1 saved plan not started or paused\.$/);
+    expect(
+      catalogVerdict({ comparisons: { items: [], complete: true }, comparisonHref }).headline,
+    ).toBe("No comparison has a result yet.");
+  });
+});
+
+describe("BenchmarkSuitesTable", () => {
+  it("hides comparison columns when the history read failed", () => {
+    render(
+      <BenchmarkSuitesTable
+        canEdit
+        comparisons={failedComparisonHistory}
+        factoryId={id(2)}
+        suites={[
+          {
+            suite_id: id(100),
+            name: "Invoices",
+            purpose: "regression",
+            revision_number: 1,
+            task_count: 3,
+            created_at: "2026-10-01T12:00:00Z",
+          },
+        ]}
+        workspaceSlug="acme"
+      />,
+    );
+    expect(screen.getByRole("link", { name: "Invoices" })).toBeVisible();
+    expect(screen.queryByRole("columnheader", { name: "Next step" })).toBeNull();
+    expect(screen.queryByText("No comparison yet")).toBeNull();
+  });
+});

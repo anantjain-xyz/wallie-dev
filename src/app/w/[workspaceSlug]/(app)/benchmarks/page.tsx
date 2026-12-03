@@ -247,8 +247,12 @@ async function BenchmarksPage({
         clearHref={workspaceBenchmarksPath(workspaceSlug, factoryQuery)}
         factoryId={factory.id}
         freshness={
-          comparisons ? (
-            <Freshness>Trial counts current as of {formatUtcDateTime(now)}</Freshness>
+          comparisons?.failed ? (
+            <Freshness tone="bad">Trial counts could not be read</Freshness>
+          ) : comparisons ? (
+            // The history is read a page at a time, so this is when the read
+            // finished, not one instant every count shares.
+            <Freshness>Trial counts read {formatUtcDateTime(now)}</Freshness>
           ) : undefined
         }
         key={factory.id}
@@ -276,9 +280,11 @@ async function BenchmarksPage({
         <ContentSection
           count={suiteCount ?? undefined}
           description={
-            comparisons
-              ? "How many tasks each suite holds, and how far its latest comparison got."
-              : "How many tasks each suite holds. Comparison results are visible to factory managers."
+            comparisons?.failed
+              ? "How many tasks each suite holds. Comparison progress could not be loaded."
+              : comparisons
+                ? "How many tasks each suite holds, and how far its latest comparison got."
+                : "How many tasks each suite holds. Comparison results are visible to factory managers."
           }
           headingId="benchmark-suites-heading"
           id="benchmark-suites"

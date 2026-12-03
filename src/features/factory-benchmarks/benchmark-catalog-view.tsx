@@ -140,7 +140,16 @@ export function catalogVerdict({
       headline: "Comparison results are visible to factory managers.",
     };
   }
-  const { items } = comparisons;
+  if (comparisons.failed) {
+    return {
+      detail: "The suites below loaded. Reload the page to try reading comparisons again.",
+      headline: "Comparison history could not be loaded.",
+      tone: "warn",
+    };
+  }
+  const { complete, items } = comparisons;
+  // Past the page limit these are counts over the newest comparisons only.
+  const atLeast = complete ? "" : "at least ";
   const find = (...states: ComparisonState[]) =>
     items.filter((item) => states.includes(comparisonState(item)));
   const [finished] = find("complete");
@@ -152,8 +161,10 @@ export function catalogVerdict({
     </Link>
   );
   const others = [
-    running.length ? `${plural(running.length, "comparison")} still running` : null,
-    waiting.length ? `${plural(waiting.length, "saved plan")} not started or paused` : null,
+    running.length ? `${atLeast}${plural(running.length, "comparison")} still running` : null,
+    waiting.length
+      ? `${atLeast}${plural(waiting.length, "saved plan")} not started or paused`
+      : null,
   ].filter(Boolean);
   const othersSentence = others.length ? ` Also: ${others.join(", ")}.` : "";
 
@@ -190,7 +201,9 @@ export function catalogVerdict({
   return {
     detail:
       "Open a suite and choose Run comparison to replay its tasks under the current configuration and one change.",
-    headline: "No comparison has a result yet.",
+    headline: complete
+      ? "No comparison has a result yet."
+      : "None of this factory’s newest 500 comparisons has a result yet.",
   };
 }
 
@@ -258,7 +271,7 @@ function NextStep({
  */
 export function BenchmarkSuitesTable({
   canEdit,
-  comparisons,
+  comparisons: history,
   factoryId,
   footer,
   suites,
@@ -271,6 +284,9 @@ export function BenchmarkSuitesTable({
   suites: readonly BenchmarkSuiteRow[];
   workspaceSlug: string;
 }) {
+  // A failed history read hides the comparison columns rather than reporting
+  // every suite as having no comparison.
+  const comparisons = history?.failed ? null : history;
   const latest = new Map<string, BenchmarkComparisonItem>();
   for (const item of comparisons?.items ?? []) {
     if (!latest.has(item.suite.id)) latest.set(item.suite.id, item);

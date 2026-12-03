@@ -15,7 +15,11 @@ import {
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { Json, Tables } from "@/lib/supabase/database.types";
 
-import type { BenchmarkComparisonHistory, BenchmarkComparisonItem } from "./benchmark-insights";
+import {
+  type BenchmarkComparisonHistory,
+  type BenchmarkComparisonItem,
+  failedComparisonHistory,
+} from "./benchmark-insights";
 
 const suiteFields = "id,suite_id,name,purpose,revision_number,selection_tags,created_at";
 const taskFields =
@@ -132,7 +136,8 @@ const comparisonPageLimit = 10;
  * Every comparison for the factory (or one suite revision), newest first, read
  * with the manager-only list RPC. Returns null for people who cannot read
  * comparisons. Paging stops after 500, and `complete` says whether it did, so
- * counts are only printed over the whole history.
+ * counts are only printed over the whole history. A read that fails for any
+ * reason but access returns a `failed` history.
  */
 export async function loadBenchmarkComparisonHistory(
   { factory, workspaceId }: Pick<Scope, "factory" | "workspaceId">,
@@ -163,7 +168,10 @@ export async function loadBenchmarkComparisonHistory(
     }
   } catch (error) {
     if (error instanceof BenchmarkComparisonError && error.status === 403) return null;
-    throw error;
+    // The suites and tasks loaded on their own; a failed history read is shown
+    // as unavailable rather than taking the page down or passing for an empty one.
+    console.error("[benchmarks] could not load comparison history", error);
+    return failedComparisonHistory;
   }
   return { items, complete: false };
 }

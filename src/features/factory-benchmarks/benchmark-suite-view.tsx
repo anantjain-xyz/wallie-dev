@@ -157,6 +157,13 @@ export function suiteVerdict({
       headline: coverage,
     };
   }
+  if (comparisons.failed) {
+    return {
+      detail: `${coverage} Reload the page to try reading comparisons again.`,
+      headline: "This suite’s comparisons could not be loaded.",
+      tone: "warn",
+    };
+  }
   return {
     action: runHref ? primary(runHref, "Run comparison") : undefined,
     detail: coverage,
