@@ -34,6 +34,12 @@ const agentFields = {
   maxTurns: "Maximum turns",
 } as const;
 
+const stageAgentFields = {
+  provider: "Agent provider",
+  model: "Model",
+  effort: "Reasoning effort",
+} as const;
+
 const toolFields = {
   toolRevisionId: "Tool revision",
   operations: "Allowed operations",
@@ -48,8 +54,27 @@ export function validationField(
   path: readonly (string | number)[],
   source?: SerialFactoryDefinition,
 ) {
-  const [field, index, child] = path;
+  const [field, index, child, grandchild] = path;
   if (!source) return { label: "Definition JSON", id: "definition-json" };
+  if (
+    field === "stages" &&
+    typeof index === "number" &&
+    child === "agent" &&
+    source.stages[index]
+  ) {
+    const stage = source.stages[index];
+    const stageLabel = stage.name.trim() || `Stage ${index + 1}`;
+    const control = hasKey(stageAgentFields, grandchild) ? grandchild : undefined;
+    // The runtime controls exist only while the stage has its own runtime.
+    const fallback = `definition-field-stages-${index}-agent${stage.agent ? "" : "-default"}`;
+    return control && stage.agent
+      ? {
+          label: `${stageLabel} · ${stageAgentFields[control]}`,
+          id: `definition-field-stages-${index}-agent-${control}`,
+          fallback,
+        }
+      : { label: `${stageLabel} · Runtime`, id: fallback };
+  }
   if (
     field === "stages" &&
     typeof index === "number" &&
