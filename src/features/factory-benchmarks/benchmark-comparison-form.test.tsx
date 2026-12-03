@@ -174,3 +174,68 @@ it("warns that a comparison without scorers has no pass rate", () => {
   render(<BenchmarkComparisonForm {...scope} options={options} />);
   expect(screen.getByText(/Without a scorer there is no pass rate/)).toBeVisible();
 });
+
+it("keeps the baseline toolchain when only the factory revision changes", () => {
+  const shared = { ...profile, definitionIds: [id(7), id(8)] };
+  const other = {
+    ...profile,
+    id: id(12),
+    toolchain: "Codex 0.90.0",
+    toolchainDigest: "e".repeat(64),
+    definitionIds: [id(8)],
+  };
+  render(
+    <BenchmarkComparisonForm {...scope} options={{ ...options, profiles: [shared, other] }} />,
+  );
+  const candidate = within(screen.getByRole("group", { name: "Candidate" }));
+  chooseCandidateRevision();
+  // Two toolchains qualify for the new revision; the baseline's stays selected.
+  expect(candidate.getByRole("combobox", { name: "Toolchain" })).toHaveAttribute(
+    "aria-required",
+    "true",
+  );
+  expect(candidate.getByText(/^Capability check passed · Codex 0\.88\.0/)).toBeVisible();
+  expect(screen.queryByText(/also runs a different toolchain/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Save plan" })).toBeEnabled();
+});
+
+it("requires Several when the new revision only runs on another toolchain", () => {
+  const other = {
+    ...profile,
+    id: id(12),
+    toolchain: "Codex 0.90.0",
+    toolchainDigest: "e".repeat(64),
+    definitionIds: [id(8)],
+  };
+  render(
+    <BenchmarkComparisonForm
+      {...scope}
+      options={{ ...options, profiles: [{ ...profile, definitionIds: [id(7)] }, other] }}
+    />,
+  );
+  chooseCandidateRevision();
+  expect(
+    screen.getByText(
+      "This candidate also runs a different toolchain (Codex 0.90.0). Choose Several to compare both changes.",
+    ),
+  ).toBeVisible();
+  expect(screen.getByRole("button", { name: "Save plan" })).toBeDisabled();
+  const candidate = within(screen.getByRole("group", { name: "Candidate" }));
+  fireEvent.click(
+    within(candidate.getByRole("group", { name: "What changes" })).getByRole("button", {
+      name: "Several",
+    }),
+  );
+  expect(screen.getByText(/Results describe the combined configuration change/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Save plan" })).toBeEnabled();
+});
+
+it("opens Advanced settings when one of its fields is invalid", () => {
+  render(<BenchmarkComparisonForm {...scope} options={options} />);
+  const seed = screen.getByRole("spinbutton", { name: "Seed" });
+  const details = seed.closest("details");
+  expect(details).not.toHaveAttribute("open");
+  fireEvent.change(seed, { target: { value: "" } });
+  fireEvent.invalid(seed);
+  expect(details).toHaveAttribute("open");
+});

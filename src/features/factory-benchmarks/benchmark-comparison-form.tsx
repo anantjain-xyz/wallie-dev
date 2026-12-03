@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+  type SyntheticEvent,
+} from "react";
 
 import { SegmentedControl } from "@/components/insights/filter-bar";
 import { Legend } from "@/components/insights/legend";
@@ -145,7 +152,23 @@ function selectAxes(options: BenchmarkAxisCatalog, selection: Selection) {
   return available.length === 1 ? { ...next, profileKey: profileKey(available[0]) } : next;
 }
 
+/**
+ * Keeps a preferred toolchain when it is qualified for the new selection, so a
+ * candidate that changes one axis does not silently change toolchain as well.
+ */
+function keepToolchain(options: BenchmarkAxisCatalog, selection: Selection, profileKey?: string) {
+  if (!profileKey || selection.profileKey === profileKey) return selection;
+  const kept = { ...selection, profileKey };
+  return resolveSelection(options, kept).profile ? kept : selection;
+}
+
 type ChangeAxis = Axis["name"] | "several";
+
+/** Opens a collapsed disclosure so the browser can point at the invalid field inside it. */
+function revealInvalidField(event: SyntheticEvent<HTMLInputElement>) {
+  const details = event.currentTarget.closest("details");
+  if (details && !details.open) details.open = true;
+}
 
 const changeChoices: { value: ChangeAxis; label: string }[] = [
   { value: "modelKey", label: "Model" },
@@ -192,10 +215,14 @@ function candidateFrom(
   candidate: Selection,
   axis: Axis["name"],
 ) {
-  return selectAxes(options, {
-    ...baseline,
-    [axis]: candidate[axis] !== baseline[axis] ? candidate[axis] : "",
-  });
+  return keepToolchain(
+    options,
+    selectAxes(options, {
+      ...baseline,
+      [axis]: candidate[axis] !== baseline[axis] ? candidate[axis] : "",
+    }),
+    baseline.profileKey,
+  );
 }
 
 function Substep({
@@ -233,6 +260,7 @@ function CandidateFields({
   resolved,
   currentRevision,
   onChange,
+  preferredProfileKey,
   children,
 }: {
   label: string;
@@ -242,6 +270,8 @@ function CandidateFields({
   resolved: ReturnType<typeof resolveSelection>;
   currentRevision?: Definition;
   onChange: (selection: Selection) => void;
+  /** The toolchain to keep when an axis changes and it is still qualified. */
+  preferredProfileKey?: string;
   children?: ReactNode;
 }) {
   const statusId = useId();
@@ -254,6 +284,7 @@ function CandidateFields({
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">
         {axes.map(({ label: axisLabel, name, options }) => (
           <SelectField
+            aria-required
             className="min-w-0 space-y-1"
             emptyOption={{ label: `Select ${axisLabel.toLowerCase()}`, value: "" }}
             key={name}
@@ -261,7 +292,13 @@ function CandidateFields({
             labelClassName="type-label"
             onValueChange={(value) => {
               if (value === selection[name]) return;
-              onChange(selectAxes(catalog, { ...selection, [name]: value }));
+              onChange(
+                keepToolchain(
+                  catalog,
+                  selectAxes(catalog, { ...selection, [name]: value }),
+                  preferredProfileKey,
+                ),
+              );
             }}
             options={options}
             required
@@ -274,6 +311,7 @@ function CandidateFields({
         ))}
         {profiles.length > 1 || (!profile && profiles.length > 0) ? (
           <SelectField
+            aria-required
             className="min-w-0 space-y-1"
             emptyOption={{ label: "Select a toolchain", value: "" }}
             label="Toolchain"
@@ -507,10 +545,20 @@ export function BenchmarkComparisonForm({
       })),
     },
   ];
+  // A different toolchain under the same harness is a change of its own: the
+  // harness axis is the only one that implies a toolchain change.
+  const toolchainChanged =
+    !!baselineResult.profile &&
+    !!candidateResult.profile &&
+    baseline.harness === candidate.harness &&
+    baselineResult.profile.toolchainDigest !== candidateResult.profile.toolchainDigest;
   const comparesMultipleAxes =
-    baselineResult.profile &&
-    candidateResult.profile &&
-    axes.filter(({ name }) => baseline[name] !== candidate[name]).length > 1;
+    !!baselineResult.profile &&
+    !!candidateResult.profile &&
+    axes.filter(({ name }) => baseline[name] !== candidate[name]).length +
+      Number(toolchainChanged) >
+      1;
+  const needsSeveral = changeAxis !== "several" && comparesMultipleAxes;
   const planned = plannedTrials({
     repetitions: Number(repetitions),
     replayableTasks: replayableTaskCount,
@@ -521,6 +569,7 @@ export function BenchmarkComparisonForm({
     !!(baselineResult.profile && candidateResult.profile && policyAvailable && taskCount > 0) &&
     unavailableScorers.length === 0 &&
     !sameConfiguration &&
+    !needsSeveral &&
     !receipt;
 
   function selectScorer(id: string, checked: boolean) {
@@ -645,6 +694,7 @@ export function BenchmarkComparisonForm({
             catalog={options}
             selection={candidate}
             resolved={candidateResult}
+            preferredProfileKey={changeAxis === "several" ? undefined : baseline.profileKey}
             onChange={(next) => {
               clearFormFeedback();
               setCandidate(next);
@@ -663,7 +713,13 @@ export function BenchmarkComparisonForm({
               />
             </div>
           </CandidateFields>
-          {comparesMultipleAxes ? (
+          {needsSeveral ? (
+            <p aria-live="polite" className="type-secondary text-danger">
+              This candidate also runs a different toolchain
+              {candidateResult.profile ? ` (${candidateResult.profile.toolchain})` : ""}. Choose
+              Several to compare both changes.
+            </p>
+          ) : comparesMultipleAxes ? (
             <p aria-live="polite" className="type-secondary text-muted">
               This pair changes several axes. Results describe the combined configuration change.
             </p>
@@ -768,6 +824,7 @@ export function BenchmarkComparisonForm({
                   min={0}
                   max={2147483647}
                   name="seed"
+                  onInvalid={revealInvalidField}
                   required
                   type="number"
                 />
@@ -780,6 +837,7 @@ export function BenchmarkComparisonForm({
                   min={1}
                   max={1800}
                   name="timeoutSeconds"
+                  onInvalid={revealInvalidField}
                   required
                   type="number"
                 />
