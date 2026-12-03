@@ -722,6 +722,38 @@ describe("RunInspector", () => {
     expect(budgetRegion().getByText("Remaining not shown: a limit was reached")).toBeTruthy();
   });
 
+  it("does not suggest a retry has room once a session limit was recorded", () => {
+    show({ status: "error" }, undefined, undefined, undefined, undefined, false, {
+      budget: {
+        kind: "recorded",
+        policyRevision: 4,
+        limits: {
+          version: 1,
+          maxRepairAttempts: 3,
+          maxExecutionMs: 7_200_000,
+          maxTotalTokens: null,
+          maxCostUsd: 10,
+        },
+        repairAttemptsUsed: 1,
+        exhaustionCode: "cost_limit_reached",
+        startedRuns: 2,
+        usageFinal: true,
+        elapsedMs: { total: 600_000, run: 300_000 },
+        tokens: { total: 600, run: 200, reportedRuns: 2, unreported: false },
+        costUsd: { total: 10, run: 4, reportedRuns: 2, unreported: false },
+      },
+    });
+    const next = within(screen.getByRole("list", { name: "What to do next" }));
+    expect(next.getByText("A session limit was reached")).toBeTruthy();
+    expect(
+      next.getByText(
+        "Wallie recorded cost limit reached for this session. Time or repairs left do not mean a retry will run.",
+      ),
+    ).toBeTruthy();
+    expect(next.queryByText("Check that a retry can finish in time")).toBeNull();
+    expect(next.queryByText(/are left in this session/)).toBeNull();
+  });
+
   it("says why a budget is missing instead of drawing empty limits", () => {
     show({}, undefined, undefined, undefined, undefined, false, {
       budget: { kind: "unrecorded" },

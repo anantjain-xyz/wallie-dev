@@ -83,6 +83,14 @@ export function RunsListVerdict({
         tone="neutral"
       />
     );
+  if (counts.unassessed > 0)
+    return (
+      <Verdict
+        detail="Without a recorded activity state a run cannot be checked against the stall limit, so a quiet run may not be flagged here. Refresh to try again."
+        headline={`${formatCount(counts.running)}${more(counts.runningTruncated)} running and ${formatCount(counts.queued)}${more(counts.queuedTruncated)} queued; activity could not be checked for ${formatCount(counts.unassessed)} running ${plural(counts.unassessed, "run")}.`}
+        tone="neutral"
+      />
+    );
   if (counts.runningTruncated)
     return (
       <Verdict

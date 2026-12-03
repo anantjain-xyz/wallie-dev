@@ -1107,10 +1107,14 @@ function RunNextSteps({
   if (budget?.kind === "recorded" && run.status === "error" && !archivedFactory) {
     const left = Math.max(0, budget.limits.maxExecutionMs - budget.elapsedMs.total);
     const repairs = Math.max(0, budget.limits.maxRepairAttempts - budget.repairAttemptsUsed);
+    // A recorded limit blocks execution whatever the arithmetic says is left.
+    const reached = budget.exhaustionCode?.replaceAll("_", " ");
     items.push({
       key: "budget",
-      title: "Check that a retry can finish in time",
-      detail: `${formatDurationMs(left)} of execution time and ${formatCount(repairs)} ${plural(repairs, "repair")} are left in this session.`,
+      title: reached ? "A session limit was reached" : "Check that a retry can finish in time",
+      detail: reached
+        ? `Wallie recorded ${reached} for this session. Time or repairs left do not mean a retry will run.`
+        : `${formatDurationMs(left)} of execution time and ${formatCount(repairs)} ${plural(repairs, "repair")} are left in this session.`,
       action: (
         <a className="ui-link-action text-[13px]" href="#budget">
           Budget

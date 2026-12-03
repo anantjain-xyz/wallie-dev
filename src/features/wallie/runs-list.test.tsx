@@ -900,6 +900,7 @@ describe("Runs in flight", () => {
       starting: 1,
       queued: 1,
       quiet: 1,
+      unassessed: 0,
       runningTruncated: false,
       queuedTruncated: false,
     });
@@ -1000,6 +1001,31 @@ describe("Runs in flight", () => {
     ).toBeVisible();
     expect(screen.queryByText(/none has gone quiet/)).toBeNull();
     partial.unmount();
+    // A run whose activity could not be read is neither quiet nor cleared.
+    const unread = active({
+      id: "d0000000-0000-4000-8000-000000000026",
+      recovery: { ...staleRecovery, activity: { ...staleRecovery.activity, state: "unknown" } },
+    });
+    expect(summarizeRunsInFlight([busy, unread], complete).unassessed).toBe(1);
+    const unknown = render(
+      <RunsList
+        initialNow={now}
+        data={{
+          workspaceId: WORKSPACE_ID,
+          workspaceSlug: "acme",
+          query: {},
+          inFlight: { kind: "ready", runs: [busy, unread], truncated: complete },
+          state: { kind: "ready", page: { runs: [run], nextCursor: null } },
+        }}
+      />,
+    );
+    expect(
+      screen.getByRole("heading", {
+        name: "2 running and 0 queued; activity could not be checked for 1 running run.",
+      }),
+    ).toBeVisible();
+    expect(screen.queryByText(/none has gone quiet/)).toBeNull();
+    unknown.unmount();
     render(
       <RunsList
         initialNow={now}

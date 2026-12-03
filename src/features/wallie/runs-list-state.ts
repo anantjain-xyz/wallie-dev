@@ -200,6 +200,8 @@ export type RunsInFlightCounts = {
   starting: number;
   queued: number;
   quiet: number;
+  /** Running runs whose activity could not be read, so they can be neither quiet nor cleared. */
+  unassessed: number;
   /** A status read stopped at its page limit, so its count is a lower bound. */
   runningTruncated: boolean;
   queuedTruncated: boolean;
@@ -214,6 +216,12 @@ export function summarizeRunsInFlight(
     starting: runs.filter((run) => run.status === "started").length,
     queued: runs.filter((run) => run.status === "queued").length,
     quiet: runs.filter(runIsQuiet).length,
+    unassessed: runs.filter(
+      (run) =>
+        isRunActive(run.status) &&
+        run.recovery?.activity.state !== "stale" &&
+        run.recovery?.activity.state !== "recent",
+    ).length,
     runningTruncated: truncated.running || truncated.started,
     queuedTruncated: truncated.queued,
   };
