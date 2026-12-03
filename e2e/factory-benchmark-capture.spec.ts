@@ -51,7 +51,7 @@ test("a factory operator captures a historical run with explicit missing replay 
       preview.getByText(/^Historical run · #\d+ Ship invoice reconciliation · /),
     ).toBeVisible();
     await expect(preview.getByText(fixture.producingRunId, { exact: true })).toBeVisible();
-    await expect(preview.getByText("Ineligible for replay", { exact: true })).toBeVisible();
+    await expect(preview.getByText("Can’t be replayed", { exact: true })).toBeVisible();
     await expect(
       preview.getByText("The original attempt inputs were not retained.", { exact: true }),
     ).toBeVisible();

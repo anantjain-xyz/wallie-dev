@@ -75,8 +75,8 @@ export function RunSessionFilter({
   }, [factory, open, query, workspaceId]);
 
   return (
-    <div className="min-w-0 flex-1 basis-48 space-y-1">
-      <label className="block text-xs text-muted" htmlFor={id}>
+    <div className="min-w-0 basis-full sm:basis-56">
+      <label className="sr-only" htmlFor={id}>
         Session
       </label>
       <EditableCombobox

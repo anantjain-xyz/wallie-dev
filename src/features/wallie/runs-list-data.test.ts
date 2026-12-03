@@ -45,14 +45,48 @@ describe("Runs page data", () => {
       },
       factories,
     );
-    expect(mocked.loadWorkspaceRunCatalogPage).toHaveBeenCalledExactlyOnceWith({
+    const scope = {
       supabase,
       workspaceId: "authorized-workspace",
       workspaceSlug: "canonical",
-      query: { status: "error", provider: "codex", limit: 20 },
       browseFactoryIds: ["visible-factory"],
+    };
+    expect(mocked.loadWorkspaceRunCatalogPage).toHaveBeenCalledTimes(4);
+    expect(mocked.loadWorkspaceRunCatalogPage).toHaveBeenNthCalledWith(1, {
+      ...scope,
+      query: { status: "error", provider: "codex", limit: 20 },
     });
+    // In flight keeps the other filters but always reads every unfinished status, one full page each.
+    for (const [index, status] of ["running", "started", "queued"].entries()) {
+      expect(mocked.loadWorkspaceRunCatalogPage).toHaveBeenNthCalledWith(index + 2, {
+        ...scope,
+        query: { provider: "codex", status, cursor: undefined, limit: 50 },
+      });
+    }
     expect(data.state).toEqual({ kind: "ready", page });
+  });
+
+  it("marks an in-flight status read that hit its page limit and keeps the table when it fails", async () => {
+    const queued = { id: "queued-run" };
+    mocked.loadWorkspaceRunCatalogPage.mockImplementation(async ({ query }) =>
+      query.status === "queued"
+        ? { runs: [queued], nextCursor: "more" }
+        : { runs: [], nextCursor: null },
+    );
+    const data = await loadRunsListData("requested", {}, factories);
+    expect(data.inFlight).toEqual({
+      kind: "ready",
+      runs: [queued],
+      truncated: { running: false, started: false, queued: true },
+    });
+
+    mocked.loadWorkspaceRunCatalogPage.mockImplementation(async ({ query }) => {
+      if (query.status === "running") throw new Error("private connection details");
+      return { runs: [], nextCursor: null };
+    });
+    const partial = await loadRunsListData("requested", {}, factories);
+    expect(partial.state).toEqual({ kind: "ready", page: { runs: [], nextCursor: null } });
+    expect(partial.inFlight).toEqual({ kind: "error" });
   });
 
   it("does not fetch a catalog for invalid filters", async () => {

@@ -1702,7 +1702,8 @@ it("replays an unconfirmed exact clarification answer and keeps approval closed"
     answer: "Start in Europe.",
   });
   expect(screen.queryByRole("button", { name: /^Approve / })).toBeNull();
-  expect(mocked.refresh).toHaveBeenCalled();
+  // The accepted answer requests a route refresh from a passive effect.
+  await waitFor(() => expect(mocked.refresh).toHaveBeenCalled());
 });
 
 it("waits for an authoritative current specification before offering approval", async () => {
@@ -1756,7 +1757,7 @@ it("waits for an authoritative current specification before offering approval", 
     fireEvent.click(screen.getByRole("button", { name: "Refresh clarification" }));
   }
   expect(await screen.findByRole("button", { name: "Approve Product" })).toBeEnabled();
-  expect(mocked.refresh).toHaveBeenCalled();
+  await waitFor(() => expect(mocked.refresh).toHaveBeenCalled());
 });
 
 it("shows an accepted budget exhaustion after reloading the parked specification", async () => {

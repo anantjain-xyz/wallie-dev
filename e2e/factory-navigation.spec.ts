@@ -588,8 +588,9 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     await runsEntry.press("Enter");
     await expect(page).toHaveURL(scopedRuns);
     await expect(runsEntry).toHaveAttribute("aria-current", "page");
-    const runs = page.getByRole("list", { name: /^Runs/ });
-    await expect(runs.getByRole("listitem")).toHaveCount(1);
+    const runs = page.getByRole("table", { name: /^Runs/ });
+    const runRows = runs.locator("tbody").getByRole("row");
+    await expect(runRows).toHaveCount(1);
     await expect(runs).toContainText("Customer tools session 1");
 
     const defaultSession = initial.sessions[0];
@@ -597,32 +598,40 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     await page.goto(
       `${runsPath}?factory=${defaultFactory.id}&sessionId=${defaultSession.id}&stageId=${initial.stage.id}`,
     );
-    await expect(runs.getByRole("listitem")).toHaveCount(1);
+    await expect(runRows).toHaveCount(1);
     await selectFactory(page, "Customer tools");
     await expect(runs).toContainText("Customer tools session 1");
     expect(new URL(page.url()).searchParams.has("stageId")).toBe(false);
     expect(new URL(page.url()).searchParams.has("sessionId")).toBe(false);
     await selectFactory(page, "All factories");
-    await expect(runs.getByRole("listitem")).toHaveCount(2);
+    await expect(runRows).toHaveCount(2);
     await expect(runs.getByText(/Restricted/u)).toHaveCount(0);
 
     await page.setViewportSize({ width: 320, height: 844 });
-    const runStatus = page.getByRole("combobox", { name: "Status", exact: true });
+    const runStatus = page
+      .getByRole("group", { name: "Run filters", exact: true })
+      .getByRole("combobox", { name: /^Status / });
     await runStatus.press("Enter");
     await runStatus.press("End");
     await runStatus.press("Enter");
     await expect(page).toHaveURL((url) => url.searchParams.get("status") === "canceled");
     await expect(runStatus).toBeFocused();
-    await expect(page.getByRole("heading", { name: "No matching runs" })).toBeVisible();
-    await page.getByRole("link", { name: "Clear filters", exact: true }).press("Enter");
+    await expect(page.getByRole("heading", { name: "No runs match these filters" })).toBeVisible();
+    await page
+      .getByRole("group", { name: "Run filters", exact: true })
+      .getByRole("link", { name: "Clear filters", exact: true })
+      .press("Enter");
     await expect(page).toHaveURL(`${runsPath}?factory=all`);
-    await expect(runs.getByRole("listitem")).toHaveCount(2);
+    await expect(runRows).toHaveCount(2);
     await capture(page, info, "06-runs-narrow");
     await runs.getByRole("link", { name: /^Customer tools session 1 —/ }).press("Enter");
     await expect(page).toHaveURL((url) => url.pathname.startsWith(`${runsPath}/`));
-    await page.getByRole("link", { name: "Evidence", exact: true }).press("Enter");
-    await expect(page).toHaveURL(/#run-evidence$/u);
-    await expect(page.getByRole("region", { name: "Evidence", exact: true })).toBeFocused();
+    await page
+      .getByRole("navigation", { name: "On this page", exact: true })
+      .getByRole("link", { name: "Transcript", exact: true })
+      .press("Enter");
+    await expect(page).toHaveURL(/#run-transcript$/u);
+    await expect(page.getByRole("region", { name: "Evidence", exact: true })).toBeVisible();
 
     await page.goto(`${runsPath}?factory=${restrictedFactory.id}`);
     await expect(page.getByRole("heading", { name: "Factory unavailable" })).toBeVisible();

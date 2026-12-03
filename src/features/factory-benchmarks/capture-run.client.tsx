@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
@@ -44,10 +45,10 @@ function SnapshotPreview({ source }: { source: BenchmarkCapturePreview["source"]
       <h3 className="type-label text-foreground">Snapshot preview</h3>
       <p className="type-secondary break-words text-foreground">{source.name}</p>
       {source.eligibility.status === "eligible" ? (
-        <p className="type-secondary font-medium text-success">Eligible for replay</p>
+        <p className="type-secondary font-medium text-success">Replayable</p>
       ) : (
         <div className="rounded-md border border-warning/20 bg-warning-soft p-3 text-warning">
-          <p className="type-secondary font-medium">Ineligible for replay</p>
+          <p className="type-secondary font-medium">Can’t be replayed</p>
           <ul className="type-secondary mt-1 list-disc space-y-1 pl-4">
             {source.eligibility.reasons.map((reason) => (
               <li className="break-words" key={reason}>
@@ -81,10 +82,14 @@ function SnapshotPreview({ source }: { source: BenchmarkCapturePreview["source"]
 export function CaptureBenchmarkRun({
   workspaceId,
   runId,
+  refreshOnSave = false,
 }: {
   workspaceId: string;
   runId: string;
+  /** Re-read the page when the dialog closes after a save, for pages that list suites or tasks. */
+  refreshOnSave?: boolean;
 }) {
+  const router = useRouter();
   const [view, setView] = useState<CaptureView>({ kind: "closed" });
   const [suiteId, setSuiteId] = useState("");
   const [message, setMessage] = useState<FlashMessage | null>(null);
@@ -160,6 +165,7 @@ export function CaptureBenchmarkRun({
       return;
     }
     if (action.isBusy) return;
+    if (refreshOnSave && view.kind === "saved") router.refresh();
     previewRequest.current?.abort();
     newSuiteId.current = null;
     setSuiteId("");

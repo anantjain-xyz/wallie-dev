@@ -5,11 +5,11 @@ export function benchmarkPurposeLabel(purpose: string) {
 export function benchmarkEligibilityLabel(eligibility: string) {
   switch (eligibility) {
     case "eligible":
-      return "Eligible for replay";
+      return "Replayable";
     case "ineligible":
-      return "Ineligible for replay";
+      return "Can’t be replayed";
     default:
-      return "Replay eligibility unverified";
+      return "Not checked";
   }
 }
 

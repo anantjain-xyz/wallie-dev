@@ -254,17 +254,21 @@ test("a manager holds the model fixed across harnesses and freezes exact factory
     await page.setViewportSize({ width: 1440, height: 1024 });
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await signInViaMagicLink(page, suitePath, { baseURL: fixture.app, email: fixture.ownerEmail });
-    await page.getByRole("link", { name: "Compare configurations", exact: true }).click();
-    const region = page.locator("#compare-configurations");
+    await page.getByRole("link", { name: "Run comparison", exact: true }).first().click();
+    const region = page.locator("#run-comparison");
     const form = region.getByRole("form", { name: "Benchmark comparison" });
     const baseline = form.getByRole("group", { name: "Baseline" });
     const candidate = form.getByRole("group", { name: "Candidate" });
-    const freeze = form.getByRole("button", { name: "Freeze comparison", exact: true });
-    await expect(form.getByText("Suite revision 1 · 2 tasks", { exact: true })).toBeVisible();
+    const freeze = form.getByRole("button", { name: "Save plan", exact: true });
+    await expect(
+      form.getByText("Suite revision 1 · 2 tasks, 1 replayable", { exact: true }),
+    ).toBeVisible();
     expect(new URL(page.url()).searchParams.get("revision")).toBe(saved.id);
     expect(new URL(page.url()).searchParams.get("factory")).toBe(fixture.factoryId);
 
     await selectCandidate(baseline, { definitionId: baselineId, harness: "codex" });
+    // The pair changes the harness and its native model together, so every axis is chosen.
+    await candidate.getByRole("button", { name: "Several", exact: true }).click();
     await selectCandidate(candidate, { definitionId: baselineId, harness: "opencode" });
     await selectDropdownOption(
       form.getByRole("combobox", { name: "Replay policy revision" }),
@@ -340,10 +344,24 @@ test("a manager holds the model fixed across harnesses and freezes exact factory
       expect(result.ok(), body).toBeTruthy();
       const receipt = benchmarkAxisSnapshotSchema.parse(JSON.parse(body));
       const command = freezeBenchmarkAxesRequestSchema.parse(result.request().postDataJSON());
-      await expect(form.getByText("Comparison frozen", { exact: true })).toBeVisible();
       await expect(
-        form.getByText("12 planned · 6 eligible · 6 ineligible", { exact: true }),
+        form.getByText("Plan saved. Nothing is running yet.", { exact: true }),
       ).toBeVisible();
+      // A Node.js pair can be saved but not started from the comparison page, so the
+      // receipt calls its trials eligible and links to the comparison, not to Start trials.
+      await expect(form.getByText("6 trials eligible · 6 left out", { exact: true })).toBeVisible();
+      await expect(form.getByText(/every configuration runs on Cloudflare Workers/)).toBeVisible();
+      await expect(form.getByRole("link", { name: "Start trials", exact: true })).toHaveCount(0);
+      const comparisonLink = form.getByRole("link", { name: "Open the comparison", exact: true });
+      await expect(comparisonLink).toHaveAttribute(
+        "href",
+        new RegExp(`/comparisons/${receipt.experimentId}\\?`),
+      );
+      // The destination agrees: it offers no start for this pair.
+      const destination = await page.request.get(
+        new URL(z.string().parse(await comparisonLink.getAttribute("href")), page.url()).toString(),
+      );
+      expect(await destination.text()).toContain("No existing runner can use this combination");
       expect(receipt).toMatchObject({
         suiteRevisionId: saved.id,
         candidateCount: 2,
@@ -438,7 +456,6 @@ test("a manager holds the model fixed across harnesses and freezes exact factory
       candidate.getByRole("combobox", { name: "Factory revision", exact: true }),
       candidateId,
     );
-    await form.getByText("Scoring (optional)", { exact: true }).click();
     const currentScorerOption = form.getByRole("checkbox", {
       name: "Invoice accuracy · Revision 2",
       exact: true,
@@ -446,7 +463,7 @@ test("a manager holds the model fixed across harnesses and freezes exact factory
     await form.getByRole("checkbox", { name: "Retry audit evidence · Revision 1" }).check();
     await form.getByRole("checkbox", { name: "Invoice accuracy · Revision 1" }).check();
     await expect(currentScorerOption).not.toBeChecked();
-    const budget = form.getByRole("spinbutton", { name: "Evaluation budget (USD)" });
+    const budget = form.getByRole("spinbutton", { name: "Scoring budget (USD)" });
     await budget.fill("12.345678");
     await budget.blur();
     await screenshot(page, info, "05-benchmark-scoring-selection-desktop-light");
@@ -474,15 +491,14 @@ test("a manager holds the model fixed across harnesses and freezes exact factory
       budgetLimitUsd: 12.345678,
     };
     expect(receipt.evaluation).toEqual(frozenPlan);
-    const frozenScorers = form.getByRole("list", { name: "Frozen scorer revisions" });
+    const frozenScorers = form.getByRole("list", { name: "Scorers in this plan" });
     await expect(frozenScorers.getByText("Invoice accuracy · Revision 1")).toBeVisible();
     await expect(frozenScorers.getByText("Retry audit evidence · Revision 1")).toBeVisible();
     await expect(frozenScorers.getByText("Invoice accuracy · Revision 2")).toHaveCount(0);
-    await expect(form.getByText("Evaluation budget $12.345678")).toBeVisible();
+    await expect(form.getByText("Scoring budget $12.345678")).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: "Switch to dark mode" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await form.getByText("Scoring · 2 selected", { exact: true }).click();
     await screenshot(page, info, "06-benchmark-frozen-scoring-mobile-dark");
 
     const evaluationUrl = new URL(
