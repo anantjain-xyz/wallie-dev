@@ -657,25 +657,30 @@ export function QualityCostSection({
           to highest repeat.{floorBps > 0 ? ` Dashed line: the ${floor} floor.` : ""} Cost is the
           run plus every scoring attempt by the selected scorer.
         </p>
-        {firstHref || nextHref ? (
-          <nav
-            aria-label="Configuration pages"
-            className="flex flex-wrap gap-2 border-t border-border px-4 py-3 sm:px-5"
-          >
-            {firstHref ? (
-              <Link className="ui-button" href={firstHref} prefetch={false}>
-                First configurations
-              </Link>
-            ) : null}
-            {nextHref ? (
-              <Link className="ui-button" href={nextHref} prefetch={false}>
-                Next configurations
-              </Link>
-            ) : null}
-          </nav>
-        ) : null}
+        <ConfigurationPager firstHref={firstHref} nextHref={nextHref} />
       </div>
     </ContentSection>
+  );
+}
+
+function ConfigurationPager({ firstHref, nextHref }: { firstHref?: string; nextHref?: string }) {
+  if (!firstHref && !nextHref) return null;
+  return (
+    <nav
+      aria-label="Configuration pages"
+      className="flex flex-wrap gap-2 border-t border-border px-4 py-3 sm:px-5"
+    >
+      {firstHref ? (
+        <Link className="ui-button" href={firstHref} prefetch={false}>
+          First configurations
+        </Link>
+      ) : null}
+      {nextHref ? (
+        <Link className="ui-button" href={nextHref} prefetch={false}>
+          Next configurations
+        </Link>
+      ) : null}
+    </nav>
   );
 }
 
@@ -870,13 +875,17 @@ const progressLegend = [
 
 export function ProgressSection({
   comparison,
+  firstHref,
   frontier,
   names,
+  nextHref,
   scheduleSentence,
 }: {
   comparison: Pick<BenchmarkComparison, "candidates" | "scheduleState">;
+  firstHref?: string;
   frontier: BenchmarkFrontier;
   names: ConfigurationNamer;
+  nextHref?: string;
   scheduleSentence: string;
 }) {
   const runs = new Map(
@@ -1000,6 +1009,7 @@ export function ProgressSection({
         <p className="type-secondary border-t border-border px-4 py-3 text-muted sm:px-5">
           {scheduleSentence}
         </p>
+        <ConfigurationPager firstHref={firstHref} nextHref={nextHref} />
       </div>
     </ContentSection>
   );

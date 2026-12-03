@@ -298,6 +298,12 @@ export default async function BenchmarkComparisonPage({
       : undefined;
   const showRoute = mode === "result" && routingDraft !== undefined && canRoute(frontier);
   const showGiveUp = mode === "result" && hasGiveUp(frontier);
+  const configurationFirstHref = configurationCursor
+    ? `${href({ afterFrontierCandidateKey: undefined })}#cost-quality-frontier`
+    : undefined;
+  const configurationNextHref = frontier.nextCursor
+    ? `${href({ afterFrontierCandidateKey: frontier.nextCursor.candidateKey })}#cost-quality-frontier`
+    : undefined;
   const numbered = mode === "result" && [showGiveUp, true, showRoute].filter(Boolean).length > 1;
   let step = 0;
   const next = () => (numbered ? ++step : undefined);
@@ -392,8 +398,10 @@ export default async function BenchmarkComparisonPage({
           <>
             <ProgressSection
               comparison={comparison}
+              firstHref={configurationFirstHref}
               frontier={frontier}
               names={names}
+              nextHref={configurationNextHref}
               scheduleSentence={scheduleSentence(comparison.scheduleState)}
             />
             <ProgressNextSteps
@@ -417,18 +425,10 @@ export default async function BenchmarkComparisonPage({
             <QualityCostSection
               comparison={comparison}
               definitionLabels={definitionLabels}
-              firstHref={
-                configurationCursor
-                  ? `${href({ afterFrontierCandidateKey: undefined })}#cost-quality-frontier`
-                  : undefined
-              }
+              firstHref={configurationFirstHref}
               frontier={frontier}
               names={names}
-              nextHref={
-                frontier.nextCursor
-                  ? `${href({ afterFrontierCandidateKey: frontier.nextCursor.candidateKey })}#cost-quality-frontier`
-                  : undefined
-              }
+              nextHref={configurationNextHref}
               number={next()}
             />
             {showRoute && routingDraft ? (
