@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Dialog, DialogClose, DialogContent, DialogFooter } from "@/components/ui/dialog";
@@ -22,8 +22,12 @@ type ScheduleCommand =
       evaluationReserveUsd: number;
     };
 
+/**
+ * Posts one schedule command. The page is not refreshed on success: the
+ * refreshed page no longer offers the control, which would take the success
+ * message and focus with it. Each control refreshes once the member moves on.
+ */
 function useSchedule(endpoint: string, successText: string) {
-  const router = useRouter();
   const [message, setMessage] = useState<FlashMessage | null>(null);
   const [done, setDone] = useState(false);
   const action = useApiAction<unknown, [ScheduleCommand]>({
@@ -36,23 +40,34 @@ function useSchedule(endpoint: string, successText: string) {
     errorText: "Could not change the comparison’s schedule.",
     setFlashMessage: setMessage,
     successText,
-    onSuccess: () => {
-      setDone(true);
-      router.refresh();
-    },
+    onSuccess: () => setDone(true),
   });
   return { action, done, message, setMessage };
 }
 
 /** Resumes a paused comparison. Shown only to factory managers who can edit it. */
 export function BenchmarkComparisonResume({ endpoint }: { endpoint: string }) {
+  const router = useRouter();
+  const showProgress = useRef<HTMLButtonElement>(null);
   const { action, done, message, setMessage } = useSchedule(
     endpoint,
     "Schedule resumed. Waiting trials start as capacity and budget allow.",
   );
+  useEffect(() => {
+    if (done) showProgress.current?.focus();
+  }, [done]);
   return (
     <div className="grid justify-items-start gap-2">
-      {done ? null : (
+      {done ? (
+        <button
+          className="ui-button"
+          onClick={() => router.refresh()}
+          ref={showProgress}
+          type="button"
+        >
+          Show progress
+        </button>
+      ) : (
         <button
           className="ui-button ui-button-primary"
           disabled={action.isBusy}
@@ -97,6 +112,7 @@ export function BenchmarkComparisonStart({
   /** Passed from the server: the runner module pulls in Node-only code. */
   runnerRevision: string;
 }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const { action, done, message, setMessage } = useSchedule(
@@ -153,7 +169,10 @@ export function BenchmarkComparisonStart({
       </button>
       <Dialog
         onOpenChange={(next) => {
-          if (!next && !action.isBusy) setOpen(false);
+          if (next || action.isBusy) return;
+          setOpen(false);
+          // Started: the refreshed page shows progress instead of this button.
+          if (done) router.refresh();
         }}
         open={open}
       >

@@ -113,7 +113,9 @@ it("starts trials with the frozen runner, connection and the admin's limits", as
 
   fill("Reserve per run (USD)", "2");
   fireEvent.click(dialog.getByRole("button", { name: "Start trials" }));
-  await waitFor(() => expect(refresh).toHaveBeenCalled());
+  expect(
+    await dialog.findByText("Trials started. The worker admits them as capacity and budget allow."),
+  ).toBeVisible();
   expect(fetchMock).toHaveBeenCalledTimes(1);
   const [url, init] = fetchMock.mock.calls[0];
   expect(url).toBe(endpoint);
@@ -128,12 +130,27 @@ it("starts trials with the frozen runner, connection and the admin's limits", as
     executionReserveUsd: 2,
     evaluationReserveUsd: 0.5,
   });
-  expect(
-    dialog.getByText("Trials started. The worker admits them as capacity and budget allow."),
-  ).toBeVisible();
+  // The page refreshes once the member closes the confirmation.
+  expect(refresh).not.toHaveBeenCalled();
+  fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
 });
 
-it("resumes a paused comparison and reports a refused change", async () => {
+it("resumes a paused comparison and offers to show progress", async () => {
+  const fetchMock = mockFetch();
+  render(<BenchmarkComparisonResume endpoint={endpoint} />);
+  fireEvent.click(screen.getByRole("button", { name: "Resume trials" }));
+  const showProgress = await screen.findByRole("button", { name: "Show progress" });
+  expect(showProgress).toHaveFocus();
+  expect(
+    screen.getByText("Schedule resumed. Waiting trials start as capacity and budget allow."),
+  ).toBeVisible();
+  expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ action: "resume" });
+  fireEvent.click(showProgress);
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+it("reports a refused resume and keeps the control", async () => {
   const fetchMock = mockFetch(false);
   render(<BenchmarkComparisonResume endpoint={endpoint} />);
   fireEvent.click(screen.getByRole("button", { name: "Resume trials" }));
