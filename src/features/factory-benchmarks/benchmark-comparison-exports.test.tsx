@@ -36,7 +36,7 @@ it("shows the saved count but removes manifest and part downloads at expiry with
       initialReceipts={[receipt]}
     />,
   );
-  const manifest = screen.getByRole("link", { name: /Download result manifest captured/ });
+  const manifest = screen.getByRole("link", { name: /Download manifest of the snapshot taken/ });
   expect(manifest).toHaveAttribute("href", `${endpoint}/${receipt.exportId}`);
   expect(screen.getByText("Trial rows · 1 part")).toBeVisible();
   await act(async () => {
@@ -48,7 +48,7 @@ it("shows the saved count but removes manifest and part downloads at expiry with
   });
   expect(screen.getByText(/2 trials · Expired/)).toBeVisible();
   expect(screen.getByText("Create a new snapshot to download these results.")).toBeVisible();
-  expect(screen.queryByRole("link", { name: /Download result manifest/ })).toBeNull();
+  expect(screen.queryByRole("link", { name: /Download manifest/ })).toBeNull();
   expect(screen.queryByText("Trial rows · 1 part")).toBeNull();
   expect(screen.queryByText("Configuration rows · 1 part")).toBeNull();
 });
@@ -64,7 +64,7 @@ it("guards a download when the server-relative deadline passes before its timer 
       initialReceipts={[receipt]}
     />,
   );
-  const manifest = screen.getByRole("link", { name: /Download result manifest captured/ });
+  const manifest = screen.getByRole("link", { name: /Download manifest of the snapshot taken/ });
   const click = () => {
     const event = new MouseEvent("click", { bubbles: true, cancelable: true });
     let defaultPrevented;
@@ -82,7 +82,7 @@ it("guards a download when the server-relative deadline passes before its timer 
   expect(click()).toBe(false);
   now.mockReturnValue(1_500);
   expect(click()).toBe(true);
-  expect(screen.queryByRole("link", { name: /Download result manifest/ })).toBeNull();
+  expect(screen.queryByRole("link", { name: /Download manifest/ })).toBeNull();
 });
 
 it("replays an unconfirmed creation with the same request before exposing the receipt", async () => {
@@ -102,9 +102,9 @@ it("replays an unconfirmed creation with the same request before exposing the re
   );
   fireEvent.click(screen.getByRole("button", { name: "Create snapshot" }));
   await screen.findByText("Couldn’t confirm the snapshot was saved. Retry the same request.");
-  expect(screen.queryByRole("link", { name: /Download result manifest/ })).toBeNull();
+  expect(screen.queryByRole("link", { name: /Download manifest/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Retry snapshot request" }));
-  await screen.findByRole("link", { name: /Download result manifest/ });
+  await screen.findByRole("link", { name: /Download manifest/ });
   expect(screen.getByText("Snapshot saved.")).toBeVisible();
   expect(request).toHaveBeenCalledTimes(2);
   expect(request.mock.calls[1][1].body).toBe(request.mock.calls[0][1].body);
