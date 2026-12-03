@@ -84,9 +84,11 @@ test("adopts the exact reviewed revision and retains a read-only receipt", async
         new RegExp(`/comparisons/${comparison.experimentId}\\?factory=${factoryId}$`),
       );
     }
-    await expect(section.getByText("Active base · Activation 2")).toBeVisible();
-    await expect(section.getByText(publication.base.digest, { exact: true })).toBeVisible();
-    await expect(section.getByText(publication.candidate.digest, { exact: true })).toBeVisible();
+    await expect(
+      section.getByText(
+        `Release #${publication.base.activationNumber} is still the active configuration`,
+      ),
+    ).toBeVisible();
 
     const manager = await browser.newPage();
     try {
@@ -143,8 +145,13 @@ test("adopts the exact reviewed revision and retains a read-only receipt", async
     ]);
     expect(adopted.status()).toBe(201);
     const saved = adoptionResultSchema.parse(await adopted.json()).adoption;
-    await expect(section.getByText("Adopted", { exact: true })).toBeVisible();
-    await expect(section.getByText("Adopted configuration · Activation 3")).toBeVisible();
+    // Once adopted, the adoption step collapses to a one-line receipt.
+    const receiptLine = section.locator("summary");
+    await expect(receiptLine.getByText("Adopted", { exact: true })).toBeVisible();
+    await expect(receiptLine).toContainText(
+      `Release #${publication.base.activationNumber + 1} · adopted`,
+    );
+    await receiptLine.click();
     await expect(section.getByRole("button", { name: "Adopt configuration" })).toHaveCount(0);
     await capture(page, info, "03-adoption-receipt-dark-mobile", section);
 
@@ -159,7 +166,7 @@ test("adopts the exact reviewed revision and retains a read-only receipt", async
     ).toHaveAttribute("href", path);
     await expect(section.getByRole("link", { name: /GitHub pull request/ })).toHaveCount(0);
     await page.getByRole("link", { name: "Revision 2", exact: true }).click();
-    await expect(section.getByText("Adopted", { exact: true })).toBeVisible();
+    await expect(receiptLine.getByText("Adopted", { exact: true })).toBeVisible();
   } catch (error) {
     workflowError = error;
     throw error;
