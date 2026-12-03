@@ -98,7 +98,7 @@ const querySchema = z.object({
   routingAlert: z.string().uuid().toLowerCase().optional(),
   from: z.string().date().optional(),
   to: z.string().date().optional(),
-  compare: z.literal("previous").optional(),
+  compare: z.enum(["previous", "off"]).optional(),
   dimension: analyticsDimensionSchema.default("source"),
   environment: analyticsEnvironmentSchema.or(z.literal("")).optional(),
   metric: evidenceMetricSchema.optional(),
@@ -124,12 +124,26 @@ export type AnalyticsFilterErrors = Partial<
   Record<"range" | "compare" | "dimension" | "environment" | "other", string | undefined>
 >;
 
-export function recoverAnalyticsFilters(search: Record<string, string | string[] | undefined>): {
+export type AnalyticsQueryOptions = {
+  /**
+   * The Analytics page compares with the previous period unless `compare=off`.
+   * Exports and other callers keep the original contract: no `compare` means
+   * no comparison.
+   */
+  compareByDefault?: boolean;
+};
+
+export function recoverAnalyticsFilters(
+  search: Record<string, string | string[] | undefined>,
+  options: AnalyticsQueryOptions = {},
+): {
   query: AnalyticsQuery;
   errors: AnalyticsFilterErrors;
   dates?: { from: string; to: string };
 } {
-  const parsed = parseAnalyticsQuery(search);
+  const parse = (input: Record<string, string | string[] | undefined>) =>
+    parseAnalyticsQuery(input, new Date(), options);
+  const parsed = parse(search);
   if (parsed.success) return { query: parsed.data, errors: {} };
 
   const { factory, from, to, compare, dimension, environment, routingCanary, routingAlert } =
@@ -144,14 +158,12 @@ export function recoverAnalyticsFilters(search: Record<string, string | string[]
     routingCanary: fields.routingCanary.safeParse(routingCanary),
     routingAlert: fields.routingAlert.safeParse(routingAlert),
   };
-  const clean = parseAnalyticsQuery({
+  const clean = parse({
     factory: safe.factory.success ? safe.factory.data : undefined,
     from: datesOnly.success ? from : undefined,
     to: datesOnly.success ? to : undefined,
     compare:
-      datesWithCompare.success || (!datesOnly.success && compare === "previous")
-        ? compare
-        : undefined,
+      datesWithCompare.success || (!datesOnly.success && compare === "previous") ? compare : "off",
     dimension: safe.dimension.success ? safe.dimension.data : undefined,
     environment: safe.environment.success ? safe.environment.data : undefined,
     routingCanary: safe.routingCanary.success ? safe.routingCanary.data : undefined,
@@ -197,6 +209,7 @@ function analyticsWindow(from: number, to: number): AnalyticsWindow {
 export function parseAnalyticsQuery(
   searchParams: Record<string, string | string[] | undefined>,
   now = new Date(),
+  { compareByDefault = false }: AnalyticsQueryOptions = {},
 ): { success: true; data: AnalyticsQuery } | { success: false } {
   const parsed = querySchema.safeParse(searchParams);
   if (!parsed.success) return { success: false };
@@ -224,8 +237,11 @@ export function parseAnalyticsQuery(
   if (!(duration > 0 && duration <= MAX_DAYS * DAY_MS)) return { success: false };
 
   const earliest = Date.parse("0001-01-01");
-  if (start < earliest || (compare && start - duration < earliest)) return { success: false };
-  const comparison = compare ? analyticsWindow(start - duration, start) : null;
+  const previousFits = start - duration >= earliest;
+  if (start < earliest || (compare === "previous" && !previousFits)) return { success: false };
+  // A default comparison that cannot exist is dropped; an explicit one is an error.
+  const compared = compare === "previous" || (compare === undefined && compareByDefault);
+  const comparison = compared && previousFits ? analyticsWindow(start - duration, start) : null;
 
   let evidence: AnalyticsEvidenceSelection | null = null;
   if (metric) {
