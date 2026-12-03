@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   type BenchmarkComparisonItem,
   catalogWorkflowSteps,
+  failedComparisonHistory,
   comparisonState,
   countComparisonStates,
   latestComparisonBySuite,
@@ -144,6 +145,19 @@ describe("suite tasks", () => {
     expect(coverage.uncoveredTags).toEqual(["c"]);
   });
 
+  it("keeps tags and stages named like the unknown buckets apart from them", () => {
+    const coverage = taskCoverage([
+      member("ineligible", { createdAt: "2026-11-03T00:00:00Z", stage: "unknown" }, ["none"]),
+      member("eligible", null),
+    ]);
+    expect(coverage.byTag.map(({ label, unknown }) => [label, unknown ?? false])).toEqual([
+      ["none", false],
+      ["No tag", true],
+    ]);
+    expect(coverage.uncoveredTags).toEqual(["none"]);
+    expect(coverage.uncoveredStages).toEqual(["unknown"]);
+  });
+
   it("plans trials as replayable tasks × configurations × repetitions", () => {
     expect(plannedTrials({ repetitions: 3, replayableTasks: 1, tasks: 2 })).toEqual({
       willRun: 6,
@@ -171,7 +185,7 @@ describe("workflow steps", () => {
     ]);
   });
 
-  it("moves to reading results once a comparison is saved", () => {
+  it("moves to reading results once a comparison finishes", () => {
     const steps = catalogWorkflowSteps({
       comparisons: { items: [comparison(1, { counts: { terminal: 4 } })], complete: true },
       hasSuites: true,
@@ -209,5 +223,51 @@ describe("workflow steps", () => {
     });
     expect(steps[2]?.caption).toBe("Visible to factory managers");
     expect(steps[0]?.state).toBe("current");
+  });
+
+  it("keeps Run current while a saved plan has not finished", () => {
+    const steps = catalogWorkflowSteps({
+      comparisons: { items: [comparison(1, { scheduleState: "unconfigured" })], complete: true },
+      hasSuites: true,
+      hasTasks: true,
+      suiteCount: 1,
+    });
+    expect(steps.map(({ state }) => state)).toEqual([
+      "done",
+      "done",
+      "current",
+      "upcoming",
+      "upcoming",
+    ]);
+    expect(steps[2]?.caption).toBe("1 saved");
+  });
+
+  it("prints the running count only over a complete history", () => {
+    const stats = suiteTaskStats([
+      member("eligible", { createdAt: "2026-11-03T00:00:00Z", stage: "build" }),
+    ]);
+    const items = [comparison(1)];
+    expect(
+      suiteWorkflowSteps({ comparisons: { items, complete: true }, revisionLabel: "R", stats })[2]
+        ?.caption,
+    ).toBe("1 saved, 1 running");
+    const partial = suiteWorkflowSteps({
+      comparisons: { items, complete: false },
+      revisionLabel: "R",
+      stats,
+    });
+    expect(partial[2]?.caption).toBe("Comparisons saved");
+    expect(partial[3]?.caption).toBe("None finished among the newest 500");
+  });
+
+  it("says a failed history read failed instead of reporting none", () => {
+    const steps = catalogWorkflowSteps({
+      comparisons: failedComparisonHistory,
+      hasSuites: true,
+      hasTasks: true,
+      suiteCount: 1,
+    });
+    expect(steps[2]?.caption).toBe("Comparisons could not be loaded");
+    expect(steps[3]?.caption).toBe("Results could not be loaded");
   });
 });

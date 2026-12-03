@@ -22,6 +22,18 @@ export type BenchmarkComparisonHistory = {
   items: BenchmarkComparisonItem[];
   /** False when the history was cut off at the page limit, so counts over it are partial. */
   complete: boolean;
+  /**
+   * True when a page of the history could not be read. `items` is then empty
+   * and `complete` false, so nothing is derived from a partial read.
+   */
+  failed?: boolean;
+};
+
+/** The history to show when a manager's comparison read fails. */
+export const failedComparisonHistory: BenchmarkComparisonHistory = {
+  items: [],
+  complete: false,
+  failed: true,
 };
 
 export type ComparisonState =
@@ -167,24 +179,29 @@ function addTo(rows: Map<string, CoverageRow>, key: string, label: string, repla
   rows.set(key, row);
 }
 
+const sourceUnavailableKey = "source-unavailable";
+const untaggedKey = "untagged";
+
 export function taskCoverage(members: readonly MemberLike[]) {
   const stages = new Map<string, CoverageRow>();
   const tags = new Map<string, CoverageRow>();
   for (const member of members) {
     const replayable = member.replay_eligibility === "eligible";
     const stage = member.source?.stage;
+    // The unknown buckets use keys without the `stage:`/`tag:` prefix, so a
+    // stage or tag that happens to be named "unknown" or "none" stays its own row.
     if (stage) addTo(stages, `stage:${stage}`, stage, replayable);
-    else addTo(stages, "stage:unknown", "Source unavailable", replayable);
+    else addTo(stages, sourceUnavailableKey, "Source unavailable", replayable);
     if (member.tags.length) {
       for (const tag of new Set(member.tags)) addTo(tags, `tag:${tag}`, tag, replayable);
     } else {
-      addTo(tags, "tag:none", "No tag", replayable);
+      addTo(tags, untaggedKey, "No tag", replayable);
     }
   }
-  for (const key of ["stage:unknown", "tag:none"]) {
-    const row = stages.get(key) ?? tags.get(key);
-    if (row) row.unknown = true;
-  }
+  const unknownStage = stages.get(sourceUnavailableKey);
+  if (unknownStage) unknownStage.unknown = true;
+  const untagged = tags.get(untaggedKey);
+  if (untagged) untagged.unknown = true;
   const byStage = sortCoverage(stages.values());
   const byTag = sortCoverage(tags.values());
   const uncovered = (rows: CoverageRow[]) =>
@@ -269,29 +286,34 @@ export function catalogWorkflowSteps({
     {
       caption: !comparisons
         ? "Visible to factory managers"
-        : saved === 0
-          ? "Current configuration against one change"
-          : comparisons.complete
-            ? `${saved} saved${states?.running ? `, ${states.running} running` : ""}`
-            : "Comparisons saved",
+        : comparisons.failed
+          ? "Comparisons could not be loaded"
+          : saved === 0
+            ? "Current configuration against one change"
+            : comparisons.complete
+              ? `${saved} saved${states?.running ? `, ${states.running} running` : ""}`
+              : "Comparisons saved",
       label: "Run comparisons",
-      state: saved > 0 ? "done" : "upcoming",
+      state: finished > 0 ? "done" : "upcoming",
     },
     {
       caption: !comparisons
         ? "Visible to factory managers"
-        : finished === 0
-          ? "Pass rate and cost per trial"
-          : comparisons.complete
-            ? `${finished} finished`
-            : "Results ready",
+        : comparisons.failed
+          ? "Results could not be loaded"
+          : finished === 0
+            ? "Pass rate and cost per trial"
+            : comparisons.complete
+              ? `${finished} finished`
+              : "Results ready",
       label: "Read results",
       state: "upcoming",
     },
     ADOPT_STEP,
   ];
-  // Nothing records that a result was read or adopted, so "Read results" is
-  // never marked done: with comparisons saved it is the current step.
+  // A saved plan is not a run: until a comparison finishes there is nothing to
+  // read, so "Run" stays current. Nothing records that a result was read or
+  // adopted, so "Read results" is never marked done.
   return markCurrent(steps);
 }
 
@@ -323,22 +345,28 @@ export function suiteWorkflowSteps({
     {
       caption: !comparisons
         ? "Visible to factory managers"
-        : saved === 0
-          ? "No comparison yet"
-          : `${comparisons.complete ? `${saved} saved` : "Comparisons saved"}${
-              states?.running ? `, ${states.running} running` : ""
-            }`,
+        : comparisons.failed
+          ? "Comparisons could not be loaded"
+          : saved === 0
+            ? "No comparison yet"
+            : comparisons.complete
+              ? `${saved} saved${states?.running ? `, ${states.running} running` : ""}`
+              : "Comparisons saved",
       label: "Run comparison",
-      state: saved > 0 ? "done" : "upcoming",
+      state: finished > 0 ? "done" : "upcoming",
     },
     {
       caption: !comparisons
         ? "Visible to factory managers"
-        : finished === 0
-          ? "No finished comparison yet"
-          : comparisons.complete
-            ? `${finished} finished`
-            : "Results ready",
+        : comparisons.failed
+          ? "Results could not be loaded"
+          : finished === 0
+            ? comparisons.complete
+              ? "No finished comparison yet"
+              : "None finished among the newest 500"
+            : comparisons.complete
+              ? `${finished} finished`
+              : "Results ready",
       label: "Read result",
       state: "upcoming",
     },
