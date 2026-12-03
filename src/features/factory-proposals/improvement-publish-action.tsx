@@ -39,7 +39,7 @@ export function ImprovementPublishAction({
       }
       setNotice(
         response.status === 202
-          ? "GitHub is still creating the pull request. Retry in a moment to finish."
+          ? "Wallie hasn’t confirmed the pull request yet. Retry in a moment. If it stays pending, check the definition repository on GitHub."
           : "Pull request opened.",
       );
       setOpen(false);

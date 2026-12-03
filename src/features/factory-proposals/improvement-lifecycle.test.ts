@@ -356,6 +356,9 @@ describe("review fixes", () => {
     expect(lifecycle.status.label).toBe("Pull request outdated");
     expect(lifecycle.verdict.action).toBeUndefined();
     expect(lifecycle.verdict.headline).not.toMatch(/#\d/);
+    // Wallie knows only what it recorded: GitHub may hold a draft it never acknowledged.
+    expect(lifecycle.verdict.detail).toMatch(/no pull request recorded/);
+    expect(lifecycle.verdict.detail).not.toMatch(/No pull request was opened/);
   });
 
   it("tells an operator why adoption is withheld", () => {

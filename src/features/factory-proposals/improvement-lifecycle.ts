@@ -578,13 +578,15 @@ export function improvementLifecycle(input: LifecycleInput): ImprovementLifecycl
     });
   }
   if (!publication.current && !publication.pullRequest) {
-    // The scope moved before GitHub opened anything; a retry would be refused.
+    // The scope moved before Wallie recorded a pull request; a retry from this revision would be
+    // refused. GitHub may still hold a draft whose acknowledgment was lost, so don't deny one.
     return result(
       { label: "Pull request outdated", value: "needs_attention" },
       {
         tone: "warn",
         headline: "The pull request attempt no longer matches this revision.",
-        detail: "No pull request was opened. Review the latest revision.",
+        detail:
+          "Wallie has no pull request recorded for that attempt. Review the latest revision, and check the definition repository on GitHub for a leftover draft.",
       },
     );
   }
