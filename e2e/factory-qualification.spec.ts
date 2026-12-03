@@ -2276,9 +2276,7 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
 
     await page.goto(`/w/${workspace.slug}/runs/${inspectedRun}`);
     const recordedProfile = page.locator("#execution-profile");
-    await expect(
-      recordedProfile.getByRole("heading", { name: "Recorded execution profile" }),
-    ).toBeVisible();
+    await expect(recordedProfile.getByRole("heading", { name: "Execution profile" })).toBeVisible();
     await expect(recordedProfile.getByText(secondModel, { exact: true })).toBeVisible();
     await expect(recordedProfile.getByText("Node.js", { exact: true })).toBeVisible();
     await expect(recordedProfile.getByText("E2B", { exact: true })).toBeVisible();
