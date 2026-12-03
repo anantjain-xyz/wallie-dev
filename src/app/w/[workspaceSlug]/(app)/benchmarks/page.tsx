@@ -1,30 +1,41 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { z } from "zod";
 
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
+import { Freshness } from "@/components/insights/filter-bar";
+import { formatUtcDateTime } from "@/components/insights/format";
+import { Verdict } from "@/components/insights/verdict";
+import { ContentSection } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { FactorySelector } from "@/features/factories/factory-selector";
 import { BenchmarkCatalogEditor } from "@/features/factory-benchmarks/benchmark-catalog-editor";
 import { BenchmarkCatalogFilters } from "@/features/factory-benchmarks/benchmark-catalog-filters";
-import { benchmarkPurposeLabel } from "@/features/factory-benchmarks/curation-labels";
+import {
+  BeforeYouStart,
+  BenchmarkSuitesTable,
+  BenchmarkWorkflow,
+  catalogVerdict,
+  RecentRunsForCapture,
+} from "@/features/factory-benchmarks/benchmark-catalog-view";
+import { catalogWorkflowSteps } from "@/features/factory-benchmarks/benchmark-insights";
 import {
   hasBenchmarkTasks,
+  loadBenchmarkComparisonHistory,
   loadBenchmarkScope,
   loadBenchmarkSuites,
   loadBenchmarkTaskChoices,
 } from "@/features/factory-benchmarks/suites-data";
+import { loadWorkspaceRunCatalogPage } from "@/features/wallie/run-catalog";
 import {
+  workspaceBenchmarkComparisonPath,
   workspaceBenchmarksPath,
-  workspaceBenchmarkSuitePath,
   workspaceRunsPath,
 } from "@/lib/routes";
 
-const dateFormat = new Intl.DateTimeFormat("en", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "UTC",
-});
+const PAGE_DESCRIPTION =
+  "Replay finished runs under a different model, harness or factory revision to see whether switching is worth it.";
 
 async function BenchmarksPage({
   params,
@@ -96,130 +107,211 @@ async function BenchmarksPage({
     );
   }
 
-  const { suites, nextAfter } = after.success
-    ? await loadBenchmarkSuites(scope, { after: after.data, name, purpose })
-    : { suites: [], nextAfter: undefined };
-  const emptyCatalog = after.success && !after.data && !filtered && !suites.length;
-  const firstRun = emptyCatalog && canEdit && !(await hasBenchmarkTasks(scope));
+  const firstUnfilteredPage = after.success && !filtered && !after.data;
+  const [{ suites, nextAfter }, anySuites, hasTasks] = await Promise.all([
+    after.success
+      ? loadBenchmarkSuites(scope, { after: after.data, name, purpose })
+      : { suites: [], nextAfter: undefined },
+    // A filtered or paged list cannot say whether the factory has any suite.
+    firstUnfilteredPage
+      ? null
+      : loadBenchmarkSuites(scope, {}).then(({ suites: first }) => first.length > 0),
+    hasBenchmarkTasks(scope),
+  ]);
+  const hasSuites = anySuites ?? suites.length > 0;
+  const completedRunsHref = workspaceRunsPath(workspaceSlug, {
+    ...factoryQuery,
+    status: "success",
+  });
+  const newSuiteHref = `${workspaceBenchmarksPath(workspaceSlug, { ...filters, after: after.data, newSuite: "1" })}#new-suite`;
+  const header = (action?: ReactNode) => (
+    <PageHeader
+      className="mb-6 sm:mb-6"
+      title="Benchmarks"
+      description={PAGE_DESCRIPTION}
+      actionsRightOnDesktop
+      actions={
+        <>
+          <FactorySelector
+            factories={factories}
+            resetParams={["newSuite"]}
+            selectedValue={factory.id}
+          />
+          {action}
+        </>
+      }
+    />
+  );
+
+  if (!hasSuites) {
+    const recentRuns =
+      canEdit && !hasTasks
+        ? await loadWorkspaceRunCatalogPage({
+            supabase: scope.supabase,
+            workspaceId,
+            workspaceSlug,
+            factoryId: factory.id,
+            query: { status: "success", limit: 5 },
+          })
+        : null;
+    return (
+      <PageContainer className="pt-5 sm:pt-10">
+        {header()}
+        <div className="space-y-8">
+          {!canEdit ? (
+            <Verdict
+              detail={
+                factory.status === "archived"
+                  ? "This factory is archived, so no suite can be created."
+                  : "A factory manager can create a suite to compare configurations on the same work."
+              }
+              headline={`${factory.name} has no benchmark suites yet.`}
+            />
+          ) : hasTasks ? (
+            <Verdict
+              action={
+                <Link className="ui-button ui-button-primary" href={newSuiteHref}>
+                  New suite
+                </Link>
+              }
+              count={2}
+              detail="A suite freezes a set of tasks so that every comparison replays the same work."
+              headline={`${factory.name} has captured tasks, but no suite groups them yet.`}
+            />
+          ) : (
+            <Verdict
+              action={
+                <Link className="ui-button ui-button-primary" href={completedRunsHref}>
+                  Browse completed runs
+                </Link>
+              }
+              count={1}
+              detail="A benchmark replays work this factory already finished, so the first step happens on a run, not here."
+              headline={`${factory.name} has no benchmark yet. Start by saving a few finished runs as tasks.`}
+            />
+          )}
+          <BenchmarkWorkflow
+            description="Five steps, in order. Each one unlocks the next."
+            steps={catalogWorkflowSteps({
+              comparisons: factory.canManage ? { items: [], complete: true } : null,
+              hasSuites: false,
+              hasTasks,
+              suiteCount: 0,
+            })}
+          />
+          {recentRuns ? (
+            <RecentRunsForCapture
+              browseHref={completedRunsHref}
+              runs={recentRuns.runs}
+              workspaceId={workspaceId}
+              workspaceSlug={workspaceSlug}
+            />
+          ) : null}
+          <BeforeYouStart />
+        </div>
+      </PageContainer>
+    );
+  }
+
+  const comparisons = await loadBenchmarkComparisonHistory(scope, { workspaceSlug });
+  const now = new Date().toISOString();
+  const suiteCount = firstUnfilteredPage && !nextAfter ? suites.length : null;
+  const pager =
+    !after.success || after.data || nextAfter ? (
+      <nav aria-label="Benchmark suite pages" className="flex flex-wrap gap-2">
+        {!after.success || after.data ? (
+          <Link className="ui-button" href={firstPage}>
+            First page
+          </Link>
+        ) : null}
+        {nextAfter ? (
+          <Link
+            className="ui-button"
+            href={workspaceBenchmarksPath(workspaceSlug, { ...filters, after: nextAfter })}
+          >
+            More suites
+          </Link>
+        ) : null}
+      </nav>
+    ) : null;
   return (
     <PageContainer className="pt-5 sm:pt-10">
-      <PageHeader
-        className="mb-6 sm:mb-6"
-        title="Benchmarks"
-        actionsRightOnDesktop
-        actions={
-          <>
-            <FactorySelector
-              factories={factories}
-              resetParams={["newSuite"]}
-              selectedValue={factory.id}
-            />
-            {canEdit ? (
-              <Link
-                className={firstRun ? "ui-button" : "ui-button ui-button-primary"}
-                href={`${workspaceBenchmarksPath(workspaceSlug, { ...filters, after: after.data, newSuite: "1" })}#new-suite`}
-              >
-                New suite
-              </Link>
-            ) : null}
-          </>
+      {header(
+        canEdit ? (
+          <Link className="ui-button" href={newSuiteHref}>
+            New suite
+          </Link>
+        ) : null,
+      )}
+      <BenchmarkCatalogFilters
+        clearHref={workspaceBenchmarksPath(workspaceSlug, factoryQuery)}
+        factoryId={factory.id}
+        freshness={
+          comparisons ? (
+            <Freshness>Trial counts current as of {formatUtcDateTime(now)}</Freshness>
+          ) : undefined
         }
+        key={factory.id}
+        name={name}
+        path={catalogPath}
+        purpose={purpose ?? ""}
       />
-      <section aria-label="Benchmark suites" className="ui-sheet divide-y divide-border">
-        {!emptyCatalog && (
-          <BenchmarkCatalogFilters
-            clearHref={workspaceBenchmarksPath(workspaceSlug, factoryQuery)}
-            factoryId={factory.id}
-            key={factory.id}
-            name={name}
-            path={catalogPath}
-            purpose={purpose ?? ""}
-          />
-        )}
-        {suites.length ? (
-          <ul className="divide-y divide-border">
-            {suites.map((suite) => (
-              <li
-                className="grid min-w-0 items-baseline gap-x-5 gap-y-1 px-4 py-4 sm:px-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_auto]"
-                key={suite.suite_id}
-              >
-                <Link
-                  className="justify-self-start rounded-sm text-[15px] font-semibold underline decoration-border-strong underline-offset-4 [overflow-wrap:anywhere] hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                  href={workspaceBenchmarkSuitePath(workspaceSlug, suite.suite_id, factoryQuery)}
-                >
-                  {suite.name}
-                </Link>
-                <p className="type-secondary flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-muted tabular-nums">
-                  <span className="font-semibold text-foreground">
-                    {benchmarkPurposeLabel(suite.purpose)}
-                  </span>
-                  <span>Revision {suite.revision_number}</span>
-                  <span>
-                    {suite.task_count === 0
-                      ? "No tasks"
-                      : `${suite.task_count} ${suite.task_count === 1 ? "task" : "tasks"}`}
-                  </span>
-                </p>
-                <p className="type-annotation text-muted">
-                  Saved{" "}
-                  <time dateTime={suite.created_at}>
-                    {dateFormat.format(new Date(suite.created_at))} UTC
-                  </time>
-                </p>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div className="space-y-2 px-4 py-6 sm:px-5">
-            <h2 className="type-section-title">
-              {!after.success
-                ? "This page link is invalid"
-                : after.data
-                  ? "No suites on this page"
-                  : filtered
-                    ? "No suites match these filters"
-                    : "No benchmark suites yet"}
-            </h2>
-            {firstRun ? (
-              <>
-                <p className="type-secondary text-muted">
-                  Open a finished run and choose “Add to suite”.
-                </p>
-                <Link
-                  className="ui-button ui-button-primary"
-                  href={workspaceRunsPath(workspaceSlug, factoryQuery)}
-                >
-                  Browse runs
-                </Link>
-              </>
-            ) : emptyCatalog && !canEdit ? (
+      <div className="space-y-8">
+        <Verdict
+          {...catalogVerdict({
+            comparisons,
+            comparisonHref: (comparison) =>
+              workspaceBenchmarkComparisonPath(
+                workspaceSlug,
+                comparison.suite.id,
+                comparison.experimentId,
+                factoryQuery,
+              ),
+          })}
+        />
+        <BenchmarkWorkflow
+          description={`Each step feeds the next. Counts are for ${factory.name}.`}
+          steps={catalogWorkflowSteps({ comparisons, hasSuites, hasTasks, suiteCount })}
+        />
+        <ContentSection
+          count={suiteCount ?? undefined}
+          description={
+            comparisons
+              ? "How many tasks each suite holds, and how far its latest comparison got."
+              : "How many tasks each suite holds. Comparison results are visible to factory managers."
+          }
+          headingId="benchmark-suites-heading"
+          id="benchmark-suites"
+          title="Suites"
+        >
+          {suites.length ? (
+            <BenchmarkSuitesTable
+              canEdit={canEdit}
+              comparisons={comparisons}
+              factoryId={factory.id}
+              footer={pager}
+              suites={suites}
+              workspaceSlug={workspaceSlug}
+            />
+          ) : (
+            <div className="ui-sheet space-y-3 px-4 py-5 sm:px-5">
+              <h3 className="text-sm font-semibold text-foreground">
+                {!after.success
+                  ? "This page link is invalid"
+                  : after.data
+                    ? "No suites on this page"
+                    : "No suites match these filters"}
+              </h3>
               <p className="type-secondary text-muted">
-                A factory manager can create a suite to compare configurations on the same work.
+                {after.success && !after.data
+                  ? "Change the search or purpose, or clear the filters to see every suite."
+                  : "Start again from the first page of suites."}
               </p>
-            ) : null}
-          </div>
-        )}
-        {!after.success || after.data || nextAfter ? (
-          <nav
-            aria-label="Benchmark suite pages"
-            className="flex flex-wrap gap-2 px-4 py-3 sm:px-5"
-          >
-            {!after.success || after.data ? (
-              <Link className="ui-button" href={firstPage}>
-                First page
-              </Link>
-            ) : null}
-            {nextAfter ? (
-              <Link
-                className="ui-button"
-                href={workspaceBenchmarksPath(workspaceSlug, { ...filters, after: nextAfter })}
-              >
-                More suites
-              </Link>
-            ) : null}
-          </nav>
-        ) : null}
-      </section>
+              {pager}
+            </div>
+          )}
+        </ContentSection>
+      </div>
     </PageContainer>
   );
 }

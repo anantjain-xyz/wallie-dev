@@ -1,22 +1,31 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { FILTER_CONTROL_CLASS } from "@/components/ui/filter-controls";
-import { SelectField } from "@/components/ui/select";
+import { FilterBar, FilterChip } from "@/components/insights/filter-bar";
+import { FILTER_CONTROL_CLASS, FilterSearch } from "@/components/ui/filter-controls";
 import { useInsightFilters } from "@/features/insights/use-insight-filters";
+
+const purposes = [
+  { label: "All", value: "" },
+  { label: "Regression", value: "regression" },
+  { label: "Holdout", value: "holdout" },
+] as const;
 
 export function BenchmarkCatalogFilters({
   path,
   clearHref,
   factoryId,
+  freshness,
   name,
   purpose,
 }: {
   path: string;
   clearHref: string;
   factoryId: string;
+  /** The "current as of" caption under the controls. */
+  freshness?: ReactNode;
   name: string;
   purpose: string;
 }) {
@@ -55,24 +64,26 @@ export function BenchmarkCatalogFilters({
     update({ q, purpose: nextPurpose });
   }
 
+  const clear = search.draft || filters.q || filters.purpose;
   return (
-    <form
-      action={path}
-      aria-busy={pending}
-      aria-label="Benchmark suites"
-      className="grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(9rem,0.65fr)_minmax(6rem,auto)] sm:items-end sm:px-5"
-      onSubmit={(event) => {
-        event.preventDefault();
-        apply(search.draft, filters.purpose);
-      }}
-      role="search"
-    >
-      <input name="factory" type="hidden" value={factoryId} />
-      <label className="block min-w-0 space-y-1.5">
-        <span className="type-label">Suite name</span>
-        <input
+    <FilterBar freshness={freshness} label="Suite filters">
+      <form
+        action={path}
+        aria-busy={pending}
+        aria-label="Benchmark suites"
+        className="flex w-full min-w-0 sm:w-80"
+        onSubmit={(event) => {
+          event.preventDefault();
+          apply(search.draft, filters.purpose);
+        }}
+        role="search"
+      >
+        <input name="factory" type="hidden" value={factoryId} />
+        {filters.purpose ? <input name="purpose" type="hidden" value={filters.purpose} /> : null}
+        <FilterSearch
+          aria-label="Suite name"
           autoComplete="off"
-          className={`ui-input ${FILTER_CONTROL_CLASS}`}
+          description="Filters suites by name as you type."
           maxLength={120}
           name="q"
           onChange={(event) => {
@@ -81,26 +92,24 @@ export function BenchmarkCatalogFilters({
             window.clearTimeout(timer.current);
             timer.current = window.setTimeout(() => apply(draft, filters.purpose), 350);
           }}
-          type="search"
+          placeholder="Search suites…"
           value={search.draft}
         />
-      </label>
-      <SelectField
-        label="Purpose"
-        labelClassName="type-label"
-        name="purpose"
-        onValueChange={(value) => apply(search.draft, value)}
-        options={[
-          { label: "Any purpose", value: "" },
-          { label: "Regression", value: "regression" },
-          { label: "Holdout", value: "holdout" },
-        ]}
-        triggerClassName={FILTER_CONTROL_CLASS}
-        value={filters.purpose}
-      />
-      {search.draft || filters.q || filters.purpose ? (
+      </form>
+      <div aria-label="Purpose" className="flex flex-wrap gap-2" role="group">
+        {purposes.map(({ label, value }) => (
+          <FilterChip
+            key={value || "any"}
+            onClick={() => apply(search.draft, value)}
+            pressed={filters.purpose === value}
+          >
+            {label}
+          </FilterChip>
+        ))}
+      </div>
+      {clear ? (
         <Link
-          className={`ui-button justify-self-start ${FILTER_CONTROL_CLASS}`}
+          className={`ui-button shrink-0 px-3 py-0 ${FILTER_CONTROL_CLASS}`}
           href={clearHref}
           onNavigate={(event) => {
             event.preventDefault();
@@ -114,6 +123,6 @@ export function BenchmarkCatalogFilters({
           Clear filters
         </Link>
       ) : null}
-    </form>
+    </FilterBar>
   );
 }
