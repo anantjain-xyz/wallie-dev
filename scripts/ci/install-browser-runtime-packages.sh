@@ -4,23 +4,19 @@
 # --with-deps chromium` installs) and FFmpeg with FFprobe.
 #
 # Each network phase (index refresh, package download) is bounded and retried
-# by bounded-retry.sh. dpkg runs only once every archive is local, so a timeout
-# never interrupts package configuration, and archives fetched by a timed-out
-# attempt stay in apt's cache for the next one.
+# by bounded-retry.sh; archives fetched by a timed-out attempt stay in apt's
+# cache for the next one. The job's apt.conf.d settings make a mirror that
+# sends nothing fail over; the wall clock here catches one that trickles.
+#
+# dpkg runs only once every archive is local, so a slow mirror never stalls
+# package configuration. dpkg itself gets one bounded attempt, inside the same
+# provisioning deadline: if it is stopped, the step fails and the runner, which
+# is discarded after the job, is not reused.
 set -euo pipefail
 
 here=$(dirname "${BASH_SOURCE[0]}")
 retry=(bash "$here/bounded-retry.sh" --sudo)
-apt=(
-  apt-get
-  # A connection that sends nothing for 30s fails over to the next mirror;
-  # the per-attempt wall clock above catches a mirror that trickles instead.
-  -o Acquire::http::Timeout=30
-  -o Acquire::https::Timeout=30
-  -o Acquire::Retries=2
-  -o DPkg::Lock::Timeout=60
-  --yes
-)
+apt=(apt-get -o DPkg::Lock::Timeout=60 --yes)
 
 # Download with bounded retries, then install from the local cache only.
 # Usage: fetch_and_install <apt install flags...> -- <packages...>
@@ -36,7 +32,7 @@ fetch_and_install() {
   "${retry[@]}" 120 "${apt[@]}" install --download-only "${flags[@]}" "$@"
   echo "::endgroup::"
   echo "::group::Install $*"
-  sudo timeout 300 env DEBIAN_FRONTEND=noninteractive \
+  BOUNDED_RETRY_ATTEMPTS=1 "${retry[@]}" 300 env DEBIAN_FRONTEND=noninteractive \
     "${apt[@]}" install --no-download "${flags[@]}" "$@"
   echo "::endgroup::"
 }
