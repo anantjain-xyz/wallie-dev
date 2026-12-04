@@ -414,13 +414,16 @@ select throws_ok(format('delete from public.session_factory_stage_routing_decisi
     pg_temp.sid('stage')), '23514', 'Factory stage routing decisions are immutable.',
   'stage routing decisions cannot be deleted directly');
 
+-- Each planted decision names its stage's real position and pinned slug, which
+-- the decision table validates against the admission.
 create function pg_temp.insert_decision(p_label text, p_stage integer, p_patch jsonb) returns void language sql as $$
   insert into public.session_factory_stage_routing_decisions
   select * from jsonb_populate_record(null::public.session_factory_stage_routing_decisions,
     jsonb_build_object('session_id', pg_temp.sid(p_label), 'stage_id', pg_temp.rid(p_stage),
       'workspace_id', pg_temp.rid(10), 'factory_id', pg_temp.factory(), 'activation_number', 1,
-      'stage_position', 1, 'stage_slug', 'fixture', 'decision', pg_temp.shadow(),
-      'created_at', clock_timestamp()) || p_patch)
+      'stage_position', p_stage - 20, 'stage_slug', (select stage->>'slug' from jsonb_array_elements(
+        pg_temp.definition()->'stages') stage where stage->>'id' = pg_temp.rid(p_stage)::text),
+      'decision', pg_temp.shadow(), 'created_at', clock_timestamp()) || p_patch)
 $$;
 select throws_ok($$select pg_temp.insert_decision('stage', 23, jsonb_build_object('decision',
     pg_temp.decision(pg_temp.execution('gpt-5.5-ship', 'ship-key')), 'execution', pg_temp.execution('gpt-5.5-ship', 'ship-key'),
@@ -455,6 +458,38 @@ from (values
   (jsonb_build_object('canary_id', pg_temp.rid(700), 'canary_arm', 'baseline', 'canary_eligible', true,
     'canary_bucket', 1, 'canary_baseline_execution', '[]'::jsonb), 'a baseline execution is an object')
 ) invalid(patch, description);
+-- A routed execution names its exact configuration and benchmark candidate, and
+-- a decision names its stage by the admission's position and the pinned slug.
+select throws_ok(format('select pg_temp.insert_decision(%L, 24, %L)', 'stage', patch), '23514', message, description)
+from (values
+  (jsonb_build_object('decision', pg_temp.decision(pg_temp.execution('m', 'k')) - 'configuration',
+    'execution', pg_temp.execution('m', 'k') - 'configuration'), null::text,
+    'a routed execution requires its configuration'),
+  (jsonb_build_object('decision', pg_temp.decision(pg_temp.execution('m', 'k')) - 'benchmarkCandidateKey',
+    'execution', pg_temp.execution('m', 'k') - 'benchmarkCandidateKey'), null,
+    'a routed execution requires its benchmark candidate'),
+  (jsonb_build_object('canary_id', pg_temp.rid(700), 'canary_arm', 'baseline', 'canary_eligible', true,
+    'canary_bucket', 1, 'canary_baseline_execution', pg_temp.execution('m', 'k') - 'configuration'), null,
+    'a canary baseline execution requires its configuration'),
+  (jsonb_build_object('canary_id', pg_temp.rid(700), 'canary_arm', 'baseline', 'canary_eligible', true,
+    'canary_bucket', 1, 'canary_baseline_execution', pg_temp.execution('m', ' ') - 'benchmarkCandidateKey'
+      || '{"benchmarkCandidateKey":" "}'), null, 'a canary baseline execution requires a named candidate'),
+  ('{"stage_position":3}'::jsonb,
+    'A stage routing decision must name a selected stage of its stage-scoped admission by position and pinned slug.',
+    'a decision position must be the stage''s position in the admission'),
+  ('{"stage_position":5}'::jsonb,
+    'A stage routing decision must name a selected stage of its stage-scoped admission by position and pinned slug.',
+    'a decision position must be within the admission''s selected stages'),
+  ('{"stage_slug":"plan"}'::jsonb,
+    'A stage routing decision must name a selected stage of its stage-scoped admission by position and pinned slug.',
+    'a decision slug must be the stage''s pinned slug'),
+  ('{"stage_slug":"Review"}'::jsonb,
+    'A stage routing decision must name a selected stage of its stage-scoped admission by position and pinned slug.',
+    'a decision slug matches exactly')
+) invalid(patch, message, description);
+select throws_ok($$select pg_temp.insert_decision('plain', 24, '{}')$$, '23514',
+  'A stage routing decision must name a selected stage of its stage-scoped admission by position and pinned slug.',
+  'a session-scoped admission holds no stage decisions');
 select throws_ok($$select pg_temp.insert_decision('stage', 24, '{"activation_number":2}')$$, '23503', null,
   'a decision belongs to the exact admission activation');
 select throws_ok(format('select pg_temp.insert_decision(%L, 24, %L)', 'stage',

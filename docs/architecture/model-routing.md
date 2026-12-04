@@ -33,11 +33,12 @@ Missing evidence follows `onUnavailable`. A configured zero floor or cost ceilin
 
 ## Stage-scoped routing decisions (storage)
 
-The database can store routing decisions per stage. Nothing writes this scope yet, so every admission still uses the session scope described above.
+The database can store routing decisions per stage. Only a version 2 policy writes this scope (see [Stage-scoped admission](#stage-scoped-admission-dark)), and the compiler and app still refuse version 2, so every admission in production still uses the session scope described above.
 
 - `session_factory_admission_inputs.routing_scope` is `session` by default. In session scope, the admission's single decision and execution apply to every stage. Existing sessions keep this scope permanently.
 - In `stage` scope, `session_factory_stage_routing_decisions` holds one immutable row per routed stage. Each row has the stage's 1-based position in `selected_stage_ids`, its pinned slug, the decision and execution, and any canary assignment. The decision, execution and canary checks match the admission columns. A session can have at most one canary-eligible stage. Only the service role can read the table, and nobody can write to it directly. Rows are deleted only when their session or workspace is purged.
-- `session_factory_routing_overrides.stage_id` scopes an override to one routed stage. The scope of the admission decides which overrides apply:
+- Each decision row must name its admission's exact activation, which must be stage-scoped. Its position must hold its stage in `selected_stage_ids`, and its slug must equal that stage's pinned slug exactly. A routed execution and a canary baseline execution must each carry an object `configuration` and a non-blank `benchmarkCandidateKey`.
+- `session_factory_routing_overrides.stage_id` scopes an override to one routed stage. A session has at most one override per stage, and at most one session-wide override (`unique nulls not distinct (session_id, stage_id)`). The scope of the admission decides which overrides apply:
   - In session scope, only an override with a null `stage_id` applies, to the whole session, as before. An override with a stage is ignored.
   - In stage scope, an override applies only when its `stage_id` equals the decision's stage. An override with a null `stage_id` is ignored.
 
@@ -74,6 +75,27 @@ The database can also scope routing evidence to one stage. Nothing uses this unt
 - A benchmark task records the stage of the run it was captured from in `source_provenance.stageSlug`. A trial matches a stage only when that slug equals the stage slug exactly, with no case folding or trimming. A task with a null or missing `stageSlug` matches no stage.
 - `internal.factory_model_routing_evidence_reason` and `internal.check_factory_model_routing_target` take an optional stage slug. With a slug, the evidence requirements apply to the matching trials only. A stage with no matching trials returns `evidence_unavailable`. Without a slug, both return exactly what they did before.
 - Draft qualification uses stage-matched evidence only for a draft whose `modelRouting.version` is `2`. A rule then counts only the trials whose stage slug equals its task class slug, for quality, sample size, cost, latency, and recommendation. The receipt adds `evidenceStageSlug` and keeps its version 1 or 2 cost format. Version 1 drafts and receipts are unchanged.
+- Admission of a version 2 policy checks each rule's targets against the evidence of the stage being routed.
+
+### Stage-scoped admission (dark)
+
+A pinned policy with `modelRouting.version = 2` opts the session into stage scope. The TypeScript contract and compiler still reject version 2, so only a definition written directly to the database can reach this path.
+
+- A version 2 policy must set `onUnmatched` to escalate. The resolver reports any other kind as `invalid_policy`, and admission refuses it (`PT422`).
+- The admission row records `routing_scope = 'stage'` and leaves its own routing decision, execution and canary columns null.
+- After the admission row is inserted, admission resolves every selected stage by its pinned slug. A stage whose rule matches gets one decision row, at its position and with its slug. An unmatched stage gets no row and runs on its own runtime or the definition agent.
+- In shadow mode every matched stage gets a shadow row, including an escalation, and nothing is routed.
+- In active mode a stage whose decision is selected gets an active row with its execution. A stage that escalates runs unrouted, on its own runtime or the definition agent. Its row keeps the escalation and its reason as an unapplied decision: shadow mode, with no execution. Run Inspector shows that reason for the stage's runs. Admission still refuses a selected target that is not among the activation's reviewed targets.
+- Under a canary, only a stage whose slug and class match the canary is eligible. Admission refuses a session with two eligible stages. The eligible stage's row holds the arm, the bucket from the admission's activation number, and the baseline execution on the baseline arm. Every other stage whose decision is selected gets an ineligible baseline row, as an ineligible version 1 session does. An ineligible stage that escalates gets no row and runs unrouted. As in version 1, the candidate arm refuses an escalation.
+- `create_session_command_with_routing_override` accepts an optional `stageId` in the override. A version 2 policy requires it, and a version 1 policy refuses it (`22023`). The stage must have a selected decision whose rule the override names. The override applies to that stage only, and the first run is restamped only when the override is for the first stage. A replay matches the stage as well.
+- `routing_decision_stage_id` on attempt manifests is still set by the existing trigger.
+
+Still version 1 only (enabling slice):
+
+- `activate_reviewed_factory_routing` refuses version 2. It also needs to refuse an unmatched fallback and to check targets with each class slug as the stage slug.
+- `activate_factory_routing_canary` requires the class to match the first stage's slug.
+- Rollback and improvement routing (`record_factory_improvement_routing`, `assert_factory_improvement_routing_targets`) are untested with version 2.
+- `create_factory_workflow_child` compares only the current stage's pinned definition. A version 2 child whose first stage is unrouted but whose later stage is routed is not refused.
 
 ## Preview and inspect
 
