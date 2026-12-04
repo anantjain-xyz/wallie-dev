@@ -148,8 +148,44 @@ describe("model price rows", () => {
       `This comparison pinned the price entered on ${entered}. Its cost was measured, so the price isn’t used.`,
     );
     expect(modelPriceStatusText({ ...tiny, status: "pinned", pinned })).toBe(
-      `This comparison pinned the price entered on ${entered}, but some trials have no token usage, so their cost stays unavailable.`,
+      `This comparison pinned the price entered on ${entered}, but cost is not available yet for some trials.`,
     );
+  });
+
+  it("does not blame token usage when the frontier cannot say why cost is missing", () => {
+    // The frontier counts unavailable and pending cost per configuration but
+    // does not say whether execution tokens or the scorer's cost is missing.
+    const entered = formatUtcDate(pinned.createdAt);
+    for (const counts of [
+      { unavailableTrials: 12, pendingTrials: 0 },
+      { unavailableTrials: 0, pendingTrials: 3 },
+    ]) {
+      const items = [frontier.items[3]].map((item) => ({
+        ...item,
+        priceRevision: pinned,
+        cost: { ...item.cost, ...counts },
+      }));
+      const [row] = modelPriceRows(items, new Map());
+      expect(row.status).toBe("pinned");
+      expect(modelPriceStatusText(row)).toBe(
+        `This comparison pinned the price entered on ${entered}, but cost is not available yet for some trials.`,
+      );
+      expect(modelPriceStatusText(row)).not.toMatch(/token usage/);
+    }
+  });
+
+  it("carries the stored rates of the pinned revision, not the current ones", () => {
+    const pinnedRates = { ...price(pinned.id, "openai/model-small"), inputUsdPerMillion: "1" };
+    const current = price(fixtureId(83), "openai/model-small", 2);
+    const [, small] = modelPriceRows(
+      frontier.items,
+      new Map([["openai/model-small", current]]),
+      new Map([[pinned.id, pinnedRates]]),
+    );
+    expect(small.pinnedPrice).toEqual(pinnedRates);
+    expect(small.current).toEqual(current);
+    const [, unread] = modelPriceRows(frontier.items, new Map([["openai/model-small", current]]));
+    expect(unread.pinnedPrice).toBeNull();
   });
 });
 

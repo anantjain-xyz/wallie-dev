@@ -31,11 +31,20 @@ const current: BenchmarkModelPrice = {
   createdAt: "2026-12-02T09:00:00Z",
 };
 const pinned = { id: fixtureId(92), revision: 1, createdAt: "2026-11-20T09:00:00Z" };
+const pinnedPrice: BenchmarkModelPrice = {
+  ...current,
+  ...pinned,
+  inputUsdPerMillion: "3.75",
+  cachedInputUsdPerMillion: "0.5",
+  outputUsdPerMillion: "15",
+  sourceNote: "November price list",
+};
 const rows: ModelPriceRow[] = [
   {
     modelKey: "openai/model-small",
     configurationCount: 2,
     pinned,
+    pinnedPrice,
     current,
     unavailableCount: 0,
     pricedCount: 2,
@@ -45,6 +54,7 @@ const rows: ModelPriceRow[] = [
     modelKey: "openai/model-tiny",
     configurationCount: 1,
     pinned: null,
+    pinnedPrice: null,
     current: null,
     unavailableCount: 1,
     pricedCount: 0,
@@ -52,12 +62,16 @@ const rows: ModelPriceRow[] = [
   },
 ];
 
-function renderPrices(canManage: boolean) {
+function renderPrices(canManage: boolean, priceRows = rows) {
   return render(
     <PortalRootProvider>
-      <BenchmarkModelPrices canManage={canManage} rows={rows} workspaceId={workspaceId} />
+      <BenchmarkModelPrices canManage={canManage} rows={priceRows} workspaceId={workspaceId} />
     </PortalRootProvider>,
   );
+}
+
+function facts(article: HTMLElement, label: string) {
+  return within(article).getByRole("heading", { name: label }).parentElement as HTMLElement;
 }
 
 beforeEach(() => refresh.mockReset());
@@ -92,7 +106,8 @@ describe("model prices section", () => {
     expect(section).toHaveTextContent("Only workspace owners and admins can enter model prices.");
   });
 
-  it("lets a manager save a price with the revision it was editing", async () => {
+  it("lets a manager save a price, reloading the stored revision after a conflict", async () => {
+    const stored = { ...current, revision: 3, id: fixtureId(93), sourceNote: "Saved by a peer" };
     const fetchPrice = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(
@@ -101,9 +116,8 @@ describe("model prices section", () => {
           { status: 409 },
         ),
       )
-      .mockResolvedValueOnce(
-        Response.json({ price: { ...current, revision: 3, id: fixtureId(93) }, canManage: true }),
-      );
+      .mockResolvedValueOnce(Response.json({ price: stored, canManage: true }))
+      .mockResolvedValueOnce(Response.json({ price: stored, canManage: true }));
     vi.stubGlobal("fetch", fetchPrice);
     renderPrices(true);
 
@@ -128,6 +142,20 @@ describe("model prices section", () => {
 
     fireEvent.click(dialog.getByRole("button", { name: "Save price" }));
     expect(await dialog.findByRole("alert")).toHaveTextContent("The model price changed.");
+    expect(
+      await dialog.findByText(
+        "The saved price is now revision 3. Check it, then save again to replace it. Your entries are kept.",
+      ),
+    ).toBeVisible();
+    expect(dialog.getByText("Saved by a peer")).toBeVisible();
+    expect(fetchPrice.mock.calls[1][0]).toBe(
+      `/api/workspaces/${workspaceId}/benchmark-model-prices?modelKey=openai%2Fmodel-small`,
+    );
+    expect(dialog.getByRole("textbox", { name: "Input" })).toHaveValue("1.25");
+    expect(dialog.getByRole("textbox", { name: "Cached input (optional)" })).toHaveValue("0.125");
+    expect(dialog.getByRole("textbox", { name: "Source note" })).toHaveValue(
+      "Provider price list, 3 Dec",
+    );
     expect(refresh).not.toHaveBeenCalled();
 
     fireEvent.click(dialog.getByRole("button", { name: "Save price" }));
@@ -138,12 +166,16 @@ describe("model prices section", () => {
     );
     await waitFor(() => expect(trigger).toHaveFocus());
 
-    const [endpoint, options] = fetchPrice.mock.calls[1];
+    expect(
+      benchmarkModelPriceUpdateSchema.parse(JSON.parse(String(fetchPrice.mock.calls[0][1]?.body)))
+        .expectedRevision,
+    ).toBe(2);
+    const [endpoint, options] = fetchPrice.mock.calls[2];
     expect(endpoint).toBe(`/api/workspaces/${workspaceId}/benchmark-model-prices`);
     expect(options?.method).toBe("PUT");
     expect(benchmarkModelPriceUpdateSchema.parse(JSON.parse(String(options?.body)))).toEqual({
       modelKey: "openai/model-small",
-      expectedRevision: 2,
+      expectedRevision: 3,
       inputUsdPerMillion: "1.25",
       cachedInputUsdPerMillion: "0.125",
       outputUsdPerMillion: "10.000000",
@@ -188,6 +220,86 @@ describe("model prices section", () => {
       expectedRevision: 0,
       cachedInputUsdPerMillion: null,
     });
+  });
+
+  it("reloads the stored price after a failed save, keeping what was typed", async () => {
+    const fetchPrice = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(Response.json({ price: current, canManage: true }))
+      .mockResolvedValueOnce(Response.json({ error: "Could not save." }, { status: 500 }))
+      .mockResolvedValueOnce(Response.json({ error: "Down." }, { status: 500 }));
+    vi.stubGlobal("fetch", fetchPrice);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    renderPrices(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Update price for openai/model-small" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Update model price" }));
+    fireEvent.change(dialog.getByRole("textbox", { name: "Output" }), {
+      target: { value: "12" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "Save price" }));
+    expect(
+      await dialog.findByText(
+        "The saved price is now revision 2. Check it, then save again to replace it. Your entries are kept.",
+      ),
+    ).toBeVisible();
+    expect(dialog.getByRole("textbox", { name: "Output" })).toHaveValue("12");
+
+    // When the stored price cannot be read either, say so instead of guessing.
+    fireEvent.click(dialog.getByRole("button", { name: "Save price" }));
+    expect(
+      await dialog.findByText(
+        "The saved price could not be checked. Close this dialog and reload the page before saving again.",
+      ),
+    ).toBeVisible();
+    expect(fetchPrice).toHaveBeenCalledTimes(4);
+    expect(dialog.getByRole("textbox", { name: "Output" })).toHaveValue("12");
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("shows the rates this comparison used beside the current ones when they differ", () => {
+    renderPrices(false);
+    const small = screen.getByRole("article", { name: "openai/model-small" });
+    const used = facts(small, "Used by this comparison");
+    expect(used).toHaveTextContent("$3.75 per million tokens");
+    expect(used).toHaveTextContent("$0.5 per million tokens");
+    expect(used).toHaveTextContent("$15 per million tokens");
+    expect(used).toHaveTextContent("November price list");
+    expect(used).toHaveTextContent(`${formatUtcDate(pinned.createdAt)} · Revision 1`);
+    const future = facts(small, "Current price, for future comparisons");
+    expect(future).toHaveTextContent("$2.5 per million tokens");
+    expect(future).toHaveTextContent("Provider price list");
+    expect(future).toHaveTextContent(`${formatUtcDate(current.createdAt)} · Revision 2`);
+  });
+
+  it("keeps one price display when the comparison used the current price", () => {
+    renderPrices(false, [{ ...rows[0], pinned: current, pinnedPrice: current, status: "pinned" }]);
+    const small = screen.getByRole("article", { name: "openai/model-small" });
+    expect(within(small).getAllByRole("heading", { level: 4 })).toHaveLength(1);
+    expect(facts(small, "Current price, used here")).toHaveTextContent("Revision 2");
+    expect(within(small).queryByText("Used by this comparison")).toBeNull();
+  });
+
+  it("falls back to the pinned revision and date when its rates were not read", () => {
+    renderPrices(false, [{ ...rows[0], pinnedPrice: null }]);
+    const small = screen.getByRole("article", { name: "openai/model-small" });
+    expect(small).toHaveTextContent(
+      `Pinned in this comparison: revision 1, entered ${formatUtcDate(pinned.createdAt)}.`,
+    );
+  });
+
+  it("says prices could not be loaded, distinct from no price entered, and offers a retry", () => {
+    render(<BenchmarkModelPrices canManage loadFailed rows={rows} workspaceId={workspaceId} />);
+    const section = screen.getByRole("region", { name: "Model prices" });
+    expect(section).toHaveAttribute("id", "model-prices");
+    expect(within(section).getByRole("alert")).toHaveTextContent(
+      "Model prices could not be loaded.",
+    );
+    expect(section).not.toHaveTextContent("No price entered");
+    expect(within(section).queryByRole("button", { name: /Enter price|Update price/ })).toBeNull();
+    fireEvent.click(within(section).getByRole("button", { name: "Try again" }));
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 
   it("renders nothing when no configuration has an exact model key", () => {
