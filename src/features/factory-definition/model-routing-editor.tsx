@@ -559,7 +559,7 @@ export function ModelRoutingEditor({
                               aria-invalid={slugMessage ? true : undefined}
                               className="ui-input font-mono"
                               id={slugFieldId}
-                              maxLength={60}
+                              maxLength={64}
                               onChange={(event) =>
                                 update({
                                   taskClasses: taskClasses.map((item) =>

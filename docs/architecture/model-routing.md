@@ -79,7 +79,7 @@ The database can also scope routing evidence to one stage. Only version 2 polici
 
 ### Stage-scoped admission
 
-A pinned policy with `modelRouting.version = 2` opts the session into stage scope. The contract and compiler accept version 2 when it escalates unmatched stages and every task class slug names a stage of the definition.
+A pinned policy with `modelRouting.version = 2` opts the session into stage scope. The contract accepts version 2. The compiler requires a version 2 policy to escalate unmatched stages and every task class slug to name a stage of the definition.
 
 - A version 2 policy must set `onUnmatched` to escalate. The resolver reports any other kind as `invalid_policy`, and admission refuses it (`PT422`).
 - The admission row records `routing_scope = 'stage'` and leaves its own routing decision, execution and canary columns null.
@@ -122,6 +122,8 @@ To run Plan on model A and Build on model B:
 - **Evidence-backed choice:** choose one decision per stage, add classes `plan` and `build`, and give each a rule with the qualified configuration for that stage. Apply benchmark findings with the stage's slug as the task class slug, preview each stage against the saved draft, then publish in shadow mode and activate reviewed routing.
 
 A canary under version 2 targets the rule of one stage. Its share and its comparison apply to that stage's runs only, and at most one stage of a session can be in the canary. A one-task override at session creation names the stage it applies to; other stages keep the policy's decision.
+
+An application build from before version 2 cannot read a version 2 definition. Before rolling the app back to such a build, restore a version 1 activation.
 
 Under session scope, MCP credential resolution still compares a routed run with the definition's own runtime, so a routed run whose model differs from it is refused (`42501`).
 

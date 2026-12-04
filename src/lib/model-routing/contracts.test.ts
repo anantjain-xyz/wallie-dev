@@ -274,6 +274,18 @@ describe("per-stage (version 2) routing policy contract", () => {
     expect(isStageScopedRouting(undefined)).toBe(false);
   });
 
+  it("accepts a task class slug as long as the longest stage slug", () => {
+    const slug = "a".repeat(64);
+    const taskClasses = [{ ...stagePolicy.taskClasses[0], slug }, stagePolicy.taskClasses[1]];
+    expect(modelRoutingPolicySchema.safeParse({ ...stagePolicy, taskClasses }).success).toBe(true);
+    expect(
+      modelRoutingPolicySchema.safeParse({
+        ...stagePolicy,
+        taskClasses: [{ ...taskClasses[0], slug: `${slug}a` }, taskClasses[1]],
+      }).success,
+    ).toBe(false);
+  });
+
   it("still accepts an unmatched fallback under version 1", () => {
     const onUnmatched = { kind: "fallback", configuration, constraints };
     expect(modelRoutingPolicySchema.parse({ ...policy, onUnmatched }).onUnmatched).toEqual(
@@ -282,16 +294,19 @@ describe("per-stage (version 2) routing policy contract", () => {
   });
 
   it("requires version 2 to escalate unmatched stages", () => {
-    const result = modelRoutingPolicySchema.safeParse({
+    const fallback = modelRoutingPolicySchema.parse({
       ...stagePolicy,
       onUnmatched: { kind: "fallback", configuration, constraints },
     });
-    expect(result.error?.issues).toEqual([
-      expect.objectContaining({
+    expect(modelRoutingStageDiagnostics(fallback, [{ slug: "plan" }, { slug: "build" }])).toEqual([
+      {
         path: ["onUnmatched", "kind"],
         message: expect.stringContaining("must escalate unmatched stages"),
-      }),
+      },
     ]);
+    expect(modelRoutingStageDiagnostics({ ...fallback, version: 1 }, [{ slug: "plan" }])).toEqual(
+      [],
+    );
   });
 
   it.each([0, 3, "2"])("rejects policy version %j", (version) => {
