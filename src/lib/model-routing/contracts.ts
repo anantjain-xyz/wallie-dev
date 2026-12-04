@@ -112,7 +112,7 @@ export const modelRoutingPolicySchema = z
         code: z.ZodIssueCode.custom,
         path: ["onUnmatched", "kind"],
         message:
-          "A per-stage policy (version 2) must escalate unmatched stages. A stage without a rule runs on its own runtime.",
+          "A per-stage policy (version 2) must escalate unmatched stages. A stage without a rule runs unrouted on the factory's agent.",
       });
     }
     const classIds = new Set<z.infer<typeof taskClassId>>();
