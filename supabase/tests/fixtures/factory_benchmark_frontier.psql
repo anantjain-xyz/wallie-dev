@@ -126,9 +126,14 @@ create temp table frontier_judge as
 select * from public.configure_factory_judge_profile(pg_temp.live_id(11),pg_temp.live_id(1),0,
   'openai/gpt-example','openai',false,false,'v2.' || repeat('a',16) || '.synthetic.' || repeat('b',22));
 
+-- p_requests optionally replaces the single 40-in/12-out completion with a list
+-- of requests: {"status":"completed"|"failed"|"open","input","output","cached","reasoning"}.
+-- An open request is never settled, so closing inference marks it unavailable.
 create function pg_temp.frontier_execute(p_unpriced_position integer default null,
-  p_latency_floor_ms integer default 0, p_mismatched_position integer default null) returns void language plpgsql as $$
+  p_latency_floor_ms integer default 0, p_mismatched_position integer default null,
+  p_requests jsonb default null) returns void language plpgsql as $$
 declare
+  usage jsonb;
   dispatch record;
   trial record;
   claim jsonb;
@@ -165,9 +170,19 @@ begin
   input_bundle := repeat(case when trial.comparison_position = p_mismatched_position then 'd' else 'c' end,64);
   if not public.enable_factory_benchmark_live_inference(trial.id,trial.job_id,trial.run_id,trial.attempt_count,sandbox_id,
     repeat('b',64),input_bundle,repeat('a',64)) then raise exception 'Could not authorize frontier provider inference.'; end if;
-  request_id := (public.begin_factory_benchmark_inference_request('team_live','prj_live',sandbox_id,repeat('d',64))->>'requestId')::uuid;
-  if not public.finish_factory_benchmark_inference_request(request_id,'completed','gpt-4.1-2025-04-14',40,12)
-  then raise exception 'Could not retain exact frontier provider outcome.'; end if;
+  if p_requests is null then
+    request_id := (public.begin_factory_benchmark_inference_request('team_live','prj_live',sandbox_id,repeat('d',64))->>'requestId')::uuid;
+    if not public.finish_factory_benchmark_inference_request(request_id,'completed','gpt-4.1-2025-04-14',40,12)
+    then raise exception 'Could not retain exact frontier provider outcome.'; end if;
+  else
+    for usage in select value from jsonb_array_elements(p_requests) loop
+      request_id := (public.begin_factory_benchmark_inference_request('team_live','prj_live',sandbox_id,repeat('d',64))->>'requestId')::uuid;
+      if usage->>'status' <> 'open' and not public.finish_factory_benchmark_inference_request(request_id,usage->>'status',
+        'gpt-4.1-2025-04-14',(usage->>'input')::integer,(usage->>'output')::integer,
+        (usage->>'cached')::integer,(usage->>'reasoning')::integer)
+      then raise exception 'Could not retain exact frontier provider outcome.'; end if;
+    end loop;
+  end if;
   cost := case trial.comparison_position when 1 then 0.06 when 2 then 0.14 when 3 then 0.18
     when 4 then case when trial.repetition = 5 then null else 0.001 end when 5 then 0.068 end;
   if cost is not null and trial.comparison_position is distinct from p_unpriced_position

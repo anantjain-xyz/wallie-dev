@@ -5,6 +5,22 @@
 
 export type BenchmarkInferenceHarness = "codex" | "opencode";
 
+type UsageFieldPath = readonly [string, ...string[]];
+
+/**
+ * Where a provider reports token usage, as field paths inside the response's
+ * usage object. Input includes the cached share and output includes reasoning,
+ * so reasoning is billed once as output; both details are optional and unknown
+ * when absent. A provider whose output excludes reasoning needs an adapter
+ * that restores this shape before settlement.
+ */
+export type BenchmarkInferenceUsagePaths = {
+  readonly inputTokens: UsageFieldPath;
+  readonly outputTokens: UsageFieldPath;
+  readonly cachedInputTokens: UsageFieldPath;
+  readonly reasoningOutputTokens: UsageFieldPath;
+};
+
 type BenchmarkInferenceProviderFacts = {
   /** Registry key. Also the OpenCode provider id and the canonical model key prefix. */
   readonly providerId: string;
@@ -27,6 +43,7 @@ type BenchmarkInferenceProviderFacts = {
   readonly modelIdPattern: RegExp;
   /** Where the relay reads the model the provider actually served. */
   readonly observedModelSource: "response.model";
+  readonly usage: BenchmarkInferenceUsagePaths;
   /** App path of the relay route the sandbox proxy forwards to. */
   readonly relayPath: string;
   /** CLIs that may replay against this provider. */
@@ -56,6 +73,12 @@ export const BENCHMARK_INFERENCE_PROVIDERS = {
     authHeader: { name: "Authorization", scheme: "Bearer" },
     modelIdPattern: /^gpt-[a-z0-9.-]+-[0-9]{4}-[0-9]{2}-[0-9]{2}$/,
     observedModelSource: "response.model",
+    usage: {
+      inputTokens: ["input_tokens"],
+      outputTokens: ["output_tokens"],
+      cachedInputTokens: ["input_tokens_details", "cached_tokens"],
+      reasoningOutputTokens: ["output_tokens_details", "reasoning_tokens"],
+    },
     relayPath: "/api/internal/benchmark-openai",
     harnesses: ["codex", "opencode"],
     opencode: { npm: "@ai-sdk/openai", baseURL: "https://api.openai.com/v1" },

@@ -354,12 +354,19 @@ Workspace members can read prices. Only workspace deletion removes them.
 | Cached input tokens, when usage separates them | Cached-input price, or the input price when none is entered |
 | Output tokens, including reasoning tokens      | Output price                                                |
 
-The live OpenAI Responses relay records input tokens with the cached share
-included and does not separate it, so every input token is billed at the input
-price. When the provider charges less for cached input, priced cost is an upper
-bound. Missing or partial token usage leaves the trial's cost unavailable,
-never zero. Prices have at most six decimal places. Token counts times prices
-divided by one million are exact, with at most twelve decimal places, so
+The live relay records each request's input and output tokens and, when the
+provider reports them, its cached-input and reasoning token counts. The trial's
+inference receipt sums each detail only when every request in the trial
+reported it; otherwise the detail is unknown, never zero. When the cached count
+is known, priced cost bills that share at the cached-input price and the rest
+of the input at the input price. When it is unknown, as for trials recorded
+before Wallie kept it, every input token is billed at the input price, so
+priced cost is an upper bound when the provider charges less for cached input.
+Reasoning tokens are part of output tokens and are billed once, at the output
+price; Wallie records them for reporting only. Missing or partial token usage
+leaves the trial's cost unavailable, never zero. Prices have at most six
+decimal places. Token counts times prices divided by one million are exact,
+with at most twelve decimal places, so
 Wallie does not round a trial's priced cost. Means use the same exact decimal
 division as measured cost.
 
