@@ -10,6 +10,10 @@ import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
 import { decryptSecretValue } from "@/lib/secrets/crypto";
 
 import {
+  isAcceptedBenchmarkInferenceModel,
+  readBenchmarkInferenceObservedIdentity,
+} from "./inference-identity";
+import {
   benchmarkInferenceRelayTarget,
   UNSCOPED_BENCHMARK_INFERENCE_PROVIDER_ID,
   type BenchmarkInferenceProvider,
@@ -17,8 +21,8 @@ import {
 import { readBenchmarkInferenceUsage, type BenchmarkInferenceUsage } from "./inference-usage";
 
 // This relay implements the `openai-responses` wire protocol. Provider facts
-// (URLs, auth header, model ids, usage fields) come from the inference provider
-// registry.
+// (URLs, auth header, model ids, observed model identity and pinning, usage
+// fields) come from the inference provider registry.
 const maxRequestBytes = 1024 * 1024;
 const maxResponseBytes = 8 * 1024 * 1024;
 const rpcTimeoutMs = 5_000;
@@ -190,11 +194,15 @@ const permitSchema = z.object({
   // A database from before connections were provider-scoped omits it.
   providerId: z.string().max(64).optional(),
 });
-const responseSchema = z.object({
-  model: z.string().min(1).max(200),
-  status: z.string().optional(),
-  usage: z.unknown().optional(),
-});
+// Other response fields pass through so the provider's identity source can
+// read them; validation is unchanged.
+const responseSchema = z
+  .object({
+    model: z.string().min(1).max(200),
+    status: z.string().optional(),
+    usage: z.unknown().optional(),
+  })
+  .passthrough();
 const eventSchema = z.object({
   type: z
     .string()
@@ -207,6 +215,7 @@ type Identity = Pick<ProxyMeta, "teamId" | "projectId" | "sandboxId">;
 type Settlement = {
   status: "completed" | "failed" | "unavailable";
   observedModel?: string;
+  observedFingerprint?: string;
 } & Partial<BenchmarkInferenceUsage>;
 
 export type BenchmarkInferenceRelayStore = {
@@ -259,6 +268,9 @@ export function createBenchmarkInferenceRelayStore(
           p_request_id: requestId,
           p_status: result.status,
           ...(result.observedModel ? { p_observed_model: result.observedModel } : {}),
+          ...(result.observedFingerprint
+            ? { p_observed_fingerprint: result.observedFingerprint }
+            : {}),
           ...(result.inputTokens !== undefined ? { p_input_tokens: result.inputTokens } : {}),
           ...(result.outputTokens !== undefined ? { p_output_tokens: result.outputTokens } : {}),
           ...(result.cachedInputTokens !== undefined
@@ -400,14 +412,33 @@ async function* responseFrames(body: ReadableStream<Uint8Array>, signal: AbortSi
   if (pending.trim()) throw new Error("Benchmark inference SSE frame was incomplete.");
 }
 
+/**
+ * The identity a response reported, when it satisfies the provider's pinning
+ * policy for the requested model; undefined otherwise.
+ */
+function acceptedIdentity(
+  provider: BenchmarkInferenceProvider,
+  expectedModel: string,
+  response: z.infer<typeof responseSchema>,
+) {
+  const identity = readBenchmarkInferenceObservedIdentity(provider, response);
+  return identity && isAcceptedBenchmarkInferenceModel(provider, expectedModel, identity.model)
+    ? identity
+    : undefined;
+}
+
 function observedSettlement(
   provider: BenchmarkInferenceProvider,
+  expectedModel: string,
   status: "completed" | "failed",
   response: z.infer<typeof responseSchema>,
 ) {
+  const identity = acceptedIdentity(provider, expectedModel, response);
+  if (!identity) return { status: "failed" } satisfies Settlement;
   return {
     status,
-    observedModel: response.model,
+    observedModel: identity.model,
+    ...(identity.fingerprint ? { observedFingerprint: identity.fingerprint } : {}),
     ...readBenchmarkInferenceUsage(provider, response.usage),
   } satisfies Settlement;
 }
@@ -428,7 +459,7 @@ function relayStream(
         if (next.done) throw new Error("Missing terminal benchmark inference event.");
         const { data, event } = next.value;
         const response = event.response;
-        if (response && response.model !== expectedModel) {
+        if (response && !acceptedIdentity(provider, expectedModel, response)) {
           await runtime.settle({ status: "failed" });
           throw new Error("Unexpected benchmark inference model.");
         }
@@ -439,7 +470,9 @@ function relayStream(
           event.type === "error"
         ) {
           await runtime.settle(
-            response ? observedSettlement(provider, "failed", response) : { status: "failed" },
+            response
+              ? observedSettlement(provider, expectedModel, "failed", response)
+              : { status: "failed" },
           );
           throw new Error("Benchmark inference failed.");
         }
@@ -451,7 +484,9 @@ function relayStream(
           if (
             !response ||
             response.status !== "completed" ||
-            !(await runtime.settle(observedSettlement(provider, "completed", response))) ||
+            !(await runtime.settle(
+              observedSettlement(provider, expectedModel, "completed", response),
+            )) ||
             runtime.signal.aborted
           )
             throw new Error("Benchmark inference could not be settled.");
@@ -580,13 +615,13 @@ export async function relayBenchmarkInference(
     for await (const chunk of responseText(upstream.body, runtime.signal)) chunks.push(chunk);
     const data = chunks.join("");
     const outcome = responseSchema.parse(JSON.parse(data));
-    if (outcome.model !== permit.model) {
+    if (!acceptedIdentity(provider, permit.model, outcome)) {
       await runtime.settle({ status: "failed" });
       return reply(502);
     }
     const completed = outcome.status === "completed";
     const settled = await runtime.settle(
-      observedSettlement(provider, completed ? "completed" : "failed", outcome),
+      observedSettlement(provider, permit.model, completed ? "completed" : "failed", outcome),
     );
     return completed && settled && !runtime.signal.aborted
       ? new Response(data, { headers })

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { benchmarkInferenceReceiptIdentitySchema } from "./inference-identity";
 import {
   benchmarkInferenceNativeModel,
   benchmarkInferenceProviderForRunner,
@@ -83,9 +84,10 @@ export function qualifiedTrialInferenceProvider(
 export const qualifiedSandboxBindingSchema = z.object({
   signedSandboxId: z.string().min(1).max(256),
 });
-export const qualifiedInferenceReceiptSchema = z.object({
+// The provider's identity policy, not a model pattern, decides whether the
+// reported model is accepted: see isAcceptedBenchmarkInferenceReceipt.
+export const qualifiedInferenceReceiptSchema = benchmarkInferenceReceiptIdentitySchema.extend({
   inferenceReceiptId: uuid,
-  observedModel: z.string().max(200).regex(modelSnapshot),
 });
 
 export const qualifiedTrialResultSchema = z.object({

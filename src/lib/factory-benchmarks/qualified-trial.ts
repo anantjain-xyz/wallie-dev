@@ -22,6 +22,7 @@ import type { Database, Tables } from "@/lib/supabase/database.types";
 import { readValidationIdentity } from "@/lib/validation-evidence/capture";
 import { uploadWorkspaceObject } from "@/lib/workspaces/resource-operations";
 
+import { isAcceptedBenchmarkInferenceReceipt } from "./inference-identity";
 import {
   benchmarkInferenceProviderForRunner,
   type BenchmarkInferenceProvider,
@@ -282,7 +283,7 @@ export async function runQualifiedBenchmarkTrial(input: BenchmarkJob) {
               closed &&
               !closed.error &&
               parsed.success &&
-              parsed.data.observedModel === candidate.upstreamModel
+              isAcceptedBenchmarkInferenceReceipt(provider, candidate.upstreamModel, parsed.data)
             )
               receipt = parsed.data;
           }

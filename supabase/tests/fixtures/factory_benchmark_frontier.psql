@@ -127,7 +127,8 @@ select * from public.configure_factory_judge_profile(pg_temp.live_id(11),pg_temp
   'openai/gpt-example','openai',false,false,'v2.' || repeat('a',16) || '.synthetic.' || repeat('b',22));
 
 -- p_requests optionally replaces the single 40-in/12-out completion with a list
--- of requests: {"status":"completed"|"failed"|"open","input","output","cached","reasoning"}.
+-- of requests: {"status":"completed"|"failed"|"open","input","output","cached","reasoning"},
+-- optionally with the reported "model" (default the requested one) and "fingerprint".
 -- An open request is never settled, so closing inference marks it unavailable.
 create function pg_temp.frontier_execute(p_unpriced_position integer default null,
   p_latency_floor_ms integer default 0, p_mismatched_position integer default null,
@@ -178,8 +179,8 @@ begin
     for usage in select value from jsonb_array_elements(p_requests) loop
       request_id := (public.begin_factory_benchmark_inference_request('team_live','prj_live',sandbox_id,repeat('d',64))->>'requestId')::uuid;
       if usage->>'status' <> 'open' and not public.finish_factory_benchmark_inference_request(request_id,usage->>'status',
-        'gpt-4.1-2025-04-14',(usage->>'input')::integer,(usage->>'output')::integer,
-        (usage->>'cached')::integer,(usage->>'reasoning')::integer)
+        coalesce(usage->>'model','gpt-4.1-2025-04-14'),(usage->>'input')::integer,(usage->>'output')::integer,
+        (usage->>'cached')::integer,(usage->>'reasoning')::integer,usage->>'fingerprint')
       then raise exception 'Could not retain exact frontier provider outcome.'; end if;
     end loop;
   end if;

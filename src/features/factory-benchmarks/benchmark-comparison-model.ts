@@ -153,7 +153,22 @@ export function exclusionLabel(
     unavailable_cost: "No measured or priced cost for one or more trials",
     estimated_cost: "One or more trials have estimated cost",
     below_quality_floor: `Below the ${passRate(qualityFloorBps, 2)} floor`,
+    model_identity_changed: "The provider reported a different model across trials",
   }[reason];
+}
+
+/**
+ * A plain note for a model whose provider does not pin what a name serves, or
+ * null for a pinned model. Results hold only while the reported model stays
+ * the same.
+ */
+export function modelIdentityNote({ modelIdentity }: BenchmarkFrontierCandidate) {
+  if (!modelIdentity) return null;
+  if (modelIdentity.constant === true)
+    return "Provider-unpinned model. Every finished trial reported the same model.";
+  if (modelIdentity.constant === false)
+    return "Provider-unpinned model. The reported model changed, so these trials can’t be compared.";
+  return "Provider-unpinned model. The provider can change what this name runs.";
 }
 
 /** Reasons that clear once the remaining trials finish and are scored. */

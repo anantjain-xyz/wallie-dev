@@ -75,3 +75,117 @@ describe("benchmark frontier cost provenance", () => {
     ).toBe(false);
   });
 });
+
+describe("benchmark frontier model identity", () => {
+  function unpinnedFrontier(
+    modelIdentity: {
+      pinning: "provider-unpinned";
+      identityCount: number;
+      constant: boolean | null;
+    },
+    exclusions: ("model_identity_changed" | "incomplete_quality")[] = [],
+  ) {
+    const frontier = pricedFrontier();
+    return exclusions.length
+      ? {
+          ...frontier,
+          items: [
+            {
+              ...frontier.items[0],
+              status: "excluded" as const,
+              isRecommended: false,
+              exclusions,
+              modelIdentity,
+            },
+          ],
+          frontierCount: 0,
+          recommendation: unavailable,
+        }
+      : { ...frontier, items: [{ ...frontier.items[0], modelIdentity }] };
+  }
+  const unavailable = {
+    status: "unavailable",
+    reason: "no_eligible_candidate",
+    candidates: [],
+    candidateCount: 0,
+    meanCostUsd: null,
+    passRateBps: null,
+    costProvenance: null,
+  } as const;
+
+  it("leaves a pinned candidate without an identity object", () => {
+    expect(pricedFrontier().items[0].modelIdentity).toBeUndefined();
+  });
+
+  it("carries a provider-unpinned candidate's identity", () => {
+    const parsed = benchmarkFrontierSchema.parse(
+      unpinnedFrontier({ pinning: "provider-unpinned", identityCount: 1, constant: true }),
+    );
+    expect(parsed.items[0].modelIdentity).toEqual({
+      pinning: "provider-unpinned",
+      identityCount: 1,
+      constant: true,
+    });
+    expect(
+      benchmarkFrontierSchema.safeParse(
+        unpinnedFrontier({ pinning: "provider-unpinned", identityCount: 0, constant: null }),
+      ).success,
+    ).toBe(true);
+  });
+
+  it("requires the identity exclusion exactly when the identity changed", () => {
+    const changed = { pinning: "provider-unpinned" as const, identityCount: 2, constant: false };
+    expect(
+      benchmarkFrontierSchema.safeParse(unpinnedFrontier(changed, ["model_identity_changed"]))
+        .success,
+    ).toBe(true);
+    expect(benchmarkFrontierSchema.safeParse(unpinnedFrontier(changed)).success).toBe(false);
+    expect(
+      benchmarkFrontierSchema.safeParse(
+        unpinnedFrontier({ pinning: "provider-unpinned", identityCount: 1, constant: true }, [
+          "model_identity_changed",
+        ]),
+      ).success,
+    ).toBe(false);
+    const pinned = pricedFrontier();
+    expect(
+      benchmarkFrontierSchema.safeParse({
+        ...pinned,
+        items: [
+          {
+            ...pinned.items[0],
+            status: "excluded",
+            isRecommended: false,
+            exclusions: ["model_identity_changed"],
+          },
+        ],
+        frontierCount: 0,
+        recommendation: unavailable,
+      }).success,
+    ).toBe(false);
+  });
+
+  it.each([
+    ["a constant identity with two identities", { identityCount: 2, constant: true }],
+    ["an unknown identity with a count", { identityCount: 1, constant: null }],
+    ["a constant identity with none", { identityCount: 0, constant: true }],
+  ])("rejects %s", (_label, override) => {
+    expect(
+      benchmarkFrontierSchema.safeParse(
+        unpinnedFrontier({ pinning: "provider-unpinned", ...override }),
+      ).success,
+    ).toBe(false);
+  });
+
+  it("rejects an identity object for a pinned model", () => {
+    expect(
+      benchmarkFrontierSchema.safeParse(
+        unpinnedFrontier({
+          pinning: "pinned" as "provider-unpinned",
+          identityCount: 1,
+          constant: true,
+        }),
+      ).success,
+    ).toBe(false);
+  });
+});

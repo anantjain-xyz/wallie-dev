@@ -17,7 +17,8 @@ export type BenchmarkInferenceUsage = {
   reasoningOutputTokens?: number;
 };
 
-function field(value: unknown, path: readonly string[]) {
+/** Read a nested field of a JSON value; undefined when any step is missing. */
+export function responseField(value: unknown, path: readonly string[]) {
   let current = value;
   for (const key of path) {
     if (
@@ -43,11 +44,11 @@ export function readBenchmarkInferenceUsage(
   usage: unknown,
 ): BenchmarkInferenceUsage | undefined {
   const paths = provider.usage;
-  const input = tokenCount.safeParse(field(usage, paths.inputTokens));
-  const output = tokenCount.safeParse(field(usage, paths.outputTokens));
+  const input = tokenCount.safeParse(responseField(usage, paths.inputTokens));
+  const output = tokenCount.safeParse(responseField(usage, paths.outputTokens));
   if (!input.success || !output.success) return undefined;
-  const cached = tokenCount.safeParse(field(usage, paths.cachedInputTokens));
-  const reasoning = tokenCount.safeParse(field(usage, paths.reasoningOutputTokens));
+  const cached = tokenCount.safeParse(responseField(usage, paths.cachedInputTokens));
+  const reasoning = tokenCount.safeParse(responseField(usage, paths.reasoningOutputTokens));
   return {
     inputTokens: input.data,
     outputTokens: output.data,

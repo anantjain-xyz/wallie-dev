@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { buildFrontier, finishedSpecs, fixtureKey } from "./benchmark-comparison.fixtures";
 import {
   configurationNames,
+  exclusionLabel,
+  modelIdentityNote,
   qualityDifference,
   qualityRangeText,
   relativeCost,
@@ -85,4 +87,34 @@ it("compares cost relative to the reference and never against zero", () => {
   expect(relativeCost("1.2", "1")).toBe("costs 20% more");
   expect(relativeCost("1", "0")).toBeNull();
   expect(relativeCost(null, "1")).toBeNull();
+});
+
+describe("model identity labels", () => {
+  const [item] = buildFrontier().items;
+  const unpinned = (constant: boolean | null, identityCount: number) => ({
+    ...item,
+    modelIdentity: { pinning: "provider-unpinned" as const, identityCount, constant },
+  });
+
+  it("adds no note for a pinned model", () => {
+    expect(modelIdentityNote(item)).toBeNull();
+  });
+
+  it("labels a provider-unpinned model in plain words", () => {
+    expect(modelIdentityNote(unpinned(null, 0))).toBe(
+      "Provider-unpinned model. The provider can change what this name runs.",
+    );
+    expect(modelIdentityNote(unpinned(true, 1))).toBe(
+      "Provider-unpinned model. Every finished trial reported the same model.",
+    );
+    expect(modelIdentityNote(unpinned(false, 2))).toBe(
+      "Provider-unpinned model. The reported model changed, so these trials can’t be compared.",
+    );
+  });
+
+  it("explains the identity exclusion", () => {
+    expect(exclusionLabel("model_identity_changed", 8000)).toBe(
+      "The provider reported a different model across trials",
+    );
+  });
 });

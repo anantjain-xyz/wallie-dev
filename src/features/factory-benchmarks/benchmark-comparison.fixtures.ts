@@ -28,6 +28,8 @@ type Spec = {
   status: "excluded" | "dominated" | "frontier";
   recommended?: boolean;
   exclusions?: BenchmarkFrontier["items"][number]["exclusions"];
+  /** Only for a provider-unpinned model. */
+  modelIdentity?: BenchmarkFrontier["items"][number]["modelIdentity"];
   dominatedBy?: number;
   medianMs?: number | null;
   p95Ms?: number | null;
@@ -205,6 +207,7 @@ export function buildFrontier(
         isRecommended: spec.recommended ?? false,
         exclusions: spec.exclusions ?? [],
         dominatedBy: spec.dominatedBy ? identity(byPosition.get(spec.dominatedBy)!) : null,
+        ...(spec.modelIdentity ? { modelIdentity: spec.modelIdentity } : {}),
       };
     }),
     nextCursor: null,

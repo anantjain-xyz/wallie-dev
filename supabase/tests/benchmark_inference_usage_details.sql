@@ -8,7 +8,7 @@ set local request.jwt.claim.role = 'service_role';
 -- Storage: nullable detail counts on every request and trial receipt.
 select columns_are('internal', 'factory_benchmark_inference_requests', array['id','trial_id','request_digest',
   'expected_model','observed_model','status','input_tokens','output_tokens','started_at','finished_at',
-  'cached_input_tokens','reasoning_output_tokens'], 'requests store cached-input and reasoning counts');
+  'cached_input_tokens','reasoning_output_tokens','model_pinning','observed_fingerprint'], 'requests store cached-input and reasoning counts');
 select col_is_null('internal', 'factory_benchmark_inference_requests', 'cached_input_tokens', 'a request cached count may be unknown');
 select col_is_null('internal', 'factory_benchmark_inference_requests', 'reasoning_output_tokens', 'a request reasoning count may be unknown');
 select col_is_null('internal', 'factory_benchmark_inference_receipts', 'cached_input_tokens', 'a trial cached total may be unknown');
@@ -18,14 +18,14 @@ select col_type_is('internal', 'factory_benchmark_inference_receipts', 'reasonin
 
 -- The settlement RPC is replaced, not overloaded, and stays service-only.
 select is((select array_agg(oid::regprocedure::text) from pg_proc where proname = 'finish_factory_benchmark_inference_request'),
-  array['finish_factory_benchmark_inference_request(uuid,text,text,integer,integer,integer,integer)'],
+  array['finish_factory_benchmark_inference_request(uuid,text,text,integer,integer,integer,integer,text)'],
   'one settlement signature exists, so PostgREST resolves calls with or without detail counts');
 select ok(has_function_privilege('service_role',
-  'public.finish_factory_benchmark_inference_request(uuid,text,text,integer,integer,integer,integer)', 'EXECUTE')
+  'public.finish_factory_benchmark_inference_request(uuid,text,text,integer,integer,integer,integer,text)', 'EXECUTE')
   and not has_function_privilege('authenticated',
-  'public.finish_factory_benchmark_inference_request(uuid,text,text,integer,integer,integer,integer)', 'EXECUTE')
+  'public.finish_factory_benchmark_inference_request(uuid,text,text,integer,integer,integer,integer,text)', 'EXECUTE')
   and not has_function_privilege('anon',
-  'public.finish_factory_benchmark_inference_request(uuid,text,text,integer,integer,integer,integer)', 'EXECUTE'),
+  'public.finish_factory_benchmark_inference_request(uuid,text,text,integer,integer,integer,integer,text)', 'EXECUTE'),
   'only the service role settles inference requests');
 
 create function pg_temp.save_price(p_expected bigint, p_cached text) returns public.benchmark_model_price_revisions
