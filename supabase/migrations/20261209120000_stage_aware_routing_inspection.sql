@@ -394,8 +394,16 @@ begin
       run.total_cost_usd as cost_usd,
       (run.model_provider, run.model_name, run.agent_id::text, run.agent_prompt_revision_id::text)
         is distinct from (
-          coalesce(member.execution#>>'{configuration,harness}', baseline_definition#>>'{agent,provider}', member.model_provider),
-          coalesce(member.execution->>'modelName', baseline_definition#>>'{agent,model}', member.model_name),
+          -- Without a routed execution a stage-scoped member runs on its canary
+          -- stage's own runtime when the baseline definition gives it one.
+          coalesce(member.execution#>>'{configuration,harness}',
+            case when member.run_stage_id is null then baseline_definition#>>'{agent,provider}'
+              else internal.factory_definition_stage_agent(baseline_definition, member.run_stage_id)->>'provider' end,
+            member.model_provider),
+          coalesce(member.execution->>'modelName',
+            case when member.run_stage_id is null then baseline_definition#>>'{agent,model}'
+              else internal.factory_definition_stage_agent(baseline_definition, member.run_stage_id)->>'model' end,
+            member.model_name),
           coalesce(member.execution#>>'{implementationAgent,agentId}', baseline_definition#>>'{implementationAgent,agentId}', run.agent_id::text),
           coalesce(member.execution#>>'{implementationAgent,promptRevisionId}', baseline_definition#>>'{implementationAgent,promptRevisionId}', run.agent_prompt_revision_id::text)
         ) or (member.execution is not null and (manifest.run_id is null

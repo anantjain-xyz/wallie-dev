@@ -575,16 +575,20 @@ select pg_temp.add_revision(602, pg_temp.definition(jsonb_build_object(
 create function pg_temp.execution(p_model text, p_key text) returns jsonb language sql stable as $$
   select jsonb_build_object(
     'configuration', jsonb_build_object('agentId', agent.body->'agentId', 'definitionRevisionId', pg_temp.rid(601),
+      'experimentId', pg_temp.rid(801), 'qualificationId', pg_temp.rid(802),
       'harness', 'codex', 'modelKey', 'openai/' || p_model, 'workerRuntime', 'workerd'),
     'modelName', p_model, 'effort', 'low', 'sandboxProvider', 'e2b',
     'definitionDigest', revision.canonical_digest, 'implementationAgent', agent.body - 'promptMd',
-    'benchmarkCandidateKey', p_key)
+    -- A candidate key is a SHA-256 digest, as the app's receipt contract requires.
+    'benchmarkCandidateKey', encode(sha256(convert_to(p_key, 'UTF8')), 'hex'))
   from fixture_agent agent cross join public.factory_definition_revisions revision
   where revision.id = pg_temp.rid(601)
 $$;
 create function pg_temp.decision(p_execution jsonb, p_class integer, p_rule integer) returns jsonb
 language sql immutable as $$
   select jsonb_build_object('version', 1, 'mode', 'active', 'disposition', 'selected', 'source', 'primary',
+    'reason', 'qualified', 'initialReason', null, 'policyRevisionId', pg_temp.rid(602),
+    'policyDigest', repeat('f', 64),
     'ruleId', pg_temp.rid(p_rule), 'taskClassId', pg_temp.rid(p_class),
     'taskClassSlug', case p_class when 901 then 'plan' else 'build' end,
     'configuration', p_execution->'configuration', 'benchmarkCandidateKey', p_execution->'benchmarkCandidateKey')
@@ -932,6 +936,31 @@ select is(pg_temp.grant_for(array['routed-plain', 'routed-plain'], array[11, 12]
 select is(pg_temp.grant_for(array['routed-plain', 'routed-plain'], array[11, 12]),
   pg_temp.grant_for(array['routed-plain', 'routed-plain'], array[11, 12], true),
   'a multi-member session-scoped grant matches the previous grant');
+
+-- Baseline exposure of a stage with its own runtime -----------------------------------------------
+--
+-- An eligible baseline stage without a baseline execution runs on the stage's
+-- own runtime when the definition gives it one, not on the definition agent.
+set local session_replication_role = replica;
+update public.factory_definition_revisions revision
+set definition_json = own.body::text, canonical_digest = pg_temp.digest(own.body)
+from (select jsonb_set(definition_json::jsonb, '{stages,0,agent}',
+    '{"provider":"codex","model":"gpt-5.5-plan-own","effort":"high"}') as body
+  from public.factory_definition_revisions where id = pg_temp.rid(600)) own
+where revision.id = pg_temp.rid(600);
+update public.session_factory_stage_routing_decisions set canary_baseline_execution = null
+where session_id = pg_temp.sid('stage2');
+set local session_replication_role = origin;
+select is((pg_temp.report()#>>'{baseline,exposureMismatchSessions}')::integer, 2,
+  'a baseline stage run on the definition agent deviates once its stage has its own runtime');
+set local session_replication_role = replica;
+update public.agent_runs set model_name = 'gpt-5.5-plan-own' where id = pg_temp.run('stage2', 11);
+set local session_replication_role = origin;
+select is((pg_temp.report()#>>'{baseline,exposureMismatchSessions}')::integer, 1,
+  'a baseline stage run on its own stage runtime is not an exposure deviation');
+select is(pg_temp.report_body(pg_temp.report((select at from fixture_boundary))),
+  pg_temp.report_body(pg_temp.legacy_report((select at from fixture_boundary))),
+  'session-scoped members still compare with the definition agent');
 
 select * from finish();
 rollback;
