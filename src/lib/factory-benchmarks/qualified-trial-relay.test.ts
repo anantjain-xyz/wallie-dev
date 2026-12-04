@@ -111,6 +111,7 @@ describe("qualified trial relay selection", () => {
       expect(input.profile).toEqual({
         image: `vcr.vercel.com/vercel/sandbox/universal@sha256:${"d".repeat(64)}`,
         proxyUrl: "https://wallie.test/api/internal/benchmark-openai",
+        inferenceHost: "api.openai.com",
       });
       expect(input.candidate).toEqual({
         harness,

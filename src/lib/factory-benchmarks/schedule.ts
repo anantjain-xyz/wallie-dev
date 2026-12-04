@@ -5,11 +5,12 @@ import { z } from "zod";
 
 import type { Database } from "@/lib/supabase/database.types";
 
-import { QUALIFIED_BENCHMARK_RUNNER } from "./qualified-trial-contracts";
+import { QUALIFIED_BENCHMARK_RUNNERS } from "./qualified-trial-contracts";
 import { RECORDED_FIXTURE_RUNNER, replayDigestSchema } from "./replay-contracts";
 
 const maxTrials = 10_000;
-const runnerRevision = z.enum([RECORDED_FIXTURE_RUNNER, QUALIFIED_BENCHMARK_RUNNER]);
+const liveRunnerRevision = z.enum(QUALIFIED_BENCHMARK_RUNNERS);
+const runnerRevision = z.union([z.literal(RECORDED_FIXTURE_RUNNER), liveRunnerRevision]);
 const scheduleUsd = z.number().min(0).max(1_000_000).multipleOf(0.000001);
 const factoryConcurrencyLimit = z.number().int().min(1).max(100);
 const maxAdmittedTrials = z.number().int().min(1).max(maxTrials);
@@ -47,7 +48,9 @@ const configureFixtureSchedule = z.strictObject({
 export const configureLiveBenchmarkScheduleSchema = z.strictObject({
   ...scheduleLimits,
   executionReserveUsd: scheduleUsd.positive(),
-  runnerRevision: z.literal(QUALIFIED_BENCHMARK_RUNNER),
+  // The runner of the frozen candidates' provider; the database refuses a
+  // connection of another provider.
+  runnerRevision: liveRunnerRevision,
   inferenceConnectionRevision: benchmarkScheduleIdSchema,
 });
 
@@ -172,10 +175,11 @@ export async function requestBenchmarkSchedule(
         p_max_admitted_trials: command.maxAdmittedTrials,
       };
       request =
-        command.runnerRevision === QUALIFIED_BENCHMARK_RUNNER
+        command.runnerRevision !== RECORDED_FIXTURE_RUNNER
           ? admin.rpc("configure_factory_benchmark_live_schedule", {
               ...scope,
               p_inference_connection_revision: command.inferenceConnectionRevision,
+              p_runner_revision: command.runnerRevision,
               ...limits,
             })
           : admin.rpc("configure_factory_benchmark_schedule", {

@@ -18,6 +18,7 @@ const otherTrialId = "61900000-0000-4000-8000-000000000033";
 const endpoint = "/api/example/schedule";
 const pin = {
   qualification_id: "receipt",
+  canonical_model_key: "openai/gpt-4.1-2025-04-14",
   live_inference_connection_revision: "connection-at-freeze",
   sandbox_connection_revision: "sandbox-at-freeze",
   worker_runtime: "workerd",
@@ -44,6 +45,7 @@ it("hands off only the exact authorized schedule pins", () => {
     kind: "live",
     endpoint,
     connectionRevision: pin.live_inference_connection_revision,
+    runnerRevision: "openai-responses-v1",
   });
   const denied = comparisonScheduleHandoff({ ...input, canConfigure: false });
   expect(denied).toEqual({ kind: "blocked", reason: "This comparison is read-only." });
@@ -165,6 +167,12 @@ it("does not offer a setup handoff for mixed, missing, or ineligible pins", () =
     [pin],
     [pin, { ...pin, live_inference_connection_revision: "another-revision" }],
     [pin, { ...pin, worker_runtime: "node" }],
+    // Each candidate runs on its own provider's runner; no runner serves two.
+    [pin, { ...pin, canonical_model_key: "fixture-provider/fixture-1" }],
+    [
+      { ...pin, canonical_model_key: "unregistered/model-1" },
+      { ...pin, canonical_model_key: "unregistered/model-1" },
+    ],
   ]) {
     expect(
       comparisonScheduleHandoff({

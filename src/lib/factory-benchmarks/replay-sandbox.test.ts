@@ -471,6 +471,7 @@ it("reports the qualified firewall phase before a seal rejection and still clean
           profile: {
             image: `vcr.vercel.com/fixture/sandbox@sha256:${"a".repeat(64)}`,
             proxyUrl: "https://replay.example.test/api/internal/benchmark-openai",
+            inferenceHost: "api.openai.com",
           },
           onSetupPhase: (phase) => phases.push(phase),
         },

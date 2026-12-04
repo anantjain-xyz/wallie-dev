@@ -1,8 +1,9 @@
 import type { BenchmarkComparison } from "@/lib/factory-benchmarks/comparison-contracts";
+import { benchmarkInferenceRunnerForModelKey } from "@/lib/factory-benchmarks/inference-providers";
 
 export type BenchmarkScheduleHandoff =
   | { kind: "resume" | "fixture"; endpoint: string }
-  | { kind: "live"; endpoint: string; connectionRevision: string }
+  | { kind: "live"; endpoint: string; connectionRevision: string; runnerRevision: string }
   | { kind: "blocked"; reason: string };
 
 export function comparisonScheduleHandoff({
@@ -20,6 +21,7 @@ export function comparisonScheduleHandoff({
   policyProfile?: string;
   pins?: readonly {
     qualification_id: string | null;
+    canonical_model_key: string | null;
     live_inference_connection_revision: string | null;
     sandbox_connection_revision: string | null;
     worker_runtime: string;
@@ -49,19 +51,24 @@ export function comparisonScheduleHandoff({
     return { kind: "fixture", endpoint };
   const connectionRevision = pins[0].live_inference_connection_revision;
   const sandboxRevision = pins[0].sandbox_connection_revision;
+  // Each candidate runs on the runner of its own model's provider. One
+  // schedule pins one connection, so its candidates must share a provider.
+  const runnerRevision = benchmarkInferenceRunnerForModelKey(pins[0].canonical_model_key ?? "");
   if (
     policyProfile === "blocked" &&
     connectionRevision &&
     sandboxRevision &&
+    runnerRevision &&
     pins.every(
       (pin) =>
         pin.qualification_id &&
         pin.worker_runtime === "workerd" &&
         pin.live_inference_connection_revision === connectionRevision &&
-        pin.sandbox_connection_revision === sandboxRevision,
+        pin.sandbox_connection_revision === sandboxRevision &&
+        benchmarkInferenceRunnerForModelKey(pin.canonical_model_key ?? "") === runnerRevision,
     )
   ) {
-    return { kind: "live", endpoint, connectionRevision };
+    return { kind: "live", endpoint, connectionRevision, runnerRevision };
   }
   return {
     kind: "blocked",

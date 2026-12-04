@@ -6,10 +6,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SandboxHandle } from "@/lib/sandbox/types";
 import type { Database } from "@/lib/supabase/database.types";
 
-import {
-  QUALIFIED_BENCHMARK_INFERENCE_PROVIDER,
-  type BenchmarkInferenceProvider,
-} from "./inference-providers";
+import type { BenchmarkInferenceProvider } from "./inference-providers";
 import {
   qualifiedSandboxBindingSchema,
   type QualifiedTrialIdentity,
@@ -56,17 +53,10 @@ export async function bindQualifiedSandbox(input: {
   identity: QualifiedTrialIdentity;
   deadlineAt: string;
   signal: AbortSignal;
-  /** Defaults to the provider the qualified runner pins. */
-  provider?: BenchmarkInferenceProvider;
+  /** The provider the trial's runner revision pins. */
+  provider: BenchmarkInferenceProvider;
 }) {
-  const {
-    admin,
-    sandbox,
-    identity,
-    deadlineAt,
-    signal,
-    provider = QUALIFIED_BENCHMARK_INFERENCE_PROVIDER,
-  } = input;
+  const { admin, sandbox, identity, deadlineAt, signal, provider } = input;
   const nonce = randomBytes(32).toString("base64url");
   const scope = qualifiedTrialRpcIdentity(identity);
   const { data: armed, error } = await admin

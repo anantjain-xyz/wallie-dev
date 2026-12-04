@@ -1,0 +1,134 @@
+[
+  {
+    "name": "internal.factory_benchmark_axis_profiles",
+    "from": "20261210120000_provider_scoped_inference_connections.sql",
+    "replace": [
+      [
+        "jsonb_build_array(internal.qualified_benchmark_runner_revision(),node.toolchain_digest,",
+        "jsonb_build_array(internal.benchmark_inference_runner_for_model_key(node.model_key),node.toolchain_digest,"
+      ],
+      [
+        "    and connection.provider_id = internal.benchmark_inference_provider_for_runner(internal.qualified_benchmark_runner_revision())\n",
+        "    and connection.provider_id = internal.benchmark_inference_provider_for_model_key(node.model_key)\n"
+      ]
+    ]
+  },
+  {
+    "name": "internal.freeze_factory_benchmark_experiment_axes",
+    "from": "20261210120000_provider_scoped_inference_connections.sql",
+    "replace": [
+      [
+        "          and connection.provider_id = internal.benchmark_inference_provider_for_runner(internal.qualified_benchmark_runner_revision())\n",
+        "          and connection.provider_id = internal.benchmark_inference_provider_for_model_key(profile.model_key)\n"
+      ]
+    ]
+  },
+  {
+    "name": "public.configure_factory_benchmark_live_schedule",
+    "from": "20261210120000_provider_scoped_inference_connections.sql",
+    "replace": [
+      [
+        "p_factory_concurrency_limit integer, p_max_admitted_trials integer)\n RETURNS jsonb",
+        "p_factory_concurrency_limit integer, p_max_admitted_trials integer, p_runner_revision text DEFAULT NULL::text)\n RETURNS jsonb"
+      ],
+      [
+        "  sandbox_revision uuid;\nbegin",
+        "  sandbox_revision uuid;\n  expected_provider text;\n  pinned_runner text;\nbegin"
+      ],
+      [
+        "  then raise exception 'Provide a valid live schedule with a positive per-trial reserve.' using errcode = '22023'; end if;\n",
+        "  then raise exception 'Provide a valid live schedule with a positive per-trial reserve.' using errcode = '22023'; end if;\n  -- The provider of the runner the caller names, else of the frozen candidates\n  -- when they share one. Without either, the qualified provider only decides\n  -- which refusal follows: no schedule without one-provider candidates.\n  expected_provider := case when p_runner_revision is not null\n    then internal.benchmark_inference_provider_for_runner(p_runner_revision)\n    else coalesce((select min(internal.benchmark_inference_provider_for_model_key(candidate.canonical_model_key))\n      from public.factory_benchmark_experiment_candidates candidate\n      where (candidate.workspace_id,candidate.factory_id,candidate.experiment_id) = (p_workspace_id,p_factory_id,p_experiment_id)\n      having count(distinct internal.benchmark_inference_provider_for_model_key(candidate.canonical_model_key)) = 1),\n      internal.benchmark_inference_provider_for_runner(internal.qualified_benchmark_runner_revision())) end;\n  pinned_runner := internal.benchmark_inference_runner_for_provider(expected_provider);\n"
+      ],
+      [
+        "      is distinct from (internal.qualified_benchmark_runner_revision(),p_inference_connection_revision,p_execution_reserve_usd,",
+        "      is distinct from (pinned_runner,p_inference_connection_revision,p_execution_reserve_usd,"
+      ],
+      [
+        "    and connection.provider_id = internal.benchmark_inference_provider_for_runner(internal.qualified_benchmark_runner_revision());\n",
+        "    and connection.provider_id = expected_provider;\n"
+      ],
+      [
+        "      and (candidate.worker_runtime,candidate.live_inference_connection_revision,candidate.sandbox_connection_revision)\n        is distinct from ('workerd',p_inference_connection_revision,sandbox_revision))\n",
+        "      and ((candidate.worker_runtime,candidate.live_inference_connection_revision,candidate.sandbox_connection_revision)\n        is distinct from ('workerd',p_inference_connection_revision,sandbox_revision)\n        or internal.benchmark_inference_provider_for_model_key(candidate.canonical_model_key) is distinct from expected_provider))\n"
+      ],
+      [
+        "p_workspace_id,p_factory_id,p_experiment_id,p_actor_user_id,internal.qualified_benchmark_runner_revision(),sandbox_revision,",
+        "p_workspace_id,p_factory_id,p_experiment_id,p_actor_user_id,pinned_runner,sandbox_revision,"
+      ]
+    ]
+  },
+  {
+    "name": "internal.admit_factory_benchmark_live_trial",
+    "from": "20261210120000_provider_scoped_inference_connections.sql",
+    "replace": [
+      [
+        "  internal_run_id uuid := gen_random_uuid();\nbegin",
+        "  internal_run_id uuid := gen_random_uuid();\n  expected_provider text;\n  candidate_runner text;\nbegin"
+      ],
+      [
+        "  perform pg_advisory_xact_lock(hashtextextended(p_trial_id::text, 616));\n",
+        "  perform pg_advisory_xact_lock(hashtextextended(p_trial_id::text, 616));\n  -- The frozen candidate's provider. Without a frozen cell for this identity\n  -- the qualified provider only decides which refusal follows.\n  expected_provider := coalesce((select internal.benchmark_inference_provider_for_model_key(frozen.canonical_model_key)\n    from public.factory_benchmark_experiment_trials cell\n    join public.factory_benchmark_experiment_candidates frozen using (workspace_id,factory_id,experiment_id,candidate_key)\n    where (cell.trial_id,cell.candidate_key) = (p_trial_id,p_candidate_key)),\n    internal.benchmark_inference_provider_for_runner(internal.qualified_benchmark_runner_revision()));\n  candidate_runner := internal.benchmark_inference_runner_for_provider(expected_provider);\n"
+      ],
+      [
+        "        internal.qualified_benchmark_runner_revision()) then",
+        "        candidate_runner) then"
+      ],
+      [
+        "    and connection.provider_id = internal.benchmark_inference_provider_for_runner(internal.qualified_benchmark_runner_revision())\n    for share of connection,sandbox;\n",
+        "    and connection.provider_id = expected_provider\n    for share of connection,sandbox;\n"
+      ],
+      [
+        "    'project', 'benchmark', internal.qualified_benchmark_runner_revision()\n",
+        "    'project', 'benchmark', candidate_runner\n"
+      ],
+      [
+        "internal_session_id, internal_job_id, internal_run_id, internal.qualified_benchmark_runner_revision(), p_inference_connection_revision,",
+        "internal_session_id, internal_job_id, internal_run_id, candidate_runner, p_inference_connection_revision,"
+      ]
+    ]
+  },
+  {
+    "name": "public.start_factory_benchmark_live_trial",
+    "from": "20261210120000_provider_scoped_inference_connections.sql",
+    "replace": [
+      [
+        "  where (queued.job_id,queued.runner_revision,queued.status) = (p_job_id,internal.qualified_benchmark_runner_revision(),'queued');\n",
+        "  where (queued.job_id,queued.status) = (p_job_id,'queued') and internal.is_live_benchmark_runner(queued.runner_revision);\n"
+      ],
+      [
+        "      (trial.inference_connection_revision,trial.effective_execution_digest);\n",
+        "      (trial.inference_connection_revision,trial.effective_execution_digest)\n    and internal.benchmark_inference_runner_for_model_key(frozen.canonical_model_key) = trial.runner_revision;\n"
+      ]
+    ]
+  },
+  {
+    "name": "internal.lock_live_factory_benchmark_trial",
+    "from": "20261207120000_benchmark_inference_provider_registry.sql",
+    "replace": [
+      [
+        "  if trial.id is null or (trial.runner_revision,trial.run_id,trial.attempt_count,trial.status)\n    is distinct from (internal.qualified_benchmark_runner_revision(),p_run_id,p_attempt_count,'running')\n",
+        "  if trial.id is null or not coalesce(internal.is_live_benchmark_runner(trial.runner_revision),false)\n    or (trial.run_id,trial.attempt_count,trial.status) is distinct from (p_run_id,p_attempt_count,'running')\n"
+      ]
+    ]
+  },
+  {
+    "name": "public.finish_factory_benchmark_live_trial",
+    "from": "20261207120000_benchmark_inference_provider_registry.sql",
+    "replace": [
+      [
+        "  where (current.id,current.job_id,current.run_id,current.attempt_count,current.runner_revision) =\n    (p_trial_id,p_job_id,p_run_id,p_attempt_count,internal.qualified_benchmark_runner_revision());\n",
+        "  where (current.id,current.job_id,current.run_id,current.attempt_count) =\n    (p_trial_id,p_job_id,p_run_id,p_attempt_count) and internal.is_live_benchmark_runner(current.runner_revision);\n"
+      ]
+    ]
+  },
+  {
+    "name": "public.begin_factory_benchmark_inference_request",
+    "from": "20261212120000_benchmark_model_identity_policy.sql",
+    "replace": [
+      [
+        "  where cell.trial_id = trial.id and candidate.live_inference_connection_revision = connection.id;\n",
+        "  where cell.trial_id = trial.id and candidate.live_inference_connection_revision = connection.id\n    and internal.benchmark_inference_provider_for_model_key(candidate.canonical_model_key) = connection.provider_id;\n"
+      ]
+    ]
+  }
+]

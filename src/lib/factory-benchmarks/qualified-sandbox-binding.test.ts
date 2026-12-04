@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { FakeSandbox } from "@/lib/sandbox/fake";
 import type { Database } from "@/lib/supabase/database.types";
 
+import { BENCHMARK_INFERENCE_PROVIDERS } from "./inference-providers";
 import { bindQualifiedSandbox } from "./qualified-sandbox-binding";
 
 const id = "73500000-0000-4000-8000-000000000001";
@@ -25,6 +26,7 @@ describe("qualified sandbox binding requests", () => {
       bindQualifiedSandbox({
         admin,
         sandbox,
+        provider: BENCHMARK_INFERENCE_PROVIDERS.openai,
         identity: {
           trialId: id,
           jobId: id,

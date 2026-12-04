@@ -92,9 +92,18 @@ describe("benchmark inference connections loader", () => {
 });
 
 describe("benchmark inference connection copy", () => {
-  it("names the provider whose connection qualification needs", () => {
-    expect(missingInferenceConnectionReason(QUALIFIED_BENCHMARK_INFERENCE_PROVIDER)).toBe(
+  it("names the providers whose connection qualification can use", () => {
+    expect(missingInferenceConnectionReason([QUALIFIED_BENCHMARK_INFERENCE_PROVIDER])).toBe(
       "Connect OpenAI benchmark inference in Benchmarks before running qualification.",
+    );
+    expect(
+      missingInferenceConnectionReason([
+        { displayName: "OpenAI" },
+        { displayName: "Fixture" },
+        { displayName: "Other" },
+      ]),
+    ).toBe(
+      "Connect OpenAI, Fixture or Other benchmark inference in Benchmarks before running qualification.",
     );
   });
 });
