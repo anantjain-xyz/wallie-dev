@@ -264,6 +264,36 @@ describe("StageTimeline", () => {
     expect(current.getAttribute("aria-pressed")).toBe("false");
   });
 
+  it.each([
+    ["a live", false],
+    ["an archived", true],
+  ] as const)("keeps a forced-colors ring on the selected stage of %s session", (_, archived) => {
+    const session = makeSession(archived ? { archivedAt: "2026-06-07T13:00:00.000Z" } : {});
+    render(
+      createElement(StageTimeline, {
+        archived,
+        onSelect: vi.fn(),
+        selectedStageSlug: "plan",
+        timeline: buildStageTimeline(session),
+      }),
+    );
+    const forcedRing = [
+      "forced-colors:outline-2",
+      "forced-colors:-outline-offset-2",
+      "forced-colors:outline-[Highlight]",
+    ];
+    const selected = screen.getByRole("button", { pressed: true });
+    expect(selected.getAttribute("aria-label")).toMatch(/^Plan: /u);
+    for (const token of forcedRing) {
+      expect(selected.classList.contains(token)).toBe(true);
+    }
+    for (const other of screen.getAllByRole("button", { pressed: false })) {
+      for (const token of forcedRing) {
+        expect(other.classList.contains(token)).toBe(false);
+      }
+    }
+  });
+
   it("shows failure and stopped states as text as well as visual indicators", () => {
     expect(
       stageTimelineLabel(
