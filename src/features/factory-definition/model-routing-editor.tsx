@@ -371,6 +371,9 @@ export function ModelRoutingEditor({
   const focusNext = useRef<string>(null);
   const { taskClasses, rules, onUnmatched } = value ?? emptyPolicy;
   const perStage = value?.version === 2;
+  // Name a stage that one of the classes actually routes, when there is one.
+  const exampleStage =
+    stages.find(({ slug }) => taskClasses.some((entry) => entry.slug === slug)) ?? stages[0];
   const usedClasses = new Set(rules.map(({ taskClassId }) => taskClassId));
   const unassigned = taskClasses.find(({ id }) => !usedClasses.has(id));
 
@@ -455,8 +458,8 @@ export function ModelRoutingEditor({
           <p className="type-secondary text-muted">
             {perStage
               ? `Each stage is routed by the rule for the task class with the same slug${
-                  stages[0]
-                    ? `: the ${stages[0].name} stage by the rule for class ${stages[0].slug}`
+                  exampleStage
+                    ? `: the ${exampleStage.name} stage by the rule for class ${exampleStage.slug}`
                     : ""
                 }. A stage without a rule runs unrouted.`
               : "Match each task class to the slug of its first selected stage."}

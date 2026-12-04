@@ -628,6 +628,8 @@ it("authors a per-stage policy whose classes are the definition's stage slugs", 
   expect(current().modelRouting?.taskClasses).toEqual([
     expect.objectContaining({ slug: "build", name: "Build" }),
   ]);
+  // The intro names a stage that a class routes, not one without a class.
+  expect(routing.getByText(/the Build stage by the rule for class build/)).toBeVisible();
   fireEvent.click(routing.getByRole("button", { name: "Add routing rule" }));
   fireEvent.click(routing.getByRole("combobox", { name: "Rule task class" }));
   expect(
