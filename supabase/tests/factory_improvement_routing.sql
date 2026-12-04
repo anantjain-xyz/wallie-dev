@@ -3,6 +3,7 @@ create extension if not exists pgtap with schema extensions;
 select no_plan();
 set local request.jwt.claim.role = 'service_role';
 \ir fixtures/factory_improvement_publication.psql
+\ir fixtures/stage_routing_lifecycle_legacy.psql
 
 -- Keep the paired publication validation fixture separate from the routing comparison.
 -- Measure the original primary, unchanged fallback and new primary as distinct axes.
@@ -94,8 +95,10 @@ select draft.workspace_id,draft.factory_id,'draft',draft.id,draft.canonical_dige
   draft.created_by,clock_timestamp()+interval '5 minutes',clock_timestamp(),'passed','{"runtimeProfile":"vercel"}'
 from candidate_routing_draft draft;
 create temp table prior_routing_activation as
-select public.activate_reviewed_factory_routing(workspace_id,factory_id,created_by,2,id,
-  array['vercel'],array['agentCli']) as receipt from candidate_routing_draft;
+select pg_temp.stage_routing_parity('activate reviewed routing', format(
+  'select public.activate_reviewed_factory_routing(%L,%L,%L,2,%L,array[''vercel''],array[''agentCli''])',
+  workspace_id,factory_id,created_by,id), array['activationId','revisionId','createdAt']) as receipt
+from candidate_routing_draft;
 
 select public.set_git_continuity_release(true,revision,'Reviewed improvement routing fixture')
 from public.get_git_continuity_release_state() where not enabled;
@@ -159,7 +162,9 @@ begin
   select prior.workspace_id,prior.factory_id,pg_temp.live_id(300),pg_temp.live_id(312),pg_temp.live_id(376),
     (validation.receipt->>'id')::uuid,pg_temp.live_id(21),p_baseline,prior.id,prior.canonical_digest,
     p_baseline+1,candidate.id,candidate.canonical_digest,'{}','{}' from publication_validation validation returning * into adoption;
-  perform internal.record_factory_improvement_routing(adoption,prior.created_by,prior.definition_json::jsonb,body,edits);
+  perform pg_temp.stage_routing_parity('record improvement routing', format(
+    'select to_jsonb(internal.record_factory_improvement_routing(%L::internal.factory_improvement_adoptions,%L,%L::jsonb,%L::jsonb,%L::jsonb)::text)',
+    adoption,prior.created_by,prior.definition_json,body,edits));
   return adoption.id;
 end;
 $$;
@@ -180,6 +185,7 @@ exception when others then return sqlstate;
 end;
 $$;
 select pg_temp.improvement_routing_error() as canary_sqlstate \gset
+select mismatches::text as canary_parity, calls as canary_parity_calls from pg_temp.stage_routing_parity_report() \gset
 rollback to savepoint before_improvement_canary;
 release savepoint before_improvement_canary;
 select is(:'canary_sqlstate'::text,'PT409','an unrelated improvement cannot promote an active routing canary');
@@ -234,11 +240,14 @@ create temp table intervening_routing_draft as
 select * from pg_temp.save_routing_fixture_draft(3,3,pg_temp.live_id(378),repeat('d',64));
 select pg_temp.add_routing_fixture_capability(canonical_digest) from intervening_routing_draft;
 select pg_temp.pass_restore_smoke(3,'draft',id,canonical_digest) from intervening_routing_draft;
-select public.activate_reviewed_factory_routing(workspace_id,factory_id,created_by,3,id,
-  array['vercel'],array['agentCli']) from intervening_routing_draft;
+select pg_temp.stage_routing_parity('activate reviewed routing', format(
+  'select public.activate_reviewed_factory_routing(%L,%L,%L,3,%L,array[''vercel''],array[''agentCli''])',
+  workspace_id,factory_id,created_by,id), array['activationId','revisionId','createdAt']) from intervening_routing_draft;
 select pg_temp.pass_restore_smoke(4,'revision',id,canonical_digest) from prompt_baseline;
-select public.rollback_factory_routing_activation(scope.workspace_id,scope.factory_id,scope.owner_id,4,3,baseline.id,
-  array['vercel'],array['agentCli']) from live_scope scope cross join prompt_baseline baseline;
+select pg_temp.stage_routing_parity('restore prior routing', format(
+  'select to_jsonb(public.rollback_factory_routing_activation(%L,%L,%L,4,3,%L,array[''vercel''],array[''agentCli'']))',
+  scope.workspace_id,scope.factory_id,scope.owner_id,baseline.id), array['id','created_at'])
+from live_scope scope cross join prompt_baseline baseline;
 select pg_temp.record_improvement_routing(false,5) as carried_adoption \gset
 
 select (adopted.source_improvement_adoption_id::text = :'carried_adoption'
@@ -255,8 +264,11 @@ select to_jsonb(input) as receipt from public.session_factory_admission_inputs i
 join prompt_adoption_session admitted on admitted.id = input.session_id;
 
 create function pg_temp.restore_prompt_baseline(p_target bigint) returns public.factory_definition_activations language sql as $$
-  select public.rollback_factory_routing_activation(scope.workspace_id,scope.factory_id,scope.owner_id,6,p_target,baseline.id,
-    array['vercel'],array['agentCli']) from live_scope scope cross join prompt_baseline baseline
+  select jsonb_populate_record(null::public.factory_definition_activations,
+    pg_temp.stage_routing_parity('restore prior routing', format(
+      'select to_jsonb(public.rollback_factory_routing_activation(%L,%L,%L,6,%s,%L,array[''vercel''],array[''agentCli'']))',
+      scope.workspace_id,scope.factory_id,scope.owner_id,p_target,baseline.id), array['id','created_at']))
+  from live_scope scope cross join prompt_baseline baseline
 $$;
 create function pg_temp.prompt_restore_error(p_target bigint) returns text language plpgsql as $$
 begin
@@ -289,8 +301,13 @@ select (input.activation_number = 7 and input.definition_revision_id = baseline.
   from public.session_factory_admission_inputs input join after_prompt_restore admitted on admitted.id = input.session_id
   cross join prompt_baseline baseline \gset
 
+select mismatches::text as unchanged_parity, calls as unchanged_parity_calls from pg_temp.stage_routing_parity_report() \gset
 rollback to savepoint before_unchanged_improvement;
 release savepoint before_unchanged_improvement;
+select is(:'canary_parity'::jsonb, '[]'::jsonb, 'version 1 parity inside the canary probe');
+select is(:'unchanged_parity'::jsonb, '[]'::jsonb, 'version 1 parity inside the unchanged-routing adoption');
+select ok(:'unchanged_parity_calls'::bigint > :'canary_parity_calls'::bigint,
+  'the unchanged-routing adoption wraps its activation, rollback and adoption calls');
 select ok(:'preserved_targets'::boolean,'a prompt edit preserves exact reviewed targets and records its adoption source');
 select is(:'older_prompt_error'::text,'PT422 The prior activation does not preserve the current workflow and base execution scope.',
   'an older reviewed activation with the identical revision cannot substitute for the exact predecessor');
@@ -335,8 +352,10 @@ select pg_temp.add_routing_fixture_capability(canonical_digest) from adopted_rou
 select ok(pg_temp.pass_restore_smoke(4,'draft',id,canonical_digest),'the later routing-only draft passes its own smoke')
 from later_routing_draft;
 create temp table later_routing_activation as
-select public.activate_reviewed_factory_routing(workspace_id,factory_id,created_by,4,id,
-  array['vercel'],array['agentCli']) as receipt from later_routing_draft;
+select pg_temp.stage_routing_parity('activate reviewed routing', format(
+  'select public.activate_reviewed_factory_routing(%L,%L,%L,4,%L,array[''vercel''],array[''agentCli''])',
+  workspace_id,factory_id,created_by,id), array['activationId','revisionId','createdAt']) as receipt
+from later_routing_draft;
 
 create temp table adoption_pin_before_restore as
 select to_jsonb(input) as receipt from public.session_factory_admission_inputs input
@@ -344,8 +363,10 @@ join admitted_after_improvement admitted on admitted.id = input.session_id;
 
 create function pg_temp.restore_adopted_routing(p_expected bigint)
 returns public.factory_definition_activations language sql as $$
-  select public.rollback_factory_routing_activation(scope.workspace_id,scope.factory_id,scope.owner_id,
-    p_expected,4,target.id,array['vercel'],array['agentCli'])
+  select jsonb_populate_record(null::public.factory_definition_activations,
+    pg_temp.stage_routing_parity('restore prior routing', format(
+      'select to_jsonb(public.rollback_factory_routing_activation(%L,%L,%L,%s,4,%L,array[''vercel''],array[''agentCli'']))',
+      scope.workspace_id,scope.factory_id,scope.owner_id,p_expected,target.id), array['id','created_at']))
   from live_scope scope cross join adopted_routing_revision target
 $$;
 select throws_ok($$select pg_temp.restore_adopted_routing(6)$$,'PT409',null,
@@ -390,5 +411,33 @@ reset role;
 select is(:'routed_status'::text,'current','routing status recognizes exact adopted benchmark provenance');
 select is(:'restored_status'::text,'current','routing qualification recognizes the restored adoption provenance');
 
+-- Improvement target checks: an exact replacement target, a changed execution
+-- scope and an unmet constraint, each with the bodies before the stage
+-- routing lifecycle change and with the current bodies.
+create function pg_temp.assert_improvement_targets(p_label text, p_candidate jsonb) returns text language plpgsql as $$
+begin
+  perform pg_temp.stage_routing_parity('assert improvement targets', format(
+    'select to_jsonb(internal.assert_factory_improvement_routing_targets(%L,%L,%L::jsonb,%L::jsonb)::text)',
+    revision.workspace_id, revision.factory_id, p_candidate,
+    jsonb_build_array(jsonb_build_object('kind','routing_target','ruleId',pg_temp.live_id(202)))))
+  from adopted_routing_revision revision;
+  return 'passed';
+exception when others then return sqlstate || ' ' || sqlerrm;
+end;
+$$;
+select is(pg_temp.assert_improvement_targets('exact', definition_json::jsonb), 'passed',
+  'version 1: an exact replacement target passes the improvement target check') from adopted_routing_revision;
+select is(pg_temp.assert_improvement_targets('scope', jsonb_set(definition_json::jsonb, '{toolIds}', '["fixture-tool"]')),
+  'PT422 Routing target must preserve execution scope and meet current evidence constraints.',
+  'version 1: a changed execution scope fails the improvement target check') from adopted_routing_revision;
+select is(pg_temp.assert_improvement_targets('floor',
+    jsonb_set(definition_json::jsonb, '{modelRouting,rules,0,constraints,minResolvedTrials}', '10000')),
+  'PT422 Routing target must preserve execution scope and meet current evidence constraints.',
+  'version 1: an unmet sample minimum fails the improvement target check') from adopted_routing_revision;
+
+select is(mismatches, '[]'::jsonb, 'version 1 parity of the stage routing lifecycle bodies') from pg_temp.stage_routing_parity_report();
+select is((select array_agg(distinct call order by call) from stage_routing_parity_calls),
+  array['activate reviewed routing','assert improvement targets','record improvement routing','restore prior routing'],
+  'the version 1 parity wraps activation, adoption, improvement target checks and rollback');
 select * from finish();
 rollback;
