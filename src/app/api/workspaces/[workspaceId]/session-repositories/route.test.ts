@@ -320,6 +320,7 @@ describe("session repositories route", () => {
               modelKey: "openai/gpt-4.1",
               workerRuntime: "node",
               harness: "codex",
+              definitionRevisionId: configuration.definitionRevisionId,
             },
           ],
         });

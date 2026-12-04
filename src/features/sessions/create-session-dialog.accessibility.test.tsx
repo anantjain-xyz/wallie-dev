@@ -2321,14 +2321,16 @@ describe("optimistic session creation", () => {
             modelKey: "openai/gpt-5.5",
             harness: "codex",
             workerRuntime: "node",
+            definitionRevisionId: "11111111-0000-4000-8000-000000000084",
           },
           {
             stageId: buildStageId,
             ruleId: buildRuleId,
             target: "primary",
-            modelKey: "anthropic/claude-opus-4-1",
-            harness: "claude-code",
+            modelKey: "openai/gpt-5.5",
+            harness: "codex",
             workerRuntime: "node",
+            definitionRevisionId: "22222222-0000-4000-8000-000000000085",
           },
         ],
       },
@@ -2342,6 +2344,17 @@ describe("optimistic session creation", () => {
     await user.type(await screen.findByLabelText("Prompt"), "Plan and build");
     await user.click(await screen.findByRole("combobox", { name: "Routing for one stage" }));
     expect(screen.getByRole("option", { name: /^Plan stage · Primary/ })).toBeVisible();
+    // Two targets on one model differ by their benchmark definition revision.
+    expect(
+      screen.getByRole("option", {
+        name: "Plan stage · Primary · openai/gpt-5.5 · Codex · Node.js · revision 11111111",
+      }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("option", {
+        name: "Build stage · Primary · openai/gpt-5.5 · Codex · Node.js · revision 22222222",
+      }),
+    ).toBeVisible();
     await user.click(screen.getByRole("option", { name: /^Build stage · Primary/ }));
     await user.type(screen.getByLabelText("Reason for override"), routingReason);
     await user.click(screen.getByRole("button", { name: "Start session" }));

@@ -1742,6 +1742,7 @@ export function FactoryDefinitionEditor({
               : null
         }
         draft={draft}
+        references={namedReferences.options.routing ?? []}
       />
     );
     const scorerBindings = (

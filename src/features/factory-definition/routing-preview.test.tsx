@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { FactoryRoutingPreview } from "@/features/factory-definition/routing-preview";
 import type { FactoryEditorDocument } from "@/lib/factory-definitions/editor-contracts";
+import { routingConfigurationKey } from "@/lib/factory-definitions/named-reference-contracts";
 
 const fixtureId = (n: number) => `56500000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const digest = "d".repeat(64);
@@ -117,9 +118,83 @@ describe("routing preview", () => {
     choose("Stage to preview", "Build (build)");
     fireEvent.click(screen.getByRole("button", { name: "Preview routing" }));
     expect(
-      await screen.findByText("The Build stage runs unrouted on the definition agent."),
+      await screen.findByText(
+        "The Build stage has no rule for class build, so no routing decision is recorded. It runs unrouted on the definition agent.",
+      ),
     ).toBeVisible();
+    expect(screen.getByRole("heading", { name: "No rule for this stage" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Escalated" })).toBeNull();
     expect(screen.getByText("No task class matches this slug.")).toBeVisible();
+  });
+
+  it("keeps Escalated for a stage whose rule escalates", async () => {
+    respond({
+      ...decisionFields,
+      taskClassSlug: "plan",
+      taskClassId: fixtureId(30),
+      ruleId: fixtureId(31),
+      disposition: "escalated",
+      source: null,
+      reason: "threshold_not_met",
+      configuration: null,
+      benchmarkCandidateKey: null,
+    });
+    render(
+      <FactoryRoutingPreview
+        activationNumber={1}
+        api="/api/definition"
+        disabled={false}
+        disabledReason={null}
+        draft={draft(2)}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Preview routing" }));
+    expect(await screen.findByRole("heading", { name: "Escalated" })).toBeVisible();
+    expect(
+      screen.getByText(
+        "The Plan stage's rule escalates, so the stage runs unrouted on the definition agent.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("names the benchmark configuration and candidate that tell one model's targets apart", async () => {
+    respond({
+      ...decisionFields,
+      taskClassSlug: "plan",
+      taskClassId: fixtureId(30),
+      ruleId: fixtureId(31),
+      disposition: "selected",
+      source: "primary",
+      reason: "qualified",
+      configuration,
+      benchmarkCandidateKey: "b".repeat(64),
+    });
+    const { rerender } = render(
+      <FactoryRoutingPreview
+        activationNumber={1}
+        api="/api/definition"
+        disabled={false}
+        disabledReason={null}
+        draft={draft(2)}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Preview routing" }));
+    // Without a loaded reference, the definition revision tells them apart.
+    expect(await screen.findByText("Definition revision 56500000")).toBeVisible();
+    expect(screen.getByText("b".repeat(12))).toBeVisible();
+    rerender(
+      <FactoryRoutingPreview
+        activationNumber={1}
+        api="/api/definition"
+        disabled={false}
+        disabledReason={null}
+        draft={draft(2)}
+        references={[
+          { id: routingConfigurationKey(configuration), label: "High effort · candidate 2" },
+        ]}
+      />,
+    );
+    expect(screen.getByText("High effort · candidate 2")).toBeVisible();
   });
 
   it("keeps the task class slug field for a session-wide policy", () => {

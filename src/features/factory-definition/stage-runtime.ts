@@ -41,7 +41,11 @@ export function stageRuntimeMatchesDefault(
 }
 
 export type StageRuntimeRestriction =
-  | { kind: "routing"; perStage?: true }
+  | {
+      kind: "routing";
+      /** A per-stage policy: the slugs of the classes that have a rule. */
+      perStage?: { ruledSlugs: string[] };
+    }
   | { kind: "harness"; provider: AgentProvider; reasons: string[] };
 
 /**
@@ -55,9 +59,15 @@ export function stageRuntimeRestriction(
   >,
 ): StageRuntimeRestriction | null {
   if (definition.modelRouting) {
-    return definition.modelRouting.version === 2
-      ? { kind: "routing", perStage: true }
-      : { kind: "routing" };
+    const { version, taskClasses = [], rules = [] } = definition.modelRouting;
+    if (version !== 2) return { kind: "routing" };
+    const ruled = new Set(rules.map(({ taskClassId }) => taskClassId));
+    return {
+      kind: "routing",
+      perStage: {
+        ruledSlugs: taskClasses.filter(({ id }) => ruled.has(id)).map(({ slug }) => slug),
+      },
+    };
   }
   const reasons = [
     definition.credentialBindingId ? "a service credential" : null,
@@ -73,9 +83,12 @@ export function stageRuntimeRestrictionText(
   stageSlug?: string,
 ) {
   if (restriction.kind === "routing") {
-    return restriction.perStage && stageSlug
-      ? `Stage runtimes can’t be combined with model routing. This stage is routed by the rule for class ${stageSlug}; without one it runs on the factory default. Remove the routing policy to choose a fixed runtime instead.`
-      : "Stage runtimes can’t be combined with model routing. Remove the routing policy to choose a runtime for this stage.";
+    if (!restriction.perStage || !stageSlug) {
+      return "Stage runtimes can’t be combined with model routing. Remove the routing policy to choose a runtime for this stage.";
+    }
+    return restriction.perStage.ruledSlugs.includes(stageSlug)
+      ? `Stage runtimes can’t be combined with model routing. This stage is routed by the rule for class ${stageSlug}. Remove the routing policy to choose a fixed runtime instead.`
+      : `Stage runtimes can’t be combined with model routing. No rule routes this stage (class ${stageSlug}), so it runs unrouted on the factory default. Remove the routing policy to choose a fixed runtime instead.`;
   }
   const { reasons } = restriction;
   const uses =
