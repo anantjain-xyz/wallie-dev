@@ -65,6 +65,7 @@ export async function PUT(request: Request, context: RouteContext) {
         admin,
         apiKey: parsed.data.apiKey,
         createdByMemberId: access.context.currentMember.id,
+        template: parsed.data.template,
         workspaceId: access.context.workspace.id,
       });
       return NextResponse.json({ connection });

@@ -1,4 +1,10 @@
-import { CommandExitError, FileNotFoundError, Sandbox, SandboxNotFoundError } from "e2b";
+import {
+  CommandExitError,
+  FileNotFoundError,
+  Sandbox,
+  SandboxNotFoundError,
+  type SandboxOpts,
+} from "e2b";
 
 import { SandboxLogBuffer, shellJoin, shellQuote } from "./command";
 import { sandboxAcquisitionLabels } from "./acquisition-identity";
@@ -122,11 +128,18 @@ class E2BSandboxHandle implements SandboxHandle {
   }
 }
 
+// E2B fixes CPU and memory when a template is built, so a workspace sizes its
+// sandboxes by naming a template rather than by passing resources here.
+function createE2BSandbox(connection: E2BConnection, options: SandboxOpts): Promise<Sandbox> {
+  const { template } = connection.credentials;
+  return template ? Sandbox.create(template, options) : Sandbox.create(options);
+}
+
 export async function createE2BSessionSandbox(
   input: CreateSessionSandboxInput,
   connection: E2BConnection,
 ): Promise<SandboxHandle> {
-  const sandbox = await Sandbox.create({
+  const sandbox = await createE2BSandbox(connection, {
     apiKey: connection.credentials.apiKey,
     envs: { CI: "1", GH_TOKEN: input.installationToken },
     lifecycle: { onTimeout: "kill" },
@@ -228,7 +241,7 @@ export async function hasRecoverableE2BSandboxSource(
 export const e2bSandboxDriver: SandboxProviderDriver<E2BConnection> = {
   create: createE2BSessionSandbox,
   createUtility: async (input, connection) => {
-    const sandbox = await Sandbox.create({
+    const sandbox = await createE2BSandbox(connection, {
       apiKey: connection.credentials.apiKey,
       lifecycle: { onTimeout: "kill" },
       metadata: {

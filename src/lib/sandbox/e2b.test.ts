@@ -134,6 +134,36 @@ describe("E2B sandbox driver", () => {
     );
   });
 
+  it("creates session and utility sandboxes from the connection's template", async () => {
+    const templated = {
+      ...connection,
+      credentials: { ...connection.credentials, template: "wallie-8gb" },
+    };
+    mocked.create.mockResolvedValue(e2bSandbox().sandbox);
+
+    await createE2BSessionSandbox(request({ timeoutMs: 90_000 }), templated);
+    await e2bSandboxDriver.createUtility!(
+      {
+        onSandboxCreated: vi.fn(),
+        ownerId: "check-1",
+        timeoutMs: 60_000,
+        workspaceId: "workspace-1",
+      },
+      templated,
+    );
+
+    expect(mocked.create).toHaveBeenNthCalledWith(
+      1,
+      "wallie-8gb",
+      expect.objectContaining({ apiKey: "e2b_secret", timeoutMs: 90_000 }),
+    );
+    expect(mocked.create).toHaveBeenNthCalledWith(
+      2,
+      "wallie-8gb",
+      expect.objectContaining({ apiKey: "e2b_secret", timeoutMs: 60_000 }),
+    );
+  });
+
   it("preserves command arguments and replays cached logs and output", async () => {
     const fixture = e2bSandbox();
     mocked.create.mockResolvedValue(fixture.sandbox);

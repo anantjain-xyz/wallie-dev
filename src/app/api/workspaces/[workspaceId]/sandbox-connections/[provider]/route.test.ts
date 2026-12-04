@@ -12,6 +12,7 @@ const mocked = vi.hoisted(() => ({
   loadWorkspaceSandboxSettings: vi.fn(),
   requireWorkspaceAccessById: vi.fn(),
   saveDaytonaSandboxConnection: vi.fn(),
+  saveE2BSandboxConnection: vi.fn(),
   saveVercelSandboxConnection: vi.fn(),
   stopSandboxById: vi.fn(),
   stopWorkspaceOwnedSandboxes: vi.fn(),
@@ -51,6 +52,7 @@ vi.mock("@/lib/sandbox-connections/server", async () => {
     loadWorkspaceSandboxOverview: mocked.loadWorkspaceSandboxOverview,
     loadWorkspaceSandboxSettings: mocked.loadWorkspaceSandboxSettings,
     saveDaytonaSandboxConnection: mocked.saveDaytonaSandboxConnection,
+    saveE2BSandboxConnection: mocked.saveE2BSandboxConnection,
     stopWorkspaceOwnedSandboxes: mocked.stopWorkspaceOwnedSandboxes,
     validateDaytonaSandboxCredentials: mocked.validateDaytonaSandboxCredentials,
     validateE2BSandboxCredentials: mocked.validateE2BSandboxCredentials,
@@ -763,6 +765,58 @@ describe("/api/workspaces/[workspaceId]/sandbox-connections/[provider]", () => {
     });
     expect(mocked.stopWorkspaceOwnedSandboxes).not.toHaveBeenCalled();
   });
+
+  it("saves an E2B connection with its optional template", async () => {
+    const admin = adminMock();
+    mocked.createSupabaseAdminClient.mockReturnValueOnce(admin);
+    mocked.loadWorkspaceSandboxConnection.mockResolvedValueOnce(null);
+    const preview = {
+      apiKeyPreview: "e2b_…cret",
+      connectionRevision: "revision-e2b",
+      lastValidatedAt: "2026-07-22T00:00:00.000Z",
+      lastValidationError: null,
+      status: "connected",
+      template: "wallie-8gb",
+      updatedAt: "2026-07-22T00:00:00.000Z",
+      workspaceId,
+    };
+    mocked.saveE2BSandboxConnection.mockResolvedValueOnce(preview);
+
+    const response = await PUT(
+      jsonRequest("e2b", "PUT", { apiKey: "e2b-secret", template: " wallie-8gb " }),
+      context("e2b"),
+    );
+
+    await expect(response.json()).resolves.toEqual({ connection: preview });
+    expect(response.status).toBe(200);
+    expect(mocked.validateE2BSandboxCredentials).toHaveBeenCalledWith({
+      apiKey: "e2b-secret",
+      template: "wallie-8gb",
+    });
+    expect(mocked.saveE2BSandboxConnection).toHaveBeenCalledWith({
+      admin,
+      apiKey: "e2b-secret",
+      createdByMemberId: memberId,
+      template: "wallie-8gb",
+      workspaceId,
+    });
+    expect(releaseMutationLock).toHaveBeenCalledOnce();
+  });
+
+  it.each(["two words", "-leading-dash", "name;rm", "x".repeat(129)])(
+    "rejects the malformed E2B template %j without saving",
+    async (template) => {
+      const response = await PUT(
+        jsonRequest("e2b", "PUT", { apiKey: "e2b-secret", template }),
+        context("e2b"),
+      );
+
+      expect(response.status).toBe(400);
+      expect(mocked.validateE2BSandboxCredentials).not.toHaveBeenCalled();
+      expect(mocked.saveE2BSandboxConnection).not.toHaveBeenCalled();
+      expect(releaseMutationLock).toHaveBeenCalledOnce();
+    },
+  );
 
   it("allows replacing a Daytona connection rejected by the current URL policy", async () => {
     const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined);

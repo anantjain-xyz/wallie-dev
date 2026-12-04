@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { PageSection } from "@/components/ui/page-shell";
@@ -49,7 +49,7 @@ const PROVIDERS: Array<{ description: string; id: SandboxProvider; label: string
     label: "Vercel Sandbox",
   },
   {
-    description: "E2B managed sandboxes using the standard base template.",
+    description: "E2B managed sandboxes from the base template or one you built.",
     id: "e2b",
     label: "E2B",
   },
@@ -89,6 +89,7 @@ export function SandboxProviderSection({
   const [daytonaDraft, setDaytonaDraft] = useState<{ apiUrl?: string; target?: string } | null>(
     null,
   );
+  const [e2bTemplateDraft, setE2bTemplateDraft] = useState<string | null>(null);
   const [selectedProvider, setSelectedProvider] = useState<SandboxProvider | null>(() => {
     if (variant === "onboarding") {
       return settings.connections[settings.activeProvider] ? settings.activeProvider : null;
@@ -106,12 +107,15 @@ export function SandboxProviderSection({
   const savedDaytonaTarget = settings.connections.daytona?.target ?? "";
   const daytonaApiUrl = daytonaDraft?.apiUrl ?? savedDaytonaApiUrl;
   const daytonaTarget = daytonaDraft?.target ?? savedDaytonaTarget;
+  const savedE2bTemplate = settings.connections.e2b?.template ?? "";
+  const e2bTemplate = e2bTemplateDraft ?? savedE2bTemplate;
   const dirty =
     (selectedProvider === "vercel" && vercelDirty) ||
     apiKeys.e2b.length > 0 ||
     apiKeys.daytona.length > 0 ||
     daytonaApiUrl !== savedDaytonaApiUrl ||
-    daytonaTarget !== savedDaytonaTarget;
+    daytonaTarget !== savedDaytonaTarget ||
+    e2bTemplate !== savedE2bTemplate;
   const isPending = pending !== null;
   useEffect(() => {
     onDraftStateChange?.({ dirty, pending: isPending });
@@ -151,6 +155,11 @@ export function SandboxProviderSection({
     if (provider !== "vercel") setApiKeys((current) => ({ ...current, [provider]: "" }));
   }
 
+  function clearConfigDraft(provider: SandboxProvider) {
+    if (provider === "daytona") setDaytonaDraft(null);
+    if (provider === "e2b") setE2bTemplateDraft(null);
+  }
+
   function startReplace(provider: SandboxProvider) {
     clearSecretDraft(provider);
     setReplacingProvider(provider);
@@ -158,13 +167,15 @@ export function SandboxProviderSection({
 
   function cancelReplace(provider: SandboxProvider) {
     clearSecretDraft(provider);
-    if (provider === "daytona") setDaytonaDraft(null);
+    clearConfigDraft(provider);
     setReplacingProvider(null);
   }
 
   async function save(
     provider: SandboxProvider,
-    body: VercelSandboxCredentials | { apiKey: string; apiUrl?: string; target?: string },
+    body:
+      | VercelSandboxCredentials
+      | { apiKey: string; apiUrl?: string; target?: string; template?: string },
   ) {
     if (Object.values(body).some((value) => typeof value === "string" && !value.trim())) {
       setFlashMessage({ kind: "error", text: `Complete the ${providerLabel(provider)} fields.` });
@@ -183,7 +194,7 @@ export function SandboxProviderSection({
         connections: { ...settings.connections, [provider]: result.connection },
       });
       clearSecretDraft(provider);
-      if (provider === "daytona") setDaytonaDraft(null);
+      clearConfigDraft(provider);
       setReplacingProvider(null);
       setFlashMessage({ kind: "success", text: `${providerLabel(provider)} connection saved.` });
     } catch (error) {
@@ -210,7 +221,7 @@ export function SandboxProviderSection({
         ...settings,
         connections: { ...settings.connections, [provider]: null },
       });
-      if (provider === "daytona") setDaytonaDraft(null);
+      clearConfigDraft(provider);
       setReplacingProvider((current) => (current === provider ? null : current));
       setDisconnectProvider(null);
       setFlashMessage({ kind: "success", text: `${providerLabel(provider)} disconnected.` });
@@ -291,10 +302,19 @@ export function SandboxProviderSection({
           onChange={(value) => setApiKeys((current) => ({ ...current, e2b: value }))}
           value={apiKeys.e2b}
         />
+        <TextInput
+          disabled={isPending}
+          hint="Leave blank for E2B’s base template. To give runs more memory, enter a template built in this E2B account."
+          label="Template (optional)"
+          onChange={setE2bTemplateDraft}
+          value={e2bTemplate}
+        />
         <FormActions
           disabled={pending !== null}
           onCancel={onCancel}
-          onSave={() => void save("e2b", { apiKey: apiKeys.e2b })}
+          onSave={() =>
+            void save("e2b", { apiKey: apiKeys.e2b, template: e2bTemplate.trim() || undefined })
+          }
         />
       </ProviderForm>
     ) : (
@@ -586,7 +606,13 @@ function ConnectionMetadata({
       </dl>
     );
   }
-  return null;
+  const { template } = connection as E2BSandboxConnectionPreview;
+  if (!template) return null;
+  return (
+    <dl className="grid gap-1 text-xs break-all select-text">
+      <MetadataRow label="Template" value={template} />
+    </dl>
+  );
 }
 
 function MetadataRow({ label, value }: { label: string; value: string }) {
@@ -724,30 +750,41 @@ function ProviderForm({
 
 function TextInput({
   disabled,
+  hint,
   label,
   onChange,
   type = "text",
   value,
 }: {
   disabled?: boolean;
+  hint?: string;
   label: string;
   onChange: (value: string) => void;
   type?: "password" | "text";
   value: string;
 }) {
+  const hintId = useId();
   return (
-    <label className="block space-y-1.5">
-      <span className="text-xs font-medium text-foreground">{label}</span>
-      <input
-        autoComplete="off"
-        className="ui-input"
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
-        spellCheck={false}
-        type={type}
-        value={value}
-      />
-    </label>
+    <div className="space-y-1.5">
+      <label className="block space-y-1.5">
+        <span className="text-xs font-medium text-foreground">{label}</span>
+        <input
+          aria-describedby={hint ? hintId : undefined}
+          autoComplete="off"
+          className="ui-input"
+          disabled={disabled}
+          onChange={(event) => onChange(event.target.value)}
+          spellCheck={false}
+          type={type}
+          value={value}
+        />
+      </label>
+      {hint ? (
+        <p className="text-xs leading-5 text-muted" id={hintId}>
+          {hint}
+        </p>
+      ) : null}
+    </div>
   );
 }
 

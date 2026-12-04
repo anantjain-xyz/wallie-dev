@@ -26,17 +26,41 @@ errors.
 
 ## Provider matrix
 
-| Concern          | Vercel                                       | E2B                                  | Daytona                              |
-| ---------------- | -------------------------------------------- | ------------------------------------ | ------------------------------------ |
-| Connection       | Project ID, team ID, token                   | API key                              | API key, optional API URL and target |
-| Repository root  | `/vercel/sandbox`                            | `/home/user/wallie/repo`             | `/home/daytona/wallie/repo`          |
-| Base runtime     | Node 22 sandbox                              | Provider base plus common Node setup | `node:22-bookworm` image             |
-| Default lifetime | 30 minutes                                   | 30 minutes with kill-on-timeout      | Requested lifetime plus TTL margin   |
-| Discovery        | Project-scoped, reconciled with DB ownership | Wallie metadata and workspace scope  | Wallie labels and workspace scope    |
-| Stop             | Provider stop                                | Kill sandbox                         | Forced delete and client disposal    |
+| Concern          | Vercel                                       | E2B                                 | Daytona                              |
+| ---------------- | -------------------------------------------- | ----------------------------------- | ------------------------------------ |
+| Connection       | Project ID, team ID, token                   | API key, optional template          | API key, optional API URL and target |
+| Repository root  | `/vercel/sandbox`                            | `/home/user/wallie/repo`            | `/home/daytona/wallie/repo`          |
+| Base runtime     | Node 22 sandbox                              | Base or named template, plus Node   | `node:22-bookworm` image             |
+| Default lifetime | 30 minutes                                   | 30 minutes with kill-on-timeout     | Requested lifetime plus TTL margin   |
+| Discovery        | Project-scoped, reconciled with DB ownership | Wallie metadata and workspace scope | Wallie labels and workspace scope    |
+| Stop             | Provider stop                                | Kill sandbox                        | Forced delete and client disposal    |
 
 Daytona custom endpoints must be HTTPS, contain no embedded credentials, query,
 or fragment, and exactly match the cloud endpoint or operator allowlist.
+
+### E2B sandbox size
+
+E2B fixes CPU and memory when a template is built; `Sandbox.create` accepts no
+per-sandbox resources. Without a template, Wallie runs on E2B's base template
+(2 vCPU, 512 MB, plus a 1 GB swap file Wallie adds). That is too small for a
+repository whose lint or typecheck needs gigabytes of heap: Node aborts with
+"JavaScript heap out of memory" and the stage ends on its handoff deadline.
+
+To give runs more memory, build a template in the E2B account that owns the
+workspace's API key and save its name on the connection (**Settings -> Sandbox
+provider -> E2B -> Template**):
+
+```bash
+E2B_API_KEY=e2b_... pnpm exec tsx scripts/build-e2b-template.ts wallie-8gb 8192 2
+```
+
+The script extends E2B's base image, which already provides what Wallie's
+sandbox setup expects: `apt`, `sudo`, `npm`, and the `user` home directory. A
+template built another way must provide the same. Session sandboxes and the
+repository capability check both start from the saved template, so the check
+exercises the size real runs get. Wallie does not verify the name when the
+connection is saved; a missing or inaccessible template fails sandbox creation
+with E2B's error.
 
 ## Common creation sequence
 
