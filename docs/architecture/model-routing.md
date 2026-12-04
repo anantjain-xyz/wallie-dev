@@ -31,6 +31,20 @@ Missing evidence follows `onUnavailable`. A configured zero floor or cost ceilin
 - Admission checks the exact candidate’s current capability profile and the session’s scoped credential authority. It records the result, policy revision and digest, rule, and candidate identity before it queues the first run.
 - Each attempt manifest links to the original admission receipt. Publishing a later policy or retrying a run preserves that receipt. The manifest’s model and worker runtime continue to describe actual execution.
 
+## Stage-scoped routing decisions (storage)
+
+The database can store routing decisions per stage. Nothing writes this scope yet, so every admission still uses the session scope described above.
+
+- `session_factory_admission_inputs.routing_scope` is `session` by default. In session scope, the admission's single decision and execution apply to every stage. Existing sessions keep this scope permanently.
+- In `stage` scope, `session_factory_stage_routing_decisions` holds one immutable row per routed stage. Each row has the stage's 1-based position in `selected_stage_ids`, its pinned slug, the decision and execution, and any canary assignment. The decision, execution and canary checks match the admission columns. A session can have at most one canary-eligible stage. Only the service role can read the table, and nobody can write to it directly. Rows are deleted only when their session or workspace is purged.
+- `session_factory_routing_overrides.stage_id` scopes an override to one routed stage. When it is null, the override applies to the whole session, as before. `session_attempt_manifests.routing_decision_stage_id` records which stage decision an attempt ran under.
+- The readers take an optional stage. When no stage is given, they use the session's current stage. In session scope, they return the same result for every stage. In stage scope, the effective runtime is resolved in this order:
+  1. The stage's routing decision: a stage-scoped override for that stage, then the decision's execution, then its canary baseline.
+  2. The stage's own runtime override.
+  3. The definition agent.
+
+  `internal.session_stage_runtime()` reports which of these sources applies (`routing`, `stage` or `definition`).
+
 ## Preview and inspect
 
 - Edit routing rules in Factory Definition and save the draft. Preview a task class slug against that saved draft. A change to the draft or active definition requires a fresh preview.

@@ -6333,6 +6333,7 @@ export type Database = {
           repository_id: string
           retry_source_run_id: string | null
           routing_decision_session_id: string | null
+          routing_decision_stage_id: string | null
           run_id: string
           run_type: string
           sandbox_connection_revision: string | null
@@ -6373,6 +6374,7 @@ export type Database = {
           repository_id: string
           retry_source_run_id?: string | null
           routing_decision_session_id?: string | null
+          routing_decision_stage_id?: string | null
           run_id: string
           run_type: string
           sandbox_connection_revision?: string | null
@@ -6413,6 +6415,7 @@ export type Database = {
           repository_id?: string
           retry_source_run_id?: string | null
           routing_decision_session_id?: string | null
+          routing_decision_stage_id?: string | null
           run_id?: string
           run_type?: string
           sandbox_connection_revision?: string | null
@@ -6424,6 +6427,16 @@ export type Database = {
           workspace_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "attempt_manifest_routing_stage_decision_fk"
+            columns: [
+              "routing_decision_session_id",
+              "routing_decision_stage_id",
+            ]
+            isOneToOne: false
+            referencedRelation: "session_factory_stage_routing_decisions"
+            referencedColumns: ["session_id", "stage_id"]
+          },
           {
             foreignKeyName: "session_attempt_manifests_job_id_fkey"
             columns: ["job_id"]
@@ -7070,6 +7083,7 @@ export type Database = {
           routing_canary_id: string | null
           routing_decision: Json | null
           routing_execution: Json | null
+          routing_scope: string
           selected_stage_ids: string[]
           session_id: string
           title_sha256: string
@@ -7103,6 +7117,7 @@ export type Database = {
           routing_canary_id?: string | null
           routing_decision?: Json | null
           routing_execution?: Json | null
+          routing_scope?: string
           selected_stage_ids: string[]
           session_id: string
           title_sha256: string
@@ -7136,6 +7151,7 @@ export type Database = {
           routing_canary_id?: string | null
           routing_decision?: Json | null
           routing_execution?: Json | null
+          routing_scope?: string
           selected_stage_ids?: string[]
           session_id?: string
           title_sha256?: string
@@ -7196,6 +7212,7 @@ export type Database = {
           routing_execution: Json
           rule_id: string
           session_id: string
+          stage_id: string | null
           target: string
           workspace_id: string
         }
@@ -7208,6 +7225,7 @@ export type Database = {
           routing_execution: Json
           rule_id: string
           session_id: string
+          stage_id?: string | null
           target: string
           workspace_id: string
         }
@@ -7220,6 +7238,7 @@ export type Database = {
           routing_execution?: Json
           rule_id?: string
           session_id?: string
+          stage_id?: string | null
           target?: string
           workspace_id?: string
         }
@@ -7248,6 +7267,102 @@ export type Database = {
             isOneToOne: true
             referencedRelation: "session_factory_admission_inputs"
             referencedColumns: ["session_id"]
+          },
+        ]
+      }
+      session_factory_stage_routing_decisions: {
+        Row: {
+          activation_number: number
+          canary_arm: string | null
+          canary_baseline_execution: Json | null
+          canary_bucket: number | null
+          canary_eligible: boolean | null
+          canary_id: string | null
+          created_at: string
+          decision: Json
+          execution: Json | null
+          factory_id: string
+          session_id: string
+          stage_id: string
+          stage_position: number
+          stage_slug: string
+          workspace_id: string
+        }
+        Insert: {
+          activation_number: number
+          canary_arm?: string | null
+          canary_baseline_execution?: Json | null
+          canary_bucket?: number | null
+          canary_eligible?: boolean | null
+          canary_id?: string | null
+          created_at?: string
+          decision: Json
+          execution?: Json | null
+          factory_id: string
+          session_id: string
+          stage_id: string
+          stage_position: number
+          stage_slug: string
+          workspace_id: string
+        }
+        Update: {
+          activation_number?: number
+          canary_arm?: string | null
+          canary_baseline_execution?: Json | null
+          canary_bucket?: number | null
+          canary_eligible?: boolean | null
+          canary_id?: string | null
+          created_at?: string
+          decision?: Json
+          execution?: Json | null
+          factory_id?: string
+          session_id?: string
+          stage_id?: string
+          stage_position?: number
+          stage_slug?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "session_stage_routing_admission_fk"
+            columns: [
+              "session_id",
+              "workspace_id",
+              "factory_id",
+              "activation_number",
+            ]
+            isOneToOne: false
+            referencedRelation: "session_factory_admission_inputs"
+            referencedColumns: [
+              "session_id",
+              "workspace_id",
+              "factory_id",
+              "activation_number",
+            ]
+          },
+          {
+            foreignKeyName: "session_stage_routing_canary_scope_fk"
+            columns: [
+              "workspace_id",
+              "factory_id",
+              "canary_id",
+              "activation_number",
+            ]
+            isOneToOne: false
+            referencedRelation: "factory_routing_canaries"
+            referencedColumns: [
+              "workspace_id",
+              "factory_id",
+              "id",
+              "activation_number",
+            ]
+          },
+          {
+            foreignKeyName: "session_stage_routing_session_fk"
+            columns: ["session_id", "workspace_id", "factory_id"]
+            isOneToOne: false
+            referencedRelation: "sessions"
+            referencedColumns: ["id", "workspace_id", "factory_id"]
           },
         ]
       }
@@ -14142,6 +14257,7 @@ export type Database = {
         Args: {
           p_factory_id: string
           p_session_id: string
+          p_stage_id?: string
           p_workspace_id: string
         }
         Returns: Json
