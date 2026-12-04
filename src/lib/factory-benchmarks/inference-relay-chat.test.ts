@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { BENCHMARK_INFERENCE_PROVIDERS } from "./inference-providers";
 import { relayBenchmarkInference, type BenchmarkInferenceRelayStore } from "./inference-relay";
+import { chatCompletionsRequestSchema } from "./inference-relay-chat";
 
 // The OpenRouter chat-completions relay. The fixtures are responses captured
 // from openrouter.ai for this relay: a streamed answer and a non-streamed one.
@@ -193,6 +194,32 @@ describe("OpenRouter chat-completions relay", () => {
 
     expect((await proof.relay()).status).toBe(200);
     expect(proof.fetch).toHaveBeenCalledOnce();
+  });
+
+  // Requests OpenCode 1.2.27 and 1.19.6 sent to OpenRouter for a DeepSeek and
+  // a Gemini model while reading and editing a file: the title request and the
+  // last tool-calling turn of each run. Long strings are cut short; every
+  // field and every tool schema is as the CLI sent it.
+  it("accepts the requests OpenCode sent to OpenRouter", () => {
+    const captured = JSON.parse(
+      readFileSync(new URL("./fixtures/opencode-chat-requests.json", import.meta.url), "utf8"),
+    ) as Array<{ opencode: string; request: { model: string; tools?: unknown[] } }>;
+
+    expect(captured.map(({ opencode, request }) => `${opencode} ${request.model}`).sort()).toEqual(
+      ["1.19.6", "1.2.27"]
+        .flatMap((version) =>
+          ["deepseek/deepseek-v4-flash", "google/gemini-3.1-flash-lite"].flatMap((model) => [
+            `${version} ${model}`,
+            `${version} ${model}`,
+          ]),
+        )
+        .sort(),
+    );
+    expect(captured.some(({ request }) => (request.tools?.length ?? 0) > 0)).toBe(true);
+    for (const { request } of captured) {
+      const parsed = chatCompletionsRequestSchema.safeParse(request);
+      expect(parsed.success ? [] : parsed.error.issues).toEqual([]);
+    }
   });
 
   it.each([

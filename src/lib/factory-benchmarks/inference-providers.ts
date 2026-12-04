@@ -119,12 +119,11 @@ export const BENCHMARK_INFERENCE_PROVIDERS = {
     },
     apiKeyPattern: /^[A-Za-z0-9_-]+$/,
   },
-  // OpenRouter routes each request to one of several upstreams, and its model
-  // ids name models that can change without a new id, so it is
-  // provider-unpinned: each request records the reported model and the
-  // upstream that served it. Gemini, DeepSeek and other vendors' models are
-  // reached through this provider; Wallie has no direct Google or DeepSeek
-  // provider. Codex speaks only Responses, so only OpenCode replays against it.
+  // OpenRouter's model ids name models that can change without a new id, so
+  // it is provider-unpinned: each request records the model the response
+  // reports. Gemini, DeepSeek and other vendors' models are reached through
+  // this provider; Wallie has no direct Google or DeepSeek provider. Codex
+  // speaks only Responses, so only OpenCode replays against it.
   openrouter: {
     providerId: "openrouter",
     displayName: "OpenRouter",
