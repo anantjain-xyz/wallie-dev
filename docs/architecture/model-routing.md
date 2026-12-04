@@ -67,6 +67,14 @@ The database can store routing decisions per stage. Nothing writes this scope ye
 
 The app and workers request the routed execution of the stage they act on. The worker loads it for the job's stage before it starts the attempt, and the enqueue, retry and review paths load it for the stage the queued run targets. When that stage has no routed execution, its own runtime applies, then the definition agent. Readiness checks skip a stage runtime only for stages that have their own routed execution. The app passes the stage as a new argument, which a database without this change rejects. Deploy the database change before the app and workers.
 
+### Stage-matched evidence (dark)
+
+The database can also scope routing evidence to one stage. Nothing uses this until version 2 policies are enabled, so every current check and draft still uses the whole comparison.
+
+- A benchmark task records the stage of the run it was captured from in `source_provenance.stageSlug`. A trial matches a stage only when that slug equals the stage slug exactly, with no case folding or trimming. A task with a null or missing `stageSlug` matches no stage.
+- `internal.factory_model_routing_evidence_reason` and `internal.check_factory_model_routing_target` take an optional stage slug. With a slug, the evidence requirements apply to the matching trials only. A stage with no matching trials returns `evidence_unavailable`. Without a slug, both return exactly what they did before.
+- Draft qualification uses stage-matched evidence only for a draft whose `modelRouting.version` is `2`. A rule then counts only the trials whose stage slug equals its task class slug, for quality, sample size, cost, latency, and recommendation. The receipt adds `evidenceStageSlug` and keeps its version 1 or 2 cost format. Version 1 drafts and receipts are unchanged.
+
 ## Preview and inspect
 
 - Edit routing rules in Factory Definition and save the draft. Preview a task class slug against that saved draft. A change to the draft or active definition requires a fresh preview.
