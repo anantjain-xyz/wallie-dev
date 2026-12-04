@@ -1114,7 +1114,8 @@ $$;
 
 -- Runs p_sql (one jsonb value) with the previous bodies, rolls that back, then
 -- runs it with the current bodies. Returns the current result or raises the
--- current error, so a wrapped call behaves exactly as an unwrapped one.
+-- current error, so a wrapped call behaves exactly as an unwrapped one. A
+-- rejected call that the previous bodies treated differently raises P7778.
 create function pg_temp.stage_routing_parity(p_call text, p_sql text, p_ignore text[] default '{}')
 returns jsonb language plpgsql as $$
 declare
@@ -1149,6 +1150,12 @@ begin
   insert into stage_routing_parity_calls values (p_call, pg_temp.stage_routing_parity_strip(current, p_ignore),
     pg_temp.stage_routing_parity_strip(legacy, p_ignore));
   if failed_state is not null then
+    -- A caller that catches the error rolls back the row above, so a rejected
+    -- call that differs from the previous bodies has to fail here.
+    if pg_temp.stage_routing_parity_strip(current, p_ignore) is distinct from pg_temp.stage_routing_parity_strip(legacy, p_ignore) then
+      raise exception using errcode = 'P7778',
+        message = format('Version 1 parity mismatch in %s: current %s, previous %s', p_call, current, legacy);
+    end if;
     raise exception using errcode = failed_state, message = failed_message;
   end if;
   return current->'result';

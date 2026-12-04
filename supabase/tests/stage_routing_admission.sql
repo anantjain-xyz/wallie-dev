@@ -964,5 +964,42 @@ select ok((select count(*) filter (where internal.effective_factory_routing_exec
     from public.session_factory_admission_inputs where routing_scope = 'session' and workspace_id = pg_temp.live_id(11)) >= 4,
   'the reader parity covers routed sessions');
 
+-- A stage outside the canary that the baseline does not route ----------------------------------
+--
+-- The baseline activation routes only plan, the canary class. The candidate
+-- also routes build. Almost every session is a baseline session.
+
+select pg_temp.pin(808, pg_temp.policy(2, jsonb_build_array(pg_temp.rule(721, 711, 1, pg_temp.limits(8000, 3, 0.011)))));
+select pg_temp.review(17, 808);
+select pg_temp.review(18, 801);
+select pg_temp.canary(18, 801, 1);
+select lives_ok($$select pg_temp.admit('canary-unrouted-baseline-stage')$$,
+  'a stage outside the canary that the baseline activation does not route does not refuse the session');
+select pg_temp.park('canary-unrouted-baseline-stage');
+select is(pg_temp.routed_stages('canary-unrouted-baseline-stage'), array['1:plan:selected'],
+  'that stage gets no decision row');
+select is(pg_temp.effective('canary-unrouted-baseline-stage', 902), null, 'and runs unrouted');
+select is(pg_temp.assignment('canary-unrouted-baseline-stage', 901),
+  case when (pg_temp.decision('canary-unrouted-baseline-stage', 901)).canary_bucket < 1
+    then format('t:t:candidate:%s:', pg_temp.key(1)) else format('t:t:baseline::%s', pg_temp.key(1)) end,
+  'while the canary stage keeps its assignment');
+-- The canary stage's own baseline still refuses: here the baseline routes only build.
+select pg_temp.pin(809, pg_temp.policy(2, jsonb_build_array(pg_temp.rule(722, 712, 2, pg_temp.limits(6000, 2, null), 1))));
+select pg_temp.review(19, 809);
+select pg_temp.review(20, 801);
+select pg_temp.canary(20, 801, 1);
+create function pg_temp.admit_outcome(p_label text) returns text language plpgsql as $$
+begin
+  perform pg_temp.admit(p_label);
+  return (pg_temp.decision(p_label, 901)).canary_arm;
+exception when others then
+  return sqlstate || ' ' || sqlerrm;
+end;
+$$;
+-- One session in ten thousand is a candidate session, which has no baseline.
+select ok(outcome = 'candidate' or outcome like 'PT422 The reviewed routing baseline escalated this task (%',
+  'a baseline that does not route the canary stage still refuses a baseline session: ' || outcome)
+from pg_temp.admit_outcome('canary-unrouted-baseline') outcome;
+
 select * from finish();
 rollback;

@@ -20,13 +20,16 @@
 --    internal.assert_factory_improvement_routing_targets check version 2
 --    targets against stage evidence. Adoption must keep the policy version
 --    and each rule's class slug.
---  * internal.create_factory_workflow_child also refuses a child whose any
---    selected stage would run on a routed execution.
+--  * internal.create_factory_workflow_child also refuses a child when any
+--    selected stage's execution profile differs from the frozen profile.
 --  * public.create_session_command_with_routing_override refuses an override
 --    of an escalated stage with the error version 1 gives an escalated task.
 --  * internal.pin_session_stage_routing_decisions and
 --    internal.validate_factory_stage_routing_decision compare stage ids as
 --    uuids, so a pinned id in another spelling still matches.
+--  * Under a canary, a stage outside the canary that the baseline activation
+--    does not route runs unrouted. Only the canary stage's baseline can refuse
+--    a session.
 --  * session_stage_routing_execution_identity requires a benchmark candidate
 --    key with a non-whitespace character.
 --  * internal.factory_benchmark_frontier: with a stage slug, the cohort trial
@@ -993,6 +996,45 @@ begin
 end;
 $function$;
 
+-- The baseline execution of a stage outside the canary. The comparison does
+-- not include that stage, so a stage the baseline activation does not route
+-- runs unrouted instead of refusing the session.
+create function internal.make_factory_routing_canary_ineligible_baseline(
+  canary public.factory_routing_canaries, admission public.session_factory_admission_inputs,
+  owner public.sessions, workflow jsonb, task_class_slug text,
+  out routed boolean, out execution jsonb
+) language plpgsql set search_path = '' as $$
+declare
+  reviewed public.factory_routing_activations;
+  decision jsonb;
+begin
+  select * into reviewed from public.factory_routing_activations activation
+  where (activation.workspace_id, activation.factory_id, activation.activation_number, activation.revision_id) =
+    (canary.workspace_id, canary.factory_id, canary.baseline_activation_number, canary.baseline_revision_id);
+  if not found then
+    -- A baseline without reviewed routing keeps the base profile, as for the canary stage.
+    routed := true;
+    execution := internal.make_factory_routing_canary_baseline(canary, admission, owner, workflow, task_class_slug);
+    return;
+  end if;
+  select internal.resolve_factory_model_routing_policy(revision.definition_json::jsonb->'modelRouting',
+    admission, owner, task_class_slug) into strict decision
+  from public.factory_definition_revisions revision
+  where (revision.workspace_id, revision.factory_id, revision.id, revision.canonical_digest) =
+    (reviewed.workspace_id, reviewed.factory_id, reviewed.revision_id, reviewed.draft_digest);
+  routed := decision->>'disposition' is not distinct from 'selected'
+    and reviewed.reviewed_targets @> jsonb_build_array(jsonb_build_object(
+      'ruleId', decision->'ruleId', 'target', decision->'source', 'configuration', decision->'configuration'));
+  if routed then
+    execution := internal.make_factory_routing_execution(admission, workflow,
+      decision->'configuration', decision->>'benchmarkCandidateKey');
+  end if;
+end;
+$$;
+revoke all on function internal.make_factory_routing_canary_ineligible_baseline(
+  public.factory_routing_canaries, public.session_factory_admission_inputs, public.sessions, jsonb, text
+) from public, anon, authenticated, service_role;
+
 CREATE OR REPLACE FUNCTION internal.pin_session_stage_routing_decisions()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -1010,6 +1052,7 @@ declare
   decision jsonb;
   execution jsonb;
   arm text;
+  baseline_routed boolean;
   eligible boolean;
   bucket integer;
   baseline jsonb;
@@ -1083,7 +1126,14 @@ begin
         end if;
         arm := case when bucket < canary.candidate_bps then 'candidate' else 'baseline' end;
         if arm = 'baseline' and not has_override_request then
-          baseline := internal.make_factory_routing_canary_baseline(canary, new, owner, definition, routed_slug);
+          if eligible then
+            baseline := internal.make_factory_routing_canary_baseline(canary, new, owner, definition, routed_slug);
+          else
+            select outcome.routed, outcome.execution into baseline_routed, baseline
+            from internal.make_factory_routing_canary_ineligible_baseline(canary, new, owner, definition, routed_slug) outcome;
+            -- The baseline activation does not route this stage: it stays unrouted.
+            if not baseline_routed then continue; end if;
+          end if;
         end if;
       end if;
       if arm is distinct from 'baseline' then

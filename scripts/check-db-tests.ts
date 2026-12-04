@@ -7,6 +7,10 @@ import type { Database } from "../src/lib/supabase/database.types";
 
 const exec = promisify(execFile);
 
+// The whole suite runs in one process. The limit stops a hung run; it leaves
+// room for a slow CI runner and still ends inside the CI job's own timeout.
+const SUITE_TIMEOUT_MS = 600_000;
+
 /** Test-only admission: never enable a remote or production database. */
 async function main() {
   const args = process.argv.slice(2);
@@ -50,14 +54,19 @@ async function main() {
     const child = exec("supabase", ["test", "db", "--local", "--workdir", workdir, ...files], {
       env: { ...process.env, SUPABASE_TELEMETRY_DISABLED: "1" },
       maxBuffer: 32 * 1024 * 1024,
-      timeout: 300_000,
+      timeout: SUITE_TIMEOUT_MS,
     });
     child.child.stdout?.pipe(process.stdout);
     child.child.stderr?.pipe(process.stderr);
     await child;
   } catch (error) {
-    exitCode =
-      typeof (error as { code?: unknown }).code === "number" ? (error as { code: number }).code : 1;
+    const failure = error as { code?: unknown; killed?: boolean };
+    if (failure.killed) {
+      console.error(
+        `Database tests were stopped after ${SUITE_TIMEOUT_MS / 60_000} minutes without finishing.`,
+      );
+    }
+    exitCode = typeof failure.code === "number" ? failure.code : 1;
   } finally {
     if (!initial.enabled) {
       // Gate regression tests deliberately advance the revision. This isolated
