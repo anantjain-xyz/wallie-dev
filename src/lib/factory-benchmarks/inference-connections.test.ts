@@ -4,10 +4,7 @@ vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: vi.fn() }));
 
 import { missingInferenceConnectionReason } from "@/features/factory-proposals/improvement-qualification-choices";
 
-import {
-  qualifiedBenchmarkInferenceConnection,
-  readBenchmarkInferenceConnections,
-} from "./inference-connections";
+import { readBenchmarkInferenceConnections } from "./inference-connections";
 import {
   BENCHMARK_INFERENCE_PROVIDERS,
   QUALIFIED_BENCHMARK_INFERENCE_PROVIDER,
@@ -70,10 +67,9 @@ describe("benchmark inference connections loader", () => {
   it("keeps a provider without a connection as a null entry", async () => {
     const { admin } = client(() => ({ data: null, error: null }));
     const result = await readBenchmarkInferenceConnections(admin, scope, signal);
-    expect(result.ok && qualifiedBenchmarkInferenceConnection(result.connections)).toEqual({
-      provider: QUALIFIED_BENCHMARK_INFERENCE_PROVIDER,
-      connection: null,
-    });
+    expect(result.ok && result.connections.map(({ connection }) => connection)).toEqual(
+      Object.values(BENCHMARK_INFERENCE_PROVIDERS).map(() => null),
+    );
   });
 
   it("fails the list when a provider read fails", async () => {
@@ -83,18 +79,15 @@ describe("benchmark inference connections loader", () => {
       code: "42501",
     });
   });
-
-  it("picks the qualified runner's provider entry", () => {
-    const entry = { provider: QUALIFIED_BENCHMARK_INFERENCE_PROVIDER, connection: { id: "x" } };
-    expect(qualifiedBenchmarkInferenceConnection([entry])).toBe(entry);
-    expect(qualifiedBenchmarkInferenceConnection([])).toBeUndefined();
-  });
 });
 
 describe("benchmark inference connection copy", () => {
   it("names the providers whose connection qualification can use", () => {
     expect(missingInferenceConnectionReason([QUALIFIED_BENCHMARK_INFERENCE_PROVIDER])).toBe(
       "Connect OpenAI benchmark inference in Benchmarks before running qualification.",
+    );
+    expect(missingInferenceConnectionReason(Object.values(BENCHMARK_INFERENCE_PROVIDERS))).toBe(
+      "Connect OpenAI or OpenRouter benchmark inference in Benchmarks before running qualification.",
     );
     expect(
       missingInferenceConnectionReason([

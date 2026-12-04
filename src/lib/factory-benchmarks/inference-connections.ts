@@ -6,7 +6,6 @@ import type { Database } from "@/lib/supabase/database.types";
 
 import {
   BENCHMARK_INFERENCE_PROVIDERS,
-  QUALIFIED_BENCHMARK_INFERENCE_PROVIDER,
   type BenchmarkInferenceProvider,
 } from "./inference-providers";
 
@@ -57,13 +56,4 @@ export async function readBenchmarkInferenceConnections(
       connection: reads[index]?.data ?? null,
     })),
   };
-}
-
-/** The entry of the provider the qualified live runner replays against. */
-export function qualifiedBenchmarkInferenceConnection(
-  connections: readonly BenchmarkInferenceConnectionRead[],
-) {
-  return connections.find(
-    ({ provider }) => provider.providerId === QUALIFIED_BENCHMARK_INFERENCE_PROVIDER.providerId,
-  );
 }

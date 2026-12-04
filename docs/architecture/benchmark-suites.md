@@ -164,7 +164,7 @@ It checks the private bundle in Storage and removes the temporary trial data.
   candidate factory revisions. In the suite’s comparison form, choose the
   model, harness, worker runtime, and whole factory revision for each side.
 - Qualified comparisons use exact OpenAI model snapshots through Codex or
-  OpenCode with Vercel. A provider-unpinned model is compared only while its
+  OpenCode, or OpenRouter models through OpenCode only, with Vercel. A provider-unpinned model is compared only while its
   reported identity stays constant; see [model identity](#model-identity). A capability check must match the repository, harness,
   native model ID, and active connection. Managed live replay uses the Workerd
   runtime and a digest-pinned image. A repository
@@ -216,7 +216,8 @@ path. The matrix describes the planned factory revision, model, harness, and
 runtime. Each execution records its actual runner revision and worker runtime.
 
 To run a qualified OpenAI comparison, configure `openai-responses-v1` with its
-pinned inference connection, a positive execution reserve, and a blocked
+pinned inference connection; for OpenRouter candidates, configure
+`openrouter-chat-v1`. Each needs its pinned inference connection, a positive execution reserve, and a blocked
 replay policy. The pinned connection must belong to the runner's provider. See [qualified live replay](./qualified-benchmark-replay.md).
 
 For `configure`, include these fields with explicitly approved values:
@@ -338,6 +339,12 @@ comes from (`response.model`, `modelVersion`, or `model+fingerprint`) and
 whether its model IDs are `pinned` or `provider-unpinned`. OpenAI is
 `response.model` and `pinned`: every request must report the requested
 snapshot, exactly as before, and pinned candidates carry no identity fields.
+OpenRouter is `response.model` and `provider-unpinned`, with no fingerprint.
+OpenRouter may serve one model ID from several upstream hosts; Wallie neither
+pins nor records the host, so OpenRouter results measure the model under
+OpenRouter's default routing, the same routing a production OpenCode session
+through OpenRouter gets. A host change is not an identity change; a change of
+the reported `model` is.
 
 A provider-unpinned model ID names a model the provider can change without a
 new ID. Requests through such a provider may report a different model. Each
@@ -366,6 +373,12 @@ schedule's budget, reserves, and comparison spending totals are unchanged.
 ## Model prices
 
 Workspace owners and admins enter a model's price in USD per million tokens.
+OpenRouter models are priced the same way, under their full key, for example
+`openrouter/deepseek/deepseek-chat-v3.1`. OpenRouter lists prices in USD per
+token (`pricing.prompt`, `pricing.completion`, `pricing.input_cache_read`);
+multiply by 1,000,000 before entering them. An OpenRouter price can differ by
+upstream, and cache-write tokens have no separate price: Wallie bills them as
+input.
 Wallie seeds no prices. Each save appends an immutable revision keyed by the
 workspace and the candidate's exact canonical model key (for example
 `openai/gpt-4.1-2025-04-14`). A revision records the input price, an optional
@@ -441,8 +454,8 @@ each exclusion, the underlying counts, and the observed range for complete
 repetitions over the same task set. These ranges describe the repetitions
 that ran. Routing and approvals remain separate operator decisions.
 
-The live OpenAI Responses relay currently records provider token coverage but
-no provider dollar cost. Without a pinned price, the cost and recommendation
+The live OpenAI and OpenRouter relays record provider token coverage but no
+provider dollar cost, including OpenRouter's reported `cost`. Without a pinned price, the cost and recommendation
 for those candidates stay unavailable.
 
 ### Rollout
