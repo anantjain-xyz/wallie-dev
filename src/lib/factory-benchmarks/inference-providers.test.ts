@@ -7,18 +7,33 @@ import {
   benchmarkInferenceProviderForModelKey,
   benchmarkInferenceProviderForRunner,
   benchmarkInferenceRelayTarget,
+  benchmarkInferenceUpstreamModel,
   getBenchmarkInferenceProvider,
   QUALIFIED_BENCHMARK_INFERENCE_PROVIDER,
 } from "./inference-providers";
 import { QUALIFIED_BENCHMARK_RUNNERS } from "./qualified-trial-contracts";
 
 const openai = BENCHMARK_INFERENCE_PROVIDERS.openai;
+const openrouter = BENCHMARK_INFERENCE_PROVIDERS.openrouter;
 
 describe("benchmark inference provider registry", () => {
-  it("holds exactly the OpenAI Responses provider", () => {
-    expect(Object.keys(BENCHMARK_INFERENCE_PROVIDERS)).toEqual(["openai"]);
+  it("holds the OpenAI Responses provider and the OpenRouter chat provider", () => {
+    expect(Object.keys(BENCHMARK_INFERENCE_PROVIDERS)).toEqual(["openai", "openrouter"]);
     expect(QUALIFIED_BENCHMARK_INFERENCE_PROVIDER).toBe(openai);
-    expect(QUALIFIED_BENCHMARK_RUNNERS).toEqual(["openai-responses-v1"]);
+    expect(QUALIFIED_BENCHMARK_RUNNERS).toEqual(["openai-responses-v1", "openrouter-chat-v1"]);
+    expect(openrouter).toMatchObject({
+      providerId: "openrouter",
+      displayName: "OpenRouter",
+      runnerRevision: "openrouter-chat-v1",
+      wireProtocol: "openai-chat-completions",
+      inferenceUrl: "https://openrouter.ai/api/v1/chat/completions",
+      relayPath: "/api/internal/benchmark-openrouter",
+      observedModelSource: "response.model",
+      modelPinning: "provider-unpinned",
+      harnesses: ["opencode"],
+      opencode: { npm: "@ai-sdk/openai-compatible", baseURL: "https://openrouter.ai/api/v1" },
+    });
+    expect("codex" in openrouter).toBe(false);
     expect(openai).toMatchObject({
       providerId: "openai",
       displayName: "OpenAI",
@@ -38,7 +53,7 @@ describe("benchmark inference provider registry", () => {
         provider.bindUrl,
         provider.isolationProbe.url,
         provider.opencode.baseURL,
-        provider.codex.baseURL,
+        ...("codex" in provider ? [provider.codex.baseURL] : []),
       ])
         expect(new URL(url).origin).toBe(provider.upstreamOrigin);
       expect(provider.isolationProbe.url).not.toBe(provider.inferenceUrl);
@@ -99,6 +114,43 @@ describe("benchmark inference provider registry", () => {
       "http://api.openai.com/v1/responses",
     ])
       expect(benchmarkInferenceRelayTarget(url)).toBeUndefined();
+  });
+
+  it("resolves OpenRouter keys whose upstream id contains a slash", () => {
+    const key = "openrouter/google/gemini-3.5-flash";
+    expect(benchmarkInferenceProviderForModelKey(key)).toBe(openrouter);
+    expect(benchmarkInferenceUpstreamModel(key)).toBe("google/gemini-3.5-flash");
+    expect(benchmarkInferenceModelKey(openrouter, "google/gemini-3.5-flash")).toBe(key);
+    expect(benchmarkInferenceNativeModel(openrouter, "opencode", "google/gemini-3.5-flash")).toBe(
+      key,
+    );
+    expect(benchmarkInferenceProviderForRunner("openrouter-chat-v1")).toBe(openrouter);
+    expect(benchmarkInferenceRelayTarget("https://openrouter.ai/api/v1/chat/completions")).toEqual({
+      provider: openrouter,
+      endpoint: "inference",
+    });
+    expect(benchmarkInferenceRelayTarget("https://openrouter.ai/api/v1/models")).toBeUndefined();
+  });
+
+  it("accepts OpenRouter vendor model ids without aliases or variants", () => {
+    for (const model of [
+      "google/gemini-3.5-flash",
+      "deepseek/deepseek-v4-flash",
+      "deepseek/deepseek-chat-v3.1",
+      "openai/gpt-4.1-2025-04-14",
+    ])
+      expect(openrouter.modelIdPattern.test(model)).toBe(true);
+    for (const model of [
+      "gemini-3.5-flash",
+      "~google/gemini-neon-latest",
+      "google/gemini-3.5-flash:batch",
+      "deepseek/deepseek-v4-flash:free",
+      "google/gemini/extra",
+      "Google/gemini-3.5-flash",
+    ])
+      expect(openrouter.modelIdPattern.test(model)).toBe(false);
+    expect(openrouter.apiKeyPattern.test("sk-or-v1-0123456789abcdef")).toBe(true);
+    expect(openrouter.apiKeyPattern.test("sk-proj-0123456789abcdef")).toBe(false);
   });
 
   it("accepts only dated upstream snapshots", () => {

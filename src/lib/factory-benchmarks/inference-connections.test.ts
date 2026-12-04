@@ -61,9 +61,9 @@ describe("benchmark inference connections loader", () => {
         },
       })),
     );
-    // One provider is registered today.
     expect(result.ok && result.connections.map(({ provider }) => provider.displayName)).toEqual([
       "OpenAI",
+      "OpenRouter",
     ]);
   });
 

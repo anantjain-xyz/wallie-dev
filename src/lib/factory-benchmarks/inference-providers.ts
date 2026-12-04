@@ -45,7 +45,12 @@ type BenchmarkInferenceProviderFacts = {
   readonly displayName: string;
   /** Runner revision pinned on trials and schedules that use this provider. */
   readonly runnerRevision: string;
-  readonly wireProtocol: "openai-responses";
+  /**
+   * `openai-responses`: POST /v1/responses with Responses events.
+   * `openai-chat-completions`: POST chat/completions with chunk events that
+   * end in `[DONE]`.
+   */
+  readonly wireProtocol: "openai-responses" | "openai-chat-completions";
   readonly upstreamOrigin: string;
   /** Host the sandbox network policy forwards to the relay. */
   readonly upstreamHost: string;
@@ -71,7 +76,8 @@ type BenchmarkInferenceProviderFacts = {
   /** CLIs that may replay against this provider. */
   readonly harnesses: readonly [BenchmarkInferenceHarness, ...BenchmarkInferenceHarness[]];
   readonly opencode: { readonly npm: string; readonly baseURL: string };
-  readonly codex: {
+  /** Codex settings; only a provider whose harnesses include Codex has them. */
+  readonly codex?: {
     readonly providerName: string;
     readonly baseURL: string;
     readonly envKey: string;
@@ -112,6 +118,44 @@ export const BENCHMARK_INFERENCE_PROVIDERS = {
       wireApi: "responses",
     },
     apiKeyPattern: /^[A-Za-z0-9_-]+$/,
+  },
+  // OpenRouter routes each request to one of several upstreams, and its model
+  // ids name models that can change without a new id, so it is
+  // provider-unpinned: each request records the reported model and the
+  // upstream that served it. Gemini, DeepSeek and other vendors' models are
+  // reached through this provider; Wallie has no direct Google or DeepSeek
+  // provider. Codex speaks only Responses, so only OpenCode replays against it.
+  openrouter: {
+    providerId: "openrouter",
+    displayName: "OpenRouter",
+    runnerRevision: "openrouter-chat-v1",
+    wireProtocol: "openai-chat-completions",
+    upstreamOrigin: "https://openrouter.ai",
+    upstreamHost: "openrouter.ai",
+    inferenceUrl: "https://openrouter.ai/api/v1/chat/completions",
+    bindUrl: "https://openrouter.ai/.well-known/wallie-benchmark-bind",
+    isolationProbe: { url: "https://openrouter.ai/api/v1/models", expectedStatus: 403 },
+    authHeader: { name: "Authorization", scheme: "Bearer" },
+    // `<vendor>/<model>` ids. Moving `~` aliases and `:variant` suffixes,
+    // which change routing or pricing, are not accepted. The slash sits in a
+    // bracket so the source reads the same in JavaScript and Postgres.
+    modelIdPattern: /^[a-z0-9][a-z0-9.-]+[/][a-z0-9][a-z0-9.-]+$/,
+    // OpenRouter may serve one id from several upstream hosts. The host is
+    // neither pinned nor recorded: results measure the model under
+    // OpenRouter's default routing, as a production OpenCode session gets it.
+    observedModelSource: "response.model",
+    modelPinning: "provider-unpinned",
+    usage: {
+      inputTokens: ["prompt_tokens"],
+      outputTokens: ["completion_tokens"],
+      cachedInputTokens: ["prompt_tokens_details", "cached_tokens"],
+      reasoningOutputTokens: ["completion_tokens_details", "reasoning_tokens"],
+    },
+    relayPath: "/api/internal/benchmark-openrouter",
+    harnesses: ["opencode"],
+    // OpenCode 1 bundles this package, so the sandbox installs nothing.
+    opencode: { npm: "@ai-sdk/openai-compatible", baseURL: "https://openrouter.ai/api/v1" },
+    apiKeyPattern: /^sk-or-v[0-9]+-[A-Za-z0-9]+$/,
   },
 } as const satisfies Record<string, BenchmarkInferenceProviderFacts>;
 

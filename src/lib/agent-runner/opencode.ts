@@ -108,7 +108,9 @@ export class OpenCodeRunner implements AgentRunner {
       // The OpenCode provider id is the benchmark inference provider id.
       const provider = getBenchmarkInferenceProvider(parsed.providerId);
       if (!provider?.harnesses.includes("opencode")) {
-        throw new Error("Isolated OpenCode replay requires the OpenAI provider.");
+        throw new Error(
+          "Isolated OpenCode replay requires a registered benchmark inference provider.",
+        );
       }
       this.replayProvider = provider;
     }
@@ -146,7 +148,9 @@ export class OpenCodeRunner implements AgentRunner {
     const replayProvider = this.replayProvider;
     // The constructor resolves a provider for every isolated replay.
     if (replay && !replayProvider)
-      throw new Error("Isolated OpenCode replay requires the OpenAI provider.");
+      throw new Error(
+        "Isolated OpenCode replay requires a registered benchmark inference provider.",
+      );
     if (replay && (input.mcp || input.scopedCredential || input.continueSessionId))
       throw new Error("Isolated OpenCode replay requires a fresh local task.");
 

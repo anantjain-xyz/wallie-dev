@@ -691,8 +691,9 @@ $function$;
 select results_eq(
   $$select provider_id, observed_model_source, model_pinning from internal.benchmark_inference_providers
     order by provider_id$$,
-  $$values ('openai'::text, 'response.model'::text, 'pinned'::text)$$,
-  'OpenAI is read from response.model and pinned');
+  $$values ('openai'::text, 'response.model'::text, 'pinned'::text),
+    ('openrouter', 'response.model', 'provider-unpinned')$$,
+  'OpenAI is read from response.model and pinned; OpenRouter is read from response.model and unpinned');
 select col_not_null('internal', 'benchmark_inference_providers', 'observed_model_source',
   'every provider states where its served model is read');
 select col_not_null('internal', 'benchmark_inference_providers', 'model_pinning',

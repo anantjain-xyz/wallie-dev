@@ -27,18 +27,36 @@ function sqlRegistryRows() {
     .map((line) => line.trim())
     .filter(Boolean);
   return lines.map((line) => {
-    const row = line.match(/^\('([^']*)', '([^']*)', '([^']*)', '([^']*)', '([^']*)'\),?$/);
+    const row = line.match(
+      /^\('([^']*)', '([^']*)', '([^']*)', '([^']*)', '([^']*)', '([^']*)'\),?$/,
+    );
     if (!row) throw new Error(`Unrecognized registry row: ${line}`);
-    const [, providerId, runnerRevision, modelIdPattern, observedModelSource, modelPinning] = row;
-    return { providerId, runnerRevision, modelIdPattern, observedModelSource, modelPinning };
+    const [
+      ,
+      providerId,
+      runnerRevision,
+      modelIdPattern,
+      observedModelSource,
+      modelPinning,
+      harnesses,
+    ] = row;
+    return {
+      providerId,
+      runnerRevision,
+      modelIdPattern,
+      observedModelSource,
+      modelPinning,
+      harnesses,
+    };
   });
 }
 
 // POSIX ARE and JavaScript agree on this subset: anchors, bracket classes of
 // literal characters and ranges, `+`, bounded repetition and literals. Postgres
-// rejects a repetition bound above 255.
+// rejects a repetition bound above 255. A slash appears in a bracket class,
+// because RegExp#source escapes a bare one.
 const portablePattern =
-  /^\^(?:[a-z0-9./-]|\[[a-z0-9.-]+\]|[+]|\{(?:[0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])\})+\$$/;
+  /^\^(?:[a-z0-9.-]|\[[a-z0-9./-]+\]|[+]|\{(?:[0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])\})+\$$/;
 
 describe("benchmark inference provider SQL parity", () => {
   it("renders the TypeScript registry to exactly the seeded SQL rows", () => {
@@ -49,6 +67,7 @@ describe("benchmark inference provider SQL parity", () => {
         modelIdPattern: provider.modelIdPattern.source,
         observedModelSource: provider.observedModelSource,
         modelPinning: provider.modelPinning,
+        harnesses: provider.harnesses.join(","),
       }))
       .sort((a, b) => a.providerId.localeCompare(b.providerId));
     expect(sqlRegistryRows()).toEqual(rendered);
