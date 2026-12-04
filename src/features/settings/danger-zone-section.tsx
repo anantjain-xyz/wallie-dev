@@ -125,7 +125,7 @@ export function DangerZoneSection({
 
   return (
     <Section anchorId="danger-zone" title="Danger zone">
-      <div className="ui-sheet border-s-2 border-s-danger p-3 sm:p-4">
+      <div className="ui-sheet border-danger/50 p-3 sm:p-4">
         {canDelete ? (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">

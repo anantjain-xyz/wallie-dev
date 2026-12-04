@@ -347,11 +347,11 @@
   }
 
   .ui-factory-nav-link {
-    @apply inline-flex min-h-11 shrink-0 touch-manipulation items-center rounded-[6px] border-s-2 border-transparent px-2.5 py-1 text-[13px]/5 font-medium whitespace-nowrap text-muted transition-colors duration-150 hover:bg-control-hover hover:text-foreground md:min-h-8 md:whitespace-normal;
+    @apply inline-flex min-h-11 shrink-0 touch-manipulation items-center rounded-[6px] ps-3 pe-2.5 py-1 text-[13px]/5 font-medium whitespace-nowrap text-muted transition-colors duration-150 hover:bg-control-hover hover:text-foreground md:min-h-8 md:whitespace-normal;
   }
 
   .ui-factory-nav-link[aria-current="page"] {
-    @apply border-accent bg-control-muted font-semibold text-foreground;
+    @apply bg-control-muted font-semibold text-foreground;
   }
 
   .ui-shell-nav-link {
@@ -364,11 +364,6 @@
 
   .ui-shell-nav-link-active {
     @apply bg-control-muted text-foreground;
-  }
-
-  :is([data-shell-rail], .ui-nav-sheet-content) .ui-shell-nav-link[aria-current="page"] {
-    border-inline-start: 2px solid var(--accent);
-    margin-inline-start: -2px;
   }
 
   .ui-shell-nav {
@@ -1335,6 +1330,15 @@
 
   .ui-status-progress-value {
     background: Highlight;
+  }
+
+  /* Fills are discarded in forced colors, so selected navigation and chips
+     keep a system-colour ring instead of relying on background alone. */
+  .ui-shell-nav-link[aria-current="page"],
+  .ui-factory-nav-link[aria-current="page"],
+  .ui-filter-chip-active {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }
 

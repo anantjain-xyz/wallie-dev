@@ -125,7 +125,7 @@ export function SessionSpecificationControl({
   return (
     <section
       aria-label="Specification clarification"
-      className="mx-3 mt-3 max-w-[72ch] space-y-3 rounded-md border border-s-2 border-border border-s-accent bg-control-hover px-3 py-3 sm:mx-5 sm:px-4"
+      className="mx-3 mt-3 max-w-[72ch] space-y-3 rounded-md border border-border-strong bg-control-hover px-3 py-3 sm:mx-5 sm:px-4"
     >
       {view.status === "checking" ? (
         <p role="status" className="text-sm text-muted">

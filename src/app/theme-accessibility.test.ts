@@ -255,6 +255,14 @@ describe("shared interaction accessibility tokens", () => {
     );
   });
 
+  it("marks selected navigation by fill, with a forced-colors ring instead of a side stripe", () => {
+    expect(stylesheet).not.toContain("border-inline-start: 2px solid var(--accent);");
+    expect(stylesheet).not.toMatch(/\.ui-factory-nav-link\s*\{[^}]*border-s-2/u);
+    expect(stylesheet).toMatch(
+      /@media \(forced-colors: active\)\s*\{[^@]*\.ui-shell-nav-link\[aria-current="page"\],\s*\.ui-factory-nav-link\[aria-current="page"\],\s*\.ui-filter-chip-active\s*\{\s*outline: 2px solid Highlight;\s*outline-offset: -2px;/u,
+    );
+  });
+
   it("provides pressed feedback and responsive desktop/touch targets", () => {
     expect(stylesheet).toContain(":active:not(:disabled)");
     expect(stylesheet).toContain("transform: translateY(1px);");

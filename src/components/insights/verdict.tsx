@@ -6,13 +6,6 @@ import { cn } from "@/lib/utils";
 
 export type VerdictTone = "bad" | "good" | "neutral" | "warn";
 
-const edges: Record<VerdictTone, string> = {
-  bad: "border-l-viz-bad",
-  good: "border-l-viz-good",
-  neutral: "border-l-accent",
-  warn: "border-l-viz-warn",
-};
-
 const glyphs: Record<VerdictTone, string> = {
   bad: "bg-danger-soft text-danger",
   good: "bg-success-soft text-success",
@@ -64,8 +57,7 @@ export function Verdict({
     <section
       aria-labelledby={headingId}
       className={cn(
-        "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3.5 gap-y-1 rounded-[6px] border border-l-[3px] border-border bg-sheet px-4 py-3.5 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:px-5",
-        edges[tone],
+        "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3.5 gap-y-1 rounded-[6px] border border-border bg-sheet px-4 py-3.5 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:px-5",
         className,
       )}
       data-tone={tone}

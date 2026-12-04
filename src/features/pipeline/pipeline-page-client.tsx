@@ -1256,7 +1256,7 @@ function PipelinePageContent({
                     aria-selected={selected}
                     className={cn(
                       "ui-filter-chip max-w-full min-h-11 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
-                      selected && "ui-filter-chip-active shadow-[inset_0_-2px_var(--accent)]",
+                      selected && "ui-filter-chip-active",
                     )}
                     data-pipeline-stage-tab={key}
                     id={`pipeline-stage-tab-${key}`}

@@ -1294,7 +1294,7 @@ function CreateSessionDialogBody({
             }}
           >
             {launchConflictsWithRetry && !factoryConflictsWithRetry ? (
-              <div className="space-y-2 rounded-[6px] border border-s-2 border-warning/25 bg-warning-soft px-3 py-2">
+              <div className="space-y-2 rounded-[6px] border border-warning/25 bg-warning-soft px-3 py-2">
                 <p className="text-sm text-warning" role="status">
                   An earlier request may already have created a session.
                   {openOriginalDraft
@@ -1311,7 +1311,7 @@ function CreateSessionDialogBody({
                 role="status"
                 ref={errorRef}
                 tabIndex={-1}
-                className="rounded-[6px] border border-s-2 border-danger/25 bg-danger-soft px-3 py-3 text-sm text-danger focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+                className="rounded-[6px] border border-danger/25 bg-danger-soft px-3 py-3 text-sm text-danger focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
               >
                 <p>{visibleErrorMessage}</p>
                 {setupHref ? (
@@ -1322,7 +1322,7 @@ function CreateSessionDialogBody({
               </div>
             ) : null}
             {chooseFactory || targetFactoryName || fixedWorkflowLabel || fixedRepository ? (
-              <div className="grid min-w-0 gap-2 rounded-[6px] border border-s-2 border-border border-s-border-control bg-control-hover px-3 py-2.5 focus-within:border-s-accent">
+              <div className="grid min-w-0 gap-2 rounded-[6px] border border-border bg-control-hover px-3 py-2.5 focus-within:border-accent">
                 <div
                   className={cn(
                     "grid min-w-0 gap-x-4 gap-y-2.5",
@@ -1422,7 +1422,7 @@ function CreateSessionDialogBody({
               ) : null
             ) : null}
             {factoryConflictsWithRetry ? (
-              <div className="space-y-2 rounded-[6px] border border-s-2 border-warning/25 bg-warning-soft px-3 py-2">
+              <div className="space-y-2 rounded-[6px] border border-warning/25 bg-warning-soft px-3 py-2">
                 <p className="text-sm text-warning" role="status">
                   A session may already exist in{" "}
                   {unconfirmedAttempt.snapshot.factoryName ?? "the original factory"}.
