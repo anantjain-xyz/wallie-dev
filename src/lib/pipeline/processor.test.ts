@@ -2367,6 +2367,21 @@ describe("processPipelineJob (generic stage runner)", () => {
         githubRepositories: [{ id: repositoryId, full_name: "acme/app", default_branch: "main" }],
         routingExecution: (requested) => (requested === planId ? routing : null),
       });
+      if (stage === "plan") {
+        // The routed run executes on the receipt's pinned sandbox connection and agent.
+        mocked.loadRequiredWorkspaceSandboxConnection.mockResolvedValue({
+          provider: routing.sandboxProvider,
+          connection: {
+            provider: "vercel",
+            credentials: { projectId: "prj_123", teamId: "team_123", token: "vca_secret" },
+            revision: routing.sandboxConnectionRevision,
+          },
+        });
+        mocked.loadRunAgentPrompt.mockResolvedValue({
+          ...routing.implementationAgent,
+          promptMd: "Routed plan instructions",
+        });
+      }
 
       const result = await processPipelineJob({
         admin,
@@ -2396,6 +2411,15 @@ describe("processPipelineJob (generic stage runner)", () => {
         expect(mocked.createAgentRunner).toHaveBeenCalledWith("codex", {
           codex: expect.objectContaining({ model: "gpt-5.5", effort: "low" }),
         });
+      } else {
+        expect(result.result).toBe("success");
+        expect(mocked.createAgentRunner).toHaveBeenCalledWith("codex", {
+          codex: expect.objectContaining({ model: routing.modelName, effort: routing.effort }),
+        });
+        expect(rpc).toHaveBeenCalledWith(
+          "pin_session_attempt_manifest",
+          expect.objectContaining({ p_agent_effort: routing.effort }),
+        );
       }
     },
   );

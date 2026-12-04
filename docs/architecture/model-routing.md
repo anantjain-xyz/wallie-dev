@@ -55,9 +55,15 @@ The database can store routing decisions per stage. Nothing writes this scope ye
   - Attempt start checks the claimed worker runtime, harness and model against the attempt stage's routing. An unrouted stage with its own runtime is checked against that runtime. Workflow join and repository validation attempts pass the stage they start.
   - Run pinning uses the run's stage. An attempt manifest under stage scope links the decision of its stage (`routing_decision_session_id` and `routing_decision_stage_id`), and links nothing when that stage has no decision.
   - Approval stamps the next stage's runtime. Rejection and enqueue stamp the runtime of the stage they queue.
-  - Provider and MCP credential resolution check the run against its stage's effective runtime.
+  - In stage scope, provider and MCP credential resolution check the run against its stage's effective runtime. In session scope, provider credential resolution uses the routed execution, but MCP credential resolution still compares the run with the definition's own runtime for that stage. A session-scoped routed run whose provider or model differs from that runtime is refused (`42501`).
 
-  In session scope these paths return the same results and errors as before. Run Inspector, failure cohorts, improvement grants and canary reports still read the session-level routing.
+  In session scope these paths return the same results and errors as before.
+
+- The inspection and analytics readers also use the run's stage in stage scope. In session scope they return the same results as before.
+  - Run Inspector shows the decision of the attempt's stage, through the manifest's `routing_decision_stage_id`, and adds the stage's `id` and `slug`. It shows an override only when the override belongs to that stage. A run on a stage without a decision shows no routing receipt, like an unrouted run.
+  - Failure cohorts take the task class and routed execution from the run's stage decision. An unclassified stage-scoped run is grouped by its own stage, not the session's first stage.
+  - Improvement grants cite the routing rule of the stage an attempt ran under.
+  - Canary reports take membership and arm from the session's canary-eligible stage decision and count only that stage's runs. A session whose only assignments are ineligible counts as outside the class. A stage-scoped session is overridden only when its override belongs to the canary stage. Membership still requires the admission to fall in the report window, and completeness still waits for the whole session to close.
 
 The app and workers request the routed execution of the stage they act on. The worker loads it for the job's stage before it starts the attempt, and the enqueue, retry and review paths load it for the stage the queued run targets. When that stage has no routed execution, its own runtime applies, then the definition agent. Readiness checks skip a stage runtime only for stages that have their own routed execution. The app passes the stage as a new argument, which a database without this change rejects. Deploy the database change before the app and workers.
 
