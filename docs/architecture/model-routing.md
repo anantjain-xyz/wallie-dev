@@ -59,6 +59,8 @@ The database can store routing decisions per stage. Nothing writes this scope ye
 
   In session scope these paths return the same results and errors as before. Run Inspector, failure cohorts, improvement grants and canary reports still read the session-level routing.
 
+The app and workers request the routed execution of the stage they act on. The worker loads it for the job's stage before it starts the attempt, and the enqueue, retry and review paths load it for the stage the queued run targets. When that stage has no routed execution, its own runtime applies, then the definition agent. Readiness checks skip a stage runtime only for stages that have their own routed execution. The app passes the stage as a new argument, which a database without this change rejects. Deploy the database change before the app and workers.
+
 ## Preview and inspect
 
 - Edit routing rules in Factory Definition and save the draft. Preview a task class slug against that saved draft. A change to the draft or active definition requires a fresh preview.

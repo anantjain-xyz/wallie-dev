@@ -245,7 +245,13 @@ export async function assertSessionFactoryCredentialReady(input: {
   creatorMemberId?: string | null;
   definition: PinnedFactoryExecution | null;
   factoryId: string;
-  routing?: RoutedFactoryExecution | null;
+  /**
+   * Routed execution. With `stageId`, the execution loaded for that stage.
+   * Without it, either one execution that applies to every stage (session
+   * scope) or a lookup of each stage's own routed execution, null for a stage
+   * that is not routed.
+   */
+  routing?: RoutedFactoryExecution | null | ((stageId: string) => RoutedFactoryExecution | null);
   /**
    * The stage about to run. Omit at session creation: every runtime the
    * definition declares must then be ready, and the definition agent's
@@ -257,15 +263,37 @@ export async function assertSessionFactoryCredentialReady(input: {
   const { definition } = input;
   if (!definition) return null;
 
+  const routingFor = (stageId: string | undefined) =>
+    typeof input.routing === "function"
+      ? stageId === undefined
+        ? null
+        : input.routing(stageId)
+      : input.routing;
   const resolve = (stageId: string | undefined) =>
-    resolveRoutedFactoryExecutionProfile(definition, input.routing, input.creatorMemberId, stageId);
+    resolveRoutedFactoryExecutionProfile(
+      definition,
+      routingFor(stageId),
+      input.creatorMemberId,
+      stageId,
+    );
   const profile = resolve(input.stageId);
-  // Routed execution is session-wide, so only unrouted sessions run stage runtimes.
+  // A stage whose own routed execution is non-null runs that execution instead
+  // of its stage runtime. Every runtime some stage can execute must be ready.
   const stageProfiles =
-    input.stageId === undefined && !input.routing
-      ? factoryDefinitionRuntimes(definition)
-          .slice(1)
-          .map(({ stageIds }) => resolve(stageIds[0]))
+    input.stageId === undefined
+      ? [
+          ...factoryDefinitionRuntimes(definition)
+            .slice(1)
+            .flatMap(({ stageIds }) => {
+              const unrouted = stageIds.find((stageId) => !routingFor(stageId));
+              return unrouted === undefined ? [] : [resolve(unrouted)];
+            }),
+          ...(typeof input.routing === "function"
+            ? (definition.stages ?? [])
+                .filter(({ id }) => routingFor(id))
+                .map(({ id }) => resolve(id))
+            : []),
+        ]
       : [];
   for (const candidate of [profile, ...stageProfiles]) {
     if (candidate.unavailableReason) {
@@ -652,7 +680,7 @@ async function validateQueuedRunRequest(input: {
 
   const definition = await loadPinnedFactoryExecution(input.admin, session);
   const routing = definition?.modelRouting
-    ? await loadRoutedFactoryExecution(input.admin, session)
+    ? await loadRoutedFactoryExecution(input.admin, session, session.current_stage_id)
     : null;
   const profile = await assertSessionFactoryCredentialReady({
     admin: input.admin,
@@ -780,9 +808,6 @@ export async function resolveQueuedRunConfig(
   if (error) throw error;
   const definition = data ? await loadPinnedFactoryExecution(admin, data) : null;
   if (data && definition) {
-    const routing = definition.modelRouting
-      ? await loadRoutedFactoryExecution(admin, { ...data, id: session.id })
-      : null;
     const target = options.stage;
     const stageId =
       target === undefined
@@ -794,6 +819,12 @@ export async function resolveQueuedRunConfig(
             : "stageSlug" in target
               ? (definition.stages.find(({ slug }) => slug === target.stageSlug)?.id ?? null)
               : nextFactoryStageId(definition, target.afterStageId);
+    // The run is stamped with the target stage's routed execution. A target
+    // that resolves to no stage (after the last one, or an unknown slug) has
+    // none to name, so the database reads the session's current stage.
+    const routing = definition.modelRouting
+      ? await loadRoutedFactoryExecution(admin, { ...data, id: session.id }, stageId)
+      : null;
     const profile = resolveRoutedFactoryExecutionProfile(definition, routing, null, stageId);
     return {
       modelName: profile.model,

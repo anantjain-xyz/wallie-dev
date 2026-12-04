@@ -15,7 +15,7 @@ type StageAgentDefinition = {
 /**
  * Resolve the provider, model, and effort of one stage. A stage override
  * replaces all three; an absent override, unknown stage, or omitted stage uses
- * the definition agent. Session-wide routed execution is resolved by callers
+ * the definition agent. A stage's routed execution is resolved by callers
  * before this and takes precedence over both.
  */
 export function resolveStageAgent(

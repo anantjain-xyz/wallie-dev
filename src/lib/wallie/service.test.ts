@@ -10,8 +10,10 @@ import {
   enqueueSessionJobWithRun,
   loadPinnedSessionJobGitInput,
   pinSessionJobGitInput,
+  resolveQueuedRunConfig,
   retryWallieRun,
 } from "@/lib/wallie/service";
+import type { RoutedFactoryExecution } from "@/lib/model-routing/execution";
 import { SandboxCapabilityCheckStaleError } from "@/lib/sandbox-capabilities/readiness";
 
 describe("factory credential readiness", () => {
@@ -54,6 +56,89 @@ describe("factory credential readiness", () => {
       });
     },
   );
+});
+
+const stageRouted = {
+  version: 1,
+  configuration: {
+    agentId: "7d000000-0000-4000-8000-000000000006",
+    definitionRevisionId: "7d000000-0000-4000-8000-000000000001",
+    experimentId: "7d000000-0000-4000-8000-000000000002",
+    qualificationId: "7d000000-0000-4000-8000-000000000003",
+    modelKey: "openai/gpt-4.1-2025-04-14",
+    harness: "codex",
+    workerRuntime: "node",
+  },
+  benchmarkCandidateKey: "a".repeat(64),
+  definitionDigest: "b".repeat(64),
+  modelName: "gpt-4.1-2025-04-14",
+  effort: "medium",
+  sandboxProvider: "vercel",
+  sandboxConnectionRevision: "7d000000-0000-4000-8000-000000000004",
+  credentialBindingId: "7d000000-0000-4000-8000-000000000007",
+  implementationAgent: {
+    agentId: "7d000000-0000-4000-8000-000000000006",
+    promptRevisionId: "7d000000-0000-4000-8000-000000000005",
+    promptSha256: "c".repeat(64),
+  },
+} satisfies RoutedFactoryExecution;
+
+// plan and review run on the definition agent, build on its own runtime.
+const stagedDefinition = {
+  executionGrant: { id: "grant", version: 2 },
+  credentialBindingId: "binding",
+  implementationAgent: { agentId: "agent" },
+  agent: { provider: "claude-code", model: "claude-sonnet-4-5" },
+  sandboxProvider: "vercel",
+  stages: [
+    { id: "plan", slug: "plan" },
+    { id: "build", slug: "build", agent: { provider: "codex", model: "gpt-5.5", effort: null } },
+    { id: "review", slug: "review" },
+  ],
+} as unknown as NonNullable<
+  Parameters<typeof assertSessionFactoryCredentialReady>[0]["definition"]
+>;
+
+describe("stage-scoped factory credential readiness", () => {
+  const checkedRuntimes = async (
+    routing: Parameters<typeof assertSessionFactoryCredentialReady>[0]["routing"],
+  ) => {
+    const rpc = vi.fn().mockResolvedValue({ data: "ready", error: null });
+    await assertSessionFactoryCredentialReady({
+      admin: { rpc } as never,
+      definition: stagedDefinition,
+      factoryId: "factory",
+      routing,
+      workspaceId: "workspace",
+    });
+    return rpc.mock.calls.map(([, args]) => `${args.p_agent_provider}/${args.p_agent_model}`);
+  };
+
+  it("checks every stage runtime when nothing is routed", async () => {
+    await expect(checkedRuntimes(null)).resolves.toEqual([
+      "claude-code/claude-sonnet-4-5",
+      "codex/gpt-5.5",
+    ]);
+  });
+
+  it("skips stage runtimes only under a session-wide routed execution", async () => {
+    await expect(checkedRuntimes(stageRouted)).resolves.toEqual(["codex/gpt-4.1-2025-04-14"]);
+  });
+
+  it("skips a stage runtime only for stages whose own routed execution is non-null", async () => {
+    // build is routed, so its own runtime is never executed; plan is not.
+    await expect(
+      checkedRuntimes((stageId) => (stageId === "build" ? stageRouted : null)),
+    ).resolves.toEqual(["claude-code/claude-sonnet-4-5", "codex/gpt-4.1-2025-04-14"]);
+    // plan is routed but build is not: build's runtime and plan's routed one.
+    await expect(
+      checkedRuntimes((stageId) => (stageId === "plan" ? stageRouted : null)),
+    ).resolves.toEqual([
+      "claude-code/claude-sonnet-4-5",
+      "codex/gpt-5.5",
+      "codex/gpt-4.1-2025-04-14",
+    ]);
+  });
 });
 
 const mocks = vi.hoisted(() => ({
@@ -123,6 +208,58 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+describe("resolveQueuedRunConfig stage routing", () => {
+  function routedAdmin() {
+    const rpc = vi.fn(async (_fn: string, args: { p_stage_id?: string }) => ({
+      // Stage scope: only plan carries a routing decision.
+      data: args.p_stage_id === "plan" ? stageRouted : null,
+      error: null,
+    }));
+    const builder = {
+      eq: () => builder,
+      maybeSingle: async () => ({
+        data: {
+          current_stage_id: "plan",
+          execute_pinned_definition: true,
+          factory_definition_revision_id: "revision",
+          factory_id: "factory",
+          workspace_id: "ws-1",
+        },
+        error: null,
+      }),
+    };
+    return { admin: { from: () => ({ select: () => builder }), rpc } as never, rpc };
+  }
+
+  it.each([
+    ["the current stage", undefined, "plan", "codex/gpt-4.1-2025-04-14"],
+    ["a stage id", { stageId: "build" }, "build", "codex/gpt-5.5"],
+    ["a stage slug", { stageSlug: "review" }, "review", "claude-code/claude-sonnet-4-5"],
+    ["the stage after a stage", { afterStageId: "plan" }, "build", "codex/gpt-5.5"],
+    ["the stage after the current one", "after-current", "build", "codex/gpt-5.5"],
+  ] as const)("requests routing for %s", async (_label, stage, stageId, runtime) => {
+    mocks.loadPinnedFactoryExecution.mockResolvedValue({
+      ...stagedDefinition,
+      modelRouting: {},
+    });
+    const { admin, rpc } = routedAdmin();
+
+    const config = await resolveQueuedRunConfig(
+      admin,
+      { id: "session-1", workspace_id: "ws-1" },
+      stage === undefined ? {} : { stage },
+    );
+
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("get_session_factory_routing_execution", {
+      p_workspace_id: "ws-1",
+      p_factory_id: "factory",
+      p_session_id: "session-1",
+      p_stage_id: stageId,
+    });
+    expect(`${config.modelProvider}/${config.modelName}`).toBe(runtime);
+  });
 });
 
 describe("wallie service helpers", () => {
