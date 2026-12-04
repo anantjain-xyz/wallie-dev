@@ -66,10 +66,7 @@ export function WorkspaceNavLinks({
     <ul className="flex flex-1 flex-col gap-1">
       {items.map((item) => (
         <li
-          className={cn(
-            item.id === "insights" && "mt-2",
-            item.id === "settings" && "mt-auto border-t border-border pt-2",
-          )}
+          className={cn(item.id === "settings" && "mt-auto border-t border-border pt-2")}
           key={item.id}
         >
           <Link
