@@ -239,7 +239,10 @@ export function FactorySemanticDiff({
           ]
             .filter(Boolean)
             .join(", ");
+        // Version 1 lines are unchanged; a per-stage policy says so first.
+        const perStage = policy.version === 2;
         return [
+          ...(perStage ? ["Routing decisions: one per stage, by stage slug"] : []),
           ...policy.taskClasses.map(({ name, slug }) => `${name} · ${slug}`),
           ...policy.rules.map(({ taskClassId, configuration, onUnavailable, constraints }) => {
             const task = policy.taskClasses.find(({ id }) => id === taskClassId);
@@ -249,7 +252,9 @@ export function FactorySemanticDiff({
                 : "Escalate";
             return `${task?.name ?? "Rule"}: ${qualification(configuration)} · ${requirements(constraints)} · Fallback: ${fallback}`;
           }),
-          `Unmatched tasks: ${policy.onUnmatched.kind === "fallback" ? `${qualification(policy.onUnmatched.configuration)} · ${requirements(policy.onUnmatched.constraints)}` : "Escalate"}`,
+          perStage
+            ? "Stages without a rule: run unrouted"
+            : `Unmatched tasks: ${policy.onUnmatched.kind === "fallback" ? `${qualification(policy.onUnmatched.configuration)} · ${requirements(policy.onUnmatched.constraints)}` : "Escalate"}`,
         ];
       }
       case "Operating rule stage references":

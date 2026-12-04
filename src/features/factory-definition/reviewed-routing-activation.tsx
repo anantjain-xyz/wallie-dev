@@ -51,11 +51,22 @@ export function ReviewedRoutingActivation({
   const rolloutName = useId();
   const matchesDraft = target?.draftId === draft.id && target.digest === draft.digest;
   const policy = draft.source.modelRouting;
+  // A per-stage policy can canary the class of any stage; session-wide routing
+  // decides from the first stage, so only its class can be canaried.
+  const perStage = policy?.version === 2;
+  const stageForSlug = (slug: string) =>
+    perStage
+      ? draft.source.stages.find((stage) => stage.slug === slug)
+      : draft.source.stages[0]?.slug === slug
+        ? draft.source.stages[0]
+        : undefined;
   const reviewedRule = policy?.rules.find(({ id }) => id === draft.routingDraftEvidence?.ruleId);
   const canaryClasses =
     policy?.taskClasses.filter(
-      ({ id, slug }) => reviewedRule?.taskClassId === id && draft.source.stages[0]?.slug === slug,
+      ({ id, slug }) => reviewedRule?.taskClassId === id && stageForSlug(slug) !== undefined,
     ) ?? [];
+  const canaryStage = canaryClasses.find(({ id }) => id === taskClassId);
+  const canaryStageName = canaryStage ? stageForSlug(canaryStage.slug)?.name : undefined;
   const canaryAvailable = baselineAvailable && canaryClasses.length > 0;
   const canaryMode = rollout === "canary";
   const shareBps = /^(?:\d{1,2}(?:\.\d{1,2})?|\.\d{1,2})$/.test(candidateShare)
@@ -90,9 +101,13 @@ export function ReviewedRoutingActivation({
       actionLabel={canaryMode ? "Start routing canary" : "Activate routing for new sessions"}
       actionTone="primary"
       description={
-        canaryMode
-          ? "The candidate share applies only to new sessions in the selected task class. Existing sessions keep their pinned decisions."
-          : "New sessions will use this routing policy. Existing sessions keep their pinned decisions."
+        perStage
+          ? canaryMode
+            ? `The candidate share applies only to the ${canaryStageName ?? "selected"} stage of new sessions, and the canary compares that stage’s runs only. Other stages this policy routes run the previous activation’s routing; a stage either one leaves unrouted runs unrouted. Existing sessions keep their pinned decisions.`
+            : "New sessions will route each stage by the rule for the class with its slug. A stage without a rule, or whose rule escalates, runs unrouted. Existing sessions keep their pinned decisions."
+          : canaryMode
+            ? "The candidate share applies only to new sessions in the selected task class. Existing sessions keep their pinned decisions."
+            : "New sessions will use this routing policy. Existing sessions keep their pinned decisions."
       }
       errorMessage={errorMessage}
       onConfirm={() => void confirm()}
@@ -137,6 +152,9 @@ export function ReviewedRoutingActivation({
               <p>
                 {evidence.scorerName} · {evidence.suite.name}
               </p>
+              {evidence.evidenceStageSlug ? (
+                <p>Trials from the {evidence.evidenceStageSlug} stage only</p>
+              ) : null}
               <div className="flex flex-wrap gap-x-3 gap-y-1">
                 <Link
                   className={evidenceLink}
@@ -198,18 +216,21 @@ export function ReviewedRoutingActivation({
             </label>
             {!canaryAvailable ? (
               <p className="type-secondary text-muted">
-                A canary requires a compatible baseline and retained evidence for the first stage’s
-                routing rule.
+                {perStage
+                  ? "A canary requires a compatible baseline and retained evidence for the routing rule of one stage."
+                  : "A canary requires a compatible baseline and retained evidence for the first stage’s routing rule."}
               </p>
             ) : null}
             {canaryMode ? (
               <div className="grid min-w-0 gap-3 border-t border-border pt-3">
                 <SelectField
                   emptyOption={{ label: "Choose a task class", value: "" }}
-                  label="Canary task class"
+                  label={perStage ? "Canary stage" : "Canary task class"}
                   onValueChange={setTaskClassId}
                   options={canaryClasses.map(({ id, name, slug }) => ({
-                    label: `${name} (${slug})`,
+                    label: perStage
+                      ? `${stageForSlug(slug)?.name ?? slug} stage · rule for class ${slug}`
+                      : `${name} (${slug})`,
                     value: id,
                   }))}
                   value={taskClassId}
@@ -228,8 +249,9 @@ export function ReviewedRoutingActivation({
                   />
                 </label>
                 <p className="type-secondary text-muted">
-                  Percentage of new sessions in this task class that will use the new routing. Enter
-                  0.01% to 99.99%. The other matching sessions use the baseline.
+                  {perStage
+                    ? "Percentage of new sessions whose stage in this class will use the new routing. Enter 0.01% to 99.99%. The other sessions run that stage on the baseline."
+                    : "Percentage of new sessions in this task class that will use the new routing. Enter 0.01% to 99.99%. The other matching sessions use the baseline."}
                 </p>
               </div>
             ) : null}

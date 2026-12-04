@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  isStageScopedRouting,
   modelRoutingConfigurationSchema,
   modelRoutingPolicySchema,
+  modelRoutingRuleForSlug,
+  modelRoutingStageDiagnostics,
   modelRoutingTargets,
   routingFailureAfterPromotion,
 } from "./contracts";
@@ -239,5 +242,105 @@ describe("model routing policy contract", () => {
       },
       { configuration: fallback.configuration, path: ["onUnmatched", "configuration"] },
     ]);
+  });
+});
+
+describe("per-stage (version 2) routing policy contract", () => {
+  const planClass = { id: "aaaaaaaa-0000-4000-8000-000000000021", slug: "plan", name: "Plan" };
+  const buildClass = { id: "aaaaaaaa-0000-4000-8000-000000000022", slug: "build", name: "Build" };
+  const stagePolicy = {
+    version: 2,
+    taskClasses: [planClass, buildClass],
+    rules: [
+      { ...repairRule, id: "aaaaaaaa-0000-4000-8000-000000000023", taskClassId: planClass.id },
+      {
+        ...repairRule,
+        id: "aaaaaaaa-0000-4000-8000-000000000024",
+        taskClassId: buildClass.id,
+        configuration: { ...configuration, modelKey: "anthropic/claude-opus-4-1" },
+      },
+    ],
+    onUnmatched: { kind: "escalate" },
+  };
+
+  it("accepts version 2 and keeps version 1 policies byte-for-byte", () => {
+    const compiled = modelRoutingPolicySchema.parse(stagePolicy);
+    expect(compiled.version).toBe(2);
+    expect(isStageScopedRouting(compiled)).toBe(true);
+
+    const legacy = modelRoutingPolicySchema.parse(policy);
+    expect(legacy).toEqual(policy);
+    expect(isStageScopedRouting(legacy)).toBe(false);
+    expect(isStageScopedRouting(undefined)).toBe(false);
+  });
+
+  it("accepts a task class slug as long as the longest stage slug", () => {
+    const slug = "a".repeat(64);
+    const taskClasses = [{ ...stagePolicy.taskClasses[0], slug }, stagePolicy.taskClasses[1]];
+    expect(modelRoutingPolicySchema.safeParse({ ...stagePolicy, taskClasses }).success).toBe(true);
+    expect(
+      modelRoutingPolicySchema.safeParse({
+        ...stagePolicy,
+        taskClasses: [{ ...taskClasses[0], slug: `${slug}a` }, taskClasses[1]],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("still accepts an unmatched fallback under version 1", () => {
+    const onUnmatched = { kind: "fallback", configuration, constraints };
+    expect(modelRoutingPolicySchema.parse({ ...policy, onUnmatched }).onUnmatched).toEqual(
+      onUnmatched,
+    );
+  });
+
+  it("requires version 2 to escalate unmatched stages", () => {
+    const fallback = modelRoutingPolicySchema.parse({
+      ...stagePolicy,
+      onUnmatched: { kind: "fallback", configuration, constraints },
+    });
+    expect(modelRoutingStageDiagnostics(fallback, [{ slug: "plan" }, { slug: "build" }])).toEqual([
+      {
+        path: ["onUnmatched", "kind"],
+        message: expect.stringContaining("must escalate unmatched stages"),
+      },
+    ]);
+    expect(modelRoutingStageDiagnostics({ ...fallback, version: 1 }, [{ slug: "plan" }])).toEqual(
+      [],
+    );
+  });
+
+  it.each([0, 3, "2"])("rejects policy version %j", (version) => {
+    expect(modelRoutingPolicySchema.safeParse({ ...policy, version }).error?.issues).toEqual([
+      expect.objectContaining({ path: ["version"] }),
+    ]);
+  });
+
+  it("matches a stage to the rule of the class with its exact slug", () => {
+    const compiled = modelRoutingPolicySchema.parse(stagePolicy);
+    expect(modelRoutingRuleForSlug(compiled, "build")).toEqual({
+      taskClass: buildClass,
+      rule: compiled.rules[1],
+    });
+    expect(modelRoutingRuleForSlug(compiled, "Build")).toBeNull();
+    expect(modelRoutingRuleForSlug({ ...compiled, rules: [] }, "plan")).toBeNull();
+  });
+
+  it("names the available stage slugs when a version 2 class matches no stage", () => {
+    const compiled = modelRoutingPolicySchema.parse(stagePolicy);
+    const stages = [{ slug: "plan" }, { slug: "implement" }];
+    expect(modelRoutingStageDiagnostics(compiled, stages)).toEqual([
+      {
+        path: ["taskClasses", 1, "slug"],
+        message:
+          'Per-stage routing matches a task class to the stage with the same slug, and no stage uses "build". Use one of this definition\'s stage slugs: "plan", "implement".',
+      },
+    ]);
+    expect(modelRoutingStageDiagnostics(compiled, [{ slug: "plan" }, { slug: "build" }])).toEqual(
+      [],
+    );
+    // Version 1 classes describe the first stage's slug and are never checked against stages.
+    expect(modelRoutingStageDiagnostics(modelRoutingPolicySchema.parse(policy), stages)).toEqual(
+      [],
+    );
   });
 });

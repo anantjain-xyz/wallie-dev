@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { EditableCombobox } from "@/components/ui/editable-combobox";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
+import { SelectField } from "@/components/ui/select";
 import { DefinitionPanel } from "@/features/factory-definition/definition-sections";
 import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
 import type { FactoryEditorDocument } from "@/lib/factory-definitions/editor-contracts";
@@ -34,7 +35,17 @@ const selectedLabels = {
 const staleMessage =
   "The draft or active definition changed. Reload the definition and preview again.";
 
-function PreviewDecision({ decision }: { decision: RoutingDecisionEvaluation | null }) {
+/**
+ * `stage` is the previewed stage under per-stage routing, where an escalated
+ * stage runs unrouted instead of refusing admission.
+ */
+function PreviewDecision({
+  decision,
+  stage,
+}: {
+  decision: RoutingDecisionEvaluation | null;
+  stage?: { name: string; slug: string };
+}) {
   if (!decision) {
     return (
       <div className="space-y-1">
@@ -51,6 +62,13 @@ function PreviewDecision({ decision }: { decision: RoutingDecisionEvaluation | n
       <h4 className="text-sm font-medium">
         {decision.disposition === "selected" ? selectedLabels[decision.source] : "Escalated"}
       </h4>
+      {stage ? (
+        <p className="type-secondary">
+          {decision.disposition === "selected"
+            ? `The ${stage.name} stage is routed by the rule for class ${stage.slug}.`
+            : `The ${stage.name} stage runs unrouted on the definition agent.`}
+        </p>
+      ) : null}
       <p className="type-secondary text-muted">{routingDecisionReasonLabels[decision.reason]}</p>
       {decision.initialReason ? (
         <p className="type-secondary text-muted">
@@ -104,6 +122,9 @@ export function FactoryRoutingPreview({
     .filter((slug) => slug.includes(filter))
     .map((slug) => ({ label: slug, value: slug }));
   const pending = state.kind === "loading";
+  // Per-stage routing previews one stage of the draft by its slug.
+  const stages = draft?.source.modelRouting?.version === 2 ? draft.source.stages : null;
+  const previewedStage = stages?.find(({ slug }) => slug === taskClassSlug);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -161,23 +182,44 @@ export function FactoryRoutingPreview({
               className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]"
               onSubmit={(event) => void submit(event)}
             >
-              <label className="block min-w-0 space-y-1.5">
-                <span className="text-[13px] font-medium">Task class slug</span>
-                <EditableCombobox
+              {stages ? (
+                <SelectField
                   disabled={disabled || pending}
-                  listboxLabel="Task class suggestions"
-                  maxLength={routingPreviewRequestSchema.shape.taskClassSlug.maxLength ?? undefined}
+                  emptyOption={{ label: "Choose a stage", value: "" }}
+                  label="Stage to preview"
                   onValueChange={(value) => {
                     if (value === taskClassSlug) return;
                     setTaskClassSlug(value);
                     setState({ kind: "idle" });
                   }}
-                  options={options}
-                  required
-                  selectedValue={taskClassSlug}
-                  value={taskClassSlug}
+                  options={stages.map(({ name, slug }) => ({
+                    label: `${name} (${slug})`,
+                    value: slug,
+                  }))}
+                  value={previewedStage ? taskClassSlug : ""}
+                  wrap
                 />
-              </label>
+              ) : (
+                <label className="block min-w-0 space-y-1.5">
+                  <span className="text-[13px] font-medium">Task class slug</span>
+                  <EditableCombobox
+                    disabled={disabled || pending}
+                    listboxLabel="Task class suggestions"
+                    maxLength={
+                      routingPreviewRequestSchema.shape.taskClassSlug.maxLength ?? undefined
+                    }
+                    onValueChange={(value) => {
+                      if (value === taskClassSlug) return;
+                      setTaskClassSlug(value);
+                      setState({ kind: "idle" });
+                    }}
+                    options={options}
+                    required
+                    selectedValue={taskClassSlug}
+                    value={taskClassSlug}
+                  />
+                </label>
+              )}
               <button
                 className="ui-button justify-self-start"
                 disabled={disabled || pending}
@@ -198,7 +240,10 @@ export function FactoryRoutingPreview({
             ) : null}
             <div role="status">
               {state.kind === "result" && !disabled ? (
-                <PreviewDecision decision={state.decision} />
+                <PreviewDecision
+                  decision={state.decision}
+                  {...(previewedStage ? { stage: previewedStage } : {})}
+                />
               ) : null}
             </div>
           </div>

@@ -1251,7 +1251,7 @@ function RecordedConfiguration({
       recorded: routingDecision.kind === "recorded",
       value:
         routingDecision.kind === "recorded"
-          ? `Task class ${routingDecision.receipt.taskClassName ?? "Unmatched"}`
+          ? `${routingDecision.receipt.stage ? `Stage ${routingDecision.receipt.stage.slug} · ` : ""}Task class ${routingDecision.receipt.taskClassName ?? "Unmatched"}`
           : recordStates[routingDecision.kind],
     });
   if (frozenContext)

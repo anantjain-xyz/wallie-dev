@@ -137,6 +137,10 @@ export function normalizeCreateSessionPayload(payload: CreateSessionPayload) {
             ruleId: payload.routingOverride.ruleId.toLowerCase(),
             target: payload.routingOverride.target,
             reason: payload.routingOverride.reason.trim(),
+            // Only a per-stage override names a stage, so a session-wide request keeps its shape.
+            ...(payload.routingOverride.stageId
+              ? { stageId: payload.routingOverride.stageId.toLowerCase() }
+              : {}),
           },
         }
       : {}),

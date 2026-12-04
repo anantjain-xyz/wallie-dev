@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { StructuredFactoryDefinitionEditor } from "./structured-editor";
 import type { ReferencePickerCatalog } from "./named-references";
+import { validationField } from "./validation-fields";
 import {
   grantReferenceKey,
   routingConfigurationKey,
@@ -14,6 +15,7 @@ import {
 import { mcpOperationScopeId } from "@/lib/factory-mcp/manifest";
 import type { FactoryEditorSnapshot } from "@/lib/factory-definitions/editor-contracts";
 import type { SerialFactoryDefinition } from "@/lib/factory-definitions/schema";
+import { modelRoutingPolicySchema } from "@/lib/model-routing/contracts";
 
 const planId = "00000000-0000-4000-8000-000000000001";
 const buildId = "00000000-0000-4000-8000-000000000002";
@@ -607,6 +609,71 @@ it("adds and orders routing classes and rules through the structured definition"
   expect(current().modelRouting?.taskClasses.map(({ slug }) => slug)).toEqual(["plan"]);
   expect(current().modelRouting?.rules).toHaveLength(1);
   expect(current().stages).toEqual(initialDefinition.stages);
+});
+
+it("authors a per-stage policy whose classes are the definition's stage slugs", () => {
+  const { current } = renderEditor();
+  const routing = within(screen.getByRole("region", { name: "Model routing" }));
+  fireEvent.click(routing.getByRole("button", { name: "Add routing policy" }));
+  // A new policy decides once per session, as before.
+  expect(current().modelRouting?.version).toBe(1);
+  choose("Routing decisions", "One decision per stage, from each stage’s slug");
+  expect(current().modelRouting).toMatchObject({ version: 2, onUnmatched: { kind: "escalate" } });
+  expect(routing.queryByRole("combobox", { name: "When no rule matches" })).toBeNull();
+  expect(routing.getByText(/the Plan stage by the rule for class plan/)).toBeVisible();
+
+  fireEvent.click(routing.getByRole("button", { name: "Add task class" }));
+  expect(routing.queryByRole("textbox", { name: "Task class slug" })).toBeNull();
+  choose("Stage routed by this class", "Build (build)");
+  expect(current().modelRouting?.taskClasses).toEqual([
+    expect.objectContaining({ slug: "build", name: "Build" }),
+  ]);
+  // The intro names a stage that a class routes, not one without a class.
+  expect(routing.getByText(/the Build stage by the rule for class build/)).toBeVisible();
+  fireEvent.click(routing.getByRole("button", { name: "Add routing rule" }));
+  fireEvent.click(routing.getByRole("combobox", { name: "Rule task class" }));
+  expect(
+    within(screen.getByRole("listbox", { name: "Rule task class" })).getByRole("option", {
+      name: "Build · routes the Build stage",
+    }),
+  ).toBeVisible();
+  fireEvent.keyDown(screen.getByRole("listbox", { name: "Rule task class" }), { key: "Escape" });
+
+  // Returning to one decision per session keeps the classes and offers the unmatched choice again.
+  choose("Routing decisions", "One decision per session, from its first stage");
+  expect(current().modelRouting?.version).toBe(1);
+  expect(routing.getByRole("textbox", { name: "Task class slug" })).toHaveValue("build");
+  expect(routing.getByRole("combobox", { name: "When no rule matches" })).toBeVisible();
+});
+
+it("shows a per-stage class slug diagnostic by that class's stage picker", () => {
+  const message =
+    'No stage uses "deploy". Use one of this definition\'s stage slugs: "plan", "build".';
+  const path = ["modelRouting", "taskClasses", 1, "slug"];
+  const definition: SerialFactoryDefinition = {
+    ...initialDefinition,
+    modelRouting: modelRoutingPolicySchema.parse({
+      version: 2,
+      taskClasses: [
+        { id: crypto.randomUUID(), name: "Plan", slug: "plan" },
+        { id: crypto.randomUUID(), name: "Deploy", slug: "deploy" },
+      ],
+      rules: [],
+      onUnmatched: { kind: "escalate" },
+    }),
+  };
+  renderEditor(definition, undefined, {}, [{ path, message }]);
+  const routing = within(screen.getByRole("region", { name: "Model routing" }));
+  const [plan, deploy] = routing.getAllByRole("combobox", { name: "Stage routed by this class" });
+  expect(deploy).toHaveAccessibleDescription(message);
+  expect(deploy).toHaveAttribute("aria-invalid", "true");
+  expect(plan).not.toHaveAttribute("aria-invalid");
+  // The diagnostic list links to that picker.
+  expect(validationField(path, definition)).toEqual({
+    label: "Deploy · Stage routed by this class",
+    id: deploy.id,
+    fallback: "definition-field-modelRouting",
+  });
 });
 
 describe("stage runtime", () => {

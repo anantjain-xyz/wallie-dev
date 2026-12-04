@@ -16,7 +16,11 @@ import {
   readVerifiedFactoryDefinition,
 } from "@/lib/factory-definitions/stored-definition";
 
-import { modelRoutingConfigurationSchema, routingFailureAfterPromotion } from "./contracts";
+import {
+  modelRoutingConfigurationSchema,
+  modelRoutingStageDiagnostics,
+  routingFailureAfterPromotion,
+} from "./contracts";
 import type { RoutingDraftRequest } from "./draft-contracts";
 
 async function readRoutingRequestDraft(
@@ -130,6 +134,15 @@ export async function createRoutingDraft(
   }
 
   const policy = source.modelRouting;
+  // A per-stage policy routes each stage by the class with its slug, so a
+  // class for no stage could never apply.
+  const [stageIssue] = policy
+    ? modelRoutingStageDiagnostics(
+        { version: policy.version, taskClasses: [request.taskClass] },
+        source.stages,
+      )
+    : [];
+  if (stageIssue) return mutationError({ code: "PT422", message: stageIssue.message });
   const taskClasses = policy?.taskClasses ?? [];
   const taskClass = taskClasses.find(({ slug }) => slug === request.taskClass.slug);
   if (taskClass && taskClass.name !== request.taskClass.name) {
@@ -165,7 +178,8 @@ export async function createRoutingDraft(
         value: {
           ...source,
           modelRouting: {
-            version: 1,
+            // A per-stage (version 2) policy stays per stage; a new policy starts at version 1.
+            version: policy?.version ?? 1,
             taskClasses: taskClass
               ? taskClasses
               : [...taskClasses, { id: taskClassId, ...request.taskClass }],

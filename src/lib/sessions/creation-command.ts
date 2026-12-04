@@ -14,6 +14,7 @@ import {
   hasStageAgentOverrides,
 } from "@/lib/factory-definitions/stage-agent";
 import { fetchLinearIssue, type LinearIssue } from "@/lib/linear/client";
+import { isStageScopedRouting } from "@/lib/model-routing/contracts";
 import { selectReviewedFactoryRoutingActivation } from "@/lib/model-routing/reviewed-activation";
 import { decryptSecretValue } from "@/lib/secrets/crypto";
 import { loadBrowserSessionFactories } from "@/lib/sessions/browser-factory";
@@ -396,6 +397,32 @@ export async function createSessionCommand({
   ) {
     return sessionOptionsChanged();
   }
+  const stageScopedRouting = isStageScopedRouting(pinned?.modelRouting);
+  if (normalized.routingOverride) {
+    const { stageId } = normalized.routingOverride;
+    if (stageScopedRouting && !stageId) {
+      return creationFailure(
+        "invalid_input",
+        "This factory routes each stage separately. Choose the stage the routing override applies to.",
+      );
+    }
+    if (!stageScopedRouting && stageId) {
+      return creationFailure(
+        "invalid_input",
+        "This factory routes the whole session. Remove the stage from the routing override.",
+      );
+    }
+    if (
+      stageId &&
+      normalized.selectedStageIds &&
+      !normalized.selectedStageIds.some((selected) => selected.toLowerCase() === stageId)
+    ) {
+      return creationFailure(
+        "invalid_input",
+        "The routing override names a stage this session does not run.",
+      );
+    }
+  }
 
   if (normalized.draftSpecification && !pinned?.implementationAgent) {
     return creationFailure(
@@ -404,7 +431,10 @@ export async function createSessionCommand({
     );
   }
   // Reviewed intake resolves and authorizes the exact target inside its transaction.
-  const routingAdmission = reviewedRouting ? pinned : null;
+  // Under per-stage routing a stage without a rule, or whose decision escalates,
+  // runs unrouted, so the unrouted runtimes are checked here like an unrouted
+  // factory's; the database still checks each routed target at admission.
+  const routingAdmission = reviewedRouting && !stageScopedRouting ? pinned : null;
 
   let requestedRepositoryId = normalized.githubRepositoryId?.toLowerCase() ?? null;
   if (normalized.restartOfSessionId) {

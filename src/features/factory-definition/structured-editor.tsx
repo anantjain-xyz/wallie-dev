@@ -280,7 +280,7 @@ function StageRuntimeField({
   const restriction = stageRuntimeRestriction(definition);
   const restrictionText =
     restriction && (restriction.kind === "routing" || runtime)
-      ? stageRuntimeRestrictionText(restriction)
+      ? stageRuntimeRestrictionText(restriction, stage.slug)
       : null;
   const defaultEffort = effortLabel(agent.effort);
   const hintId = `${stageField}-agent-hint`;
@@ -1312,8 +1312,10 @@ export function StructuredFactoryDefinitionEditor({
             <ModelRoutingEditor
               benchmarksHref={benchmarksHref}
               catalog={namedReferences}
+              diagnostics={diagnostics}
               qualification={routingQualification}
               disabled={disabled}
+              stages={value.stages.map(({ name, slug }) => ({ name, slug }))}
               onChange={(next) => update("modelRouting", next)}
               value={value.modelRouting}
             />

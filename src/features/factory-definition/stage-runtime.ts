@@ -41,7 +41,7 @@ export function stageRuntimeMatchesDefault(
 }
 
 export type StageRuntimeRestriction =
-  | { kind: "routing" }
+  | { kind: "routing"; perStage?: true }
   | { kind: "harness"; provider: AgentProvider; reasons: string[] };
 
 /**
@@ -54,7 +54,11 @@ export function stageRuntimeRestriction(
     "agent" | "modelRouting" | "credentialBindingId" | "executionGrant" | "mcpBindings"
   >,
 ): StageRuntimeRestriction | null {
-  if (definition.modelRouting) return { kind: "routing" };
+  if (definition.modelRouting) {
+    return definition.modelRouting.version === 2
+      ? { kind: "routing", perStage: true }
+      : { kind: "routing" };
+  }
   const reasons = [
     definition.credentialBindingId ? "a service credential" : null,
     definition.executionGrant ? "an execution grant" : null,
@@ -63,9 +67,15 @@ export function stageRuntimeRestriction(
   return reasons.length ? { kind: "harness", provider: definition.agent.provider, reasons } : null;
 }
 
-export function stageRuntimeRestrictionText(restriction: StageRuntimeRestriction) {
+/** `stageSlug` names the stage whose runtime is being chosen. */
+export function stageRuntimeRestrictionText(
+  restriction: StageRuntimeRestriction,
+  stageSlug?: string,
+) {
   if (restriction.kind === "routing") {
-    return "Stage runtimes can’t be combined with model routing. Remove the routing policy to choose a runtime for this stage.";
+    return restriction.perStage && stageSlug
+      ? `Stage runtimes can’t be combined with model routing. This stage is routed by the rule for class ${stageSlug}; without one it runs on the factory default. Remove the routing policy to choose a fixed runtime instead.`
+      : "Stage runtimes can’t be combined with model routing. Remove the routing policy to choose a runtime for this stage.";
   }
   const { reasons } = restriction;
   const uses =

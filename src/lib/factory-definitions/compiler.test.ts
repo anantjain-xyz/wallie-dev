@@ -270,6 +270,63 @@ describe("factory model routing", () => {
     });
   });
 
+  it("compiles a per-stage (version 2) policy whose classes name the definition's stages", () => {
+    const stagePolicy = {
+      ...policy,
+      version: 2,
+      taskClasses: [{ id: taskClassId, slug: "prepare-release", name: "Prepare release" }],
+    };
+    const compiled = compile({ ...candidate(), modelRouting: stagePolicy }, references);
+    expect(compiled.ok).toBe(true);
+    if (!compiled.ok) return;
+    expect(compiled.bundle.modelRouting).toEqual(stagePolicy);
+    expect(JSON.parse(compiled.definitionJson).modelRouting.version).toBe(2);
+  });
+
+  it("rejects a version 2 class that matches no stage and names the stage slugs", () => {
+    const stagePolicy = { ...policy, version: 2 };
+    expect(compile({ ...candidate(), modelRouting: stagePolicy }, references)).toEqual({
+      ok: false,
+      diagnostics: [
+        {
+          path: ["modelRouting", "taskClasses", 0, "slug"],
+          code: "invalid_schema",
+          message:
+            'Per-stage routing matches a task class to the stage with the same slug, and no stage uses "bug-fix". Use one of this definition\'s stage slugs: "discover-risk", "prepare-release".',
+        },
+      ],
+    });
+  });
+
+  it("rejects a version 2 policy whose unmatched stages fall back", () => {
+    const stagePolicy = {
+      ...policy,
+      version: 2,
+      taskClasses: [{ id: taskClassId, slug: "discover-risk", name: "Discover risk" }],
+      onUnmatched: {
+        kind: "fallback",
+        configuration: fallback,
+        constraints: policy.rules[0].constraints,
+      },
+    };
+    expect(compile({ ...candidate(), modelRouting: stagePolicy }, references)).toMatchObject({
+      ok: false,
+      diagnostics: [
+        expect.objectContaining({
+          path: ["modelRouting", "onUnmatched", "kind"],
+          code: "invalid_schema",
+        }),
+      ],
+    });
+  });
+
+  it("keeps version 1 classes independent of stage slugs", () => {
+    // "bug-fix" names no stage; version 1 routes by the first stage's slug at admission.
+    expect(compile({ ...candidate(), modelRouting: policy }, references)).toMatchObject({
+      ok: true,
+    });
+  });
+
   it("rejects missing, cross-factory, mismatched, and ambiguous qualification records", () => {
     const value = { ...candidate(), modelRouting: policy };
     const badConfigurations = [

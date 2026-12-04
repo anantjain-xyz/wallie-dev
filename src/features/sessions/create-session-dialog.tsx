@@ -123,14 +123,19 @@ type SessionCreationNotice = {
   toast: ToastInput;
 };
 
-function routingTargetKey({ ruleId, target }: OverrideTarget) {
-  return `${ruleId}:${target}`;
+function routingTargetKey({ ruleId, target, stageId }: OverrideTarget, stageScoped: boolean) {
+  return stageScoped ? `${stageId}:${ruleId}:${target}` : `${ruleId}:${target}`;
 }
 
-function routingTargetLabel({ target, modelKey, harness, workerRuntime }: OverrideTarget) {
+/** Under per-stage routing `stageName` names the one stage the target overrides. */
+function routingTargetLabel(
+  { target, modelKey, harness, workerRuntime }: OverrideTarget,
+  stageName?: string,
+) {
   const role = target === "primary" ? "Primary" : "Fallback";
   const runtime = workerRuntime === "node" ? "Node.js" : "Cloudflare Workers";
-  return `${role} · ${modelKey} · ${AGENT_PROVIDER_LABELS[harness]} · ${runtime}`;
+  const label = `${role} · ${modelKey} · ${AGENT_PROVIDER_LABELS[harness]} · ${runtime}`;
+  return stageName === undefined ? label : `${stageName} stage · ${label}`;
 }
 
 export function getLinearUrlError(value: string) {
@@ -764,11 +769,14 @@ function CreateSessionDialogBody({
   const workflowSelectionUnavailable =
     (workflowLaunchRequested || !!workflowActivationId) && !workflow;
   const overrideOptions = repositorySnapshot.data?.routingOverrideOptions;
+  // Per-stage routing overrides one selected stage; session-wide routing is
+  // decided by the first selected stage and overrides the whole session.
+  const overrideStageScoped = overrideOptions?.stageScoped === true;
   const overrideScope = JSON.stringify([
     targetFactoryId,
     overrideOptions?.activationNumber,
     factoryDefinitionDigest,
-    selectedStageIds[0],
+    overrideStageScoped ? selectedStageIds : selectedStageIds[0],
     selectedGithubRepositoryId,
   ]);
   const overrideTargets =
@@ -777,11 +785,24 @@ function CreateSessionDialogBody({
     factoryDefinitionDigest &&
     selectedGithubRepositoryId === defaultGithubRepositoryId &&
     overrideOptions
-      ? overrideOptions.targets.filter(({ stageId }) => stageId === selectedStageIds[0])
+      ? overrideOptions.targets.filter(({ stageId }) =>
+          overrideStageScoped
+            ? selectedStageIds.includes(stageId)
+            : stageId === selectedStageIds[0],
+        )
       : [];
+  const overrideTargetLabel = (target: OverrideTarget) =>
+    routingTargetLabel(
+      target,
+      overrideStageScoped
+        ? (stageOptions.find(({ id }) => id === target.stageId)?.name ?? "Selected")
+        : undefined,
+    );
   const overrideTarget =
     overrideChoice?.scope === overrideScope
-      ? overrideTargets.find((target) => routingTargetKey(target) === overrideChoice.target)
+      ? overrideTargets.find(
+          (target) => routingTargetKey(target, overrideStageScoped) === overrideChoice.target,
+        )
       : undefined;
   const overrideRequest = overrideTarget
     ? routingOverrideSchema.safeParse({
@@ -789,6 +810,7 @@ function CreateSessionDialogBody({
         ruleId: overrideTarget.ruleId,
         target: overrideTarget.target,
         reason: overrideReason,
+        ...(overrideStageScoped ? { stageId: overrideTarget.stageId } : {}),
       })
     : null;
   const overrideNeedsSelection = overrideChoice !== null && !overrideTarget;
@@ -933,7 +955,7 @@ function CreateSessionDialogBody({
         ...(overrideTarget && overrideRequest?.success
           ? {
               routingOverride: {
-                label: routingTargetLabel(overrideTarget),
+                label: overrideTargetLabel(overrideTarget),
                 reason: overrideRequest.data.reason,
               },
             }
@@ -1712,7 +1734,7 @@ function CreateSessionDialogBody({
                 <SelectField
                   disabled={isSubmitting || unconfirmed || repositorySnapshot.isStale}
                   emptyOption={{ label: "Use routing policy", value: "" }}
-                  label="Routing for this session"
+                  label={overrideStageScoped ? "Routing for one stage" : "Routing for this session"}
                   labelClassName="text-sm font-medium"
                   onValueChange={(target) => {
                     if (target) setOverrideChoice({ scope: overrideScope, target });
@@ -1726,19 +1748,25 @@ function CreateSessionDialogBody({
                       ? [{ disabled: true, label: "Choose again", value: "review" }]
                       : []),
                     ...overrideTargets.map((target) => ({
-                      label: routingTargetLabel(target),
-                      value: routingTargetKey(target),
+                      label: overrideTargetLabel(target),
+                      value: routingTargetKey(target, overrideStageScoped),
                     })),
                   ]}
                   value={
                     overrideTarget
-                      ? routingTargetKey(overrideTarget)
+                      ? routingTargetKey(overrideTarget, overrideStageScoped)
                       : overrideNeedsSelection
                         ? "review"
                         : ""
                   }
                   wrap
                 />
+                {overrideStageScoped ? (
+                  <p className="type-secondary text-muted">
+                    This factory routes each stage by the rule for its own slug. An override
+                    replaces that choice for the stage it names; other stages keep the policy.
+                  </p>
+                ) : null}
                 {overrideNeedsSelection && !unconfirmed ? (
                   <p className="type-secondary text-warning" role="status">
                     Choose a routing override again or use the routing policy.

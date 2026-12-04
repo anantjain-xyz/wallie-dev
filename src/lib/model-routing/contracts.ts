@@ -41,10 +41,11 @@ const fallback = z.strictObject({
 });
 
 export const routingTaskClassDetailsSchema = z.strictObject({
+  // As long as a stage slug, so a per-stage class can name any stage.
   slug: z
     .string()
     .min(1)
-    .max(60)
+    .max(64)
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   name: z.string().trim().min(1).max(120).refine(isFactoryDefinitionText),
 });
@@ -87,9 +88,16 @@ export function routingFailureAfterPromotion({
   return { kind: "escalate" };
 }
 
+/**
+ * Policy format. Version 1 makes one decision per session, from the first
+ * selected stage's slug. Version 2 makes one decision per stage: each stage is
+ * routed by the rule whose task class slug equals the stage's slug.
+ */
 export const modelRoutingPolicySchema = z
   .strictObject({
-    version: z.literal(1),
+    version: z.union([z.literal(1), z.literal(2)], {
+      errorMap: () => ({ message: "Use routing policy version 1 or 2." }),
+    }),
     taskClasses: z.array(taskClass).max(maxEntries),
     rules: z.array(rule).max(maxEntries),
     onUnmatched: z.discriminatedUnion("kind", [
@@ -158,6 +166,67 @@ export const modelRoutingPolicySchema = z
   });
 
 export type ModelRoutingPolicy = z.infer<typeof modelRoutingPolicySchema>;
+
+/** Whether the policy decides per stage (version 2) rather than per session. */
+export function isStageScopedRouting(
+  policy: Pick<ModelRoutingPolicy, "version"> | null | undefined,
+): boolean {
+  return policy?.version === 2;
+}
+
+/**
+ * The task class and rule that route a stage with this slug, matched exactly
+ * as the database does: the class whose slug equals the stage slug, then that
+ * class's rule. Null when no class or no rule matches.
+ */
+export function modelRoutingRuleForSlug(
+  policy: Pick<ModelRoutingPolicy, "taskClasses" | "rules">,
+  slug: string,
+) {
+  const taskClass = policy.taskClasses.find((entry) => entry.slug === slug);
+  const routingRule = taskClass && policy.rules.find((entry) => entry.taskClassId === taskClass.id);
+  return taskClass && routingRule ? { taskClass, rule: routingRule } : null;
+}
+
+/**
+ * Version 2 authoring checks, which the compiler reports. The policy must
+ * escalate unmatched stages, and every task class must name a stage of the
+ * same definition, because a class that matches no stage slug can never route.
+ * They live here rather than in the schema because the second needs the
+ * stages, and the schema ships to pages that never author a policy.
+ */
+export function modelRoutingStageDiagnostics(
+  policy: Pick<ModelRoutingPolicy, "version"> & {
+    taskClasses: readonly { slug: string }[];
+    onUnmatched?: { kind: string };
+  },
+  stages: readonly { slug: string }[],
+): Array<{ path: Array<string | number>; message: string }> {
+  if (!isStageScopedRouting(policy)) return [];
+  const slugs = stages.map(({ slug }) => slug);
+  const available = slugs.length ? slugs.map((slug) => `"${slug}"`).join(", ") : "none";
+  return [
+    ...(policy.onUnmatched && policy.onUnmatched.kind !== "escalate"
+      ? [
+          {
+            path: ["onUnmatched", "kind"],
+            message:
+              "A per-stage policy (version 2) must escalate unmatched stages. A stage without a rule runs unrouted on the factory's agent.",
+          },
+        ]
+      : []),
+    ...policy.taskClasses.flatMap((entry, index) =>
+      slugs.includes(entry.slug)
+        ? []
+        : [
+            {
+              path: ["taskClasses", index, "slug"],
+              message: `Per-stage routing matches a task class to the stage with the same slug, and no stage uses "${entry.slug}". Use one of this definition's stage slugs: ${available}.`,
+            },
+          ],
+    ),
+  ];
+}
 
 export function modelRoutingTargets(policy: ModelRoutingPolicy): Array<{
   configuration: ModelRoutingConfiguration;

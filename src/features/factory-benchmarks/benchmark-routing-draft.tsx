@@ -105,6 +105,7 @@ export function BenchmarkRoutingDraft({
   const focusPrices = useRef(false);
   const costHintId = useId();
   const p95HintId = useId();
+  const slugHintId = useId();
   const costErrorHint = message?.kind === "error" ? routingDraftCostHint(message.text) : null;
   const {
     workspaceId,
@@ -280,8 +281,9 @@ export function BenchmarkRoutingDraft({
                   <label className="type-label grid gap-1.5">
                     Task class slug
                     <input
+                      aria-describedby={slugHintId}
                       className="ui-input w-full min-w-0"
-                      maxLength={60}
+                      maxLength={64}
                       name="taskClassSlug"
                       autoComplete="off"
                       pattern="[a-z0-9]+(-[a-z0-9]+)*"
@@ -290,6 +292,10 @@ export function BenchmarkRoutingDraft({
                       title="Use lowercase letters, numbers, and hyphens."
                     />
                   </label>
+                  <p className="type-secondary col-span-2 text-muted" id={slugHintId}>
+                    If the factory routes each stage separately, use the slug of the stage this
+                    configuration should run, such as plan or build.
+                  </p>
                 </fieldset>
                 <fieldset className="grid min-w-0 grid-cols-2 items-end gap-2.5 sm:gap-3">
                   <legend className="type-label mb-1.5 text-muted">Evidence requirements</legend>

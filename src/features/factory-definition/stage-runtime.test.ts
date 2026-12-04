@@ -59,6 +59,18 @@ describe("stageRuntimeRestriction", () => {
     });
     expect(routing).toEqual({ kind: "routing" });
     expect(stageRuntimeRestrictionText(routing!)).toMatch(/can’t be combined with model routing/);
+    // A per-stage policy names the class that routes the stage instead.
+    const perStage = stageRuntimeRestriction({
+      agent,
+      modelRouting: { version: 2 } as NonNullable<SerialFactoryDefinition["modelRouting"]>,
+    });
+    expect(perStage).toEqual({ kind: "routing", perStage: true });
+    expect(stageRuntimeRestrictionText(perStage!, "build")).toBe(
+      "Stage runtimes can’t be combined with model routing. This stage is routed by the rule for class build; without one it runs on the factory default. Remove the routing policy to choose a fixed runtime instead.",
+    );
+    expect(stageRuntimeRestrictionText(routing!, "build")).toBe(
+      "Stage runtimes can’t be combined with model routing. Remove the routing policy to choose a runtime for this stage.",
+    );
 
     const harness = stageRuntimeRestriction({
       agent,
