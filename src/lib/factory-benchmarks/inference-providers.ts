@@ -179,6 +179,16 @@ export function benchmarkInferenceModelKey(
   return `${provider.providerId}/${upstreamModel}`;
 }
 
+/**
+ * The upstream model id of a canonical `provider/model` key: everything after
+ * the first slash, which may itself contain slashes, or "" without a slash.
+ * internal.benchmark_inference_upstream_model reads keys the same way.
+ */
+export function benchmarkInferenceUpstreamModel(modelKey: string) {
+  const separator = modelKey.indexOf("/");
+  return separator < 0 ? "" : modelKey.slice(separator + 1);
+}
+
 /** The model id a harness passes to its CLI for an upstream model. */
 export function benchmarkInferenceNativeModel(
   provider: BenchmarkInferenceProvider,

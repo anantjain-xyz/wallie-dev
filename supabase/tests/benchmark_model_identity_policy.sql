@@ -1260,9 +1260,13 @@ begin
     perform pg_temp.close(false);
     select to_jsonb(request) - array['observed_model','observed_fingerprint'] into before
     from internal.factory_benchmark_inference_requests request where id = request_id;
+    -- Settle first, then read the request in a separate statement: a query in
+    -- the settling statement would still see the request as it was before.
     saved := jsonb_build_object('settled',public.finish_factory_benchmark_inference_request(request_id,'failed',
-        'moving-chat',null,null,null,null,'fp_a'),
-      'unchanged',(select to_jsonb(request) - array['observed_model','observed_fingerprint'] = before
+        'moving-chat',null,null,null,null,'fp_a'));
+    saved := saved || jsonb_build_object('unchanged',(select to_jsonb(request) - array['observed_model','observed_fingerprint'] = before
+        from internal.factory_benchmark_inference_requests request where id = request_id),
+      'identity',(select jsonb_build_array(request.observed_model,request.observed_fingerprint)
         from internal.factory_benchmark_inference_requests request where id = request_id));
     raise exception using errcode = 'QR001', message = 'Roll back.';
   exception when sqlstate 'QR001' then
@@ -1270,7 +1274,8 @@ begin
   end;
 end;
 $$;
-select is(pg_temp.late_identity_untouched(), '{"settled":true,"unchanged":true}'::jsonb,
+select is(pg_temp.late_identity_untouched(),
+  '{"settled":true,"unchanged":true,"identity":["moving-chat","fp_a"]}'::jsonb,
   'a late identity leaves status, finish time and usage of the request untouched');
 
 -- Release the write-path trial before the provider-unpinned comparison runs.
