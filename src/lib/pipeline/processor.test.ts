@@ -364,7 +364,8 @@ function gitInputFixture(overrides: Partial<GitInputFixture> = {}): GitInputFixt
 interface MockOptions {
   session: Tables<"sessions"> | null;
   pinnedDefinition?: { definition_json: string; canonical_digest: string };
-  routingExecution?: RoutedFactoryExecution;
+  /** One execution for every stage (session scope), or each stage's own (stage scope). */
+  routingExecution?: RoutedFactoryExecution | ((stageId: unknown) => RoutedFactoryExecution | null);
   originalInput?: {
     original_title: string;
     original_prompt_md: string;
@@ -867,7 +868,11 @@ function buildAdminMock(opts: MockOptions) {
       };
     }
     if (fn === "get_session_factory_routing_execution") {
-      return { data: opts.routingExecution ?? null, error: null };
+      const routing =
+        typeof opts.routingExecution === "function"
+          ? opts.routingExecution(payload.p_stage_id)
+          : opts.routingExecution;
+      return { data: routing ?? null, error: null };
     }
     if (fn === "pin_session_attempt_manifest") {
       const run = runRows.find((row) => row.id === payload.p_run_id && row.status === "running");
@@ -2249,6 +2254,149 @@ describe("processPipelineJob (generic stage runner)", () => {
         expect.objectContaining(pin),
       );
       expect(mocked.loadWorkspaceAgentConfig).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["plan", "build"] as const)(
+    "loads routing for the %s stage before its attempt starts",
+    async (stage) => {
+      const id = (suffix: number) => `77a10000-0000-4000-8000-${String(suffix).padStart(12, "0")}`;
+      const [planId, buildId, pipelineId, repositoryId, revisionId] = [1, 2, 3, 4, 5].map(id);
+      const stageId = stage === "plan" ? planId : buildId;
+      // Stage scope: only plan has a routing decision; build keeps its own runtime.
+      const routing: RoutedFactoryExecution = {
+        version: 1,
+        configuration: {
+          agentId: id(6),
+          definitionRevisionId: id(7),
+          experimentId: id(8),
+          qualificationId: id(9),
+          modelKey: "openai/gpt-4.1-2025-04-14",
+          harness: "codex",
+          workerRuntime: "node",
+        },
+        benchmarkCandidateKey: "a".repeat(64),
+        definitionDigest: "b".repeat(64),
+        modelName: "gpt-4.1-2025-04-14",
+        effort: "medium",
+        sandboxProvider: "vercel",
+        sandboxConnectionRevision: id(10),
+        credentialBindingId: null,
+        implementationAgent: {
+          agentId: id(6),
+          promptRevisionId: id(11),
+          promptSha256: "c".repeat(64),
+        },
+      };
+      const stageFields = {
+        description: "",
+        anyoneCanApprove: false,
+        approverMemberIds: [],
+        previousStageIds: [],
+      };
+      const { definitionJson, canonicalDigest } = serializeFactoryDefinition({
+        schemaVersion: 1,
+        kind: "serial",
+        pipelineId,
+        repositoryId,
+        sandboxProvider: "vercel",
+        agent: {
+          provider: "claude-code",
+          model: "claude-sonnet-4-5",
+          effort: "max",
+          concurrencyLimit: 2,
+          stallTimeoutMs: 120000,
+          maxRetries: 2,
+          maxTurns: 17,
+        },
+        operatingRulesMd: "",
+        operatingRuleStageIds: [],
+        executionPolicyRevisionId: null,
+        deliveryPolicyRevisionId: null,
+        skillIds: [],
+        toolIds: [],
+        stages: [
+          { ...stageFields, id: planId, slug: "plan", name: "Plan", promptTemplateMd: "Plan." },
+          {
+            ...stageFields,
+            id: buildId,
+            slug: "build",
+            name: "Build",
+            promptTemplateMd: "Build.",
+            agent: { provider: "codex", model: "gpt-5.5", effort: "low" },
+          },
+        ],
+        modelRouting: modelRoutingPolicySchema.parse({
+          version: 1,
+          taskClasses: [{ id: id(12), slug: "plan", name: "Plan" }],
+          rules: [
+            {
+              id: id(13),
+              taskClassId: id(12),
+              configuration: routing.configuration,
+              constraints: {
+                qualityFloorBps: 8000,
+                minResolvedTrials: 2,
+                maxMeanCostUsd: null,
+                maxLatencyMs: null,
+                minConfidenceBps: null,
+              },
+              onUnavailable: { kind: "escalate" },
+            },
+          ],
+          onUnmatched: { kind: "escalate" },
+        }),
+      });
+      const { admin, rpc } = buildAdminMock({
+        session: baseSession({
+          execute_pinned_definition: true,
+          factory_definition_provenance: "pinned",
+          factory_definition_revision_id: revisionId,
+          pipeline_id: pipelineId,
+          current_stage_id: stageId,
+          github_repository_id: repositoryId,
+        }),
+        pinnedDefinition: { definition_json: definitionJson, canonical_digest: canonicalDigest },
+        originalInput: {
+          original_title: "Initial title",
+          original_prompt_md: "Initial user prompt",
+          definition_revision_id: revisionId,
+          github_repository_id: repositoryId,
+        },
+        priorGitInput: { repository_id: repositoryId },
+        githubRepositories: [{ id: repositoryId, full_name: "acme/app", default_branch: "main" }],
+        routingExecution: (requested) => (requested === planId ? routing : null),
+      });
+
+      const result = await processPipelineJob({
+        admin,
+        job: baseJob({ stage_id: stageId, trigger_type: "manual_run" }),
+      });
+
+      const names = rpc.mock.calls.map(([name]) => name);
+      const routingIndex = names.indexOf("get_session_factory_routing_execution");
+      const startIndex = names.indexOf("start_session_job_attempt");
+      expect(
+        rpc.mock.calls.filter(([name]) => name === "get_session_factory_routing_execution"),
+      ).toEqual([
+        ["get_session_factory_routing_execution", expect.objectContaining({ p_stage_id: stageId })],
+      ]);
+      expect(routingIndex).toBeLessThan(startIndex);
+      // The database validates the claimed runtime against the stage's
+      // effective runtime when the attempt starts.
+      expect(rpc.mock.calls[startIndex]?.[1]).toEqual(
+        expect.objectContaining({
+          p_expected_stage_id: stageId,
+          p_model_provider: "codex",
+          p_model_name: stage === "plan" ? routing.modelName : "gpt-5.5",
+        }),
+      );
+      if (stage === "build") {
+        expect(result.result).toBe("success");
+        expect(mocked.createAgentRunner).toHaveBeenCalledWith("codex", {
+          codex: expect.objectContaining({ model: "gpt-5.5", effort: "low" }),
+        });
+      }
     },
   );
 

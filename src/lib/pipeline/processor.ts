@@ -237,10 +237,7 @@ export async function processPipelineJob(input: {
         workerRuntime: input.workerRuntime ?? "node",
       });
     }
-    if (session) {
-      pinned = await loadPinnedFactoryExecution(admin, session);
-      if (pinned?.modelRouting) routing = await loadRoutedFactoryExecution(admin, session);
-    }
+    if (session) pinned = await loadPinnedFactoryExecution(admin, session);
     if (session && pinned) {
       const currentStageId = session.current_stage_id;
       const index = pinned.stages.findIndex(({ id }) => id === currentStageId);
@@ -249,6 +246,11 @@ export async function processPipelineJob(input: {
         pinned.pipelineId === session.pipeline_id && pinnedStage
           ? { ...pinnedStage, position: index + 1, pipelineId: pinned.pipelineId }
           : null;
+      // Routing is decided per stage: load the decision of the stage this job
+      // runs, before the attempt start validates its provider and model.
+      if (stage && pinned.modelRouting) {
+        routing = await loadRoutedFactoryExecution(admin, session, stage.id);
+      }
     } else {
       stage = session ? await loadStageById(admin, session.current_stage_id) : null;
     }

@@ -33,27 +33,40 @@ const routedExecutionSchema = z
 
 export type RoutedFactoryExecution = z.infer<typeof routedExecutionSchema>;
 
+/**
+ * The routed execution of `stageId`, or null when that stage is not routed.
+ * Session-scoped admissions return the same execution for every stage; a
+ * stage-scoped admission returns only the requested stage's decision.
+ *
+ * Pass null only when the caller has no stage to act on: the database then
+ * reads the session's current stage.
+ */
 export async function loadRoutedFactoryExecution(
   client: Pick<SupabaseClient<Database>, "rpc">,
   session: Pick<
     Tables<"sessions">,
     "id" | "workspace_id" | "factory_id" | "execute_pinned_definition"
   >,
+  stageId: string | null,
 ): Promise<RoutedFactoryExecution | null> {
   if (!session.execute_pinned_definition) return null;
   const { data, error } = await client.rpc("get_session_factory_routing_execution", {
     p_workspace_id: session.workspace_id,
     p_factory_id: session.factory_id,
     p_session_id: session.id,
+    ...(stageId === null ? {} : { p_stage_id: stageId }),
   });
   if (error) throw error;
   return data === null ? null : routedExecutionSchema.parse(data);
 }
 
 /**
- * Precedence: routed execution (session-wide) > the stage's runtime override >
- * the definition agent. The compiler rejects routing together with stage
- * overrides; routed execution still ignores them explicitly.
+ * Precedence for one stage: that stage's routed execution > the stage's
+ * runtime override > the definition agent. `routing` must be the routed
+ * execution loaded for `stageId`; null means the stage is not routed, so its
+ * own runtime applies. Under session scope every stage carries the same
+ * routed execution, and the compiler rejects routing together with stage
+ * overrides; a routed execution still ignores them explicitly.
  */
 export function resolveRoutedFactoryExecutionProfile(
   definition: Parameters<typeof resolveFactoryExecutionProfile>[0],
