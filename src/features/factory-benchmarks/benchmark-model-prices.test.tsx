@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { formatUtcDate } from "@/components/insights/format";
@@ -246,16 +246,121 @@ describe("model prices section", () => {
     ).toBeVisible();
     expect(dialog.getByRole("textbox", { name: "Output" })).toHaveValue("12");
 
-    // When the stored price cannot be read either, say so instead of guessing.
+    // When the stored price cannot be read either, pause saving instead of guessing.
     fireEvent.click(dialog.getByRole("button", { name: "Save price" }));
     expect(
       await dialog.findByText(
-        "The saved price could not be checked. Close this dialog and reload the page before saving again.",
+        "The saved price could not be checked, so saving is paused. Your entries are kept.",
       ),
     ).toBeVisible();
     expect(fetchPrice).toHaveBeenCalledTimes(4);
+    expect(dialog.getByRole("button", { name: "Save price" })).toBeDisabled();
+    fireEvent.submit(dialog.getByRole("textbox", { name: "Output" }).closest("form")!);
+    expect(fetchPrice).toHaveBeenCalledTimes(4);
     expect(dialog.getByRole("textbox", { name: "Output" })).toHaveValue("12");
     expect(refresh).not.toHaveBeenCalled();
+
+    // Checking again reads the stored price and lets the save continue.
+    fetchPrice.mockResolvedValueOnce(Response.json({ price: current, canManage: true }));
+    fireEvent.click(dialog.getByRole("button", { name: "Check again" }));
+    expect(
+      await dialog.findByText(
+        "The saved price is now revision 2. Check it, then save again to replace it. Your entries are kept.",
+      ),
+    ).toBeVisible();
+    expect(dialog.getByRole("button", { name: "Save price" })).toBeEnabled();
+    expect(dialog.getByRole("textbox", { name: "Output" })).toHaveValue("12");
+  });
+
+  it("treats a save as done when the stored price already carries it", async () => {
+    // The response was lost, but the server stored the new revision.
+    const saved = {
+      ...current,
+      id: fixtureId(94),
+      revision: 3,
+      inputUsdPerMillion: "2.500000",
+      outputUsdPerMillion: "12.000000",
+    };
+    const fetchPrice = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(Response.json({ price: saved, canManage: true }));
+    vi.stubGlobal("fetch", fetchPrice);
+    renderPrices(true);
+
+    const trigger = screen.getByRole("button", { name: "Update price for openai/model-small" });
+    fireEvent.click(trigger);
+    const dialog = within(screen.getByRole("dialog", { name: "Update model price" }));
+    fireEvent.change(dialog.getByRole("textbox", { name: "Output" }), {
+      target: { value: "12" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "Save price" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Price saved. It applies to comparisons frozen from now on.",
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(fetchPrice).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it("keeps asking when the stored price is the same revision the save was based on", async () => {
+    // Nothing was stored: the unchanged revision only happens to match what was typed.
+    const fetchPrice = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(Response.json({ price: current, canManage: true }));
+    vi.stubGlobal("fetch", fetchPrice);
+    renderPrices(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Update price for openai/model-small" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Update model price" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Save price" }));
+    expect(
+      await dialog.findByText(
+        "The saved price is now revision 2. Check it, then save again to replace it. Your entries are kept.",
+      ),
+    ).toBeVisible();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("ignores a stored price that arrives after its dialog was closed", async () => {
+    let finishReload: (response: Response) => void = () => {};
+    const fetchPrice = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockReturnValueOnce(new Promise<Response>((resolve) => (finishReload = resolve)));
+    vi.stubGlobal("fetch", fetchPrice);
+    renderPrices(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Update price for openai/model-small" }));
+    const first = within(screen.getByRole("dialog", { name: "Update model price" }));
+    fireEvent.click(first.getByRole("button", { name: "Save price" }));
+    expect(await first.findByText("Checking the saved price…")).toBeVisible();
+    await waitFor(() => expect(first.getByRole("button", { name: "Cancel" })).toBeEnabled());
+    fireEvent.click(first.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    fireEvent.click(screen.getByRole("button", { name: "Enter price for openai/model-tiny" }));
+    const second = within(screen.getByRole("dialog", { name: "Enter model price" }));
+    await act(async () => {
+      finishReload(
+        Response.json({
+          price: { ...current, id: fixtureId(95), revision: 4, sourceNote: "Saved by a peer" },
+          canManage: true,
+        }),
+      );
+      await Promise.resolve();
+    });
+
+    await waitFor(() => expect(fetchPrice).toHaveBeenCalledTimes(2));
+    expect(second.queryByText(/The saved price is now revision/)).toBeNull();
+    expect(second.queryByText("Saved by a peer")).toBeNull();
+    expect(second.queryByText("Checking the saved price…")).toBeNull();
+    expect(second.getByRole("button", { name: "Save price" })).toBeEnabled();
+    expect(second.getByRole("textbox", { name: "Input" })).toHaveValue("");
   });
 
   it("shows the rates this comparison used beside the current ones when they differ", () => {

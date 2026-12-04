@@ -27,6 +27,8 @@ import {
   type ModelPriceRow,
 } from "./benchmark-model-price-model";
 
+const savedText = "Price saved. It applies to comparisons frozen from now on.";
+
 const priceRules =
   "Up to six decimal places, at most $100,000 per million tokens. Leave cached input blank to bill cached tokens at the input price.";
 
@@ -60,13 +62,45 @@ function readText(fields: FormData, name: string) {
   return String(fields.get(name) ?? "").trim();
 }
 
+/** Compares two plain decimal amounts by value, so "10" equals "10.000000". */
+function sameAmount(left: string | null, right: string | null) {
+  if (left === null || right === null) return left === right;
+  const canonical = (amount: string) => {
+    const [whole, fraction = ""] = amount.split(".");
+    return `${whole.replace(/^0+(?=\d)/, "")}.${fraction.replace(/0+$/, "")}`;
+  };
+  return canonical(left) === canonical(right);
+}
+
+/**
+ * A save whose response was lost may still have been stored. The stored price
+ * is that save when it is a newer revision carrying exactly what was sent.
+ */
+function storedPriceIsUpdate(price: BenchmarkModelPrice | null, update: BenchmarkModelPriceUpdate) {
+  return (
+    price !== null &&
+    price.modelKey === update.modelKey &&
+    price.revision > update.expectedRevision &&
+    sameAmount(price.inputUsdPerMillion, update.inputUsdPerMillion) &&
+    sameAmount(price.cachedInputUsdPerMillion, update.cachedInputUsdPerMillion) &&
+    sameAmount(price.outputUsdPerMillion, update.outputUsdPerMillion) &&
+    price.sourceNote === update.sourceNote
+  );
+}
+
 /** The stored price read again after a save failed or conflicted. */
 type StoredPrice =
   | { kind: "loading" }
   | { kind: "loaded"; price: BenchmarkModelPrice | null }
-  | { kind: "failed" };
+  | { kind: "failed"; update: BenchmarkModelPriceUpdate };
 
-function StoredPriceNote({ stored }: { stored: StoredPrice | null }) {
+function StoredPriceNote({
+  onCheckAgain,
+  stored,
+}: {
+  onCheckAgain: () => void;
+  stored: StoredPrice | null;
+}) {
   if (!stored) return null;
   if (stored.kind === "loading") {
     return (
@@ -77,10 +111,14 @@ function StoredPriceNote({ stored }: { stored: StoredPrice | null }) {
   }
   if (stored.kind === "failed") {
     return (
-      <p className="type-secondary text-muted" role="status">
-        The saved price could not be checked. Close this dialog and reload the page before saving
-        again.
-      </p>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+        <p className="type-secondary min-w-0 text-muted" role="status">
+          The saved price could not be checked, so saving is paused. Your entries are kept.
+        </p>
+        <button className="ui-button min-h-11 sm:min-h-0" onClick={onCheckAgain} type="button">
+          Check again
+        </button>
+      </div>
     );
   }
   return (
@@ -133,13 +171,17 @@ export function BenchmarkModelPrices({
   const [message, setMessage] = useState<FlashMessage | null>(null);
   const [stored, setStored] = useState<StoredPrice | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
+  // Opening or closing the dialog bumps this, so a late reload is ignored.
+  const reloadToken = useRef(0);
   const rulesId = useId();
 
   /*
    * A failed or conflicting save leaves the stored price uncertain. Read it
    * again so the next save sends the stored revision; the typed values stay.
    */
-  async function reloadStoredPrice(modelKey: string) {
+  async function reloadStoredPrice(update: BenchmarkModelPriceUpdate) {
+    const { modelKey } = update;
+    const token = ++reloadToken.current;
     setStored({ kind: "loading" });
     try {
       const response = await fetch(
@@ -150,12 +192,22 @@ export function BenchmarkModelPrices({
         response.ok ? await response.json() : null,
       );
       if (!parsed.success) throw new Error("The saved price could not be read.");
+      if (token !== reloadToken.current) return;
       const price = parsed.data.price;
+      if (storedPriceIsUpdate(price, update)) {
+        // The save was stored after all; saving again would only duplicate it.
+        setMessage({ kind: "success", text: savedText });
+        setStored(null);
+        setEditing(null);
+        router.refresh();
+        return;
+      }
       setEditing((row) => (row?.modelKey === modelKey ? { ...row, current: price } : row));
       setStored({ kind: "loaded", price });
     } catch (error) {
+      if (token !== reloadToken.current) return;
       console.error("[benchmarks] could not reload the model price", error);
-      setStored({ kind: "failed" });
+      setStored({ kind: "failed", update });
     }
   }
 
@@ -168,8 +220,8 @@ export function BenchmarkModelPrices({
       }),
     errorText: "Could not save the model price.",
     setFlashMessage: setMessage,
-    successText: "Price saved. It applies to comparisons frozen from now on.",
-    onError: (_message, _error, [update]) => reloadStoredPrice(update.modelKey),
+    successText: savedText,
+    onError: (_message, _error, [update]) => reloadStoredPrice(update),
     onSuccess: (payload) => {
       if (!benchmarkModelPriceResponseSchema.safeParse(payload).success)
         throw new Error("The saved price could not be read. Reload to check it.");
@@ -180,9 +232,12 @@ export function BenchmarkModelPrices({
 
   if (!rows.length) return null;
 
+  // Until the stored price is known, a save could not send its revision.
+  const savingPaused = stored?.kind === "loading" || stored?.kind === "failed";
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!editing || stored?.kind === "loading") return;
+    if (!editing || savingPaused) return;
     const fields = new FormData(event.currentTarget);
     const cached = readText(fields, "cachedInputUsdPerMillion");
     const parsed = benchmarkModelPriceUpdateSchema.safeParse({
@@ -271,6 +326,7 @@ export function BenchmarkModelPrices({
                     className="ui-button min-h-11 sm:min-h-0"
                     onClick={(event) => {
                       trigger.current = event.currentTarget;
+                      reloadToken.current += 1;
                       setMessage(null);
                       setStored(null);
                       setEditing(row);
@@ -332,6 +388,7 @@ export function BenchmarkModelPrices({
           if (open || action.isBusy) return;
           // A reloaded price may be newer than the one this page shows.
           if (stored?.kind === "loaded") router.refresh();
+          reloadToken.current += 1;
           setEditing(null);
           setMessage(null);
           setStored(null);
@@ -362,7 +419,12 @@ export function BenchmarkModelPrices({
           {editing ? (
             <form className="space-y-4" onChange={() => setMessage(null)} onSubmit={submit}>
               <InlineActionMessage message={message} />
-              <StoredPriceNote stored={stored} />
+              <StoredPriceNote
+                onCheckAgain={() => {
+                  if (stored?.kind === "failed") void reloadStoredPrice(stored.update);
+                }}
+                stored={stored}
+              />
               <fieldset
                 aria-busy={action.isBusy}
                 className="min-w-0 space-y-4"
@@ -424,7 +486,7 @@ export function BenchmarkModelPrices({
                 </DialogClose>
                 <button
                   className="ui-button ui-button-primary"
-                  disabled={action.isBusy || stored?.kind === "loading"}
+                  disabled={action.isBusy || savingPaused}
                   type="submit"
                 >
                   <ActionButtonLabel
