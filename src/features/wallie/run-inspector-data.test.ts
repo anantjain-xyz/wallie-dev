@@ -199,6 +199,25 @@ it("loads the original routing receipt for this workspace, run, and attempt", as
   ]);
 });
 
+it("keeps the stage of a stage-scoped routing receipt and rejects a malformed stage", async () => {
+  const stage = { id: artifactId, slug: "plan" };
+  const staged = fixture({ routingDecision: { ...historicalRoutingReceipt, stage } });
+  await expect(loadRunInspectorRoutingDecision(staged.input)).resolves.toEqual({
+    kind: "recorded",
+    receipt: { ...historicalRoutingReceipt, stage },
+  });
+  for (const malformed of [
+    { id: "plan", slug: "plan" },
+    { id: artifactId, slug: "" },
+    { ...stage, name: "Plan" },
+  ]) {
+    const invalid = fixture({ routingDecision: { ...historicalRoutingReceipt, stage: malformed } });
+    await expect(loadRunInspectorRoutingDecision(invalid.input)).resolves.toEqual({
+      kind: "unavailable",
+    });
+  }
+});
+
 it("distinguishes missing routing decisions from unreadable or invalid receipts", async () => {
   const missing = fixture();
   await expect(loadRunInspectorRoutingDecision(missing.input)).resolves.toEqual({

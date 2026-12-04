@@ -47,7 +47,7 @@ import {
   modelPriceRows,
 } from "@/features/factory-benchmarks/benchmark-model-price-model";
 import { BenchmarkModelPrices } from "@/features/factory-benchmarks/benchmark-model-prices";
-import { loadCurrentBenchmarkModelPrices } from "@/features/factory-benchmarks/benchmark-model-prices-data";
+import { loadBenchmarkModelPrices } from "@/features/factory-benchmarks/benchmark-model-prices-data";
 import { BenchmarkTrialRefresh } from "@/features/factory-benchmarks/benchmark-trial-refresh";
 import { loadBenchmarkScope } from "@/features/factory-benchmarks/suites-data";
 import {
@@ -207,10 +207,7 @@ export default async function BenchmarkComparisonPage({
   const requiresScorerChoice =
     comparison.scorers.length > 1 && !frontierQuery.data.scorerRevisionId;
   const mode = comparisonMode(frontier, comparison, requiresScorerChoice);
-  const modelKeys = frontier.items.flatMap(({ canonicalModelKey }) =>
-    canonicalModelKey ? [canonicalModelKey] : [],
-  );
-  const [definitions, policy, schedulePins, currentPrices] = await Promise.all([
+  const [definitions, policy, schedulePins, prices] = await Promise.all([
     loadBenchmarkDefinitionChoices({
       supabase: scope.supabase,
       workspaceId,
@@ -239,10 +236,11 @@ export default async function BenchmarkComparisonPage({
           .eq("experiment_id", comparison.experimentId)
           .limit(100)
       : null,
-    // Prices only matter once there is a result to price.
+    // Prices only matter once there is a result to price. A failed read
+    // returns null and only the Model prices section says so.
     mode === "result"
-      ? loadCurrentBenchmarkModelPrices(scope.supabase, workspaceId, modelKeys)
-      : new Map(),
+      ? loadBenchmarkModelPrices(scope.supabase, workspaceId, frontier.items)
+      : null,
   ]);
   if (policy.error) throw policy.error;
   if (schedulePins?.error) throw schedulePins.error;
@@ -312,7 +310,10 @@ export default async function BenchmarkComparisonPage({
       : undefined;
   const showRoute = mode === "result" && routingDraft !== undefined && canRoute(frontier);
   const showGiveUp = mode === "result" && hasGiveUp(frontier);
-  const priceRows = mode === "result" ? modelPriceRows(frontier.items, currentPrices) : [];
+  const priceRows =
+    mode === "result"
+      ? modelPriceRows(frontier.items, prices?.current ?? new Map(), prices?.pinned)
+      : [];
   const pricesHref = priceRows.length ? `#${MODEL_PRICES_ANCHOR}` : undefined;
   const configurationFirstHref = configurationCursor
     ? `${href({ afterFrontierCandidateKey: undefined })}#cost-quality-frontier`
@@ -464,6 +465,7 @@ export default async function BenchmarkComparisonPage({
             ) : null}
             <BenchmarkModelPrices
               canManage={isWorkspaceOperator(access.currentMember)}
+              loadFailed={prices === null}
               rows={priceRows}
               workspaceId={workspaceId}
             />

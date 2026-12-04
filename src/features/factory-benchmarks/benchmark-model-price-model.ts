@@ -49,6 +49,8 @@ export type ModelPriceRow = {
   configurationCount: number;
   /** The price this comparison pinned when it was frozen, if any. */
   pinned: PriceRevision | null;
+  /** The pinned revision's stored rates, when they were read. */
+  pinnedPrice: BenchmarkModelPrice | null;
   /** The workspace's current price, if one has been entered. */
   current: BenchmarkModelPrice | null;
   /** Configurations of this model with cost unavailable. */
@@ -62,6 +64,8 @@ export type ModelPriceRow = {
 export function modelPriceRows(
   items: readonly BenchmarkFrontierCandidate[],
   currentPrices: ReadonlyMap<string, BenchmarkModelPrice>,
+  /** Stored revisions pinned by these items, keyed by revision id. */
+  pinnedPrices: ReadonlyMap<string, BenchmarkModelPrice> = new Map(),
 ): ModelPriceRow[] {
   const rows = new Map<string, ModelPriceRow>();
   for (const item of items) {
@@ -70,6 +74,7 @@ export function modelPriceRows(
       modelKey: item.canonicalModelKey,
       configurationCount: 0,
       pinned: null,
+      pinnedPrice: null,
       current: currentPrices.get(item.canonicalModelKey) ?? null,
       unavailableCount: 0,
       pricedCount: 0,
@@ -83,6 +88,7 @@ export function modelPriceRows(
   }
   return [...rows.values()].map((row) => ({
     ...row,
+    pinnedPrice: (row.pinned && pinnedPrices.get(row.pinned.id)) ?? null,
     status: row.pinned
       ? row.current && row.current.id !== row.pinned.id
         ? "pinned-newer-saved"
@@ -106,7 +112,7 @@ export function modelPriceStatusText(row: ModelPriceRow) {
     case "pinned-newer-saved": {
       const entered = formatUtcDate(row.pinned!.createdAt);
       const use = missing
-        ? `This comparison pinned the price entered on ${entered}, but some trials have no token usage, so their cost stays unavailable.`
+        ? `This comparison pinned the price entered on ${entered}, but cost is not available yet for some trials.`
         : row.pricedCount
           ? `This comparison prices cost with the price entered on ${entered}.`
           : `This comparison pinned the price entered on ${entered}. Its cost was measured, so the price isn’t used.`;

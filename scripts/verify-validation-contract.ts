@@ -133,6 +133,18 @@ const expectedWorkflows: readonly ExpectedWorkflow[] = [
           steps: [
             ...setupSteps,
             {
+              name: "Bound apt mirror stalls",
+              run: [
+                "sudo tee /etc/apt/apt.conf.d/99-bound-mirror-stalls > /dev/null <<'APT'",
+                'Acquire::Retries "2";',
+                'APT::Acquire::Retries "2";',
+                'Acquire::http::Timeout "15";',
+                'Acquire::https::Timeout "15";',
+                "APT",
+                "",
+              ].join("\n"),
+            },
+            {
               name: "Install Chromium",
               run: "bash scripts/ci/bounded-retry.sh 120 pnpm exec playwright-core install chromium",
             },
