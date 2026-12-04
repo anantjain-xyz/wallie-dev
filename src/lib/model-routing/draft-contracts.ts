@@ -1,6 +1,10 @@
 import { z } from "zod";
 
-import { modelRoutingConstraintsSchema, routingTaskClassDetailsSchema } from "./contracts";
+import {
+  MAX_MODEL_ROUTING_ENTRIES,
+  modelRoutingConstraintsSchema,
+  routingTaskClassDetailsSchema,
+} from "./contracts";
 
 const id = z.string().uuid().toLowerCase();
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
@@ -76,7 +80,8 @@ export const routingDraftEvidenceSchema = z.discriminatedUnion("version", [
  */
 export const routingDraftReceiptsSchema = z
   .array(routingDraftEvidenceSchema)
-  .max(64)
+  // One per rule, so as many as a policy can have rules.
+  .max(MAX_MODEL_ROUTING_ENTRIES)
   .refine((receipts) => new Set(receipts.map(({ ruleId }) => ruleId)).size === receipts.length, {
     message: "A draft retains at most one receipt per routing rule.",
   });

@@ -7,7 +7,8 @@ const id = z.string().uuid().toLowerCase();
 const taskClassId = id.brand<"RoutingTaskClassId">();
 const ruleId = id.brand<"ModelRoutingRuleId">();
 const basisPoints = z.number().int().min(0).max(10_000);
-const maxEntries = 100;
+/** The most task classes, and the most rules, one routing policy can hold. */
+export const MAX_MODEL_ROUTING_ENTRIES = 100;
 
 export const modelRoutingConfigurationSchema = z.strictObject({
   agentId: id,
@@ -98,8 +99,8 @@ export const modelRoutingPolicySchema = z
     version: z.union([z.literal(1), z.literal(2)], {
       errorMap: () => ({ message: "Use routing policy version 1 or 2." }),
     }),
-    taskClasses: z.array(taskClass).max(maxEntries),
-    rules: z.array(rule).max(maxEntries),
+    taskClasses: z.array(taskClass).max(MAX_MODEL_ROUTING_ENTRIES),
+    rules: z.array(rule).max(MAX_MODEL_ROUTING_ENTRIES),
     onUnmatched: z.discriminatedUnion("kind", [
       escalate,
       fallback.extend({ constraints: modelRoutingConstraintsSchema }),

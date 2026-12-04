@@ -153,6 +153,8 @@ A later save, in the editor or from another finding, keeps a rule's receipt only
 
 Every reader uses the receipt of the rule in question: the activation dialog lists each rule's evidence, a canary can target the class of any rule with a receipt, and Run Inspector shows the receipt of the rule that routed the attempt's stage.
 
+Apply the migration that keys receipts by rule before deploying the application build that reads them, and keep “Draft routing change” requests off the older build once it is applied. The newer build's request lookup needs the new column. On the older build, retrying a request whose receipt a later draft has since carried forward is refused, because the request id then matches the original and its copy; no draft or receipt changes.
+
 ## Reviewed activation
 
 - Use **Activate reviewed routing** on a saved draft with frozen benchmark evidence and a passing configuration test. Activation checks the expected head, requalifies every retained receipt (one per rule), and requalifies the exact targets against current factory authority. Rollback to a reviewed activation requalifies the same receipts.

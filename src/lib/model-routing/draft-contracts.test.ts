@@ -100,6 +100,13 @@ describe("routing draft receipts", () => {
     expect(routingDraftReceiptsSchema.parse([])).toEqual([]);
   });
 
+  it("holds a receipt for every rule a policy can have", () => {
+    const receipts = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({ ...plan, ruleId: fixtureId(1_000 + index) }));
+    expect(routingDraftReceiptsSchema.parse(receipts(100))).toHaveLength(100);
+    expect(routingDraftReceiptsSchema.safeParse(receipts(101)).success).toBe(false);
+  });
+
   it("finds the receipt of the rule in question", () => {
     const receipts = routingDraftReceiptsSchema.parse([plan, build]);
     expect(routingDraftReceiptFor(receipts, fixtureId(9))?.version).toBe(2);
