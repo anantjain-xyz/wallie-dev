@@ -16,11 +16,10 @@ import { shellQuote } from "@/lib/sandbox/command";
 import { normalizeMeasuredUsage } from "./usage";
 import { withRunnerCredentials, type ScopedRunnerMaterial } from "./scoped-credentials";
 import { BENCHMARK_REPLAY_API_PLACEHOLDER, launchBenchmarkCli } from "./benchmark-replay";
-import { QUALIFIED_BENCHMARK_INFERENCE_PROVIDER } from "@/lib/factory-benchmarks/inference-providers";
-
-// Codex replay options carry only a bare upstream model id, so replay uses the
-// provider the qualified runner pins.
-const codexReplayProvider = QUALIFIED_BENCHMARK_INFERENCE_PROVIDER;
+import {
+  getBenchmarkInferenceProvider,
+  type BenchmarkInferenceProvider,
+} from "@/lib/factory-benchmarks/inference-providers";
 
 export const CODEX_EXTERNAL_SANDBOX_FLAG = "--dangerously-bypass-approvals-and-sandbox";
 export const CODEX_SANDBOX_MODE = "danger-full-access";
@@ -42,6 +41,11 @@ export type CodexRunnerOptions = {
       isolatedBenchmark: true;
       model: string;
       executablePath: string;
+      /**
+       * The trial's inference provider. Codex models are bare upstream ids, so
+       * the provider comes from the trial's runner, never from the model.
+       */
+      inferenceProviderId: string;
       credential?: never;
       loadCredential?: never;
       chatGptAuthStore?: never;
@@ -63,9 +67,17 @@ export class CodexRunner implements AgentRunner {
   readonly provider = "codex";
   readonly requiresSandbox = true;
 
+  private readonly replayProvider?: BenchmarkInferenceProvider;
+
   constructor(private readonly options: CodexRunnerOptions) {
     if (!options.isolatedBenchmark && !options.loadCredential && !options.credential?.secret) {
       throw new Error("CodexRunner requires a Codex credential.");
+    }
+    if (options.isolatedBenchmark) {
+      const provider = getBenchmarkInferenceProvider(options.inferenceProviderId);
+      if (!provider?.harnesses.some((harness) => harness === "codex"))
+        throw new Error("Isolated Codex replay requires a provider that supports Codex.");
+      this.replayProvider = provider;
     }
   }
 
@@ -88,6 +100,10 @@ export class CodexRunner implements AgentRunner {
       throw new Error("Codex MCP requires scoped factory credentials.");
     }
     const replay = this.options.isolatedBenchmark === true;
+    const replayProvider = this.replayProvider;
+    // The constructor resolves a provider for every isolated replay.
+    if (replay && !replayProvider)
+      throw new Error("Isolated Codex replay requires a provider that supports Codex.");
     if (replay && (input.mcp || input.scopedCredential || input.continueSessionId))
       throw new Error("Isolated Codex replay requires a fresh local task.");
 
@@ -177,28 +193,36 @@ export class CodexRunner implements AgentRunner {
       ? ["--noprofile", "--norc", "-c", `exec ${shellCmd}`]
       : ["-lc", shellCmd];
     if (mcp && material) await mcp.stageCredentials(material, safety);
-    const proc = replay
-      ? await launchBenchmarkCli({
-          sandbox,
-          executablePath: this.options.executablePath,
-          promptFile,
-          signal: input.signal,
-          args: codexExecArgs(model, sandbox.repoPath, effort, finalOutputFile, undefined, true),
-          environment: {
-            ...options.env,
-            [codexReplayProvider.codex.envKey]: BENCHMARK_REPLAY_API_PLACEHOLDER,
-            HOME: directory,
-          },
-        })
-      : material
-        ? await material.exec("bash", launchArgs, options, {
-            path: `${directory}/credential.env`,
-            values: credentialEnv,
+    const proc =
+      replay && replayProvider
+        ? await launchBenchmarkCli({
+            sandbox,
+            executablePath: this.options.executablePath,
+            promptFile,
+            signal: input.signal,
+            args: codexExecArgs(
+              model,
+              sandbox.repoPath,
+              effort,
+              finalOutputFile,
+              undefined,
+              replayProvider,
+            ),
+            environment: {
+              ...options.env,
+              [replayProvider.codex.envKey]: BENCHMARK_REPLAY_API_PLACEHOLDER,
+              HOME: directory,
+            },
           })
-        : await sandbox.exec("bash", launchArgs, {
-            ...options,
-            env: { ...options.env, ...credentialEnv },
-          });
+        : material
+          ? await material.exec("bash", launchArgs, options, {
+              path: `${directory}/credential.env`,
+              values: credentialEnv,
+            })
+          : await sandbox.exec("bash", launchArgs, {
+              ...options,
+              env: { ...options.env, ...credentialEnv },
+            });
 
     const errors: string[] = [];
     const tools = new ToolEventTracker();
@@ -708,7 +732,7 @@ export function codexExecArgs(
   effort: AgentEffort = DEFAULT_CODEX_REASONING_EFFORT,
   finalOutputFile?: string,
   mcp?: CodexMcpServers,
-  replay = false,
+  replay: Pick<BenchmarkInferenceProvider, "codex"> | false = false,
 ): string[] {
   return [
     "exec",
@@ -737,13 +761,13 @@ export function codexExecArgs(
           "-c",
           'model_provider="wallie_benchmark"',
           "-c",
-          `model_providers.wallie_benchmark.name=${JSON.stringify(codexReplayProvider.codex.providerName)}`,
+          `model_providers.wallie_benchmark.name=${JSON.stringify(replay.codex.providerName)}`,
           "-c",
-          `model_providers.wallie_benchmark.base_url=${JSON.stringify(codexReplayProvider.codex.baseURL)}`,
+          `model_providers.wallie_benchmark.base_url=${JSON.stringify(replay.codex.baseURL)}`,
           "-c",
-          `model_providers.wallie_benchmark.env_key=${JSON.stringify(codexReplayProvider.codex.envKey)}`,
+          `model_providers.wallie_benchmark.env_key=${JSON.stringify(replay.codex.envKey)}`,
           "-c",
-          `model_providers.wallie_benchmark.wire_api=${JSON.stringify(codexReplayProvider.codex.wireApi)}`,
+          `model_providers.wallie_benchmark.wire_api=${JSON.stringify(replay.codex.wireApi)}`,
           "-c",
           "model_providers.wallie_benchmark.supports_websockets=false",
           "-c",

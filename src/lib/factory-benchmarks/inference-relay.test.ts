@@ -13,6 +13,7 @@ import {
   relayBenchmarkInference,
   type BenchmarkInferenceRelayStore,
 } from "./inference-relay";
+import { BENCHMARK_INFERENCE_PROVIDERS } from "./inference-providers";
 import { bindQualifiedSandbox } from "./qualified-sandbox-binding";
 
 const mocks = vi.hoisted(() => ({ admin: vi.fn(), rpc: vi.fn() }));
@@ -173,6 +174,7 @@ describe("benchmark inference relay", () => {
       bindQualifiedSandbox({
         admin,
         sandbox,
+        provider: BENCHMARK_INFERENCE_PROVIDERS.openai,
         identity: {
           trialId: requestId,
           jobId: requestId,

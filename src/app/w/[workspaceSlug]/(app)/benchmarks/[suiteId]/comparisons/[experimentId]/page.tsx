@@ -68,7 +68,6 @@ import {
 import { benchmarkScorerLabel } from "@/lib/factory-benchmarks/comparison-labels";
 import { benchmarkFrontierQuerySchema } from "@/lib/factory-benchmarks/frontier-contracts";
 import { loadBenchmarkDefinitionChoices } from "@/lib/factory-benchmarks/experiment-axes";
-import { QUALIFIED_BENCHMARK_RUNNER } from "@/lib/factory-benchmarks/qualified-trial-contracts";
 import {
   workspaceBenchmarkComparisonPath,
   workspaceBenchmarkSuitePath,
@@ -229,7 +228,7 @@ export default async function BenchmarkComparisonPage({
       ? scope.supabase
           .from("factory_benchmark_experiment_candidates")
           .select(
-            "qualification_id,worker_runtime,live_inference_connection_revision,sandbox_connection_revision",
+            "qualification_id,canonical_model_key,worker_runtime,live_inference_connection_revision,sandbox_connection_revision",
           )
           .eq("workspace_id", workspaceId)
           .eq("factory_id", factory.id)
@@ -261,7 +260,7 @@ export default async function BenchmarkComparisonPage({
         connectionRevision={scheduleHandoff.connectionRevision}
         eligibleTrials={comparison.counts.eligible}
         endpoint={scheduleHandoff.endpoint}
-        runnerRevision={QUALIFIED_BENCHMARK_RUNNER}
+        runnerRevision={scheduleHandoff.runnerRevision}
       />
     ) : scheduleHandoff?.kind === "resume" ? (
       <BenchmarkComparisonResume endpoint={scheduleHandoff.endpoint} />

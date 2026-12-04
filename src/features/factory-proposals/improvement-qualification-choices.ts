@@ -2,14 +2,8 @@ import "server-only";
 
 import { z } from "zod";
 
-import {
-  qualifiedBenchmarkInferenceConnection,
-  readBenchmarkInferenceConnections,
-} from "@/lib/factory-benchmarks/inference-connections";
-import {
-  QUALIFIED_BENCHMARK_INFERENCE_PROVIDER,
-  type BenchmarkInferenceProvider,
-} from "@/lib/factory-benchmarks/inference-providers";
+import { readBenchmarkInferenceConnections } from "@/lib/factory-benchmarks/inference-connections";
+import { benchmarkInferenceProviderForModelKey } from "@/lib/factory-benchmarks/inference-providers";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 import type { loadImprovementScope } from "./improvement-scope";
@@ -23,11 +17,14 @@ const MAX_SUITES = 12;
 
 const inferenceSchema = z.object({ id: z.string().uuid() }).nullable();
 
-/** Copy for a factory without a current connection for the provider qualification needs. */
+/** Copy for a factory without a current connection for any provider qualification can use. */
 export function missingInferenceConnectionReason(
-  provider: Pick<BenchmarkInferenceProvider, "displayName">,
+  providers: readonly { readonly displayName: string }[],
 ) {
-  return `Connect ${provider.displayName} benchmark inference in Benchmarks before running qualification.`;
+  const names = providers.map(({ displayName }) => displayName);
+  const list =
+    names.length > 1 ? `${names.slice(0, -1).join(", ")} or ${names.at(-1)}` : (names[0] ?? "");
+  return `Connect ${list} benchmark inference in Benchmarks before running qualification.`;
 }
 
 export type QualificationChoicesResult =
@@ -36,8 +33,9 @@ export type QualificationChoicesResult =
 
 /**
  * The exact pins a qualification run needs: suites, a live replay policy, a
- * scorer revision, the factory's benchmark inference connection, and Workerd
- * runtime qualifications that cover both the active release and the candidate.
+ * scorer revision, Workerd runtime qualifications that cover both the active
+ * release and the candidate, and for each of them the current benchmark
+ * inference connection of its model's provider.
  */
 export async function loadQualificationChoices(
   scope: Scope,
@@ -76,15 +74,19 @@ export async function loadQualificationChoices(
   if (!inference.ok || suites.error || policies.error || scorers.error) {
     return { kind: "blocked", reason: "Could not load the benchmark choices. Reload to retry." };
   }
-  // Qualification trials run on the qualified live runner, so they need that
-  // runner's provider connection.
-  const qualified = qualifiedBenchmarkInferenceConnection(inference.connections);
-  const connection = inferenceSchema.safeParse(qualified?.connection ?? null);
-  if (!connection.success || !connection.data) {
+  // Each runtime qualification runs on the runner of its model's provider, so
+  // it pins that provider's current connection; there is no fallback provider.
+  const connectionByProvider = new Map<string, string>();
+  for (const { provider, connection } of inference.connections) {
+    const current = inferenceSchema.safeParse(connection);
+    if (current.success && current.data)
+      connectionByProvider.set(provider.providerId, current.data.id);
+  }
+  if (!connectionByProvider.size) {
     return {
       kind: "blocked",
       reason: missingInferenceConnectionReason(
-        qualified?.provider ?? QUALIFIED_BENCHMARK_INFERENCE_PROVIDER,
+        inference.connections.map(({ provider }) => provider),
       ),
     };
   }
@@ -130,7 +132,12 @@ export async function loadQualificationChoices(
     };
   }
   const profiles = new Map<string, string>();
+  const connections: Record<string, string> = {};
   const availability: Record<string, string[]> = {};
+  const profileConnection = (modelKey: string) => {
+    const provider = benchmarkInferenceProviderForModelKey(modelKey);
+    return provider && connectionByProvider.get(provider.providerId);
+  };
   suiteRevisions.forEach((suite, index) => {
     const rows = profileReads[index]?.data ?? [];
     const usable = (definition: Definition) =>
@@ -140,6 +147,7 @@ export async function loadQualificationChoices(
             (row) =>
               row.worker_runtime === "workerd" &&
               !row.unavailable_reason &&
+              profileConnection(row.model_key) !== undefined &&
               row.definition_id === definition.revisionId &&
               row.definition_digest === definition.digest,
           )
@@ -149,8 +157,10 @@ export async function loadQualificationChoices(
     const both = [...usable(candidate)].filter((id) => forBase.has(id));
     availability[suite.id] = both;
     for (const row of rows) {
-      if (both.includes(row.id) && !profiles.has(row.id)) {
+      const connection = profileConnection(row.model_key);
+      if (both.includes(row.id) && !profiles.has(row.id) && connection) {
         profiles.set(row.id, `${row.model_key} · ${row.harness} · ${row.toolchain}`);
+        connections[row.id] = connection;
       }
     }
   });
@@ -166,7 +176,7 @@ export async function loadQualificationChoices(
   return {
     kind: "ready",
     choices: {
-      inferenceConnectionRevision: connection.data.id,
+      inferenceConnectionRevisions: connections,
       baseRevisionId: base.revisionId,
       candidateRevisionId: candidate.revisionId,
       suites: suiteRevisions.map((suite) => ({

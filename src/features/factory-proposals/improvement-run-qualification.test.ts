@@ -7,7 +7,7 @@ import { qualificationCommand, type QualificationChoices } from "./improvement-r
 const id = (slot: number) => `64000000-0000-4000-8000-${String(slot).padStart(12, "0")}`;
 
 const choices: QualificationChoices = {
-  inferenceConnectionRevision: id(1),
+  inferenceConnectionRevisions: { [id(8)]: id(1), [id(7)]: id(6) },
   baseRevisionId: id(2),
   candidateRevisionId: id(3),
   suites: [],
@@ -51,6 +51,7 @@ it("builds a command the validation route accepts", () => {
     { definitionRevisionId: id(3), qualificationId: id(8), workerRuntime: "workerd" },
   ]);
   expect(command.execution.timeoutMs).toBe(120_000);
+  expect(command.execution.inferenceConnectionRevision).toBe(id(1));
   expect(command.thresholds.minimumCoverageBps).toBe(9000);
   expect(command.thresholds.maxMeanCostIncreaseBps).toBe(1000);
 });
@@ -63,6 +64,14 @@ it.each([
   [{ minimumPassRate: "90.004" }, "at most two decimal places"],
 ])("refuses incomplete forms %#", (override, error) => {
   expect(qualificationCommand(choices, { ...fields, ...override }, id(9)).error).toContain(error);
+});
+
+it("pins the connection of the chosen runtime's provider", () => {
+  const result = qualificationCommand(choices, { ...fields, profile: id(7) }, id(9));
+  expect(result.command?.execution.inferenceConnectionRevision).toBe(id(6));
+  expect(qualificationCommand(choices, { ...fields, profile: id(5) }, id(9)).error).toBe(
+    "Choose a runtime whose provider has a benchmark inference connection.",
+  );
 });
 
 it("keeps two decimal places of a percent as basis points", () => {

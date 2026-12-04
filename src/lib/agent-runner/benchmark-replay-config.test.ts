@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { BENCHMARK_INFERENCE_PROVIDERS } from "@/lib/factory-benchmarks/inference-providers";
 import { FakeSandbox } from "@/lib/sandbox/fake";
 
 import { CodexRunner, codexExecArgs } from "./codex";
@@ -100,8 +101,16 @@ describe("isolated benchmark replay configuration", () => {
   });
 
   it("builds the exact Codex replay arguments", () => {
-    expect(codexExecArgs(modelId, "/vercel/sandbox", "high", "/tmp/final.md", undefined, true))
-      .toMatchInlineSnapshot(`
+    expect(
+      codexExecArgs(
+        modelId,
+        "/vercel/sandbox",
+        "high",
+        "/tmp/final.md",
+        undefined,
+        BENCHMARK_INFERENCE_PROVIDERS.openai,
+      ),
+    ).toMatchInlineSnapshot(`
       [
         "exec",
         "--model",
@@ -157,6 +166,7 @@ describe("isolated benchmark replay configuration", () => {
         isolatedBenchmark: true,
         executablePath: "/opt/codex",
         model: modelId,
+        inferenceProviderId: "openai",
         effort: "high",
       }),
       sandbox,

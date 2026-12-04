@@ -46,7 +46,11 @@ describe("Vercel qualified benchmark inference policy", () => {
     const handle = await createVercelQualifiedBenchmarkReplaySandbox(
       { workspaceId: "workspace", ownerId: "trial", timeoutMs: 60_000, onSandboxCreated: vi.fn() },
       connection,
-      { image: `vcr.vercel.com/fixture/sandbox@sha256:${"a".repeat(64)}`, proxyUrl },
+      {
+        image: `vcr.vercel.com/fixture/sandbox@sha256:${"a".repeat(64)}`,
+        proxyUrl,
+        inferenceHost: "api.openai.com",
+      },
     );
 
     await handle.sealBenchmarkInference(signal);
@@ -68,6 +72,51 @@ describe("Vercel qualified benchmark inference policy", () => {
     ]);
   });
 
+  it("routes the trial provider's own host, not a fixed one", async () => {
+    const native = nativeSandbox();
+    mocked.sandboxCreate.mockResolvedValueOnce(native);
+    const signal = new AbortController().signal;
+    const handle = await createVercelQualifiedBenchmarkReplaySandbox(
+      { workspaceId: "workspace", ownerId: "trial", timeoutMs: 60_000, onSandboxCreated: vi.fn() },
+      connection,
+      {
+        image: `vcr.vercel.com/fixture/sandbox@sha256:${"a".repeat(64)}`,
+        proxyUrl: "https://wallie.test/api/internal/benchmark-fixture",
+        inferenceHost: "api.fixture-provider.test",
+      },
+    );
+    // The sandbox reaches only the trial provider's host, routed to its relay.
+    await expect(handle.sealBenchmarkInference(signal)).resolves.toBeUndefined();
+    expect(native.update.mock.calls.at(-1)?.[0]).toEqual({
+      networkPolicy: {
+        allow: {
+          "api.fixture-provider.test": [
+            { forwardURL: "https://wallie.test/api/internal/benchmark-fixture" },
+          ],
+        },
+      },
+    });
+  });
+
+  it("refuses an inference host that is not a DNS name", async () => {
+    await expect(
+      createVercelQualifiedBenchmarkReplaySandbox(
+        {
+          workspaceId: "workspace",
+          ownerId: "trial",
+          timeoutMs: 60_000,
+          onSandboxCreated: vi.fn(),
+        },
+        connection,
+        {
+          image: `vcr.vercel.com/fixture/sandbox@sha256:${"a".repeat(64)}`,
+          proxyUrl,
+          inferenceHost: "*",
+        },
+      ),
+    ).rejects.toThrow("The benchmark inference profile is invalid.");
+  });
+
   it("accepts a readback that omits handling rules but rejects another host", async () => {
     const omitted = nativeSandbox();
     let readback: unknown = { allow: ["github.com"] };
@@ -83,7 +132,11 @@ describe("Vercel qualified benchmark inference policy", () => {
       timeoutMs: 60_000,
       onSandboxCreated: vi.fn(),
     };
-    const profile = { image: `vcr.vercel.com/fixture/sandbox@sha256:${"a".repeat(64)}`, proxyUrl };
+    const profile = {
+      image: `vcr.vercel.com/fixture/sandbox@sha256:${"a".repeat(64)}`,
+      proxyUrl,
+      inferenceHost: "api.openai.com",
+    };
     const signal = new AbortController().signal;
     await expect(
       (

@@ -14,7 +14,8 @@ import {
 } from "./improvement-request";
 
 export type QualificationChoices = {
-  inferenceConnectionRevision: string;
+  /** The connection of each runtime qualification's model provider, by qualification ID. */
+  inferenceConnectionRevisions: Readonly<Record<string, string>>;
   baseRevisionId: string;
   candidateRevisionId: string;
   suites: readonly (SelectOption & { purpose: string })[];
@@ -55,6 +56,10 @@ export function qualificationCommand(
   }
   if (targetedSuite === holdoutSuite) {
     return { error: "Choose different targeted and held-out suites." };
+  }
+  const inferenceConnectionRevision = choices.inferenceConnectionRevisions[profile];
+  if (!inferenceConnectionRevision) {
+    return { error: "Choose a runtime whose provider has a benchmark inference connection." };
   }
   const numbers = [
     "repetitions",
@@ -104,7 +109,7 @@ export function qualificationCommand(
         repetitions: number("repetitions"),
         seed: number("seed"),
         timeoutMs: number("timeoutSeconds") * 1_000,
-        inferenceConnectionRevision: choices.inferenceConnectionRevision,
+        inferenceConnectionRevision,
         executionReserveUsd: number("executionReserve"),
         evaluationReserveUsd: number("evaluationReserve"),
         evaluationBudgetLimitUsd: number("evaluationBudget"),

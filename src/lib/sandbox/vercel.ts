@@ -1,6 +1,5 @@
 import { APIError, Sandbox, type Command, type NetworkPolicy } from "@vercel/sandbox";
 
-import { QUALIFIED_BENCHMARK_INFERENCE_PROVIDER } from "@/lib/factory-benchmarks/inference-providers";
 import {
   formatVercelSandboxError,
   isVercelSandboxApiError,
@@ -216,18 +215,20 @@ class VercelSandboxHandle implements SandboxHandle {
   }
 }
 
-// The qualified profile does not yet carry its provider, so the sandbox
-// resolves the qualified runner's provider by name.
-const benchmarkInferenceHost = QUALIFIED_BENCHMARK_INFERENCE_PROVIDER.upstreamHost;
+// The trial's inference provider decides the one host the sandbox may reach;
+// the proxy forwards it to that provider's relay route.
+type BenchmarkInferenceProxy = { proxyUrl: string; inferenceHost: string };
+type QualifiedBenchmarkSandboxProfile = { image: string } & BenchmarkInferenceProxy;
 
-type QualifiedBenchmarkSandboxProfile = { image: string; proxyUrl: string };
-
-function isBenchmarkInferencePolicy(policy: Sandbox["networkPolicy"], proxyUrl: string) {
+function isBenchmarkInferencePolicy(
+  policy: Sandbox["networkPolicy"],
+  { proxyUrl, inferenceHost }: BenchmarkInferenceProxy,
+) {
   if (typeof policy !== "object" || policy.subnets?.allow?.length) return false;
   const { allow } = policy;
-  if (Array.isArray(allow)) return allow.length === 1 && allow[0] === benchmarkInferenceHost;
+  if (Array.isArray(allow)) return allow.length === 1 && allow[0] === inferenceHost;
   if (!allow || Object.keys(allow).length !== 1) return false;
-  const rules = allow[benchmarkInferenceHost];
+  const rules = allow[inferenceHost];
   if (!Array.isArray(rules)) return false;
   // Vercel can omit handling rules in the readback. The caller must still
   // prove proxy routing and deny behavior from inside the sandbox.
@@ -243,7 +244,7 @@ class VercelBenchmarkReplaySandboxHandle extends VercelSandboxHandle {
   constructor(
     sandbox: Sandbox,
     secrets: Array<string | undefined>,
-    private readonly inferenceProxyUrl?: string,
+    private readonly inferenceProxy?: BenchmarkInferenceProxy,
   ) {
     super(sandbox, secrets);
     this.#sandbox = sandbox;
@@ -281,22 +282,22 @@ class VercelBenchmarkReplaySandboxHandle extends VercelSandboxHandle {
     }
   }
   async sealBenchmarkInference(signal: AbortSignal) {
-    const proxyUrl = this.inferenceProxyUrl;
-    if (!proxyUrl) throw new Error("The benchmark inference proxy is unavailable.");
+    const proxy = this.inferenceProxy;
+    if (!proxy) throw new Error("The benchmark inference proxy is unavailable.");
     if (this.#phase === "bootstrap") await this.seal(signal);
     if (this.#phase !== "sealed") {
       throw new Error("Benchmark inference requires a verified network seal.");
     }
     this.#phase = "sealing";
     const policy = {
-      allow: { [benchmarkInferenceHost]: [{ forwardURL: proxyUrl }] },
+      allow: { [proxy.inferenceHost]: [{ forwardURL: proxy.proxyUrl }] },
     } satisfies NetworkPolicy;
     await observeUntilAbort(signal, () =>
       this.#sandbox.update({ networkPolicy: policy }, { signal }),
     );
     if (
-      !isBenchmarkInferencePolicy(this.#sandbox.networkPolicy, proxyUrl) ||
-      !isBenchmarkInferencePolicy(this.#sandbox.currentSession().networkPolicy, proxyUrl)
+      !isBenchmarkInferencePolicy(this.#sandbox.networkPolicy, proxy) ||
+      !isBenchmarkInferencePolicy(this.#sandbox.currentSession().networkPolicy, proxy)
     ) {
       throw new Error("The benchmark inference network policy has not been verified.");
     }
@@ -562,7 +563,11 @@ async function createVercelUtilitySandbox(
     rethrowVercelSandboxError(error, secrets);
   });
   const handle = benchmarkReplay
-    ? new VercelBenchmarkReplaySandboxHandle(sandbox, secrets, profile?.proxyUrl)
+    ? new VercelBenchmarkReplaySandboxHandle(
+        sandbox,
+        secrets,
+        profile && { proxyUrl: profile.proxyUrl, inferenceHost: profile.inferenceHost },
+      )
     : new VercelSandboxHandle(sandbox, secrets);
   try {
     await input.onSandboxCreated({ provider: "vercel", sandboxId: handle.id });
@@ -600,13 +605,15 @@ export async function createVercelQualifiedBenchmarkReplaySandbox(
     proxy.username ||
     proxy.password ||
     proxy.search ||
-    proxy.hash
+    proxy.hash ||
+    !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(profile.inferenceHost)
   ) {
     throw new Error("The benchmark inference profile is invalid.");
   }
   const sandbox = await createVercelUtilitySandbox(input, connection, "benchmark-replay", {
     image: profile.image,
     proxyUrl: proxy.href,
+    inferenceHost: profile.inferenceHost,
   });
   if (!(sandbox instanceof VercelBenchmarkReplaySandboxHandle)) {
     await sandbox.stop();

@@ -280,7 +280,7 @@ type RestoredBenchmarkInputs = Omit<StagedReplay, "cleanup"> & {
   readContext: FactoryRepositoryContextSnapshot[];
 };
 
-type QualifiedSandboxProfile = { image: string; proxyUrl: string };
+type QualifiedSandboxProfile = { image: string; proxyUrl: string; inferenceHost: string };
 type VerifiedReplayInputs = { plan: ReplayPlan; repositoryFullName: string; baseBranch: string };
 
 type ReplayPolicyPin = {

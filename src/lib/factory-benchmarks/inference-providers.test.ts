@@ -10,7 +10,7 @@ import {
   getBenchmarkInferenceProvider,
   QUALIFIED_BENCHMARK_INFERENCE_PROVIDER,
 } from "./inference-providers";
-import { QUALIFIED_BENCHMARK_RUNNER } from "./qualified-trial-contracts";
+import { QUALIFIED_BENCHMARK_RUNNERS } from "./qualified-trial-contracts";
 
 const openai = BENCHMARK_INFERENCE_PROVIDERS.openai;
 
@@ -18,7 +18,7 @@ describe("benchmark inference provider registry", () => {
   it("holds exactly the OpenAI Responses provider", () => {
     expect(Object.keys(BENCHMARK_INFERENCE_PROVIDERS)).toEqual(["openai"]);
     expect(QUALIFIED_BENCHMARK_INFERENCE_PROVIDER).toBe(openai);
-    expect(QUALIFIED_BENCHMARK_RUNNER).toBe("openai-responses-v1");
+    expect(QUALIFIED_BENCHMARK_RUNNERS).toEqual(["openai-responses-v1"]);
     expect(openai).toMatchObject({
       providerId: "openai",
       displayName: "OpenAI",

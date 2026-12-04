@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import type { CodexCredential } from "@/lib/codex/contracts";
+import { BENCHMARK_INFERENCE_PROVIDERS } from "@/lib/factory-benchmarks/inference-providers";
 import { shellQuote } from "@/lib/sandbox/command";
 import { FakeSandbox } from "@/lib/sandbox/fake";
 import type { AgentEvent, AgentRunnerStartInput } from "./types";
@@ -501,7 +502,7 @@ describe("CodexRunner", () => {
       undefined,
       undefined,
       undefined,
-      true,
+      BENCHMARK_INFERENCE_PROVIDERS.openai,
     );
     expect(args.slice(0, 3)).toEqual(["exec", "--model", "gpt-4.1-2025-04-14"]);
     expect(args).toEqual(

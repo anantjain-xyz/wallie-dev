@@ -120,10 +120,10 @@ export type BenchmarkInferenceProvider =
   (typeof BENCHMARK_INFERENCE_PROVIDERS)[BenchmarkInferenceProviderId];
 
 /**
- * The provider the qualified live runner replays against, and so the provider
- * whose benchmark inference connection live schedules and trials pin.
- * Connections are per provider; call sites without a trial in hand resolve
- * through this rather than naming a provider.
+ * The default provider for callers that name none and have no candidate in
+ * hand: the connection endpoint of an older client. Pin sites never use it; a
+ * frozen candidate, schedule or trial resolves its provider from its canonical
+ * model key or runner revision.
  */
 export const QUALIFIED_BENCHMARK_INFERENCE_PROVIDER = BENCHMARK_INFERENCE_PROVIDERS.openai;
 
@@ -137,6 +137,13 @@ export const UNSCOPED_BENCHMARK_INFERENCE_PROVIDER_ID: BenchmarkInferenceProvide
 const providers: readonly BenchmarkInferenceProvider[] = Object.values(
   BENCHMARK_INFERENCE_PROVIDERS,
 );
+
+type BenchmarkInferenceRunnerRevision = BenchmarkInferenceProvider["runnerRevision"];
+
+/** Every live runner revision, in registry order. */
+export const BENCHMARK_INFERENCE_RUNNER_REVISIONS = providers.map(
+  (provider) => provider.runnerRevision,
+) as [BenchmarkInferenceRunnerRevision, ...BenchmarkInferenceRunnerRevision[]];
 
 export function getBenchmarkInferenceProvider(
   providerId: string,
@@ -158,6 +165,11 @@ export function benchmarkInferenceProviderForModelKey(
 ): BenchmarkInferenceProvider | undefined {
   const separator = modelKey.indexOf("/");
   return separator > 0 ? getBenchmarkInferenceProvider(modelKey.slice(0, separator)) : undefined;
+}
+
+/** The live runner revision of a canonical `provider/model` key's provider. */
+export function benchmarkInferenceRunnerForModelKey(modelKey: string) {
+  return benchmarkInferenceProviderForModelKey(modelKey)?.runnerRevision;
 }
 
 export function benchmarkInferenceModelKey(

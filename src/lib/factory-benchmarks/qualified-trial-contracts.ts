@@ -2,20 +2,20 @@ import { z } from "zod";
 
 import { benchmarkInferenceReceiptIdentitySchema } from "./inference-identity";
 import {
+  BENCHMARK_INFERENCE_RUNNER_REVISIONS,
   benchmarkInferenceNativeModel,
   benchmarkInferenceProviderForRunner,
-  QUALIFIED_BENCHMARK_INFERENCE_PROVIDER,
+  type BenchmarkInferenceHarness,
 } from "./inference-providers";
 import { replayCommitSchema, replayDigestSchema } from "./replay-contracts";
 
-const qualifiedProvider = QUALIFIED_BENCHMARK_INFERENCE_PROVIDER;
-
-export const QUALIFIED_BENCHMARK_RUNNER = qualifiedProvider.runnerRevision;
+/** Live runner revisions; each replays against its own registry provider. */
+export const QUALIFIED_BENCHMARK_RUNNERS = BENCHMARK_INFERENCE_RUNNER_REVISIONS;
 export const QUALIFIED_PROMPT_RENDERER_VERSION = 1;
 
 const uuid = z.string().uuid();
 const worker = z.enum(["node", "workerd"]);
-const modelSnapshot = qualifiedProvider.modelIdPattern;
+const harness = z.enum(["codex", "opencode"]) satisfies z.ZodType<BenchmarkInferenceHarness>;
 
 export const qualifiedTrialIdentitySchema = z.object({
   trialId: uuid,
@@ -30,7 +30,7 @@ export const qualifiedTrialIdentitySchema = z.object({
 
 export const qualifiedTrialClaimSchema = z
   .object({
-    runnerRevision: z.literal(QUALIFIED_BENCHMARK_RUNNER),
+    runnerRevision: z.enum(QUALIFIED_BENCHMARK_RUNNERS),
     identity: qualifiedTrialIdentitySchema,
     deadlineAt: z.string().datetime({ offset: true }),
     taskRevisionId: uuid,
@@ -44,9 +44,10 @@ export const qualifiedTrialClaimSchema = z
       definitionDigest: replayDigestSchema,
       effectiveExecutionDigest: replayDigestSchema,
       qualificationId: uuid,
-      harness: z.enum(qualifiedProvider.harnesses),
+      harness,
       nativeModel: z.string().min(1).max(200),
-      upstreamModel: z.string().max(200).regex(modelSnapshot),
+      // Checked against the runner provider's model id pattern below.
+      upstreamModel: z.string().max(200),
       toolchain: z.object({
         image: z
           .string()
@@ -64,6 +65,8 @@ export const qualifiedTrialClaimSchema = z
     const provider = benchmarkInferenceProviderForRunner(runnerRevision);
     return (
       provider !== undefined &&
+      (provider.harnesses as readonly BenchmarkInferenceHarness[]).includes(candidate.harness) &&
+      provider.modelIdPattern.test(candidate.upstreamModel) &&
       candidate.nativeModel ===
         benchmarkInferenceNativeModel(provider, candidate.harness, candidate.upstreamModel)
     );

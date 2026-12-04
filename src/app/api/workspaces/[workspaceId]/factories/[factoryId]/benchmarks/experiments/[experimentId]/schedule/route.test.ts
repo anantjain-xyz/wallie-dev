@@ -139,6 +139,7 @@ describe("benchmark schedule route", () => {
         body: JSON.stringify({
           ...scopedRpcArgs,
           p_inference_connection_revision: live.inferenceConnectionRevision,
+          p_runner_revision: live.runnerRevision,
           p_execution_reserve_usd: live.executionReserveUsd,
           p_evaluation_reserve_usd: live.evaluationReserveUsd,
           p_budget_limit_usd: live.budgetLimitUsd,

@@ -181,7 +181,11 @@ export async function runQualifiedBenchmarkTrial(input: BenchmarkJob) {
             model: candidate.nativeModel,
             definitionDigest: candidate.definitionDigest,
           },
-          profile: { image: candidate.toolchain.image, proxyUrl },
+          profile: {
+            image: candidate.toolchain.image,
+            proxyUrl,
+            inferenceHost: provider.upstreamHost,
+          },
           onSetupPhase(phase) {
             failure = setupFailureByPhase[phase];
           },
@@ -244,7 +248,7 @@ export async function runQualifiedBenchmarkTrial(input: BenchmarkJob) {
           signal.throwIfAborted();
 
           failure = "candidate_failed";
-          const runner = benchmarkRunner(candidate, executablePath, effort);
+          const runner = benchmarkRunner(provider, candidate, executablePath, effort);
           const sensitiveValues = benchmarkEvidenceSensitiveValues(prompt);
           sensitiveValues?.push(BENCHMARK_REPLAY_API_PLACEHOLDER);
           const transcript =
@@ -433,13 +437,20 @@ async function verifyQualifiedCli(
 }
 
 function benchmarkRunner(
+  provider: BenchmarkInferenceProvider,
   candidate: QualifiedTrialClaim["candidate"],
   executablePath: string,
   effort?: AgentEffort,
 ) {
   return candidate.harness === "codex"
     ? createAgentRunner("codex", {
-        codex: { isolatedBenchmark: true, executablePath, model: candidate.nativeModel, effort },
+        codex: {
+          isolatedBenchmark: true,
+          executablePath,
+          model: candidate.nativeModel,
+          inferenceProviderId: provider.providerId,
+          effort,
+        },
       })
     : createAgentRunner("opencode", {
         openCode: { isolatedBenchmark: true, executablePath, model: candidate.nativeModel },

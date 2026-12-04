@@ -12186,6 +12186,7 @@ export type Database = {
           p_factory_id: string
           p_inference_connection_revision: string
           p_max_admitted_trials: number
+          p_runner_revision?: string
           p_workspace_id: string
         }
         Returns: Json
