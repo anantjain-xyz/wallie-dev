@@ -3,9 +3,16 @@ import { z } from "zod";
 import {
   benchmarkComparisonIdSchema as id,
   MAX_BENCHMARK_COMPARISON_TRIALS,
+  MAX_BENCHMARK_INFERENCE_REQUESTS_PER_TRIAL,
 } from "./comparison-contracts";
 
 const count = z.number().int().nonnegative().max(MAX_BENCHMARK_COMPARISON_TRIALS);
+// Every request of every trial can report its own identity.
+const identityCount = z
+  .number()
+  .int()
+  .nonnegative()
+  .max(MAX_BENCHMARK_COMPARISON_TRIALS * MAX_BENCHMARK_INFERENCE_REQUESTS_PER_TRIAL);
 const candidateKey = z.string().regex(/^[a-f0-9]{64}$/);
 const basisPoints = z.number().int().min(0).max(10_000);
 const minimumResolved = z.number().int().min(2).max(MAX_BENCHMARK_COMPARISON_TRIALS);
@@ -132,13 +139,15 @@ const candidate = candidateIdentity.extend({
   /**
    * Present only for a provider-unpinned model, whose provider publishes no
    * pinned ids. identityCount is the number of distinct model identities
-   * (reported model and fingerprint) across its resolved trials. constant is
+   * (reported model and fingerprint) across its resolved trials; each request
+   * can report its own, so it is bounded by trials times requests per trial,
+   * not by the trial count. constant is
    * whether they all reported one identity, and null before any resolves.
    */
   modelIdentity: z
     .strictObject({
       pinning: z.literal("provider-unpinned"),
-      identityCount: count,
+      identityCount,
       constant: z.boolean().nullable(),
     })
     .refine(({ identityCount, constant }) =>
