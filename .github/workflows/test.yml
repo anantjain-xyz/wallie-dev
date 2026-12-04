@@ -40,7 +40,8 @@ jobs:
   browser-screenshot-runtime:
     # Downloaded Chromium needs sandbox support without changes to host policy.
     runs-on: ubuntu-22.04
-    timeout-minutes: 10
+    # Leaves room for bounded retries of a slow apt mirror or browser download.
+    timeout-minutes: 15
     env:
       WALLIE_REQUIRE_BROWSER_CAPTURE_TESTS: "1"
       WALLIE_REQUIRE_BROWSER_VIDEO_TESTS: "1"
@@ -75,10 +76,10 @@ jobs:
           APT
 
       - name: Install Chromium
-        run: pnpm exec playwright-core install --with-deps chromium
+        run: bash scripts/ci/bounded-retry.sh 120 pnpm exec playwright-core install chromium
 
-      - name: Install FFmpeg
-        run: sudo apt-get update && sudo apt-get install --yes ffmpeg
+      - name: Install Chromium system dependencies and FFmpeg
+        run: bash scripts/ci/install-browser-runtime-packages.sh
 
       - name: Verify browser evidence with Chromium and FFmpeg
         run: pnpm test src/lib/validation-evidence/browser-runtime.test.ts
