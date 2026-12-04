@@ -44,10 +44,11 @@ type E2BRow = Tables<"workspace_e2b_sandbox_connections">;
 type DaytonaRow = Tables<"workspace_daytona_sandbox_connections">;
 
 const DAYTONA_CLOUD_API_URL = "https://app.daytona.io/api";
-const e2bPreviewSelect =
+const apiKeyPreviewSelect =
   "workspace_id, api_key_preview, status, connection_revision, last_validated_at, last_validation_error, updated_at";
+const e2bPreviewSelect = `${apiKeyPreviewSelect}, template`;
 const e2bSecretSelect = `${e2bPreviewSelect}, encrypted_api_key`;
-const daytonaPreviewSelect = `${e2bPreviewSelect}, api_url, target`;
+const daytonaPreviewSelect = `${apiKeyPreviewSelect}, api_url, target`;
 const daytonaSecretSelect = `${daytonaPreviewSelect}, encrypted_api_key`;
 
 export class SandboxConnectionMissingError extends Error {
@@ -223,11 +224,7 @@ export async function loadWorkspaceSandboxConnection(
     if (!data) return null;
     const row = data as E2BRow;
     return {
-      connection: {
-        credentials: { apiKey: decryptSecretValue(row.encrypted_api_key) },
-        provider,
-        revision: row.connection_revision,
-      },
+      connection: { credentials: e2bCredentials(row), provider, revision: row.connection_revision },
       preview: mapE2BPreview(row),
     };
   }
@@ -334,7 +331,7 @@ export async function loadAllConnectedSandboxConnections(
     })),
     ...((e2bResult.data ?? []) as E2BRow[]).map((row) => ({
       connection: {
-        credentials: { apiKey: decryptSecretValue(row.encrypted_api_key) },
+        credentials: e2bCredentials(row),
         provider: "e2b" as const,
         revision: row.connection_revision,
       },
@@ -381,6 +378,7 @@ export async function saveE2BSandboxConnection(input: {
   admin: AdminClient;
   apiKey: string;
   createdByMemberId: string;
+  template?: string;
   workspaceId: string;
 }): Promise<E2BSandboxConnectionPreview> {
   const now = new Date().toISOString();
@@ -394,6 +392,7 @@ export async function saveE2BSandboxConnection(input: {
         last_validated_at: now,
         last_validation_error: null,
         status: "connected",
+        template: input.template ?? null,
         workspace_id: input.workspaceId,
       },
       { onConflict: "workspace_id" },
@@ -554,7 +553,14 @@ export async function stopWorkspaceOwnedSandboxes(input: {
   }
 }
 
-function mapE2BPreview(row: E2BRow): E2BSandboxConnectionPreview {
+function e2bCredentials(row: E2BRow): E2BSandboxCredentials {
+  return {
+    apiKey: decryptSecretValue(row.encrypted_api_key),
+    template: row.template ?? undefined,
+  };
+}
+
+function mapApiKeyPreview(row: E2BRow | DaytonaRow) {
   return {
     apiKeyPreview: row.api_key_preview,
     connectionRevision: row.connection_revision,
@@ -566,6 +572,10 @@ function mapE2BPreview(row: E2BRow): E2BSandboxConnectionPreview {
   };
 }
 
+function mapE2BPreview(row: E2BRow): E2BSandboxConnectionPreview {
+  return { ...mapApiKeyPreview(row), template: row.template };
+}
+
 function mapDaytonaPreview(row: DaytonaRow): DaytonaSandboxConnectionPreview {
   let policyError: string | null = null;
   try {
@@ -574,7 +584,7 @@ function mapDaytonaPreview(row: DaytonaRow): DaytonaSandboxConnectionPreview {
     policyError = error instanceof Error ? error.message : "Daytona API URL is invalid.";
   }
   return {
-    ...mapE2BPreview(row),
+    ...mapApiKeyPreview(row),
     apiUrl: row.api_url,
     ...(policyError ? { lastValidationError: policyError, status: "error" as const } : {}),
     target: row.target,

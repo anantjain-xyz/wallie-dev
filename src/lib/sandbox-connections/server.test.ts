@@ -15,6 +15,7 @@ vi.mock("@/lib/vercel-sandbox/server", async () => {
 });
 
 import { getSandboxProviderContract } from "@/lib/sandbox/provider-contract";
+import { encryptSecretValue } from "@/lib/secrets/crypto";
 
 import {
   getEnabledSandboxProviders,
@@ -30,6 +31,7 @@ const previousEnabled = process.env.WALLIE_ENABLED_SANDBOX_PROVIDERS;
 afterEach(() => {
   vi.clearAllMocks();
   vi.useRealTimers();
+  vi.unstubAllEnvs();
   if (previousAllowlist === undefined) delete process.env.WALLIE_DAYTONA_API_URL_ALLOWLIST;
   else process.env.WALLIE_DAYTONA_API_URL_ALLOWLIST = previousAllowlist;
   if (previousEnabled === undefined) delete process.env.WALLIE_ENABLED_SANDBOX_PROVIDERS;
@@ -120,6 +122,53 @@ describe("Daytona control-plane policy", () => {
       name: "SandboxConnectionInvalidError",
       provider: "daytona",
     });
+  });
+});
+
+describe("E2B sandbox template", () => {
+  function adminWithE2BRow(template: string | null) {
+    const row = {
+      api_key_preview: "e2b_…1234",
+      connection_revision: "revision-e2b",
+      encrypted_api_key: encryptSecretValue("e2b_secret"),
+      last_validated_at: "2026-07-22T00:00:00.000Z",
+      last_validation_error: null,
+      status: "connected",
+      template,
+      updated_at: "2026-07-22T00:00:00.000Z",
+      workspace_id: "workspace-1",
+    };
+    const select = vi.fn(() => ({
+      eq: () => ({ maybeSingle: async () => ({ data: row, error: null }) }),
+    }));
+    return { admin: { from: vi.fn(() => ({ select })) }, select };
+  }
+
+  it("carries a saved template into the runtime connection and its preview", async () => {
+    vi.stubEnv("WALLIE_ENCRYPTION_KEY", "sandbox-connection-template-test-key");
+    const { admin, select } = adminWithE2BRow("wallie-8gb");
+
+    await expect(
+      loadWorkspaceSandboxConnection(admin as never, "workspace-1", "e2b"),
+    ).resolves.toMatchObject({
+      connection: {
+        credentials: { apiKey: "e2b_secret", template: "wallie-8gb" },
+        provider: "e2b",
+        revision: "revision-e2b",
+      },
+      preview: { template: "wallie-8gb" },
+    });
+    expect(select).toHaveBeenCalledWith(expect.stringContaining("template"));
+  });
+
+  it("uses the E2B base template when none is saved", async () => {
+    vi.stubEnv("WALLIE_ENCRYPTION_KEY", "sandbox-connection-template-test-key");
+    const { admin } = adminWithE2BRow(null);
+
+    const record = await loadWorkspaceSandboxConnection(admin as never, "workspace-1", "e2b");
+
+    expect(record?.connection.credentials).toEqual({ apiKey: "e2b_secret", template: undefined });
+    expect(record?.preview).toMatchObject({ template: null });
   });
 });
 

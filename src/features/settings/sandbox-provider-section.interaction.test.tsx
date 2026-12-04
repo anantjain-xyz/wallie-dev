@@ -38,6 +38,7 @@ const e2bConnection = {
   lastValidatedAt: timestamp,
   lastValidationError: null,
   status: "connected" as const,
+  template: null,
   updatedAt: timestamp,
   workspaceId,
 };
@@ -246,6 +247,16 @@ describe("SandboxProviderSection saves", () => {
       body: { apiKey: "e2b_new" },
       connection: e2bConnection,
       fields: [["API key", "e2b_new"]],
+      label: "E2B",
+      provider: "e2b",
+    },
+    {
+      body: { apiKey: "e2b_new", template: "wallie-8gb" },
+      connection: { ...e2bConnection, template: "wallie-8gb" },
+      fields: [
+        ["API key", "e2b_new"],
+        ["Template (optional)", "wallie-8gb"],
+      ],
       label: "E2B",
       provider: "e2b",
     },

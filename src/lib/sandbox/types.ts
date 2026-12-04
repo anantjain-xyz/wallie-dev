@@ -97,6 +97,8 @@ export type VercelSandboxCredentials = {
 
 export type E2BSandboxCredentials = {
   apiKey: string;
+  /** Template name or ID in the key's E2B account; the E2B base template when omitted. */
+  template?: string;
 };
 
 export type DaytonaSandboxCredentials = {

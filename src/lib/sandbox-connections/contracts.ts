@@ -9,6 +9,17 @@ export const sandboxConnectionStatusSchema = z.enum(["connected", "error"]);
 
 export const upsertE2BSandboxConnectionSchema = z.object({
   apiKey: z.string().trim().min(1, "E2B API key is required.").max(4000),
+  // A template name (optionally `team/name` or `name:tag`) or a template ID.
+  template: z
+    .string()
+    .trim()
+    .min(1)
+    .max(128)
+    .regex(
+      /^[A-Za-z0-9][A-Za-z0-9._/:-]*$/,
+      "E2B template must be a template name or ID, such as wallie-8gb.",
+    )
+    .optional(),
 });
 
 export const upsertDaytonaSandboxConnectionSchema = z.object({
@@ -24,7 +35,7 @@ export const updateSandboxSettingsSchema = z.object({
 
 export type SandboxConnectionStatus = z.infer<typeof sandboxConnectionStatusSchema>;
 
-export type E2BSandboxConnectionPreview = {
+type ApiKeySandboxConnectionPreview = {
   apiKeyPreview: string | null;
   connectionRevision: string;
   lastValidatedAt: string | null;
@@ -34,7 +45,11 @@ export type E2BSandboxConnectionPreview = {
   workspaceId: string;
 };
 
-export type DaytonaSandboxConnectionPreview = E2BSandboxConnectionPreview & {
+export type E2BSandboxConnectionPreview = ApiKeySandboxConnectionPreview & {
+  template: string | null;
+};
+
+export type DaytonaSandboxConnectionPreview = ApiKeySandboxConnectionPreview & {
   apiUrl: string;
   target: string | null;
 };

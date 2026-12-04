@@ -131,6 +131,7 @@ describe("SandboxProviderSection", () => {
               lastValidatedAt: "2026-07-17T12:00:00.000Z",
               lastValidationError: null,
               status: "connected",
+              template: null,
               updatedAt: "2026-07-17T12:00:00.000Z",
               workspaceId: "00000000-0000-4000-8000-000000000001",
             },
@@ -147,6 +148,41 @@ describe("SandboxProviderSection", () => {
     expect(html).toContain("E2B connected");
     expect(html).toContain("••••");
     expect(html).not.toContain("abcd");
+    expect(html).not.toContain("Template");
+  });
+
+  it("shows the template a saved E2B connection runs from", () => {
+    const html = renderToStaticMarkup(
+      <SandboxProviderSection
+        canManage={false}
+        onSettingsChange={vi.fn()}
+        setFlashMessage={vi.fn()}
+        settings={{
+          activeProvider: "e2b",
+          connections: {
+            daytona: null,
+            e2b: {
+              apiKeyPreview: "e2b_…1234",
+              connectionRevision: "revision-e2b",
+              lastValidatedAt: "2026-07-17T12:00:00.000Z",
+              lastValidationError: null,
+              status: "connected",
+              template: "wallie-8gb",
+              updatedAt: "2026-07-17T12:00:00.000Z",
+              workspaceId: "00000000-0000-4000-8000-000000000001",
+            },
+            vercel: null,
+          },
+          enabledProviders: ["e2b"],
+          revision: 1,
+          updatedAt: null,
+        }}
+        workspaceId="00000000-0000-4000-8000-000000000001"
+      />,
+    );
+
+    expect(html).toContain("Template");
+    expect(html).toContain("wallie-8gb");
   });
 
   it("redacts short credential previews even when they contain ellipsis characters", () => {

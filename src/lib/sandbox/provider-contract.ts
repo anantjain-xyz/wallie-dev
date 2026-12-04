@@ -197,7 +197,7 @@ export const SANDBOX_PROVIDER_CONTRACTS = {
       },
     },
     credentials: {
-      fields: ["apiKey"],
+      fields: ["apiKey", "template"],
       secretFields: ["apiKey"],
     },
     deadlines: DEFAULT_DEADLINES,

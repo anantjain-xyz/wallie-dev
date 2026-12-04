@@ -93,6 +93,7 @@ vi.mock("@/features/settings/sandbox-provider-section", () => ({
                 lastValidatedAt: "2026-07-22T00:00:00.000Z",
                 lastValidationError: null,
                 status: "connected",
+                template: null,
                 updatedAt: "2026-07-22T00:00:00.000Z",
                 workspaceId,
               },

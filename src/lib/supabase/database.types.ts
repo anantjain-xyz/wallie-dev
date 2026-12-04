@@ -9776,6 +9776,7 @@ export type Database = {
           last_validated_at: string | null
           last_validation_error: string | null
           status: string
+          template: string | null
           updated_at: string
           workspace_id: string
         }
@@ -9788,6 +9789,7 @@ export type Database = {
           last_validated_at?: string | null
           last_validation_error?: string | null
           status?: string
+          template?: string | null
           updated_at?: string
           workspace_id: string
         }
@@ -9800,6 +9802,7 @@ export type Database = {
           last_validated_at?: string | null
           last_validation_error?: string | null
           status?: string
+          template?: string | null
           updated_at?: string
           workspace_id?: string
         }

@@ -93,6 +93,7 @@ const data = applySandboxSettingsToData(
         lastValidatedAt: null,
         lastValidationError: null,
         status: "connected",
+        template: null,
         updatedAt: "2026-05-16T18:00:00.000Z",
         workspaceId: onboarding.workspace.id,
       },
