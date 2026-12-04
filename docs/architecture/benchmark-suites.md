@@ -378,9 +378,14 @@ save the price and freeze a new comparison.
 On a finished comparison page, the **Model prices** section lists each exact
 model key on the current page of configurations. It shows the price this
 comparison pinned, the workspace's current price, and what the difference
-means for this comparison. Owners and admins enter or update a price there
+means for this comparison. When a newer price was saved after the freeze, it
+shows both sets of rates: the ones used by this comparison and the current
+ones for future comparisons. Owners and admins enter or update a price there
 (input, optional cached input, and output per million tokens, plus a source
-note); other members see it read only. A "Cost unavailable" cell, a verdict
+note); other members see it read only. If a save fails or conflicts, the
+dialog reloads the stored price and revision and keeps the typed values. If
+prices cannot be read, the section says so and offers a retry; the rest of the
+comparison still renders. A "Cost unavailable" cell, a verdict
 that ranks nothing for lack of cost, and a routing draft rejected for missing
 cost each link to that section. Cost cells label each mean **Measured** or
 **Priced**, and priced cells add "Tokens measured in each trial × the price

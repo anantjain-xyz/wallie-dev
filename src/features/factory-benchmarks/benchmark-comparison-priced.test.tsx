@@ -23,7 +23,12 @@ import {
   rowId,
 } from "./benchmark-comparison-frontier";
 import { comparisonIdentities, configurationNames } from "./benchmark-comparison-model";
-import { MODEL_PRICES_HEADING } from "./benchmark-model-price-model";
+import {
+  MODEL_PRICES_ANCHOR,
+  MODEL_PRICES_HEADING,
+  modelPriceRows,
+} from "./benchmark-model-price-model";
+import { BenchmarkModelPrices } from "./benchmark-model-prices";
 import { BenchmarkRoutingDraft, DraftRoutingChangeButton } from "./benchmark-routing-draft";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -159,6 +164,37 @@ describe("comparisons without measured or priced cost", () => {
     expect(
       screen.getByRole("figure", { name: /Pass rate against measured cost per trial/ }),
     ).toBeVisible();
+  });
+
+  it("keeps the result readable when model prices could not be loaded", () => {
+    const { comparison, frontier, names } = setup(unavailableSpecs);
+    render(
+      <>
+        <QualityCostSection
+          comparison={comparison}
+          frontier={frontier}
+          names={names}
+          pricesHref={`#${MODEL_PRICES_ANCHOR}`}
+        />
+        <BenchmarkModelPrices
+          canManage
+          loadFailed
+          rows={modelPriceRows(frontier.items, new Map())}
+          workspaceId={fixtureId(1)}
+        />
+      </>,
+    );
+    const table = screen.getByRole("table", { name: "Configurations, ranked on this basis" });
+    expect(within(table).getAllByRole("row").length).toBeGreaterThan(1);
+    const link = within(table.querySelector(`#${rowId(fixtureKey(4))}`) as HTMLElement).getByRole(
+      "link",
+      { name: "Enter a model price" },
+    );
+    const target = document.getElementById(link.getAttribute("href")!.slice(1));
+    expect(target).toBe(screen.getByRole("region", { name: "Model prices" }));
+    expect(within(target!).getByRole("alert")).toHaveTextContent(
+      "Model prices could not be loaded.",
+    );
   });
 
   it("explains why no routing change is offered and where to enter a price", () => {
