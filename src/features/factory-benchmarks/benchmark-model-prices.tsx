@@ -206,7 +206,7 @@ export function BenchmarkModelPrices({
         router.refresh();
         return;
       }
-      setEditing((row) => (row?.modelKey === modelKey ? { ...row, current: price } : row));
+      // Only the note and the next save's revision change; the form keeps its draft.
       setStored({ kind: "loaded", price });
     } catch (error) {
       if (token !== reloadToken.current) return;
@@ -254,7 +254,7 @@ export function BenchmarkModelPrices({
     const cached = readText(fields, "cachedInputUsdPerMillion");
     const parsed = benchmarkModelPriceUpdateSchema.safeParse({
       modelKey: editing.modelKey,
-      expectedRevision: editing.current?.revision ?? 0,
+      expectedRevision: (stored?.kind === "loaded" ? stored.price : editing.current)?.revision ?? 0,
       inputUsdPerMillion: readText(fields, "inputUsdPerMillion"),
       cachedInputUsdPerMillion: cached ? cached : null,
       outputUsdPerMillion: readText(fields, "outputUsdPerMillion"),
@@ -364,7 +364,12 @@ export function BenchmarkModelPrices({
                 <div className="grid min-w-0 gap-4 md:grid-cols-2">
                   {row.pinned && row.current?.id !== row.pinned.id ? (
                     row.pinnedPrice ? (
-                      <PriceFacts label="Used by this comparison" price={row.pinnedPrice} />
+                      <PriceFacts
+                        label={
+                          row.pricedCount ? "Used by this comparison" : "Pinned by this comparison"
+                        }
+                        price={row.pinnedPrice}
+                      />
                     ) : (
                       <p className="type-secondary text-muted">
                         Pinned in this comparison: revision {row.pinned.revision}, entered{" "}
@@ -378,7 +383,9 @@ export function BenchmarkModelPrices({
                   <PriceFacts
                     label={
                       row.current?.id === row.pinned?.id
-                        ? "Current price, used here"
+                        ? row.pricedCount
+                          ? "Current price, used here"
+                          : "Current price, pinned here"
                         : row.pinned
                           ? "Current price, for future comparisons"
                           : "Current price"

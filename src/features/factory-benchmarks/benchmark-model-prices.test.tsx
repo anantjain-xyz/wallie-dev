@@ -306,6 +306,50 @@ describe("model prices section", () => {
     await waitFor(() => expect(trigger).toHaveFocus());
   });
 
+  it("leaves untouched fields alone when a conflict shows a peer's price", async () => {
+    const peer = {
+      ...current,
+      id: fixtureId(98),
+      revision: 3,
+      inputUsdPerMillion: "3.100000",
+      cachedInputUsdPerMillion: "0.500000",
+      sourceNote: "Saved by a peer",
+    };
+    const fetchPrice = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ error: "The model price changed." }, { status: 409 }))
+      .mockResolvedValueOnce(Response.json({ price: peer, canManage: true }))
+      .mockResolvedValueOnce(Response.json({ price: peer, canManage: true }));
+    vi.stubGlobal("fetch", fetchPrice);
+    renderPrices(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Update price for openai/model-small" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Update model price" }));
+    fireEvent.change(dialog.getByRole("textbox", { name: "Output" }), {
+      target: { value: "12" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "Save price" }));
+    expect(await dialog.findByText(/The saved price is now revision 3/)).toBeVisible();
+
+    // The peer's rates appear in the note only; the form still holds the operator's draft.
+    expect(dialog.getByRole("textbox", { name: "Input" })).toHaveValue("2.5");
+    expect(dialog.getByRole("textbox", { name: "Cached input (optional)" })).toHaveValue("");
+    expect(dialog.getByRole("textbox", { name: "Source note" })).toHaveValue("Provider price list");
+
+    fireEvent.click(dialog.getByRole("button", { name: "Save price" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(
+      benchmarkModelPriceUpdateSchema.parse(JSON.parse(String(fetchPrice.mock.calls[2][1]?.body))),
+    ).toEqual({
+      modelKey: "openai/model-small",
+      expectedRevision: 3,
+      inputUsdPerMillion: "2.5",
+      cachedInputUsdPerMillion: null,
+      outputUsdPerMillion: "12",
+      sourceNote: "Provider price list",
+    });
+  });
+
   it("does not call a rejected save done when a peer stored the same price", async () => {
     const peer = { ...current, id: fixtureId(96), revision: 3, outputUsdPerMillion: "12.000000" };
     const fetchPrice = vi
@@ -450,6 +494,21 @@ describe("model prices section", () => {
     expect(within(small).getAllByRole("heading", { level: 4 })).toHaveLength(1);
     expect(facts(small, "Current price, used here")).toHaveTextContent("Revision 2");
     expect(within(small).queryByText("Used by this comparison")).toBeNull();
+  });
+
+  it("calls a pinned price pinned, not used, when the cost was measured", () => {
+    renderPrices(false, [{ ...rows[0], pricedCount: 0 }]);
+    const small = screen.getByRole("article", { name: "openai/model-small" });
+    expect(facts(small, "Pinned by this comparison")).toHaveTextContent("Revision 1");
+    expect(within(small).queryByText("Used by this comparison")).toBeNull();
+
+    cleanup();
+    renderPrices(false, [
+      { ...rows[0], pinned: current, pinnedPrice: current, pricedCount: 0, status: "pinned" },
+    ]);
+    const same = screen.getByRole("article", { name: "openai/model-small" });
+    expect(facts(same, "Current price, pinned here")).toHaveTextContent("Revision 2");
+    expect(within(same).queryByText("Current price, used here")).toBeNull();
   });
 
   it("falls back to the pinned revision and date when its rates were not read", () => {
