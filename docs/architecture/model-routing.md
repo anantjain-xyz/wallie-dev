@@ -37,13 +37,27 @@ The database can store routing decisions per stage. Nothing writes this scope ye
 
 - `session_factory_admission_inputs.routing_scope` is `session` by default. In session scope, the admission's single decision and execution apply to every stage. Existing sessions keep this scope permanently.
 - In `stage` scope, `session_factory_stage_routing_decisions` holds one immutable row per routed stage. Each row has the stage's 1-based position in `selected_stage_ids`, its pinned slug, the decision and execution, and any canary assignment. The decision, execution and canary checks match the admission columns. A session can have at most one canary-eligible stage. Only the service role can read the table, and nobody can write to it directly. Rows are deleted only when their session or workspace is purged.
-- `session_factory_routing_overrides.stage_id` scopes an override to one routed stage. When it is null, the override applies to the whole session, as before. `session_attempt_manifests.routing_decision_stage_id` records which stage decision an attempt ran under.
-- The readers take an optional stage. When no stage is given, they use the session's current stage. In session scope, they return the same result for every stage. In stage scope, the effective runtime is resolved in this order:
+- `session_factory_routing_overrides.stage_id` scopes an override to one routed stage. The scope of the admission decides which overrides apply:
+  - In session scope, only an override with a null `stage_id` applies, to the whole session, as before. An override with a stage is ignored.
+  - In stage scope, an override applies only when its `stage_id` equals the decision's stage. An override with a null `stage_id` is ignored.
+
+  `session_attempt_manifests.routing_decision_stage_id` records which stage decision an attempt ran under.
+
+- The routing readers take an optional stage. When no stage is given, they use the session's current stage. In session scope, the routing lookup returns the same execution for every stage. The runtime of an unrouted session can still differ by stage: a stage with its own runtime uses it, and other stages use the definition agent. In stage scope, the effective runtime is resolved in this order:
   1. The stage's routing decision: a stage-scoped override for that stage, then the decision's execution, then its canary baseline.
   2. The stage's own runtime override.
   3. The definition agent.
 
-  `internal.session_stage_runtime()` reports which of these sources applies (`routing`, `stage` or `definition`).
+  `internal.session_stage_runtime(session, stage)` reports which of these sources applies (`routing`, `stage` or `definition`). The stage is a required second argument. A null stage means the session's current stage.
+
+- The execution paths resolve routing for the stage they act on, not the session's current stage:
+  - Worker claims filter on the routed worker runtime of the job's stage.
+  - Attempt start checks the claimed worker runtime, harness and model against the attempt stage's routing. An unrouted stage with its own runtime is checked against that runtime. Workflow join and repository validation attempts pass the stage they start.
+  - Run pinning uses the run's stage. An attempt manifest under stage scope links the decision of its stage (`routing_decision_session_id` and `routing_decision_stage_id`), and links nothing when that stage has no decision.
+  - Approval stamps the next stage's runtime. Rejection and enqueue stamp the runtime of the stage they queue.
+  - Provider and MCP credential resolution check the run against its stage's effective runtime.
+
+  In session scope these paths return the same results and errors as before. Run Inspector, failure cohorts, improvement grants and canary reports still read the session-level routing.
 
 ## Preview and inspect
 
