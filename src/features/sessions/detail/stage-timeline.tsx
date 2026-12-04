@@ -222,7 +222,7 @@ export function StageTimeline({
                   isSelected && !archived
                     ? "bg-accent-soft text-accent forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]"
                     : isSelected
-                      ? "bg-control-muted text-muted"
+                      ? "bg-control-muted text-muted forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]"
                       : "text-muted enabled:hover:bg-control-muted enabled:hover:text-foreground",
                 )}
                 aria-label={`${entry.stage.name}: ${label}`}

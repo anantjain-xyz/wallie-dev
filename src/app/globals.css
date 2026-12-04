@@ -1340,6 +1340,17 @@
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }
+
+  /* The selected ring above outranks the shared focus ring, and box-shadow
+     rings are suppressed here, so focus on a selected item needs its own
+     indicator: twice as thick and in a different system colour. Chips are
+     included so they do not depend on source order or utility rings. */
+  .ui-shell-nav-link[aria-current="page"]:focus-visible,
+  .ui-factory-nav-link[aria-current="page"]:focus-visible,
+  .ui-filter-chip-active:focus-visible {
+    outline: 4px solid CanvasText;
+    outline-offset: -4px;
+  }
 }
 
 /* Browser rendering skips independent, off-screen work while retaining a

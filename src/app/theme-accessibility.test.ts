@@ -263,6 +263,18 @@ describe("shared interaction accessibility tokens", () => {
     );
   });
 
+  it("keeps keyboard focus distinct from the forced-colors selected ring without box-shadow", () => {
+    const forcedSelectedFocus = stylesheet.match(
+      /@media \(forced-colors: active\)\s*\{[^@]*?\.ui-shell-nav-link\[aria-current="page"\]:focus-visible,\s*\.ui-factory-nav-link\[aria-current="page"\]:focus-visible,\s*\.ui-filter-chip-active:focus-visible\s*\{([^}]*)\}/u,
+    )?.[1];
+    expect(forcedSelectedFocus).toBeDefined();
+    // Thicker than the 2px selected ring and in a different system colour.
+    expect(forcedSelectedFocus).toMatch(
+      /^\s*outline: 4px solid CanvasText;\s*outline-offset: -4px;\s*$/u,
+    );
+    expect(forcedSelectedFocus).not.toContain("box-shadow");
+  });
+
   it("provides pressed feedback and responsive desktop/touch targets", () => {
     expect(stylesheet).toContain(":active:not(:disabled)");
     expect(stylesheet).toContain("transform: translateY(1px);");
