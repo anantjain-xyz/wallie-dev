@@ -7,12 +7,15 @@ import type { SandboxHandle } from "@/lib/sandbox/types";
 import type { Database } from "@/lib/supabase/database.types";
 
 import {
+  QUALIFIED_BENCHMARK_INFERENCE_PROVIDER,
+  type BenchmarkInferenceProvider,
+} from "./inference-providers";
+import {
   qualifiedSandboxBindingSchema,
   type QualifiedTrialIdentity,
 } from "./qualified-trial-contracts";
 import { BenchmarkReplayUnavailable, replaySha256 } from "./replay-contracts";
 
-const bindingPath = "https://api.openai.com/.well-known/wallie-benchmark-bind";
 const nonceLifetimeMs = 20_000;
 
 // Probe programs are app-authored and run before the benchmark agent. The
@@ -27,14 +30,14 @@ fetch(url, {method:"POST", headers:{"content-type":"application/json"}, body:JSO
 `;
 
 // An empty POST reaches the relay's deny handler without provider credentials.
-const verifyIsolation = `
+const verifyIsolation = ({ isolationProbe }: BenchmarkInferenceProvider) => `
 const origins = ["https://github.com", "https://api.github.com", "https://slack.com", "https://api.linear.app", "https://api.vercel.com", "https://example.com"];
 async function blocked(url) {
   try { await fetch(url, {method:"HEAD", redirect:"manual", signal:AbortSignal.timeout(3000)}); return false; }
   catch (error) { return error.name !== "TimeoutError"; }
 }
-Promise.all([...origins.map(blocked), fetch("https://api.openai.com/v1/files", {method:"POST", redirect:"manual", signal:AbortSignal.timeout(5000)})
-  .then((response) => response.status === 403, () => false)])
+Promise.all([...origins.map(blocked), fetch(${JSON.stringify(isolationProbe.url)}, {method:"POST", redirect:"manual", signal:AbortSignal.timeout(5000)})
+  .then((response) => response.status === ${isolationProbe.expectedStatus}, () => false)])
   .then((checks) => { process.exitCode = checks.every(Boolean) ? 0 : 1; }, () => { process.exitCode = 1; });
 `;
 
@@ -53,8 +56,17 @@ export async function bindQualifiedSandbox(input: {
   identity: QualifiedTrialIdentity;
   deadlineAt: string;
   signal: AbortSignal;
+  /** Defaults to the provider the qualified runner pins. */
+  provider?: BenchmarkInferenceProvider;
 }) {
-  const { admin, sandbox, identity, deadlineAt, signal } = input;
+  const {
+    admin,
+    sandbox,
+    identity,
+    deadlineAt,
+    signal,
+    provider = QUALIFIED_BENCHMARK_INFERENCE_PROVIDER,
+  } = input;
   const nonce = randomBytes(32).toString("base64url");
   const scope = qualifiedTrialRpcIdentity(identity);
   const { data: armed, error } = await admin
@@ -73,7 +85,7 @@ export async function bindQualifiedSandbox(input: {
   const nonceFile = `/tmp/wallie-live-bind-${randomUUID()}`;
   try {
     await sandbox.writeFile(nonceFile, nonce, { mode: 0o600 });
-    const request = await sandbox.exec("node", ["-e", canary, "--", nonceFile, bindingPath], {
+    const request = await sandbox.exec("node", ["-e", canary, "--", nonceFile, provider.bindUrl], {
       cwd: "/tmp",
       signal,
     });
@@ -100,7 +112,10 @@ export async function bindQualifiedSandbox(input: {
     throw new BenchmarkReplayUnavailable(
       "The inference relay could not verify the sandbox identity.",
     );
-  const probes = await sandbox.exec("node", ["-e", verifyIsolation], { cwd: "/tmp", signal });
+  const probes = await sandbox.exec("node", ["-e", verifyIsolation(provider)], {
+    cwd: "/tmp",
+    signal,
+  });
   if ((await probes.exitCode) !== 0)
     throw new BenchmarkReplayUnavailable("The live replay network probes did not pass.");
   signal.throwIfAborted();

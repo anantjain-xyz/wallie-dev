@@ -22,13 +22,17 @@ import type { Database, Tables } from "@/lib/supabase/database.types";
 import { readValidationIdentity } from "@/lib/validation-evidence/capture";
 import { uploadWorkspaceObject } from "@/lib/workspaces/resource-operations";
 
+import {
+  benchmarkInferenceProviderForRunner,
+  type BenchmarkInferenceProvider,
+} from "./inference-providers";
 import { renderQualifiedReplayPrompt } from "./qualified-prompt";
 import { bindQualifiedSandbox, qualifiedTrialRpcIdentity } from "./qualified-sandbox-binding";
 import {
-  QUALIFIED_BENCHMARK_RUNNER,
   QUALIFIED_PROMPT_RENDERER_VERSION,
   qualifiedInferenceReceiptSchema,
   qualifiedTrialClaimSchema,
+  qualifiedTrialInferenceProvider,
   qualifiedTrialResultSchema,
   type QualifiedTrialClaim,
 } from "./qualified-trial-contracts";
@@ -84,14 +88,10 @@ export async function runBenchmarkTrial(input: BenchmarkJob) {
   const { data, error } = await (signal ? query.abortSignal(signal) : query).maybeSingle();
   signal?.throwIfAborted();
   if (error || !data) throw new Error("The captured benchmark runner is unavailable.");
-  switch (data.runner_revision) {
-    case "recorded-fixture-v1":
-      return runRecordedBenchmarkTrial(input);
-    case QUALIFIED_BENCHMARK_RUNNER:
-      return runQualifiedBenchmarkTrial(input);
-    default:
-      throw new Error("The captured benchmark runner is unsupported.");
-  }
+  if (data.runner_revision === "recorded-fixture-v1") return runRecordedBenchmarkTrial(input);
+  if (benchmarkInferenceProviderForRunner(data.runner_revision))
+    return runQualifiedBenchmarkTrial(input);
+  throw new Error("The captured benchmark runner is unsupported.");
 }
 
 export async function runQualifiedBenchmarkTrial(input: BenchmarkJob) {
@@ -125,6 +125,7 @@ export async function runQualifiedBenchmarkTrial(input: BenchmarkJob) {
   if (!claim.success) throw new Error("The live benchmark start returned an invalid claim.");
   const trial = claim.data;
   const { identity, candidate } = trial;
+  const provider = qualifiedTrialInferenceProvider(trial);
   if (
     identity.jobId !== job.id ||
     identity.workspaceId !== job.workspace_id ||
@@ -158,7 +159,7 @@ export async function runQualifiedBenchmarkTrial(input: BenchmarkJob) {
       )
         throw new Error("The pinned live sandbox connection is unavailable.");
       failure = "inference_relay_unavailable";
-      const proxyUrl = benchmarkRelayUrl();
+      const proxyUrl = benchmarkRelayUrl(provider);
       failure = "replay_unavailable";
       const staged = await withQualifiedBenchmarkReplay(
         {
@@ -216,6 +217,7 @@ export async function runQualifiedBenchmarkTrial(input: BenchmarkJob) {
             identity,
             deadlineAt: trial.deadlineAt,
             signal,
+            provider,
           });
           failure = "replay_prompt_unavailable";
           const { prompt, promptSha256, effort } = await renderQualifiedReplayPrompt({
@@ -389,11 +391,11 @@ export async function runQualifiedBenchmarkTrial(input: BenchmarkJob) {
   return outcome(job.id, finished.data ? "success" : "idle", identity.runId);
 }
 
-function benchmarkRelayUrl() {
+function benchmarkRelayUrl(provider: BenchmarkInferenceProvider) {
   const origin = new URL(process.env.NEXT_PUBLIC_APP_URL ?? "");
   if (origin.protocol !== "https:" || origin.username || origin.password)
     throw new Error("A trusted benchmark relay origin is required.");
-  return new URL("/api/internal/benchmark-openai", origin).href;
+  return new URL(provider.relayPath, origin).href;
 }
 
 async function verifyQualifiedCli(

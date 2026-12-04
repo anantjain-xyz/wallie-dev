@@ -1,0 +1,134 @@
+// Facts about the upstream inference providers the Benchmarks live lane can
+// replay against. This module holds no secrets and no behaviour: protocol
+// handling (request validation, streaming, usage extraction) lives with the
+// code that implements each wire protocol, and reads these facts.
+
+export type BenchmarkInferenceHarness = "codex" | "opencode";
+
+type BenchmarkInferenceProviderFacts = {
+  /** Registry key. Also the OpenCode provider id and the canonical model key prefix. */
+  readonly providerId: string;
+  /** Provider name as it appears in user-visible copy. */
+  readonly displayName: string;
+  /** Runner revision pinned on trials and schedules that use this provider. */
+  readonly runnerRevision: string;
+  readonly wireProtocol: "openai-responses";
+  readonly upstreamOrigin: string;
+  /** Host the sandbox network policy forwards to the relay. */
+  readonly upstreamHost: string;
+  /** Exact upstream URL the relay forwards inference requests to. */
+  readonly inferenceUrl: string;
+  /** Control URL the sandbox canary posts to; it never reaches the provider. */
+  readonly bindUrl: string;
+  /** Provider URL the sandbox probes to prove the relay denies everything else. */
+  readonly isolationProbe: { readonly url: string; readonly expectedStatus: number };
+  readonly authHeader: { readonly name: string; readonly scheme: string };
+  /** Upstream model ids this provider accepts: dated snapshots only. */
+  readonly modelIdPattern: RegExp;
+  /** Where the relay reads the model the provider actually served. */
+  readonly observedModelSource: "response.model";
+  /** App path of the relay route the sandbox proxy forwards to. */
+  readonly relayPath: string;
+  /** CLIs that may replay against this provider. */
+  readonly harnesses: readonly [BenchmarkInferenceHarness, ...BenchmarkInferenceHarness[]];
+  readonly opencode: { readonly npm: string; readonly baseURL: string };
+  readonly codex: {
+    readonly providerName: string;
+    readonly baseURL: string;
+    readonly envKey: string;
+    readonly wireApi: string;
+  };
+  /** Shape of an API key accepted when connecting benchmark inference. */
+  readonly apiKeyPattern: RegExp;
+};
+
+export const BENCHMARK_INFERENCE_PROVIDERS = {
+  openai: {
+    providerId: "openai",
+    displayName: "OpenAI",
+    runnerRevision: "openai-responses-v1",
+    wireProtocol: "openai-responses",
+    upstreamOrigin: "https://api.openai.com",
+    upstreamHost: "api.openai.com",
+    inferenceUrl: "https://api.openai.com/v1/responses",
+    bindUrl: "https://api.openai.com/.well-known/wallie-benchmark-bind",
+    isolationProbe: { url: "https://api.openai.com/v1/files", expectedStatus: 403 },
+    authHeader: { name: "Authorization", scheme: "Bearer" },
+    modelIdPattern: /^gpt-[a-z0-9.-]+-[0-9]{4}-[0-9]{2}-[0-9]{2}$/,
+    observedModelSource: "response.model",
+    relayPath: "/api/internal/benchmark-openai",
+    harnesses: ["codex", "opencode"],
+    opencode: { npm: "@ai-sdk/openai", baseURL: "https://api.openai.com/v1" },
+    codex: {
+      providerName: "Wallie OpenAI replay",
+      baseURL: "https://api.openai.com/v1",
+      envKey: "OPENAI_API_KEY",
+      wireApi: "responses",
+    },
+    apiKeyPattern: /^[A-Za-z0-9_-]+$/,
+  },
+} as const satisfies Record<string, BenchmarkInferenceProviderFacts>;
+
+export type BenchmarkInferenceProviderId = keyof typeof BENCHMARK_INFERENCE_PROVIDERS;
+export type BenchmarkInferenceProvider =
+  (typeof BENCHMARK_INFERENCE_PROVIDERS)[BenchmarkInferenceProviderId];
+
+/**
+ * The provider the qualified live runner and the factory's single benchmark
+ * inference connection use. Call sites without a trial in hand resolve through
+ * this rather than naming a provider.
+ */
+export const QUALIFIED_BENCHMARK_INFERENCE_PROVIDER = BENCHMARK_INFERENCE_PROVIDERS.openai;
+
+const providers: readonly BenchmarkInferenceProvider[] = Object.values(
+  BENCHMARK_INFERENCE_PROVIDERS,
+);
+
+export function getBenchmarkInferenceProvider(
+  providerId: string,
+): BenchmarkInferenceProvider | undefined {
+  return Object.hasOwn(BENCHMARK_INFERENCE_PROVIDERS, providerId)
+    ? BENCHMARK_INFERENCE_PROVIDERS[providerId as BenchmarkInferenceProviderId]
+    : undefined;
+}
+
+export function benchmarkInferenceProviderForRunner(
+  runnerRevision: string,
+): BenchmarkInferenceProvider | undefined {
+  return providers.find((provider) => provider.runnerRevision === runnerRevision);
+}
+
+/** Resolve a canonical `provider/model` key, such as an OpenCode model id. */
+export function benchmarkInferenceProviderForModelKey(
+  modelKey: string,
+): BenchmarkInferenceProvider | undefined {
+  const separator = modelKey.indexOf("/");
+  return separator > 0 ? getBenchmarkInferenceProvider(modelKey.slice(0, separator)) : undefined;
+}
+
+export function benchmarkInferenceModelKey(
+  provider: BenchmarkInferenceProvider,
+  upstreamModel: string,
+) {
+  return `${provider.providerId}/${upstreamModel}`;
+}
+
+/** The model id a harness passes to its CLI for an upstream model. */
+export function benchmarkInferenceNativeModel(
+  provider: BenchmarkInferenceProvider,
+  harness: BenchmarkInferenceHarness,
+  upstreamModel: string,
+) {
+  return harness === "codex" ? upstreamModel : benchmarkInferenceModelKey(provider, upstreamModel);
+}
+
+/** Match a sandbox-proxied URL against each provider's exact relay surface. */
+export function benchmarkInferenceRelayTarget(
+  url: string,
+): { provider: BenchmarkInferenceProvider; endpoint: "bind" | "inference" } | undefined {
+  for (const provider of providers) {
+    if (url === provider.bindUrl) return { provider, endpoint: "bind" };
+    if (url === provider.inferenceUrl) return { provider, endpoint: "inference" };
+  }
+  return undefined;
+}

@@ -9,17 +9,20 @@ import { z } from "zod";
 import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
 import { decryptSecretValue } from "@/lib/secrets/crypto";
 
-const bindUrl = "https://api.openai.com/.well-known/wallie-benchmark-bind";
-const inferenceUrl = "https://api.openai.com/v1/responses";
+import {
+  benchmarkInferenceRelayTarget,
+  type BenchmarkInferenceProvider,
+} from "./inference-providers";
+
+// This relay implements the `openai-responses` wire protocol. Provider facts
+// (URLs, auth header, model ids) come from the inference provider registry.
 const maxRequestBytes = 1024 * 1024;
 const maxResponseBytes = 8 * 1024 * 1024;
 const rpcTimeoutMs = 5_000;
 const monitorIntervalMs = 1_000;
 const maxRelayMs = 280_000;
-const model = z
-  .string()
-  .max(200)
-  .regex(/^gpt-[a-z0-9.-]+-\d{4}-\d{2}-\d{2}$/);
+// The provider's model id pattern is checked once the target is known.
+const model = z.string().max(200);
 const name = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 const text = z.string();
 const itemId = z.string().max(256);
@@ -264,6 +267,10 @@ export function createBenchmarkInferenceRelayStore(
   };
 }
 
+function isProviderModel(provider: BenchmarkInferenceProvider, value: string) {
+  return provider.modelIdPattern.test(value);
+}
+
 function reply(status: number) {
   return new Response(null, {
     status,
@@ -469,10 +476,10 @@ export async function relayBenchmarkInference(
     fetch: send = fetch,
     decrypt = decryptSecretValue,
   } = input;
-  if (request.method !== "POST" || (request.url !== bindUrl && request.url !== inferenceUrl)) {
-    return reply(403);
-  }
-  const isBinding = request.url === bindUrl;
+  const target = request.method === "POST" ? benchmarkInferenceRelayTarget(request.url) : undefined;
+  if (!target || target.provider.wireProtocol !== "openai-responses") return reply(403);
+  const { provider } = target;
+  const isBinding = target.endpoint === "bind";
   const body = await readBoundedJsonBody(request, isBinding ? 256 : maxRequestBytes);
   if (!body.ok) {
     return reply(
@@ -496,7 +503,7 @@ export async function relayBenchmarkInference(
   }
 
   const parsed = requestSchema.safeParse(body.body);
-  if (!parsed.success) return reply(400);
+  if (!parsed.success || !isProviderModel(provider, parsed.data.model)) return reply(400);
   const forwarded = parsed.data;
   const upstreamBody = JSON.stringify({ ...forwarded, store: false });
   let permit: z.infer<typeof permitSchema>;
@@ -508,6 +515,8 @@ export async function relayBenchmarkInference(
     );
     if (permission === null) return reply(403);
     permit = permitSchema.parse(permission);
+    if (!isProviderModel(provider, permit.model))
+      throw new Error("Benchmark inference permit model is invalid.");
   } catch {
     return reply(503);
   }
@@ -520,10 +529,11 @@ export async function relayBenchmarkInference(
 
   try {
     runtime.signal.throwIfAborted();
-    const upstream = await send(inferenceUrl, {
+    const upstream = await send(provider.inferenceUrl, {
       method: "POST",
       headers: {
-        Authorization: "Bearer " + decrypt(permit.encryptedApiKey),
+        [provider.authHeader.name]:
+          provider.authHeader.scheme + " " + decrypt(permit.encryptedApiKey),
         "Content-Type": "application/json",
         Accept: forwarded.stream ? "text/event-stream" : "application/json",
       },
