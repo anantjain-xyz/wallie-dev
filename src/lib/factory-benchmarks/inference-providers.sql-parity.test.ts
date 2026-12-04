@@ -35,8 +35,10 @@ function sqlRegistryRows() {
 }
 
 // POSIX ARE and JavaScript agree on this subset: anchors, bracket classes of
-// literal characters and ranges, `+`, bounded repetition and literals.
-const portablePattern = /^\^(?:[a-z0-9./-]|\[[a-z0-9.-]+\]|[+]|\{[0-9]+\})+\$$/;
+// literal characters and ranges, `+`, bounded repetition and literals. Postgres
+// rejects a repetition bound above 255.
+const portablePattern =
+  /^\^(?:[a-z0-9./-]|\[[a-z0-9.-]+\]|[+]|\{(?:[0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])\})+\$$/;
 
 describe("benchmark inference provider SQL parity", () => {
   it("renders the TypeScript registry to exactly the seeded SQL rows", () => {
@@ -57,5 +59,10 @@ describe("benchmark inference provider SQL parity", () => {
       expect(provider.providerId).toMatch(/^[a-z][a-z0-9-]*$/);
       expect(provider.runnerRevision).not.toBe("recorded-fixture-v1");
     }
+  });
+
+  it("rejects a repetition bound that Postgres cannot compile", () => {
+    expect("^gpt-[0-9]{255}$").toMatch(portablePattern);
+    expect("^gpt-[0-9]{256}$").not.toMatch(portablePattern);
   });
 });

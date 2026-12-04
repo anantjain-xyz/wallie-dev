@@ -13611,9 +13611,11 @@ export type Database = {
       }
       finish_factory_benchmark_inference_request: {
         Args: {
+          p_cached_input_tokens?: number
           p_input_tokens?: number
           p_observed_model?: string
           p_output_tokens?: number
+          p_reasoning_output_tokens?: number
           p_request_id: string
           p_status: string
         }

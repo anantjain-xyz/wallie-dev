@@ -228,12 +228,13 @@ create function pg_temp.reg_finish(attempt_offset integer) returns boolean langu
           'status', 'passed', 'commitSha', repeat('c', 40), 'treeSha', repeat('d', 40)),
         'checkpoint', jsonb_build_object('kind', 'bundle', 'sha256', repeat('e', 64),
           'storagePath', 'missing.bundle', 'uploadOperationId', pg_temp.reg_id(901))),
-      'inferenceReceiptId', pg_temp.reg_id(900)))
+      'inferenceReceiptId', (select receipt.id from internal.factory_benchmark_inference_receipts receipt
+        where receipt.trial_id = reg_live.trial_id)))
   from reg_live
 $$;
 select is(pg_temp.reg_finish(1), false, 'a live finish for another attempt matches no live trial');
-select throws_ok($$select pg_temp.reg_finish(0)$$, '23514', null,
-  'the exact live trial is found and then needs its retained checkpoint');
+select throws_ok($$select pg_temp.reg_finish(0)$$, '23514', 'The checkpoint path does not match the trial attempt.',
+  'the exact live trial and its receipt are found and then its checkpoint path is checked');
 
 -- Settle the trial with a qualified failure, read the evidence, and roll back.
 create function pg_temp.reg_fail(code text) returns jsonb language plpgsql as $$

@@ -13,9 +13,11 @@ import {
   benchmarkInferenceRelayTarget,
   type BenchmarkInferenceProvider,
 } from "./inference-providers";
+import { readBenchmarkInferenceUsage, type BenchmarkInferenceUsage } from "./inference-usage";
 
 // This relay implements the `openai-responses` wire protocol. Provider facts
-// (URLs, auth header, model ids) come from the inference provider registry.
+// (URLs, auth header, model ids, usage fields) come from the inference provider
+// registry.
 const maxRequestBytes = 1024 * 1024;
 const maxResponseBytes = 8 * 1024 * 1024;
 const rpcTimeoutMs = 5_000;
@@ -182,10 +184,6 @@ const permitSchema = z.object({
   model,
   encryptedApiKey: z.string().min(1).max(8192),
 });
-const usageSchema = z.object({
-  input_tokens: z.number().int().nonnegative().max(2_147_483_647),
-  output_tokens: z.number().int().nonnegative().max(2_147_483_647),
-});
 const responseSchema = z.object({
   model: z.string().min(1).max(200),
   status: z.string().optional(),
@@ -203,9 +201,7 @@ type Identity = Pick<ProxyMeta, "teamId" | "projectId" | "sandboxId">;
 type Settlement = {
   status: "completed" | "failed" | "unavailable";
   observedModel?: string;
-  inputTokens?: number;
-  outputTokens?: number;
-};
+} & Partial<BenchmarkInferenceUsage>;
 
 export type BenchmarkInferenceRelayStore = {
   bind: (identity: Identity, nonceDigest: string, signal: AbortSignal) => Promise<boolean>;
@@ -259,6 +255,12 @@ export function createBenchmarkInferenceRelayStore(
           ...(result.observedModel ? { p_observed_model: result.observedModel } : {}),
           ...(result.inputTokens !== undefined ? { p_input_tokens: result.inputTokens } : {}),
           ...(result.outputTokens !== undefined ? { p_output_tokens: result.outputTokens } : {}),
+          ...(result.cachedInputTokens !== undefined
+            ? { p_cached_input_tokens: result.cachedInputTokens }
+            : {}),
+          ...(result.reasoningOutputTokens !== undefined
+            ? { p_reasoning_output_tokens: result.reasoningOutputTokens }
+            : {}),
         })
         .abortSignal(signal);
       if (error) throw new Error("Benchmark inference settlement failed.");
@@ -384,22 +386,21 @@ async function* responseFrames(body: ReadableStream<Uint8Array>, signal: AbortSi
 }
 
 function observedSettlement(
+  provider: BenchmarkInferenceProvider,
   status: "completed" | "failed",
   response: z.infer<typeof responseSchema>,
 ) {
-  const usage = usageSchema.safeParse(response.usage);
   return {
     status,
     observedModel: response.model,
-    ...(usage.success
-      ? { inputTokens: usage.data.input_tokens, outputTokens: usage.data.output_tokens }
-      : {}),
+    ...readBenchmarkInferenceUsage(provider, response.usage),
   } satisfies Settlement;
 }
 
 function relayStream(
   upstream: ReadableStream<Uint8Array>,
   runtime: InferenceScope,
+  provider: BenchmarkInferenceProvider,
   expectedModel: string,
 ) {
   const frames = responseFrames(upstream, runtime.signal);
@@ -423,7 +424,7 @@ function relayStream(
           event.type === "error"
         ) {
           await runtime.settle(
-            response ? observedSettlement("failed", response) : { status: "failed" },
+            response ? observedSettlement(provider, "failed", response) : { status: "failed" },
           );
           throw new Error("Benchmark inference failed.");
         }
@@ -435,7 +436,7 @@ function relayStream(
           if (
             !response ||
             response.status !== "completed" ||
-            !(await runtime.settle(observedSettlement("completed", response))) ||
+            !(await runtime.settle(observedSettlement(provider, "completed", response))) ||
             runtime.signal.aborted
           )
             throw new Error("Benchmark inference could not be settled.");
@@ -556,7 +557,7 @@ export async function relayBenchmarkInference(
     }
     const headers = { "Content-Type": expectedContent, "Cache-Control": "no-store" };
     if (forwarded.stream)
-      return new Response(relayStream(upstream.body, runtime, permit.model), { headers });
+      return new Response(relayStream(upstream.body, runtime, provider, permit.model), { headers });
 
     const chunks = [];
     for await (const chunk of responseText(upstream.body, runtime.signal)) chunks.push(chunk);
@@ -568,7 +569,7 @@ export async function relayBenchmarkInference(
     }
     const completed = outcome.status === "completed";
     const settled = await runtime.settle(
-      observedSettlement(completed ? "completed" : "failed", outcome),
+      observedSettlement(provider, completed ? "completed" : "failed", outcome),
     );
     return completed && settled && !runtime.signal.aborted
       ? new Response(data, { headers })
