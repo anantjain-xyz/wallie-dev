@@ -97,11 +97,19 @@ export type BenchmarkInferenceProvider =
   (typeof BENCHMARK_INFERENCE_PROVIDERS)[BenchmarkInferenceProviderId];
 
 /**
- * The provider the qualified live runner and the factory's single benchmark
- * inference connection use. Call sites without a trial in hand resolve through
- * this rather than naming a provider.
+ * The provider the qualified live runner replays against, and so the provider
+ * whose benchmark inference connection live schedules and trials pin.
+ * Connections are per provider; call sites without a trial in hand resolve
+ * through this rather than naming a provider.
  */
 export const QUALIFIED_BENCHMARK_INFERENCE_PROVIDER = BENCHMARK_INFERENCE_PROVIDERS.openai;
+
+/**
+ * Every connection stored before connections were scoped to a provider belongs
+ * to this provider, so a permit that names no provider is one of its permits.
+ */
+export const UNSCOPED_BENCHMARK_INFERENCE_PROVIDER_ID: BenchmarkInferenceProviderId =
+  BENCHMARK_INFERENCE_PROVIDERS.openai.providerId;
 
 const providers: readonly BenchmarkInferenceProvider[] = Object.values(
   BENCHMARK_INFERENCE_PROVIDERS,

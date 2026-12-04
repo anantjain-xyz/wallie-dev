@@ -12137,6 +12137,7 @@ export type Database = {
           p_encrypted_api_key: string
           p_factory_id: string
           p_profile: Json
+          p_provider_id?: string
           p_workspace_id: string
         }
         Returns: Json
@@ -16062,6 +16063,7 @@ export type Database = {
         Args: {
           p_actor_user_id: string
           p_factory_id: string
+          p_provider_id?: string
           p_workspace_id: string
         }
         Returns: Json
