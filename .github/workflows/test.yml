@@ -63,6 +63,17 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # The runner retries a stalled Ubuntu mirror for longer than this job may
+      # run. Short timeouts and few retries let apt move on to the next mirror.
+      - name: Bound apt mirror stalls
+        run: |
+          sudo tee /etc/apt/apt.conf.d/99-bound-mirror-stalls > /dev/null <<'APT'
+          Acquire::Retries "2";
+          APT::Acquire::Retries "2";
+          Acquire::http::Timeout "15";
+          Acquire::https::Timeout "15";
+          APT
+
       - name: Install Chromium
         run: pnpm exec playwright-core install --with-deps chromium
 
