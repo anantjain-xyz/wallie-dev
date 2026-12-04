@@ -97,6 +97,8 @@ const runRoutingDecisionSchema = z
     taskClassName: z.string().nullable(),
     benchmarkEvidence: routingDraftEvidenceSchema.nullable(),
     override: routingOverrideReceiptSchema.nullable().optional(),
+    // Present only for a stage-scoped admission: the stage whose decision this is.
+    stage: z.strictObject({ id: z.string().uuid(), slug: z.string().min(1) }).optional(),
   })
   .refine(
     ({ canManageFactory, decision, benchmarkEvidence }) =>
