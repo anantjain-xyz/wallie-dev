@@ -2,6 +2,14 @@ import "server-only";
 
 import { z } from "zod";
 
+import {
+  qualifiedBenchmarkInferenceConnection,
+  readBenchmarkInferenceConnections,
+} from "@/lib/factory-benchmarks/inference-connections";
+import {
+  QUALIFIED_BENCHMARK_INFERENCE_PROVIDER,
+  type BenchmarkInferenceProvider,
+} from "@/lib/factory-benchmarks/inference-providers";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 import type { loadImprovementScope } from "./improvement-scope";
@@ -14,6 +22,13 @@ type Definition = { revisionId: string; digest: string };
 const MAX_SUITES = 12;
 
 const inferenceSchema = z.object({ id: z.string().uuid() }).nullable();
+
+/** Copy for a factory without a current connection for the provider qualification needs. */
+export function missingInferenceConnectionReason(
+  provider: Pick<BenchmarkInferenceProvider, "displayName">,
+) {
+  return `Connect ${provider.displayName} benchmark inference in Benchmarks before running qualification.`;
+}
 
 export type QualificationChoicesResult =
   | { kind: "ready"; choices: QualificationChoices }
@@ -30,12 +45,11 @@ export async function loadQualificationChoices(
 ): Promise<QualificationChoicesResult> {
   const args = { p_workspace_id: scope.workspaceId, p_factory_id: scope.factoryId };
   const [inference, suites, policies, scorers] = await Promise.all([
-    createSupabaseAdminClient()
-      .rpc("read_factory_benchmark_inference_connection", {
-        ...args,
-        p_actor_user_id: scope.actorUserId,
-      })
-      .abortSignal(AbortSignal.timeout(10_000)),
+    readBenchmarkInferenceConnections(
+      createSupabaseAdminClient(),
+      scope,
+      AbortSignal.timeout(10_000),
+    ),
     scope.supabase
       .from("factory_benchmark_suite_revisions")
       .select("id, suite_id, name, purpose, revision_number")
@@ -59,14 +73,19 @@ export async function loadQualificationChoices(
       .order("revision_number", { ascending: false })
       .limit(100),
   ]);
-  if (inference.error || suites.error || policies.error || scorers.error) {
+  if (!inference.ok || suites.error || policies.error || scorers.error) {
     return { kind: "blocked", reason: "Could not load the benchmark choices. Reload to retry." };
   }
-  const connection = inferenceSchema.safeParse(inference.data);
+  // Qualification trials run on the qualified live runner, so they need that
+  // runner's provider connection.
+  const qualified = qualifiedBenchmarkInferenceConnection(inference.connections);
+  const connection = inferenceSchema.safeParse(qualified?.connection ?? null);
   if (!connection.success || !connection.data) {
     return {
       kind: "blocked",
-      reason: "Connect benchmark inference in Benchmarks before running qualification.",
+      reason: missingInferenceConnectionReason(
+        qualified?.provider ?? QUALIFIED_BENCHMARK_INFERENCE_PROVIDER,
+      ),
     };
   }
 

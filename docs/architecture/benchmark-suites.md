@@ -216,7 +216,7 @@ runtime. Each execution records its actual runner revision and worker runtime.
 
 To run a qualified OpenAI comparison, configure `openai-responses-v1` with its
 pinned inference connection, a positive execution reserve, and a blocked
-replay policy. See [qualified live replay](./qualified-benchmark-replay.md).
+replay policy. The pinned connection must belong to the runner's provider. See [qualified live replay](./qualified-benchmark-replay.md).
 
 For `configure`, include these fields with explicitly approved values:
 
@@ -357,10 +357,13 @@ Workspace members can read prices. Only workspace deletion removes them.
 The live relay records each request's input and output tokens and, when the
 provider reports them, its cached-input and reasoning token counts. The trial's
 inference receipt sums each detail only when every request in the trial
-reported it; otherwise the detail is unknown, never zero. When the cached count
-is known, priced cost bills that share at the cached-input price and the rest
-of the input at the input price. When it is unknown, as for trials recorded
-before Wallie kept it, every input token is billed at the input price, so
+reported it; otherwise the detail is unknown, never zero. Priced cost bills
+the cached count at the cached-input price, and the rest of the input at the
+input price, only when the trial's inference receipt is complete (no request
+has unavailable usage) and its input and output totals equal the run's token
+counts being priced. Otherwise, including when the cached count is unknown, as
+for trials recorded before Wallie kept it, every input token is billed at the
+input price, so
 priced cost is an upper bound when the provider charges less for cached input.
 Reasoning tokens are part of output tokens and are billed once, at the output
 price; Wallie records them for reporting only. Missing or partial token usage

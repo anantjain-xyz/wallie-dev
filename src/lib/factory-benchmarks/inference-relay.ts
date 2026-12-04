@@ -183,7 +183,13 @@ const permitSchema = z.object({
   deadlineAt: z.string().datetime({ offset: true }),
   model,
   encryptedApiKey: z.string().min(1).max(8192),
+  // The provider of the trial's pinned connection revision. The database
+  // already refuses a revision of another provider than the trial runner's;
+  // the relay also refuses one of another provider than the relay target's.
+  // The production store requires it (see createBenchmarkInferenceRelayStore).
+  providerId: z.string().max(64).optional(),
 });
+const storedPermitSchema = permitSchema.required({ providerId: true });
 const responseSchema = z.object({
   model: z.string().min(1).max(200),
   status: z.string().optional(),
@@ -236,6 +242,10 @@ export function createBenchmarkInferenceRelayStore(
         })
         .abortSignal(signal);
       if (error) throw new Error("Benchmark inference reservation failed.");
+      // A permit that does not name its connection's provider cannot be
+      // checked against the relay target, so it is not accepted.
+      if (data !== null && !storedPermitSchema.safeParse(data).success)
+        throw new Error("Benchmark inference permit is invalid.");
       return data;
     },
     async isOpen(requestId, signal) {
@@ -271,6 +281,13 @@ export function createBenchmarkInferenceRelayStore(
 
 function isProviderModel(provider: BenchmarkInferenceProvider, value: string) {
   return provider.modelIdPattern.test(value);
+}
+
+function permitMatchesProvider(
+  permit: z.infer<typeof permitSchema>,
+  provider: BenchmarkInferenceProvider,
+) {
+  return permit.providerId === undefined || permit.providerId === provider.providerId;
 }
 
 function reply(status: number) {
@@ -523,7 +540,9 @@ export async function relayBenchmarkInference(
   }
 
   const runtime = startInferenceScope(store, permit, signal);
-  if (forwarded.model !== permit.model) {
+  // A pinned connection of another provider is refused like a missing one;
+  // nothing was sent upstream, so the reserved request settles as failed.
+  if (forwarded.model !== permit.model || !permitMatchesProvider(permit, provider)) {
     await runtime.settle({ status: "failed" });
     return reply(403);
   }

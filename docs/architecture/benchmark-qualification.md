@@ -65,7 +65,7 @@ gh pr list --repo anantjain-xyz/wallie-dev --base "$test_base" --state all \
 
 ### Connect the inference key
 
-Keep the test key in your secret manager. From the signed-in test factory's browser tab, run the following code in the console. Replace the workspace and factory IDs first. Enter the key at the browser prompt. Retain only the returned revision and public image profile.
+Keep the test key in your secret manager. From the signed-in test factory's browser tab, run the following code in the console. Replace the workspace and factory IDs first. Enter the key at the browser prompt. Retain only the returned revision and public image profile. The request names no provider, so it connects the qualified runner's provider, OpenAI; connections are per provider, and the schedule must pin a revision of that provider.
 
 ```js
 const benchmark = "/api/workspaces/<workspace-uuid>/factories/<factory-uuid>/benchmarks";

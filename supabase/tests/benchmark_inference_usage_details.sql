@@ -28,20 +28,6 @@ select ok(has_function_privilege('service_role',
   'public.finish_factory_benchmark_inference_request(uuid,text,text,integer,integer,integer,integer)', 'EXECUTE'),
   'only the service role settles inference requests');
 
--- Inconsistent detail counts are rejected before any request is touched.
-select is(public.finish_factory_benchmark_inference_request(gen_random_uuid(),'failed',null,10,4,11,null), false,
-  'more cached than input tokens is rejected');
-select is(public.finish_factory_benchmark_inference_request(gen_random_uuid(),'failed',null,10,4,null,5), false,
-  'more reasoning than output tokens is rejected');
-select is(public.finish_factory_benchmark_inference_request(gen_random_uuid(),'failed',null,10,4,-1,null), false,
-  'a negative cached count is rejected');
-select is(public.finish_factory_benchmark_inference_request(gen_random_uuid(),'failed',null,10,4,null,-1), false,
-  'a negative reasoning count is rejected');
-select is(public.finish_factory_benchmark_inference_request(gen_random_uuid(),'failed',null,null,null,0,null), false,
-  'a cached count without the token pair is rejected');
-select is(public.finish_factory_benchmark_inference_request(gen_random_uuid(),'failed',null,null,null,null,0), false,
-  'a reasoning count without the token pair is rejected');
-
 create function pg_temp.save_price(p_expected bigint, p_cached text) returns public.benchmark_model_price_revisions
 language sql as $$
   select * from public.save_benchmark_model_price(pg_temp.live_id(11), pg_temp.live_id(1),
@@ -73,11 +59,16 @@ create function pg_temp.execute(p_requests jsonb, p_priced_usd numeric) returns 
 language plpgsql as $$
 declare
   receipt internal.factory_benchmark_inference_receipts;
+  receipted_before uuid[];
 begin
+  -- The executed trial is the one trial that gains a receipt in this call.
+  select coalesce(array_agg(existing.trial_id), '{}') into receipted_before
+  from internal.factory_benchmark_inference_receipts existing;
   perform pg_temp.frontier_execute(p_unpriced_position => 1, p_requests => p_requests);
-  select * into strict receipt from internal.factory_benchmark_inference_receipts
-  where trial_id in (select trial.id from public.factory_benchmark_trials trial where trial.workspace_id = pg_temp.live_id(11))
-  order by created_at desc limit 1;
+  select * into strict receipt from internal.factory_benchmark_inference_receipts created
+  where created.trial_id <> all(receipted_before)
+    and created.trial_id in (select trial.id from public.factory_benchmark_trials trial
+      where trial.workspace_id = pg_temp.live_id(11));
   insert into expected_cost values (receipt.trial_id, p_priced_usd);
   return receipt.trial_id;
 end;
@@ -144,8 +135,35 @@ select is(pg_temp.receipt_usage((select trial_id from late_reported)), '(2,1,40,
   'a request without usage leaves detail totals unknown');
 select ok((select cost_state <> 'priced' and priced_usd is null from pg_temp.facts(81)
   where trial_id = (select trial_id from late_reported)), 'partial usage is never priced');
-select is(public.finish_factory_benchmark_inference_request(pg_temp.open_request((select trial_id from late_reported)),
+-- Inconsistent detail counts are rejected against this real open request and
+-- leave the request and its trial receipt untouched.
+create temp table open_late as
+select request.id, to_jsonb(request) as request_before, pg_temp.receipt_usage(request.trial_id) as receipt_before
+from internal.factory_benchmark_inference_requests request
+where request.id = pg_temp.open_request((select trial_id from late_reported));
+select is((select count(*) from open_late), 1::bigint, 'the late trial has exactly one open request');
+create function pg_temp.reject_details(p_input integer, p_output integer, p_cached integer, p_reasoning integer)
+returns boolean language sql as $$
+  select public.finish_factory_benchmark_inference_request(open_late.id,'failed','gpt-4.1-2025-04-14',
+      p_input,p_output,p_cached,p_reasoning) = false
+    and (select to_jsonb(request) from internal.factory_benchmark_inference_requests request
+      where request.id = open_late.id) = open_late.request_before
+    and pg_temp.receipt_usage((select trial_id from late_reported)) = open_late.receipt_before
+  from open_late;
+$$;
+select ok(pg_temp.reject_details(10,4,11,null), 'more cached than input tokens is rejected');
+select ok(pg_temp.reject_details(10,4,null,5), 'more reasoning than output tokens is rejected');
+select ok(pg_temp.reject_details(10,4,-1,null), 'a negative cached count is rejected');
+select ok(pg_temp.reject_details(10,4,null,-1), 'a negative reasoning count is rejected');
+select ok(pg_temp.reject_details(null,null,0,null), 'a cached count without the token pair is rejected');
+select ok(pg_temp.reject_details(null,null,null,0), 'a reasoning count without the token pair is rejected');
+-- Control: the same request settles with valid details.
+select is(public.finish_factory_benchmark_inference_request((select id from open_late),
   'failed','gpt-4.1-2025-04-14',30,8,0,3), true, 'late usage settles with detail counts');
+select is((select (request.input_tokens, request.output_tokens, request.cached_input_tokens,
+    request.reasoning_output_tokens)::text
+  from internal.factory_benchmark_inference_requests request where request.id = (select id from open_late)),
+  '(30,8,0,3)', 'the open request that refused invalid details records the valid ones');
 select is(pg_temp.receipt_usage((select trial_id from late_reported)), '(2,0,70,20,16,8)',
   'late usage completes the trial totals once every request reported details');
 select is((select (input_tokens, output_tokens, token_provenance)::text from public.agent_runs
