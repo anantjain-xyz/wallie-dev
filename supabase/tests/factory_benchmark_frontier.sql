@@ -4,6 +4,7 @@ select no_plan();
 set local request.jwt.claim.role = 'service_role';
 
 \ir fixtures/factory_benchmark_frontier.psql
+\ir fixtures/stage_routing_lifecycle_legacy.psql
 
 create function pg_temp.freeze_frontier(p_slot integer,p_definitions integer[],p_repetitions integer,
   p_scored boolean default true,p_policy_revision_id uuid default null)
@@ -28,7 +29,9 @@ create function pg_temp.configure_frontier(p_slot integer,p_cap integer) returns
 $$;
 create function pg_temp.read_frontier(p_slot integer default 80,p_limit integer default 50,p_after text default null,
   p_floor integer default 8000,p_minimum integer default 2) returns jsonb language sql as $$
-  select public.read_factory_benchmark_frontier(workspace_id,factory_id,pg_temp.live_id(p_slot),owner_id,null,p_after,p_limit,p_floor,p_minimum)
+  select pg_temp.stage_routing_parity('read frontier', format(
+    'select public.read_factory_benchmark_frontier(%L,%L,%L,%L,null,%L,%s,%s,%s)',
+    workspace_id,factory_id,pg_temp.live_id(p_slot),owner_id,p_after,p_limit,p_floor,p_minimum))
   from live_scope;
 $$;
 create function pg_temp.frontier_result(p_order integer,p_slot integer default 80) returns jsonb language sql as $$
@@ -539,8 +542,10 @@ from public.sandbox_capability_checks capability cross join review_candidate rev
 join public.factory_definition_drafts draft on draft.id=review.draft_id where capability.id=pg_temp.live_id(51);
 create function pg_temp.activate_reviewed_routing(p_expected bigint, p_actor uuid default pg_temp.live_id(1))
 returns jsonb language sql as $$
-  select public.activate_reviewed_factory_routing(scope.workspace_id,scope.factory_id,p_actor,p_expected,
-    review.draft_id,array['vercel'],array['agentCli']) from live_scope scope cross join review_candidate review
+  select pg_temp.stage_routing_parity('activate reviewed routing', format(
+    'select public.activate_reviewed_factory_routing(%L,%L,%L,%s,%L,array[''vercel''],array[''agentCli''])',
+    scope.workspace_id,scope.factory_id,p_actor,p_expected,review.draft_id), array['activationId','revisionId','createdAt'])
+  from live_scope scope cross join review_candidate review
 $$;
 select throws_ok($$select pg_temp.activate_reviewed_routing(3,pg_temp.live_id(2))$$, '42501', null,
   'a factory viewer cannot activate the reviewed proposal');
@@ -748,8 +753,10 @@ $$;
 create function pg_temp.activate_routing_canary(
   p_expected bigint, p_draft_id uuid, p_class uuid default pg_temp.live_id(201), p_bps integer default 5000
 ) returns jsonb language sql as $$
-  select public.activate_factory_routing_canary(scope.workspace_id,scope.factory_id,scope.owner_id,p_expected,
-    p_draft_id,array['vercel'],array['agentCli'],p_class,p_bps) from live_scope scope
+  select pg_temp.stage_routing_parity('activate routing canary', format(
+    'select public.activate_factory_routing_canary(%L,%L,%L,%s,%L,array[''vercel''],array[''agentCli''],%L,%s)',
+    scope.workspace_id,scope.factory_id,scope.owner_id,p_expected,p_draft_id,p_class,p_bps),
+    array['activationId','revisionId','createdAt']) from live_scope scope
 $$;
 create temp table incompatible_canary_draft as
 select pg_temp.save_frontier_routing_edit(draft_id,'{agent,concurrencyLimit}','3',4,draft_id) as draft_id from canary_review_draft;
@@ -1180,8 +1187,11 @@ set local request.jwt.claim.role='service_role';
 create function pg_temp.restore_prior_routing(
   p_expected bigint,p_target bigint,p_revision uuid,p_actor uuid default pg_temp.live_id(1)
 ) returns public.factory_definition_activations language sql as $$
-  select public.rollback_factory_routing_activation(scope.workspace_id,scope.factory_id,p_actor,p_expected,
-    p_target,p_revision,array['vercel'],array['agentCli']) from live_scope scope
+  select jsonb_populate_record(null::public.factory_definition_activations,
+    pg_temp.stage_routing_parity('restore prior routing', format(
+      'select to_jsonb(public.rollback_factory_routing_activation(%L,%L,%L,%s,%s,%L,array[''vercel''],array[''agentCli'']))',
+      scope.workspace_id,scope.factory_id,p_actor,p_expected,p_target,p_revision), array['id','created_at']))
+  from live_scope scope
 $$;
 select throws_ok($$select public.rollback_factory_definition(scope.workspace_id,scope.factory_id,scope.owner_id,5,
   (prior.result->>'revisionId')::uuid,array['vercel'],array['agentCli'])
@@ -1534,5 +1544,14 @@ select is((select count(*) from public.factory_definition_drafts where workspace
   (select count(*) from public.factory_routing_draft_evidence where workspace_id = pg_temp.live_id(11)),
   0::bigint,'workspace teardown removes both the derived draft and its retained proposal');
 
+-- Version 1 parity: every wrapped frontier read, activation, canary and
+-- rollback above returned the same result or error with the bodies before the
+-- stage routing lifecycle change.
+select is(mismatches, '[]'::jsonb, 'version 1 parity of the stage routing lifecycle bodies') from pg_temp.stage_routing_parity_report();
+select ok(calls >= 20, 'the version 1 parity covers the frontier, activation, canary and rollback calls')
+from pg_temp.stage_routing_parity_report();
+select is((select array_agg(distinct call order by call) from stage_routing_parity_calls),
+  array['activate reviewed routing','activate routing canary','read frontier','restore prior routing'],
+  'the version 1 parity wraps every replaced lifecycle entry point this suite calls');
 select * from finish();
 rollback;

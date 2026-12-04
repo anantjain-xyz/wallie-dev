@@ -87,15 +87,25 @@ A pinned policy with `modelRouting.version = 2` opts the session into stage scop
 - In shadow mode every matched stage gets a shadow row, including an escalation, and nothing is routed.
 - In active mode a stage whose decision is selected gets an active row with its execution. A stage that escalates runs unrouted, on its own runtime or the definition agent. Its row keeps the escalation and its reason as an unapplied decision: shadow mode, with no execution. Run Inspector shows that reason for the stage's runs. Admission still refuses a selected target that is not among the activation's reviewed targets.
 - Under a canary, only a stage whose slug and class match the canary is eligible. Admission refuses a session with two eligible stages. The eligible stage's row holds the arm, the bucket from the admission's activation number, and the baseline execution on the baseline arm. Every other stage whose decision is selected gets an ineligible baseline row, as an ineligible version 1 session does. An ineligible stage that escalates gets no row and runs unrouted. As in version 1, the candidate arm refuses an escalation.
-- `create_session_command_with_routing_override` accepts an optional `stageId` in the override. A version 2 policy requires it, and a version 1 policy refuses it (`22023`). The stage must have a selected decision whose rule the override names. The override applies to that stage only, and the first run is restamped only when the override is for the first stage. A replay matches the stage as well.
+- `create_session_command_with_routing_override` accepts an optional `stageId` in the override. A version 2 policy requires it, and a version 1 policy refuses it (`22023`). The stage must have a decision whose rule the override names. If that decision escalated, the override is refused with the escalation and its reason, as for a version 1 task. A canary baseline stage can still be overridden. The override applies to that stage only, and the first run is restamped only when the override is for the first stage. A replay matches the stage as well.
 - `routing_decision_stage_id` on attempt manifests is still set by the existing trigger.
 
-Still version 1 only (enabling slice):
+Stage ids are compared as uuids. A pinned stage id in another spelling that uuid input accepts, such as upper case or braces, still matches its stage.
 
-- `activate_reviewed_factory_routing` refuses version 2. It also needs to refuse an unmatched fallback and to check targets with each class slug as the stage slug.
-- `activate_factory_routing_canary` requires the class to match the first stage's slug.
-- Rollback and improvement routing (`record_factory_improvement_routing`, `assert_factory_improvement_routing_targets`) are untested with version 2.
-- `create_factory_workflow_child` compares only the current stage's pinned definition. A version 2 child whose first stage is unrouted but whose later stage is routed is not refused.
+### Stage-scoped lifecycle (dark)
+
+The reviewed lifecycle accepts version 2 policies. Each target is checked against the evidence of its own stage: the stage whose slug equals the target's task class slug. Version 1 policies behave as before.
+
+- `activate_reviewed_factory_routing` accepts version 2. It refuses an unmatched fallback (`PT422`). A target whose class has no slug, or more than one class entry, is `invalid_policy`.
+- `activate_factory_routing_canary` accepts a version 2 class at any stage position. Its slug must match exactly one stage. Two matching stages are refused (`PT422`). Version 1 still requires the first stage.
+- `rollback_factory_routing_activation` rechecks each version 2 target on its own stage's evidence. An unmatched fallback has no stage and is refused.
+- `record_factory_improvement_routing` rechecks each version 2 target on its stage's evidence. An adoption must keep the policy version and each rule's class slug.
+- `assert_factory_improvement_routing_targets` checks each changed version 2 target on its stage's evidence.
+- `create_factory_workflow_child` refuses a child when any selected stage would run on a routed execution, not only the current stage. Graph registration already refuses a child target with a routing policy, so this is a second check.
+- The benchmark frontier counts the cohort from the stage's own trials when a stage slug is given. Without a slug its output is unchanged.
+- A routed execution needs a benchmark candidate key with at least one visible character.
+
+Still version 1 only: the TypeScript contract, the compiler and the UI.
 
 ## Preview and inspect
 

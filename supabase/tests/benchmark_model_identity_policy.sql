@@ -827,8 +827,14 @@ select is(pg_temp.frontier(80, p_minimum => 6), pg_temp.frontier(80, true, p_min
   'a pinned frontier with a larger minimum equals the previous body');
 select is(pg_temp.frontier(80, p_stage => 'review'), pg_temp.frontier(80, true, p_stage => 'review'),
   'a stage-matched pinned frontier equals the previous body');
-select is(pg_temp.frontier(80, p_stage => 'missing'), pg_temp.frontier(80, true, p_stage => 'missing'),
-  'an unmatched stage frontier equals the previous body');
+-- The cohort of a stage counts only that stage's trials, so an unmatched
+-- stage now has an empty cohort. Everything else equals the previous body.
+select is(pg_temp.frontier(80, p_stage => 'missing') - 'cohort', pg_temp.frontier(80, true, p_stage => 'missing') - 'cohort',
+  'an unmatched stage frontier equals the previous body apart from its cohort');
+select is(pg_temp.frontier(80, p_stage => 'missing')->'cohort',
+  (pg_temp.frontier(80, true, p_stage => 'missing')->'cohort')
+    || '{"plannedTrialCount":0,"eligibleTrialCount":0,"excludedTrialCount":0}'::jsonb,
+  'an unmatched stage frontier counts no trials in its cohort');
 select is_empty($$select item from jsonb_array_elements(pg_temp.frontier(80)->'items') item
     where item ? 'modelIdentity' or item->'exclusions' ? 'model_identity_changed'$$,
   'pinned items carry no identity object and no identity exclusion');

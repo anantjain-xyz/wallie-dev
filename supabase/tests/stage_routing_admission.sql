@@ -450,280 +450,7 @@ AS $function$
     (p_workspace_id, p_factory_id, p_session_id)
 $function$;
 
--- Tasks captured from runs of stage plan (two), build (one), a run without a
--- stage, and one task whose provenance has no stageSlug key at all although
--- its run was a plan run: matching reads the task's provenance, not the run.
--- Replay anchors every run to the fixture's only pipeline stage; the recorded
--- slug is what the run's stage was called when it ran.
-insert into public.agent_jobs(id, workspace_id, session_id, stage_id, stage_slug, trigger_type, status, attempt_count,
-  finished_at)
-select pg_temp.live_id(600 + slot), pg_temp.live_id(11), pg_temp.live_id(44), pg_temp.live_id(41), slug, 'manual_run',
-  'success', 1,
-  clock_timestamp()
-from (values (1, 'plan'), (2, 'plan'), (3, 'build'), (4, null), (5, 'plan')) source(slot, slug);
-insert into public.agent_runs(id, workspace_id, session_id, agent_job_id, stage_id, stage_slug, run_type,
-  model_provider, model_name, status, attempt_count, finished_at)
-select pg_temp.live_id(610 + slot), pg_temp.live_id(11), pg_temp.live_id(44), pg_temp.live_id(600 + slot),
-  pg_temp.live_id(41), slug,
-  'project', 'codex', 'gpt-4.1-2025-04-14', 'success', 1, clock_timestamp()
-from (values (1, 'plan'), (2, 'plan'), (3, 'build'), (4, null), (5, 'plan')) source(slot, slug);
-create temp table stage_tasks(slot integer primary key, task_id uuid, revision_id uuid);
-insert into stage_tasks(slot, task_id, revision_id)
-select slot, revision.task_id, revision.id from live_scope scope cross join generate_series(1, 4) slot
-cross join lateral public.create_factory_benchmark_task(scope.workspace_id, scope.factory_id, scope.owner_id,
-  pg_temp.live_id(610 + slot), 'Stage task ' || slot, 'Keep the frozen acceptance criteria.', '{}', 'eligible') revision;
-insert into public.factory_benchmark_tasks(id, workspace_id, factory_id, source_run_id, source_session_id,
-  source_provenance, created_by)
-values (pg_temp.live_id(625), pg_temp.live_id(11), (select factory_id from live_scope), pg_temp.live_id(615),
-  pg_temp.live_id(44), '{}', pg_temp.live_id(1));
-insert into public.factory_benchmark_task_revisions(id, workspace_id, factory_id, task_id, revision_number, name,
-  acceptance_criteria, tags, replay_eligibility, created_by)
-values (pg_temp.live_id(635), pg_temp.live_id(11), (select factory_id from live_scope), pg_temp.live_id(625), 1,
-  'Stage task 5', 'Keep the frozen acceptance criteria.', '{}', 'eligible', pg_temp.live_id(1));
-insert into stage_tasks values (5, pg_temp.live_id(625), pg_temp.live_id(635));
-insert into public.factory_benchmark_task_inputs(task_id, workspace_id, factory_id, source_run_id, source_session_id,
-  source_job_id, source_attempt_count, definition_revision_id, repository_id, checkout_sha)
-select task.task_id, pg_temp.live_id(11), scope.factory_id, pg_temp.live_id(610 + task.slot), pg_temp.live_id(44),
-  pg_temp.live_id(600 + task.slot), 1, pg_temp.live_id(43), pg_temp.live_id(42), repeat('a', 40)
-from stage_tasks task cross join live_scope scope;
-
-create temp table stage_suite as
-select suite.* from live_scope scope
-cross join lateral public.save_factory_benchmark_suite_revision(scope.workspace_id, scope.factory_id, scope.owner_id,
-  'Stage suite', 'regression', p_task_revision_ids => (select array_agg(revision_id order by slot) from stage_tasks)) suite;
-
-create function pg_temp.freeze_stage(p_slot integer) returns jsonb language sql as $$
-  select public.freeze_factory_benchmark_experiment_axes_with_evaluation(
-    scope.workspace_id, scope.factory_id, scope.owner_id, pg_temp.live_id(p_slot), suite.id, policy.id,
-    jsonb_build_array(
-      jsonb_build_object('definitionRevisionId', pg_temp.live_id(101), 'qualificationId', pg_temp.live_id(51), 'workerRuntime', 'workerd'),
-      jsonb_build_object('definitionRevisionId', pg_temp.live_id(102), 'qualificationId', pg_temp.live_id(51), 'workerRuntime', 'workerd')),
-    2, 211, 120000, jsonb_build_object('scorerRevisionIds', (select jsonb_agg(id) from frontier_scorer), 'budgetLimitUsd', 20))
-  from live_scope scope cross join stage_suite suite cross join live_policy policy;
-$$;
-create function pg_temp.candidate(p_position integer)
-returns public.factory_benchmark_experiment_candidates language sql as $$
-  select candidate.* from public.factory_benchmark_experiment_candidates candidate join live_scope scope using (workspace_id, factory_id)
-  where candidate.experiment_id = pg_temp.live_id(690) and candidate.comparison_position = p_position;
-$$;
-
--- An unscheduled comparison names the canonical model key so its price can be
--- saved before the measured comparison freezes and pins it.
-select pg_temp.freeze_stage(689);
-select public.save_benchmark_model_price(scope.workspace_id, scope.owner_id, candidate.canonical_model_key, 0,
-  '2.5', '10', 'Synthetic stage price', null)
-from live_scope scope join public.factory_benchmark_experiment_candidates candidate using (workspace_id, factory_id)
-where candidate.experiment_id = pg_temp.live_id(689) and candidate.comparison_position = 1;
-
-update public.agent_jobs set scheduled_at = clock_timestamp() + interval '1 hour' where status = 'queued';
-select pg_temp.freeze_stage(690);
-select isnt((pg_temp.candidate(1)).price_revision_id, null, 'the comparison pins the saved price');
-select public.configure_factory_benchmark_live_schedule(scope.workspace_id, scope.factory_id, pg_temp.live_id(690),
-  scope.owner_id, (key.receipt->>'id')::uuid, 0.2, 0.1, 50, 1, 20)
-from live_scope scope cross join live_connection key;
--- Position 1 records no execution dollars, so its cost is priced from 40 input
--- and 12 output tokens: 40 x $2.50/M + 12 x $10/M = $0.00022. Position 2
--- records $0.14 measured. Every trial reports at least 50ms of wall time.
-select pg_temp.frontier_execute(p_unpriced_position => 1, p_latency_floor_ms => 50) from generate_series(1, 20);
-select public.reconcile_factory_benchmark_evaluations(100);
-
--- Verdicts and judge dollars per task stage: plan passes at $0.01, build passes
--- at $0.02, and both stageless tasks fail at $0.03.
-create function pg_temp.stage_score() returns void language plpgsql as $$
-declare
-  claim record;
-  stage text;
-begin
-  while true loop
-    select * into claim from public.claim_factory_judge_job();
-    if not found then exit; end if;
-    select task.source_provenance->>'stageSlug' into stage
-    from public.factory_scorer_sample_receipts sample
-    join public.factory_benchmark_trials execution on execution.id = sample.benchmark_trial_id
-    join public.factory_benchmark_task_revisions revision on revision.id = execution.task_revision_id
-    join public.factory_benchmark_tasks task on task.id = revision.task_id
-    where sample.id = claim.sample_receipt_id;
-    if public.begin_factory_judge_invocation(claim.workspace_id, claim.factory_id, claim.job_id, claim.attempt_id,
-      claim.lease_id, (select id from frontier_judge), repeat('f', 64), 'workerd')->>'status' is distinct from 'authorized'
-    then raise exception 'Could not authorize the stage judge.'; end if;
-    if not public.finish_factory_judge_invocation(claim.workspace_id, claim.factory_id, claim.job_id, claim.attempt_id,
-      claim.lease_id, 'completed', jsonb_build_object('schemaVersion', 1,
-        'status', case when stage is null then 'fail' else 'pass' end,
-        'evidence', (select evidence from public.factory_scorer_sample_receipts where id = claim.sample_receipt_id),
-        'score', jsonb_build_object('kind', 'boolean', 'value', stage is not null)),
-      p_provider_model => 'openai/gpt-example', p_provider_name => 'OpenAI',
-      p_cost_usd => case stage when 'plan' then 0.01 when 'build' then 0.02 else 0.03 end,
-      p_cost_provenance => 'measured')
-    then raise exception 'Could not retain the stage verdict.'; end if;
-  end loop;
-end;
-$$;
-select pg_temp.stage_score();
-
-create function pg_temp.limits(p_floor integer, p_minimum integer, p_cost numeric, p_latency integer default null,
-  p_confidence integer default null) returns jsonb language sql immutable as $$
-  select jsonb_build_object('qualityFloorBps', p_floor, 'minResolvedTrials', p_minimum, 'maxMeanCostUsd', p_cost,
-    'maxLatencyMs', p_latency, 'minConfidenceBps', p_confidence);
-$$;
-
--- Routing fixture ------------------------------------------------------------------------
---
--- Evidence above: plan tasks pass for both candidates (four trials each), build
--- tasks pass (two trials each), stageless tasks fail; no task belongs to ship.
--- The pinned workflow runs plan, build, review and ship. A version 2 policy
--- routes plan to candidate 1 and build to candidate 2 from their own stage
--- evidence; ship has a rule but no evidence; review matches no class.
-
-insert into public.user_codex_credentials(user_id, credential_type, encrypted_credential)
-values (pg_temp.live_id(1), 'platform_api_key', 'stage-routing-admission-ciphertext');
-create function pg_temp.configuration(p_position integer) returns jsonb language sql as $$
-  select jsonb_build_object('agentId', revision.definition_json::jsonb#>>'{implementationAgent,agentId}',
-    'definitionRevisionId', candidate.definition_revision_id, 'experimentId', candidate.experiment_id,
-    'qualificationId', candidate.qualification_id, 'scorerRevisionId', (select id from frontier_scorer),
-    'modelKey', candidate.canonical_model_key, 'harness', candidate.harness, 'workerRuntime', candidate.worker_runtime)
-  from public.factory_benchmark_experiment_candidates candidate
-  join public.factory_definition_revisions revision on revision.id = candidate.definition_revision_id
-  where (candidate.experiment_id, candidate.comparison_position) = (pg_temp.live_id(690), p_position);
-$$;
-create function pg_temp.admission() returns public.session_factory_admission_inputs language sql as $$
-  select jsonb_populate_record(null::public.session_factory_admission_inputs, jsonb_build_object(
-    'workspace_id', workspace_id, 'factory_id', factory_id, 'github_repository_id', pg_temp.live_id(42),
-    'credential_owner_member_id', pg_temp.live_id(21)))
-  from live_scope;
-$$;
-
-insert into public.pipeline_stages(id, workspace_id, pipeline_id, position, slug, name, prompt_template_md) values
-  (pg_temp.live_id(901), pg_temp.live_id(11), pg_temp.live_id(40), 2, 'plan', 'Plan', 'Plan the task.'),
-  (pg_temp.live_id(902), pg_temp.live_id(11), pg_temp.live_id(40), 3, 'build', 'Build', 'Build the task.'),
-  (pg_temp.live_id(903), pg_temp.live_id(11), pg_temp.live_id(40), 4, 'ship', 'Ship', 'Ship the task.');
-create function pg_temp.stages(p_build_slug text default 'build') returns jsonb language sql immutable as $$
-  select jsonb_build_array(
-    jsonb_build_object('id', pg_temp.live_id(901), 'slug', 'plan'),
-    jsonb_build_object('id', pg_temp.live_id(902), 'slug', p_build_slug),
-    jsonb_build_object('id', pg_temp.live_id(41), 'slug', 'review'),
-    jsonb_build_object('id', pg_temp.live_id(903), 'slug', 'ship'));
-$$;
-create function pg_temp.rule(p_slot integer, p_class integer, p_position integer, p_limits jsonb,
-  p_fallback integer default null) returns jsonb language sql as $$
-  select jsonb_build_object('id', pg_temp.live_id(p_slot), 'taskClassId', pg_temp.live_id(p_class),
-    'configuration', pg_temp.configuration(p_position), 'constraints', p_limits,
-    'onUnavailable', case when p_fallback is null then '{"kind":"escalate"}'::jsonb
-      else jsonb_build_object('kind', 'fallback', 'configuration', pg_temp.configuration(p_fallback)) end);
-$$;
-create function pg_temp.policy(p_version integer, p_rules jsonb, p_unmatched jsonb default '{"kind":"escalate"}')
-returns jsonb language sql immutable as $$
-  select jsonb_build_object('version', p_version, 'taskClasses', jsonb_build_array(
-      jsonb_build_object('id', pg_temp.live_id(711), 'slug', 'plan', 'name', 'Plan work'),
-      jsonb_build_object('id', pg_temp.live_id(712), 'slug', 'build', 'name', 'Build work'),
-      jsonb_build_object('id', pg_temp.live_id(713), 'slug', 'ship', 'name', 'Ship work')),
-    'rules', p_rules, 'onUnmatched', p_unmatched);
-$$;
--- Plan: candidate 1 on plan evidence (80% floor, three trials, priced cost).
--- Build: candidate 2 on build evidence, falling back to candidate 1.
--- Ship: no ship evidence for either candidate.
-create function pg_temp.stage_rules() returns jsonb language sql as $$
-  select jsonb_build_array(
-    pg_temp.rule(721, 711, 1, pg_temp.limits(8000, 3, 0.011)),
-    pg_temp.rule(722, 712, 2, pg_temp.limits(6000, 2, null), 1),
-    pg_temp.rule(723, 713, 1, pg_temp.limits(6000, 2, null), 2));
-$$;
-create function pg_temp.pin(p_slot integer, p_policy jsonb, p_stages jsonb default pg_temp.stages()) returns void
-language sql as $$
-  insert into public.factory_definition_revisions(id, workspace_id, factory_id, schema_version, definition_json,
-    canonical_digest, created_by)
-  select pg_temp.live_id(p_slot), base.workspace_id, base.factory_id, 1, body.text,
-    encode(sha256(convert_to(body.text, 'UTF8')), 'hex'), base.created_by
-  from public.factory_definition_revisions base
-  cross join lateral (select (base.definition_json::jsonb || jsonb_build_object('stages', p_stages)
-    || case when p_policy is null then '{}'::jsonb else jsonb_build_object('modelRouting', p_policy) end)::text) body(text)
-  where base.id = pg_temp.live_id(43);
-$$;
-create function pg_temp.digest(p_slot integer) returns text language sql stable as $$
-  select canonical_digest from public.factory_definition_revisions where id = pg_temp.live_id(p_slot);
-$$;
-create function pg_temp.activate(p_number bigint, p_slot integer) returns void language sql as $$
-  insert into public.factory_definition_activations(workspace_id, factory_id, revision_id, activation_number, created_by)
-  select workspace_id, factory_id, pg_temp.live_id(p_slot), p_number, owner_id from live_scope;
-$$;
--- Every primary and fallback configuration of a policy is a reviewed target.
-create function pg_temp.review(p_number bigint, p_slot integer) returns void language sql as $$
-  select pg_temp.activate(p_number, p_slot);
-  insert into public.factory_routing_activations(workspace_id, factory_id, activation_number, revision_id,
-    previous_activation_number, previous_revision_id, draft_id, draft_digest, benchmark_evidence_draft_id,
-    reviewed_by_member_id, reviewed_targets)
-  select scope.workspace_id, scope.factory_id, p_number, pg_temp.live_id(p_slot), nullif(p_number - 1, 0),
-    (select revision_id from public.factory_definition_activations prior
-      where (prior.workspace_id, prior.factory_id, prior.activation_number) = (scope.workspace_id, scope.factory_id, p_number - 1)),
-    pg_temp.live_id(990), pg_temp.digest(p_slot), pg_temp.live_id(990), pg_temp.live_id(21),
-    (select coalesce(jsonb_agg(jsonb_build_object('ruleId', target.rule_id, 'target', target.target,
-      'configuration', target.configuration)), '[]'::jsonb)
-     from public.factory_definition_revisions revision
-     cross join lateral internal.factory_routing_policy_targets(revision.definition_json::jsonb->'modelRouting') target
-     where revision.id = pg_temp.live_id(p_slot))
-  from live_scope scope;
-$$;
-create function pg_temp.canary(p_number bigint, p_slot integer, p_bps integer) returns void language sql as $$
-  insert into public.factory_routing_canaries(workspace_id, factory_id, activation_number, baseline_activation_number,
-    candidate_revision_id, baseline_revision_id, task_class_id, task_class_slug, candidate_bps)
-  select scope.workspace_id, scope.factory_id, p_number, p_number - 1, pg_temp.live_id(p_slot),
-    (select revision_id from public.factory_definition_activations prior
-      where (prior.workspace_id, prior.factory_id, prior.activation_number) = (scope.workspace_id, scope.factory_id, p_number - 1)),
-    pg_temp.live_id(711), 'plan', p_bps
-  from live_scope scope;
-$$;
-
-select public.set_git_continuity_release(true, revision, 'Stage routing admission fixture')
-from public.get_git_continuity_release_state() where not enabled;
-insert into internal.workspace_issue_counters as counters(workspace_id, last_issue_number)
-select pg_temp.live_id(11), max(number) from public.sessions where workspace_id = pg_temp.live_id(11)
-on conflict(workspace_id) do update set last_issue_number = greatest(counters.last_issue_number, excluded.last_issue_number);
-
-create temp table fixture_sessions(label text primary key, id uuid not null);
-create function pg_temp.admit(p_label text) returns uuid language plpgsql as $$
-declare created uuid;
-begin
-  select session.session_id into strict created from public.create_session_with_first_job(pg_temp.live_id(11),
-    pg_temp.live_id(21), 'Stage routing ' || p_label, 'Route each stage.', 'codex', 'gpt-4.1-2025-04-14',
-    session_github_repository_id => pg_temp.live_id(42), selected_pipeline_id => pg_temp.live_id(40)) session;
-  insert into fixture_sessions values (p_label, created);
-  return created;
-end;
-$$;
-create function pg_temp.sid(p_label text) returns uuid language sql stable as $$
-  select id from fixture_sessions where label = p_label
-$$;
-create function pg_temp.admission_of(p_label text) returns public.session_factory_admission_inputs language sql stable as $$
-  select * from public.session_factory_admission_inputs where session_id = pg_temp.sid(p_label)
-$$;
-create function pg_temp.decision(p_label text, p_stage integer) returns public.session_factory_stage_routing_decisions
-language sql stable as $$
-  select * from public.session_factory_stage_routing_decisions
-  where (session_id, stage_id) = (pg_temp.sid(p_label), pg_temp.live_id(p_stage))
-$$;
-create function pg_temp.routed_stages(p_label text) returns text[] language sql stable as $$
-  select coalesce(array_agg(format('%s:%s:%s', stage_position, stage_slug, decision->>'disposition') order by stage_position),
-    '{}') from public.session_factory_stage_routing_decisions where session_id = pg_temp.sid(p_label)
-$$;
-create function pg_temp.key(p_position integer) returns text language sql stable as $$
-  select (pg_temp.candidate(p_position)).candidate_key
-$$;
-create function pg_temp.effective(p_label text, p_stage integer) returns jsonb language sql stable as $$
-  select internal.effective_factory_routing_execution(scope.workspace_id, scope.factory_id, pg_temp.sid(p_label),
-    pg_temp.live_id(p_stage)) from live_scope scope
-$$;
-create function pg_temp.runtime_source(p_label text, p_stage integer) returns text language sql stable as $$
-  select internal.session_stage_runtime(s, pg_temp.live_id(p_stage))->>'source' from public.sessions s
-  where s.id = pg_temp.sid(p_label)
-$$;
-create function pg_temp.first_run(p_label text) returns text language sql stable as $$
-  select format('%s/%s/%s', run.model_provider, run.model_name, run.stage_id = pg_temp.live_id(901))
-  from public.agent_runs run where run.session_id = pg_temp.sid(p_label) order by run.created_at limit 1
-$$;
--- Leave each admitted first job queued but out of the way of later fixtures.
-create function pg_temp.park(p_label text) returns void language sql as $$
-  update public.agent_jobs set scheduled_at = clock_timestamp() + interval '1 day'
-  where session_id = pg_temp.sid(p_label) and status = 'queued';
-$$;
+\ir fixtures/stage_routing.psql
 
 select pg_temp.pin(801, pg_temp.policy(2, pg_temp.stage_rules()));
 
@@ -950,8 +677,17 @@ select is(pg_temp.assignment('canary-baseline', 901),
   case when (pg_temp.decision('canary-baseline', 901)).canary_bucket < 1
     then format('t:t:candidate:%s:', pg_temp.key(1)) else format('t:t:baseline::%s', pg_temp.key(1)) end,
   'the canary stage of a baseline session runs the baseline activation''s routing');
-select is(pg_temp.effective('canary-baseline', 901), (pg_temp.decision('canary-baseline', 901)).canary_baseline_execution,
-  'a baseline canary stage reads its baseline execution');
+select is(pg_temp.effective('canary-baseline', 901),
+  case when (pg_temp.decision('canary-baseline', 901)).canary_arm = 'baseline'
+    then (pg_temp.decision('canary-baseline', 901)).canary_baseline_execution
+    else (pg_temp.decision('canary-baseline', 901)).execution end,
+  'the canary stage reads the execution of its recorded arm');
+select is((pg_temp.decision(label, 901)).canary_arm,
+  case when (pg_temp.decision(label, 901)).canary_bucket < canary.candidate_bps then 'candidate' else 'baseline' end,
+  'the recorded arm follows the recorded bucket: ' || label)
+from (values ('canary-candidate', 3), ('canary-baseline', 4)) fixture(label, activation)
+join public.factory_routing_canaries canary
+  on (canary.workspace_id, canary.activation_number) = (pg_temp.live_id(11), fixture.activation);
 select is((select count(*) from public.session_factory_stage_routing_decisions
     where session_id in (pg_temp.sid('canary-candidate'), pg_temp.sid('canary-baseline')) and canary_eligible), 2::bigint,
   'each canary session has exactly one eligible stage');
@@ -985,11 +721,26 @@ $$;
 select throws_ok($$select * from pg_temp.override(1001, 722, 'rule_fallback', null)$$, '22023',
   'Select the routed stage this override applies to.', 'a stage-scoped override requires its stage');
 select throws_ok($$select * from pg_temp.override(1001, 723, 'primary', 903)$$, 'PT422',
+  'The reviewed routing policy escalated this task (evidence_unavailable)',
+  'an override cannot route an escalated stage, which is refused like an escalated version 1 task');
+select throws_ok($$select * from pg_temp.override(1001, 723, 'primary', 41)$$, 'PT422',
   'The reviewed routing rule does not apply to the admitted task class.',
   'an override cannot route a stage that has no decision');
 select throws_ok($$select * from pg_temp.override(1001, 721, 'primary', 902)$$, 'PT422',
   'The reviewed routing rule does not apply to the admitted task class.',
   'an override names the rule of its own stage');
+-- Both candidates run the same model, so the stamped identity alone cannot
+-- show whether the writer restamped the first run. Record every write of the
+-- run identity columns instead.
+create temp table run_restamps(run_id uuid, session_id uuid, provider text, model text);
+create function pg_temp.record_restamp() returns trigger language plpgsql as $$
+begin
+  insert into run_restamps values (new.id, new.session_id, new.model_provider, new.model_name);
+  return new;
+end;
+$$;
+create trigger record_restamp after update of model_provider, model_name on public.agent_runs
+  for each row execute function pg_temp.record_restamp();
 insert into fixture_sessions select 'override-build', session_id from pg_temp.override(1002, 722, 'rule_fallback', 902);
 select pg_temp.park('override-build');
 select is((select format('%s:%s:%s', stage_id = pg_temp.live_id(902), target, routing_execution->>'benchmarkCandidateKey')
@@ -1001,6 +752,8 @@ select is(pg_temp.effective('override-build', 901), (pg_temp.decision('override-
   'another stage keeps its own decision');
 select is(pg_temp.first_run('override-build'), 'codex/gpt-4.1-2025-04-14/t',
   'an override of a later stage leaves the queued first run on its own stage routing');
+select is((select count(*) from run_restamps where session_id = pg_temp.sid('override-build')), 0::bigint,
+  'an override of a later stage does not restamp the first run');
 select is((select session_id from pg_temp.override(1002, 722, 'rule_fallback', 902)), pg_temp.sid('override-build'),
   'a retried stage override replays the original session');
 select throws_ok($$select * from pg_temp.override(1002, 722, 'rule_fallback', 901)$$, 'P0005',
@@ -1015,6 +768,18 @@ select is((select stage_id from public.session_factory_routing_overrides where s
   pg_temp.live_id(901), 'a first-stage override belongs to the first stage');
 select is(pg_temp.effective('override-plan', 901)->>'benchmarkCandidateKey', pg_temp.key(1),
   'the first stage runs its override');
+select is((select array_agg(format('%s:%s/%s', restamp.run_id = run.id, restamp.provider, restamp.model))
+    from run_restamps restamp cross join lateral (select id from public.agent_runs
+      where session_id = pg_temp.sid('override-plan') order by created_at limit 1) run
+    where restamp.session_id = pg_temp.sid('override-plan')),
+  array[format('t:%s/%s', pg_temp.configuration(1)->>'harness',
+    pg_temp.effective('override-plan', 901)->>'modelName')],
+  'a first-stage override restamps the queued first run once with the override execution');
+select is((select format('%s/%s', model_provider, model_name) from public.agent_runs
+    where session_id = pg_temp.sid('override-plan') order by created_at limit 1),
+  format('%s/%s', pg_temp.configuration(1)->>'harness', pg_temp.effective('override-plan', 901)->>'modelName'),
+  'the persisted first run carries the override identity');
+drop trigger record_restamp on public.agent_runs;
 
 -- Several stage overrides of one session each apply to their own stage.
 insert into public.session_factory_routing_overrides(session_id, workspace_id, factory_id, activation_number, rule_id,
@@ -1099,14 +864,26 @@ exception when others then
 end;
 $$;
 create temp table parity_outcomes(label text primary key, current jsonb, legacy jsonb);
-create function pg_temp.parity(p_label text, p_override integer default null, p_activation bigint default null)
+-- Each session draws its own canary bucket from its random id. A canary
+-- scenario names the arm it covers and admits a fresh pair (new labels and
+-- requests) until both sessions land on that arm, so two correct bodies can
+-- never be compared across arms. Every admitted session's arm is checked
+-- against its own bucket below.
+create function pg_temp.parity(p_label text, p_override integer default null, p_activation bigint default null,
+  p_arm text default null)
 returns void language plpgsql as $$
-declare current jsonb; legacy jsonb;
+declare current jsonb; legacy jsonb; attempt integer := 0; suffix text;
 begin
-  current := pg_temp.outcome(p_label || '-current', p_override, p_activation);
-  perform pg_temp.use_bodies(true);
-  legacy := pg_temp.outcome(p_label || '-legacy', p_override + 1, p_activation);
-  perform pg_temp.use_bodies(false);
+  loop
+    suffix := case when attempt = 0 then '' else '#' || attempt end;
+    current := pg_temp.outcome(p_label || '-current' || suffix, p_override + 1000 * attempt, p_activation);
+    perform pg_temp.use_bodies(true);
+    legacy := pg_temp.outcome(p_label || '-legacy' || suffix, p_override + 1 + 1000 * attempt, p_activation);
+    perform pg_temp.use_bodies(false);
+    exit when p_arm is null or attempt >= 5 or (current#>>'{admission,routing_canary_arm}' = p_arm
+      and legacy#>>'{admission,routing_canary_arm}' = p_arm);
+    attempt := attempt + 1;
+  end loop;
   insert into parity_outcomes values (p_label, current, legacy);
 end;
 $$;
@@ -1135,15 +912,21 @@ select pg_temp.review(13, 807);
 select pg_temp.parity('active-no-rule');
 select pg_temp.review(14, 804);
 select pg_temp.canary(14, 804, 9999);
-select pg_temp.parity('canary-candidate');
+select pg_temp.parity('canary-candidate', p_arm => 'candidate');
 select pg_temp.review(15, 804);
 select pg_temp.canary(15, 804, 1);
-select pg_temp.parity('canary-baseline');
-select pg_temp.parity('canary-override', 1101, 15);
+select pg_temp.parity('canary-baseline', p_arm => 'baseline');
+select pg_temp.parity('canary-override', 1101, 15, 'baseline');
 select pg_temp.review(16, 804);
 select pg_temp.parity('override', 1103, 16);
 
 select is(current, legacy, 'version 1 parity: ' || label) from parity_outcomes order by label;
+select is_empty($$select admission.session_id from public.session_factory_admission_inputs admission
+    join public.factory_routing_canaries canary on canary.id = admission.routing_canary_id
+    where admission.routing_canary_arm is distinct from
+      case when admission.routing_canary_bucket < canary.candidate_bps then 'candidate' else 'baseline' end
+      and admission.routing_canary_eligible$$,
+  'version 1: every eligible canary session''s arm follows its own bucket');
 select is((select jsonb_object_agg(label, coalesce(current->>'error', '') || '|'
       || coalesce(current#>>'{admission,routing_scope}', '') || '|'
       || coalesce(current#>>'{admission,routing_decision,mode}', '') || '|'

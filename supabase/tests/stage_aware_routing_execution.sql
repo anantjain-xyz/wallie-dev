@@ -471,15 +471,9 @@ select is(pg_temp.run_runtime(run_id), 'codex/gpt-5.5', 'session scope: approval
 from plain_ship;
 select pg_temp.finish_job(pg_temp.queued_job(run_id)) from plain_ship;
 
--- Workflow join and repository validation attempts pass the stage they start
--- (the join marker's stage; the validation subject's current stage). Their
--- workflow fixtures live in the workflow suites, which run unchanged.
-select ok((select prosrc ~ 'effective_factory_routing_execution\(p_workspace_id,marker\.factory_id,p_session_id,marker\.stage_id\)'
-    from pg_proc where oid = 'public.start_factory_workflow_join_attempt(uuid,uuid,uuid,integer,timestamptz)'::regprocedure),
-  'a workflow join resolves the routing of its marker stage');
-select ok((select prosrc ~ 'effective_factory_routing_execution\(p_workspace_id, target\.factory_id, p_session_id, subject\.current_stage_id\)'
-    from pg_proc where oid = 'internal.start_factory_workflow_repository_validation_attempt(uuid,uuid,uuid,integer,timestamptz)'::regprocedure),
-  'a repository validation resolves the routing of the stage it starts');
+-- Workflow join and repository validation attempts start on the routing of
+-- the stage they run. They need the workflow fixtures, so those tests live in
+-- stage_routing_workflow_join.sql and stage_routing_workflow_repository.sql.
 
 -- Credential and MCP resolution --------------------------------------------------------------
 --
