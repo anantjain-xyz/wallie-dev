@@ -373,6 +373,12 @@ save the price and freeze a new comparison.
 | `GET /api/workspaces/{workspaceId}/benchmark-model-prices?modelKey={key}` | Returns the current `price` or `null` and whether the caller `canManage` prices. Prices are decimal strings.                                                   |
 | `PUT /api/workspaces/{workspaceId}/benchmark-model-prices`                | Send `modelKey`, `expectedRevision`, `inputUsdPerMillion`, `cachedInputUsdPerMillion` (or `null`), `outputUsdPerMillion` as decimal strings, and `sourceNote`. |
 
+Send `expectedRevision: 0` for a model's first price and the current
+`price.revision` afterwards. A save based on an older revision returns HTTP 409;
+reload the price before retrying. A freeze and a price save for the same model
+never interleave: every candidate of one model in a comparison pins the same
+revision.
+
 The frontier contains configurations for which the eligible candidates offer
 no cheaper matching quality and no better quality at the same cost. The
 recommendation favors the cheapest qualifying frontier point and reports its
