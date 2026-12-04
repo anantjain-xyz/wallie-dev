@@ -7264,7 +7264,7 @@ export type Database = {
           {
             foreignKeyName: "session_factory_routing_overrides_session_id_fkey"
             columns: ["session_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "session_factory_admission_inputs"
             referencedColumns: ["session_id"]
           },
