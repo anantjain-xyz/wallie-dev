@@ -125,7 +125,7 @@ const expectedWorkflows: readonly ExpectedWorkflow[] = [
         },
         "browser-screenshot-runtime": {
           "runs-on": "ubuntu-22.04",
-          "timeout-minutes": 10,
+          "timeout-minutes": 15,
           env: {
             WALLIE_REQUIRE_BROWSER_CAPTURE_TESTS: "1",
             WALLIE_REQUIRE_BROWSER_VIDEO_TESTS: "1",
@@ -134,11 +134,11 @@ const expectedWorkflows: readonly ExpectedWorkflow[] = [
             ...setupSteps,
             {
               name: "Install Chromium",
-              run: "pnpm exec playwright-core install --with-deps chromium",
+              run: "bash scripts/ci/bounded-retry.sh 120 pnpm exec playwright-core install chromium",
             },
             {
-              name: "Install FFmpeg",
-              run: "sudo apt-get update && sudo apt-get install --yes ffmpeg",
+              name: "Install Chromium system dependencies and FFmpeg",
+              run: "bash scripts/ci/install-browser-runtime-packages.sh",
             },
             {
               name: "Verify browser evidence with Chromium and FFmpeg",
