@@ -32,6 +32,8 @@ Each started run has independent token and cost provenance:
 | `estimated`   | A bounded estimate with a required estimation revision. A later measured value replaces rather than adds to it. |
 | `unavailable` | No trustworthy total exists. Stored numeric totals remain `NULL`; they are never zero.                          |
 
+Run cost provenance has no priced state. Benchmark comparisons can derive a separate **priced** cost from a trial's measured tokens and a workspace model price pinned at freeze; it never changes a run's recorded cost, session or workspace aggregates, or budget enforcement. See [model prices](./benchmark-suites.md#model-prices).
+
 `record_session_run_usage` is service-only and fenced to the exact `(job_id, attempt_count, run_id)`. It runs before checkpoint publication and on unsuccessful completion, so failure and cancellation do not discard reported usage. A measured value cannot be downgraded to an estimate. Terminal runs record finalization time and a fixed unavailable reason where needed.
 
 Workspace and session aggregates derive from run rows, including successful, failed, and canceled executions. Queued unstarted placeholders are excluded. Known values are summed once; unavailable coverage and estimated contributions are explicit. Partial aggregates use `+` and a partial/estimated label rather than presenting unknown data as complete or `$0.00`.

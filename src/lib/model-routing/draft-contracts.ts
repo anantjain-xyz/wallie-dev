@@ -20,8 +20,8 @@ export const routingDraftResponseSchema = z.strictObject({
   canonicalDigest: hash,
 });
 
-export const routingDraftEvidenceSchema = z.strictObject({
-  version: z.literal(1),
+const decimalUsd = z.string().regex(/^\d+(?:\.\d+)?$/);
+const routingDraftEvidenceFields = {
   experimentId: id,
   candidateKey: hash,
   suite: z.strictObject({
@@ -40,11 +40,52 @@ export const routingDraftEvidenceSchema = z.strictObject({
   capturedAt: z.string().datetime({ offset: true }),
   qualityPassRateBps: z.number().int().min(0).max(10_000),
   resolvedTrials: count,
-  measuredMeanCostUsd: z.string().regex(/^\d+(?:\.\d+)?$/),
   constraints: modelRoutingConstraintsSchema,
   p95WallLatencyMs: z.number().int().nonnegative().nullable(),
   isRecommended: z.boolean(),
-});
+};
+
+/**
+ * Version 1 receipts carry measured cost. Version 2 receipts carry cost priced
+ * from measured tokens and the exact price revisions pinned when the comparison
+ * was frozen. Priced cost is never reported as measured.
+ */
+export const routingDraftEvidenceSchema = z.discriminatedUnion("version", [
+  z.strictObject({
+    version: z.literal(1),
+    ...routingDraftEvidenceFields,
+    measuredMeanCostUsd: decimalUsd,
+  }),
+  z.strictObject({
+    version: z.literal(2),
+    ...routingDraftEvidenceFields,
+    meanCostUsd: decimalUsd,
+    costProvenance: z.literal("priced"),
+    priceRevisionIds: z.array(id).min(1).max(16),
+  }),
+]);
 
 export type RoutingDraftRequest = z.infer<typeof routingDraftRequestSchema>;
 export type RoutingDraftEvidence = z.infer<typeof routingDraftEvidenceSchema>;
+
+export type RoutingEvidenceCost = {
+  provenance: "measured" | "priced";
+  meanCostUsd: string;
+  priceRevisionIds: string[];
+};
+
+/** Reads the mean cost and its provenance from either receipt version. */
+export function routingEvidenceCost(evidence: RoutingDraftEvidence): RoutingEvidenceCost {
+  return evidence.version === 1
+    ? { provenance: "measured", meanCostUsd: evidence.measuredMeanCostUsd, priceRevisionIds: [] }
+    : {
+        provenance: evidence.costProvenance,
+        meanCostUsd: evidence.meanCostUsd,
+        priceRevisionIds: evidence.priceRevisionIds,
+      };
+}
+
+export const routingEvidenceCostLabels = {
+  measured: "Measured mean cost",
+  priced: "Priced mean cost",
+} as const satisfies Record<RoutingEvidenceCost["provenance"], string>;

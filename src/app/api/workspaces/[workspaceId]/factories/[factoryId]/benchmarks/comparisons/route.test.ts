@@ -373,7 +373,7 @@ describe("benchmark comparison endpoints", () => {
         snapshotAt: createdAt,
         suite,
         policy: {
-          revision: "measured-usd-v1",
+          revision: "measured-or-priced-usd-v2",
           qualityFloorBps: 8501,
           minimumResolved: 3,
           costBasis: "execution_plus_selected_judge",
@@ -397,6 +397,7 @@ describe("benchmark comparison endpoints", () => {
           candidateCount: 0,
           meanCostUsd: null,
           passRateBps: null,
+          costProvenance: null,
         },
         items: [],
         nextCursor: null,

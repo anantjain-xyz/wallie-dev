@@ -34,6 +34,11 @@ type Spec = {
   running?: number;
   pending?: number;
   unavailableCost?: number;
+  /** Trials whose execution dollars are priced from a pinned workspace price. */
+  pricedTrials?: number;
+  pricedUsd?: string;
+  canonicalModelKey?: string | null;
+  priceRevision?: BenchmarkFrontier["items"][number]["priceRevision"];
 };
 
 const slots = 12;
@@ -106,7 +111,7 @@ export function buildFrontier(
     snapshotAt: "2026-11-30T10:00:00Z",
     suite: { id: fixtureId(2), revisionId: fixtureId(3), revisionNumber: 3, name: "Holdout suite" },
     policy: {
-      revision: "measured-usd-v1",
+      revision: "measured-or-priced-usd-v2",
       qualityFloorBps: 8_000,
       minimumResolved: 2,
       costBasis: "execution_plus_selected_judge",
@@ -131,6 +136,9 @@ export function buildFrontier(
           candidateCount: recommended.length,
           meanCostUsd: recommended[0].cost,
           passRateBps: Math.floor((recommended[0].pass / slots) * 10_000),
+          costProvenance: recommended.some(({ pricedTrials }) => pricedTrials)
+            ? "priced"
+            : "measured",
           ...recommendation,
         }
       : {
@@ -140,6 +148,7 @@ export function buildFrontier(
           candidateCount: 0,
           meanCostUsd: null,
           passRateBps: null,
+          costProvenance: null,
           ...recommendation,
         },
     items: specs.map((spec) => {
@@ -149,6 +158,9 @@ export function buildFrontier(
       return {
         ...identity(spec),
         plannedRuntime: "workerd",
+        canonicalModelKey:
+          spec.canonicalModelKey === undefined ? `openai/${spec.model}` : spec.canonicalModelKey,
+        priceRevision: spec.priceRevision ?? null,
         counts: {
           planned: slots,
           eligible: slots,
@@ -170,12 +182,16 @@ export function buildFrontier(
         cost: {
           measuredUsd: spec.cost,
           estimatedUsd: null,
+          pricedUsd: spec.pricedTrials ? (spec.pricedUsd ?? "0") : null,
           meanCostUsd: spec.cost,
-          measuredTrials: spec.cost === null ? 0 : slots - (spec.unavailableCost ?? 0),
+          measuredTrials:
+            spec.cost === null ? 0 : slots - (spec.unavailableCost ?? 0) - (spec.pricedTrials ?? 0),
           estimatedTrials: 0,
+          pricedTrials: spec.pricedTrials ?? 0,
           unavailableTrials: spec.unavailableCost ?? 0,
           pendingTrials: 0,
           neverStartedTrials: 0,
+          provenance: spec.cost === null ? null : spec.pricedTrials ? "priced" : "measured",
         },
         spread: {
           qualityRepetitions: spec.range ? 3 : 0,
