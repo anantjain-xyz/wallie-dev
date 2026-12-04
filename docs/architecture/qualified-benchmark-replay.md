@@ -87,6 +87,10 @@ A factory manager provisions the connection with `POST /api/workspaces/{workspac
 
 Use the same dated OpenAI snapshot in both candidates. Codex uses its bare model ID. OpenCode registers `openai/<model-id>` as both its main and small model. Select Workerd for both candidates, an eligible captured task, and a `blocked` replay policy. Configure the schedule with `runnerRevision: "openai-responses-v1"`, the exact `inferenceConnectionRevision`, and a positive execution reserve.
 
+## Provider facts
+
+Each side keeps upstream provider facts in one registry. TypeScript reads them from [`inference-providers.ts`](../../src/lib/factory-benchmarks/inference-providers.ts). The database reads the runner revision, dated model ID pattern, and canonical model key prefix from `internal.benchmark_inference_providers`, which only migrations write. Parity tests in Vitest and pgTAP keep the two registries equal. Only `openai` exists.
+
 ## Verify what a trial records
 
 - Workerd restores the exact source in a disposable sandbox. It removes Git credentials, verifies deny-all egress, then allows only the `api.openai.com` proxy rule. A one-use canary binds the signed sandbox ID. Workerd verifies denied egress before the relay can authorize inference or the CLI receives the task prompt.
