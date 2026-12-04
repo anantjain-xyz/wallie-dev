@@ -1,0 +1,197 @@
+// @vitest-environment jsdom
+
+import "@testing-library/jest-dom/vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { formatUtcDate } from "@/components/insights/format";
+import { PortalRootProvider } from "@/components/ui/portal-root";
+import {
+  benchmarkModelPriceUpdateSchema,
+  type BenchmarkModelPrice,
+} from "@/lib/benchmark-model-prices/contracts";
+
+import { fixtureId } from "./benchmark-comparison.fixtures";
+import type { ModelPriceRow } from "./benchmark-model-price-model";
+import { BenchmarkModelPrices } from "./benchmark-model-prices";
+
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+
+const workspaceId = fixtureId(1);
+const current: BenchmarkModelPrice = {
+  id: fixtureId(90),
+  modelKey: "openai/model-small",
+  revision: 2,
+  inputUsdPerMillion: "2.5",
+  cachedInputUsdPerMillion: null,
+  outputUsdPerMillion: "10.000000",
+  sourceNote: "Provider price list",
+  createdBy: fixtureId(91),
+  createdAt: "2026-12-02T09:00:00Z",
+};
+const pinned = { id: fixtureId(92), revision: 1, createdAt: "2026-11-20T09:00:00Z" };
+const rows: ModelPriceRow[] = [
+  {
+    modelKey: "openai/model-small",
+    configurationCount: 2,
+    pinned,
+    current,
+    unavailableCount: 0,
+    pricedCount: 2,
+    status: "pinned-newer-saved",
+  },
+  {
+    modelKey: "openai/model-tiny",
+    configurationCount: 1,
+    pinned: null,
+    current: null,
+    unavailableCount: 1,
+    pricedCount: 0,
+    status: "none",
+  },
+];
+
+function renderPrices(canManage: boolean) {
+  return render(
+    <PortalRootProvider>
+      <BenchmarkModelPrices canManage={canManage} rows={rows} workspaceId={workspaceId} />
+    </PortalRootProvider>,
+  );
+}
+
+beforeEach(() => refresh.mockReset());
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("model prices section", () => {
+  it("explains pinning and shows prices read-only to members who cannot manage", () => {
+    renderPrices(false);
+    const section = screen.getByRole("region", { name: "Model prices" });
+    expect(section).toHaveTextContent(
+      "A comparison keeps the prices that were current when it was frozen, so a new price applies only to comparisons frozen after it is saved.",
+    );
+    expect(section).toHaveTextContent(
+      "To get priced cost here, save a price and freeze a new comparison.",
+    );
+    const small = within(section).getByRole("article", { name: "openai/model-small" });
+    expect(small).toHaveTextContent(
+      `This comparison prices cost with the price entered on ${formatUtcDate(pinned.createdAt)}. The newer price applies to comparisons frozen after it was saved.`,
+    );
+    expect(small).toHaveTextContent("$2.5 per million tokens");
+    expect(small).toHaveTextContent("Billed at the input price");
+    expect(small).toHaveTextContent("$10.000000 per million tokens");
+    const tiny = within(section).getByRole("article", { name: "openai/model-tiny" });
+    expect(tiny).toHaveTextContent("1 configuration on this page, 1 with cost unavailable");
+    expect(tiny).toHaveTextContent(
+      "No price entered, so cost stays unavailable where no dollars were measured.",
+    );
+    expect(within(section).queryByRole("button")).toBeNull();
+    expect(section).toHaveTextContent("Only workspace owners and admins can enter model prices.");
+  });
+
+  it("lets a manager save a price with the revision it was editing", async () => {
+    const fetchPrice = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        Response.json(
+          { error: "The model price changed. Reload the saved price before editing again." },
+          { status: 409 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ price: { ...current, revision: 3, id: fixtureId(93) }, canManage: true }),
+      );
+    vi.stubGlobal("fetch", fetchPrice);
+    renderPrices(true);
+
+    const trigger = screen.getByRole("button", { name: "Update price for openai/model-small" });
+    fireEvent.click(trigger);
+    const dialog = within(screen.getByRole("dialog", { name: "Update model price" }));
+    expect(
+      dialog.getByText(/this price applies to comparisons frozen after it is saved/),
+    ).toBeVisible();
+    expect(dialog.getByRole("textbox", { name: "Input" })).toHaveValue("2.5");
+    expect(dialog.getByRole("textbox", { name: "Cached input (optional)" })).toHaveValue("");
+    expect(dialog.getByRole("textbox", { name: "Output" })).toHaveValue("10.000000");
+    fireEvent.change(dialog.getByRole("textbox", { name: "Input" }), {
+      target: { value: "1.25" },
+    });
+    fireEvent.change(dialog.getByRole("textbox", { name: "Cached input (optional)" }), {
+      target: { value: "0.125" },
+    });
+    fireEvent.change(dialog.getByRole("textbox", { name: "Source note" }), {
+      target: { value: "Provider price list, 3 Dec" },
+    });
+
+    fireEvent.click(dialog.getByRole("button", { name: "Save price" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent("The model price changed.");
+    expect(refresh).not.toHaveBeenCalled();
+
+    fireEvent.click(dialog.getByRole("button", { name: "Save price" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Price saved. It applies to comparisons frozen from now on.",
+    );
+    await waitFor(() => expect(trigger).toHaveFocus());
+
+    const [endpoint, options] = fetchPrice.mock.calls[1];
+    expect(endpoint).toBe(`/api/workspaces/${workspaceId}/benchmark-model-prices`);
+    expect(options?.method).toBe("PUT");
+    expect(benchmarkModelPriceUpdateSchema.parse(JSON.parse(String(options?.body)))).toEqual({
+      modelKey: "openai/model-small",
+      expectedRevision: 2,
+      inputUsdPerMillion: "1.25",
+      cachedInputUsdPerMillion: "0.125",
+      outputUsdPerMillion: "10.000000",
+      sourceNote: "Provider price list, 3 Dec",
+    });
+  });
+
+  it("enters a first price with no cached price and rejects an ambiguous amount", async () => {
+    const fetchPrice = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        Response.json({ price: { ...current, modelKey: "openai/model-tiny" }, canManage: true }),
+      );
+    vi.stubGlobal("fetch", fetchPrice);
+    renderPrices(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Enter price for openai/model-tiny" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Enter model price" }));
+    const form = dialog.getByRole("button", { name: "Save price" }).closest("form")!;
+    fireEvent.change(dialog.getByRole("textbox", { name: "Input" }), {
+      target: { value: "1.2345678" },
+    });
+    fireEvent.change(dialog.getByRole("textbox", { name: "Output" }), {
+      target: { value: "4" },
+    });
+    fireEvent.change(dialog.getByRole("textbox", { name: "Source note" }), {
+      target: { value: "Contract rate" },
+    });
+    fireEvent.submit(form);
+    expect(await dialog.findByRole("alert")).toHaveTextContent(
+      "Enter a dollar amount with up to six decimal places.",
+    );
+    expect(fetchPrice).not.toHaveBeenCalled();
+
+    fireEvent.change(dialog.getByRole("textbox", { name: "Input" }), {
+      target: { value: "1.25" },
+    });
+    fireEvent.submit(form);
+    await waitFor(() => expect(fetchPrice).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(String(fetchPrice.mock.calls[0][1]?.body))).toMatchObject({
+      modelKey: "openai/model-tiny",
+      expectedRevision: 0,
+      cachedInputUsdPerMillion: null,
+    });
+  });
+
+  it("renders nothing when no configuration has an exact model key", () => {
+    render(<BenchmarkModelPrices canManage rows={[]} workspaceId={workspaceId} />);
+    expect(screen.queryByRole("region", { name: "Model prices" })).toBeNull();
+  });
+});

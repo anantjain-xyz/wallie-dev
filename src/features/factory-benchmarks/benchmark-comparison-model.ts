@@ -150,7 +150,7 @@ export function exclusionLabel(
     unverified_judge_profile: "Judge profile could not be verified",
     mixed_judge_profile: "Judge profiles differ across scored trials",
     insufficient_samples: "Fewer resolved trials than required",
-    unavailable_cost: "Measured cost is unavailable for one or more trials",
+    unavailable_cost: "No measured or priced cost for one or more trials",
     estimated_cost: "One or more trials have estimated cost",
     below_quality_floor: `Below the ${passRate(qualityFloorBps, 2)} floor`,
   }[reason];

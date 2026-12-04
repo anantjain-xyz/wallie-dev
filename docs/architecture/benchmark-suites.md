@@ -368,6 +368,18 @@ model. Later price saves never change an existing comparison. A comparison
 frozen before a price was saved keeps unavailable cost. To get priced cost,
 save the price and freeze a new comparison.
 
+On a finished comparison page, the **Model prices** section lists each exact
+model key on the current page of configurations. It shows the price this
+comparison pinned, the workspace's current price, and what the difference
+means for this comparison. Owners and admins enter or update a price there
+(input, optional cached input, and output per million tokens, plus a source
+note); other members see it read only. A "Cost unavailable" cell, a verdict
+that ranks nothing for lack of cost, and a routing draft rejected for missing
+cost each link to that section. Cost cells label each mean **Measured** or
+**Priced**, and priced cells add "Tokens measured in each trial × the price
+entered on {date}". The routing draft evidence panel in Factory definition
+labels a version 2 receipt's cost as priced.
+
 | Request                                                                   | Parameters and result                                                                                                                                          |
 | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api/workspaces/{workspaceId}/benchmark-model-prices?modelKey={key}` | Returns the current `price` or `null` and whether the caller `canManage` prices. Prices are decimal strings.                                                   |
@@ -392,6 +404,16 @@ that ran. Routing and approvals remain separate operator decisions.
 The live OpenAI Responses relay currently records provider token coverage but
 no provider dollar cost. Without a pinned price, the cost and recommendation
 for those candidates stay unavailable.
+
+### Rollout
+
+Apply the priced-cost migration and deploy the app together. The frontier
+response changed shape (policy revision `measured-or-priced-usd-v2`) and its
+contract is strict on both sides, so while the database and the app run
+different versions the Benchmarks frontier view shows its error state. Nothing
+is written in that window. Once a routing draft based on priced cost has been
+saved (a version 2 receipt), do not roll the app back past this change: earlier
+versions cannot read that receipt.
 
 ## Inspect trial evidence
 

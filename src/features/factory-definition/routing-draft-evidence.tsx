@@ -88,6 +88,12 @@ export function RoutingDraftEvidencePanel({
             />
           )}
         </MetadataList>
+        {cost.provenance === "priced" ? (
+          <p className="type-secondary mt-3 text-muted">
+            Priced: tokens measured in each trial × the model price pinned when the comparison was
+            frozen.
+          </p>
+        ) : null}
         <div className="flex flex-wrap gap-2">
           <Link className="ui-button" href={hrefs.comparison}>
             Open exact comparison configuration

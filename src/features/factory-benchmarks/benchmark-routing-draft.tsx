@@ -18,6 +18,11 @@ import { InlineActionMessage } from "@/features/settings/settings-ui";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { useApiAction } from "@/features/settings/use-api-action";
 import {
+  MODEL_PRICES_ANCHOR,
+  MODEL_PRICES_HEADING,
+  routingDraftCostHint,
+} from "@/features/factory-benchmarks/benchmark-model-price-model";
+import {
   routingDraftRequestSchema,
   routingDraftResponseSchema,
   type RoutingDraftRequest,
@@ -27,9 +32,11 @@ import { workspaceFactoryDefinitionPath } from "@/lib/routes";
 type Candidate = {
   key: string;
   label: string;
-  /** Measured values shown as hints beside the optional ceilings. */
+  /** Measured or priced values shown as hints beside the optional ceilings. */
   measuredCost?: string | null;
   measuredP95?: string | null;
+  /** Whether `measuredCost` was measured in dollars or priced from measured tokens. */
+  costProvenance?: "measured" | "priced" | null;
 };
 
 type RoutingDraftSelection = (candidate: Candidate, trigger: HTMLButtonElement) => void;
@@ -95,8 +102,10 @@ export function BenchmarkRoutingDraft({
   const [draftId, setDraftId] = useState<string | null>(null);
   const request = useRef<{ key: string; id: string } | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
+  const focusPrices = useRef(false);
   const costHintId = useId();
   const p95HintId = useId();
+  const costErrorHint = message?.kind === "error" ? routingDraftCostHint(message.text) : null;
   const {
     workspaceId,
     workspaceSlug,
@@ -205,6 +214,11 @@ export function BenchmarkRoutingDraft({
           dismissible={!action.isBusy}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
+            if (focusPrices.current) {
+              focusPrices.current = false;
+              document.getElementById(MODEL_PRICES_HEADING)?.focus();
+              return;
+            }
             trigger.current?.focus();
           }}
           title="Draft routing change"
@@ -228,6 +242,23 @@ export function BenchmarkRoutingDraft({
           ) : (
             <form className="space-y-4" onChange={() => setMessage(null)} onSubmit={submit}>
               <InlineActionMessage message={message} />
+              {costErrorHint ? (
+                <p className="type-secondary text-muted">
+                  {costErrorHint}{" "}
+                  <a
+                    className="font-medium text-accent underline underline-offset-4"
+                    href={`#${MODEL_PRICES_ANCHOR}`}
+                    onClick={() => {
+                      // Hand focus to the price section rather than back to the trigger.
+                      trigger.current = null;
+                      focusPrices.current = true;
+                      setCandidate(null);
+                    }}
+                  >
+                    Go to model prices
+                  </a>
+                </p>
+              ) : null}
               <fieldset
                 aria-busy={action.isBusy}
                 className="min-w-0 space-y-4"
@@ -318,7 +349,9 @@ export function BenchmarkRoutingDraft({
                   {candidate?.measuredCost || candidate?.measuredP95 ? (
                     <>
                       <span className="type-annotation text-muted" id={costHintId}>
-                        {candidate.measuredCost ? `Measured ${candidate.measuredCost}` : null}
+                        {candidate.measuredCost
+                          ? `${candidate.costProvenance === "priced" ? "Priced" : "Measured"} ${candidate.measuredCost}`
+                          : null}
                       </span>
                       <span className="type-annotation text-muted" id={p95HintId}>
                         {candidate.measuredP95 ? `Measured ${candidate.measuredP95}` : null}

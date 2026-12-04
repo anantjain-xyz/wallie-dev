@@ -42,6 +42,12 @@ import {
   BenchmarkComparisonResume,
   BenchmarkComparisonStart,
 } from "@/features/factory-benchmarks/benchmark-comparison-start";
+import {
+  MODEL_PRICES_ANCHOR,
+  modelPriceRows,
+} from "@/features/factory-benchmarks/benchmark-model-price-model";
+import { BenchmarkModelPrices } from "@/features/factory-benchmarks/benchmark-model-prices";
+import { loadCurrentBenchmarkModelPrices } from "@/features/factory-benchmarks/benchmark-model-prices-data";
 import { BenchmarkTrialRefresh } from "@/features/factory-benchmarks/benchmark-trial-refresh";
 import { loadBenchmarkScope } from "@/features/factory-benchmarks/suites-data";
 import {
@@ -198,7 +204,13 @@ export default async function BenchmarkComparisonPage({
 
   const fetchSchedulePins =
     scope.canEdit && comparison.scheduleState === "unconfigured" && comparison.counts.eligible > 0;
-  const [definitions, policy, schedulePins] = await Promise.all([
+  const requiresScorerChoice =
+    comparison.scorers.length > 1 && !frontierQuery.data.scorerRevisionId;
+  const mode = comparisonMode(frontier, comparison, requiresScorerChoice);
+  const modelKeys = frontier.items.flatMap(({ canonicalModelKey }) =>
+    canonicalModelKey ? [canonicalModelKey] : [],
+  );
+  const [definitions, policy, schedulePins, currentPrices] = await Promise.all([
     loadBenchmarkDefinitionChoices({
       supabase: scope.supabase,
       workspaceId,
@@ -227,6 +239,10 @@ export default async function BenchmarkComparisonPage({
           .eq("experiment_id", comparison.experimentId)
           .limit(100)
       : null,
+    // Prices only matter once there is a result to price.
+    mode === "result"
+      ? loadCurrentBenchmarkModelPrices(scope.supabase, workspaceId, modelKeys)
+      : new Map(),
   ]);
   if (policy.error) throw policy.error;
   if (schedulePins?.error) throw schedulePins.error;
@@ -257,9 +273,6 @@ export default async function BenchmarkComparisonPage({
       <BenchmarkScheduleHandoffNote handoff={scheduleHandoff} />
     ) : null;
 
-  const requiresScorerChoice =
-    comparison.scorers.length > 1 && !frontierQuery.data.scorerRevisionId;
-  const mode = comparisonMode(frontier, comparison, requiresScorerChoice);
   const names = configurationNames(comparisonIdentities(frontier, comparison));
   const definitionLabelsByRevision = new Map(
     definitions.map(({ id, digest, label }) => [`${id}:${digest}`, label]),
@@ -299,6 +312,8 @@ export default async function BenchmarkComparisonPage({
       : undefined;
   const showRoute = mode === "result" && routingDraft !== undefined && canRoute(frontier);
   const showGiveUp = mode === "result" && hasGiveUp(frontier);
+  const priceRows = mode === "result" ? modelPriceRows(frontier.items, currentPrices) : [];
+  const pricesHref = priceRows.length ? `#${MODEL_PRICES_ANCHOR}` : undefined;
   const configurationFirstHref = configurationCursor
     ? `${href({ afterFrontierCandidateKey: undefined })}#cost-quality-frontier`
     : undefined;
@@ -391,6 +406,7 @@ export default async function BenchmarkComparisonPage({
           frontier={frontier}
           mode={mode}
           names={names}
+          pricesHref={pricesHref}
           routingAvailable={showRoute}
           scheduleAction={scheduleAction}
           scheduleNote={scheduleNote}
@@ -432,6 +448,7 @@ export default async function BenchmarkComparisonPage({
               names={names}
               nextHref={configurationNextHref}
               number={next()}
+              pricesHref={pricesHref}
             />
             {showRoute && routingDraft ? (
               <RouteWorkSection
@@ -445,6 +462,11 @@ export default async function BenchmarkComparisonPage({
                 routingDraft={routingDraft}
               />
             ) : null}
+            <BenchmarkModelPrices
+              canManage={isWorkspaceOperator(access.currentMember)}
+              rows={priceRows}
+              workspaceId={workspaceId}
+            />
           </>
         ) : null}
         <BenchmarkComparisonTrials
