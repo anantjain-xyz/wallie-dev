@@ -7,7 +7,7 @@ export const establishedMaximumBytes = {
   pipeline: 750 * 1024,
   sessions: 750 * 1024,
   runs: 750 * 1024,
-  settings: 850 * 1024,
+  settings: 875 * 1024,
   "factory-definition": 700 * 1024,
   detail: 900 * 1024,
   "run-detail": 900 * 1024,

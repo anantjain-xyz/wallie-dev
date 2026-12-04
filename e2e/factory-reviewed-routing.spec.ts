@@ -178,10 +178,9 @@ test("activates a reviewed routing draft, audits a one-task override and preserv
           ),
         );
         const policy = document.source.modelRouting;
-        const primaryRule = policy?.rules.find(
-          ({ id }) => id === document.routingDraftEvidence?.ruleId,
-        );
-        if (!policy || !primaryRule || !document.routingDraftEvidence)
+        const [receipt] = document.routingDraftReceipts ?? [];
+        const primaryRule = policy?.rules.find(({ id }) => id === receipt?.ruleId);
+        if (!policy || !primaryRule || !receipt)
           throw new Error("The exact draft evidence is unavailable.");
         const { data, error } = await admin
           .from("factory_benchmark_experiment_candidates")

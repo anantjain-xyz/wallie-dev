@@ -8,6 +8,10 @@ import { DefinitionPanel } from "@/features/factory-definition/definition-sectio
 import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
 import type { FactoryEditorDocument } from "@/lib/factory-definitions/editor-contracts";
 import {
+  routingConfigurationKey,
+  type NamedReference,
+} from "@/lib/factory-definitions/named-reference-contracts";
+import {
   routingDecisionReasonLabels,
   routingPreviewRequestSchema,
   routingPreviewResponseSchema,
@@ -19,6 +23,7 @@ import {
   FactoryEditorRequestError,
   fetchFactoryEditor,
 } from "./editor-requests";
+import { displayedReference, findReference } from "./named-references";
 
 type PreviewState =
   | { kind: "idle" }
@@ -37,13 +42,16 @@ const staleMessage =
 
 /**
  * `stage` is the previewed stage under per-stage routing, where an escalated
- * stage runs unrouted instead of refusing admission.
+ * stage runs unrouted instead of refusing admission, and a stage without a
+ * rule records no decision at all.
  */
 function PreviewDecision({
   decision,
+  references,
   stage,
 }: {
   decision: RoutingDecisionEvaluation | null;
+  references: readonly NamedReference[];
   stage?: { name: string; slug: string };
 }) {
   if (!decision) {
@@ -57,16 +65,26 @@ function PreviewDecision({
     );
   }
   const configuration = decision.configuration;
+  const unruledStage =
+    stage !== undefined &&
+    decision.disposition === "escalated" &&
+    (decision.reason === "unmatched_class" || decision.reason === "no_rule");
   return (
     <div className="space-y-3">
       <h4 className="text-sm font-medium">
-        {decision.disposition === "selected" ? selectedLabels[decision.source] : "Escalated"}
+        {decision.disposition === "selected"
+          ? selectedLabels[decision.source]
+          : unruledStage
+            ? "No rule for this stage"
+            : "Escalated"}
       </h4>
       {stage ? (
         <p className="type-secondary">
           {decision.disposition === "selected"
             ? `The ${stage.name} stage is routed by the rule for class ${stage.slug}.`
-            : `The ${stage.name} stage runs unrouted on the definition agent.`}
+            : unruledStage
+              ? `The ${stage.name} stage has no rule for class ${stage.slug}, so no routing decision is recorded. It runs unrouted on the definition agent.`
+              : `The ${stage.name} stage's rule escalates, so the stage runs unrouted on the definition agent.`}
         </p>
       ) : null}
       <p className="type-secondary text-muted">{routingDecisionReasonLabels[decision.reason]}</p>
@@ -90,7 +108,21 @@ function PreviewDecision({
               label="Worker runtime"
               value={configuration.workerRuntime === "node" ? "Node.js" : "Cloudflare Workers"}
             />
+            <MetadataItem
+              label="Benchmark configuration"
+              value={displayedReference(
+                findReference(references, routingConfigurationKey(configuration)),
+                `Definition revision ${configuration.definitionRevisionId.slice(0, 8)}`,
+              )}
+            />
           </>
+        ) : null}
+        {decision.benchmarkCandidateKey ? (
+          <MetadataItem
+            label="Benchmark candidate"
+            value={decision.benchmarkCandidateKey.slice(0, 12)}
+            monospace
+          />
         ) : null}
       </MetadataList>
     </div>
@@ -103,12 +135,15 @@ export function FactoryRoutingPreview({
   disabled,
   disabledReason,
   draft,
+  references = [],
 }: {
   activationNumber: number;
   api: string;
   disabled: boolean;
   disabledReason: string | null;
   draft: FactoryEditorDocument | null;
+  /** Already loaded routing configuration references, to name a selected configuration. */
+  references?: readonly NamedReference[];
 }) {
   const [taskClassSlug, setTaskClassSlug] = useState(draft?.source.stages[0]?.slug ?? "");
   const [state, setState] = useState<PreviewState>({ kind: "idle" });
@@ -242,6 +277,7 @@ export function FactoryRoutingPreview({
               {state.kind === "result" && !disabled ? (
                 <PreviewDecision
                   decision={state.decision}
+                  references={references}
                   {...(previewedStage ? { stage: previewedStage } : {})}
                 />
               ) : null}

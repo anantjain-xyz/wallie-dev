@@ -174,7 +174,7 @@ test("qualifies an exact benchmark candidate and rolls back its canary while an 
       const taskClass = document.source.modelRouting?.taskClasses.find(
         ({ slug }) => slug === taskClassSource.slug,
       );
-      const evidence = document.routingDraftEvidence;
+      const [evidence] = document.routingDraftReceipts ?? [];
       if (!taskClass || !evidence)
         throw new Error("The draft did not retain exact routing evidence.");
       expect(evidence).toMatchObject({

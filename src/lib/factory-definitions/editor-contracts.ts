@@ -3,7 +3,7 @@ import { z } from "zod";
 import { deliveryRequirementsSchema } from "@/lib/delivery-policy/contracts";
 import { executionRequirementsSchema } from "@/lib/execution-policy/contracts";
 import { routingCanarySummarySchema } from "@/lib/model-routing/canary-contracts";
-import { routingDraftEvidenceSchema } from "@/lib/model-routing/draft-contracts";
+import { routingDraftReceiptsSchema } from "@/lib/model-routing/draft-contracts";
 import { routingQualificationStatusSchema } from "@/lib/model-routing/qualification-status";
 import { sandboxProviderSchema } from "@/lib/sandbox-connections/contracts";
 
@@ -45,7 +45,8 @@ const documentSchema = contentSchema.extend({
       canary: routingCanarySummarySchema.nullable(),
     })
     .optional(),
-  routingDraftEvidence: routingDraftEvidenceSchema.optional(),
+  /** One receipt per routing rule whose benchmark evidence a person reviewed. */
+  routingDraftReceipts: routingDraftReceiptsSchema.optional(),
   routingQualification: routingQualificationStatusSchema.optional(),
 });
 

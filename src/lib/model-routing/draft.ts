@@ -35,6 +35,9 @@ async function readRoutingRequestDraft(
     .eq("workspace_id", workspaceId)
     .eq("factory_id", factoryId)
     .eq("request_id", requestId)
+    // A receipt carried to a later draft keeps its request id; the request's
+    // own draft holds the receipt it wrote.
+    .is("carried_from_draft_id", null)
     .maybeSingle();
   if (prior.error) throw prior.error;
   if (!prior.data) return null;

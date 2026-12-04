@@ -16,7 +16,7 @@
   },
   {
     "route": "/w/[workspaceSlug]/settings",
-    "firstLoadUncompressedJsBytes": 1320401,
+    "firstLoadUncompressedJsBytes": 1346001,
     "firstLoadChunkPaths": [".next/static/chunks/settings.js"]
   },
   {

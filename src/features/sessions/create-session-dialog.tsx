@@ -129,12 +129,14 @@ function routingTargetKey({ ruleId, target, stageId }: OverrideTarget, stageScop
 
 /** Under per-stage routing `stageName` names the one stage the target overrides. */
 function routingTargetLabel(
-  { target, modelKey, harness, workerRuntime }: OverrideTarget,
+  { target, modelKey, harness, workerRuntime, definitionRevisionId }: OverrideTarget,
   stageName?: string,
 ) {
   const role = target === "primary" ? "Primary" : "Fallback";
   const runtime = workerRuntime === "node" ? "Node.js" : "Cloudflare Workers";
-  const label = `${role} · ${modelKey} · ${AGENT_PROVIDER_LABELS[harness]} · ${runtime}`;
+  // Two benchmark configurations can share a model; their definition revisions differ.
+  const revision = definitionRevisionId ? ` · revision ${definitionRevisionId.slice(0, 8)}` : "";
+  const label = `${role} · ${modelKey} · ${AGENT_PROVIDER_LABELS[harness]} · ${runtime}${revision}`;
   return stageName === undefined ? label : `${stageName} stage · ${label}`;
 }
 

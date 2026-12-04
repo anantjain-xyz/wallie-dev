@@ -56,7 +56,7 @@ export function buildRoutingOverrideOptions({
 
     for (const item of reviewed) {
       if (item.ruleId !== ruleId || item.target === "unmatched_fallback") continue;
-      const { modelKey, harness, workerRuntime } = item.configuration;
+      const { modelKey, harness, workerRuntime, definitionRevisionId } = item.configuration;
       targets.push({
         stageId: stage.id,
         ruleId,
@@ -64,6 +64,7 @@ export function buildRoutingOverrideOptions({
         modelKey,
         harness,
         workerRuntime,
+        definitionRevisionId,
       });
     }
   }

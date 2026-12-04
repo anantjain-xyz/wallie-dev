@@ -62,12 +62,25 @@ describe("stageRuntimeRestriction", () => {
     // A per-stage policy names the class that routes the stage instead.
     const perStage = stageRuntimeRestriction({
       agent,
-      modelRouting: { version: 2 } as NonNullable<SerialFactoryDefinition["modelRouting"]>,
+      modelRouting: {
+        version: 2,
+        taskClasses: [
+          { id: planId, slug: "plan", name: "Plan" },
+          { id: buildId, slug: "build", name: "Build" },
+        ],
+        rules: [{ taskClassId: buildId }],
+      } as unknown as NonNullable<SerialFactoryDefinition["modelRouting"]>,
     });
-    expect(perStage).toEqual({ kind: "routing", perStage: true });
+    expect(perStage).toEqual({ kind: "routing", perStage: { ruledSlugs: ["build"] } });
     expect(stageRuntimeRestrictionText(perStage!, "build")).toBe(
-      "Stage runtimes can’t be combined with model routing. This stage is routed by the rule for class build; without one it runs on the factory default. Remove the routing policy to choose a fixed runtime instead.",
+      "Stage runtimes can’t be combined with model routing. This stage is routed by the rule for class build. Remove the routing policy to choose a fixed runtime instead.",
     );
+    // A class without a rule, or no class at all, leaves the stage unrouted.
+    for (const slug of ["plan", "review"]) {
+      expect(stageRuntimeRestrictionText(perStage!, slug)).toBe(
+        `Stage runtimes can’t be combined with model routing. No rule routes this stage (class ${slug}), so it runs unrouted on the factory default. Remove the routing policy to choose a fixed runtime instead.`,
+      );
+    }
     expect(stageRuntimeRestrictionText(routing!, "build")).toBe(
       "Stage runtimes can’t be combined with model routing. Remove the routing policy to choose a runtime for this stage.",
     );

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  orderRoutingDraftReceipts,
   routingDraftEvidenceSchema,
+  routingDraftReceiptFor,
+  routingDraftReceiptsSchema,
   routingEvidenceCost,
   routingEvidenceCostLabels,
 } from "./draft-contracts";
@@ -81,5 +84,42 @@ describe("routing draft evidence receipts", () => {
     expect(
       routingDraftEvidenceSchema.safeParse({ ...measured, evidenceStageSlug: "" }).success,
     ).toBe(false);
+  });
+});
+
+describe("routing draft receipts", () => {
+  const plan = { ...measured, ruleId: fixtureId(8) };
+  const build = { ...priced, ruleId: fixtureId(9) };
+
+  it("keeps one receipt per rule, of either cost format", () => {
+    expect(routingDraftReceiptsSchema.parse([plan, build])).toHaveLength(2);
+    expect(
+      routingDraftReceiptsSchema.safeParse([plan, { ...plan, candidateKey: "d".repeat(64) }])
+        .success,
+    ).toBe(false);
+    expect(routingDraftReceiptsSchema.parse([])).toEqual([]);
+  });
+
+  it("holds a receipt for every rule a policy can have", () => {
+    const receipts = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({ ...plan, ruleId: fixtureId(1_000 + index) }));
+    expect(routingDraftReceiptsSchema.parse(receipts(100))).toHaveLength(100);
+    expect(routingDraftReceiptsSchema.safeParse(receipts(101)).success).toBe(false);
+  });
+
+  it("finds the receipt of the rule in question", () => {
+    const receipts = routingDraftReceiptsSchema.parse([plan, build]);
+    expect(routingDraftReceiptFor(receipts, fixtureId(9))?.version).toBe(2);
+    expect(routingDraftReceiptFor(receipts, fixtureId(10))).toBeUndefined();
+    expect(routingDraftReceiptFor(undefined, fixtureId(8))).toBeUndefined();
+    expect(routingDraftReceiptFor(receipts, undefined)).toBeUndefined();
+  });
+
+  it("orders receipts by their rules, with receipts of unlisted rules last", () => {
+    const stray = { ...measured, ruleId: fixtureId(1) };
+    const receipts = routingDraftReceiptsSchema.parse([stray, plan, build]);
+    expect(
+      orderRoutingDraftReceipts(receipts, [fixtureId(9), fixtureId(8)]).map(({ ruleId }) => ruleId),
+    ).toEqual([fixtureId(9), fixtureId(8), fixtureId(1)]);
   });
 });

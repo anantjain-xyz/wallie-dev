@@ -31,6 +31,8 @@ export const routingOverrideOptionsSchema = z.strictObject({
       modelKey: modelRoutingConfigurationSchema.shape.modelKey,
       harness: modelRoutingConfigurationSchema.shape.harness,
       workerRuntime: modelRoutingConfigurationSchema.shape.workerRuntime,
+      /** The benchmark configuration's definition revision: tells apart targets on one model. */
+      definitionRevisionId: modelRoutingConfigurationSchema.shape.definitionRevisionId.optional(),
     }),
   ),
 });

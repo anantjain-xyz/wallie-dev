@@ -1,6 +1,10 @@
 import { z } from "zod";
 
-import { modelRoutingConstraintsSchema, routingTaskClassDetailsSchema } from "./contracts";
+import {
+  MAX_MODEL_ROUTING_ENTRIES,
+  modelRoutingConstraintsSchema,
+  routingTaskClassDetailsSchema,
+} from "./contracts";
 
 const id = z.string().uuid().toLowerCase();
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
@@ -70,8 +74,44 @@ export const routingDraftEvidenceSchema = z.discriminatedUnion("version", [
   }),
 ]);
 
+/**
+ * The receipts a draft retains: at most one per routing rule, each the
+ * evidence a person reviewed for that rule (`ruleId`).
+ */
+export const routingDraftReceiptsSchema = z
+  .array(routingDraftEvidenceSchema)
+  // One per rule, so as many as a policy can have rules.
+  .max(MAX_MODEL_ROUTING_ENTRIES)
+  .refine((receipts) => new Set(receipts.map(({ ruleId }) => ruleId)).size === receipts.length, {
+    message: "A draft retains at most one receipt per routing rule.",
+  });
+
 export type RoutingDraftRequest = z.infer<typeof routingDraftRequestSchema>;
 export type RoutingDraftEvidence = z.infer<typeof routingDraftEvidenceSchema>;
+export type RoutingDraftReceipts = z.infer<typeof routingDraftReceiptsSchema>;
+
+/** The receipt retained for one rule, if a person reviewed evidence for it. */
+export function routingDraftReceiptFor(
+  receipts: RoutingDraftReceipts | undefined,
+  ruleId: string | undefined,
+): RoutingDraftEvidence | undefined {
+  return ruleId === undefined ? undefined : receipts?.find((receipt) => receipt.ruleId === ruleId);
+}
+
+/** Receipts in the order of the rules they belong to; receipts of no listed rule last. */
+export function orderRoutingDraftReceipts(
+  receipts: RoutingDraftReceipts,
+  ruleIds: readonly string[],
+): RoutingDraftReceipts {
+  const position = (ruleId: string) => {
+    const index = ruleIds.indexOf(ruleId);
+    return index < 0 ? ruleIds.length : index;
+  };
+  return [...receipts].sort(
+    (left, right) =>
+      position(left.ruleId) - position(right.ruleId) || left.ruleId.localeCompare(right.ruleId),
+  );
+}
 
 export type RoutingEvidenceCost = {
   provenance: "measured" | "priced";
