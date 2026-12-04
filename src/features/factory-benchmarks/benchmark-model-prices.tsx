@@ -92,7 +92,7 @@ function storedPriceIsUpdate(price: BenchmarkModelPrice | null, update: Benchmar
 type StoredPrice =
   | { kind: "loading" }
   | { kind: "loaded"; price: BenchmarkModelPrice | null }
-  | { kind: "failed"; update: BenchmarkModelPriceUpdate };
+  | { kind: "failed"; update: BenchmarkModelPriceUpdate; mayBeStored: boolean };
 
 function StoredPriceNote({
   onCheckAgain,
@@ -173,13 +173,17 @@ export function BenchmarkModelPrices({
   const trigger = useRef<HTMLButtonElement | null>(null);
   // Opening or closing the dialog bumps this, so a late reload is ignored.
   const reloadToken = useRef(0);
+  // Entries typed after a save was sent are newer than that save.
+  const editedSinceSave = useRef(false);
+  // The HTTP status of the last save, or null when no response arrived.
+  const saveStatus = useRef<number | null>(null);
   const rulesId = useId();
 
   /*
    * A failed or conflicting save leaves the stored price uncertain. Read it
    * again so the next save sends the stored revision; the typed values stay.
    */
-  async function reloadStoredPrice(update: BenchmarkModelPriceUpdate) {
+  async function reloadStoredPrice(update: BenchmarkModelPriceUpdate, mayBeStored: boolean) {
     const { modelKey } = update;
     const token = ++reloadToken.current;
     setStored({ kind: "loading" });
@@ -194,7 +198,7 @@ export function BenchmarkModelPrices({
       if (!parsed.success) throw new Error("The saved price could not be read.");
       if (token !== reloadToken.current) return;
       const price = parsed.data.price;
-      if (storedPriceIsUpdate(price, update)) {
+      if (mayBeStored && !editedSinceSave.current && storedPriceIsUpdate(price, update)) {
         // The save was stored after all; saving again would only duplicate it.
         setMessage({ kind: "success", text: savedText });
         setStored(null);
@@ -207,21 +211,29 @@ export function BenchmarkModelPrices({
     } catch (error) {
       if (token !== reloadToken.current) return;
       console.error("[benchmarks] could not reload the model price", error);
-      setStored({ kind: "failed", update });
+      setStored({ kind: "failed", update, mayBeStored });
     }
   }
 
   const action = useApiAction<unknown, [BenchmarkModelPriceUpdate]>({
-    call: (update) =>
-      fetch(`/api/workspaces/${workspaceId}/benchmark-model-prices`, {
+    call: async (update) => {
+      saveStatus.current = null;
+      const response = await fetch(`/api/workspaces/${workspaceId}/benchmark-model-prices`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(update),
-      }),
+      });
+      saveStatus.current = response.status;
+      return response;
+    },
     errorText: "Could not save the model price.",
     setFlashMessage: setMessage,
     successText: savedText,
-    onError: (_message, _error, [update]) => reloadStoredPrice(update),
+    onError: (_message, _error, [update]) => {
+      // A 4xx answer is a definite rejection: a matching stored price is someone else's.
+      const status = saveStatus.current;
+      return reloadStoredPrice(update, status === null || status < 400 || status >= 500);
+    },
     onSuccess: (payload) => {
       if (!benchmarkModelPriceResponseSchema.safeParse(payload).success)
         throw new Error("The saved price could not be read. Reload to check it.");
@@ -256,6 +268,7 @@ export function BenchmarkModelPrices({
       return;
     }
     setMessage(null);
+    editedSinceSave.current = false;
     void action.run(parsed.data);
   }
 
@@ -417,11 +430,19 @@ export function BenchmarkModelPrices({
           title={editing?.current ? "Update model price" : "Enter model price"}
         >
           {editing ? (
-            <form className="space-y-4" onChange={() => setMessage(null)} onSubmit={submit}>
+            <form
+              className="space-y-4"
+              onChange={() => {
+                editedSinceSave.current = true;
+                setMessage(null);
+              }}
+              onSubmit={submit}
+            >
               <InlineActionMessage message={message} />
               <StoredPriceNote
                 onCheckAgain={() => {
-                  if (stored?.kind === "failed") void reloadStoredPrice(stored.update);
+                  if (stored?.kind === "failed")
+                    void reloadStoredPrice(stored.update, stored.mayBeStored);
                 }}
                 stored={stored}
               />

@@ -306,6 +306,72 @@ describe("model prices section", () => {
     await waitFor(() => expect(trigger).toHaveFocus());
   });
 
+  it("does not call a rejected save done when a peer stored the same price", async () => {
+    const peer = { ...current, id: fixtureId(96), revision: 3, outputUsdPerMillion: "12.000000" };
+    const fetchPrice = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        Response.json(
+          { error: "The model price changed. Reload the saved price before editing again." },
+          { status: 409 },
+        ),
+      )
+      .mockResolvedValueOnce(Response.json({ price: peer, canManage: true }));
+    vi.stubGlobal("fetch", fetchPrice);
+    renderPrices(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Update price for openai/model-small" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Update model price" }));
+    fireEvent.change(dialog.getByRole("textbox", { name: "Output" }), {
+      target: { value: "12" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "Save price" }));
+
+    expect(
+      await dialog.findByText(
+        "The saved price is now revision 3. Check it, then save again to replace it. Your entries are kept.",
+      ),
+    ).toBeVisible();
+    expect(dialog.getByRole("alert")).toHaveTextContent("The model price changed.");
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("keeps entries typed while a lost save was being checked", async () => {
+    const saved = { ...current, id: fixtureId(97), revision: 3, outputUsdPerMillion: "12.000000" };
+    let finishReload: (response: Response) => void = () => {};
+    const fetchPrice = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockReturnValueOnce(new Promise<Response>((resolve) => (finishReload = resolve)));
+    vi.stubGlobal("fetch", fetchPrice);
+    renderPrices(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Update price for openai/model-small" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Update model price" }));
+    fireEvent.change(dialog.getByRole("textbox", { name: "Output" }), {
+      target: { value: "12" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "Save price" }));
+    expect(await dialog.findByText("Checking the saved price…")).toBeVisible();
+    await waitFor(() => expect(dialog.getByRole("textbox", { name: "Output" })).toBeEnabled());
+    fireEvent.change(dialog.getByRole("textbox", { name: "Output" }), {
+      target: { value: "13" },
+    });
+    await act(async () => {
+      finishReload(Response.json({ price: saved, canManage: true }));
+      await Promise.resolve();
+    });
+
+    // The first save was stored, but the newer entry has not been saved yet.
+    expect(
+      await dialog.findByText(
+        "The saved price is now revision 3. Check it, then save again to replace it. Your entries are kept.",
+      ),
+    ).toBeVisible();
+    expect(dialog.getByRole("textbox", { name: "Output" })).toHaveValue("13");
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   it("keeps asking when the stored price is the same revision the save was based on", async () => {
     // Nothing was stored: the unchanged revision only happens to match what was typed.
     const fetchPrice = vi
