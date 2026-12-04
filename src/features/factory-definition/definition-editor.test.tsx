@@ -21,6 +21,7 @@ import {
 import { mcpManifestScopeIds, type FactoryMcpManifest } from "@/lib/factory-mcp/manifest";
 import type { FactorySecretBindingResponse } from "@/lib/factory-secret-bindings/contracts";
 import { modelRoutingPolicySchema } from "@/lib/model-routing/contracts";
+import type { RoutingDraftEvidence } from "@/lib/model-routing/draft-contracts";
 
 const navigation = vi.hoisted(() => ({
   push: vi.fn(),
@@ -187,60 +188,64 @@ const routingPolicyDraft = document(6, "draft", {
   }),
 });
 
+const planningEvidenceRule = () => routingPolicyDraft.source.modelRouting!.rules[0];
+const planningEvidence: RoutingDraftEvidence = {
+  version: 1,
+  experimentId: id(74),
+  candidateKey: "a".repeat(64),
+  suite: { id: id(78), revisionId: id(79), purpose: "holdout", name: "Delivery suite" },
+  scorerRevisionId: id(80),
+  scorerName: "Delivery scorer",
+  taskClassName: "Planning",
+  definitionDigest: draft.digest,
+  replayPolicyRevisionId: id(81),
+  replayPolicyDigest: "b".repeat(64),
+  ruleId: id(71),
+  capturedAt: createdAt,
+  qualityPassRateBps: 9_000,
+  resolvedTrials: 12,
+  measuredMeanCostUsd: "0.08",
+  constraints: routingPolicyDraft.source.modelRouting!.rules[0].constraints,
+  p95WallLatencyMs: null,
+  isRecommended: true,
+};
 const reviewedRoutingDraft: FactoryEditorDocument = {
   ...routingPolicyDraft,
-  routingDraftEvidence: {
-    version: 1,
-    experimentId: id(74),
-    candidateKey: "a".repeat(64),
-    suite: { id: id(78), revisionId: id(79), purpose: "holdout", name: "Delivery suite" },
-    scorerRevisionId: id(80),
-    scorerName: "Delivery scorer",
-    taskClassName: "Planning",
-    definitionDigest: draft.digest,
-    replayPolicyRevisionId: id(81),
-    replayPolicyDigest: "b".repeat(64),
-    ruleId: id(71),
-    capturedAt: createdAt,
-    qualityPassRateBps: 9_000,
-    resolvedTrials: 12,
-    measuredMeanCostUsd: "0.08",
-    constraints: routingPolicyDraft.source.modelRouting!.rules[0].constraints,
-    p95WallLatencyMs: null,
-    isRecommended: true,
-  },
+  routingDraftReceipts: [planningEvidence],
 };
 
 it("shows the working draft's routing evidence until a historical revision is selected", async () => {
   setup({
     initialDraft: {
       ...draft,
-      routingDraftEvidence: {
-        version: 1,
-        experimentId: id(77),
-        candidateKey: "a".repeat(64),
-        suite: { id: id(78), revisionId: id(79), purpose: "holdout", name: "Delivery suite" },
-        scorerRevisionId: id(80),
-        scorerName: "Delivery scorer",
-        taskClassName: "Invoice delivery",
-        definitionDigest: draft.digest,
-        replayPolicyRevisionId: id(81),
-        replayPolicyDigest: "b".repeat(64),
-        ruleId: id(82),
-        capturedAt: createdAt,
-        qualityPassRateBps: 9_000,
-        resolvedTrials: 12,
-        measuredMeanCostUsd: "0.08",
-        constraints: {
-          qualityFloorBps: 8_000,
-          minResolvedTrials: 5,
-          maxMeanCostUsd: null,
-          maxLatencyMs: null,
-          minConfidenceBps: null,
+      routingDraftReceipts: [
+        {
+          version: 1,
+          experimentId: id(77),
+          candidateKey: "a".repeat(64),
+          suite: { id: id(78), revisionId: id(79), purpose: "holdout", name: "Delivery suite" },
+          scorerRevisionId: id(80),
+          scorerName: "Delivery scorer",
+          taskClassName: "Invoice delivery",
+          definitionDigest: draft.digest,
+          replayPolicyRevisionId: id(81),
+          replayPolicyDigest: "b".repeat(64),
+          ruleId: id(82),
+          capturedAt: createdAt,
+          qualityPassRateBps: 9_000,
+          resolvedTrials: 12,
+          measuredMeanCostUsd: "0.08",
+          constraints: {
+            qualityFloorBps: 8_000,
+            minResolvedTrials: 5,
+            maxMeanCostUsd: null,
+            maxLatencyMs: null,
+            minConfidenceBps: null,
+          },
+          p95WallLatencyMs: null,
+          isRecommended: true,
         },
-        p95WallLatencyMs: null,
-        isRecommended: true,
-      },
+      ],
     },
   });
   const evidenceHeading = { name: "Routing draft evidence" };
@@ -1700,7 +1705,7 @@ it("keeps canary rollout unavailable when the reviewed class is a later stage", 
         ...reviewedRoutingDraft.source.stages,
       ],
     }),
-    routingDraftEvidence: reviewedRoutingDraft.routingDraftEvidence,
+    routingDraftReceipts: reviewedRoutingDraft.routingDraftReceipts,
   };
   setup({ initialDraft });
   const activate = await screen.findByRole("button", { name: "Review routing rollout" });
@@ -1732,10 +1737,7 @@ it("offers a canary for a later stage's rule under per-stage routing and names t
   };
   const initialDraft = {
     ...document(6, "draft", stageSource),
-    routingDraftEvidence: {
-      ...reviewedRoutingDraft.routingDraftEvidence!,
-      evidenceStageSlug: "plan",
-    },
+    routingDraftReceipts: [{ ...planningEvidence, evidenceStageSlug: "plan" }],
   };
   setup({ initialDraft });
   const activate = await screen.findByRole("button", { name: "Review routing rollout" });
@@ -1758,6 +1760,79 @@ it("offers a canary for a later stage's rule under per-stage routing and names t
   expect(
     dialog.getByText(/The candidate share applies only to the Plan stage of new sessions/),
   ).toBeVisible();
+});
+
+it("shows every rule's receipt and offers each reviewed stage for a canary", async () => {
+  const buildConfiguration = {
+    ...planningEvidenceRule().configuration,
+    definitionRevisionId: id(86),
+    qualificationId: id(87),
+  };
+  const policy = modelRoutingPolicySchema.parse({
+    version: 2,
+    taskClasses: [
+      { id: id(70), slug: "plan", name: "Planning" },
+      { id: id(88), slug: "build", name: "Building" },
+    ],
+    rules: [
+      planningEvidenceRule(),
+      {
+        ...planningEvidenceRule(),
+        id: id(89),
+        taskClassId: id(88),
+        configuration: buildConfiguration,
+      },
+    ],
+    onUnmatched: { kind: "escalate" },
+  });
+  const stageSource = {
+    ...reviewedRoutingDraft.source,
+    modelRouting: policy,
+    stages: [
+      ...reviewedRoutingDraft.source.stages,
+      { ...source.stages[0], id: id(85), slug: "build", name: "Build" },
+    ],
+  };
+  const buildEvidence: RoutingDraftEvidence = {
+    ...planningEvidence,
+    candidateKey: "d".repeat(64),
+    taskClassName: "Building",
+    ruleId: id(89),
+    qualityPassRateBps: 10_000,
+    evidenceStageSlug: "build",
+  };
+  setup({
+    initialDraft: {
+      ...document(6, "draft", stageSource),
+      routingDraftReceipts: [{ ...planningEvidence, evidenceStageSlug: "plan" }, buildEvidence],
+    },
+  });
+  expect(await screen.findByRole("heading", { name: "Routing draft evidence" })).toBeVisible();
+  expect(screen.getByRole("region", { name: "Planning evidence" })).toBeVisible();
+  expect(screen.getByRole("region", { name: "Building evidence" })).toBeVisible();
+
+  const activate = await screen.findByRole("button", { name: "Review routing rollout" });
+  await waitFor(() => expect(activate).toBeEnabled());
+  fireEvent.click(activate);
+  const dialog = within(
+    await screen.findByRole("alertdialog", { name: "Activate reviewed routing?" }),
+  );
+  expect(dialog.getByText("Planning · 90% passed · 12 resolved trials")).toBeVisible();
+  expect(dialog.getByText("Building · 100% passed · 12 resolved trials")).toBeVisible();
+  expect(dialog.getByText("Trials from the plan stage only")).toBeVisible();
+  expect(dialog.getByText("Trials from the build stage only")).toBeVisible();
+  expect(dialog.getByRole("link", { name: /Exact comparison for Building/ })).toHaveAttribute(
+    "href",
+    expect.stringContaining(`#frontier-configuration-${"d".repeat(64)}`),
+  );
+
+  fireEvent.click(dialog.getByRole("radio", { name: "Canary rollout" }));
+  fireEvent.click(dialog.getByRole("combobox", { name: "Canary stage" }));
+  const options = within(dialog.getByRole("listbox", { name: "Canary stage" }));
+  expect(options.getByRole("option", { name: "Plan stage · rule for class plan" })).toBeVisible();
+  expect(
+    options.getByRole("option", { name: "Build stage · rule for class build" }),
+  ).toHaveAttribute("data-value", id(88));
 });
 
 it("blocks another activation from a stale routing review", async () => {

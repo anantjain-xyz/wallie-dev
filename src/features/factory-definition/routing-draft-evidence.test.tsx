@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { RoutingDraftEvidencePanel } from "@/features/factory-definition/routing-draft-evidence";
@@ -39,7 +39,7 @@ const evidence = routingDraftEvidenceSchema.parse({
 });
 
 function renderPanel(receipt: RoutingDraftEvidence) {
-  render(<RoutingDraftEvidencePanel evidence={receipt} workspaceSlug="acme" />);
+  render(<RoutingDraftEvidencePanel receipts={[receipt]} workspaceSlug="acme" />);
 }
 
 afterEach(cleanup);
@@ -55,5 +55,34 @@ describe("routing draft evidence", () => {
     renderPanel(evidence);
     expect(screen.queryByText(/captured from the/)).toBeNull();
     expect(screen.queryByText("Evidence stage")).toBeNull();
+  });
+
+  it("shows one titled section per rule's receipt", () => {
+    render(
+      <RoutingDraftEvidencePanel
+        receipts={[
+          { ...evidence, evidenceStageSlug: "plan" },
+          {
+            ...evidence,
+            ruleId: fixtureId(7),
+            taskClassName: "Build",
+            qualityPassRateBps: 10_000,
+            evidenceStageSlug: "build",
+          },
+        ]}
+        workspaceSlug="acme"
+      />,
+    );
+    const plan = screen.getByRole("region", { name: "Plan evidence" });
+    const build = screen.getByRole("region", { name: "Build evidence" });
+    expect(within(plan).getByRole("heading", { name: "Plan" })).toBeVisible();
+    expect(within(plan).getByText(/captured from the plan stage/)).toBeVisible();
+    expect(within(build).getByText("100%")).toBeVisible();
+    expect(within(build).getByText(/captured from the build stage/)).toBeVisible();
+  });
+
+  it("renders nothing without a receipt", () => {
+    render(<RoutingDraftEvidencePanel receipts={[]} workspaceSlug="acme" />);
+    expect(screen.queryByText("Routing draft evidence")).toBeNull();
   });
 });

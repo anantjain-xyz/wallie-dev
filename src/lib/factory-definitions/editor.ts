@@ -4,7 +4,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { loadFactoryRoutingCanaryAlert } from "@/lib/model-routing/canary-alert-storage";
 import { loadFactoryRoutingCanary } from "@/lib/model-routing/canary-storage";
-import { routingDraftEvidenceSchema } from "@/lib/model-routing/draft-contracts";
+import {
+  orderRoutingDraftReceipts,
+  routingDraftReceiptsSchema,
+} from "@/lib/model-routing/draft-contracts";
 import { routingQualificationStatusSchema } from "@/lib/model-routing/qualification-status";
 import { selectReviewedFactoryRoutingActivation } from "@/lib/model-routing/reviewed-activation";
 import { loadWorkspaceSandboxOverview } from "@/lib/sandbox-connections/server";
@@ -120,8 +123,16 @@ async function editorDocument(
       .eq("factory_id", scope.factoryId)
       .in("draft_id", evidenceDraftIds);
     if (error) throw error;
-    const receipt = data.find(({ draft_id }) => draft_id === row.id) ?? data[0];
-    if (receipt) document.routingDraftEvidence = routingDraftEvidenceSchema.parse(receipt.evidence);
+    // A draft holds its receipts itself, or carries every receipt of the
+    // earlier draft it names. Its own rows win, as in the database readers.
+    const own = data.filter(({ draft_id }) => draft_id === row.id);
+    const retained = own.length > 0 ? own : data;
+    if (retained.length > 0) {
+      document.routingDraftReceipts = orderRoutingDraftReceipts(
+        routingDraftReceiptsSchema.parse(retained.map(({ evidence }) => evidence)),
+        bundle.modelRouting.rules.map(({ id }) => id),
+      );
+    }
   }
   return document;
 }

@@ -8,6 +8,7 @@ import {
   routingCanarySelectionSchema,
   type RoutingCanarySelection,
 } from "@/lib/model-routing/canary-contracts";
+import { routingDraftReceiptFor } from "@/lib/model-routing/draft-contracts";
 
 import { routingDraftEvidenceHrefs } from "./routing-draft-evidence";
 
@@ -60,10 +61,16 @@ export function ReviewedRoutingActivation({
       : draft.source.stages[0]?.slug === slug
         ? draft.source.stages[0]
         : undefined;
-  const reviewedRule = policy?.rules.find(({ id }) => id === draft.routingDraftEvidence?.ruleId);
+  const receipts = draft.routingDraftReceipts ?? [];
+  // Each rule with a retained receipt can be canaried: its class's stage.
+  const reviewedClassIds = new Set(
+    policy?.rules
+      .filter(({ id }) => routingDraftReceiptFor(receipts, id) !== undefined)
+      .map(({ taskClassId }) => taskClassId),
+  );
   const canaryClasses =
     policy?.taskClasses.filter(
-      ({ id, slug }) => reviewedRule?.taskClassId === id && stageForSlug(slug) !== undefined,
+      ({ id, slug }) => reviewedClassIds.has(id) && stageForSlug(slug) !== undefined,
     ) ?? [];
   const canaryStage = canaryClasses.find(({ id }) => id === taskClassId);
   const canaryStageName = canaryStage ? stageForSlug(canaryStage.slug)?.name : undefined;
@@ -81,8 +88,7 @@ export function ReviewedRoutingActivation({
     matchesDraft &&
     target.activationNumber === activationNumber &&
     (!canaryMode || canary?.success === true);
-  const evidence = matchesDraft ? draft.routingDraftEvidence : undefined;
-  const hrefs = evidence ? routingDraftEvidenceHrefs({ evidence, factoryId, workspaceSlug }) : null;
+  const reviewedEvidence = matchesDraft ? receipts : [];
 
   async function confirm() {
     if (!canActivate || pending) return;
@@ -143,39 +149,46 @@ export function ReviewedRoutingActivation({
               <dd className="break-all font-mono">{target.digest}</dd>
             </div>
           </dl>
-          {evidence && hrefs ? (
-            <div className="space-y-1">
-              <p>
-                {evidence.taskClassName} · {evidence.qualityPassRateBps / 100}% passed ·{" "}
-                {evidence.resolvedTrials} resolved trials
-              </p>
-              <p>
-                {evidence.scorerName} · {evidence.suite.name}
-              </p>
-              {evidence.evidenceStageSlug ? (
-                <p>Trials from the {evidence.evidenceStageSlug} stage only</p>
-              ) : null}
-              <div className="flex flex-wrap gap-x-3 gap-y-1">
-                <Link
-                  className={evidenceLink}
-                  href={hrefs.comparison}
-                  prefetch={false}
-                  rel="noreferrer"
-                  target="_blank"
-                >
-                  Exact comparison (opens in a new tab)
-                </Link>
-                <Link
-                  className={evidenceLink}
-                  href={hrefs.suite}
-                  prefetch={false}
-                  rel="noreferrer"
-                  target="_blank"
-                >
-                  Frozen suite (opens in a new tab)
-                </Link>
-              </div>
-            </div>
+          {reviewedEvidence.length > 0 ? (
+            <ul aria-label="Reviewed benchmark evidence" className="space-y-3">
+              {reviewedEvidence.map((evidence) => {
+                const hrefs = routingDraftEvidenceHrefs({ evidence, factoryId, workspaceSlug });
+                return (
+                  <li className="space-y-1" key={evidence.ruleId}>
+                    <p>
+                      {evidence.taskClassName} · {evidence.qualityPassRateBps / 100}% passed ·{" "}
+                      {evidence.resolvedTrials} resolved trials
+                    </p>
+                    <p>
+                      {evidence.scorerName} · {evidence.suite.name}
+                    </p>
+                    {evidence.evidenceStageSlug ? (
+                      <p>Trials from the {evidence.evidenceStageSlug} stage only</p>
+                    ) : null}
+                    <div className="flex flex-wrap gap-x-3 gap-y-1">
+                      <Link
+                        className={evidenceLink}
+                        href={hrefs.comparison}
+                        prefetch={false}
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        Exact comparison for {evidence.taskClassName} (opens in a new tab)
+                      </Link>
+                      <Link
+                        className={evidenceLink}
+                        href={hrefs.suite}
+                        prefetch={false}
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        Frozen suite for {evidence.taskClassName} (opens in a new tab)
+                      </Link>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           ) : null}
           {matchesDraft && testHref ? (
             <Link

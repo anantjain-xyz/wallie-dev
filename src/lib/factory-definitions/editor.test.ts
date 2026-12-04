@@ -46,6 +46,7 @@ const proposal = {
   isRecommended: true,
 } satisfies RoutingDraftEvidence;
 const directProposal = { ...proposal, candidateKey: "d".repeat(64) };
+const secondRuleProposal = { ...proposal, candidateKey: "f".repeat(64), ruleId: fixtureId(19) };
 
 function fixture({
   pipeline = true,
@@ -60,7 +61,7 @@ function fixture({
   hasStages?: boolean;
   repository?: boolean;
   factoryArchived?: boolean;
-  routingEvidence?: "inherited" | "direct" | "none";
+  routingEvidence?: "inherited" | "direct" | "direct-two" | "none";
 } = {}) {
   const calls: URL[] = [];
   const client = createClient<Database>("https://database.example.test", "test-key", {
@@ -162,7 +163,10 @@ function fixture({
             expect(searchParams.get("draft_id")).toBe(`in.(${requestedDraft},${proposalDraft})`);
             return Response.json([
               { draft_id: proposalDraft, evidence: proposal },
-              ...(routingEvidence === "direct"
+              ...(routingEvidence === "direct-two"
+                ? [{ draft_id: requestedDraft, evidence: secondRuleProposal }]
+                : []),
+              ...(routingEvidence === "direct" || routingEvidence === "direct-two"
                 ? [{ draft_id: requestedDraft, evidence: directProposal }]
                 : []),
             ]);
@@ -348,10 +352,11 @@ describe("selected factory definition editor", () => {
   });
 
   it.each([
-    ["inherited", proposal],
-    ["direct", directProposal],
+    ["inherited", [proposal]],
+    ["direct", [directProposal]],
+    ["direct-two", [directProposal, secondRuleProposal]],
     ["none", undefined],
-  ] as const)("reads the %s proposal for a saved draft", async (routingEvidence, evidence) => {
+  ] as const)("reads the %s receipts for a saved draft", async (routingEvidence, evidence) => {
     const { client } = fixture({ routingEvidence });
     const document = await loadFactoryEditorDocument(
       client,
@@ -360,7 +365,7 @@ describe("selected factory definition editor", () => {
       selectedFactory,
     );
     expect(document?.id).toBe(requestedDraft);
-    expect(document?.routingDraftEvidence).toEqual(evidence);
+    expect(document?.routingDraftReceipts).toEqual(evidence);
     expect(document?.routingQualification?.reasons).toEqual(["suite_revision_changed"]);
   });
 });

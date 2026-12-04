@@ -52,10 +52,16 @@ const request = {
   },
 };
 
-function query(data: unknown) {
+const nullFilters: Array<[table: string, column: string]> = [];
+
+function query(table: string, data: unknown) {
   const chain = {
     select: () => chain,
     eq: () => chain,
+    is: (column: string, value: null) => {
+      if (value === null) nullFilters.push([table, column]);
+      return chain;
+    },
     maybeSingle: async () => ({ data, error: null }),
   };
   return chain;
@@ -64,7 +70,7 @@ function query(data: unknown) {
 function scope() {
   const admin = {
     from: (table: string) =>
-      query(table === "factory_benchmark_experiment_candidates" ? candidate : null),
+      query(table, table === "factory_benchmark_experiment_candidates" ? candidate : null),
   };
   return {
     admin,
@@ -109,6 +115,13 @@ beforeEach(() => {
 });
 
 describe("benchmark routing drafts", () => {
+  it("looks up a request only among the receipts requests wrote, not carried copies", async () => {
+    nullFilters.length = 0;
+    withPolicy(2);
+    await createRoutingDraft(scope(), request);
+    expect(nullFilters).toEqual([["factory_routing_draft_evidence", "carried_from_draft_id"]]);
+  });
+
   it("keeps a per-stage policy at version 2 for a class named after a stage", async () => {
     withPolicy(2);
     await expect(createRoutingDraft(scope(), request)).resolves.toMatchObject({ ok: true });

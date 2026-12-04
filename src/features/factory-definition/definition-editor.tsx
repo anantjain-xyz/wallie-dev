@@ -442,7 +442,7 @@ export function FactoryDefinitionEditor({
     ),
   );
   const diffOptions = { references: namedReferences.options, repositories };
-  const routingDraftEvidence = (selected ?? draft)?.routingDraftEvidence;
+  const routingDraftReceipts = (selected ?? draft)?.routingDraftReceipts ?? [];
   const selectedMatchesDraft =
     draft !== null && selected?.kind === "draft" && selected.id === draft.id;
   const historyCandidate = selectedMatchesDraft ? null : selected;
@@ -1346,7 +1346,7 @@ export function FactoryDefinitionEditor({
   async function activateReviewedRouting(target: ReviewedRoutingActivationTarget) {
     if (
       !draft?.source.modelRouting ||
-      !draft.routingDraftEvidence ||
+      !draft.routingDraftReceipts?.length ||
       draft.routingQualification?.status === "stale" ||
       locked ||
       dirty ||
@@ -2412,7 +2412,7 @@ export function FactoryDefinitionEditor({
                           !dirty &&
                           draftTests.eligible &&
                           draft.routingQualification?.status !== "stale" &&
-                          Boolean(draft.routingDraftEvidence)
+                          Boolean(draft.routingDraftReceipts?.length)
                         }
                         factoryId={history?.factoryId ?? factoryId}
                         onActivate={activateReviewedRouting}
@@ -2432,7 +2432,7 @@ export function FactoryDefinitionEditor({
                     subject="Draft"
                   />
                   {draft?.source.modelRouting &&
-                  !draft.routingDraftEvidence &&
+                  !draft.routingDraftReceipts?.length &&
                   draft.routingQualification?.status !== "stale" ? (
                     <p className="type-secondary text-muted">
                       Apply a qualified benchmark finding before activating routing.
@@ -2583,9 +2583,9 @@ export function FactoryDefinitionEditor({
         }
         actionsRightOnDesktop
       />
-      {!loading && showEditor && routingDraftEvidence ? (
+      {!loading && showEditor && routingDraftReceipts.length > 0 ? (
         <RoutingDraftEvidencePanel
-          evidence={routingDraftEvidence}
+          receipts={routingDraftReceipts}
           factoryId={factoryId}
           workspaceSlug={workspaceSlug}
         />
