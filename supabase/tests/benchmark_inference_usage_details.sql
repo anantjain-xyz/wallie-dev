@@ -143,13 +143,19 @@ from internal.factory_benchmark_inference_requests request
 where request.id = pg_temp.open_request((select trial_id from late_reported));
 select is((select count(*) from open_late), 1::bigint, 'the late trial has exactly one open request');
 create function pg_temp.reject_details(p_input integer, p_output integer, p_cached integer, p_reasoning integer)
-returns boolean language sql as $$
+returns boolean language plpgsql as $$
+declare
+  settled boolean;
+begin
+  -- Settle in one statement and read the rows in the next, so the comparison
+  -- sees whatever the call wrote.
   select public.finish_factory_benchmark_inference_request(open_late.id,'failed','gpt-4.1-2025-04-14',
-      p_input,p_output,p_cached,p_reasoning) = false
-    and (select to_jsonb(request) from internal.factory_benchmark_inference_requests request
-      where request.id = open_late.id) = open_late.request_before
-    and pg_temp.receipt_usage((select trial_id from late_reported)) = open_late.receipt_before
-  from open_late;
+    p_input,p_output,p_cached,p_reasoning) into strict settled from open_late;
+  return settled = false
+    and (select to_jsonb(request) = open_late.request_before
+      and pg_temp.receipt_usage(request.trial_id) = open_late.receipt_before
+      from internal.factory_benchmark_inference_requests request join open_late on open_late.id = request.id);
+end;
 $$;
 select ok(pg_temp.reject_details(10,4,11,null), 'more cached than input tokens is rejected');
 select ok(pg_temp.reject_details(10,4,null,5), 'more reasoning than output tokens is rejected');

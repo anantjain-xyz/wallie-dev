@@ -104,6 +104,13 @@ export type BenchmarkInferenceProvider =
  */
 export const QUALIFIED_BENCHMARK_INFERENCE_PROVIDER = BENCHMARK_INFERENCE_PROVIDERS.openai;
 
+/**
+ * Every connection stored before connections were scoped to a provider belongs
+ * to this provider, so a permit that names no provider is one of its permits.
+ */
+export const UNSCOPED_BENCHMARK_INFERENCE_PROVIDER_ID: BenchmarkInferenceProviderId =
+  BENCHMARK_INFERENCE_PROVIDERS.openai.providerId;
+
 const providers: readonly BenchmarkInferenceProvider[] = Object.values(
   BENCHMARK_INFERENCE_PROVIDERS,
 );

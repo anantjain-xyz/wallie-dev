@@ -95,7 +95,7 @@ Use the same dated OpenAI snapshot in both candidates. Codex uses its bare model
 
 Each side keeps upstream provider facts in one registry. TypeScript reads them from [`inference-providers.ts`](../../src/lib/factory-benchmarks/inference-providers.ts). The database reads the runner revision, dated model ID pattern, and canonical model key prefix from `internal.benchmark_inference_providers`, which only migrations write. Parity tests in Vitest and pgTAP keep the two registries equal. Only `openai` exists. Each inference connection references its registry row.
 
-Rollout of provider-scoped connections: apply the database migration first, then deploy the app. Existing connections become `openai` connections. The configure and read RPCs take an optional provider that defaults to the qualified runner's provider, so an older app keeps working, and the relay permit adds the provider without changing its other fields.
+Rollout of provider-scoped connections: apply the database migration first, then deploy the app. Existing connections become `openai` connections. The configure and read RPCs take an optional provider that defaults to the qualified runner's provider, so an older app keeps working, and the relay permit adds the provider without changing its other fields. If the app is deployed first, its relay treats a permit that names no provider as an `openai` permit, because every connection stored before this change belongs to `openai`; a relay for any other provider refuses such a permit.
 
 ## Verify what a trial records
 

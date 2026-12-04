@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { BENCHMARK_INFERENCE_PROVIDERS } from "./inference-providers";
+import {
+  BENCHMARK_INFERENCE_PROVIDERS,
+  UNSCOPED_BENCHMARK_INFERENCE_PROVIDER_ID,
+} from "./inference-providers";
 import {
   createBenchmarkInferenceRelayStore,
   relayBenchmarkInference,
@@ -62,6 +65,16 @@ describe("benchmark inference relay provider check", () => {
     expect(proof.decrypt).toHaveBeenCalledExactlyOnceWith("sealed-fixture");
   });
 
+  it("treats a permit that names no provider as one for the provider that predates scoping", async () => {
+    expect(UNSCOPED_BENCHMARK_INFERENCE_PROVIDER_ID).toBe(provider.providerId);
+    const proof = relayFixture();
+
+    expect((await proof.relay()).status).toBe(200);
+
+    expect(proof.fetch).toHaveBeenCalledOnce();
+    expect(proof.decrypt).toHaveBeenCalledExactlyOnceWith("sealed-fixture");
+  });
+
   it.each(["fixture-provider", "OpenAI", ""])(
     "fails closed for a connection of provider %j without decrypting or sending the key",
     async (other) => {
@@ -103,8 +116,9 @@ describe("benchmark inference relay store", () => {
   const signal = new AbortController().signal;
 
   it("returns a permit that names its connection's provider", async () => {
-    const { calls, store } = storeReturning(permit("openai"));
-    await expect(store.begin(identity, "d".repeat(64), signal)).resolves.toEqual(permit("openai"));
+    const granted = permit("openai");
+    const { calls, store } = storeReturning(granted);
+    await expect(store.begin(identity, "d".repeat(64), signal)).resolves.toEqual(granted);
     expect(calls).toEqual([
       {
         name: "begin_factory_benchmark_inference_request",
@@ -124,25 +138,10 @@ describe("benchmark inference relay store", () => {
     );
   });
 
-  it("refuses a permit that does not name its connection's provider", async () => {
+  it("returns a permit from a database that predates provider scoping unchanged", async () => {
+    const granted = permit();
     await expect(
-      storeReturning(permit()).store.begin(identity, "d".repeat(64), signal),
-    ).rejects.toThrow();
-  });
-
-  it("makes the relay unavailable when the stored permit lacks its provider", async () => {
-    const { store } = storeReturning(permit());
-    const fetch = vi.fn<typeof globalThis.fetch>();
-    const response = await relayBenchmarkInference(
-      new Request(provider.inferenceUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model, input: "task" }),
-      }),
-      identity,
-      { store, fetch, decrypt: () => "provider-fixture" },
-    );
-    expect(response.status).toBe(503);
-    expect(fetch).not.toHaveBeenCalled();
+      storeReturning(granted).store.begin(identity, "d".repeat(64), signal),
+    ).resolves.toEqual(granted);
   });
 });
