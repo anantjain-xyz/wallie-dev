@@ -43,6 +43,11 @@ const routingDraftEvidenceFields = {
   constraints: modelRoutingConstraintsSchema,
   p95WallLatencyMs: z.number().int().nonnegative().nullable(),
   isRecommended: z.boolean(),
+  /**
+   * Present only on receipts of a per-stage (version 2) policy: the stage slug
+   * whose trials the evidence counts. Absent means the whole comparison.
+   */
+  evidenceStageSlug: z.string().min(1).optional(),
 };
 
 /**

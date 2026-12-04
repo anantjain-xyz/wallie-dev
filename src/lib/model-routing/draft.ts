@@ -165,7 +165,8 @@ export async function createRoutingDraft(
         value: {
           ...source,
           modelRouting: {
-            version: 1,
+            // A per-stage (version 2) policy stays per stage; a new policy starts at version 1.
+            version: policy?.version ?? 1,
             taskClasses: taskClass
               ? taskClasses
               : [...taskClasses, { id: taskClassId, ...request.taskClass }],

@@ -9,7 +9,11 @@ import {
   mcpManifestScopeIds,
   type FactoryMcpBindingSource,
 } from "@/lib/factory-mcp/manifest";
-import { modelRoutingTargets, type ModelRoutingPolicy } from "@/lib/model-routing/contracts";
+import {
+  modelRoutingStageDiagnostics,
+  modelRoutingTargets,
+  type ModelRoutingPolicy,
+} from "@/lib/model-routing/contracts";
 
 import { compileFactoryMcpManifest } from "./mcp-compiler";
 import { inspectFactoryPromptReferences } from "./prompt-references";
@@ -180,6 +184,12 @@ function compileSerialDefinition(
           message: "Choose one exact qualified benchmark configuration from this factory.",
         });
       }
+    }
+    for (const { path, message } of modelRoutingStageDiagnostics(
+      definition.modelRouting,
+      definition.stages,
+    )) {
+      diagnostics.push({ path: ["modelRouting", ...path], code: "invalid_schema", message });
     }
   }
   if (definition.contextDocuments && !definition.executionGrant) {

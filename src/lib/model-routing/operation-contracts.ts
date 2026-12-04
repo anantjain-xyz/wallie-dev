@@ -11,10 +11,18 @@ export const routingOverrideSchema = z.strictObject({
   ruleId: id,
   target,
   reason: z.string().trim().min(1, "Enter a reason for the override.").max(500),
+  /**
+   * The routed stage the override applies to. Required under a per-stage
+   * (version 2) policy and refused under version 1, whose override applies to
+   * the whole session.
+   */
+  stageId: id.optional(),
 });
 
 export const routingOverrideOptionsSchema = z.strictObject({
   activationNumber,
+  /** Present only under a per-stage (version 2) policy: each target overrides its own stage. */
+  stageScoped: z.literal(true).optional(),
   targets: z.array(
     z.strictObject({
       stageId: id,

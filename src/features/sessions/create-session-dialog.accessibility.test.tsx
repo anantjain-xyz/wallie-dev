@@ -2298,6 +2298,63 @@ describe("optimistic session creation", () => {
     expect(clientMocks.deletePendingSessionAttachmentFromClient).not.toHaveBeenCalled();
   });
 
+  it("names the overridden stage under per-stage routing", async () => {
+    const planStageId = "00000000-0000-4000-8000-000000000081";
+    const buildStageId = "00000000-0000-4000-8000-000000000082";
+    const buildRuleId = "00000000-0000-4000-8000-000000000083";
+    prepareDraftOptions();
+    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue({
+      ...draftOptions(),
+      factoryDefinitionDigest: "d".repeat(64),
+      stageOptions: [
+        { id: planStageId, name: "Plan", position: 1, description: "Plan the work" },
+        { id: buildStageId, name: "Build", position: 2, description: "Build it" },
+      ],
+      routingOverrideOptions: {
+        activationNumber: 2,
+        stageScoped: true,
+        targets: [
+          {
+            stageId: planStageId,
+            ruleId: routingRuleId,
+            target: "primary",
+            modelKey: "openai/gpt-5.5",
+            harness: "codex",
+            workerRuntime: "node",
+          },
+          {
+            stageId: buildStageId,
+            ruleId: buildRuleId,
+            target: "primary",
+            modelKey: "anthropic/claude-opus-4-1",
+            harness: "claude-code",
+            workerRuntime: "node",
+          },
+        ],
+      },
+    });
+    clientMocks.createSessionFromClient.mockResolvedValueOnce({
+      canonicalUrl: "/w/acme/sessions/42",
+      number: 42,
+    });
+    const user = userEvent.setup();
+    render(<OptimisticDraftHarness />);
+    await user.type(await screen.findByLabelText("Prompt"), "Plan and build");
+    await user.click(await screen.findByRole("combobox", { name: "Routing for one stage" }));
+    expect(screen.getByRole("option", { name: /^Plan stage · Primary/ })).toBeVisible();
+    await user.click(screen.getByRole("option", { name: /^Build stage · Primary/ }));
+    await user.type(screen.getByLabelText("Reason for override"), routingReason);
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    await waitFor(() => expect(clientMocks.createSessionFromClient).toHaveBeenCalledTimes(1));
+    expect(clientMocks.createSessionFromClient.mock.calls[0]![0].routingOverride).toStrictEqual({
+      expectedActivationNumber: 2,
+      ruleId: buildRuleId,
+      target: "primary",
+      reason: routingReason,
+      stageId: buildStageId,
+    });
+  });
+
   it("replays an uncertain request exactly, even after attachment expiry and an options refresh", async () => {
     prepareDraftOptions();
     clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue(routingOptions(2));

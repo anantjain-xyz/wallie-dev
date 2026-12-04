@@ -70,4 +70,16 @@ describe("routing draft evidence receipts", () => {
   ])("rejects a receipt that mixes measured and priced cost: %#", (receipt) => {
     expect(routingDraftEvidenceSchema.safeParse(receipt).success).toBe(false);
   });
+
+  it("keeps the stage a per-stage receipt's evidence came from, on either cost format", () => {
+    for (const receipt of [measured, priced]) {
+      const evidence = routingDraftEvidenceSchema.parse({ ...receipt, evidenceStageSlug: "plan" });
+      expect(evidence.evidenceStageSlug).toBe("plan");
+    }
+    // Receipts without a stage are unchanged and still parse without one.
+    expect(routingDraftEvidenceSchema.parse(measured)).not.toHaveProperty("evidenceStageSlug");
+    expect(
+      routingDraftEvidenceSchema.safeParse({ ...measured, evidenceStageSlug: "" }).success,
+    ).toBe(false);
+  });
 });

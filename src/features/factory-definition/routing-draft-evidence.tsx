@@ -59,8 +59,14 @@ export function RoutingDraftEvidencePanel({
           {evidence.taskClassName} was proposed using {evidence.scorerName} on the frozen{" "}
           {suite.purpose} suite
           {evidence.isRecommended ? " and met the criteria for recommendation." : "."}
+          {evidence.evidenceStageSlug
+            ? ` It counts only trials captured from the ${evidence.evidenceStageSlug} stage.`
+            : null}
         </p>
         <MetadataList className="flex flex-wrap gap-4">
+          {evidence.evidenceStageSlug ? (
+            <MetadataItem label="Evidence stage" value={evidence.evidenceStageSlug} />
+          ) : null}
           <MetadataItem
             label="Measured pass rate"
             value={evidence.qualityPassRateBps / 100 + "%"}

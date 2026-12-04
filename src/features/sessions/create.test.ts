@@ -146,6 +146,40 @@ describe("createSessionPayloadSchema", () => {
       expect(createSessionPayloadSchema.safeParse({ ...input, ...invalid }).success).toBe(false);
     }
   });
+
+  it("names the stage only for a per-stage override and keeps a session-wide one unchanged", () => {
+    const routingOverride = {
+      expectedActivationNumber: 4,
+      ruleId: SOURCE_SESSION_ID,
+      target: "primary",
+      reason: "Pin the plan stage.",
+    };
+    const input = {
+      promptMd: "Plan it.",
+      workspaceId: WORKSPACE_ID,
+      requestId: ATTACHMENT_ID,
+      factoryDefinitionDigest: "a".repeat(64),
+      routingOverride,
+    };
+    // A session-wide (version 1) override carries no stage key, so its fingerprint is unchanged.
+    expect(
+      normalizeCreateSessionPayload(createSessionPayloadSchema.parse(input)).routingOverride,
+    ).toStrictEqual(routingOverride);
+    expect(
+      normalizeCreateSessionPayload(
+        createSessionPayloadSchema.parse({
+          ...input,
+          routingOverride: { ...routingOverride, stageId: STAGE_ID.toUpperCase() },
+        }),
+      ).routingOverride,
+    ).toStrictEqual({ ...routingOverride, stageId: STAGE_ID });
+    expect(
+      createSessionPayloadSchema.safeParse({
+        ...input,
+        routingOverride: { ...routingOverride, stageId: "plan" },
+      }).success,
+    ).toBe(false);
+  });
 });
 
 describe("normalizeCreateSessionPayload", () => {

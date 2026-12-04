@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { CompiledFactoryDefinition } from "@/lib/factory-definitions/schema";
 import type { Database } from "@/lib/supabase/database.types";
 
-import { modelRoutingConfigurationSchema } from "./contracts";
+import { isStageScopedRouting, modelRoutingConfigurationSchema } from "./contracts";
 import type { RoutingOverrideOptions } from "./operation-contracts";
 
 const reviewedTargetsSchema = z.array(
@@ -67,5 +67,9 @@ export function buildRoutingOverrideOptions({
       });
     }
   }
-  if (targets.length) return { activationNumber, targets };
+  if (!targets.length) return;
+  // A per-stage policy overrides one stage; a session-wide policy keeps its original options.
+  return isStageScopedRouting(policy)
+    ? { activationNumber, stageScoped: true, targets }
+    : { activationNumber, targets };
 }
