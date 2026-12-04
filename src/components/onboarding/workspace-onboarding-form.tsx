@@ -149,7 +149,7 @@ export function WorkspaceOnboardingForm() {
         ) : null}
       </div>
 
-      <div className="space-y-2 rounded-[6px] border-s-2 border-border-strong bg-control-hover px-3 py-2.5">
+      <div className="space-y-2 rounded-[6px] border border-border bg-control-hover px-3 py-2.5">
         <div className="flex flex-wrap items-center justify-between gap-x-3">
           <div className="min-w-0">
             <p className="type-label text-foreground">Workspace address preview</p>

@@ -20,7 +20,10 @@ describe("Verdict", () => {
     );
     const region = screen.getByRole("region", { name: "Review wait doubled to 6h." });
     expect(region).toHaveAttribute("data-tone", "warn");
-    expect(region).toHaveClass("border-l-viz-warn");
+    expect(region.querySelector('[aria-hidden="true"]')).toHaveClass(
+      "bg-warning-soft",
+      "text-warning",
+    );
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(
       "Review wait doubled to 6h.",
     );
@@ -29,12 +32,15 @@ describe("Verdict", () => {
   });
 
   it.each([
-    ["good", "border-l-viz-good"],
-    ["bad", "border-l-viz-bad"],
-    ["neutral", "border-l-accent"],
-  ] as const)("marks the %s tone on the edge", (tone, edge) => {
+    ["good", "bg-success-soft", "text-success"],
+    ["bad", "bg-danger-soft", "text-danger"],
+    ["neutral", "bg-accent-soft", "text-accent"],
+    ["warn", "bg-warning-soft", "text-warning"],
+  ] as const)("marks the %s tone on the glyph, not a side stripe", (tone, fill, text) => {
     render(<Verdict headline="Headline" tone={tone} />);
-    expect(screen.getByRole("region")).toHaveClass(edge);
+    const region = screen.getByRole("region");
+    expect(region.querySelector('[aria-hidden="true"]')).toHaveClass(fill, text);
+    expect(region.className).not.toMatch(/\bborder-[lse]-/u);
   });
 
   it("shows the count in the numbered variant and keeps the glyph out of the name", () => {

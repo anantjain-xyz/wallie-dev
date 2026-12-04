@@ -46,10 +46,7 @@ export function SessionsViewNavigation({
         key === view ? (
           <span
             aria-current="page"
-            className={cn(
-              itemClass,
-              "ui-shell-nav-link-active shadow-[inset_0_-2px_var(--accent)]",
-            )}
+            className={cn(itemClass, "ui-shell-nav-link-active font-semibold")}
             key={key}
           >
             {name}

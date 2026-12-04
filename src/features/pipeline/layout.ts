@@ -20,7 +20,7 @@ export const pipelineLayout = {
   board:
     "min-h-0 flex-1 px-4 pb-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent pipeline-wide:overflow-auto pipeline-wide:overscroll-contain pipeline-wide:px-6 pipeline-wide:pb-12",
   grid: "pipeline-board grid w-full grid-cols-1 items-start gap-4 pipeline-wide:[grid-template-columns:repeat(var(--pipeline-stage-count),minmax(280px,1fr))]",
-  lane: "ui-sheet min-w-0 flex-col border-t-2 border-t-border-strong",
+  lane: "ui-sheet min-w-0 flex-col",
   laneHeader: "border-b border-border px-3.5 py-3",
   laneSummary: "mt-1 text-xs leading-[18px] text-muted",
   laneRow: "min-w-0 px-3.5 py-2.5",
