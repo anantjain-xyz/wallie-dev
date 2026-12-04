@@ -125,9 +125,26 @@ const candidate = candidateIdentity.extend({
       "unavailable_cost",
       "estimated_cost",
       "below_quality_floor",
+      "model_identity_changed",
     ]),
   ),
   dominatedBy: candidateIdentity.nullable(),
+  /**
+   * Present only for a provider-unpinned model, whose provider publishes no
+   * pinned ids. identityCount is the number of distinct model identities
+   * (reported model and fingerprint) across its resolved trials. constant is
+   * whether they all reported one identity, and null before any resolves.
+   */
+  modelIdentity: z
+    .strictObject({
+      pinning: z.literal("provider-unpinned"),
+      identityCount: count,
+      constant: z.boolean().nullable(),
+    })
+    .refine(({ identityCount, constant }) =>
+      constant === null ? identityCount === 0 : !constant || identityCount === 1,
+    )
+    .optional(),
 });
 
 const recommendation = z
@@ -207,6 +224,11 @@ export const benchmarkFrontierSchema = z
       recommendation.candidateCount <= frontierCount &&
       items.length <= candidateCount &&
       items.every(({ isRecommended, status }) => !isRecommended || status === "frontier") &&
+      // Only a provider-unpinned candidate whose identity changed has this exclusion.
+      items.every(
+        ({ exclusions, modelIdentity }) =>
+          exclusions.includes("model_identity_changed") === (modelIdentity?.constant === false),
+      ) &&
       new Set(items.map(({ candidateKey }) => candidateKey)).size === items.length &&
       (nextCursor === null || nextCursor.candidateKey === items.at(-1)?.candidateKey)
     );

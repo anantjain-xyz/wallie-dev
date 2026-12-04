@@ -29,6 +29,7 @@ import {
   exclusionLabel,
   frontierIsComplete,
   lastingExclusions,
+  modelIdentityNote,
   passRate,
   qualityDifference,
   qualityRange,
@@ -83,6 +84,12 @@ function PricesPointer({ href }: { href: string }) {
       Enter a model price
     </a>
   );
+}
+
+/** Labels a provider-unpinned model wherever a configuration is listed. */
+function ModelIdentityNote({ item }: { item: BenchmarkFrontierCandidate }) {
+  const note = modelIdentityNote(item);
+  return note ? <span className="block text-muted [overflow-wrap:anywhere]">{note}</span> : null;
 }
 
 function durationText(latency: Latency | undefined) {
@@ -653,6 +660,7 @@ export function QualityCostSection({
                           {name.name}
                         </span>
                         <span className="block text-muted">{name.detail}</span>
+                        <ModelIdentityNote item={item} />
                         {definitionLabels?.get(item.candidateKey) ? (
                           <span className="block text-muted [overflow-wrap:anywhere]">
                             {definitionLabels.get(item.candidateKey)}
@@ -1071,6 +1079,7 @@ export function ProgressSection({
                     <th className="px-4 py-3 font-normal sm:pl-5" scope="row">
                       <span className="block font-semibold text-foreground">{name.name}</span>
                       <span className="block text-muted">{name.detail}</span>
+                      <ModelIdentityNote item={item} />
                     </th>
                     <td className="px-4 py-3.5">
                       <SegmentBar

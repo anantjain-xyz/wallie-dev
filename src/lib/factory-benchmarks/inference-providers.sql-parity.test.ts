@@ -27,10 +27,10 @@ function sqlRegistryRows() {
     .map((line) => line.trim())
     .filter(Boolean);
   return lines.map((line) => {
-    const row = line.match(/^\('([^']*)', '([^']*)', '([^']*)'\),?$/);
+    const row = line.match(/^\('([^']*)', '([^']*)', '([^']*)', '([^']*)', '([^']*)'\),?$/);
     if (!row) throw new Error(`Unrecognized registry row: ${line}`);
-    const [, providerId, runnerRevision, modelIdPattern] = row;
-    return { providerId, runnerRevision, modelIdPattern };
+    const [, providerId, runnerRevision, modelIdPattern, observedModelSource, modelPinning] = row;
+    return { providerId, runnerRevision, modelIdPattern, observedModelSource, modelPinning };
   });
 }
 
@@ -47,6 +47,8 @@ describe("benchmark inference provider SQL parity", () => {
         providerId: provider.providerId,
         runnerRevision: provider.runnerRevision,
         modelIdPattern: provider.modelIdPattern.source,
+        observedModelSource: provider.observedModelSource,
+        modelPinning: provider.modelPinning,
       }))
       .sort((a, b) => a.providerId.localeCompare(b.providerId));
     expect(sqlRegistryRows()).toEqual(rendered);

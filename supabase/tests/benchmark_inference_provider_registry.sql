@@ -301,11 +301,12 @@ select lives_ok($$update public.factory_benchmark_schedules
 -- reads the rows between the markers and requires them to equal the
 -- TypeScript registry, so the two registries cannot drift.
 select results_eq(
-  $$select provider_id, runner_revision, model_id_pattern from internal.benchmark_inference_providers
+  $$select provider_id, runner_revision, model_id_pattern, observed_model_source, model_pinning
+    from internal.benchmark_inference_providers
     order by provider_id$$,
   $$values
     -- inference-provider-registry:begin
-    ('openai', 'openai-responses-v1', '^gpt-[a-z0-9.-]+-[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+    ('openai', 'openai-responses-v1', '^gpt-[a-z0-9.-]+-[0-9]{4}-[0-9]{2}-[0-9]{2}$', 'response.model', 'pinned')
     -- inference-provider-registry:end
   $$,
   'the registry holds exactly the providers of the TypeScript registry');

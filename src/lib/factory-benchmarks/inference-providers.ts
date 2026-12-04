@@ -21,6 +21,23 @@ export type BenchmarkInferenceUsagePaths = {
   readonly reasoningOutputTokens: UsageFieldPath;
 };
 
+/**
+ * Where a response reports the model the provider served: its `model` field,
+ * its `modelVersion` field, or its `model` together with `system_fingerprint`.
+ */
+export type BenchmarkInferenceObservedModelSource =
+  | "response.model"
+  | "modelVersion"
+  | "model+fingerprint";
+
+/**
+ * `pinned`: every response must report exactly the requested model id.
+ * `provider-unpinned`: the provider publishes only moving names. Each request
+ * records the identity the provider reports, and a candidate's trials are
+ * comparable only while that identity stays the same.
+ */
+export type BenchmarkInferenceModelPinning = "pinned" | "provider-unpinned";
+
 type BenchmarkInferenceProviderFacts = {
   /** Registry key. Also the OpenCode provider id and the canonical model key prefix. */
   readonly providerId: string;
@@ -39,10 +56,15 @@ type BenchmarkInferenceProviderFacts = {
   /** Provider URL the sandbox probes to prove the relay denies everything else. */
   readonly isolationProbe: { readonly url: string; readonly expectedStatus: number };
   readonly authHeader: { readonly name: string; readonly scheme: string };
-  /** Upstream model ids this provider accepts: dated snapshots only. */
+  /**
+   * Upstream model ids this provider accepts. For a pinned provider these are
+   * its pinned ids only; for a provider-unpinned one, the names it serves.
+   */
   readonly modelIdPattern: RegExp;
   /** Where the relay reads the model the provider actually served. */
-  readonly observedModelSource: "response.model";
+  readonly observedModelSource: BenchmarkInferenceObservedModelSource;
+  /** Whether the provider's model ids pin what it serves. */
+  readonly modelPinning: BenchmarkInferenceModelPinning;
   readonly usage: BenchmarkInferenceUsagePaths;
   /** App path of the relay route the sandbox proxy forwards to. */
   readonly relayPath: string;
@@ -73,6 +95,7 @@ export const BENCHMARK_INFERENCE_PROVIDERS = {
     authHeader: { name: "Authorization", scheme: "Bearer" },
     modelIdPattern: /^gpt-[a-z0-9.-]+-[0-9]{4}-[0-9]{2}-[0-9]{2}$/,
     observedModelSource: "response.model",
+    modelPinning: "pinned",
     usage: {
       inputTokens: ["input_tokens"],
       outputTokens: ["output_tokens"],

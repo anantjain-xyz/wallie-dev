@@ -13614,6 +13614,7 @@ export type Database = {
         Args: {
           p_cached_input_tokens?: number
           p_input_tokens?: number
+          p_observed_fingerprint?: string
           p_observed_model?: string
           p_output_tokens?: number
           p_reasoning_output_tokens?: number

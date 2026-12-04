@@ -164,7 +164,8 @@ It checks the private bundle in Storage and removes the temporary trial data.
   candidate factory revisions. In the suite’s comparison form, choose the
   model, harness, worker runtime, and whole factory revision for each side.
 - Qualified comparisons use exact OpenAI model snapshots through Codex or
-  OpenCode with Vercel. A capability check must match the repository, harness,
+  OpenCode with Vercel. A provider-unpinned model is compared only while its
+  reported identity stays constant; see [model identity](#model-identity). A capability check must match the repository, harness,
   native model ID, and active connection. Managed live replay uses the Workerd
   runtime and a digest-pinned image. A repository
   mismatch with an eligible task, unresolved stage, unavailable skill, remote
@@ -329,6 +330,30 @@ retries. The existing comparison totals include all selected scorers.
 Estimated dollars, reserved spend, and measured tokens have their own
 provenance. A candidate needs complete measured or priced dollars to enter
 the frontier. Estimated dollars still exclude a candidate.
+
+### Model identity
+
+Each provider in the inference registry declares where the observed model
+comes from (`response.model`, `modelVersion`, or `model+fingerprint`) and
+whether its model IDs are `pinned` or `provider-unpinned`. OpenAI is
+`response.model` and `pinned`: every request must report the requested
+snapshot, exactly as before, and pinned candidates carry no identity fields.
+
+A provider-unpinned model ID names a model the provider can change without a
+new ID. Requests through such a provider may report a different model. Each
+request records the observed model and, when the source includes one, the
+fingerprint. A missing fingerprint is its own value, not an error. The trial
+receipt records a `single` identity (one model and fingerprint pair) or a
+`mixed` one.
+
+For each provider-unpinned candidate the frontier reports `modelIdentity`: the
+number of distinct identities across its resolved trials, and whether that is
+exactly one. When the identity changed, the candidate is excluded with
+`model_identity_changed`, is never recommended, and routing evidence for it is
+`evidence_unavailable`. The stage filter still applies. Fingerprint semantics
+are not documented upstream, so this check is best effort: a fingerprint change
+may not mean a model change, and an unchanged fingerprint does not prove the
+model is the same.
 
 A trial's execution cost is **priced** when the execution has no measured or
 estimated dollars, the trial recorded measured token usage, and the candidate
