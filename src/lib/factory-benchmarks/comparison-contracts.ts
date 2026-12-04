@@ -3,6 +3,11 @@ import { z } from "zod";
 import { factoryScorerScoreSchema } from "@/lib/factory-scorers/result";
 
 export const MAX_BENCHMARK_COMPARISON_TRIALS = 10_000;
+/**
+ * Provider requests one trial may begin. Mirrors the cap in
+ * public.begin_factory_benchmark_inference_request.
+ */
+export const MAX_BENCHMARK_INFERENCE_REQUESTS_PER_TRIAL = 40;
 export const BENCHMARK_COMPARISON_EXPORT_PAGE_SIZE = 32;
 export const MAX_BENCHMARK_COMPARISON_EXPORT_PAGE_BYTES = 1024 * 1024;
 export const MAX_BENCHMARK_COMPARISON_EXPORT_MANIFEST_BYTES = 2 * 1024 * 1024;

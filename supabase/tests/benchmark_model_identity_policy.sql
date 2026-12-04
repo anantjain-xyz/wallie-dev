@@ -8,8 +8,13 @@ set local request.jwt.claim.role = 'service_role';
 -- The model identity policy. OpenAI stays pinned and behaves exactly as
 -- before: every replaced function is compared with a verbatim copy of its
 -- previous body (pg_get_functiondef before 20261212120000), taken into
--- pg_temp below. The only edit to a copy is its name, and in the evidence
--- reason the function-name qualifier of its parameters.
+-- pg_temp below. The only edits to a copy are its name, in the evidence
+-- reason the function-name qualifier of its parameters, and in the frontier
+-- and the evidence reason the trial facts they read: each calls the previous
+-- trial facts copy, pg_temp.old_frontier_trial_facts, so a previous body is
+-- the whole previous read path. The frontier called the four-argument
+-- overload, which passes a null candidate key to the five-argument one, so
+-- its copy passes null::text itself.
 
 create function pg_temp.old_begin_inference_request(p_team_id text, p_project_id text, p_signed_sandbox_id text, p_request_digest text)
  RETURNS jsonb
@@ -396,7 +401,7 @@ begin
 
   with cells as materialized (
     select fact.*,fact.verdict is not null or fact.known_nonpass as resolved
-    from internal.factory_benchmark_frontier_trial_facts(p_workspace_id,p_factory_id,p_experiment_id,scorer_revision) fact
+    from pg_temp.old_frontier_trial_facts(p_workspace_id,p_factory_id,p_experiment_id,scorer_revision,null::text) fact
     where p_stage_slug is null
       or internal.factory_benchmark_task_revision_stage_slug(p_workspace_id,p_factory_id,fact.task_revision_id) = p_stage_slug
   ), scope_slots as materialized (
@@ -648,7 +653,7 @@ begin
     avg(cell.cost_usd) filter (where cell.cost_state in ('measured','priced')) as mean_cost,
     coalesce(bool_or(cell.open_work), false) as pending
   into coverage
-  from internal.factory_benchmark_frontier_trial_facts(workspace_id, factory_id, experiment_id, scorer_ids[1], candidate_key) cell
+  from pg_temp.old_frontier_trial_facts(workspace_id, factory_id, experiment_id, scorer_ids[1], candidate_key) cell
   where cell.eligibility = 'eligible' and cell.candidate_key = old_evidence_reason.candidate_key
     and (p_stage_slug is null or internal.factory_benchmark_task_revision_stage_slug(
       old_evidence_reason.workspace_id, old_evidence_reason.factory_id,
@@ -956,7 +961,12 @@ begin
       pg_temp.settle(p_old,ids[5],'failed','gpt-4.1-2025-04-14',30,8,0,3),
       pg_temp.settle(p_old,ids[5],'failed','gpt-4.1-2025-04-14',30,8,0,3),
       pg_temp.settle(p_old,ids[5],'failed','gpt-4.1-2025-04-14',30,8,1,3),
+      -- A late model without usage is refused for a pinned request (20261214125000).
+      pg_temp.settle(p_old,ids[3],'failed','gpt-4.1-2025-04-14'),
+      pg_temp.settle(p_old,ids[3],'unavailable','gpt-4.1-2025-04-14'),
       pg_temp.settle(p_old,ids[3],'failed',null,5,2),
+      pg_temp.settle(p_old,ids[3],'failed','gpt-4.1-2025-04-14'),
+      pg_temp.settle(p_old,ids[5],'failed','gpt-4.1-2025-04-14'),
       pg_temp.settle(p_old,ids[4],'completed','gpt-5-2025-08-07',7,3),
       pg_temp.settle(p_old,ids[4],'failed','gpt-4.1-2025-04-14',7,3));
     saved := jsonb_build_object('permits',permits,'results',results,
@@ -977,7 +987,7 @@ select is((select current - 'newColumns' from pinned_scripts), (select previous 
 select is((select current->'newColumns' from pinned_scripts), '[["pinned", null]]'::jsonb,
   'pinned requests snapshot their policy and record no fingerprint');
 select is((select current#>'{results}' from pinned_scripts),
-  '[true,true,false,false,false,false,true,true,false,false,false,true,true,false,true,false,true]'::jsonb,
+  '[true,true,false,false,false,false,true,true,false,false,false,true,true,false,false,false,true,false,false,false,true]'::jsonb,
   'the pinned script exercises accepted and refused settlements');
 select is((select current#>'{closed,0}' from pinned_scripts), '{"observedModel":"gpt-4.1-2025-04-14"}'::jsonb,
   'a pinned receipt keeps its earlier shape');
@@ -1023,12 +1033,62 @@ select throws_ok($$update internal.factory_benchmark_inference_receipts set repo
       where cell.experiment_id = pg_temp.live_id(80) limit 1)$$,
   '23514', null, 'a pinned receipt cannot claim a mixed identity');
 
+-- A registered provider's identity policy never changes (20261214125000).
+select throws_ok($$update internal.benchmark_inference_providers set model_pinning = 'provider-unpinned'
+    where provider_id = 'openai'$$,
+  'PT409', 'A benchmark inference provider''s model identity policy cannot change.',
+  'a provider''s model pinning cannot change');
+select throws_ok($$update internal.benchmark_inference_providers set observed_model_source = 'model+fingerprint'
+    where provider_id = 'openai'$$,
+  'PT409', 'A benchmark inference provider''s model identity policy cannot change.',
+  'a provider''s observed model source cannot change');
+select throws_ok($$update internal.benchmark_inference_providers
+    set model_id_pattern = '^gpt-.*$', model_pinning = 'provider-unpinned' where provider_id = 'openai'$$,
+  'PT409', 'A benchmark inference provider''s model identity policy cannot change.',
+  'a policy change is refused alongside another change');
+select is((select (model_id_pattern, observed_model_source, model_pinning)::text
+    from internal.benchmark_inference_providers where provider_id = 'openai'),
+  '(^gpt-[a-z0-9.-]+-[0-9]{4}-[0-9]{2}-[0-9]{2}$,response.model,pinned)',
+  'a refused update leaves the provider as it was');
+create function pg_temp.provider_update(p_sql text) returns text language plpgsql as $$
+declare
+  saved text;
+begin
+  begin
+    execute p_sql;
+    select (model_id_pattern, observed_model_source, model_pinning)::text into saved
+    from internal.benchmark_inference_providers where provider_id = 'openai';
+    raise exception using errcode = 'QR001', message = 'Roll back the provider update.';
+  exception when sqlstate 'QR001' then
+    return saved;
+  end;
+end;
+$$;
+select is(pg_temp.provider_update($$update internal.benchmark_inference_providers
+    set model_id_pattern = '^gpt-[0-9]+$' where provider_id = 'openai'$$),
+  '(^gpt-[0-9]+$,response.model,pinned)', 'another column still changes as before');
+select is(pg_temp.provider_update($$update internal.benchmark_inference_providers
+    set model_pinning = 'pinned', observed_model_source = 'response.model' where provider_id = 'openai'$$),
+  '(^gpt-[a-z0-9.-]+-[0-9]{4}-[0-9]{2}-[0-9]{2}$,response.model,pinned)',
+  'writing the same policy is not a change');
+select is(pg_temp.provider_update($$insert into internal.benchmark_inference_providers
+    (provider_id, runner_revision, model_id_pattern, observed_model_source, model_pinning)
+  values ('fixture-new', 'fixture-new-v1', '^fn-[0-9]+$', 'model+fingerprint', 'provider-unpinned')$$),
+  '(^gpt-[a-z0-9.-]+-[0-9]{4}-[0-9]{2}-[0-9]{2}$,response.model,pinned)',
+  'a new provider row still declares its own policy');
+select ok(not has_function_privilege(role_name, 'internal.keep_benchmark_inference_identity_policy()', 'EXECUTE'),
+  format('%s cannot execute the identity policy guard', role_name))
+from unnest(array['anon', 'authenticated', 'service_role']) role_name;
+
 -- The provider-unpinned path. Inside this transaction only, OpenAI is
 -- declared provider-unpinned with a model+fingerprint source: the qualified
--- runner is the only one that can run a live trial end to end.
+-- runner is the only one that can run a live trial end to end. The guard
+-- above forbids that change, so this fixture lifts it for the one statement.
+alter table internal.benchmark_inference_providers disable trigger keep_benchmark_inference_identity_policy;
 update internal.benchmark_inference_providers
 set observed_model_source = 'model+fingerprint', model_pinning = 'provider-unpinned'
 where provider_id = 'openai';
+alter table internal.benchmark_inference_providers enable trigger keep_benchmark_inference_identity_policy;
 
 -- requests: [{status, model, fingerprint, input, output}] with 'open' never
 -- settled; late: the same for requests settled after close, by ordinal.
@@ -1126,6 +1186,93 @@ select is(pg_temp.unpinned_script(
   '[true,false,true]'::jsonb,
   'a retry with another fingerprint is not the same settlement; an identical retry is');
 
+-- Late identity without usage (20261214125000).
+select is(pg_temp.unpinned_script(
+    '[{"status":"completed","model":"moving-chat","fingerprint":"fp_a","input":40,"output":12},{"status":"open"}]',
+    '[{"ordinal":2,"status":"failed","model":"moving-chat","fingerprint":"fp_b"}]'),
+  '{"results":[true,true],
+    "closed":{"observedModel":"moving-chat","modelPinning":"provider-unpinned","observedFingerprint":"fp_a","reportedIdentity":"single"},
+    "receipt":{"pinning":"provider-unpinned","model":"moving-chat","fingerprint":null,"identity":"mixed","requests":2,"unavailable":1},
+    "requests":[["provider-unpinned","completed","moving-chat","fp_a"],["provider-unpinned","unavailable","moving-chat","fp_b"]]}'::jsonb,
+  'a late identity without usage is recorded and joins the receipt identity, leaving usage unavailable');
+select is(pg_temp.unpinned_script(
+    '[{"status":"completed","model":"moving-chat","fingerprint":"fp_a","input":40,"output":12},{"status":"open"}]',
+    '[{"ordinal":2,"status":"unavailable","model":"moving-chat","fingerprint":"fp_a"}]')->'receipt',
+  '{"pinning":"provider-unpinned","model":"moving-chat","fingerprint":"fp_a","identity":"single","requests":2,"unavailable":1}'::jsonb,
+  'a matching late identity keeps a single receipt identity');
+select is(pg_temp.unpinned_script(
+    '[{"status":"open"}]',
+    '[{"ordinal":1,"status":"failed","model":"moving-chat","fingerprint":"fp_a"}]')->'receipt',
+  'null'::jsonb, 'a late identity on a trial without a receipt records no receipt');
+select is(pg_temp.unpinned_script(
+    '[{"status":"completed","model":"moving-chat","fingerprint":"fp_a","input":40,"output":12},{"status":"open"}]',
+    '[{"ordinal":2,"status":"failed","model":"moving-chat","fingerprint":"fp_a"},
+      {"ordinal":2,"status":"failed","input":30,"output":8},
+      {"ordinal":2,"status":"failed","input":30,"output":8},
+      {"ordinal":2,"status":"failed","input":31,"output":8}]'),
+  '{"results":[true,true,true,true,false],
+    "closed":{"observedModel":"moving-chat","modelPinning":"provider-unpinned","observedFingerprint":"fp_a","reportedIdentity":"single"},
+    "receipt":{"pinning":"provider-unpinned","model":"moving-chat","fingerprint":"fp_a","identity":"single","requests":2,"unavailable":0},
+    "requests":[["provider-unpinned","completed","moving-chat","fp_a"],["provider-unpinned","unavailable","moving-chat","fp_a"]]}'::jsonb,
+  'usage alone still settles once after a late identity; other usage is refused');
+select is(pg_temp.unpinned_script(
+    '[{"status":"completed","model":"moving-chat","fingerprint":"fp_a","input":40,"output":12},{"status":"open"}]',
+    '[{"ordinal":2,"status":"failed","model":"moving-chat","fingerprint":"fp_a"},
+      {"ordinal":2,"status":"failed","model":"moving-chat","fingerprint":"fp_b","input":30,"output":8},
+      {"ordinal":2,"status":"failed","model":"moving-chat","fingerprint":"fp_a","input":30,"output":8},
+      {"ordinal":2,"status":"failed","model":"moving-chat","fingerprint":"fp_a","input":30,"output":8},
+      {"ordinal":2,"status":"failed","model":"moving-chat","fingerprint":"fp_a"}]'),
+  '{"results":[true,true,false,true,true,true],
+    "closed":{"observedModel":"moving-chat","modelPinning":"provider-unpinned","observedFingerprint":"fp_a","reportedIdentity":"single"},
+    "receipt":{"pinning":"provider-unpinned","model":"moving-chat","fingerprint":"fp_a","identity":"single","requests":2,"unavailable":0},
+    "requests":[["provider-unpinned","completed","moving-chat","fp_a"],["provider-unpinned","unavailable","moving-chat","fp_a"]]}'::jsonb,
+  'usage with the same identity settles once after a late identity; another identity is refused');
+select is(pg_temp.unpinned_script(
+    '[{"status":"completed","model":"moving-chat","fingerprint":"fp_a","input":40,"output":12},{"status":"open"}]',
+    '[{"ordinal":2,"status":"failed","model":"moving-chat","fingerprint":"fp_b"},
+      {"ordinal":2,"status":"failed","model":"moving-chat","fingerprint":"fp_a"},
+      {"ordinal":2,"status":"failed","model":"other-chat","fingerprint":"fp_b"},
+      {"ordinal":2,"status":"failed","model":"moving-chat"},
+      {"ordinal":2,"status":"failed","model":"moving-chat","fingerprint":"fp_b"},
+      {"ordinal":2,"status":"completed","model":"moving-chat","fingerprint":"fp_b"}]'),
+  '{"results":[true,true,false,false,false,true,false],
+    "closed":{"observedModel":"moving-chat","modelPinning":"provider-unpinned","observedFingerprint":"fp_a","reportedIdentity":"single"},
+    "receipt":{"pinning":"provider-unpinned","model":"moving-chat","fingerprint":null,"identity":"mixed","requests":2,"unavailable":1},
+    "requests":[["provider-unpinned","completed","moving-chat","fp_a"],["provider-unpinned","unavailable","moving-chat","fp_b"]]}'::jsonb,
+  'a late identity never replaces a recorded one; only the same identity is accepted again');
+select is(pg_temp.unpinned_script(
+    '[{"status":"completed","model":"moving-chat","fingerprint":"fp_a","input":40,"output":12},{"status":"open"}]',
+    '[{"ordinal":2,"status":"failed","fingerprint":"fp_b"},
+      {"ordinal":1,"status":"failed","model":"moving-chat","fingerprint":"fp_b"}]'),
+  '{"results":[true,false,false],
+    "closed":{"observedModel":"moving-chat","modelPinning":"provider-unpinned","observedFingerprint":"fp_a","reportedIdentity":"single"},
+    "receipt":{"pinning":"provider-unpinned","model":"moving-chat","fingerprint":"fp_a","identity":"single","requests":2,"unavailable":1},
+    "requests":[["provider-unpinned","completed","moving-chat","fp_a"],["provider-unpinned","unavailable",null,null]]}'::jsonb,
+  'a late fingerprint needs its model, and a completed request takes no late identity');
+create function pg_temp.late_identity_untouched() returns jsonb language plpgsql as $$
+declare
+  request_id uuid;
+  before jsonb;
+  saved jsonb;
+begin
+  begin
+    request_id := (pg_temp.begin_request(false)->>'requestId')::uuid;
+    perform pg_temp.close(false);
+    select to_jsonb(request) - array['observed_model','observed_fingerprint'] into before
+    from internal.factory_benchmark_inference_requests request where id = request_id;
+    saved := jsonb_build_object('settled',public.finish_factory_benchmark_inference_request(request_id,'failed',
+        'moving-chat',null,null,null,null,'fp_a'),
+      'unchanged',(select to_jsonb(request) - array['observed_model','observed_fingerprint'] = before
+        from internal.factory_benchmark_inference_requests request where id = request_id));
+    raise exception using errcode = 'QR001', message = 'Roll back.';
+  exception when sqlstate 'QR001' then
+    return saved;
+  end;
+end;
+$$;
+select is(pg_temp.late_identity_untouched(), '{"settled":true,"unchanged":true}'::jsonb,
+  'a late identity leaves status, finish time and usage of the request untouched');
+
 -- Release the write-path trial before the provider-unpinned comparison runs.
 select is(pg_temp.close(false)->>'inferenceReceiptId', null, 'the unused write-path trial has no receipt');
 select ok(public.fail_factory_benchmark_trial(trial_id,job_id,attempt_count,run_id,'provider_receipt_unavailable'),
@@ -1185,8 +1332,8 @@ select ok(not exists (select 1 from jsonb_array_elements(pg_temp.frontier(86)#>'
 select is(pg_temp.evidence(86,2), 'evidence_unavailable', 'a changed identity is unavailable routing evidence');
 select is(pg_temp.evidence(86,2,p_stage => 'review'), 'evidence_unavailable',
   'a changed identity is unavailable stage-matched evidence');
-select isnt(pg_temp.evidence(86,2,true), 'evidence_unavailable',
-  'the previous evidence body would have accepted the changed candidate');
+select is(pg_temp.evidence(86,2,true), 'evidence_unavailable',
+  'the previous evidence body refused the candidate too: no trial repeated the requested name, so none was comparable');
 select is(pg_temp.item(86,1)->'modelIdentity',
   '{"pinning":"provider-unpinned","identityCount":1,"constant":true}'::jsonb,
   'the other candidate is unaffected');
@@ -1213,6 +1360,35 @@ select is(pg_temp.item(86,2)->'modelIdentity',
   '{"pinning":"provider-unpinned","identityCount":2,"constant":false}'::jsonb,
   'a trial that reported two identities makes the candidate inconstant');
 select is(pg_temp.evidence(86,2), 'evidence_unavailable', 'and unavailable routing evidence');
+
+-- A late identity without usage reaches the receipt and the frontier: a
+-- closed request of a resolved trial of the constant first candidate learns
+-- another fingerprint through the settlement RPC.
+select is(pg_temp.item(86,1)->'modelIdentity'->>'identityCount', '1', 'the first candidate has one identity');
+create temp table late_request(id uuid, trial_id uuid, finished_at timestamptz);
+with inserted as (
+  insert into internal.factory_benchmark_inference_requests(trial_id,request_digest,expected_model,status,finished_at,
+    model_pinning)
+  select cell.trial_id,repeat('f',64),'gpt-4.1-2025-04-14','unavailable',clock_timestamp(),'provider-unpinned'
+  from public.factory_benchmark_experiment_trials cell
+  join public.factory_benchmark_experiment_candidates candidate using (workspace_id,factory_id,experiment_id,candidate_key)
+  where cell.experiment_id = pg_temp.live_id(86) and candidate.comparison_position = 1
+  order by cell.repetition limit 1
+  returning id, trial_id, finished_at
+) insert into late_request select * from inserted;
+select ok(public.finish_factory_benchmark_inference_request(id,'failed','moving-chat',null,null,null,null,'fp_z'),
+  'the late identity settles') from late_request;
+select is((select jsonb_build_array(request.status,request.observed_model,request.observed_fingerprint,
+      request.input_tokens,request.finished_at = late.finished_at)
+    from internal.factory_benchmark_inference_requests request join late_request late using (id)),
+  '["unavailable","moving-chat","fp_z",null,true]'::jsonb, 'the request records the identity and nothing else');
+select is((select jsonb_build_array(receipt.observed_model,receipt.observed_fingerprint,receipt.reported_identity)
+    from internal.factory_benchmark_inference_receipts receipt join late_request late using (trial_id)),
+  '["moving-chat",null,"mixed"]'::jsonb, 'the trial receipt now reports a mixed identity');
+select is(pg_temp.item(86,1)->'modelIdentity',
+  '{"pinning":"provider-unpinned","identityCount":2,"constant":false}'::jsonb,
+  'the frontier counts the late identity');
+select is(pg_temp.evidence(86,1), 'evidence_unavailable', 'and the candidate is no longer routing evidence');
 
 -- Only provider-unpinned completions may differ from the requested model.
 select lives_ok($$update internal.factory_benchmark_inference_requests set observed_model = 'moving-chat-0324'
