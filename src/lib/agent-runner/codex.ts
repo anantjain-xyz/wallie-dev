@@ -16,6 +16,11 @@ import { shellQuote } from "@/lib/sandbox/command";
 import { normalizeMeasuredUsage } from "./usage";
 import { withRunnerCredentials, type ScopedRunnerMaterial } from "./scoped-credentials";
 import { BENCHMARK_REPLAY_API_PLACEHOLDER, launchBenchmarkCli } from "./benchmark-replay";
+import { QUALIFIED_BENCHMARK_INFERENCE_PROVIDER } from "@/lib/factory-benchmarks/inference-providers";
+
+// Codex replay options carry only a bare upstream model id, so replay uses the
+// provider the qualified runner pins.
+const codexReplayProvider = QUALIFIED_BENCHMARK_INFERENCE_PROVIDER;
 
 export const CODEX_EXTERNAL_SANDBOX_FLAG = "--dangerously-bypass-approvals-and-sandbox";
 export const CODEX_SANDBOX_MODE = "danger-full-access";
@@ -181,7 +186,7 @@ export class CodexRunner implements AgentRunner {
           args: codexExecArgs(model, sandbox.repoPath, effort, finalOutputFile, undefined, true),
           environment: {
             ...options.env,
-            OPENAI_API_KEY: BENCHMARK_REPLAY_API_PLACEHOLDER,
+            [codexReplayProvider.codex.envKey]: BENCHMARK_REPLAY_API_PLACEHOLDER,
             HOME: directory,
           },
         })
@@ -732,13 +737,13 @@ export function codexExecArgs(
           "-c",
           'model_provider="wallie_benchmark"',
           "-c",
-          'model_providers.wallie_benchmark.name="Wallie OpenAI replay"',
+          `model_providers.wallie_benchmark.name=${JSON.stringify(codexReplayProvider.codex.providerName)}`,
           "-c",
-          'model_providers.wallie_benchmark.base_url="https://api.openai.com/v1"',
+          `model_providers.wallie_benchmark.base_url=${JSON.stringify(codexReplayProvider.codex.baseURL)}`,
           "-c",
-          'model_providers.wallie_benchmark.env_key="OPENAI_API_KEY"',
+          `model_providers.wallie_benchmark.env_key=${JSON.stringify(codexReplayProvider.codex.envKey)}`,
           "-c",
-          'model_providers.wallie_benchmark.wire_api="responses"',
+          `model_providers.wallie_benchmark.wire_api=${JSON.stringify(codexReplayProvider.codex.wireApi)}`,
           "-c",
           "model_providers.wallie_benchmark.supports_websockets=false",
           "-c",

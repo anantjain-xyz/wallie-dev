@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { benchmarkReplayImageProfileSchema, parseServerEnv } from "@/env/server";
+import { QUALIFIED_BENCHMARK_INFERENCE_PROVIDER as inferenceProvider } from "@/lib/factory-benchmarks/inference-providers";
 import {
   factoryResponseHeaders as headers,
   resolveFactoryRouteContext,
@@ -21,12 +22,7 @@ const commands = z.discriminatedUnion("action", [
   z
     .object({
       action: z.literal("connect"),
-      apiKey: z
-        .string()
-        .trim()
-        .min(20)
-        .max(1024)
-        .regex(/^[A-Za-z0-9_-]+$/),
+      apiKey: z.string().trim().min(20).max(1024).regex(inferenceProvider.apiKeyPattern),
     })
     .strict(),
   z.object({ action: z.literal("revoke"), connectionRevision: id }).strict(),
@@ -80,7 +76,7 @@ export async function POST(request: Request, { params }: Context) {
     const command = await readBenchmarkCommand(
       request,
       commands,
-      "Provide a dedicated OpenAI key or an exact connection revision.",
+      `Provide a dedicated ${inferenceProvider.displayName} key or an exact connection revision.`,
       4096,
     );
     if (!command.ok) return command.response;

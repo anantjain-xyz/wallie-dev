@@ -3,6 +3,10 @@ import {
   OPENCODE_ZEN_PROVIDER_ID,
   parseOpenCodeModelId,
 } from "@/lib/agent-config/contracts";
+import {
+  getBenchmarkInferenceProvider,
+  type BenchmarkInferenceProvider,
+} from "@/lib/factory-benchmarks/inference-providers";
 import type { OpenCodeCredential } from "@/lib/opencode/contracts";
 import { WALLIE_GIT_IDENTITY_ENV } from "@/lib/sandbox/commit-author";
 import { redactSecrets, shellQuote } from "@/lib/sandbox/command";
@@ -88,6 +92,7 @@ export class OpenCodeRunner implements AgentRunner {
   private readonly model: string;
   private readonly modelId: string;
   private readonly modelProviderId: string;
+  private readonly replayProvider?: BenchmarkInferenceProvider;
 
   constructor(private readonly options: OpenCodeRunnerOptions) {
     this.model = options.model ?? DEFAULT_OPENCODE_MODEL;
@@ -99,8 +104,13 @@ export class OpenCodeRunner implements AgentRunner {
     }
     this.modelId = parsed.modelId;
     this.modelProviderId = parsed.providerId;
-    if (options.isolatedBenchmark && parsed.providerId !== "openai") {
-      throw new Error("Isolated OpenCode replay requires the OpenAI provider.");
+    if (options.isolatedBenchmark) {
+      // The OpenCode provider id is the benchmark inference provider id.
+      const provider = getBenchmarkInferenceProvider(parsed.providerId);
+      if (!provider?.harnesses.includes("opencode")) {
+        throw new Error("Isolated OpenCode replay requires the OpenAI provider.");
+      }
+      this.replayProvider = provider;
     }
     if (
       !options.isolatedBenchmark &&
@@ -133,6 +143,10 @@ export class OpenCodeRunner implements AgentRunner {
       throw new McpAdapterError("OpenCode cannot resume a run with pinned MCP operations.");
     }
     const replay = this.options.isolatedBenchmark === true;
+    const replayProvider = this.replayProvider;
+    // The constructor resolves a provider for every isolated replay.
+    if (replay && !replayProvider)
+      throw new Error("Isolated OpenCode replay requires the OpenAI provider.");
     if (replay && (input.mcp || input.scopedCredential || input.continueSessionId))
       throw new Error("Isolated OpenCode replay requires a fresh local task.");
 
@@ -172,19 +186,19 @@ export class OpenCodeRunner implements AgentRunner {
           permission: OPENCODE_RUN_PERMISSION,
         })}\n`,
       );
-    } else if (replay) {
+    } else if (replay && replayProvider) {
       await sandbox.writeFile(
         configFile,
         JSON.stringify({
           mcp: {},
-          enabled_providers: ["openai"],
+          enabled_providers: [replayProvider.providerId],
           model: this.model,
           small_model: this.model,
           share: "disabled",
           provider: {
-            openai: {
-              npm: "@ai-sdk/openai",
-              options: { baseURL: "https://api.openai.com/v1" },
+            [replayProvider.providerId]: {
+              npm: replayProvider.opencode.npm,
+              options: { baseURL: replayProvider.opencode.baseURL },
               whitelist: [this.modelId],
               models: { [this.modelId]: { name: this.modelId } },
             },
@@ -202,11 +216,16 @@ export class OpenCodeRunner implements AgentRunner {
     }
 
     input.signal?.throwIfAborted();
-    const auth: OpenCodeRunnerAuth = replay
-      ? { providerCredentials: { openai: { secret: BENCHMARK_REPLAY_API_PLACEHOLDER } } }
-      : this.options.loadAuth
-        ? await this.options.loadAuth()
-        : this.options;
+    const auth: OpenCodeRunnerAuth =
+      replay && replayProvider
+        ? {
+            providerCredentials: {
+              [replayProvider.providerId]: { secret: BENCHMARK_REPLAY_API_PLACEHOLDER },
+            },
+          }
+        : this.options.loadAuth
+          ? await this.options.loadAuth()
+          : this.options;
     input.signal?.throwIfAborted();
     const modelKey = secretForProvider(auth, this.modelProviderId);
     if (!modelKey) {

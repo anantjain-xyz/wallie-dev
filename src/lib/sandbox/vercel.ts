@@ -1,5 +1,6 @@
 import { APIError, Sandbox, type Command, type NetworkPolicy } from "@vercel/sandbox";
 
+import { QUALIFIED_BENCHMARK_INFERENCE_PROVIDER } from "@/lib/factory-benchmarks/inference-providers";
 import {
   formatVercelSandboxError,
   isVercelSandboxApiError,
@@ -215,7 +216,9 @@ class VercelSandboxHandle implements SandboxHandle {
   }
 }
 
-const benchmarkInferenceHost = "api.openai.com";
+// The qualified profile does not yet carry its provider, so the sandbox
+// resolves the qualified runner's provider by name.
+const benchmarkInferenceHost = QUALIFIED_BENCHMARK_INFERENCE_PROVIDER.upstreamHost;
 
 type QualifiedBenchmarkSandboxProfile = { image: string; proxyUrl: string };
 

@@ -1,13 +1,20 @@
 import { z } from "zod";
 
+import {
+  benchmarkInferenceNativeModel,
+  benchmarkInferenceProviderForRunner,
+  QUALIFIED_BENCHMARK_INFERENCE_PROVIDER,
+} from "./inference-providers";
 import { replayCommitSchema, replayDigestSchema } from "./replay-contracts";
 
-export const QUALIFIED_BENCHMARK_RUNNER = "openai-responses-v1";
+const qualifiedProvider = QUALIFIED_BENCHMARK_INFERENCE_PROVIDER;
+
+export const QUALIFIED_BENCHMARK_RUNNER = qualifiedProvider.runnerRevision;
 export const QUALIFIED_PROMPT_RENDERER_VERSION = 1;
 
 const uuid = z.string().uuid();
 const worker = z.enum(["node", "workerd"]);
-const modelSnapshot = /^gpt-[a-z0-9.-]+-[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+const modelSnapshot = qualifiedProvider.modelIdPattern;
 
 export const qualifiedTrialIdentitySchema = z.object({
   trialId: uuid,
@@ -36,7 +43,7 @@ export const qualifiedTrialClaimSchema = z
       definitionDigest: replayDigestSchema,
       effectiveExecutionDigest: replayDigestSchema,
       qualificationId: uuid,
-      harness: z.enum(["codex", "opencode"]),
+      harness: z.enum(qualifiedProvider.harnesses),
       nativeModel: z.string().min(1).max(200),
       upstreamModel: z.string().max(200).regex(modelSnapshot),
       toolchain: z.object({
@@ -52,16 +59,26 @@ export const qualifiedTrialClaimSchema = z
       }),
     }),
   })
-  .refine(
-    ({ candidate }) =>
+  .refine(({ runnerRevision, candidate }) => {
+    const provider = benchmarkInferenceProviderForRunner(runnerRevision);
+    return (
+      provider !== undefined &&
       candidate.nativeModel ===
-      (candidate.harness === "codex"
-        ? candidate.upstreamModel
-        : `openai/${candidate.upstreamModel}`),
-  );
+        benchmarkInferenceNativeModel(provider, candidate.harness, candidate.upstreamModel)
+    );
+  });
 
 export type QualifiedTrialClaim = z.infer<typeof qualifiedTrialClaimSchema>;
 export type QualifiedTrialIdentity = z.infer<typeof qualifiedTrialIdentitySchema>;
+
+/** The inference provider a parsed claim's runner revision pins. */
+export function qualifiedTrialInferenceProvider(
+  trial: Pick<QualifiedTrialClaim, "runnerRevision">,
+) {
+  const provider = benchmarkInferenceProviderForRunner(trial.runnerRevision);
+  if (!provider) throw new Error("The captured benchmark runner is unsupported.");
+  return provider;
+}
 
 export const qualifiedSandboxBindingSchema = z.object({
   signedSandboxId: z.string().min(1).max(256),
