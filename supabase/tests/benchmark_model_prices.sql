@@ -110,6 +110,11 @@ select throws_ok($$delete from public.benchmark_model_prices where current_revis
 select pg_temp.freeze_priced(90);
 select is((pg_temp.candidate(90,1)).price_revision_id, (select id from first_price),
   'freezing pins the current price for the candidate model key');
+select is((select count(*) from pg_locks held
+  where held.locktype = 'advisory' and held.pid = pg_backend_pid() and held.mode = 'ShareLock' and held.granted
+    and ((held.classid::bigint << 32) | held.objid::bigint) = hashtextextended(
+      'benchmark-model-price:' || pg_temp.live_id(11)::text || ':' || pg_temp.model_key(), 0)), 1::bigint,
+  'a freeze holds the price lock in shared mode so a save cannot split its pins');
 select throws_ok($$update public.factory_benchmark_experiment_candidates set price_revision_id = null
   where experiment_id = pg_temp.live_id(90)$$, '23514', 'Benchmark history is immutable.', 'a pinned price cannot be changed');
 select is((pg_temp.candidate(91,1)).price_revision_id, null, 'saving a price does not pin an earlier comparison');
@@ -278,6 +283,9 @@ select is((select trim_scale(internal.benchmark_model_priced_cost_usd(price, 100
   from public.benchmark_model_price_revisions price where price.id = (select id from uncached_price)), '0.00315', 'without a cached price, cached input uses the input price');
 select is((select trim_scale(internal.benchmark_model_priced_cost_usd(price, 2147483647, 0, 0))::text
   from public.benchmark_model_price_revisions price where price.id = (select id from arithmetic_price)), '2651.212443625849', 'large counts stay exact');
+select is(internal.benchmark_model_priced_cost_usd(jsonb_populate_record(null::public.benchmark_model_price_revisions,
+    jsonb_build_object('id', pg_temp.live_id(1), 'input_usd_per_million', 99999.999999, 'output_usd_per_million', 0)),
+    2000000001, null, 0)::text, '200000000.097999999999', 'a cost above ten thousand dollars keeps all twelve decimal places');
 select is((select internal.benchmark_model_priced_cost_usd(price, null, null, 10) from public.benchmark_model_price_revisions price where price.id = (select id from uncached_price)), null,
   'missing input tokens are unavailable, not zero');
 select is((select internal.benchmark_model_priced_cost_usd(price, 10, null, null) from public.benchmark_model_price_revisions price where price.id = (select id from uncached_price)), null,
