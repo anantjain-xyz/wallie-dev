@@ -246,6 +246,47 @@ describe("RunInspector", () => {
     expect(link.hash).toBe(`#frontier-configuration-${benchmarkEvidence.candidateKey}`);
   });
 
+  it("shows a per-stage decision and why an escalated stage ran unrouted", () => {
+    const { receipt } = historicalDecision;
+    const stage = { id: "00000000-0000-4000-8000-000000000031", slug: "build" };
+    show({}, undefined, undefined, undefined, {
+      kind: "recorded",
+      receipt: {
+        ...receipt,
+        benchmarkEvidence: null,
+        stage,
+        decision: {
+          ...receipt.decision,
+          taskClassSlug: "build",
+          disposition: "escalated",
+          source: null,
+          reason: "threshold_not_met",
+          configuration: null,
+          benchmarkCandidateKey: null,
+        },
+      },
+    });
+    const routing = routingPanel();
+    expect(routing.getByText("Policy decision for the build stage at admission.")).toBeTruthy();
+    expect(routing.getByText("Not routed — escalated")).toBeTruthy();
+    expect(routing.queryByText("Shadow only — not applied")).toBeNull();
+    expect(routing.getByText("build stage · rule for class build")).toBeTruthy();
+    expect(
+      routing.getByText(
+        "This stage ran unrouted, on its own stage runtime or the definition agent.",
+      ),
+    ).toBeTruthy();
+    expect(routing.getByText("The benchmark did not meet the routing thresholds.")).toBeTruthy();
+  });
+
+  it("keeps a session-scoped shadow decision without a stage", () => {
+    show({}, undefined, undefined, undefined, historicalDecision);
+    const routing = routingPanel();
+    expect(routing.queryByText(/stage · rule for class/)).toBeNull();
+    expect(routing.queryByText("Not routed — escalated")).toBeNull();
+    expect(routing.getByText("Shadow only — not applied")).toBeTruthy();
+  });
+
   it("keeps benchmark links available to delegated factory managers", () => {
     show({}, undefined, undefined, undefined, historicalDecision);
     const routing = routingPanel();

@@ -609,6 +609,39 @@ it("adds and orders routing classes and rules through the structured definition"
   expect(current().stages).toEqual(initialDefinition.stages);
 });
 
+it("authors a per-stage policy whose classes are the definition's stage slugs", () => {
+  const { current } = renderEditor();
+  const routing = within(screen.getByRole("region", { name: "Model routing" }));
+  fireEvent.click(routing.getByRole("button", { name: "Add routing policy" }));
+  // A new policy decides once per session, as before.
+  expect(current().modelRouting?.version).toBe(1);
+  choose("Routing decisions", "One decision per stage, from each stage’s slug");
+  expect(current().modelRouting).toMatchObject({ version: 2, onUnmatched: { kind: "escalate" } });
+  expect(routing.queryByRole("combobox", { name: "When no rule matches" })).toBeNull();
+  expect(routing.getByText(/the Plan stage by the rule for class plan/)).toBeVisible();
+
+  fireEvent.click(routing.getByRole("button", { name: "Add task class" }));
+  expect(routing.queryByRole("textbox", { name: "Task class slug" })).toBeNull();
+  choose("Stage routed by this class", "Build (build)");
+  expect(current().modelRouting?.taskClasses).toEqual([
+    expect.objectContaining({ slug: "build", name: "Build" }),
+  ]);
+  fireEvent.click(routing.getByRole("button", { name: "Add routing rule" }));
+  fireEvent.click(routing.getByRole("combobox", { name: "Rule task class" }));
+  expect(
+    within(screen.getByRole("listbox", { name: "Rule task class" })).getByRole("option", {
+      name: "Build · routes the Build stage",
+    }),
+  ).toBeVisible();
+  fireEvent.keyDown(screen.getByRole("listbox", { name: "Rule task class" }), { key: "Escape" });
+
+  // Returning to one decision per session keeps the classes and offers the unmatched choice again.
+  choose("Routing decisions", "One decision per session, from its first stage");
+  expect(current().modelRouting?.version).toBe(1);
+  expect(routing.getByRole("textbox", { name: "Task class slug" })).toHaveValue("build");
+  expect(routing.getByRole("combobox", { name: "When no rule matches" })).toBeVisible();
+});
+
 describe("stage runtime", () => {
   /** The Runtime choice inside one stage, with that stage opened. */
   function stageRuntime(name: string) {

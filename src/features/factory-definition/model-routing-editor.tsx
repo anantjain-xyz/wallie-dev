@@ -311,6 +311,18 @@ function ItemOrder({
   );
 }
 
+type RoutingStage = { slug: string; name: string };
+
+const scopeOptions = [
+  { label: "One decision per session, from its first stage", value: "1" },
+  { label: "One decision per stage, from each stage’s slug", value: "2" },
+];
+
+/** Under per-stage routing, the stage a task class slug routes, if any. */
+function stageForSlug(stages: readonly RoutingStage[], slug: string) {
+  return stages.find((stage) => stage.slug === slug);
+}
+
 function moveItem<T>(items: T[], index: number, offset: -1 | 1) {
   const target = index + offset;
   const next = items.slice();
@@ -323,6 +335,7 @@ export function ModelRoutingEditor({
   catalog,
   disabled,
   qualification,
+  stages = [],
   value,
   onChange,
 }: {
@@ -330,6 +343,8 @@ export function ModelRoutingEditor({
   catalog?: ReferencePickerCatalog;
   disabled?: boolean;
   qualification?: RoutingQualificationStatus;
+  /** The definition's stages, in order. Per-stage routing matches classes to their slugs. */
+  stages?: readonly RoutingStage[];
   value: ModelRoutingPolicy | undefined;
   onChange: (policy: ModelRoutingPolicy | undefined) => void;
 }) {
@@ -351,6 +366,7 @@ export function ModelRoutingEditor({
   const [announcement, setAnnouncement] = useState("");
   const focusNext = useRef<string>(null);
   const { taskClasses, rules, onUnmatched } = value ?? emptyPolicy;
+  const perStage = value?.version === 2;
   const usedClasses = new Set(rules.map(({ taskClassId }) => taskClassId));
   const unassigned = taskClasses.find(({ id }) => !usedClasses.has(id));
 
@@ -412,8 +428,26 @@ export function ModelRoutingEditor({
         </button>
       ) : (
         <>
+          <SelectField
+            label="Routing decisions"
+            onValueChange={(next) => {
+              const version = next === "2" ? 2 : 1;
+              if (version === (value.version ?? 1)) return;
+              // A per-stage policy always escalates a stage without a rule.
+              update(version === 2 ? { version, onUnmatched: { kind: "escalate" } } : { version });
+            }}
+            options={scopeOptions}
+            value={String(value.version)}
+            wrap
+          />
           <p className="type-secondary text-muted">
-            Match each task class to the slug of its first selected stage.
+            {perStage
+              ? `Each stage is routed by the rule for the task class with the same slug${
+                  stages[0]
+                    ? `: the ${stages[0].name} stage by the rule for class ${stages[0].slug}`
+                    : ""
+                }. A stage without a rule runs unrouted.`
+              : "Match each task class to the slug of its first selected stage."}
             {benchmarksHref ? (
               <>
                 {" "}
@@ -460,20 +494,60 @@ export function ModelRoutingEditor({
                           value={entry.name}
                         />
                       </RoutingField>
-                      <RoutingField label="Task class slug">
-                        <input
-                          className="ui-input font-mono"
-                          maxLength={60}
-                          onChange={(event) =>
+                      {perStage ? (
+                        <SelectField
+                          emptyOption={{ label: "Choose a stage", value: "" }}
+                          label="Stage routed by this class"
+                          onValueChange={(slug) => {
+                            const stage = stageForSlug(stages, slug);
+                            if (!stage) return;
                             update({
                               taskClasses: taskClasses.map((item) =>
-                                item.id === entry.id ? { ...item, slug: event.target.value } : item,
+                                item.id === entry.id
+                                  ? { ...item, slug, name: item.name || stage.name }
+                                  : item,
                               ),
-                            })
-                          }
+                            });
+                          }}
+                          options={[
+                            ...(entry.slug && !stageForSlug(stages, entry.slug)
+                              ? [
+                                  {
+                                    disabled: true,
+                                    label: `${entry.slug} (no stage uses this slug)`,
+                                    value: entry.slug,
+                                  },
+                                ]
+                              : []),
+                            ...stages.map(({ name, slug }) => ({
+                              disabled: taskClasses.some(
+                                (item) => item.id !== entry.id && item.slug === slug,
+                              ),
+                              label: `${name} (${slug})`,
+                              value: slug,
+                            })),
+                          ]}
                           value={entry.slug}
+                          wrap
                         />
-                      </RoutingField>
+                      ) : (
+                        <RoutingField label="Task class slug">
+                          <input
+                            className="ui-input font-mono"
+                            maxLength={60}
+                            onChange={(event) =>
+                              update({
+                                taskClasses: taskClasses.map((item) =>
+                                  item.id === entry.id
+                                    ? { ...item, slug: event.target.value }
+                                    : item,
+                                ),
+                              })
+                            }
+                            value={entry.slug}
+                          />
+                        </RoutingField>
+                      )}
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <ItemOrder
@@ -545,10 +619,17 @@ export function ModelRoutingEditor({
                         }}
                         options={taskClasses
                           .filter(({ id }) => id === rule.taskClassId || !usedClasses.has(id))
-                          .map(({ id, name, slug }) => ({
-                            label: name || slug || "Unnamed task class",
-                            value: id,
-                          }))}
+                          .map(({ id, name, slug }) => {
+                            const label = name || slug || "Unnamed task class";
+                            if (!perStage) return { label, value: id };
+                            const stage = stageForSlug(stages, slug);
+                            return {
+                              label: stage
+                                ? `${label} · routes the ${stage.name} stage`
+                                : `${label} · matches no stage`,
+                              value: id,
+                            };
+                          })}
                         value={rule.taskClassId}
                         wrap
                       />
@@ -623,19 +704,26 @@ export function ModelRoutingEditor({
               Add routing rule
             </button>
           </fieldset>
-          <FailureChoice
-            label="When no rule matches"
-            value={onUnmatched.kind}
-            onChange={(kind) =>
-              update({
-                onUnmatched:
-                  kind === "fallback"
-                    ? { kind, configuration: emptyConfiguration, constraints: initialConstraints }
-                    : { kind },
-              })
-            }
-          />
-          {onUnmatched.kind === "fallback" ? (
+          {perStage ? (
+            <p className="type-secondary text-muted">
+              When no rule matches a stage, or its rule escalates, that stage runs unrouted on the
+              definition agent and Run Inspector records why.
+            </p>
+          ) : (
+            <FailureChoice
+              label="When no rule matches"
+              value={onUnmatched.kind}
+              onChange={(kind) =>
+                update({
+                  onUnmatched:
+                    kind === "fallback"
+                      ? { kind, configuration: emptyConfiguration, constraints: initialConstraints }
+                      : { kind },
+                })
+              }
+            />
+          )}
+          {!perStage && onUnmatched.kind === "fallback" ? (
             <>
               <ConfigurationFields
                 picker={picker}

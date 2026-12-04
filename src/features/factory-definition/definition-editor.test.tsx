@@ -1718,6 +1718,48 @@ it("keeps canary rollout unavailable when the reviewed class is a later stage", 
   expect(dialog.getByRole("button", { name: "Activate routing for new sessions" })).toBeEnabled();
 });
 
+it("offers a canary for a later stage's rule under per-stage routing and names the stage", async () => {
+  const stageSource = {
+    ...reviewedRoutingDraft.source,
+    modelRouting: modelRoutingPolicySchema.parse({
+      ...reviewedRoutingDraft.source.modelRouting,
+      version: 2,
+    }),
+    stages: [
+      { ...source.stages[0], id: id(84), slug: "intake", name: "Intake" },
+      ...reviewedRoutingDraft.source.stages,
+    ],
+  };
+  const initialDraft = {
+    ...document(6, "draft", stageSource),
+    routingDraftEvidence: {
+      ...reviewedRoutingDraft.routingDraftEvidence!,
+      evidenceStageSlug: "plan",
+    },
+  };
+  setup({ initialDraft });
+  const activate = await screen.findByRole("button", { name: "Review routing rollout" });
+  await waitFor(() => expect(activate).toBeEnabled());
+  fireEvent.click(activate);
+  const dialog = within(
+    await screen.findByRole("alertdialog", { name: "Activate reviewed routing?" }),
+  );
+  expect(
+    dialog.getByText(/New sessions will route each stage by the rule for the class with its slug/),
+  ).toBeVisible();
+  expect(dialog.getByText("Trials from the plan stage only")).toBeVisible();
+  fireEvent.click(dialog.getByRole("radio", { name: "Canary rollout" }));
+  fireEvent.click(dialog.getByRole("combobox", { name: "Canary stage" }));
+  fireEvent.click(
+    within(dialog.getByRole("listbox", { name: "Canary stage" })).getByRole("option", {
+      name: "Plan stage · rule for class plan",
+    }),
+  );
+  expect(
+    dialog.getByText(/The candidate share applies only to the Plan stage of new sessions/),
+  ).toBeVisible();
+});
+
 it("blocks another activation from a stale routing review", async () => {
   const { advanceActivation, requests } = setup({ initialDraft: reviewedRoutingDraft });
   const activate = await screen.findByRole("button", { name: "Review routing rollout" });

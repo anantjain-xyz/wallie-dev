@@ -202,7 +202,7 @@ export function modelRoutingRuleForSlug(
  * definition, because a class that matches no stage slug can never route.
  */
 export function modelRoutingStageDiagnostics(
-  policy: Pick<ModelRoutingPolicy, "version" | "taskClasses">,
+  policy: Pick<ModelRoutingPolicy, "version"> & { taskClasses: readonly { slug: string }[] },
   stages: readonly { slug: string }[],
 ): Array<{ path: Array<string | number>; message: string }> {
   if (!isStageScopedRouting(policy)) return [];

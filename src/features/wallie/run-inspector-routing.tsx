@@ -35,10 +35,19 @@ export function RunRoutingDecisionInspection({
   execution?: { name: string; provider: string };
   names?: RunInspectorNames;
 }) {
-  const { decision, factoryId, canManageFactory, taskClassName, benchmarkEvidence, override } =
-    result.receipt;
+  const {
+    decision,
+    factoryId,
+    canManageFactory,
+    taskClassName,
+    benchmarkEvidence,
+    override,
+    stage,
+  } = result.receipt;
   const selected = decision.disposition === "selected";
   const shadow = decision.mode === "shadow";
+  // Per-stage routing keeps an escalated stage's decision unapplied: the stage ran unrouted.
+  const unrouted = stage !== undefined && shadow && !selected;
   const evidence = canManageFactory ? benchmarkEvidence : null;
   const revisionPath = workspaceFactoryDefinitionPath(workspaceSlug, {
     factory: factoryId,
@@ -49,9 +58,17 @@ export function RunRoutingDecisionInspection({
     <PageSection
       anchorId="routing-decision"
       title="Routing decision"
-      tagline={shadow ? undefined : "Policy decision at admission."}
+      tagline={
+        stage
+          ? `Policy decision for the ${stage.slug} stage at admission.`
+          : shadow
+            ? undefined
+            : "Policy decision at admission."
+      }
       statusBadge={
-        shadow ? (
+        unrouted ? (
+          <Status label="Not routed — escalated" value="not_started" />
+        ) : shadow ? (
           <Status label="Shadow only — not applied" value="not_started" />
         ) : override ? (
           <Status label="Override recorded" value="healthy" />
@@ -68,7 +85,18 @@ export function RunRoutingDecisionInspection({
             {execution ? (
               <MetadataItem label="Ran with" value={`${execution.provider} · ${execution.name}`} />
             ) : null}
-            {shadow && !selected ? (
+            {stage ? (
+              <MetadataItem
+                label="Stage"
+                value={`${stage.slug} stage · rule for class ${decision.taskClassSlug ?? stage.slug}`}
+              />
+            ) : null}
+            {unrouted ? (
+              <MetadataItem
+                label="Result"
+                value="This stage ran unrouted, on its own stage runtime or the definition agent."
+              />
+            ) : shadow && !selected ? (
               <MetadataItem label="Shadow result" value="Would escalate" />
             ) : null}
             {shadow && selected ? (

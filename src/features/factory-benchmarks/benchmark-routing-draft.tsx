@@ -290,6 +290,10 @@ export function BenchmarkRoutingDraft({
                       title="Use lowercase letters, numbers, and hyphens."
                     />
                   </label>
+                  <p className="type-secondary col-span-2 text-muted">
+                    If the factory routes each stage separately, use the slug of the stage this
+                    configuration should run, such as plan or build.
+                  </p>
                 </fieldset>
                 <fieldset className="grid min-w-0 grid-cols-2 items-end gap-2.5 sm:gap-3">
                   <legend className="type-label mb-1.5 text-muted">Evidence requirements</legend>
