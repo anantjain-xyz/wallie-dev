@@ -33,6 +33,9 @@ function relayFixture(permitProvider?: string) {
     begin: vi.fn<BenchmarkInferenceRelayStore["begin"]>().mockResolvedValue(permit(permitProvider)),
     finish: vi.fn<BenchmarkInferenceRelayStore["finish"]>().mockResolvedValue(true),
     isOpen: vi.fn<BenchmarkInferenceRelayStore["isOpen"]>().mockResolvedValue(true),
+    recordModelConflict: vi
+      .fn<BenchmarkInferenceRelayStore["recordModelConflict"]>()
+      .mockResolvedValue(true),
   };
   const fetch = vi
     .fn<typeof globalThis.fetch>()

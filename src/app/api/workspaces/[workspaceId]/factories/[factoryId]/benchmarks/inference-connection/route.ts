@@ -2,10 +2,6 @@ import { z } from "zod";
 
 import { benchmarkReplayImageProfileSchema, parseServerEnv } from "@/env/server";
 import {
-  qualifiedBenchmarkInferenceConnection,
-  readBenchmarkInferenceConnections,
-} from "@/lib/factory-benchmarks/inference-connections";
-import {
   getBenchmarkInferenceProvider,
   QUALIFIED_BENCHMARK_INFERENCE_PROVIDER as qualifiedProvider,
 } from "@/lib/factory-benchmarks/inference-providers";
@@ -74,23 +70,27 @@ function connectionError(code?: string) {
   );
 }
 
+// GET reads the connection of the provider named by `?provider=`, or of the
+// qualified provider when the query names none, as an older client expects.
 export async function GET(request: Request, { params }: Context) {
   try {
     const context = await resolveFactoryRouteContext(params);
     if (!context.ok) return context.response;
-    const read = await readBenchmarkInferenceConnections(
-      createSupabaseAdminClient(),
-      {
-        workspaceId: context.workspaceId,
-        factoryId: context.factoryId,
-        actorUserId: context.access.user.id,
-      },
-      request.signal,
-    );
-    if (!read.ok) return connectionError(read.code);
-    const current = qualifiedBenchmarkInferenceConnection(read.connections);
+    const requested = new URL(request.url).searchParams.get("provider");
+    const provider =
+      requested === null ? qualifiedProvider : getBenchmarkInferenceProvider(requested);
+    if (!provider) return unavailableProvider();
+    const { data, error } = await createSupabaseAdminClient()
+      .rpc("read_factory_benchmark_inference_connection", {
+        p_workspace_id: context.workspaceId,
+        p_factory_id: context.factoryId,
+        p_actor_user_id: context.access.user.id,
+        p_provider_id: provider.providerId,
+      })
+      .abortSignal(request.signal);
+    if (error) return connectionError(error.code);
     return Response.json(
-      { connection: connectionSchema.nullable().parse(current?.connection ?? null) },
+      { connection: connectionSchema.nullable().parse(data ?? null) },
       { headers },
     );
   } catch {

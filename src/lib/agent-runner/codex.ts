@@ -21,6 +21,9 @@ import {
   type BenchmarkInferenceProvider,
 } from "@/lib/factory-benchmarks/inference-providers";
 
+/** A benchmark inference provider that Codex can replay against. */
+type CodexReplayProvider = Extract<BenchmarkInferenceProvider, { readonly codex: object }>;
+
 export const CODEX_EXTERNAL_SANDBOX_FLAG = "--dangerously-bypass-approvals-and-sandbox";
 export const CODEX_SANDBOX_MODE = "danger-full-access";
 
@@ -67,7 +70,7 @@ export class CodexRunner implements AgentRunner {
   readonly provider = "codex";
   readonly requiresSandbox = true;
 
-  private readonly replayProvider?: BenchmarkInferenceProvider;
+  private readonly replayProvider?: Pick<CodexReplayProvider, "codex">;
 
   constructor(private readonly options: CodexRunnerOptions) {
     if (!options.isolatedBenchmark && !options.loadCredential && !options.credential?.secret) {
@@ -75,7 +78,11 @@ export class CodexRunner implements AgentRunner {
     }
     if (options.isolatedBenchmark) {
       const provider = getBenchmarkInferenceProvider(options.inferenceProviderId);
-      if (!provider?.harnesses.some((harness) => harness === "codex"))
+      // A registered provider that Codex cannot speak to, such as OpenRouter's
+      // chat completions, is named so the refusal says which harness to use.
+      if (provider && !provider.harnesses.some((harness) => harness === "codex"))
+        throw new Error(`${provider.displayName} benchmark replay runs only with OpenCode.`);
+      if (!provider || !("codex" in provider))
         throw new Error("Isolated Codex replay requires a provider that supports Codex.");
       this.replayProvider = provider;
     }
@@ -732,7 +739,7 @@ export function codexExecArgs(
   effort: AgentEffort = DEFAULT_CODEX_REASONING_EFFORT,
   finalOutputFile?: string,
   mcp?: CodexMcpServers,
-  replay: Pick<BenchmarkInferenceProvider, "codex"> | false = false,
+  replay: Pick<CodexReplayProvider, "codex"> | false = false,
 ): string[] {
   return [
     "exec",

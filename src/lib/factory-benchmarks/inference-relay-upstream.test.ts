@@ -18,6 +18,7 @@ function relayFixture(upstream: Response, permitModel = model) {
     })),
     finish: vi.fn(async () => true),
     isOpen: vi.fn(async () => true),
+    recordModelConflict: vi.fn(async () => true),
   };
   const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(upstream);
   return {

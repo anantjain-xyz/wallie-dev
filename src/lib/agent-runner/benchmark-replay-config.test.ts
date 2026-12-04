@@ -89,7 +89,7 @@ describe("isolated benchmark replay configuration", () => {
     `);
   });
 
-  it("rejects a non-OpenAI OpenCode replay model with the existing message", () => {
+  it("rejects an OpenCode replay model of an unregistered provider", () => {
     expect(
       () =>
         new OpenCodeRunner({
@@ -97,7 +97,50 @@ describe("isolated benchmark replay configuration", () => {
           executablePath: "/opt/opencode",
           model: `opencode/${modelId}`,
         }),
-    ).toThrow(new Error("Isolated OpenCode replay requires the OpenAI provider."));
+    ).toThrow(
+      new Error("Isolated OpenCode replay requires a registered benchmark inference provider."),
+    );
+  });
+
+  it("writes the exact OpenCode replay config for an OpenRouter model", async () => {
+    const sandbox = new FakeSandbox();
+    sandbox.scriptExec("env", []);
+    await drain(
+      new OpenCodeRunner({
+        isolatedBenchmark: true,
+        executablePath: "/opt/opencode",
+        model: "openrouter/google/gemini-3.5-flash",
+      }),
+      sandbox,
+    );
+
+    const config = sandbox.files.get(harnessPath(sandbox, "config/opencode/opencode.json"));
+    const auth = sandbox.files.get(harnessPath(sandbox, "data/opencode/auth.json"));
+    expect(config?.data.toString("utf8")).toBe(
+      '{"mcp":{},"enabled_providers":["openrouter"],"model":"openrouter/google/gemini-3.5-flash","small_model":"openrouter/google/gemini-3.5-flash","share":"disabled","provider":{"openrouter":{"npm":"@ai-sdk/openai-compatible","options":{"baseURL":"https://openrouter.ai/api/v1"},"whitelist":["google/gemini-3.5-flash"],"models":{"google/gemini-3.5-flash":{"name":"google/gemini-3.5-flash"}}}},"permission":{"webfetch":"deny","websearch":"deny","external_directory":"deny"}}',
+    );
+    expect(auth?.data.toString("utf8")).toBe(
+      '{"openrouter":{"type":"api","key":"wallie-benchmark-sandbox-placeholder"}}\n',
+    );
+    expect(launchArgs(sandbox).slice(-5)).toEqual([
+      "run",
+      "--format",
+      "json",
+      "--model",
+      "openrouter/google/gemini-3.5-flash",
+    ]);
+  });
+
+  it("refuses a Codex replay against OpenRouter and names the harness to use", () => {
+    expect(
+      () =>
+        new CodexRunner({
+          isolatedBenchmark: true,
+          executablePath: "/opt/codex",
+          model: "google/gemini-3.5-flash",
+          inferenceProviderId: "openrouter",
+        }),
+    ).toThrow(new Error("OpenRouter benchmark replay runs only with OpenCode."));
   });
 
   it("builds the exact Codex replay arguments", () => {

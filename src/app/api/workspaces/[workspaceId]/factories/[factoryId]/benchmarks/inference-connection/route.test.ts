@@ -116,7 +116,54 @@ describe("benchmark inference connection route", () => {
     expect(rpcBody(rpc).p_provider_id).toBe("openai");
   });
 
-  it.each(["deepseek", "OpenAI", "__proto__", "constructor", "", "x".repeat(65)])(
+  it("connects OpenRouter with an OpenRouter key and refuses another provider's key", async () => {
+    const rpc = vi.fn<typeof fetch>(async () => Response.json(connection));
+    setup(rpc);
+    const openRouterKey = "sk-or-v1-0123456789abcdef0123456789abcdef";
+
+    const refused = await POST(
+      post({ action: "connect", provider: "openrouter", apiKey }),
+      context,
+    );
+    expect(refused.status).toBe(400);
+    await expect(refused.json()).resolves.toEqual({
+      error: "Provide a dedicated OpenRouter key or an exact connection revision.",
+    });
+    expect(rpc).not.toHaveBeenCalled();
+
+    const response = await POST(
+      post({ action: "connect", provider: "openrouter", apiKey: openRouterKey }),
+      context,
+    );
+    expect(response.status).toBe(201);
+    expect(rpcBody(rpc).p_provider_id).toBe("openrouter");
+    expect(mocks.encrypt).toHaveBeenCalledExactlyOnceWith(openRouterKey);
+  });
+
+  it("reads the connection of the provider a query names", async () => {
+    const rpc = vi.fn<typeof fetch>(async () => Response.json(null));
+    setup(rpc);
+
+    const response = await GET(new Request(`${endpoint}?provider=openrouter`), context);
+
+    await expect(response.json()).resolves.toEqual({ connection: null });
+    expect(rpcBody(rpc)).toEqual({ ...scope, p_provider_id: "openrouter" });
+  });
+
+  it.each(["deepseek", "google", ""])(
+    "refuses to read the unregistered provider %j",
+    async (provider) => {
+      const rpc = vi.fn<typeof fetch>();
+      setup(rpc);
+
+      const response = await GET(new Request(`${endpoint}?provider=${provider}`), context);
+
+      expect(response.status).toBe(400);
+      expect(rpc).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["deepseek", "google", "OpenAI", "__proto__", "constructor", "", "x".repeat(65)])(
     "refuses the unregistered provider %j before encrypting or storing the key",
     async (provider) => {
       const rpc = vi.fn<typeof fetch>();

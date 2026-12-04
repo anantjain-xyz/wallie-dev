@@ -3,31 +3,42 @@ import "server-only";
 import { createHash } from "node:crypto";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ProxyMeta } from "@vercel/sandbox";
 import { z } from "zod";
 
 import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
 import { decryptSecretValue } from "@/lib/secrets/crypto";
 
 import {
-  isAcceptedBenchmarkInferenceModel,
-  readBenchmarkInferenceObservedIdentity,
-} from "./inference-identity";
-import {
   benchmarkInferenceRelayTarget,
   UNSCOPED_BENCHMARK_INFERENCE_PROVIDER_ID,
   type BenchmarkInferenceProvider,
+  type BenchmarkInferenceProviderId,
 } from "./inference-providers";
-import { readBenchmarkInferenceUsage, type BenchmarkInferenceUsage } from "./inference-usage";
+import {
+  chatCompletionsRequestSchema,
+  readChatCompletionsOutcome,
+  relayChatCompletionsStream,
+} from "./inference-relay-chat";
+import {
+  acceptedIdentity,
+  localSchema,
+  observedSettlement,
+  responseFrameData,
+  responseText,
+  rpcTimeoutMs,
+  startInferenceScope,
+  type BenchmarkInferenceRelayStore,
+  type Identity,
+  type InferenceScope,
+} from "./inference-relay-scope";
 
-// This relay implements the `openai-responses` wire protocol. Provider facts
-// (URLs, auth header, model ids, observed model identity and pinning, usage
-// fields) come from the inference provider registry.
+export type { BenchmarkInferenceRelayStore } from "./inference-relay-scope";
+
+// This module implements the `openai-responses` wire protocol and dispatches
+// `openai-chat-completions` to inference-relay-chat.ts. Provider facts (URLs,
+// auth header, model ids, observed model identity and pinning, usage fields)
+// come from the inference provider registry.
 const maxRequestBytes = 1024 * 1024;
-const maxResponseBytes = 8 * 1024 * 1024;
-const rpcTimeoutMs = 5_000;
-const monitorIntervalMs = 1_000;
-const maxRelayMs = 280_000;
 // The provider's model id pattern is checked once the target is known.
 const model = z.string().max(200);
 const name = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
@@ -77,25 +88,6 @@ const inputItem = z.union([
   }),
 ]);
 
-function hasOnlyLocalSchemaReferences(schema: Record<string, unknown>) {
-  const pending: unknown[] = [schema];
-  while (pending.length) {
-    const value = pending.pop();
-    if (typeof value !== "object" || value === null) continue;
-    for (const [key, child] of Object.entries(value)) {
-      if (key === "$id" || key === "$anchor" || key === "$dynamicAnchor") return false;
-      if (
-        ["$ref", "$dynamicRef", "$recursiveRef"].includes(key) &&
-        (typeof child !== "string" || !child.startsWith("#"))
-      )
-        return false;
-      pending.push(child);
-    }
-  }
-  return true;
-}
-
-const localSchema = z.record(z.unknown()).refine(hasOnlyLocalSchemaReferences);
 const localTool = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("function"),
@@ -211,20 +203,6 @@ const eventSchema = z.object({
   response: responseSchema.optional(),
 });
 
-type Identity = Pick<ProxyMeta, "teamId" | "projectId" | "sandboxId">;
-type Settlement = {
-  status: "completed" | "failed" | "unavailable";
-  observedModel?: string;
-  observedFingerprint?: string;
-} & Partial<BenchmarkInferenceUsage>;
-
-export type BenchmarkInferenceRelayStore = {
-  bind: (identity: Identity, nonceDigest: string, signal: AbortSignal) => Promise<boolean>;
-  begin: (identity: Identity, requestDigest: string, signal: AbortSignal) => Promise<unknown>;
-  isOpen: (requestId: string, signal: AbortSignal) => Promise<boolean>;
-  finish: (requestId: string, settlement: Settlement, signal: AbortSignal) => Promise<boolean>;
-};
-
 function scope({ teamId, projectId, sandboxId }: Identity) {
   return { p_team_id: teamId, p_project_id: projectId, p_signed_sandbox_id: sandboxId };
 }
@@ -284,6 +262,16 @@ export function createBenchmarkInferenceRelayStore(
       if (error) throw new Error("Benchmark inference settlement failed.");
       return data === true;
     },
+    async recordModelConflict(requestId, model, signal) {
+      const { data, error } = await client
+        .rpc("record_factory_benchmark_inference_model_conflict", {
+          p_request_id: requestId,
+          p_model: model,
+        })
+        .abortSignal(signal);
+      if (error) throw new Error("Benchmark inference model conflict was not recorded.");
+      return data === true;
+    },
   };
 }
 
@@ -311,136 +299,12 @@ function sha256(value: string) {
   return createHash("sha256").update(value).digest("hex");
 }
 
-function startInferenceScope(
-  store: BenchmarkInferenceRelayStore,
-  permit: z.infer<typeof permitSchema>,
-  clientSignal: AbortSignal,
-) {
-  const abort = new AbortController();
-  const signal = AbortSignal.any([abort.signal, clientSignal]);
-  const deadlineMs = Math.min(maxRelayMs, Date.parse(permit.deadlineAt) - Date.now());
-  const deadline = setTimeout(() => abort.abort(), Math.max(0, deadlineMs));
-  let monitor: ReturnType<typeof setTimeout> | undefined;
-  let settled: Promise<boolean> | undefined;
-  function settle(result: Settlement) {
-    if (!settled) {
-      clearTimeout(deadline);
-      clearTimeout(monitor);
-      signal.removeEventListener("abort", settleUnavailable);
-      settled = store
-        .finish(permit.requestId, result, AbortSignal.timeout(rpcTimeoutMs))
-        .catch(() => false);
-    }
-    return settled;
-  }
-  function settleUnavailable() {
-    void settle({ status: "unavailable" });
-  }
-  async function poll() {
-    try {
-      if (
-        !settled &&
-        !signal.aborted &&
-        !(await store.isOpen(
-          permit.requestId,
-          AbortSignal.any([signal, AbortSignal.timeout(rpcTimeoutMs)]),
-        ))
-      ) {
-        abort.abort();
-      }
-    } catch {
-      abort.abort();
-    }
-    if (!settled && !signal.aborted) monitor = setTimeout(() => void poll(), monitorIntervalMs);
-  }
-  signal.addEventListener("abort", settleUnavailable, { once: true });
-  if (deadlineMs <= 0 || signal.aborted) {
-    abort.abort();
-    settleUnavailable();
-  } else {
-    monitor = setTimeout(() => void poll(), monitorIntervalMs);
-  }
-  return { signal, abort, settle };
-}
-type InferenceScope = ReturnType<typeof startInferenceScope>;
-
-async function* responseText(body: ReadableStream<Uint8Array>, signal: AbortSignal) {
-  const reader = body.getReader();
-  function cancelReader() {
-    void reader.cancel().catch(() => undefined);
-  }
-  signal.addEventListener("abort", cancelReader, { once: true });
-  const decoder = new TextDecoder("utf-8", { fatal: true });
-  let bytes = 0;
-  try {
-    for (;;) {
-      signal.throwIfAborted();
-      const { value, done } = await reader.read();
-      signal.throwIfAborted();
-      if (done) break;
-      bytes += value.byteLength;
-      if (bytes > maxResponseBytes) throw new Error("Benchmark inference response is too large.");
-      yield decoder.decode(value, { stream: true });
-    }
-    yield decoder.decode();
-  } finally {
-    signal.removeEventListener("abort", cancelReader);
-    cancelReader();
-    reader.releaseLock();
-  }
-}
-
 async function* responseFrames(body: ReadableStream<Uint8Array>, signal: AbortSignal) {
-  let pending = "";
-  for await (const chunk of responseText(body, signal)) {
-    pending += chunk;
-    for (;;) {
-      const separator = /\r?\n\r?\n/.exec(pending);
-      if (!separator) break;
-      const frame = pending.slice(0, separator.index);
-      pending = pending.slice(separator.index + separator[0].length);
-      const data = frame
-        .split(/\r?\n/)
-        .filter((line) => line.startsWith("data:"))
-        .map((line) => line.slice(5).replace(/^ /, ""))
-        .join("\n");
-      if (!data || data === "[DONE]") continue;
-      const event = eventSchema.parse(JSON.parse(data));
-      yield { data, event };
-    }
+  for await (const data of responseFrameData(body, signal)) {
+    if (data === "[DONE]") continue;
+    const event = eventSchema.parse(JSON.parse(data));
+    yield { data, event };
   }
-  if (pending.trim()) throw new Error("Benchmark inference SSE frame was incomplete.");
-}
-
-/**
- * The identity a response reported, when it satisfies the provider's pinning
- * policy for the requested model; undefined otherwise.
- */
-function acceptedIdentity(
-  provider: BenchmarkInferenceProvider,
-  expectedModel: string,
-  response: z.infer<typeof responseSchema>,
-) {
-  const identity = readBenchmarkInferenceObservedIdentity(provider, response);
-  return identity && isAcceptedBenchmarkInferenceModel(provider, expectedModel, identity.model)
-    ? identity
-    : undefined;
-}
-
-function observedSettlement(
-  provider: BenchmarkInferenceProvider,
-  expectedModel: string,
-  status: "completed" | "failed",
-  response: z.infer<typeof responseSchema>,
-) {
-  const identity = acceptedIdentity(provider, expectedModel, response);
-  if (!identity) return { status: "failed" } satisfies Settlement;
-  return {
-    status,
-    observedModel: identity.model,
-    ...(identity.fingerprint ? { observedFingerprint: identity.fingerprint } : {}),
-    ...readBenchmarkInferenceUsage(provider, response.usage),
-  } satisfies Settlement;
 }
 
 function relayStream(
@@ -459,10 +323,12 @@ function relayStream(
         if (next.done) throw new Error("Missing terminal benchmark inference event.");
         const { data, event } = next.value;
         const response = event.response;
-        if (response && !acceptedIdentity(provider, expectedModel, response)) {
+        const accepted = response && acceptedIdentity(provider, expectedModel, response);
+        if (response && !accepted) {
           await runtime.settle({ status: "failed" });
           throw new Error("Unexpected benchmark inference model.");
         }
+        if (accepted) runtime.observe(accepted);
         confirmedModel ||= Boolean(response);
         if (
           event.type === "response.failed" ||
@@ -511,11 +377,64 @@ function relayStream(
   });
 }
 
+type ParsedRequest = { model: string; stream: boolean; upstreamBody: string };
+
+/** What one wire protocol contributes to the shared relay flow. */
+type WireProtocol = {
+  parse: (body: unknown) => ParsedRequest | undefined;
+  relayStream: (
+    upstream: ReadableStream<Uint8Array>,
+    runtime: InferenceScope,
+    provider: BenchmarkInferenceProvider,
+    expectedModel: string,
+  ) => ReadableStream<Uint8Array>;
+  /** A non-streamed response body, and whether it completed. Throws when malformed. */
+  readOutcome: (data: string) => { response: { readonly usage?: unknown }; completed: boolean };
+};
+
+const responsesProtocol: WireProtocol = {
+  parse(body) {
+    const parsed = requestSchema.safeParse(body);
+    if (!parsed.success) return undefined;
+    return {
+      model: parsed.data.model,
+      stream: parsed.data.stream === true,
+      upstreamBody: JSON.stringify({ ...parsed.data, store: false }),
+    };
+  },
+  relayStream,
+  readOutcome(data) {
+    const response = responseSchema.parse(JSON.parse(data));
+    return { response, completed: response.status === "completed" };
+  },
+};
+
+const chatCompletionsProtocol: WireProtocol = {
+  parse(body) {
+    const parsed = chatCompletionsRequestSchema.safeParse(body);
+    if (!parsed.success) return undefined;
+    return {
+      model: parsed.data.model,
+      stream: parsed.data.stream === true,
+      upstreamBody: JSON.stringify(parsed.data),
+    };
+  },
+  relayStream: relayChatCompletionsStream,
+  readOutcome: readChatCompletionsOutcome,
+};
+
+const wireProtocols: Record<BenchmarkInferenceProvider["wireProtocol"], WireProtocol> = {
+  "openai-responses": responsesProtocol,
+  "openai-chat-completions": chatCompletionsProtocol,
+};
+
 export async function relayBenchmarkInference(
   request: Request,
   identity: Identity,
   input: {
     store: BenchmarkInferenceRelayStore;
+    /** The provider this route relays for; a URL of any other provider is refused. */
+    providerId?: BenchmarkInferenceProviderId;
     signal?: AbortSignal;
     fetch?: typeof fetch;
     decrypt?: (encrypted: string) => string;
@@ -528,8 +447,13 @@ export async function relayBenchmarkInference(
     decrypt = decryptSecretValue,
   } = input;
   const target = request.method === "POST" ? benchmarkInferenceRelayTarget(request.url) : undefined;
-  if (!target || target.provider.wireProtocol !== "openai-responses") return reply(403);
+  if (
+    !target ||
+    (input.providerId !== undefined && target.provider.providerId !== input.providerId)
+  )
+    return reply(403);
   const { provider } = target;
+  const protocol = wireProtocols[provider.wireProtocol];
   const isBinding = target.endpoint === "bind";
   const body = await readBoundedJsonBody(request, isBinding ? 256 : maxRequestBytes);
   if (!body.ok) {
@@ -553,10 +477,9 @@ export async function relayBenchmarkInference(
     }
   }
 
-  const parsed = requestSchema.safeParse(body.body);
-  if (!parsed.success || !isProviderModel(provider, parsed.data.model)) return reply(400);
-  const forwarded = parsed.data;
-  const upstreamBody = JSON.stringify({ ...forwarded, store: false });
+  const forwarded = protocol.parse(body.body);
+  if (!forwarded || !isProviderModel(provider, forwarded.model)) return reply(400);
+  const { upstreamBody } = forwarded;
   let permit: z.infer<typeof permitSchema>;
   try {
     const permission = await store.begin(
@@ -572,7 +495,7 @@ export async function relayBenchmarkInference(
     return reply(503);
   }
 
-  const runtime = startInferenceScope(store, permit, signal);
+  const runtime = startInferenceScope(store, provider, permit, signal);
   // A pinned connection of another provider is refused like a missing one;
   // nothing was sent upstream, so the reserved request settles as failed.
   if (forwarded.model !== permit.model || !permitMatchesProvider(permit, provider)) {
@@ -609,19 +532,20 @@ export async function relayBenchmarkInference(
     }
     const headers = { "Content-Type": expectedContent, "Cache-Control": "no-store" };
     if (forwarded.stream)
-      return new Response(relayStream(upstream.body, runtime, provider, permit.model), { headers });
+      return new Response(protocol.relayStream(upstream.body, runtime, provider, permit.model), {
+        headers,
+      });
 
     const chunks = [];
     for await (const chunk of responseText(upstream.body, runtime.signal)) chunks.push(chunk);
     const data = chunks.join("");
-    const outcome = responseSchema.parse(JSON.parse(data));
-    if (!acceptedIdentity(provider, permit.model, outcome)) {
+    const { response, completed } = protocol.readOutcome(data);
+    if (!acceptedIdentity(provider, permit.model, response)) {
       await runtime.settle({ status: "failed" });
       return reply(502);
     }
-    const completed = outcome.status === "completed";
     const settled = await runtime.settle(
-      observedSettlement(provider, permit.model, completed ? "completed" : "failed", outcome),
+      observedSettlement(provider, permit.model, completed ? "completed" : "failed", response),
     );
     return completed && settled && !runtime.signal.aborted
       ? new Response(data, { headers })

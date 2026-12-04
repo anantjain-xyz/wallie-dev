@@ -16598,6 +16598,10 @@ export type Database = {
         }
         Returns: Json
       }
+      record_factory_benchmark_inference_model_conflict: {
+        Args: { p_model: string; p_request_id: string }
+        Returns: boolean
+      }
       record_factory_benchmark_replay_operation: {
         Args: {
           p_execution_id: string
