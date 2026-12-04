@@ -52,6 +52,8 @@ export type BenchmarkInferenceRelayStore = {
   begin: (identity: Identity, requestDigest: string, signal: AbortSignal) => Promise<unknown>;
   isOpen: (requestId: string, signal: AbortSignal) => Promise<boolean>;
   finish: (requestId: string, settlement: Settlement, signal: AbortSignal) => Promise<boolean>;
+  /** Record another model the same response reported after its observed model. */
+  recordModelConflict: (requestId: string, model: string, signal: AbortSignal) => Promise<boolean>;
 };
 
 /**
@@ -104,6 +106,19 @@ export function startInferenceScope(
   function observe(identity: BenchmarkInferenceObservedIdentity) {
     if (provider.modelPinning === "provider-unpinned" && !settled) observed ??= identity;
   }
+  /**
+   * Record that the response went on to report another model, after the
+   * settlement that carries the first. The trial then counts both, so it
+   * reads as mixed whatever its other requests report.
+   */
+  async function conflict(model: string) {
+    await settled;
+    const record = () =>
+      store.recordModelConflict(permit.requestId, model, AbortSignal.timeout(rpcTimeoutMs));
+    return record()
+      .catch(record)
+      .catch(() => false);
+  }
   function settleUnavailable() {
     void settle({ status: "unavailable" });
   }
@@ -134,7 +149,7 @@ export function startInferenceScope(
   } else {
     monitor = setTimeout(() => void poll(), monitorIntervalMs);
   }
-  return { signal, abort, settle, observe };
+  return { signal, abort, settle, observe, conflict };
 }
 export type InferenceScope = ReturnType<typeof startInferenceScope>;
 

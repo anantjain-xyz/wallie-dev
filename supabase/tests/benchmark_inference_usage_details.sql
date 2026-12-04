@@ -8,7 +8,7 @@ set local request.jwt.claim.role = 'service_role';
 -- Storage: nullable detail counts on every request and trial receipt.
 select columns_are('internal', 'factory_benchmark_inference_requests', array['id','trial_id','request_digest',
   'expected_model','observed_model','status','input_tokens','output_tokens','started_at','finished_at',
-  'cached_input_tokens','reasoning_output_tokens','model_pinning','observed_fingerprint'], 'requests store cached-input and reasoning counts');
+  'cached_input_tokens','reasoning_output_tokens','model_pinning','observed_fingerprint','conflicting_model'], 'requests store cached-input and reasoning counts');
 select col_is_null('internal', 'factory_benchmark_inference_requests', 'cached_input_tokens', 'a request cached count may be unknown');
 select col_is_null('internal', 'factory_benchmark_inference_requests', 'reasoning_output_tokens', 'a request reasoning count may be unknown');
 select col_is_null('internal', 'factory_benchmark_inference_receipts', 'cached_input_tokens', 'a trial cached total may be unknown');

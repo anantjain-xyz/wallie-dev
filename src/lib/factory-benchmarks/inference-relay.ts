@@ -262,6 +262,16 @@ export function createBenchmarkInferenceRelayStore(
       if (error) throw new Error("Benchmark inference settlement failed.");
       return data === true;
     },
+    async recordModelConflict(requestId, model, signal) {
+      const { data, error } = await client
+        .rpc("record_factory_benchmark_inference_model_conflict", {
+          p_request_id: requestId,
+          p_model: model,
+        })
+        .abortSignal(signal);
+      if (error) throw new Error("Benchmark inference model conflict was not recorded.");
+      return data === true;
+    },
   };
 }
 

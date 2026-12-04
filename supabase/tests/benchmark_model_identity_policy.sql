@@ -1187,6 +1187,71 @@ select is(pg_temp.unpinned_script(
   '[true,false,true]'::jsonb,
   'a retry with another fingerprint is not the same settlement; an identical retry is');
 
+-- A response that changes model is refused by the relay after the first
+-- model's output was delivered. The request keeps the second model as its
+-- conflicting model, which counts as one more identity of the trial, whatever
+-- the other requests report. p_after_close records it once the receipt exists.
+create function pg_temp.conflict_script(p_after_close boolean) returns jsonb language plpgsql as $$
+declare
+  switched uuid;
+  retried uuid;
+  results jsonb := '{}';
+  saved jsonb;
+begin
+  begin
+    switched := (pg_temp.begin_request(false)->>'requestId')::uuid;
+    results := results || jsonb_build_object('beforeSettlement',
+      public.record_factory_benchmark_inference_model_conflict(switched,'moving-chat-next'));
+    perform public.finish_factory_benchmark_inference_request(switched,'failed','moving-chat');
+    results := results || jsonb_build_object('sameModel',
+      public.record_factory_benchmark_inference_model_conflict(switched,'moving-chat'));
+    retried := (pg_temp.begin_request(false)->>'requestId')::uuid;
+    perform public.finish_factory_benchmark_inference_request(retried,'completed','moving-chat',40,12);
+    if p_after_close then perform pg_temp.close(false); end if;
+    results := results || jsonb_build_object(
+      'singleBefore',(select reported.reported_identity
+        from live_trial live cross join lateral internal.factory_benchmark_trial_reported_identity(live.trial_id) reported),
+      'recorded',public.record_factory_benchmark_inference_model_conflict(switched,'moving-chat-next'));
+    results := results || jsonb_build_object(
+      'again',public.record_factory_benchmark_inference_model_conflict(switched,'moving-chat-next'),
+      'another',public.record_factory_benchmark_inference_model_conflict(switched,'moving-chat-third'),
+      'empty',public.record_factory_benchmark_inference_model_conflict(switched,''),
+      'unknown',public.record_factory_benchmark_inference_model_conflict(gen_random_uuid(),'moving-chat-next'));
+    if not p_after_close then perform pg_temp.close(false); end if;
+    saved := results || jsonb_build_object(
+      'receipt',(select jsonb_build_array(receipt.observed_model,receipt.observed_fingerprint,receipt.reported_identity)
+        from internal.factory_benchmark_inference_receipts receipt join live_trial live using (trial_id)),
+      'keys',(select count(*) from live_trial live
+        cross join lateral internal.factory_benchmark_trial_identity_keys(live.trial_id)),
+      'requests',(select jsonb_agg(jsonb_build_array(request.status,request.observed_model,request.conflicting_model)
+          order by request.started_at)
+        from internal.factory_benchmark_inference_requests request join live_trial live using (trial_id)));
+    raise exception using errcode = 'QR001', message = 'Roll back the conflict script.';
+  exception when sqlstate 'QR001' then
+    return saved;
+  end;
+end;
+$$;
+select is(pg_temp.conflict_script(p_after_close),
+  '{"beforeSettlement":false,"sameModel":false,"singleBefore":"single","recorded":true,"again":true,
+    "another":false,"empty":false,"unknown":false,
+    "receipt":[null,null,"mixed"],"keys":2,
+    "requests":[["failed","moving-chat","moving-chat-next"],["completed","moving-chat",null]]}'::jsonb,
+  format('a model change inside one response makes the trial mixed although the retry reports the first model (after close: %s)',
+    p_after_close))
+from unnest(array[false,true]) p_after_close;
+select throws_ok($$update internal.factory_benchmark_inference_requests set conflicting_model = observed_model
+    where observed_model is not null$$, '23514', null, 'a conflicting model differs from the observed model');
+select throws_ok($$update internal.factory_benchmark_inference_requests set conflicting_model = 'gpt-5-2025-08-07'
+    where model_pinning = 'pinned'$$, '23514', null, 'a pinned request has no conflicting model');
+select ok(not has_function_privilege(role_name,
+    'public.record_factory_benchmark_inference_model_conflict(uuid,text)', 'EXECUTE'),
+  format('%s cannot record a model conflict', role_name))
+from unnest(array['anon', 'authenticated']) role_name;
+select ok(has_function_privilege('service_role',
+    'public.record_factory_benchmark_inference_model_conflict(uuid,text)', 'EXECUTE'),
+  'the relay can record a model conflict');
+
 -- Late identity without usage (20261214125000).
 select is(pg_temp.unpinned_script(
     '[{"status":"completed","model":"moving-chat","fingerprint":"fp_a","input":40,"output":12},{"status":"open"}]',

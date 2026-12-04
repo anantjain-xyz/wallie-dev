@@ -62,6 +62,9 @@ function fixture(
     }),
     finish: vi.fn<BenchmarkInferenceRelayStore["finish"]>().mockResolvedValue(true),
     isOpen: vi.fn<BenchmarkInferenceRelayStore["isOpen"]>().mockResolvedValue(true),
+    recordModelConflict: vi
+      .fn<BenchmarkInferenceRelayStore["recordModelConflict"]>()
+      .mockResolvedValue(true),
   };
   const fetch = vi
     .fn<typeof globalThis.fetch>()
@@ -283,8 +286,34 @@ describe("OpenRouter chat-completions relay", () => {
     });
 
     await expect((await proof.relay()).text()).rejects.toThrow();
-    // The model already forwarded stays on the failed request.
+    // The model already forwarded stays on the failed request, and the other
+    // one is recorded beside it once the settlement is in.
     expect(settlement(proof.store)).toEqual({ status: "failed", observedModel: streamedModel });
+    expect(proof.store.recordModelConflict).toHaveBeenCalledExactlyOnceWith(
+      requestId,
+      "deepseek/other-model",
+      expect.any(AbortSignal),
+    );
+    expect(proof.store.finish.mock.invocationCallOrder[0]).toBeLessThan(
+      proof.store.recordModelConflict.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it("records a model conflict once more when the call fails, and never for one model", async () => {
+    const proof = fixture({
+      upstream: () =>
+        new Response(sse(chunk({}), chunk({ model: "deepseek/other-model" }), "[DONE]"), {
+          headers: { "Content-Type": "text/event-stream" },
+        }),
+    });
+    proof.store.recordModelConflict.mockRejectedValueOnce(new Error("Call failed."));
+
+    await expect((await proof.relay()).text()).rejects.toThrow();
+    expect(proof.store.recordModelConflict).toHaveBeenCalledTimes(2);
+
+    const steady = fixture();
+    await (await steady.relay()).text();
+    expect(steady.store.recordModelConflict).not.toHaveBeenCalled();
   });
 
   it("does not let the usage chunk turn a cut-off answer into a complete one", async () => {

@@ -247,9 +247,12 @@ export function relayChatCompletionsStream(
         }
         const accepted = acceptedIdentity(provider, expectedModel, chunk);
         if (!accepted || (identity && !sameIdentity(identity, accepted))) {
-          // The model already forwarded stays on the request, so a retry that
-          // reports another model makes the trial's identity mixed.
+          // The model already forwarded stays on the request and the other
+          // one is recorded beside it, so the trial's identity is mixed
+          // whatever a retry reports.
           await runtime.settle(failedSettlement(identity));
+          if (identity && accepted && accepted.model !== identity.model)
+            await runtime.conflict(accepted.model);
           throw new Error("Unexpected benchmark inference model.");
         }
         identity ??= accepted;

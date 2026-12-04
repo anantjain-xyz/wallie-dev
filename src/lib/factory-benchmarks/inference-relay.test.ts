@@ -51,6 +51,9 @@ function fixture() {
     })),
     finish: vi.fn<BenchmarkInferenceRelayStore["finish"]>().mockResolvedValue(true),
     isOpen: vi.fn<BenchmarkInferenceRelayStore["isOpen"]>().mockResolvedValue(true),
+    recordModelConflict: vi
+      .fn<BenchmarkInferenceRelayStore["recordModelConflict"]>()
+      .mockResolvedValue(true),
   };
   const fetch = vi.fn<typeof globalThis.fetch>();
   const decrypt = vi.fn<(value: string) => string>().mockReturnValue("provider-fixture");

@@ -352,7 +352,8 @@ new ID. Requests through such a provider may report a different model. Each
 request records the observed model and, when the source includes one, the
 fingerprint. A missing fingerprint is its own value, not an error. The trial
 receipt records a `single` identity (one model and fingerprint pair) or a
-`mixed` one.
+`mixed` one. A response that reports two models makes its request count as
+two identities, so its trial is always `mixed`.
 
 For each provider-unpinned candidate the frontier reports `modelIdentity`: the
 number of distinct identities across its resolved trials, and whether that is
