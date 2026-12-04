@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { StructuredFactoryDefinitionEditor } from "./structured-editor";
 import type { ReferencePickerCatalog } from "./named-references";
+import { validationField } from "./validation-fields";
 import {
   grantReferenceKey,
   routingConfigurationKey,
@@ -14,6 +15,7 @@ import {
 import { mcpOperationScopeId } from "@/lib/factory-mcp/manifest";
 import type { FactoryEditorSnapshot } from "@/lib/factory-definitions/editor-contracts";
 import type { SerialFactoryDefinition } from "@/lib/factory-definitions/schema";
+import { modelRoutingPolicySchema } from "@/lib/model-routing/contracts";
 
 const planId = "00000000-0000-4000-8000-000000000001";
 const buildId = "00000000-0000-4000-8000-000000000002";
@@ -640,6 +642,36 @@ it("authors a per-stage policy whose classes are the definition's stage slugs", 
   expect(current().modelRouting?.version).toBe(1);
   expect(routing.getByRole("textbox", { name: "Task class slug" })).toHaveValue("build");
   expect(routing.getByRole("combobox", { name: "When no rule matches" })).toBeVisible();
+});
+
+it("shows a per-stage class slug diagnostic by that class's stage picker", () => {
+  const message =
+    'No stage uses "deploy". Use one of this definition\'s stage slugs: "plan", "build".';
+  const path = ["modelRouting", "taskClasses", 1, "slug"];
+  const definition: SerialFactoryDefinition = {
+    ...initialDefinition,
+    modelRouting: modelRoutingPolicySchema.parse({
+      version: 2,
+      taskClasses: [
+        { id: crypto.randomUUID(), name: "Plan", slug: "plan" },
+        { id: crypto.randomUUID(), name: "Deploy", slug: "deploy" },
+      ],
+      rules: [],
+      onUnmatched: { kind: "escalate" },
+    }),
+  };
+  renderEditor(definition, undefined, {}, [{ path, message }]);
+  const routing = within(screen.getByRole("region", { name: "Model routing" }));
+  const [plan, deploy] = routing.getAllByRole("combobox", { name: "Stage routed by this class" });
+  expect(deploy).toHaveAccessibleDescription(message);
+  expect(deploy).toHaveAttribute("aria-invalid", "true");
+  expect(plan).not.toHaveAttribute("aria-invalid");
+  // The diagnostic list links to that picker.
+  expect(validationField(path, definition)).toEqual({
+    label: "Deploy · Stage routed by this class",
+    id: deploy.id,
+    fallback: "definition-field-modelRouting",
+  });
 });
 
 describe("stage runtime", () => {

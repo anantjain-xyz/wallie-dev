@@ -50,6 +50,11 @@ function hasKey<T extends object>(object: T, key: unknown): key is keyof T {
   return typeof key === "string" && Object.hasOwn(object, key);
 }
 
+/** The slug control of a routing task class, by its position in the policy. */
+export function modelRoutingClassSlugFieldId(index: number) {
+  return `definition-field-modelRouting-taskClasses-${index}-slug`;
+}
+
 export function validationField(
   path: readonly (string | number)[],
   source?: SerialFactoryDefinition,
@@ -95,6 +100,21 @@ export function validationField(
       label: `Tool binding ${index + 1} · ${toolFields[child]}`,
       id: `definition-field-mcpBindings-${index}-${child}`,
       fallback: "definition-field-mcpBindings",
+    };
+  }
+  if (
+    field === "modelRouting" &&
+    index === "taskClasses" &&
+    typeof child === "number" &&
+    grandchild === "slug" &&
+    source.modelRouting?.taskClasses[child]
+  ) {
+    const policy = source.modelRouting;
+    const name = policy.taskClasses[child].name.trim() || `Task class ${child + 1}`;
+    return {
+      label: `${name} · ${policy.version === 2 ? "Stage routed by this class" : "Task class slug"}`,
+      id: modelRoutingClassSlugFieldId(child),
+      fallback: "definition-field-modelRouting",
     };
   }
   if (field === "contextDocuments")

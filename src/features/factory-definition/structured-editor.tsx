@@ -1312,6 +1312,7 @@ export function StructuredFactoryDefinitionEditor({
             <ModelRoutingEditor
               benchmarksHref={benchmarksHref}
               catalog={namedReferences}
+              diagnostics={diagnostics}
               qualification={routingQualification}
               disabled={disabled}
               stages={value.stages.map(({ name, slug }) => ({ name, slug }))}

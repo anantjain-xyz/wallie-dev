@@ -19,6 +19,7 @@ import {
   ReferencePicker,
   type ReferencePickerCatalog,
 } from "./named-references";
+import { modelRoutingClassSlugFieldId } from "./validation-fields";
 
 type RoutingRule = ModelRoutingPolicy["rules"][number];
 type Constraints = RoutingRule["constraints"];
@@ -333,6 +334,7 @@ function moveItem<T>(items: T[], index: number, offset: -1 | 1) {
 export function ModelRoutingEditor({
   benchmarksHref,
   catalog,
+  diagnostics = [],
   disabled,
   qualification,
   stages = [],
@@ -341,6 +343,8 @@ export function ModelRoutingEditor({
 }: {
   benchmarksHref?: string;
   catalog?: ReferencePickerCatalog;
+  /** Compiler diagnostics from the last validation; slug errors show by their class. */
+  diagnostics?: readonly { path: readonly (string | number)[]; message: string }[];
   disabled?: boolean;
   qualification?: RoutingQualificationStatus;
   /** The definition's stages, in order. Per-stage routing matches classes to their slugs. */
@@ -378,6 +382,14 @@ export function ModelRoutingEditor({
 
   const classInputId = (taskClassId: string) => id + "-class-" + taskClassId;
   const ruleToggleId = (ruleId: string) => id + "-rule-" + ruleId;
+  const slugError = (index: number) =>
+    diagnostics.find(
+      ({ path }) =>
+        path[0] === "modelRouting" &&
+        path[1] === "taskClasses" &&
+        path[2] === index &&
+        path[3] === "slug",
+    )?.message;
 
   function update(patch: Partial<ModelRoutingPolicy>) {
     onChange({ ...emptyPolicy, ...value, ...patch });
@@ -473,6 +485,9 @@ export function ModelRoutingEditor({
             <ol className="space-y-3">
               {taskClasses.map((entry, index) => {
                 const classLabel = entry.name || "task class " + (index + 1);
+                const slugFieldId = modelRoutingClassSlugFieldId(index);
+                const slugErrorId = slugFieldId + "-error";
+                const slugMessage = slugError(index);
                 return (
                   <li
                     className="min-w-0 space-y-3 rounded-md border border-border p-3"
@@ -494,60 +509,73 @@ export function ModelRoutingEditor({
                           value={entry.name}
                         />
                       </RoutingField>
-                      {perStage ? (
-                        <SelectField
-                          emptyOption={{ label: "Choose a stage", value: "" }}
-                          label="Stage routed by this class"
-                          onValueChange={(slug) => {
-                            const stage = stageForSlug(stages, slug);
-                            if (!stage) return;
-                            update({
-                              taskClasses: taskClasses.map((item) =>
-                                item.id === entry.id
-                                  ? { ...item, slug, name: item.name || stage.name }
-                                  : item,
-                              ),
-                            });
-                          }}
-                          options={[
-                            ...(entry.slug && !stageForSlug(stages, entry.slug)
-                              ? [
-                                  {
-                                    disabled: true,
-                                    label: `${entry.slug} (no stage uses this slug)`,
-                                    value: entry.slug,
-                                  },
-                                ]
-                              : []),
-                            ...stages.map(({ name, slug }) => ({
-                              disabled: taskClasses.some(
-                                (item) => item.id !== entry.id && item.slug === slug,
-                              ),
-                              label: `${name} (${slug})`,
-                              value: slug,
-                            })),
-                          ]}
-                          value={entry.slug}
-                          wrap
-                        />
-                      ) : (
-                        <RoutingField label="Task class slug">
-                          <input
-                            className="ui-input font-mono"
-                            maxLength={60}
-                            onChange={(event) =>
+                      <div className="min-w-0 space-y-1.5">
+                        {perStage ? (
+                          <SelectField
+                            aria-describedby={slugMessage ? slugErrorId : undefined}
+                            aria-invalid={slugMessage ? true : undefined}
+                            emptyOption={{ label: "Choose a stage", value: "" }}
+                            id={slugFieldId}
+                            label="Stage routed by this class"
+                            onValueChange={(slug) => {
+                              const stage = stageForSlug(stages, slug);
+                              if (!stage) return;
                               update({
                                 taskClasses: taskClasses.map((item) =>
                                   item.id === entry.id
-                                    ? { ...item, slug: event.target.value }
+                                    ? { ...item, slug, name: item.name || stage.name }
                                     : item,
                                 ),
-                              })
-                            }
+                              });
+                            }}
+                            options={[
+                              ...(entry.slug && !stageForSlug(stages, entry.slug)
+                                ? [
+                                    {
+                                      disabled: true,
+                                      label: `${entry.slug} (no stage uses this slug)`,
+                                      value: entry.slug,
+                                    },
+                                  ]
+                                : []),
+                              ...stages.map(({ name, slug }) => ({
+                                disabled: taskClasses.some(
+                                  (item) => item.id !== entry.id && item.slug === slug,
+                                ),
+                                label: `${name} (${slug})`,
+                                value: slug,
+                              })),
+                            ]}
                             value={entry.slug}
+                            wrap
                           />
-                        </RoutingField>
-                      )}
+                        ) : (
+                          <RoutingField label="Task class slug">
+                            <input
+                              aria-describedby={slugMessage ? slugErrorId : undefined}
+                              aria-invalid={slugMessage ? true : undefined}
+                              className="ui-input font-mono"
+                              id={slugFieldId}
+                              maxLength={60}
+                              onChange={(event) =>
+                                update({
+                                  taskClasses: taskClasses.map((item) =>
+                                    item.id === entry.id
+                                      ? { ...item, slug: event.target.value }
+                                      : item,
+                                  ),
+                                })
+                              }
+                              value={entry.slug}
+                            />
+                          </RoutingField>
+                        )}
+                        {slugMessage ? (
+                          <p className="text-xs font-medium text-danger" id={slugErrorId}>
+                            {slugMessage}
+                          </p>
+                        ) : null}
+                      </div>
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <ItemOrder
@@ -706,8 +734,9 @@ export function ModelRoutingEditor({
           </fieldset>
           {perStage ? (
             <p className="type-secondary text-muted">
-              When no rule matches a stage, or its rule escalates, that stage runs unrouted on the
-              definition agent and Run Inspector records why.
+              A stage without a rule, or whose rule escalates, runs unrouted on the definition
+              agent. Run Inspector shows why an escalated stage ran unrouted; a stage without a rule
+              records no routing decision.
             </p>
           ) : (
             <FailureChoice
