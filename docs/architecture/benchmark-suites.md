@@ -341,10 +341,11 @@ whether its model IDs are `pinned` or `provider-unpinned`. OpenAI is
 snapshot, exactly as before, and pinned candidates carry no identity fields.
 OpenRouter is `response.model` and `provider-unpinned`, with no fingerprint.
 OpenRouter may serve one model ID from several upstream hosts; Wallie neither
-pins nor records the host, so OpenRouter results measure the model under
-OpenRouter's default routing, the same routing a production OpenCode session
-through OpenRouter gets. A host change is not an identity change; a change of
-the reported `model` is.
+pins nor records the host, so OpenRouter results measure the model under the
+routing OpenRouter applies to the benchmark key. Routing preferences saved on
+the OpenRouter account or key still apply, so give the benchmark key and the
+key production sessions use the same settings. A host change is not an
+identity change; a change of the reported `model` is.
 
 A provider-unpinned model ID names a model the provider can change without a
 new ID. Requests through such a provider may report a different model. Each

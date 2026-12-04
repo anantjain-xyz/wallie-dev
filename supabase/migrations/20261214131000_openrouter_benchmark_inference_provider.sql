@@ -9,7 +9,7 @@
 -- records the model the response reports (observed model source
 -- 'response.model', no fingerprint). OpenRouter may serve one id from several
 -- upstream hosts; Wallie neither pins nor records the host, so results
--- measure the model under OpenRouter's default routing.
+-- measure the model under the routing OpenRouter applies to the benchmark key.
 --
 -- 1. Each registry row lists the harnesses that may replay against it. Codex
 --    speaks only the Responses protocol, which OpenRouter does not serve, so

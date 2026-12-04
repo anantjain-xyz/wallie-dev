@@ -87,9 +87,16 @@ export function startInferenceScope(
               ...(observed.fingerprint ? { observedFingerprint: observed.fingerprint } : {}),
             }
           : result;
-      settled = store
-        .finish(permit.requestId, sent, AbortSignal.timeout(rpcTimeoutMs))
-        .catch(() => false);
+      const finish = () => store.finish(permit.requestId, sent, AbortSignal.timeout(rpcTimeoutMs));
+      // A lost identity could let a trial that reported two models read as
+      // one. A provider-unpinned settlement that carries a model therefore
+      // gets one more attempt when the call itself fails; the settlement is
+      // idempotent, and a refusal is final.
+      settled = (
+        provider.modelPinning === "provider-unpinned" && sent.observedModel
+          ? finish().catch(finish)
+          : finish()
+      ).catch(() => false);
     }
     return settled;
   }
@@ -108,12 +115,15 @@ export function startInferenceScope(
         !(await store.isOpen(
           permit.requestId,
           AbortSignal.any([signal, AbortSignal.timeout(rpcTimeoutMs)]),
-        ))
+        )) &&
+        // Settling closes the request, so a read that raced the settlement
+        // must not cancel a result that is already recorded.
+        !settled
       ) {
         abort.abort();
       }
     } catch {
-      abort.abort();
+      if (!settled) abort.abort();
     }
     if (!settled && !signal.aborted) monitor = setTimeout(() => void poll(), monitorIntervalMs);
   }
@@ -169,7 +179,11 @@ export async function* responseFrameData(body: ReadableStream<Uint8Array>, signa
         .filter((line) => line.startsWith("data:"))
         .map((line) => line.slice(5).replace(/^ /, ""))
         .join("\n");
-      if (data) yield data;
+      if (data) {
+        // Frames buffered before an abort stay behind.
+        signal.throwIfAborted();
+        yield data;
+      }
     }
   }
   if (pending.trim()) throw new Error("Benchmark inference SSE frame was incomplete.");

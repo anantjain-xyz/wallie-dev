@@ -283,7 +283,63 @@ describe("OpenRouter chat-completions relay", () => {
     });
 
     await expect((await proof.relay()).text()).rejects.toThrow();
+    // The model already forwarded stays on the failed request.
+    expect(settlement(proof.store)).toEqual({ status: "failed", observedModel: streamedModel });
+  });
+
+  it("does not let the usage chunk turn a cut-off answer into a complete one", async () => {
+    const proof = fixture({
+      upstream: () =>
+        new Response(
+          sse(
+            chunk({ choices: [{ index: 0, delta: { content: "x" }, finish_reason: "length" }] }),
+            chunk({
+              choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+              usage: { prompt_tokens: 5, completion_tokens: 32 },
+            }),
+            "[DONE]",
+          ),
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+    });
+
+    await expect((await proof.relay()).text()).rejects.toThrow();
+    expect(settlement(proof.store)).toMatchObject({ status: "failed", outputTokens: 32 });
+  });
+
+  it("settles a bare error envelope in a stream as failed with the model it reported", async () => {
+    const proof = fixture({
+      upstream: () =>
+        new Response(sse(chunk({}), { error: { code: 502, message: "Provider disconnected" } }), {
+          headers: { "Content-Type": "text/event-stream" },
+        }),
+    });
+
+    await expect((await proof.relay()).text()).rejects.toThrow();
+    expect(settlement(proof.store)).toEqual({ status: "failed", observedModel: streamedModel });
+  });
+
+  it("settles a non-streamed HTTP 200 error envelope as failed and forwards nothing", async () => {
+    const proof = fixture({
+      body: { model: streamedModel, messages: [{ role: "user", content: "Say hi." }] },
+      upstream: () =>
+        Response.json({ error: { code: 502, message: "Provider returned error" }, user_id: "x" }),
+    });
+
+    const response = await proof.relay();
+    expect(response.status).toBe(502);
+    expect(await response.text()).toBe("");
     expect(settlement(proof.store)).toEqual({ status: "failed" });
+  });
+
+  it("settles a malformed non-streamed body as unavailable", async () => {
+    const proof = fixture({
+      body: { model: streamedModel, messages: [{ role: "user", content: "Say hi." }] },
+      upstream: () => Response.json({ choices: [] }),
+    });
+
+    expect((await proof.relay()).status).toBe(502);
+    expect(settlement(proof.store)).toEqual({ status: "unavailable" });
   });
 
   it("neither checks nor records the upstream host, which may change", async () => {
@@ -375,6 +431,33 @@ describe("OpenRouter chat-completions relay", () => {
       status: "unavailable",
       observedModel: streamedModel,
     });
+  });
+
+  it("sends a settlement that carries a model once more when the call fails", async () => {
+    const proof = fixture();
+    proof.store.finish.mockRejectedValueOnce(new Error("Settlement call failed."));
+
+    await expect((await proof.relay()).text()).resolves.toContain("data: [DONE]");
+    expect(proof.store.finish).toHaveBeenCalledTimes(2);
+    expect(proof.store.finish.mock.calls[1]?.[1]).toEqual(proof.store.finish.mock.calls[0]?.[1]);
+    expect(proof.store.finish.mock.calls[0]?.[1]).toMatchObject({
+      status: "completed",
+      observedModel: streamedModel,
+    });
+  });
+
+  it("does not repeat a refused settlement or one without a model", async () => {
+    const refused = fixture();
+    refused.store.finish.mockResolvedValue(false);
+    await expect((await refused.relay()).text()).rejects.toThrow();
+    expect(refused.store.finish).toHaveBeenCalledOnce();
+
+    const withoutModel = fixture({
+      upstream: () => new Response("{}", { headers: { "Content-Type": "application/json" } }),
+    });
+    withoutModel.store.finish.mockRejectedValue(new Error("Settlement call failed."));
+    expect((await withoutModel.relay()).status).toBe(502);
+    expect(withoutModel.store.finish).toHaveBeenCalledOnce();
   });
 
   it("settles a pinned provider's cancelled stream without an identity, as before", async () => {

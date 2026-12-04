@@ -140,8 +140,8 @@ export const BENCHMARK_INFERENCE_PROVIDERS = {
     // bracket so the source reads the same in JavaScript and Postgres.
     modelIdPattern: /^[a-z0-9][a-z0-9.-]+[/][a-z0-9][a-z0-9.-]+$/,
     // OpenRouter may serve one id from several upstream hosts. The host is
-    // neither pinned nor recorded: results measure the model under
-    // OpenRouter's default routing, as a production OpenCode session gets it.
+    // neither pinned nor recorded: results measure the model under the
+    // routing OpenRouter applies to the benchmark key.
     observedModelSource: "response.model",
     modelPinning: "provider-unpinned",
     usage: {

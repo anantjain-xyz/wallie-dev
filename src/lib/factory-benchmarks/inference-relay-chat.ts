@@ -10,6 +10,7 @@ import {
   observedSettlement,
   responseFrameData,
   type InferenceScope,
+  type Settlement,
 } from "./inference-relay-scope";
 
 // The `openai-chat-completions` wire protocol, as OpenCode's bundled
@@ -144,9 +145,42 @@ function hasError(response: ChatResponse) {
   );
 }
 
-/** A non-streamed completion, and whether it is complete. Throws when malformed. */
+// OpenRouter can answer HTTP 200 with only an `error` object, in place of a
+// completion or of a chunk. That is a provider failure, not a malformed body.
+const errorEnvelopeSchema = z
+  .object({ error: z.unknown() })
+  .passthrough()
+  .refine(({ error }) => error != null);
+
+function readChatResponse(data: string) {
+  const body: unknown = JSON.parse(data);
+  const parsed = chatResponseSchema.safeParse(body);
+  if (parsed.success) return parsed.data;
+  if (errorEnvelopeSchema.safeParse(body).success) return undefined;
+  throw parsed.error;
+}
+
+/** A failed settlement that keeps the identity the stream already reported. */
+function failedSettlement(identity: BenchmarkInferenceObservedIdentity | undefined) {
+  return {
+    status: "failed",
+    ...(identity
+      ? {
+          observedModel: identity.model,
+          ...(identity.fingerprint ? { observedFingerprint: identity.fingerprint } : {}),
+        }
+      : {}),
+  } satisfies Settlement;
+}
+
+/**
+ * A non-streamed completion, and whether it is complete. A bare error
+ * envelope reads as an incomplete response without identity, which the relay
+ * settles as failed. Throws when malformed.
+ */
 export function readChatCompletionsOutcome(data: string) {
-  const response = chatResponseSchema.parse(JSON.parse(data));
+  const response = readChatResponse(data);
+  if (!response) return { response: {}, completed: false };
   return {
     response,
     completed:
@@ -206,10 +240,16 @@ export function relayChatCompletionsStream(
           await frames.return(undefined);
           return;
         }
-        const chunk = chatResponseSchema.parse(JSON.parse(data));
+        const chunk = readChatResponse(data);
+        if (!chunk) {
+          await runtime.settle(failedSettlement(identity));
+          throw new Error("Benchmark inference failed.");
+        }
         const accepted = acceptedIdentity(provider, expectedModel, chunk);
         if (!accepted || (identity && !sameIdentity(identity, accepted))) {
-          await runtime.settle({ status: "failed" });
+          // The model already forwarded stays on the request, so a retry that
+          // reports another model makes the trial's identity mixed.
+          await runtime.settle(failedSettlement(identity));
           throw new Error("Unexpected benchmark inference model.");
         }
         identity ??= accepted;
@@ -218,8 +258,14 @@ export function relayChatCompletionsStream(
           await runtime.settle(observedSettlement(provider, expectedModel, "failed", chunk));
           throw new Error("Benchmark inference failed.");
         }
+        // The usage chunk repeats the finish reason. An incomplete one stays:
+        // a later chunk cannot turn a cut-off answer into a complete one.
         for (const choice of chunk.choices)
-          if (choice.finish_reason) finishReason = choice.finish_reason;
+          if (
+            choice.finish_reason &&
+            (finishReason === undefined || completeFinishReasons.has(finishReason))
+          )
+            finishReason = choice.finish_reason;
         last = chunk;
         if (chunk.usage != null) usageChunk = chunk;
         // Forward verified chunk data only; upstream comments and fields
