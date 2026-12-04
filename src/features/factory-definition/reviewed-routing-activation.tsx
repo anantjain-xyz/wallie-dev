@@ -103,7 +103,7 @@ export function ReviewedRoutingActivation({
       description={
         perStage
           ? canaryMode
-            ? `The candidate share applies only to the ${canaryStageName ?? "selected"} stage of new sessions, and the canary compares that stage’s runs only. Other stages keep their reviewed routing. Existing sessions keep their pinned decisions.`
+            ? `The candidate share applies only to the ${canaryStageName ?? "selected"} stage of new sessions, and the canary compares that stage’s runs only. Other stages this policy routes run the previous activation’s routing; a stage either one leaves unrouted runs unrouted. Existing sessions keep their pinned decisions.`
             : "New sessions will route each stage by the rule for the class with its slug. A stage without a rule, or whose rule escalates, runs unrouted. Existing sessions keep their pinned decisions."
           : canaryMode
             ? "The candidate share applies only to new sessions in the selected task class. Existing sessions keep their pinned decisions."

@@ -121,9 +121,9 @@ To run Plan on model A and Build on model B:
 - **Fixed choice:** give the Build stage its own runtime in the stage's **Runtime** setting, and leave the factory default for Plan. No benchmark evidence is required. A stage runtime can't be combined with a routing policy.
 - **Evidence-backed choice:** choose one decision per stage, add classes `plan` and `build`, and give each a rule with the qualified configuration for that stage. Apply benchmark findings with the stage's slug as the task class slug, preview each stage against the saved draft, then publish in shadow mode and activate reviewed routing.
 
-A canary under version 2 targets the rule of one stage. Its share and its comparison apply to that stage's runs only, and at most one stage of a session can be in the canary. A one-task override at session creation names the stage it applies to; other stages keep the policy's decision.
+A canary under version 2 targets the rule of one stage. Its share and its comparison apply to that stage's runs only, and at most one stage of a session can be in the canary. Another stage that the candidate policy routes runs the previous activation's routing for that stage, or unrouted when the previous activation does not route it. A stage the candidate policy does not route, or whose candidate decision escalates, runs unrouted even when the previous activation routed it, so removing a rule in the candidate takes effect for every new session. A one-task override at session creation names the stage it applies to; other stages keep the policy's decision.
 
-An application build from before version 2 cannot read a version 2 definition. Before rolling the app back to such a build, restore a version 1 activation.
+An application build from before version 2 cannot read a version 2 definition, including the revision that a session admitted under version 2 is pinned to. Before rolling the app or workers back to such a build, restore a version 1 activation so that new sessions stop pinning version 2. Then let every session pinned to a version 2 revision finish, or cancel it: the older build cannot load those sessions.
 
 Under session scope, MCP credential resolution still compares a routed run with the definition's own runtime, so a routed run whose model differs from it is refused (`42501`).
 
