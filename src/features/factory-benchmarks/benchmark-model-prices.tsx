@@ -1,0 +1,330 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useId, useRef, useState, type FormEvent } from "react";
+
+import { formatUtcDate } from "@/components/insights/format";
+import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Dialog, DialogClose, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import { ContentSection } from "@/components/ui/page-sections";
+import { InlineActionMessage } from "@/features/settings/settings-ui";
+import type { FlashMessage } from "@/features/settings/settings-types";
+import { useApiAction } from "@/features/settings/use-api-action";
+import {
+  benchmarkModelPriceResponseSchema,
+  benchmarkModelPriceUpdateSchema,
+  type BenchmarkModelPriceUpdate,
+} from "@/lib/benchmark-model-prices/contracts";
+import { cn } from "@/lib/utils";
+
+import {
+  MODEL_PRICES_ANCHOR,
+  MODEL_PRICES_HEADING,
+  modelPriceNeedsAttention,
+  modelPriceStatusText,
+  perMillion,
+  type ModelPriceRow,
+} from "./benchmark-model-price-model";
+
+const priceRules =
+  "Up to six decimal places, at most $100,000 per million tokens. Leave cached input blank to bill cached tokens at the input price.";
+
+function PriceFacts({ label, price }: { label: string; price: ModelPriceRow["current"] }) {
+  if (!price) return null;
+  return (
+    <div className="min-w-0 space-y-1">
+      <h4 className="type-annotation font-medium text-muted">{label}</h4>
+      <dl className="type-secondary grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">
+        <dt className="text-muted">Input</dt>
+        <dd className="tabular-nums">{perMillion(price.inputUsdPerMillion)}</dd>
+        <dt className="text-muted">Cached input</dt>
+        <dd className="tabular-nums">
+          {perMillion(price.cachedInputUsdPerMillion) ?? "Billed at the input price"}
+        </dd>
+        <dt className="text-muted">Output</dt>
+        <dd className="tabular-nums">{perMillion(price.outputUsdPerMillion)}</dd>
+        <dt className="text-muted">Source</dt>
+        <dd className="[overflow-wrap:anywhere]">{price.sourceNote}</dd>
+        <dt className="text-muted">Entered</dt>
+        <dd>
+          <time dateTime={price.createdAt}>{formatUtcDate(price.createdAt)}</time> · Revision{" "}
+          {price.revision}
+        </dd>
+      </dl>
+    </div>
+  );
+}
+
+function readText(fields: FormData, name: string) {
+  return String(fields.get(name) ?? "").trim();
+}
+
+export function BenchmarkModelPrices({
+  canManage,
+  rows,
+  workspaceId,
+}: {
+  /** Owners and admins may save prices; everyone else sees them read-only. */
+  canManage: boolean;
+  rows: readonly ModelPriceRow[];
+  workspaceId: string;
+}) {
+  const router = useRouter();
+  const [editing, setEditing] = useState<ModelPriceRow | null>(null);
+  const [message, setMessage] = useState<FlashMessage | null>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const rulesId = useId();
+  const action = useApiAction<unknown, [BenchmarkModelPriceUpdate]>({
+    call: (update) =>
+      fetch(`/api/workspaces/${workspaceId}/benchmark-model-prices`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(update),
+      }),
+    errorText: "Could not save the model price.",
+    setFlashMessage: setMessage,
+    successText: "Price saved. It applies to comparisons frozen from now on.",
+    onSuccess: (payload) => {
+      if (!benchmarkModelPriceResponseSchema.safeParse(payload).success)
+        throw new Error("The saved price could not be read. Reload to check it.");
+      setEditing(null);
+      router.refresh();
+    },
+  });
+
+  if (!rows.length) return null;
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editing) return;
+    const fields = new FormData(event.currentTarget);
+    const cached = readText(fields, "cachedInputUsdPerMillion");
+    const parsed = benchmarkModelPriceUpdateSchema.safeParse({
+      modelKey: editing.modelKey,
+      expectedRevision: editing.current?.revision ?? 0,
+      inputUsdPerMillion: readText(fields, "inputUsdPerMillion"),
+      cachedInputUsdPerMillion: cached ? cached : null,
+      outputUsdPerMillion: readText(fields, "outputUsdPerMillion"),
+      sourceNote: readText(fields, "sourceNote"),
+    });
+    if (!parsed.success) {
+      setMessage({
+        kind: "error",
+        text: parsed.error.issues[0]?.message ?? "Check the prices and source note.",
+      });
+      return;
+    }
+    setMessage(null);
+    void action.run(parsed.data);
+  }
+
+  const missing = rows.some(modelPriceNeedsAttention);
+  return (
+    <ContentSection
+      description={
+        <>
+          Priced cost is the tokens measured in each trial × the price entered for its model. A
+          comparison keeps the prices that were current when it was frozen, so a new price applies
+          only to comparisons frozen after it is saved.
+          {missing ? " To get priced cost here, save a price and freeze a new comparison." : null}
+        </>
+      }
+      headingId={MODEL_PRICES_HEADING}
+      id={MODEL_PRICES_ANCHOR}
+      title="Model prices"
+    >
+      <div className="ui-sheet min-w-0 divide-y divide-border">
+        {!editing && message ? (
+          <div className="p-4 sm:px-5">
+            <InlineActionMessage message={message} />
+          </div>
+        ) : null}
+        {rows.map((row, index) => {
+          const headingId = `${MODEL_PRICES_ANCHOR}-model-${index}`;
+          const label = row.current ? "Update price" : "Enter price";
+          return (
+            <article
+              aria-labelledby={headingId}
+              className="min-w-0 space-y-3 p-4 sm:p-5"
+              key={row.modelKey}
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 space-y-1">
+                  <h3 className="type-label font-mono [overflow-wrap:anywhere]" id={headingId}>
+                    {row.modelKey}
+                  </h3>
+                  <p className="type-secondary text-muted">
+                    {row.configurationCount === 1
+                      ? "1 configuration on this page"
+                      : `${row.configurationCount} configurations on this page`}
+                    {row.unavailableCount
+                      ? `, ${row.unavailableCount} with cost unavailable`
+                      : null}
+                  </p>
+                </div>
+                {canManage ? (
+                  <button
+                    aria-haspopup="dialog"
+                    aria-label={`${label} for ${row.modelKey}`}
+                    className="ui-button min-h-11 sm:min-h-0"
+                    onClick={(event) => {
+                      trigger.current = event.currentTarget;
+                      setMessage(null);
+                      setEditing(row);
+                    }}
+                    type="button"
+                  >
+                    {label}
+                  </button>
+                ) : null}
+              </div>
+              <p
+                className={cn(
+                  "type-secondary rounded-[6px] border px-3 py-2",
+                  modelPriceNeedsAttention(row)
+                    ? "border-warning/40 bg-warning-soft text-foreground"
+                    : "border-border bg-control-hover",
+                )}
+              >
+                {modelPriceStatusText(row)}
+              </p>
+              {row.pinned || row.current ? (
+                <div className="grid min-w-0 gap-4 md:grid-cols-2">
+                  {row.pinned && row.current?.id !== row.pinned.id ? (
+                    <p className="type-secondary text-muted">
+                      Pinned in this comparison: revision {row.pinned.revision}, entered{" "}
+                      <time dateTime={row.pinned.createdAt}>
+                        {formatUtcDate(row.pinned.createdAt)}
+                      </time>
+                      .
+                    </p>
+                  ) : null}
+                  <PriceFacts
+                    label={
+                      row.current?.id === row.pinned?.id
+                        ? "Current price, used here"
+                        : "Current price"
+                    }
+                    price={row.current}
+                  />
+                </div>
+              ) : null}
+            </article>
+          );
+        })}
+        {canManage ? null : (
+          <p className="type-secondary px-4 py-3 text-muted sm:px-5">
+            Only workspace owners and admins can enter model prices.
+          </p>
+        )}
+      </div>
+      <Dialog
+        onOpenChange={(open) => {
+          if (open || action.isBusy) return;
+          setEditing(null);
+          setMessage(null);
+        }}
+        open={editing !== null}
+      >
+        <DialogContent
+          description={
+            editing && (
+              <>
+                <span className="block font-mono font-semibold text-foreground [overflow-wrap:anywhere]">
+                  {editing.modelKey}
+                </span>
+                <span className="mt-2 block">
+                  Saving adds a new price revision. Comparisons already frozen keep the price they
+                  pinned; this price applies to comparisons frozen after it is saved.
+                </span>
+              </>
+            )
+          }
+          dismissible={!action.isBusy}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            trigger.current?.focus();
+          }}
+          title={editing?.current ? "Update model price" : "Enter model price"}
+        >
+          {editing ? (
+            <form className="space-y-4" onChange={() => setMessage(null)} onSubmit={submit}>
+              <InlineActionMessage message={message} />
+              <fieldset
+                aria-busy={action.isBusy}
+                className="min-w-0 space-y-4"
+                disabled={action.isBusy}
+              >
+                <fieldset
+                  aria-describedby={rulesId}
+                  className="grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-3"
+                >
+                  <legend className="type-label mb-1.5 text-muted">USD per million tokens</legend>
+                  {(
+                    [
+                      ["inputUsdPerMillion", "Input", editing.current?.inputUsdPerMillion, true],
+                      [
+                        "cachedInputUsdPerMillion",
+                        "Cached input (optional)",
+                        editing.current?.cachedInputUsdPerMillion,
+                        false,
+                      ],
+                      ["outputUsdPerMillion", "Output", editing.current?.outputUsdPerMillion, true],
+                    ] as const
+                  ).map(([name, label, value, required]) => (
+                    <label className="type-label grid gap-1.5" key={name}>
+                      {label}
+                      <input
+                        autoComplete="off"
+                        className="ui-input w-full min-w-0 tabular-nums"
+                        defaultValue={value ?? ""}
+                        inputMode="decimal"
+                        maxLength={13}
+                        name={name}
+                        pattern="\d{1,6}(\.\d{1,6})?"
+                        required={required}
+                        spellCheck={false}
+                        title="Use a plain dollar amount with up to six decimal places."
+                      />
+                    </label>
+                  ))}
+                  <p className="type-annotation text-muted sm:col-span-3" id={rulesId}>
+                    {priceRules}
+                  </p>
+                </fieldset>
+                <label className="type-label grid gap-1.5">
+                  Source note
+                  <input
+                    autoComplete="off"
+                    className="ui-input w-full min-w-0"
+                    defaultValue={editing.current?.sourceNote ?? ""}
+                    maxLength={200}
+                    name="sourceNote"
+                    placeholder="For example, provider price list on 3 Dec 2026"
+                    required
+                  />
+                </label>
+              </fieldset>
+              <DialogFooter>
+                <DialogClose className="ui-button" disabled={action.isBusy}>
+                  Cancel
+                </DialogClose>
+                <button
+                  className="ui-button ui-button-primary"
+                  disabled={action.isBusy}
+                  type="submit"
+                >
+                  <ActionButtonLabel
+                    idle="Save price"
+                    pending={action.isBusy}
+                    pendingLabel="Saving price…"
+                  />
+                </button>
+              </DialogFooter>
+            </form>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+    </ContentSection>
+  );
+}

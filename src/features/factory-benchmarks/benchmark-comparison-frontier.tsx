@@ -41,6 +41,12 @@ import {
   type ConfigurationNamer,
   type Standing,
 } from "./benchmark-comparison-model";
+import {
+  costNote,
+  costProvenanceLabel,
+  hasUnavailableCost,
+  pricedExplanation,
+} from "./benchmark-model-price-model";
 import { BenchmarkRoutingDraft, DraftRoutingChangeButton } from "./benchmark-routing-draft";
 
 type Candidate = BenchmarkFrontierCandidate;
@@ -64,6 +70,19 @@ function joinNames(names: readonly string[]) {
 
 function latencyByKey(comparison: Pick<BenchmarkComparison, "candidates">) {
   return new Map(comparison.candidates.map(({ candidateKey, latency }) => [candidateKey, latency]));
+}
+
+function anyPriced(frontier: Pick<BenchmarkFrontier, "items">) {
+  return frontier.items.some(({ cost }) => cost.pricedTrials > 0);
+}
+
+/** Points a reader at price entry, when the page offers it. */
+function PricesPointer({ href }: { href: string }) {
+  return (
+    <a className={link} href={href}>
+      Enter a model price
+    </a>
+  );
 }
 
 function durationText(latency: Latency | undefined) {
@@ -95,6 +114,7 @@ export function ComparisonVerdict({
   frontier,
   mode,
   names,
+  pricesHref,
   routingAvailable,
   scheduleAction,
   scheduleNote,
@@ -104,6 +124,8 @@ export function ComparisonVerdict({
   frontier: BenchmarkFrontier;
   mode: ComparisonMode;
   names: ConfigurationNamer;
+  /** Where a member can see or enter model prices, when the page shows them. */
+  pricesHref?: string;
   routingAvailable: boolean;
   /** Start or resume, when the schedule route would accept it from this member. */
   scheduleAction?: ReactNode;
@@ -164,7 +186,7 @@ export function ComparisonVerdict({
       headline = left
         ? `No recommendation yet: ${formatCount(left)} of ${plural(eligible, "trial")} are still to run.`
         : "No recommendation yet: scoring is still in progress.";
-      detail = `Configurations are ranked only when each has finished the same ${plural(cohort.eligibleSlotCount, "trial")} with measured cost. Numbers below are counts so far, not results.`;
+      detail = `Configurations are ranked only when each has finished the same ${plural(cohort.eligibleSlotCount, "trial")} with measured or priced cost. Numbers below are counts so far, not results.`;
       action =
         comparison.counts.terminal > 0 ? (
           <a className="ui-button" href="#comparison-trials">
@@ -177,7 +199,7 @@ export function ComparisonVerdict({
     const recommended = recommendedOf(frontier);
     const identity = recommendation.candidates[0];
     const name = names.get(identity).name;
-    headline = `Route this work to ${name}: ${passRate(recommendation.passRateBps, 0)} pass rate at ${usd(recommendation.meanCostUsd)} per trial, the cheapest configuration above the ${floor} floor.`;
+    headline = `Route this work to ${name}: ${passRate(recommendation.passRateBps, 0)} pass rate at ${usd(recommendation.meanCostUsd)} per trial${recommendation.costProvenance === "priced" ? " (priced)" : ""}, the cheapest configuration above the ${floor} floor.`;
     const baseline = baselineOf(frontier);
     if (recommended && baseline && baseline.candidateKey !== recommended.candidateKey) {
       const cost = relativeCost(recommended.cost.meanCostUsd, baseline.cost.meanCostUsd);
@@ -191,7 +213,7 @@ export function ComparisonVerdict({
     tone = "good";
     const tied = recommendation.candidates.map((candidate) => names.get(candidate).name);
     const more = recommendation.candidateCount - tied.length;
-    headline = `${formatCount(recommendation.candidateCount)} configurations tie at ${usd(recommendation.meanCostUsd)} per trial and ${passRate(recommendation.passRateBps, 0)} pass rate: ${joinNames(more > 0 ? [...tied, `${formatCount(more)} more`] : tied)}.`;
+    headline = `${formatCount(recommendation.candidateCount)} configurations tie at ${usd(recommendation.meanCostUsd)} per trial${recommendation.costProvenance === "priced" ? " (priced)" : ""} and ${passRate(recommendation.passRateBps, 0)} pass rate: ${joinNames(more > 0 ? [...tied, `${formatCount(more)} more`] : tied)}.`;
     detail = `They are the cheapest configurations above the ${floor} floor. Either can take this work.`;
     action = routeAction;
   } else {
@@ -226,8 +248,20 @@ export function ComparisonVerdict({
         );
         break;
       default:
-        headline = `No clear winner: no configuration meets the ${floor} floor with complete measured cost.`;
-        detail = `Each configuration needs at least ${plural(policy.minimumResolved, "resolved trial")}, a pass rate at or above the floor, and measured cost for every trial.`;
+        headline = `No clear winner: no configuration meets the ${floor} floor with complete measured or priced cost.`;
+        detail = (
+          <>
+            Each configuration needs at least {plural(policy.minimumResolved, "resolved trial")}, a
+            pass rate at or above the floor, and measured or priced cost for every trial.
+            {pricesHref && hasUnavailableCost(frontier) ? (
+              <span className="mt-1 block">
+                Some configurations have no cost, so Draft routing change isn’t offered for them. A
+                model price applies to comparisons frozen after it is saved.{" "}
+                <PricesPointer href={pricesHref} />
+              </span>
+            ) : null}
+          </>
+        );
         action = (
           <a className="ui-button" href="#cost-quality-frontier">
             See why each was left out
@@ -319,11 +353,7 @@ export function GiveUpSection({
                 : undefined
             }
             label="Cost per trial"
-            note={
-              recommended.cost.estimatedTrials || recommended.cost.unavailableTrials
-                ? "Run plus scoring, not all measured"
-                : "Run plus scoring, all measured"
-            }
+            note={costNote(recommended.cost)}
             value={recommended.cost.meanCostUsd === null ? null : usd(recommended.cost.meanCostUsd)}
           />
           <StatTile
@@ -390,6 +420,7 @@ function HowSure({ frontier, names }: { frontier: BenchmarkFrontier; names: Conf
   const costGaps = items.filter(
     ({ cost }) => cost.estimatedTrials > 0 || cost.unavailableTrials > 0,
   ).length;
+  const priced = items.filter(({ cost }) => cost.pricedTrials > 0).length;
   return (
     <div className="min-w-0 space-y-3 p-4 sm:p-5">
       <h3 className="type-label">How sure is this</h3>
@@ -437,11 +468,22 @@ function HowSure({ frontier, names }: { frontier: BenchmarkFrontier; names: Conf
         ) : null}
         {complete ? (
           <li>
-            <strong>{costGaps ? "Cost not fully measured." : "Cost fully measured."}</strong>{" "}
+            <strong>
+              {costGaps
+                ? priced
+                  ? "Cost not fully measured or priced."
+                  : "Cost not fully measured."
+                : priced
+                  ? "Cost measured or priced."
+                  : "Cost fully measured."}
+            </strong>{" "}
             <span className="text-muted">
               {costGaps
                 ? `${plural(costGaps, "configuration")} ${costGaps === 1 ? "has" : "have"} estimated or unavailable cost and ${costGaps === 1 ? "is" : "are"} not ranked.`
                 : "No estimated or unavailable cost in any configuration."}
+              {priced
+                ? ` ${plural(priced, "configuration")} ${priced === 1 ? "uses" : "use"} priced cost: tokens measured in each trial × the model price pinned when this comparison was frozen.`
+                : null}
             </span>
           </li>
         ) : null}
@@ -470,6 +512,7 @@ export function QualityCostSection({
   names,
   nextHref,
   number,
+  pricesHref,
 }: {
   comparison: Pick<BenchmarkComparison, "candidates">;
   /** The factory definition revision each configuration pins, by candidate key. */
@@ -479,8 +522,11 @@ export function QualityCostSection({
   names: ConfigurationNamer;
   nextHref?: string;
   number?: number;
+  /** Where a member can see or enter model prices, when the page shows them. */
+  pricesHref?: string;
 }) {
   const latency = latencyByKey(comparison);
+  const costBasis = anyPriced(frontier) ? "measured or priced" : "measured";
   const floorBps = frontier.policy.qualityFloorBps;
   const floor = passRate(floorBps, 2);
   const standings = new Map(
@@ -541,7 +587,7 @@ export function QualityCostSection({
                 reference={
                   floorBps > 0 ? { label: `${floor} floor`, value: floorBps / 10_000 } : undefined
                 }
-                title="Pass rate against measured cost per trial (USD)"
+                title={`Pass rate against ${costBasis} cost per trial (USD)`}
                 xFormat="usd"
                 xLabel="Cost per trial"
                 yFormat="pct"
@@ -551,8 +597,9 @@ export function QualityCostSection({
               />
             ) : (
               <p className="type-secondary text-muted">
-                No configuration on this page has both a measured cost and a pass rate on this
-                basis, so there is nothing to plot. The table below says what each one is missing.
+                No configuration on this page has both a measured or priced cost and a pass rate on
+                this basis, so there is nothing to plot. The table below says what each one is
+                missing.
               </p>
             )}
           </div>
@@ -590,6 +637,7 @@ export function QualityCostSection({
                   const range = qualityRange(item);
                   const costRange = costRangeText(item);
                   const duration = durationText(latency.get(item.candidateKey));
+                  const provenance = costProvenanceLabel(item.cost);
                   return (
                     <tr
                       className={cn(
@@ -642,6 +690,16 @@ export function QualityCostSection({
                             ? "Cost unavailable"
                             : usd(item.cost.meanCostUsd)}
                         </strong>
+                        {provenance ? (
+                          <span className="type-annotation mt-0.5 inline-flex rounded-full bg-control-muted px-2 py-0.5 font-medium text-muted">
+                            {provenance}
+                          </span>
+                        ) : null}
+                        {item.cost.provenance === "priced" ? (
+                          <span className="ms-auto block max-w-56 text-muted">
+                            {pricedExplanation(item.priceRevision)}
+                          </span>
+                        ) : null}
                         {costRange ? <span className="block text-muted">{costRange}</span> : null}
                         {item.cost.estimatedTrials ? (
                           <span className="block text-muted">
@@ -651,6 +709,11 @@ export function QualityCostSection({
                         {item.cost.unavailableTrials ? (
                           <span className="block text-muted">
                             {plural(item.cost.unavailableTrials, "trial")} unavailable
+                          </span>
+                        ) : null}
+                        {pricesHref && item.exclusions.includes("unavailable_cost") ? (
+                          <span className="block">
+                            <PricesPointer href={pricesHref} />
                           </span>
                         ) : null}
                       </td>
@@ -673,7 +736,10 @@ export function QualityCostSection({
         <p className="type-annotation border-t border-border px-4 py-3 text-muted sm:px-5">
           Dot: pass rate over all {plural(frontier.cohort.eligibleSlotCount, "trial")}. Band: lowest
           to highest repeat.{floorBps > 0 ? ` Dashed line: the ${floor} floor.` : ""} Cost is the
-          run plus every scoring attempt by the selected scorer.
+          run plus every scoring attempt by the selected scorer.{" "}
+          {anyPriced(frontier)
+            ? "Priced cost is the tokens measured in each trial × the model price pinned when this comparison was frozen."
+            : null}
         </p>
         <ConfigurationPager firstHref={firstHref} nextHref={nextHref} />
       </div>
@@ -755,6 +821,7 @@ export function RouteWorkSection({
       measuredCost:
         item.cost.meanCostUsd === null ? null : `${usd(item.cost.meanCostUsd)} per trial`,
       measuredP95: durationText(latency.get(item.candidateKey))?.p95 ?? null,
+      costProvenance: item.cost.provenance,
     };
   };
   const evidenceFor = (primary: Candidate) => {
@@ -770,14 +837,24 @@ export function RouteWorkSection({
         text: plural(primary.counts.resolved, "resolved trial"),
         note: `minimum ${formatCount(policy.minimumResolved)}`,
       },
-      {
-        met: primary.cost.measuredTrials === cohort.eligibleSlotCount,
-        text: `Cost measured for ${formatCount(primary.cost.measuredTrials)} of ${formatCount(cohort.eligibleSlotCount)}`,
-        note:
-          primary.cost.meanCostUsd === null
-            ? "cost unavailable"
-            : `${usd(primary.cost.meanCostUsd)} per trial`,
-      },
+      primary.cost.pricedTrials > 0
+        ? {
+            met:
+              primary.cost.measuredTrials + primary.cost.pricedTrials === cohort.eligibleSlotCount,
+            text: `Cost measured or priced for ${formatCount(primary.cost.measuredTrials + primary.cost.pricedTrials)} of ${formatCount(cohort.eligibleSlotCount)}`,
+            note:
+              primary.cost.meanCostUsd === null
+                ? "cost unavailable"
+                : `${usd(primary.cost.meanCostUsd)} per trial, priced`,
+          }
+        : {
+            met: primary.cost.measuredTrials === cohort.eligibleSlotCount,
+            text: `Cost measured for ${formatCount(primary.cost.measuredTrials)} of ${formatCount(cohort.eligibleSlotCount)}`,
+            note:
+              primary.cost.meanCostUsd === null
+                ? "cost unavailable"
+                : `${usd(primary.cost.meanCostUsd)} per trial`,
+          },
       {
         met: null,
         text: p95 ? `95th percentile duration ${p95}` : "95th percentile duration unavailable",
@@ -861,8 +938,8 @@ export function RouteWorkSection({
               <h3 className="type-label">Rule for a task class</h3>
               <p className="type-secondary text-muted">
                 Name the class of task this rule covers. You can also set a maximum mean cost per
-                trial and a longest 95th percentile duration; the measured values are shown beside
-                them.
+                trial and a longest 95th percentile duration; the measured or priced values are
+                shown beside them.
               </p>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 {others.length ? (
