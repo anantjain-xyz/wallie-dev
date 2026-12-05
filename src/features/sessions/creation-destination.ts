@@ -13,21 +13,62 @@ export type SessionCreationScope =
   | { kind: "all" }
   | { kind: "unavailable" };
 
+function factoriesSignature(factories: readonly SessionCreationFactory[] | undefined) {
+  if (!factories) return null;
+  return JSON.stringify(factories.map(({ id, name }) => [id, name]));
+}
+
+function normalizeFactories(factories: readonly SessionCreationFactory[]) {
+  return [...factories]
+    .map(({ id, name }) => ({ id, name }))
+    .sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
+}
+
+function areFactoryListsEqual(
+  left: readonly SessionCreationFactory[],
+  right: readonly SessionCreationFactory[],
+) {
+  return (
+    left.length === right.length &&
+    left.every(({ id, name }, index) => id === right[index]?.id && name === right[index]?.name)
+  );
+}
+
 export function useSessionCreationDestination(
   scope: SessionCreationScope,
   open: boolean,
   workspaceId: string,
   contextKey?: string,
+  initialFactories?: readonly SessionCreationFactory[],
 ) {
   const editable = scope.kind !== "pinned";
   const seedId = scope.kind === "factory" ? scope.factory.id.toLowerCase() : undefined;
   const choiceContext = JSON.stringify([contextKey, scope.kind, seedId]);
   const loading = editable && open;
-  const [catalog, setCatalog] = useState<
-    | { context: string; revision: number; factories: SessionCreationFactory[]; error?: never }
-    | { context: string; revision: number; factories?: never; error: string }
-    | null
-  >(null);
+  const initialSignature = factoriesSignature(initialFactories);
+  const normalizedInitial = initialFactories ? normalizeFactories(initialFactories) : null;
+  const [state, setState] = useState<{
+    error: string | null;
+    factories: SessionCreationFactory[] | null;
+    initialSignature: string | null;
+    // Identifies the refresh whose outcome the current data reflects. A new
+    // trigger value means a refresh is in flight, so stale errors stay hidden.
+    settledTrigger: string | null;
+  }>(() => ({
+    error: null,
+    factories: normalizedInitial,
+    initialSignature,
+    settledTrigger: null,
+  }));
+  if (state.initialSignature !== initialSignature) {
+    setState((current) => ({
+      ...current,
+      error: null,
+      // Adopt a fresher shell baseline, but never regress a loaded catalog to null.
+      factories: normalizedInitial ?? current.factories,
+      initialSignature,
+    }));
+  }
   const [choice, setChoice] = useState<string>();
   const [revision, setRevision] = useState(0);
   const [previous, setPrevious] = useState({ choiceContext, loading });
@@ -36,9 +77,51 @@ export function useSessionCreationDestination(
     if (previous.choiceContext !== choiceContext) setChoice(undefined);
     if (loading) setRevision((value) => value + 1);
   }
-  const matchingCatalog = catalog?.context === choiceContext ? catalog : null;
-  const currentCatalog = matchingCatalog?.revision === revision ? matchingCatalog : null;
-  const factories = matchingCatalog?.factories;
+  const factories = state.factories;
+  const refreshTrigger = JSON.stringify([
+    choiceContext,
+    initialSignature,
+    loading,
+    revision,
+    workspaceId,
+  ]);
+
+  useEffect(() => {
+    if (!loading) return;
+    const controller = new AbortController();
+    void loadSessionCreationFactoriesFromClient({ workspaceId, signal: controller.signal }).then(
+      (factories) => {
+        if (controller.signal.aborted) return;
+        setState((current) => {
+          const next = normalizeFactories(factories);
+          const changed =
+            current.factories === null || !areFactoryListsEqual(current.factories, next);
+          return {
+            ...current,
+            error: null,
+            factories: changed ? next : current.factories,
+            settledTrigger: refreshTrigger,
+          };
+        });
+      },
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        setState((current) => ({
+          ...current,
+          // Keep optimistic or previously loaded factories during a failed refresh.
+          error:
+            current.factories === null
+              ? error instanceof Error
+                ? error.message
+                : "Couldn’t load factories."
+              : null,
+          settledTrigger: refreshTrigger,
+        }));
+      },
+    );
+    return () => controller.abort();
+  }, [loading, refreshTrigger, workspaceId]);
+
   const selectedId =
     choice ??
     seedId ??
@@ -47,41 +130,24 @@ export function useSessionCreationDestination(
     scope.kind === "pinned"
       ? scope.factory
       : factories?.find(({ id }) => id.toLowerCase() === selectedId);
-
-  useEffect(() => {
-    if (!loading) return;
-    const controller = new AbortController();
-    void loadSessionCreationFactoriesFromClient({ workspaceId, signal: controller.signal }).then(
-      (factories) => {
-        if (controller.signal.aborted) return;
-        setCatalog({ context: choiceContext, factories, revision });
-      },
-      (error: unknown) => {
-        if (!controller.signal.aborted) {
-          setCatalog({
-            context: choiceContext,
-            error: error instanceof Error ? error.message : "Couldn’t load factories.",
-            revision,
-          });
-        }
-      },
-    );
-    return () => controller.abort();
-  }, [choiceContext, loading, revision, workspaceId]);
+  const error = state.settledTrigger === refreshTrigger ? state.error : null;
 
   return {
-    catalog: currentCatalog,
-    catalogIsCurrent: !editable || currentCatalog !== null,
+    catalogReady: !editable || factories !== null,
     choose(id: string) {
-      if (currentCatalog?.factories?.some((factory) => factory.id === id)) {
+      if (factories?.some((factory) => factory.id === id)) {
         setChoice(id.toLowerCase());
       }
     },
     editable,
+    error: factories === null ? error : null,
+    factories,
     factory,
-    unavailable: !factory && (scope.kind === "unavailable" || Boolean(selectedId)),
+    isLoading: editable && factories === null && !error,
+    isRefreshing: loading && factories !== null && state.settledTrigger !== refreshTrigger,
     reload() {
       setRevision((value) => value + 1);
     },
+    unavailable: !factory && (scope.kind === "unavailable" || Boolean(selectedId)),
   };
 }

@@ -33,6 +33,7 @@ import {
   deletePendingSessionAttachmentFromClient,
   uploadSessionAttachmentFromClient,
   type CreateSessionInput,
+  type SessionCreationFactory,
 } from "@/features/sessions/client";
 import {
   useSessionCreationDestination,
@@ -94,6 +95,7 @@ const factoryFieldId = "session-factory";
 type CreateSessionDialogProps = {
   creationContextKey?: string;
   creationScope: SessionCreationScope;
+  initialFactories?: readonly SessionCreationFactory[];
   launchKey?: string;
   onClose: (reason?: "preview") => void;
   onCloseAutoFocus?: () => void;
@@ -267,6 +269,7 @@ function CreateSessionDialogBody({
   clearRecoveryToast,
   creationContextKey,
   creationScope,
+  initialFactories,
   launchKey,
   notifyResult,
   onClose,
@@ -304,9 +307,10 @@ function CreateSessionDialogBody({
     open,
     workspaceId,
     creationContextKey,
+    initialFactories,
   );
   const targetFactoryId = destination.factory?.id.toLowerCase();
-  const targetFactoryName = destination.catalogIsCurrent ? destination.factory?.name : undefined;
+  const targetFactoryName = destination.catalogReady ? destination.factory?.name : undefined;
   const scopeKey = JSON.stringify([
     creationScope.kind,
     destination.editable ? creationContextKey : undefined,
@@ -379,12 +383,12 @@ function CreateSessionDialogBody({
   }, [open]);
 
   useEffect(() => {
-    if (open && destination.catalogIsCurrent && targetFactoryId) {
+    if (open && destination.catalogReady && targetFactoryId) {
       void preloadSessionRepositories({ userId, workspaceId, factoryId: targetFactoryId }).catch(
         () => undefined,
       );
     }
-  }, [open, destination.catalogIsCurrent, targetFactoryId, userId, workspaceId]);
+  }, [open, destination.catalogReady, targetFactoryId, userId, workspaceId]);
 
   const [prompt, setPrompt] = useState("");
   const [manualDraftSpecification, setDraftSpecification] = useState(false);
@@ -439,7 +443,7 @@ function CreateSessionDialogBody({
     setSetupHref(undefined);
   }
   const repositoryCacheKey =
-    targetFactoryId && destination.catalogIsCurrent
+    targetFactoryId && destination.catalogReady
       ? { userId, workspaceId, factoryId: targetFactoryId }
       : null;
   const repositorySnapshot = useSessionRepositories(repositoryCacheKey);
@@ -827,7 +831,7 @@ function CreateSessionDialogBody({
 
     if (
       submitInFlightRef.current ||
-      !destination.catalogIsCurrent ||
+      !destination.catalogReady ||
       launchConflictsWithRetry ||
       factoryConflictsWithRetry
     ) {
@@ -1059,6 +1063,10 @@ function CreateSessionDialogBody({
       const scopeCurrent = dialogContextRef.current.scopeKey === attempt.scopeKey;
       submitInFlightRef.current = false;
       const code = error instanceof Error && "code" in error ? error.code : undefined;
+      const status =
+        error instanceof Error && "status" in error && typeof error.status === "number"
+          ? error.status
+          : undefined;
       const requestAlreadyCreated = code === "session_request_conflict";
       const knownRejection =
         error instanceof Error && "creationRejected" in error && error.creationRejected === true;
@@ -1086,6 +1094,9 @@ function CreateSessionDialogBody({
       ) {
         invalidateSessionRepositoryCache(workspaceId, attempt.input.factoryId);
         if (scopeCurrent) invalidateOverrideChoice();
+      }
+      if (code === "factory_archived" || code === "factory_access_denied" || status === 404) {
+        destination.reload();
       }
       if (
         scopeCurrent &&
@@ -1169,7 +1180,7 @@ function CreateSessionDialogBody({
     manualOverrideChoice,
   );
   const dialogDisabled = isSubmitting || unconfirmed;
-  const factoryOptions = destination.catalog?.factories;
+  const factoryOptions = destination.factories;
   const factoryUnavailable = Boolean(factoryOptions?.length && destination.unavailable);
   const chooseFactory =
     !!factoryOptions?.length && (factoryOptions.length > 1 || !destination.factory);
@@ -1265,10 +1276,11 @@ function CreateSessionDialogBody({
             errorRef.current?.focus();
           } else if (destination.editable && event.currentTarget instanceof HTMLElement) {
             event.preventDefault();
-            (
-              event.currentTarget.querySelector<HTMLElement>(`#${factoryFieldId}`) ??
-              event.currentTarget
-            ).focus({ preventScroll: true });
+            const factoryField =
+              event.currentTarget.querySelector<HTMLElement>(`#${factoryFieldId}`) ?? null;
+            const focusTarget =
+              factoryField ?? (targetFactoryName ? promptRef.current : null) ?? event.currentTarget;
+            focusTarget.focus({ preventScroll: true });
           }
         }}
       >
@@ -1397,11 +1409,11 @@ function CreateSessionDialogBody({
               </div>
             ) : null}
             {destination.editable ? (
-              !destination.catalog ? (
+              destination.isLoading ? (
                 <p aria-busy="true" className="text-sm text-muted" role="status">
                   Loading factories…
                 </p>
-              ) : destination.catalog.error ? (
+              ) : destination.factories === null && destination.error ? (
                 <div
                   className="flex flex-wrap items-center justify-between gap-2 text-sm"
                   role="alert"
@@ -1411,7 +1423,7 @@ function CreateSessionDialogBody({
                     Reload factories
                   </button>
                 </div>
-              ) : destination.catalog.factories?.length === 0 ? (
+              ) : destination.factories?.length === 0 ? (
                 <p className="text-sm text-muted" role="status">
                   You can’t start a session in any active factory. Ask a workspace admin for access.
                 </p>
@@ -1819,7 +1831,7 @@ function CreateSessionDialogBody({
               disabled={
                 unconfirmed
                   ? isSubmitting ||
-                    !destination.catalogIsCurrent ||
+                    !destination.catalogReady ||
                     launchConflictsWithRetry ||
                     factoryConflictsWithRetry
                   : specificationUnavailable ||
