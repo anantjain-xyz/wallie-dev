@@ -186,7 +186,7 @@ describe("FactoryInboxPage", () => {
 
   it("offers separate recovery for an empty factory, older page and all-factory queue", () => {
     const view = renderInbox(empty, happenedAt, { cursor: "older", kind: "clarification" });
-    expect(screen.getByText("No items on this page.")).toBeVisible();
+    expect(screen.getByText("You’ve reached the end of the inbox")).toBeVisible();
     expect(screen.getByRole("link", { name: "Back to newest" })).toBeVisible();
     expect(screen.getByRole("link", { name: "View Inbox across factories" })).toHaveAttribute(
       "href",
@@ -194,7 +194,7 @@ describe("FactoryInboxPage", () => {
     );
     view.unmount();
     renderInbox(empty, happenedAt, { allFactories: true });
-    expect(screen.getByText("No pending items.")).toBeVisible();
+    expect(screen.getByText("Inbox zero—nothing waiting on you")).toBeVisible();
     expect(screen.getByRole("link", { name: "View sessions" })).toHaveAttribute(
       "href",
       "/w/acme/sessions?factory=all",
@@ -345,7 +345,7 @@ describe("FactoryInboxPage", () => {
       { cache: "no-store", signal },
     );
     expect(screen.queryByRole("heading", { name: review.title })).toBeNull();
-    expect(screen.getByText("No pending reviews or clarifications in this factory.")).toBeVisible();
+    expect(screen.getByText("All caught up in this factory")).toBeVisible();
     await act(() => source.refresh(signal));
     expect(screen.getByRole("heading", { name: review.title })).toBeVisible();
     await act(async () => {
@@ -519,7 +519,7 @@ describe("FactoryInboxPage", () => {
 
     pending.resolve(Response.json(empty));
     await act(() => refresh);
-    expect(screen.getByText("No pending reviews or clarifications in this factory.")).toBeVisible();
+    expect(screen.getByText("All caught up in this factory")).toBeVisible();
     expect(screen.queryByRole("heading", { name: review.title })).toBeNull();
   });
 

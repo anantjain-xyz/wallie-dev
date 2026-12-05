@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 
+import { EmptyState } from "@/components/ui/page-sections";
 import { isProductionDeploy } from "@/env/deploy";
 import { SessionLedgerRow } from "@/features/sessions/list/session-ledger-row";
 import { SessionsCommandBar } from "@/features/sessions/list/sessions-command-bar";
@@ -154,10 +155,11 @@ export default async function SessionsLedgerFixturePage({
           onboarding={null}
           workspaceSlug="fixture"
         />
-        <div className="ui-sheet flex flex-col items-center border-dashed px-6 py-16 text-center">
-          <p className="text-[14px] font-semibold text-foreground">No matching sessions</p>
-          <p className="mt-2 max-w-sm text-[13px] leading-5 text-muted">Adjust filters.</p>
-        </div>
+        <EmptyState
+          description="Try loosening your search, switching factories, or clearing filters."
+          illustration="search-empty"
+          title="No matching sessions"
+        />
       </section>
     </main>
   );

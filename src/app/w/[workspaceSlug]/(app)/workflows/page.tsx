@@ -5,7 +5,7 @@ import { Suspense } from "react";
 
 import { sessionLaunchHref } from "@/components/app-shell/shell-navigation";
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
-import { ContentSection, ListRow, ListSheet } from "@/components/ui/page-sections";
+import { ContentSection, EmptyState, ListRow, ListSheet } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
 import { loadDefaultWorkflowStageNames } from "@/features/factories/factory-overview-data";
@@ -424,28 +424,28 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
               className="ui-sheet min-w-0 divide-y divide-border"
             >
               {search ? <div className="px-4 py-4 sm:px-5">{search}</div> : null}
-              <div className="space-y-1 p-4 sm:p-5">
-                {directory.cursorUnavailable ? (
+              {directory.cursorUnavailable ? (
+                <div className="p-4 sm:p-5">
                   <p className="type-secondary text-muted">
                     This page of results is no longer available.{" "}
                     <Link href={firstHref} className="underline underline-offset-4">
                       First page
                     </Link>
                   </p>
-                ) : (
-                  <>
-                    <p className="font-medium text-foreground">
-                      {workflowDirectoryEmptyMessage({ q, after })}
-                    </p>
-                    {empty ? (
-                      <p className="type-secondary max-w-[65ch] text-muted">
-                        Sessions use the default workflow until you publish a custom one. New
-                        workflow asks for a name and one of these starting points.
-                      </p>
-                    ) : null}
-                  </>
-                )}
-              </div>
+                </div>
+              ) : (
+                <EmptyState
+                  description={
+                    empty
+                      ? "Sessions use the default workflow until you publish a custom one. New workflow asks for a name and one of these starting points."
+                      : "Try a different search, or start a new workflow from a starting point below."
+                  }
+                  headingAs="h2"
+                  illustration={empty ? "blueprint" : "search-empty"}
+                  surface="embedded"
+                  title={workflowDirectoryEmptyMessage({ q, after })}
+                />
+              )}
               {empty ? (
                 <ul aria-label="Starting points" className="divide-y divide-border">
                   {workflowStartingPoints(prerequisites).map(({ id, label, summary, note }) => (

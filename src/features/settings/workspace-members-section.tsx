@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 
 import { XIcon } from "@/components/shared/icons/x-icon";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { EmptyState } from "@/components/ui/page-sections";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { SelectField } from "@/components/ui/select";
@@ -131,7 +132,12 @@ export function WorkspaceMembersSection({
     <>
       {feedback}
       {members.length === 0 ? (
-        <p className="ui-sheet px-4 py-3 type-body text-muted">No active members.</p>
+        <EmptyState
+          density="compact"
+          description="Invite teammates to collaborate on sessions and reviews."
+          illustration="shield-idle"
+          title="No active members."
+        />
       ) : (
         <ul className="ui-sheet divide-y divide-border">
           {members.map((member) => {

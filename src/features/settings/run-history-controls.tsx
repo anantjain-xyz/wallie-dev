@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { EmptyState } from "@/components/ui/page-sections";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
@@ -562,7 +563,13 @@ function ExportControls({ url, policyVersion }: { url: string; policyVersion: nu
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-muted">No exports yet.</p>
+        <EmptyState
+          density="compact"
+          description="Exports you create will appear here with their download links."
+          illustration="archive-box"
+          surface="embedded"
+          title="No exports yet."
+        />
       )}
     </div>
   );

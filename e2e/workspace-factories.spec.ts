@@ -382,7 +382,7 @@ test("workspace factory creation preserves the default and lands in the returned
     await page.setViewportSize({ width: 390, height: 844 });
     await viewSessions.press("Enter");
     await expect(picker).toHaveAttribute("data-value", factory.id);
-    await expect(page.getByText("No sessions in this factory yet.")).toBeVisible();
+    await expect(page.getByText("This factory is quiet so far")).toBeVisible();
     await expect(
       page.getByRole("link", { name: "View sessions across factories" }),
     ).toHaveAttribute("href", `${sessionsPath}?factory=all`);

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
+import { EmptyState } from "@/components/ui/page-sections";
 import type { GovernanceOAuthData } from "@/features/factory-governance/governance-oauth-data";
 import { GovernanceTime } from "@/features/factory-governance/governance-resource-link";
 import {
@@ -83,9 +84,17 @@ export function RegisteredOAuthClients({ data, navigation, paged, workspaceId }:
             ))}
           </div>
         ) : (
-          <p className="type-secondary text-muted">
-            {paged ? "No OAuth clients on this page." : "No OAuth clients registered yet."}
-          </p>
+          <EmptyState
+            density="compact"
+            description={
+              paged
+                ? "You’ve reached the end of the registered OAuth clients."
+                : "Register a client to let an external app request access to this workspace."
+            }
+            illustration={paged ? "page-end" : "shield-idle"}
+            surface="embedded"
+            title={paged ? "No OAuth clients on this page." : "No OAuth clients registered yet."}
+          />
         )}
         {navigation}
       </div>
@@ -170,9 +179,17 @@ export function ConnectedOAuthClients({
           })}
         </div>
       ) : (
-        <p className="type-secondary text-muted">
-          {paged ? "No app connections on this page." : "No app connections recorded yet."}
-        </p>
+        <EmptyState
+          density="compact"
+          description={
+            paged
+              ? "You’ve reached the end of the app connections."
+              : "When an OAuth client connects, its access appears here."
+          }
+          illustration={paged ? "page-end" : "shield-idle"}
+          surface="embedded"
+          title={paged ? "No app connections on this page." : "No app connections recorded yet."}
+        />
       )}
       {navigation}
     </Section>

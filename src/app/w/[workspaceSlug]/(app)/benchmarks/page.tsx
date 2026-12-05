@@ -6,7 +6,7 @@ import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page
 import { Freshness } from "@/components/insights/filter-bar";
 import { formatUtcDateTime } from "@/components/insights/format";
 import { Verdict } from "@/components/insights/verdict";
-import { ContentSection } from "@/components/ui/page-sections";
+import { ContentSection, EmptyState } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { FactorySelector } from "@/features/factories/factory-selector";
@@ -346,21 +346,28 @@ async function BenchmarksPage({
               workspaceSlug={workspaceSlug}
             />
           ) : (
-            <div className="ui-sheet space-y-3 px-4 py-5 sm:px-5">
-              <h3 className="text-sm font-semibold text-foreground">
-                {!after.success
+            <EmptyState
+              density="compact"
+              description={
+                after.success && !after.data
+                  ? "Change the search or purpose, or clear the filters to see every suite."
+                  : "Start again from the first page of suites."
+              }
+              headingAs="h3"
+              illustration={
+                !after.success ? "shield-idle" : after.data ? "page-end" : "search-empty"
+              }
+              surface="embedded"
+              title={
+                !after.success
                   ? "This page link is invalid"
                   : after.data
                     ? "No suites on this page"
-                    : "No suites match these filters"}
-              </h3>
-              <p className="type-secondary text-muted">
-                {after.success && !after.data
-                  ? "Change the search or purpose, or clear the filters to see every suite."
-                  : "Start again from the first page of suites."}
-              </p>
-              {pager}
-            </div>
+                    : "No suites match these filters"
+              }
+            >
+              {pager ? <div className="px-4 py-3 sm:px-5">{pager}</div> : null}
+            </EmptyState>
           )}
         </ContentSection>
       </div>

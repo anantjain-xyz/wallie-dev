@@ -17,6 +17,7 @@ import {
 import { Meter } from "@/components/insights/marks";
 import { compareMeasures, StatTile, StatTiles } from "@/components/insights/stat-tiles";
 import { Verdict } from "@/components/insights/verdict";
+import { EmptyState } from "@/components/ui/page-sections";
 import { workspaceRunDetailPath, workspaceSessionDetailPath } from "@/lib/routes";
 
 import { type AnalyticsLabels, throughputLabel } from "./analytics-labels";
@@ -789,32 +790,30 @@ export function AnalyticsEvidence({
           </p>
         </header>
         <div className="ui-sheet min-w-0 overflow-hidden">
-          {!result || rows.length === 0 ? (
+          {!result ? (
             <p className="type-secondary p-4 text-muted sm:px-5">
-              {result ? (
-                <>
-                  Nothing matches these filters in this period.{" "}
-                  <Link
-                    className="text-accent underline underline-offset-4"
-                    href={showAllHref}
-                    prefetch={false}
-                  >
-                    Show all
-                  </Link>
-                </>
-              ) : (
-                <>
-                  Couldn’t load this evidence.{" "}
-                  <Link
-                    className="text-accent underline underline-offset-4"
-                    href={href(selection)}
-                    prefetch={false}
-                  >
-                    Try again
-                  </Link>
-                </>
-              )}
+              Couldn’t load this evidence.{" "}
+              <Link
+                className="text-accent underline underline-offset-4"
+                href={href(selection)}
+                prefetch={false}
+              >
+                Try again
+              </Link>
             </p>
+          ) : rows.length === 0 ? (
+            <EmptyState
+              action={
+                <Link className="ui-button" href={showAllHref} prefetch={false}>
+                  Show all
+                </Link>
+              }
+              density="compact"
+              description="Nothing was recorded for this metric in this period. Try widening the filters to bring evidence back."
+              illustration="search-empty"
+              surface="embedded"
+              title="Nothing matches these filters"
+            />
           ) : (
             <div className="relative overflow-x-auto">
               <table className="w-full text-left text-[13px] leading-5">

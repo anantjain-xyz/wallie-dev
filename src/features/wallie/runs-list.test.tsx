@@ -639,7 +639,7 @@ describe("Runs list", () => {
         }}
       />,
     );
-    expect(screen.getByRole("heading", { name: "No runs yet" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "No runs on the board yet" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "View sessions" }).getAttribute("href")).toBe(
       "/w/acme/sessions",
     );
