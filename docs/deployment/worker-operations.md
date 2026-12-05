@@ -181,7 +181,9 @@ snapshot of the working tree, uncommitted changes included, and keeps it as the
 preferred source for manual Retry. A runner that does not acknowledge the stop,
 or whose shutdown fails, may still be writing or holding a credential, so its
 tree is not captured. If its scoped-credential cleanup failed, Wallie discards
-the sandbox. The
+the sandbox. A backup of committed source still in flight gets up to 15 seconds
+to finish before the snapshot starts, and is not cancelled when no snapshot is
+taken. The
 snapshot passes the same reserved-path and sensitive-value checks as any source
 checkpoint. A process the stopped CLI left behind can still write; a tree that
 changes under the snapshot is captured once more. If no snapshot is taken, the

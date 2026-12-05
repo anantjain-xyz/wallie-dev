@@ -182,6 +182,8 @@ const CUTOFF_SNAPSHOT_MS = 60_000;
 const CUTOFF_SNAPSHOT_TAIL_MS = 30_000;
 /** How long a stopped runner has to finish closing before its tree is left alone. */
 const CUTOFF_STOP_ACK_MS = 15_000;
+/** How long a committed backup already in flight has to finish before the snapshot replaces it. */
+const CUTOFF_BACKUP_SETTLE_MS = 15_000;
 
 interface ProcessPipelineJobResult {
   jobId: string;
@@ -337,6 +339,7 @@ async function runStage(input: {
   let sandboxStop: Promise<void> | undefined;
   let retryCheckpointTimer: ReturnType<typeof setTimeout> | undefined;
   let retryCheckpointController: AbortController | undefined;
+  let retryCheckpointSaving: Promise<void> | undefined;
   let saveRejectedSource: ((checkpoint: SourceCheckpoint) => Promise<boolean>) | undefined;
   let saveCutoffSource: (() => Promise<boolean>) | undefined;
   let agentStop: Promise<AbandonedAgentStop> | undefined;
@@ -1201,14 +1204,8 @@ async function runStage(input: {
       };
       const saveSnapshot = saveRejectedSource;
       saveCutoffSource = async () => {
-        using deadline = handoffSignal(
-          Math.min(
-            Date.parse(deadlineAt) - CUTOFF_SNAPSHOT_TAIL_MS,
-            Date.now() + CUTOFF_SNAPSHOT_MS,
-          ),
-          signal,
-          new AttemptHandoffError("attempt_timeout"),
-        );
+        const limitMs = Date.parse(deadlineAt) - CUTOFF_SNAPSHOT_TAIL_MS;
+        using limit = handoffSignal(limitMs, signal, new AttemptHandoffError("attempt_timeout"));
         // A runner that is still closing can still write to the checkout,
         // refresh a credential or hold a scoped one. Snapshot only after it
         // has acknowledged the stop; otherwise the committed backup stands.
@@ -1216,7 +1213,7 @@ async function runStage(input: {
         {
           using acknowledgment = handoffSignal(
             Date.now() + CUTOFF_STOP_ACK_MS,
-            deadline.signal,
+            limit.signal,
             new AttemptHandoffError("agent_timeout"),
           );
           const stopping = agentStop;
@@ -1235,6 +1232,26 @@ async function runStage(input: {
             throw new ScopedCredentialCleanupError();
           if (stop.closed.status === "rejected") return false;
         }
+        // The committed backup cannot run alongside the snapshot, but it is
+        // all Retry has if the snapshot is refused. Let one already in flight
+        // finish first; one that is skipped above is never cancelled here.
+        clearTimeout(retryCheckpointTimer);
+        if (retryCheckpointSaving) {
+          using settling = handoffSignal(
+            Date.now() + CUTOFF_BACKUP_SETTLE_MS,
+            limit.signal,
+            new AttemptHandoffError("agent_timeout"),
+          );
+          const saving = retryCheckpointSaving;
+          await untilAbort(() => saving, settling.signal).catch(() => undefined);
+        }
+        controller.abort();
+        if (scopedCleanupFailed) return false;
+        using deadline = handoffSignal(
+          Math.min(limitMs, Date.now() + CUTOFF_SNAPSHOT_MS),
+          signal,
+          new AttemptHandoffError("attempt_timeout"),
+        );
         const capture = () =>
           untilAbort(
             async () =>
@@ -1262,7 +1279,7 @@ async function runStage(input: {
       };
       retryCheckpointTimer = setTimeout(
         () => {
-          void saveSource(checkpointSignal)
+          retryCheckpointSaving = saveSource(checkpointSignal)
             .then((saved) => {
               if (!saved || checkpointSignal.aborted) return;
               // This timer can finish after the agent stream closes while
@@ -1711,8 +1728,6 @@ async function runStage(input: {
         // Nothing was handed off, so there is nothing to validate or publish.
         // The working tree may still hold the whole attempt: keep it for Retry.
         if (saveCutoffSource && runId) {
-          clearTimeout(retryCheckpointTimer);
-          retryCheckpointController?.abort();
           try {
             if (await saveCutoffSource())
               await persistRunMessage(admin, runId, session.workspace_id, {

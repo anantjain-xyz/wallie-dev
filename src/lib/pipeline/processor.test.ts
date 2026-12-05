@@ -1364,6 +1364,7 @@ describe("processPipelineJob (generic stage runner)", () => {
       stop: (signal?: AbortSignal) => AsyncIterator<AgentEvent> = async function* (signal) {
         yield await aborted(signal);
       },
+      afterCutoff?: () => Promise<void> | void,
     ) {
       const built = buildAdminMock({ session: baseSession() });
       const agentStarted = Promise.withResolvers<void>();
@@ -1379,7 +1380,27 @@ describe("processPipelineJob (generic stage runner)", () => {
       const processing = processPipelineJob({ admin: built.admin, job: baseJob(), deadlineAt });
       await agentStarted.promise;
       await vi.advanceTimersByTimeAsync(cutoffMs);
+      await afterCutoff?.();
       return { ...built, result: await processing };
+    }
+    /** The committed backup started before the cutoff and has not finished. */
+    function backupInFlight() {
+      const backup = {
+        finish: Promise.withResolvers<boolean>(),
+        signal: undefined as AbortSignal | undefined,
+        cancelledBeforeFailure: false,
+      };
+      mocked.saveRetryCheckpoint.mockImplementationOnce((input) => {
+        const calls = vi.mocked(input.admin.rpc).mock.calls as unknown[][];
+        backup.signal = input.signal;
+        input.signal?.addEventListener("abort", () => {
+          backup.cancelledBeforeFailure = !calls.some(
+            (call) => call[0] === "fail_session_job_attempt",
+          );
+        });
+        return backup.finish.promise;
+      });
+      return backup;
     }
 
     beforeEach(() => {
@@ -1505,6 +1526,51 @@ describe("processPipelineJob (generic stage runner)", () => {
         "fail_session_job_attempt",
         expect.objectContaining({ p_error: expect.stringContaining("handoff deadline") }),
       );
+    });
+
+    it("lets a committed backup already in flight finish before the snapshot", async () => {
+      const backup = backupInFlight();
+      mocked.captureSourceCheckpoint.mockResolvedValueOnce(snapshot);
+      const deadlineAt = new Date(Date.now() + 30 * 60_000).toISOString();
+      await cutOffAgent(deadlineAt, 20 * 60_000, undefined, async () => {
+        expect(backup.signal?.aborted).toBe(false);
+        expect(mocked.captureSourceCheckpoint).not.toHaveBeenCalled();
+        backup.finish.resolve(true);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(mocked.captureSourceCheckpoint).toHaveBeenCalledOnce();
+      expect(mocked.persistRetryCheckpoint).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ checkpoint: snapshot, preferHandoff: true }),
+      );
+    });
+
+    it("stops waiting for a committed backup that does not finish", async () => {
+      const backup = backupInFlight();
+      mocked.captureSourceCheckpoint.mockResolvedValueOnce(snapshot);
+      const deadlineAt = new Date(Date.now() + 30 * 60_000).toISOString();
+      await cutOffAgent(deadlineAt, 20 * 60_000, undefined, async () => {
+        await vi.advanceTimersByTimeAsync(14_000);
+        expect(backup.signal?.aborted).toBe(false);
+        expect(mocked.captureSourceCheckpoint).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1_000);
+      });
+      expect(backup.signal?.aborted).toBe(true);
+      expect(mocked.captureSourceCheckpoint).toHaveBeenCalledOnce();
+      expect(mocked.persistRetryCheckpoint).toHaveBeenCalledOnce();
+    });
+
+    it("does not cancel a committed backup when it takes no snapshot", async () => {
+      const backup = backupInFlight();
+      const deadlineAt = new Date(Date.now() + 30 * 60_000).toISOString();
+      const { result } = await cutOffAgent(deadlineAt, 20 * 60_000, (signal) => ({
+        next: () => aborted(signal),
+        return: () => Promise.reject(new Error("could not stop the agent process")),
+      }));
+      expect(result).toMatchObject({ result: "error" });
+      expect(mocked.captureSourceCheckpoint).not.toHaveBeenCalled();
+      // The backup may still register until the attempt is failed.
+      expect(backup.signal?.aborted).toBe(true);
+      expect(backup.cancelledBeforeFailure).toBe(false);
     });
 
     it.each([
