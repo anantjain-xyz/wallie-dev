@@ -23,7 +23,8 @@
     "WALLIE_WORKER_DISPATCH_ENABLED": "false",
     "WALLIE_WORKER_AUTH_ENABLED": "false",
     "WORKER_MAX_CONCURRENT_JOBS": "10",
-    "WORKER_JOB_TIMEOUT_MS": "86400000",
+    // One hour: the longest sandbox lifetime the connected E2B Hobby plan grants.
+    "WORKER_JOB_TIMEOUT_MS": "3600000",
     "WALLIE_ENABLED_SANDBOX_PROVIDERS": "vercel,e2b,daytona",
   },
   "durable_objects": { "bindings": [{ "name": "DISPATCHER", "class_name": "Dispatcher" }] },
