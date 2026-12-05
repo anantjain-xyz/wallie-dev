@@ -1295,6 +1295,8 @@ describe("processPipelineJob (generic stage runner)", () => {
       const processing = processPipelineJob({ admin, job: baseJob(), deadlineAt });
       await agentStarted.promise;
       await vi.advanceTimersByTimeAsync(20 * 60_000);
+      // Wallie waits briefly for the runner to acknowledge the stop.
+      await vi.advanceTimersByTimeAsync(15_000);
       expect(await processing).toMatchObject({ result: "error" });
       expect(mocked.saveRetryCheckpoint).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1327,8 +1329,9 @@ describe("processPipelineJob (generic stage runner)", () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(mocked.validateCheckpoint).not.toHaveBeenCalled();
       expect(mocked.prepareSourceDelivery).not.toHaveBeenCalled();
-      // The interrupted tree held nothing beyond the input, so nothing is stored.
-      expect(mocked.captureSourceCheckpoint).toHaveBeenCalledOnce();
+      // A runner that never acknowledges the stop may still be writing: its
+      // working tree is left alone and only the committed backup stands.
+      expect(mocked.captureSourceCheckpoint).not.toHaveBeenCalled();
       expect(mocked.persistRetryCheckpoint).not.toHaveBeenCalled();
       expect(insertedArtifacts).toEqual([]);
     } finally {
@@ -1355,10 +1358,15 @@ describe("processPipelineJob (generic stage runner)", () => {
       const agentStarted = Promise.withResolvers<void>();
       mocked.createAgentRunner.mockReturnValue({
         ...makeRunner([], { provider: "codex" }),
-        start: vi.fn(async function* () {
+        // The runner stops its CLI and finishes closing when its signal aborts.
+        start: vi.fn(async function* (input: { signal?: AbortSignal }) {
           agentStarted.resolve();
-          yield await new Promise<AgentEvent>(() => undefined);
-        }),
+          yield await new Promise<AgentEvent>((_, reject) =>
+            input.signal?.addEventListener("abort", () => reject(input.signal?.reason), {
+              once: true,
+            }),
+          );
+        }) as AgentRunner["start"],
       });
       const processing = processPipelineJob({ admin: built.admin, job: baseJob(), deadlineAt });
       await agentStarted.promise;
@@ -1422,7 +1430,20 @@ describe("processPipelineJob (generic stage runner)", () => {
       expect(insertedArtifacts).toEqual([]);
     });
 
-    it("takes the snapshot again when the stopped agent's last write lands under it", async () => {
+    it("stores nothing when the interrupted tree holds only the input", async () => {
+      const deadlineAt = new Date(Date.now() + 30 * 60_000).toISOString();
+      const { result, insertedMessages } = await cutOffAgent(deadlineAt, 20 * 60_000);
+      expect(result).toMatchObject({ result: "error" });
+      expect(mocked.captureSourceCheckpoint).toHaveBeenCalledOnce();
+      expect(mocked.persistRetryCheckpoint).not.toHaveBeenCalled();
+      expect(
+        insertedMessages.some((message) =>
+          String(message.message_md).includes("Saved its work in progress"),
+        ),
+      ).toBe(false);
+    });
+
+    it("takes the snapshot again when a leftover process writes under it", async () => {
       const { SourceCaptureError } = await import("./source-checkpoint");
       mocked.captureSourceCheckpoint
         .mockRejectedValueOnce(

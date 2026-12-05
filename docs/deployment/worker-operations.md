@@ -104,6 +104,17 @@ Other limits do not move with the deadline:
   sandbox until the deadline, or until someone cancels the session.
 - Without an [execution policy](../architecture/execution-budgets.md), token
   spend is bounded only by this deadline.
+- A sandbox creation that fails before the provider returns an ID keeps its
+  reservation until the sandbox could no longer exist: acquisition time plus
+  the requested lifetime. Until then that provider's connection cannot be
+  rotated or removed, and workspace deletion waits. With a 24-hour deadline
+  that is about a day instead of about an hour, including when the provider
+  refused the request outright.
+
+Lower the deadline before restoring older database limits, never after: an
+attempt already claimed with a long deadline would request a sandbox
+reservation the older three-hour bound rejects, and fail during setup. Stop
+issuing long claims and let outstanding attempts finish or be recovered first.
 
 On expiry, the worker aborts execution, starts sandbox cleanup,
 and uses `fail_session_job_attempt` to retire only the captured job and attempt.
@@ -164,13 +175,16 @@ the sandbox, so slow setup cannot spend it on the agent.
 If the agent misses handoff, Wallie does not start validation or accept its
 output: an interrupted agent has produced no final result and no validation
 plan. The retry scanner attempts to save eligible committed source before
-the cutoff. At the cutoff Wallie then spends up to one minute of the unused
-reserve on a snapshot of the working tree, uncommitted changes included, and
-keeps it as the preferred source for manual Retry. The snapshot passes the
-same reserved-path and sensitive-value checks as any source checkpoint. The
-stopped CLI can still be writing; a tree that changes under the snapshot is
-captured once more. If no snapshot can be taken, the earlier backup of committed
-source remains usable and the attempt fails as before. A plan that runs out of time, an unavailable required check or
+the cutoff. At the cutoff Wallie waits up to 15 seconds for the runner to
+acknowledge the stop, then spends up to one minute of the unused reserve on a
+snapshot of the working tree, uncommitted changes included, and keeps it as the
+preferred source for manual Retry. A runner that does not acknowledge the stop
+may still be writing or holding a credential, so its tree is not captured. The
+snapshot passes the same reserved-path and sensitive-value checks as any source
+checkpoint. A process the stopped CLI left behind can still write; a tree that
+changes under the snapshot is captured once more. If no snapshot is taken, the
+earlier backup of committed source remains usable and the attempt fails as
+before. A plan that runs out of time, an unavailable required check or
 validation expiry also prevents adoption; Wallie can retain the source captured before
 validation for manual Retry, without rereading a checkout where an interrupted
 command may still be winding down. A verified handoff supersedes an earlier

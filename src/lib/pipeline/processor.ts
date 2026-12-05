@@ -179,6 +179,8 @@ const RETRY_CHECKPOINT_LEAD_MS = 60_000;
 const CUTOFF_SNAPSHOT_MS = 60_000;
 /** The attempt still has to record its failure and release the sandbox. */
 const CUTOFF_SNAPSHOT_TAIL_MS = 30_000;
+/** How long a stopped runner has to finish closing before its tree is left alone. */
+const CUTOFF_STOP_ACK_MS = 15_000;
 
 interface ProcessPipelineJobResult {
   jobId: string;
@@ -336,6 +338,7 @@ async function runStage(input: {
   let retryCheckpointController: AbortController | undefined;
   let saveRejectedSource: ((checkpoint: SourceCheckpoint) => Promise<boolean>) | undefined;
   let saveCutoffSource: (() => Promise<boolean>) | undefined;
+  let agentClosed: Promise<void> | undefined;
   let handoffSource: SourceCheckpoint | undefined;
   let agentSettled = false;
   let timings: AttemptTimings | undefined;
@@ -1205,6 +1208,23 @@ async function runStage(input: {
           signal,
           new AttemptHandoffError("attempt_timeout"),
         );
+        // A runner that is still closing can still write to the checkout,
+        // refresh a credential or hold a scoped one. Snapshot only after it
+        // has acknowledged the stop; otherwise the committed backup stands.
+        if (!agentClosed) return false;
+        {
+          using acknowledgment = handoffSignal(
+            Date.now() + CUTOFF_STOP_ACK_MS,
+            deadline.signal,
+            new AttemptHandoffError("agent_timeout"),
+          );
+          const closed = agentClosed;
+          const acknowledged = await untilAbort(() => closed, acknowledgment.signal).then(
+            () => true,
+            () => false,
+          );
+          if (!acknowledged) return false;
+        }
         const capture = () =>
           untilAbort(
             async () =>
@@ -1220,8 +1240,9 @@ async function runStage(input: {
               }),
             deadline.signal,
           );
-        // The stopped CLI's last write can land while the snapshot is taken;
-        // the capture then reports a tree that changed under it. Take it again.
+        // A process the stopped CLI left behind can still write while the
+        // snapshot is taken; the capture then reports a tree that changed
+        // under it. Take it again.
         const checkpoint = await capture().catch((error: unknown) => {
           if (!(error instanceof SourceCaptureError) || error.failure.kind !== "script")
             throw error;
@@ -1307,7 +1328,11 @@ async function runStage(input: {
       signal: agentSignal,
       sessionId: session.id,
     });
-    for await (const event of agentWindow ? observeAgent(events, agentWindow.signal) : events) {
+    for await (const event of agentWindow
+      ? observeAgent(events, agentWindow.signal, (closed) => {
+          agentClosed = closed;
+        })
+      : events) {
       agentWindow?.check();
       if (scopedCleanupFailed) throw new ScopedCredentialCleanupError();
       const sourceRecoveryRequired =

@@ -90,7 +90,15 @@ export async function untilAbort<T>(work: () => PromiseLike<T>, signal?: AbortSi
   }
 }
 
-export async function* observeAgent<T>(stream: AsyncIterable<T>, signal: AbortSignal) {
+/**
+ * `onAbandoned` receives a promise that settles once an iterator abandoned at
+ * abort has finished closing: the runner's own acknowledgment that it stopped.
+ */
+export async function* observeAgent<T>(
+  stream: AsyncIterable<T>,
+  signal: AbortSignal,
+  onAbandoned?: (closed: Promise<void>) => void,
+) {
   const iterator = stream[Symbol.asyncIterator]();
   let drained = false;
   try {
@@ -104,8 +112,13 @@ export async function* observeAgent<T>(stream: AsyncIterable<T>, signal: AbortSi
     }
   } finally {
     if (!drained && iterator.return) {
-      if (signal.aborted) void iterator.return().catch(() => undefined);
-      else await untilAbort(() => iterator.return!(), signal);
+      if (signal.aborted) {
+        const closed = iterator.return().then(
+          () => undefined,
+          () => undefined,
+        );
+        onAbandoned?.(closed);
+      } else await untilAbort(() => iterator.return!(), signal);
     }
   }
 }
