@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { APIError } from "@vercel/sandbox";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database, Tables } from "@/lib/supabase/database.types";
@@ -1295,6 +1295,8 @@ describe("processPipelineJob (generic stage runner)", () => {
       const processing = processPipelineJob({ admin, job: baseJob(), deadlineAt });
       await agentStarted.promise;
       await vi.advanceTimersByTimeAsync(20 * 60_000);
+      // Wallie waits briefly for the runner to acknowledge the stop.
+      await vi.advanceTimersByTimeAsync(15_000);
       expect(await processing).toMatchObject({ result: "error" });
       expect(mocked.saveRetryCheckpoint).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1327,10 +1329,331 @@ describe("processPipelineJob (generic stage runner)", () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(mocked.validateCheckpoint).not.toHaveBeenCalled();
       expect(mocked.prepareSourceDelivery).not.toHaveBeenCalled();
+      // A runner that never acknowledges the stop may still be writing: its
+      // working tree is left alone and only the committed backup stands.
+      expect(mocked.captureSourceCheckpoint).not.toHaveBeenCalled();
+      expect(mocked.persistRetryCheckpoint).not.toHaveBeenCalled();
       expect(insertedArtifacts).toEqual([]);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe("an agent stopped at its handoff cutoff", () => {
+    const snapshot = {
+      kind: "bundle" as const,
+      baseSha: "a".repeat(40),
+      headSha: "d".repeat(40),
+      bytes: Buffer.from("uncommitted work in progress"),
+      sha256: "e".repeat(64),
+    };
+    type TimingArgs = { p_phase?: string; p_outcome?: string; p_budget_ms?: number };
+    const isAgentTiming = (call: unknown[], test: (args: TimingArgs) => boolean) =>
+      call[0] === "record_session_attempt_timing" &&
+      (call[1] as TimingArgs).p_phase === "agent" &&
+      test(call[1] as TimingArgs);
+    /** Session 61: the agent is still working when its cutoff arrives. */
+    const aborted = (signal?: AbortSignal) =>
+      new Promise<never>((_, reject) =>
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true }),
+      );
+    async function cutOffAgent(
+      deadlineAt: string,
+      cutoffMs: number,
+      // The runner stops its CLI and finishes closing when its signal aborts.
+      stop: (signal?: AbortSignal) => AsyncIterator<AgentEvent> = async function* (signal) {
+        yield await aborted(signal);
+      },
+      afterCutoff?: () => Promise<void> | void,
+    ) {
+      const built = buildAdminMock({ session: baseSession() });
+      const agentStarted = Promise.withResolvers<void>();
+      mocked.createAgentRunner.mockReturnValue({
+        ...makeRunner([], { provider: "codex" }),
+        start: vi.fn((input: { signal?: AbortSignal }) => ({
+          [Symbol.asyncIterator]() {
+            agentStarted.resolve();
+            return stop(input.signal);
+          },
+        })) as AgentRunner["start"],
+      });
+      const processing = processPipelineJob({ admin: built.admin, job: baseJob(), deadlineAt });
+      await agentStarted.promise;
+      await vi.advanceTimersByTimeAsync(cutoffMs);
+      await afterCutoff?.();
+      return { ...built, result: await processing };
+    }
+    /** The committed backup started before the cutoff and has not finished. */
+    function backupInFlight() {
+      const backup = {
+        finish: Promise.withResolvers<boolean>(),
+        signal: undefined as AbortSignal | undefined,
+        cancelledBeforeFailure: false,
+      };
+      mocked.saveRetryCheckpoint.mockImplementationOnce((input) => {
+        const calls = vi.mocked(input.admin.rpc).mock.calls as unknown[][];
+        backup.signal = input.signal;
+        input.signal?.addEventListener("abort", () => {
+          backup.cancelledBeforeFailure = !calls.some(
+            (call) => call[0] === "fail_session_job_attempt",
+          );
+        });
+        return backup.finish.promise;
+      });
+      return backup;
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("saves its work in progress, uncommitted changes included, for Retry", async () => {
+      mocked.captureSourceCheckpoint.mockResolvedValueOnce(snapshot);
+      const deadlineAt = new Date(Date.now() + 30 * 60_000).toISOString();
+      const { result, rpc, insertedArtifacts, insertedMessages } = await cutOffAgent(
+        deadlineAt,
+        20 * 60_000,
+      );
+      expect(result).toMatchObject({ result: "error" });
+      expect(mocked.captureSourceCheckpoint).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ baseSha: "a".repeat(40) }),
+      );
+      expect(mocked.persistRetryCheckpoint).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          checkpoint: snapshot,
+          preferHandoff: true,
+          deadlineAt,
+          jobId: "job-1",
+          runId: "run-1",
+          attemptCount: 1,
+        }),
+      );
+      // The cutoff is recorded before the snapshot is offered: the database
+      // accepts a handoff snapshot only for an attempt that timed out.
+      const timeout = rpc.mock.calls.findIndex((call) =>
+        isAgentTiming(call, (args) => args.p_outcome === "timeout"),
+      );
+      expect(timeout).toBeGreaterThanOrEqual(0);
+      expect(rpc.mock.invocationCallOrder[timeout]).toBeLessThan(
+        mocked.persistRetryCheckpoint.mock.invocationCallOrder[0],
+      );
+      expect(insertedMessages).toContainEqual(
+        expect.objectContaining({
+          kind: "worker_progress",
+          message_md: expect.stringContaining("Saved its work in progress"),
+        }),
+      );
+      // Interrupted work is kept, not handed off: no validation, no artifact.
+      expect(rpc).toHaveBeenCalledWith(
+        "fail_session_job_attempt",
+        expect.objectContaining({
+          p_retry: false,
+          p_error: expect.stringContaining("handoff deadline"),
+        }),
+      );
+      expect(mocked.validateCheckpoint).not.toHaveBeenCalled();
+      expect(mocked.prepareSourceDelivery).not.toHaveBeenCalled();
+      expect(insertedArtifacts).toEqual([]);
+    });
+
+    it("stores nothing when the interrupted tree holds only the input", async () => {
+      const deadlineAt = new Date(Date.now() + 30 * 60_000).toISOString();
+      const { result, insertedMessages } = await cutOffAgent(deadlineAt, 20 * 60_000);
+      expect(result).toMatchObject({ result: "error" });
+      expect(mocked.captureSourceCheckpoint).toHaveBeenCalledOnce();
+      expect(mocked.persistRetryCheckpoint).not.toHaveBeenCalled();
+      expect(
+        insertedMessages.some((message) =>
+          String(message.message_md).includes("Saved its work in progress"),
+        ),
+      ).toBe(false);
+    });
+
+    it("takes the snapshot again when a leftover process writes under it", async () => {
+      const { SourceCaptureError } = await import("./source-checkpoint");
+      mocked.captureSourceCheckpoint
+        .mockRejectedValueOnce(
+          new SourceCaptureError("Could not preserve the source checkpoint.", {
+            kind: "script",
+            step: "recheck-status",
+            exitCode: 41,
+          }),
+        )
+        .mockResolvedValueOnce(snapshot);
+      const deadlineAt = new Date(Date.now() + 30 * 60_000).toISOString();
+      const { result } = await cutOffAgent(deadlineAt, 20 * 60_000);
+      expect(result).toMatchObject({ result: "error" });
+      expect(mocked.captureSourceCheckpoint).toHaveBeenCalledTimes(2);
+      expect(mocked.persistRetryCheckpoint).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ checkpoint: snapshot, preferHandoff: true }),
+      );
+    });
+
+    it("still fails the attempt cleanly when the snapshot cannot be taken", async () => {
+      const { UnsafeRuntimeCheckpointError } = await import("./source-checkpoint");
+      mocked.captureSourceCheckpoint.mockRejectedValueOnce(new UnsafeRuntimeCheckpointError());
+      const deadlineAt = new Date(Date.now() + 30 * 60_000).toISOString();
+      const { result, rpc, insertedMessages } = await cutOffAgent(deadlineAt, 20 * 60_000);
+      expect(result).toMatchObject({ result: "error" });
+      expect(mocked.captureSourceCheckpoint).toHaveBeenCalledOnce();
+      expect(mocked.persistRetryCheckpoint).not.toHaveBeenCalled();
+      expect(
+        insertedMessages.some((message) =>
+          String(message.message_md).includes("Saved its work in progress"),
+        ),
+      ).toBe(false);
+      expect(rpc).toHaveBeenCalledWith(
+        "fail_session_job_attempt",
+        expect.objectContaining({ p_error: expect.stringContaining("handoff deadline") }),
+      );
+    });
+
+    it("leaves the working tree alone when the runner fails to close", async () => {
+      const deadlineAt = new Date(Date.now() + 30 * 60_000).toISOString();
+      const { result, rpc } = await cutOffAgent(deadlineAt, 20 * 60_000, (signal) => ({
+        next: () => aborted(signal),
+        // The runner could not confirm that its CLI stopped.
+        return: () => Promise.reject(new Error("could not stop the agent process")),
+      }));
+      expect(result).toMatchObject({ result: "error" });
+      expect(mocked.captureSourceCheckpoint).not.toHaveBeenCalled();
+      expect(mocked.persistRetryCheckpoint).not.toHaveBeenCalled();
+      expect(mocked.saveRetryCheckpoint).toHaveBeenCalled();
+      expect(rpc).toHaveBeenCalledWith(
+        "fail_session_job_attempt",
+        expect.objectContaining({ p_error: expect.stringContaining("handoff deadline") }),
+      );
+    });
+
+    it("lets a committed backup already in flight finish before the snapshot", async () => {
+      const backup = backupInFlight();
+      mocked.captureSourceCheckpoint.mockResolvedValueOnce(snapshot);
+      const deadlineAt = new Date(Date.now() + 30 * 60_000).toISOString();
+      await cutOffAgent(deadlineAt, 20 * 60_000, undefined, async () => {
+        expect(backup.signal?.aborted).toBe(false);
+        expect(mocked.captureSourceCheckpoint).not.toHaveBeenCalled();
+        backup.finish.resolve(true);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(mocked.captureSourceCheckpoint).toHaveBeenCalledOnce();
+      expect(mocked.persistRetryCheckpoint).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ checkpoint: snapshot, preferHandoff: true }),
+      );
+    });
+
+    it("stops waiting for a committed backup that does not finish", async () => {
+      const backup = backupInFlight();
+      mocked.captureSourceCheckpoint.mockResolvedValueOnce(snapshot);
+      const deadlineAt = new Date(Date.now() + 30 * 60_000).toISOString();
+      await cutOffAgent(deadlineAt, 20 * 60_000, undefined, async () => {
+        await vi.advanceTimersByTimeAsync(14_000);
+        expect(backup.signal?.aborted).toBe(false);
+        expect(mocked.captureSourceCheckpoint).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1_000);
+      });
+      expect(backup.signal?.aborted).toBe(true);
+      expect(mocked.captureSourceCheckpoint).toHaveBeenCalledOnce();
+      expect(mocked.persistRetryCheckpoint).toHaveBeenCalledOnce();
+    });
+
+    it("does not cancel a committed backup when it takes no snapshot", async () => {
+      const backup = backupInFlight();
+      const deadlineAt = new Date(Date.now() + 30 * 60_000).toISOString();
+      const { result } = await cutOffAgent(deadlineAt, 20 * 60_000, (signal) => ({
+        next: () => aborted(signal),
+        return: () => Promise.reject(new Error("could not stop the agent process")),
+      }));
+      expect(result).toMatchObject({ result: "error" });
+      expect(mocked.captureSourceCheckpoint).not.toHaveBeenCalled();
+      // The backup may still register until the attempt is failed.
+      expect(backup.signal?.aborted).toBe(true);
+      expect(backup.cancelledBeforeFailure).toBe(false);
+    });
+
+    it.each([
+      [
+        "while closing",
+        (signal?: AbortSignal): AsyncIterator<AgentEvent> => ({
+          next: () => aborted(signal),
+          return: () => Promise.reject(new ScopedCredentialCleanupError()),
+        }),
+      ],
+      [
+        "in the read the cutoff interrupted",
+        async function* (signal?: AbortSignal): AsyncGenerator<AgentEvent> {
+          try {
+            yield await aborted(signal);
+          } finally {
+            throw new ScopedCredentialCleanupError();
+          }
+        },
+      ],
+    ])("discards the sandbox when credential cleanup fails %s", async (_, stop) => {
+      const deadlineAt = new Date(Date.now() + 30 * 60_000).toISOString();
+      const { result, runUpdateFilters } = await cutOffAgent(deadlineAt, 20 * 60_000, stop);
+      expect(result).toMatchObject({ result: "error" });
+      expect(mocked.captureSourceCheckpoint).not.toHaveBeenCalled();
+      expect(mocked.persistRetryCheckpoint).not.toHaveBeenCalled();
+      // Only the unsafe-sandbox discard clears this attempt's recovery marker.
+      expect(runUpdateFilters).toContainEqual(
+        expect.objectContaining({ attempt_count: 1, source_recovery_required: true }),
+      );
+      expect((await mocked.createSessionSandbox.mock.results[0].value).stop).toHaveBeenCalled();
+    });
+
+    it("lets an agent that needs hours keep working under a 24-hour deadline", async () => {
+      const deadlineAt = new Date(Date.now() + 24 * 60 * 60_000).toISOString();
+      const built = buildAdminMock({ session: baseSession() });
+      const agentStarted = Promise.withResolvers<void>();
+      const finish = Promise.withResolvers<void>();
+      mocked.createAgentRunner.mockReturnValue({
+        ...makeRunner([], { provider: "codex" }),
+        start: vi.fn(async function* () {
+          agentStarted.resolve();
+          await finish.promise;
+          yield {
+            type: "completion",
+            taskComplete: true,
+            summary: "Done",
+            finalOutput: "# Built",
+          } as AgentEvent;
+        }),
+      });
+      const processing = processPipelineJob({ admin: built.admin, job: baseJob(), deadlineAt });
+      await agentStarted.promise;
+      // Session 61 was stopped 20 minutes in; this agent works for six hours.
+      await vi.advanceTimersByTimeAsync(6 * 60 * 60_000);
+      expect(built.rpc).not.toHaveBeenCalledWith(
+        "record_session_attempt_timing",
+        expect.objectContaining({ p_phase: "agent", p_outcome: "timeout" }),
+      );
+      finish.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await processing).toMatchObject({ result: "success" });
+      expect(built.rpc).toHaveBeenCalledWith(
+        "record_session_attempt_timing",
+        expect.objectContaining({
+          p_phase: "agent",
+          p_ordinal: 0,
+          p_budget_ms: expect.any(Number),
+        }),
+      );
+      const agentBudget = (
+        built.rpc.mock.calls.find((call) =>
+          isAgentTiming(call, (args) => typeof args.p_budget_ms === "number"),
+        )?.[1] as TimingArgs
+      ).p_budget_ms;
+      // 24 hours less the 10-minute handoff reserve (and any setup time).
+      expect(agentBudget).toBeGreaterThan(23 * 60 * 60_000);
+      expect(agentBudget).toBeLessThanOrEqual(24 * 60 * 60_000 - 10 * 60_000);
+      // The sandbox is asked to live as long as the attempt may.
+      const sandboxMs = mocked.createSessionSandbox.mock.calls[0][0].timeoutMs;
+      expect(sandboxMs).toBeGreaterThan(23 * 60 * 60_000);
+      expect(sandboxMs).toBeLessThanOrEqual(24 * 60 * 60_000);
+    });
   });
 
   it("retains private Retry source when validation runs out of runway; nothing is published", async () => {

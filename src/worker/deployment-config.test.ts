@@ -3,6 +3,9 @@ import { resolve } from "node:path";
 import ts from "typescript";
 import { expect, it } from "vitest";
 
+import { cloudflareEnvSchema } from "@/env/cloudflare";
+import { MAX_WORKER_JOB_TIMEOUT_MS } from "@/env/worker";
+
 it("deploys native orchestration with dispatch disabled until live qualification", () => {
   const path = resolve("wrangler.jsonc");
   const { config, error } = ts.parseConfigFileTextToJson(path, readFileSync(path, "utf8"));
@@ -10,6 +13,11 @@ it("deploys native orchestration with dispatch disabled until live qualification
   expect(config.main).toBe("cloudflare/index.ts");
   expect(config.vars.WALLIE_WORKER_DISPATCH_ENABLED).toBe("false");
   expect(config.vars.WALLIE_ENABLED_SANDBOX_PROVIDERS).toBe("vercel,e2b,daytona");
+  // Production gives an attempt the full sandbox lifetime; the schema accepts it.
+  expect(
+    cloudflareEnvSchema.parse({ WORKER_JOB_TIMEOUT_MS: config.vars.WORKER_JOB_TIMEOUT_MS })
+      .WORKER_JOB_TIMEOUT_MS,
+  ).toBe(MAX_WORKER_JOB_TIMEOUT_MS);
   expect(config.triggers.crons).toEqual(["* * * * *"]);
   expect(config.workflows.map((workflow: { class_name: string }) => workflow.class_name)).toEqual([
     "SessionAttemptWorkflow",

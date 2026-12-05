@@ -190,7 +190,8 @@ export class SessionAttemptWorkflow extends WorkflowEntrypoint<Env, AttemptParam
     try {
       const execution = await step.do(
         "execute captured attempt",
-        { retries: { limit: 0, delay: "1 second" }, timeout: "30 minutes" },
+        // The dispatch deadline bounds the attempt; this is only its ceiling.
+        { retries: { limit: 0, delay: "1 second" }, timeout: "24 hours" },
         async () => {
           const dispatch = await admin
             .from("worker_dispatches")

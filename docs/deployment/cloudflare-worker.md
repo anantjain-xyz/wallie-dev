@@ -74,7 +74,7 @@ from the migrated database; never edit `database.types.ts` manually.
 | Vercel server variable | `WALLIE_WORKER_WAKE_URL`                                                 | Deployed Worker URL ending in `/internal/wake`                      |
 | Cloudflare variable    | `WALLIE_WORKER_DISPATCH_ENABLED`                                         | Defaults to `false`; enable after live qualification                |
 | Cloudflare variable    | `WALLIE_WORKER_AUTH_ENABLED`                                             | Defaults to `false`; enable Cursor sign-in while jobs remain paused |
-| Cloudflare variables   | `WORKER_MAX_CONCURRENT_JOBS`, `WORKER_JOB_TIMEOUT_MS`                    | Defaults: `10`, `1800000`                                           |
+| Cloudflare variables   | `WORKER_MAX_CONCURRENT_JOBS`, `WORKER_JOB_TIMEOUT_MS`                    | Checked in: `10`, `86400000` (24 hours; schema default `1800000`)   |
 | Cloudflare variables   | `WALLIE_ENABLED_SANDBOX_PROVIDERS`, `WALLIE_DAYTONA_API_URL_ALLOWLIST`   | Match the web deployment's enablement and endpoint policy           |
 
 Workspace sandbox and personal agent credentials stay encrypted in Supabase.
@@ -115,8 +115,8 @@ remains available through `pnpm worker`.
 - Vercel wakes the dispatcher after successful creation, approval, rejection, retry, and Cursor sign-in commits. The request has no job payload and times out after two seconds; a failed wake does not undo accepted work.
 - Database claims enforce workspace and global capacity. Each claim and its dispatch record commit in one transaction.
 - Dispatch retries reuse the same Workflow ID. Execution has a separate one-shot database fence; a replay cannot launch a duplicate agent.
-- The absolute attempt deadline starts at claim and is at most 30 minutes. The bounded supervisor stops advertising the attempt on expiry; publication still checks ownership and deadline in the database.
-- About one minute before the 30-minute deadline, the worker tries to save a private Git checkpoint of the attempt's committed changes. After a worker timeout, **Retry** restores that checkpoint in a fresh sandbox when the stage and accepted Git input match.
+- The absolute attempt deadline starts at claim and is `WORKER_JOB_TIMEOUT_MS`, at most 24 hours. The whole attempt is one Workflow step: its wall-clock time is not limited while it waits on I/O, but its CPU time is (`limits.cpu_ms`, five minutes). The bounded supervisor stops advertising the attempt on expiry; publication still checks ownership and deadline in the database. See [the deadline's other limits](worker-operations.md#claim-and-scheduling-loop).
+- About one minute before the agent's handoff cutoff, the worker tries to save a private Git checkpoint of the attempt's committed changes. An agent that is still working at the cutoff also has its working tree, uncommitted changes included, saved for Retry. After a worker timeout, **Retry** restores that checkpoint in a fresh sandbox when the stage and accepted Git input match.
 - Each executing Workflow sends ten-second heartbeats. Dispatcher and maintenance activity never advertise job ownership.
 - Scheduled maintenance recovers stalls, delivers durable source, reconciles Linear, reaps sandboxes, cleans attachments, and resumes workspace deletion. One maintenance Workflow runs at a time.
 - Cursor flows retain a fifteen-second renewable lease and a four-flow concurrency cap. Superseded or canceled claims cannot publish credentials.

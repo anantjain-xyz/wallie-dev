@@ -90,12 +90,29 @@ export async function untilAbort<T>(work: () => PromiseLike<T>, signal?: AbortSi
   }
 }
 
-export async function* observeAgent<T>(stream: AsyncIterable<T>, signal: AbortSignal) {
+/** How an iterator abandoned at abort finished: its interrupted read, then its `return()`. */
+export type AbandonedAgentStop = {
+  read: PromiseSettledResult<unknown>;
+  closed: PromiseSettledResult<unknown>;
+};
+
+/**
+ * `onAbandoned` receives how an iterator abandoned at abort finished closing.
+ * A fulfilled `closed` is the runner's own acknowledgment that it stopped. A
+ * rejected one means it could not confirm that, and a runner cut off mid-read
+ * reports a failed cleanup through `read` instead.
+ */
+export async function* observeAgent<T>(
+  stream: AsyncIterable<T>,
+  signal: AbortSignal,
+  onAbandoned?: (stop: Promise<AbandonedAgentStop>) => void,
+) {
   const iterator = stream[Symbol.asyncIterator]();
   let drained = false;
+  let reading: Promise<IteratorResult<T>> | undefined;
   try {
     for (;;) {
-      const item = await untilAbort(() => iterator.next(), signal);
+      const item = await untilAbort(() => (reading = iterator.next()), signal);
       if (item.done) {
         drained = true;
         return;
@@ -104,8 +121,14 @@ export async function* observeAgent<T>(stream: AsyncIterable<T>, signal: AbortSi
     }
   } finally {
     if (!drained && iterator.return) {
-      if (signal.aborted) void iterator.return().catch(() => undefined);
-      else await untilAbort(() => iterator.return!(), signal);
+      if (signal.aborted) {
+        // Settling both keeps a failed close from becoming an unhandled rejection.
+        const stop = Promise.allSettled([reading, iterator.return()]).then(([read, closed]) => ({
+          read,
+          closed,
+        }));
+        onAbandoned?.(stop);
+      } else await untilAbort(() => iterator.return!(), signal);
     }
   }
 }

@@ -207,6 +207,46 @@ describe("durable workflow dispatch", () => {
     expect(f.changes).toEqual([]);
   });
 
+  it("claims at the configured deadline, up to the 24-hour ceiling", async () => {
+    const f = fixture();
+    f.dispatch.dispatched_at = new Date().toISOString();
+    await dispatchWork(f.admin, f, { maxConcurrent: 1, timeoutMs: 86_400_000 });
+    expect(f.rpc).toHaveBeenCalledWith(
+      "claim_next_worker_dispatch",
+      expect.objectContaining({ p_timeout_ms: 86_400_000 }),
+    );
+    expect(f.rpc.mock.calls.filter(([name]) => name === "claim_next_worker_dispatch")).toHaveLength(
+      1,
+    );
+  });
+
+  it("keeps dispatching at 30 minutes while the database predates a longer deadline", async () => {
+    const f = fixture();
+    const claimed = { ...f.dispatch, job_id: "job", workflow_id: "job-job-2" };
+    f.rpc.mockImplementation(async (name: string, args?: { p_timeout_ms?: number }) => {
+      if (name !== "claim_next_worker_dispatch") return { data: [], error: null };
+      if ((args?.p_timeout_ms ?? 0) > 1_800_000)
+        return { data: null, error: { message: "Invalid worker dispatch limits" } };
+      return { data: [claimed], error: null };
+    });
+    await dispatchWork(f.admin, f, { maxConcurrent: 2, timeoutMs: 86_400_000 });
+    const timeouts = f.rpc.mock.calls
+      .filter(([name]) => name === "claim_next_worker_dispatch")
+      .map(([, args]) => args.p_timeout_ms);
+    // One rejected claim, then every slot claims at the portable deadline.
+    expect(timeouts).toEqual([86_400_000, 1_800_000, 1_800_000]);
+    expect(f.attempts.create).toHaveBeenCalled();
+  });
+
+  it("does not retry a rejected claim that is already within 30 minutes", async () => {
+    const f = fixture();
+    f.rpc.mockResolvedValue({ data: null, error: { message: "Invalid worker dispatch limits" } });
+    await expect(
+      dispatchWork(f.admin, f, { maxConcurrent: 1, timeoutMs: 1_800_000 }),
+    ).rejects.toThrow("Could not claim workflow dispatch.");
+    expect(f.rpc).toHaveBeenCalledOnce();
+  });
+
   it("discards superseded attempts without launching an agent or blocking the outbox", async () => {
     const f = fixture();
     f.job.attempt_count = 3;
