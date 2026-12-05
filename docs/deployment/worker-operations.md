@@ -108,22 +108,31 @@ the sandbox, so slow setup cannot spend it on the agent.
   reserves only finalization time and does not execute a repository check.
   The reserves round down to whole seconds. Earlier completions hand off
   immediately, and earlier validation completion starts finalization immediately.
-- Wallie freezes the exact source and plan at handoff. It compares the sum of
-  declared child caps and bounded transport/probe/timing overhead against the
-  clock left **before** finalization. Four 45-second command caps need at least
-  406 seconds (including two shared Git probes); four 90-second caps need at
-  least 586 seconds. These are admission bounds, not estimates of how long
-  those commands actually ran. Required commands, reports and media cannot
-  be omitted to fit. A completed non-required check can still report failure.
+- Wallie freezes the exact source and plan at handoff. Declared command
+  timeouts are upper limits, so their sum is not an admission test. Commands
+  run in order. Each one may run until its own timeout or until 32 seconds
+  before finalization, whichever comes first. A command that this cutoff stops,
+  or that has less than one second left before it, ends the attempt with the
+  `insufficient_runway` outcome. A command that reaches its own timeout ends
+  it with `timeout`. Four checks declared at 300, 300, 300 and 120 seconds
+  pass with 16 minutes left when they finish in time. Required commands,
+  reports and media cannot be omitted to fit. A completed non-required check
+  can still report failure.
   Required reports upload first. Optional command logs and reports share at
   most five seconds or a tenth of the remaining finalization time, whichever
   is smaller.
+- The run prompt tells the agent the validation time that is guaranteed even
+  if it uses its whole turn: the validation part of the reserve less those 32
+  seconds. That is 447 seconds for a 30-minute attempt, because the reserve
+  rounds down once setup has used any time. Source capture and plan pinning
+  run inside that window before the first command, so the prompt gives it as
+  an approximate figure. Finishing earlier leaves more.
   GitHub CI and other execution engines keep their own budgets.
 
 If the agent misses handoff, Wallie does not start validation or accept its
 output. The retry scanner attempts to save eligible committed source before
-the cutoff. An impossible plan, unavailable required check or validation
-expiry also prevents adoption; Wallie can retain the source captured before
+the cutoff. A plan that runs out of time, an unavailable required check or
+validation expiry also prevents adoption; Wallie can retain the source captured before
 validation for manual Retry, without rereading a checkout where an interrupted
 command may still be winding down. A verified handoff supersedes an earlier
 backup only while the worker still owns the attempt, before retirement and

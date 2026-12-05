@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { AttemptHandoffError } from "@/lib/pipeline/attempt-handoff";
+import { AttemptHandoffError, VALIDATION_COMMAND_TAIL_MS } from "@/lib/pipeline/attempt-handoff";
 import type { SandboxHandle } from "@/lib/sandbox/types";
 import { shellQuote } from "@/lib/sandbox/command";
 import { captureValidationEvidence, redactValidationText } from "./capture";
@@ -528,7 +528,7 @@ describe("trusted validation capture", { timeout: 20_000 }, () => {
       plan,
       commitSha: sha,
       signal: phase.signal,
-      handoff: { timings, deadlineMs: Date.now() + 20_000 },
+      handoff: { timings, deadlineMs: Date.now() + 60_000 },
     });
     const outcome = expect(operation).rejects.toBe(reason);
     let pid: number | undefined;
@@ -555,6 +555,71 @@ describe("trusted validation capture", { timeout: 20_000 }, () => {
       phase.abort(reason);
       if (pid) spawnSync("kill", ["-KILL", String(pid)], { stdio: "ignore" });
     }
+  });
+
+  it("separates a command's own timeout from the end of the validation runway", async () => {
+    const { sandbox, plan, sha } = await fixture([
+      { ...command("slow", "sleep 10"), timeoutSeconds: 1 },
+    ]);
+    const timings = vi.fn().mockResolvedValue(undefined);
+    await expect(
+      captureValidationEvidence({
+        sandbox,
+        plan,
+        commitSha: sha,
+        handoff: { timings, deadlineMs: Date.now() + 10 * 60_000 },
+      }),
+    ).rejects.toMatchObject({ code: "validation_timeout" });
+    expect(timings).toHaveBeenLastCalledWith("command", 1, { outcome: "timeout" }, undefined);
+
+    // The declared cap is five minutes, but only two seconds of runway remain.
+    const clipped = await fixture([
+      { ...command("first", "true"), timeoutSeconds: 300 },
+      { ...command("slow", "sleep 30"), timeoutSeconds: 300 },
+    ]);
+    timings.mockClear();
+    const started = performance.now();
+    await expect(
+      captureValidationEvidence({
+        sandbox: clipped.sandbox,
+        plan: clipped.plan,
+        commitSha: clipped.sha,
+        handoff: { timings, deadlineMs: Date.now() + VALIDATION_COMMAND_TAIL_MS + 3_000 },
+      }),
+    ).rejects.toMatchObject({ code: "insufficient_runway" });
+    expect(performance.now() - started).toBeLessThan(10_000);
+    expect(timings.mock.calls.map(([, ordinal, entry]) => [ordinal, entry])).toEqual([
+      [1, { budgetMs: 300_000 }],
+      [1, { outcome: "completed" }],
+      [2, { budgetMs: 300_000 }],
+      [2, { outcome: "insufficient_runway" }],
+    ]);
+  });
+
+  it("reports insufficient runway without starting a command that launches after the cutoff", async () => {
+    const scratch = await mkdtemp(join(tmpdir(), "wallie-evidence-late-"));
+    directories.push(scratch);
+    const marker = join(scratch, "started");
+    const { sandbox, plan, sha } = await fixture([
+      { ...command("late", `touch ${shellQuote(marker)}`), timeoutSeconds: 300 },
+    ]);
+    const slowLaunch: typeof sandbox = {
+      ...sandbox,
+      exec: async (cmd, args, opts) => {
+        if (args[2]?.startsWith("{")) await new Promise((resolve) => setTimeout(resolve, 2_500));
+        return sandbox.exec(cmd, args, opts);
+      },
+    };
+    const timings = vi.fn().mockResolvedValue(undefined);
+    await expect(
+      captureValidationEvidence({
+        sandbox: slowLaunch,
+        plan,
+        commitSha: sha,
+        handoff: { timings, deadlineMs: Date.now() + VALIDATION_COMMAND_TAIL_MS + 2_000 },
+      }),
+    ).rejects.toMatchObject({ code: "insufficient_runway" });
+    expect(await readFile(marker, "utf8").catch(() => null)).toBeNull();
   });
 
   it("invalidates earlier success when a later command edits tracked source", async () => {

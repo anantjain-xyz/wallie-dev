@@ -29,6 +29,7 @@ import {
   observeAgent,
   reserveAttemptHandoff,
   untilAbort,
+  validationCommandRunwayMs,
   type AttemptTimings,
   type PhaseOutcome,
 } from "./attempt-handoff";
@@ -1018,7 +1019,14 @@ async function runStage(input: {
                 validationPlanInstructions: trustedPromptValue(
                   "run.validationPlanInstructions",
                   [
-                    validationPlanInstructions(runId),
+                    validationPlanInstructions(
+                      runId,
+                      handoff &&
+                        validationCommandRunwayMs(
+                          handoff.validationDeadlineMs,
+                          handoff.agentDeadlineMs,
+                        ),
+                    ),
                     ...(policyEvidenceKeys.length
                       ? [
                           `- If this run changes source or requests validation, include these exact keys from the delivery policy: ${policyEvidenceKeys.join(", ")}.`,

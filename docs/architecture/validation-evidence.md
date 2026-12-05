@@ -27,7 +27,7 @@ for that attempt there. Version 1 uses this shape:
     {
       "key": "unit-tests",
       "command": "pnpm test --reporter=json --outputFile=\"$WALLIE_EVIDENCE_DIR/tests.json\"",
-      "timeoutSeconds": 300,
+      "timeoutSeconds": 120,
       "reports": [
         {
           "key": "unit-test-report",
@@ -42,6 +42,8 @@ for that attempt there. Version 1 uses this shape:
 ```
 
 Each command and report has an explicit key. `timeoutSeconds` is between 1 and 300.
+It is an upper limit for that one command, not time reserved for it. The run
+prompt states how many seconds of validation the attempt guarantees.
 Configuration permits at most 20 commands, 10 reports per command, and 100 asset
 identities across command logs and reports. A report path is relative to the fresh private directory provided for that
 command through `WALLIE_EVIDENCE_DIR`; write outputs there rather than into the
@@ -87,7 +89,27 @@ sandbox for recovery rather than publishing a checkpoint that omits those bytes.
 
 The shared runner spends only the validation window on the frozen plan. It
 checks required keys and runtime availability before launching any command.
-An unaffordable or incomplete plan does not authorize checkpoint adoption.
+Wallie does not add up the declared timeouts to accept or reject a plan. It
+runs the commands in order and enforces the window as they execute:
+
+- A command stops at its own `timeoutSeconds` or at the validation cutoff,
+  whichever comes first. The cutoff is 32 seconds before the finalization
+  reserve. That time covers the bounded source probes and the timing write
+  that must follow a command.
+- A command that the cutoff stops before its declared timeout ends the attempt
+  with `insufficient_runway`. So does a command that would start with less than
+  one second before the cutoff; Wallie does not launch it.
+- A command that reaches its own declared timeout ends the attempt with
+  `validation_timeout`.
+
+The frozen plan row is unchanged by this. The cutoff can only shorten how long
+a command is allowed to run. A stopped command never produces a receipt, so a
+shortened run cannot record a pass. Receipts still come only from commands that
+exited on the exact commit and tree.
+Browser checks run after the commands in the same window. If the window ends
+during a capture, the attempt ends with `validation_timeout`.
+An incomplete plan or one that runs out of time does not authorize checkpoint
+adoption.
 A non-required command can finish with an ordinary failing result; a missing
 required report or an unverified source identity is not a completed check.
 An ordinary prose-only stage may keep the exact input commit and an empty plan
