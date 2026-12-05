@@ -492,7 +492,7 @@ describe("optimistic session interactions", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Archive session" }));
     fireEvent.click(screen.getByRole("button", { name: "Archive session" }));
     expect(screen.queryByRole("link", { name: /Open session #1/ })).toBeNull();
-    expect(screen.getByText("No sessions on this page")).toBeTruthy();
+    expect(screen.getByText("Nothing left on this page")).toBeTruthy();
     expect(screen.getByText("Archiving session #1…", { exact: true })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
 
@@ -517,7 +517,7 @@ describe("optimistic session interactions", () => {
     });
     fireEvent.click(screen.getByRole("menuitem", { name: "Unarchive session" }));
 
-    expect(screen.getByText("No sessions on this page")).toBeTruthy();
+    expect(screen.getByText("Nothing left on this page")).toBeTruthy();
     expect(screen.getByRole("link", { name: "View all sessions" })).toBeTruthy();
     await waitFor(() =>
       expect(screen.getByText("Could not unarchive session #1.", { exact: true })).toBeTruthy(),
@@ -559,7 +559,7 @@ describe("optimistic session interactions", () => {
     view.rerender(
       listView(makeListData({ ...archived, updatedAt: "2026-07-17T12:30:00.000Z" }, "archived")),
     );
-    expect(screen.getByText("No sessions on this page")).toBeTruthy();
+    expect(screen.getByText("Nothing left on this page")).toBeTruthy();
     expect(screen.queryByRole("link", { name: /Open session #1/ })).toBeNull();
 
     await act(async () => releaseUnarchive());
@@ -575,7 +575,7 @@ describe("optimistic session interactions", () => {
     );
     expect(screen.getByRole("link", { name: /Open session #1/ })).toBeTruthy();
     expect(screen.getByLabelText(/^Archived\./)).toBeTruthy();
-    expect(screen.queryByText("No sessions on this page")).toBeNull();
+    expect(screen.queryByText("Nothing left on this page")).toBeNull();
   });
 
   it("restores the optimistic row when the archive response is already active", async () => {
