@@ -30,6 +30,7 @@ import {
   reserveAttemptHandoff,
   untilAbort,
   validationCommandRunwayMs,
+  type AbandonedAgentStop,
   type AttemptTimings,
   type PhaseOutcome,
 } from "./attempt-handoff";
@@ -338,7 +339,7 @@ async function runStage(input: {
   let retryCheckpointController: AbortController | undefined;
   let saveRejectedSource: ((checkpoint: SourceCheckpoint) => Promise<boolean>) | undefined;
   let saveCutoffSource: (() => Promise<boolean>) | undefined;
-  let agentClosed: Promise<void> | undefined;
+  let agentStop: Promise<AbandonedAgentStop> | undefined;
   let handoffSource: SourceCheckpoint | undefined;
   let agentSettled = false;
   let timings: AttemptTimings | undefined;
@@ -1211,19 +1212,28 @@ async function runStage(input: {
         // A runner that is still closing can still write to the checkout,
         // refresh a credential or hold a scoped one. Snapshot only after it
         // has acknowledged the stop; otherwise the committed backup stands.
-        if (!agentClosed) return false;
+        if (!agentStop) return false;
         {
           using acknowledgment = handoffSignal(
             Date.now() + CUTOFF_STOP_ACK_MS,
             deadline.signal,
             new AttemptHandoffError("agent_timeout"),
           );
-          const closed = agentClosed;
-          const acknowledged = await untilAbort(() => closed, acknowledgment.signal).then(
-            () => true,
-            () => false,
+          const stopping = agentStop;
+          const stop = await untilAbort(() => stopping, acknowledgment.signal).catch(
+            () => undefined,
           );
-          if (!acknowledged) return false;
+          if (!stop) return false;
+          // A close that failed is not an acknowledgment. A runner cut off
+          // mid-read reports a failed credential cleanup through that read.
+          if (
+            [stop.read, stop.closed].some(
+              (settled) =>
+                settled.status === "rejected" && isScopedCredentialCleanupError(settled.reason),
+            )
+          )
+            throw new ScopedCredentialCleanupError();
+          if (stop.closed.status === "rejected") return false;
         }
         const capture = () =>
           untilAbort(
@@ -1329,8 +1339,8 @@ async function runStage(input: {
       sessionId: session.id,
     });
     for await (const event of agentWindow
-      ? observeAgent(events, agentWindow.signal, (closed) => {
-          agentClosed = closed;
+      ? observeAgent(events, agentWindow.signal, (stop) => {
+          agentStop = stop;
         })
       : events) {
       agentWindow?.check();

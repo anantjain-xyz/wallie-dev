@@ -1353,20 +1353,28 @@ describe("processPipelineJob (generic stage runner)", () => {
       (call[1] as TimingArgs).p_phase === "agent" &&
       test(call[1] as TimingArgs);
     /** Session 61: the agent is still working when its cutoff arrives. */
-    async function cutOffAgent(deadlineAt: string, cutoffMs: number) {
+    const aborted = (signal?: AbortSignal) =>
+      new Promise<never>((_, reject) =>
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true }),
+      );
+    async function cutOffAgent(
+      deadlineAt: string,
+      cutoffMs: number,
+      // The runner stops its CLI and finishes closing when its signal aborts.
+      stop: (signal?: AbortSignal) => AsyncIterator<AgentEvent> = async function* (signal) {
+        yield await aborted(signal);
+      },
+    ) {
       const built = buildAdminMock({ session: baseSession() });
       const agentStarted = Promise.withResolvers<void>();
       mocked.createAgentRunner.mockReturnValue({
         ...makeRunner([], { provider: "codex" }),
-        // The runner stops its CLI and finishes closing when its signal aborts.
-        start: vi.fn(async function* (input: { signal?: AbortSignal }) {
-          agentStarted.resolve();
-          yield await new Promise<AgentEvent>((_, reject) =>
-            input.signal?.addEventListener("abort", () => reject(input.signal?.reason), {
-              once: true,
-            }),
-          );
-        }) as AgentRunner["start"],
+        start: vi.fn((input: { signal?: AbortSignal }) => ({
+          [Symbol.asyncIterator]() {
+            agentStarted.resolve();
+            return stop(input.signal);
+          },
+        })) as AgentRunner["start"],
       });
       const processing = processPipelineJob({ admin: built.admin, job: baseJob(), deadlineAt });
       await agentStarted.promise;
@@ -1480,6 +1488,54 @@ describe("processPipelineJob (generic stage runner)", () => {
         "fail_session_job_attempt",
         expect.objectContaining({ p_error: expect.stringContaining("handoff deadline") }),
       );
+    });
+
+    it("leaves the working tree alone when the runner fails to close", async () => {
+      const deadlineAt = new Date(Date.now() + 30 * 60_000).toISOString();
+      const { result, rpc } = await cutOffAgent(deadlineAt, 20 * 60_000, (signal) => ({
+        next: () => aborted(signal),
+        // The runner could not confirm that its CLI stopped.
+        return: () => Promise.reject(new Error("could not stop the agent process")),
+      }));
+      expect(result).toMatchObject({ result: "error" });
+      expect(mocked.captureSourceCheckpoint).not.toHaveBeenCalled();
+      expect(mocked.persistRetryCheckpoint).not.toHaveBeenCalled();
+      expect(mocked.saveRetryCheckpoint).toHaveBeenCalled();
+      expect(rpc).toHaveBeenCalledWith(
+        "fail_session_job_attempt",
+        expect.objectContaining({ p_error: expect.stringContaining("handoff deadline") }),
+      );
+    });
+
+    it.each([
+      [
+        "while closing",
+        (signal?: AbortSignal): AsyncIterator<AgentEvent> => ({
+          next: () => aborted(signal),
+          return: () => Promise.reject(new ScopedCredentialCleanupError()),
+        }),
+      ],
+      [
+        "in the read the cutoff interrupted",
+        async function* (signal?: AbortSignal): AsyncGenerator<AgentEvent> {
+          try {
+            yield await aborted(signal);
+          } finally {
+            throw new ScopedCredentialCleanupError();
+          }
+        },
+      ],
+    ])("discards the sandbox when credential cleanup fails %s", async (_, stop) => {
+      const deadlineAt = new Date(Date.now() + 30 * 60_000).toISOString();
+      const { result, runUpdateFilters } = await cutOffAgent(deadlineAt, 20 * 60_000, stop);
+      expect(result).toMatchObject({ result: "error" });
+      expect(mocked.captureSourceCheckpoint).not.toHaveBeenCalled();
+      expect(mocked.persistRetryCheckpoint).not.toHaveBeenCalled();
+      // Only the unsafe-sandbox discard clears this attempt's recovery marker.
+      expect(runUpdateFilters).toContainEqual(
+        expect.objectContaining({ attempt_count: 1, source_recovery_required: true }),
+      );
+      expect((await mocked.createSessionSandbox.mock.results[0].value).stop).toHaveBeenCalled();
     });
 
     it("lets an agent that needs hours keep working under a 24-hour deadline", async () => {
