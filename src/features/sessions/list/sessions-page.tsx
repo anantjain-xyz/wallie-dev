@@ -74,7 +74,7 @@ function SessionsEmptyPanel({
   return (
     <EmptyState
       action={action}
-      className="[&_a]:min-h-11 [&_a]:sm:min-h-9"
+      className="[&_a]:min-h-11 sm:[&_a]:min-h-9"
       description={body}
       headingAs="h2"
       illustration={illustration}
