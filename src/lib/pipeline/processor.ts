@@ -1390,15 +1390,19 @@ async function runStage(input: {
     }
     // A frozen context budget applies to every later attempt of this session.
     // An artifact that cannot fit would be approved and then never consumed.
-    const artifactOverflow = context
-      ? artifactRunContextOverflow({
-          stage,
-          artifactMarkdown,
-          sessionPrompt,
-          predecessors: predecessorInputs.predecessors,
-          predecessorText: predecessorInputs.promptArtifacts,
-        })
-      : null;
+    // No later stage carries the final stage's artifact; only a specification
+    // stage carries its own draft into a revision.
+    const carriedForward = specificationStage || pinned?.stages.at(-1)?.id !== stage.id;
+    const artifactOverflow =
+      context && carriedForward
+        ? artifactRunContextOverflow({
+            stage,
+            artifactMarkdown,
+            sessionPrompt,
+            predecessors: predecessorInputs.predecessors,
+            predecessorText: predecessorInputs.promptArtifacts,
+          })
+        : null;
     if (artifactOverflow) throw await recordOutcomeFailure(artifactOverflow);
     await untilAbort(() => runEvents.finish("complete", agentSignal), agentSignal);
     captureOpen = false;

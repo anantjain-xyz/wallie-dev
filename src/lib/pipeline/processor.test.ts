@@ -2258,19 +2258,39 @@ describe("processPipelineJob (generic stage runner)", () => {
   );
 
   it.each([
-    { overBy: 0, outcome: "success" },
-    { overBy: 1, outcome: "error" },
+    { stage: "plan", specification: false, overBy: 0, outcome: "success" },
+    { stage: "plan", specification: false, overBy: 1, outcome: "error" },
+    // No later stage carries the final stage's artifact.
+    { stage: "build", specification: false, overBy: 1, outcome: "success" },
+    // A revision of a specification stage carries its own prior draft.
+    { stage: "build", specification: true, overBy: 1, outcome: "error" },
   ] as const)(
-    "ends a pinned attempt in $outcome when its artifact is $overBy bytes over the context budget",
-    async ({ overBy, outcome }) => {
+    "ends the pinned $stage attempt (specification: $specification) in $outcome when its artifact is $overBy bytes over the context budget",
+    async ({ stage, specification, overBy, outcome }) => {
       const id = (suffix: number) => `77b00000-0000-4000-8000-${String(suffix).padStart(12, "0")}`;
-      const [stageId, pipelineId, repositoryId, revisionId] = [1, 2, 3, 4].map(id);
+      const [planId, buildId, pipelineId, repositoryId, revisionId] = [1, 2, 3, 4, 5].map(id);
+      const stageId = stage === "plan" ? planId : buildId;
       const original = { title: "Initial title", promptMd: "Initial user prompt" };
       const available = 128 * 1024 - Buffer.byteLength(original.title + original.promptMd);
       const finalOutput = "p".repeat(available + overBy);
       mocked.createAgentRunner.mockReturnValue(
         makeRunner([{ type: "completion", taskComplete: true, summary: "Done", finalOutput }]),
       );
+      const stageFields = {
+        description: "",
+        anyoneCanApprove: false,
+        approverMemberIds: [],
+        previousStageIds: [],
+      };
+      // A pinned specification stage runs as the definition's named agent.
+      const promptMd = "Specify the work.";
+      const implementationAgent = {
+        agentId: id(6),
+        promptRevisionId: id(7),
+        promptMd,
+        promptSha256: createHash("sha256").update(promptMd).digest("hex"),
+      };
+      if (specification) mocked.loadRunAgentPrompt.mockResolvedValueOnce(implementationAgent);
       const { definitionJson, canonicalDigest } = serializeFactoryDefinition({
         schemaVersion: 1,
         kind: "serial",
@@ -2286,6 +2306,7 @@ describe("processPipelineJob (generic stage runner)", () => {
           maxRetries: 2,
           maxTurns: 17,
         },
+        ...(specification ? { implementationAgent } : {}),
         operatingRulesMd: "",
         operatingRuleStageIds: [],
         executionPolicyRevisionId: null,
@@ -2293,16 +2314,8 @@ describe("processPipelineJob (generic stage runner)", () => {
         skillIds: [],
         toolIds: [],
         stages: [
-          {
-            id: stageId,
-            slug: "plan",
-            name: "Plan",
-            description: "",
-            promptTemplateMd: "Plan.",
-            anyoneCanApprove: false,
-            approverMemberIds: [],
-            previousStageIds: [],
-          },
+          { ...stageFields, id: planId, slug: "plan", name: "Plan", promptTemplateMd: "Plan." },
+          { ...stageFields, id: buildId, slug: "build", name: "Build", promptTemplateMd: "Build." },
         ],
       });
       const { admin, rpc, insertedArtifacts } = buildAdminMock({
@@ -2312,6 +2325,7 @@ describe("processPipelineJob (generic stage runner)", () => {
           factory_definition_revision_id: revisionId,
           pipeline_id: pipelineId,
           current_stage_id: stageId,
+          specification_stage_id: specification ? stageId : null,
           github_repository_id: repositoryId,
         }),
         pinnedDefinition: { definition_json: definitionJson, canonical_digest: canonicalDigest },
@@ -2340,7 +2354,7 @@ describe("processPipelineJob (generic stage runner)", () => {
       expect(rpc).toHaveBeenCalledWith(
         "fail_session_job_attempt",
         expect.objectContaining({
-          p_error: `Plan produced a ${(available + 1).toLocaleString("en")}-byte artifact, but later attempts can carry only ${available.toLocaleString("en")} more bytes of required context. No artifact was created.`,
+          p_error: `${stage === "plan" ? "Plan" : "Build"} produced a ${(available + 1).toLocaleString("en")}-byte artifact, but later attempts can carry only ${available.toLocaleString("en")} more bytes of required context. No artifact was created.`,
           p_retry: false,
         }),
       );
