@@ -199,10 +199,7 @@ export function ShellHeader({
   const visibleFactoryCount =
     location?.route === "automations" ? scopeChoices.length : currentFactories.length;
   const manageFactoriesHref = scopeChoices.length ? snapshot?.manageFactoriesHref : undefined;
-  const scoped = useMemo(
-    () => snapshot?.scope ?? { kind: "global" as const },
-    [snapshot?.scope],
-  );
+  const scoped = useMemo(() => snapshot?.scope ?? { kind: "global" as const }, [snapshot?.scope]);
   const factoryLabel = workspaceFactoryScopeLabel(
     scoped,
     visibleFactoryCount,
