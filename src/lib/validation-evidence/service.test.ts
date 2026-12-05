@@ -16,7 +16,7 @@ vi.mock("./plan", () => ({ pinValidationPlan: mocks.pinPlan }));
 vi.mock("@/lib/pipeline/source-checkpoint", () => ({ captureSourceCheckpoint: mocks.checkpoint }));
 import {
   persistValidationEvidence,
-  requireValidationRunway,
+  admitValidationPlan,
   shouldCaptureValidationEvidence,
   validateCheckpoint,
 } from "./service";
@@ -75,15 +75,28 @@ describe("validation plan admission", () => {
   it("admits an empty plan only when no required check is missing", () => {
     const input = {
       plan: { version: 1 as const, commands: [] },
-      availableMs: 0,
       mediaAvailable: () => false,
     };
-    expect(requireValidationRunway({ ...input, profile: { requiredEvidence: [] } })).toEqual(
-      new Set(),
-    );
+    expect(admitValidationPlan({ ...input, profile: { requiredEvidence: [] } })).toEqual(new Set());
     expect(() =>
-      requireValidationRunway({ ...input, profile: { requiredEvidence: ["unit"] } }),
+      admitValidationPlan({ ...input, profile: { requiredEvidence: ["unit"] } }),
     ).toThrow(expect.objectContaining({ code: "validation_incomplete" }));
+  });
+
+  it("does not reject a plan for the sum of its declared timeouts", () => {
+    const commands = [300, 300, 300, 120].map((timeoutSeconds, index) => ({
+      key: `check-${index}`,
+      command: "pnpm check",
+      timeoutSeconds,
+      reports: [],
+    }));
+    expect(
+      admitValidationPlan({
+        plan: { version: 1, commands },
+        profile: { requiredEvidence: ["check-0"] },
+        mediaAvailable: () => false,
+      }),
+    ).toEqual(new Set(["check-0"]));
   });
 
   it.each([true, false])(
@@ -102,17 +115,16 @@ describe("validation plan admission", () => {
       ];
       const input = {
         plan: { version: 2 as const, commands: [], browser },
-        availableMs: 60_000,
         mediaAvailable: () => false,
       };
       expect(() =>
-        requireValidationRunway({
+        admitValidationPlan({
           ...input,
           profile: { requiredEvidence: planRequires ? [] : ["browser:screenshot:fixture"] },
         }),
       ).toThrow(expect.objectContaining({ code: "validation_unavailable" }));
       expect(
-        requireValidationRunway({
+        admitValidationPlan({
           ...input,
           profile: { requiredEvidence: [] },
           plan: {

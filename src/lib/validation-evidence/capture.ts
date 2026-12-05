@@ -9,6 +9,7 @@ import {
   handoffSignal,
   untilAbort,
   VALIDATION_IO_MS,
+  validationCommandRunwayMs,
   type AttemptTimings,
   type PhaseOutcome,
 } from "@/lib/pipeline/attempt-handoff";
@@ -26,6 +27,8 @@ const SHA = /^[a-f0-9]{40}$/;
 export const MAX_EVIDENCE_LOG_BYTES = 64 * 1024;
 export const MAX_EVIDENCE_ASSET_BYTES = 1024 * 1024;
 export const MAX_EVIDENCE_TOTAL_BYTES = 4 * 1024 * 1024;
+/** The smallest declarable timeout. Less runway than this cannot run any command. */
+const MIN_COMMAND_RUNWAY_MS = 1_000;
 
 /** A bounded, fixed-format probe: raw provider output is never persisted. */
 const PROBE = String.raw`
@@ -80,13 +83,21 @@ const { spawn } = require('node:child_process');
 const { TextDecoder } = require('node:util');
 const command = JSON.parse(process.argv[1]);
 const cancelPath = process.argv[2];
+const limit = command.timeoutSeconds*1000;
 const remaining = cancelPath ? Number(process.argv[3])-Date.now() : Infinity;
-if(remaining<=0 || (cancelPath && fs.existsSync(cancelPath))) process.exit(1);
+if(cancelPath && fs.existsSync(cancelPath)) process.exit(1);
+// The declared timeout is a cap, never a reservation. A command that the
+// validation runway stops first reports that separately from its own cap.
+if(remaining<=0) {
+  fs.writeSync(1,JSON.stringify({exitCode:null,error:true,timedOut:true,clipped:true,truncated:true,log:'',reports:[]}));
+  process.exit(0);
+}
 const directory = fs.mkdtempSync('/tmp/wallie-validation-');
 fs.chmodSync(directory,0o700);
 let log = Buffer.alloc(0);
 let truncated = false;
 let timedOut = false;
+let clipped = false;
 let timer, cancellationPoll;
 const child = spawn('bash',['--noprofile','--norc','-c',command.command],{
   env:{...process.env,WALLIE_EVIDENCE_DIR:directory}, detached:true, stdio:['ignore','pipe','pipe']
@@ -105,7 +116,7 @@ for(const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>{
 // 'close' waits for inherited pipes, including pipes held by a descendant
 // that started another process group. Settle the receipt at the deadline
 // independently of that event, then release our readers and process handle.
-timer=setTimeout(timeOut,Math.min(command.timeoutSeconds*1000,remaining));
+timer=setTimeout(()=>{clipped=remaining<limit;timeOut();},Math.min(limit,remaining));
 if(cancelPath) cancellationPoll=setInterval(()=>{
   if(fs.existsSync(cancelPath)) timeOut();
 },50);
@@ -141,7 +152,7 @@ function finish(code,error) {
     const reports=command.reports.map(spec=>({key:spec.key,bytes:timedOut ? null : report(spec)}));
     // Cancellation may cut a credential in the middle. The collector discards
     // truncated logs, so treat timeout output as truncated as well.
-    process.stdout.write(JSON.stringify({exitCode:code,error:!!error||timedOut,timedOut,truncated:truncated||timedOut,log:timedOut ? '' : log.toString('base64'),reports}));
+    process.stdout.write(JSON.stringify({exitCode:code,error:!!error||timedOut,timedOut,clipped,truncated:truncated||timedOut,log:timedOut ? '' : log.toString('base64'),reports}));
   } finally {
     fs.rmSync(directory,{recursive:true,force:true});
     if(cancelPath) fs.rmSync(cancelPath,{force:true});
@@ -363,10 +374,19 @@ export async function captureValidationEvidence(
         record.status = "stale";
         break;
       }
+      // Declared timeouts are caps, so the plan is never rejected for their sum.
+      // Each command instead runs only while the validation window still has
+      // room for it and for the harness probes that must follow it.
+      const launchedAt = Date.now();
+      const runwayMs = input.handoff
+        ? validationCommandRunwayMs(input.handoff.deadlineMs, launchedAt)
+        : Infinity;
+      if (runwayMs < MIN_COMMAND_RUNWAY_MS) throw new AttemptHandoffError("insufficient_runway");
+      const boundMs = Math.min(childMs, runwayMs);
       const cancellation = input.handoff && {
         path: `/tmp/wallie-validation-cancel-${randomUUID()}`,
         sandbox: input.sandbox,
-        deadlineMs: input.handoff.deadlineMs,
+        cutoffMs: launchedAt + runwayMs,
       };
       const raw = JSON.parse(
         await boundedNode(
@@ -374,10 +394,10 @@ export async function captureValidationEvidence(
           RUN_COMMAND,
           [
             JSON.stringify(command),
-            ...(cancellation ? [cancellation.path, String(cancellation.deadlineMs)] : []),
+            ...(cancellation ? [cancellation.path, String(cancellation.cutoffMs)] : []),
           ],
           signal,
-          ioMs ? childMs + ioMs : undefined,
+          ioMs ? boundMs + ioMs : undefined,
           cancellation
             ? () => cancellation.sandbox.writeFile(cancellation.path, "", { mode: 0o600 })
             : undefined,
@@ -386,11 +406,13 @@ export async function captureValidationEvidence(
         exitCode: number | null;
         error: boolean;
         timedOut?: boolean;
+        clipped?: boolean;
         truncated: boolean;
         log: string;
         reports: Array<{ key: string; bytes: string | null }>;
       };
-      if (timings && raw.timedOut) throw new AttemptHandoffError("validation_timeout");
+      if (timings && raw.timedOut)
+        throw new AttemptHandoffError(raw.clipped ? "insufficient_runway" : "validation_timeout");
       record.exitCode = Number.isSafeInteger(raw.exitCode) ? raw.exitCode : null;
       // A truncation boundary could split a secret. Discard the entire log
       // rather than persist a credential prefix that cannot be recognized.

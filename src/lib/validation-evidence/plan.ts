@@ -15,18 +15,35 @@ export function validationPlanPath(runId: string): string {
   return `/tmp/wallie-validation-plan-${runId}.json`;
 }
 
-export function validationPlanInstructions(runId: string): string {
-  return `## Run validation plan
+/**
+ * `guaranteedRunwayMs` is the command time Wallie holds back for this attempt
+ * even when the agent uses its whole turn. Omit it when no deadline applies.
+ */
+export function validationPlanInstructions(runId: string, guaranteedRunwayMs?: number): string {
+  const seconds =
+    guaranteedRunwayMs === undefined ? undefined : Math.floor(guaranteedRunwayMs / 1000);
+  const budget =
+    seconds === undefined
+      ? []
+      : [
+          seconds >= 1
+            ? `- All commands share one validation window that opens when you finish. At least ${seconds} seconds are guaranteed for the whole plan; finishing earlier leaves more, up to the rest of this attempt. Wallie runs the commands in order and stops each one at its own timeoutSeconds or at the end of the window, whichever comes first. A command still running when the window ends fails the whole attempt, so choose checks whose combined real run time fits well inside ${seconds} seconds.`
+            : "- Almost no validation time remains in this attempt. Keep the plan to the fewest and fastest checks; a command still running when the validation window ends fails the whole attempt.",
+        ];
+  return [
+    `## Run validation plan
 
 Write this run's validation commands to \`${validationPlanPath(runId)}\` before finishing. Wallie has initialized it with an empty plan. This file is outside the source checkout; Wallie saves an immutable copy with this run and independently executes it against the captured commit.
 
-- Use this version-1 JSON shape: {"version":1,"commands":[{"key":"tests","command":"<repository test command>","timeoutSeconds":300,"reports":[]}]}
-- Choose commands appropriate to this task and preserve any required evidence keys from the delivery policy. Each key must be unique. Include at most 20 commands; each timeout is 1–300 seconds.
-- Commands must be noninteractive and leave the source unchanged. For a report, add {"key":"report","path":"tests.json","required":true,"kind":"report"} and write it to \`$WALLIE_EVIDENCE_DIR/tests.json\` during execution. Report paths are relative to that fresh output directory.
+- Use this version-1 JSON shape: {"version":1,"commands":[{"key":"tests","command":"<repository test command>","timeoutSeconds":120,"reports":[]}]}
+- Choose commands appropriate to this task and preserve any required evidence keys from the delivery policy. Each key must be unique. Include at most 20 commands; each timeout is 1–300 seconds.`,
+    ...budget,
+    `- Commands must be noninteractive and leave the source unchanged. For a report, add {"key":"report","path":"tests.json","required":true,"kind":"report"} and write it to \`$WALLIE_EVIDENCE_DIR/tests.json\` during execution. Report paths are relative to that fresh output directory.
 - If a policy requests visual verification, use version 2 with the same commands and a browser array. Each check has a unique key, a local path, timeoutSeconds (1–30), up to 12 interactions with action (click or expectVisible) and testId, regionTestId, excludedTestIds, and evidence entries with kind (screenshot or video) and boolean required. Wallie resolves its own isolated app target. Name visual requirements browser:<kind>:<check key>. Visual requests remain unavailable without an approved isolated capture runtime.
 - Keep credentials and results out of the plan. Use environment variables for credentials. A plan is a request to execute checks, never proof that they passed.
-- Set realistic upper time limits and avoid duplicating an equivalent required check in the plan. Wallie runs that final check on the exact checkpoint; use targeted self-checks as needed while editing.
-- Leave commands empty for prose-only work. Do not create, edit, or commit \`.wallie/validation-evidence.json\`; it is obsolete and is never read. These run-specific instructions supersede earlier instructions to commit that file.`;
+- Set each timeoutSeconds to a realistic upper limit for that one command, not the maximum, and avoid duplicating an equivalent required check in the plan. Wallie runs that final check on the exact checkpoint; use targeted self-checks as needed while editing.
+- Leave commands empty for prose-only work. Do not create, edit, or commit \`.wallie/validation-evidence.json\`; it is obsolete and is never read. These run-specific instructions supersede earlier instructions to commit that file.`,
+  ].join("\n");
 }
 
 export async function prepareValidationPlan(sandbox: SandboxHandle, runId: string): Promise<void> {

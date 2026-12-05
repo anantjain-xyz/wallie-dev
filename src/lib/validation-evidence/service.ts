@@ -192,21 +192,24 @@ type ValidationHandoff = {
   beginFinalization: (outcome?: "completed" | "failed") => Promise<void>;
 };
 
-export function requireValidationRunway(input: {
+/**
+ * Check what can be known before any command runs: required keys are planned
+ * and required media has a runtime. Declared timeouts are upper bounds, so
+ * their sum is never an admission test; execution enforces the window instead.
+ */
+export function admitValidationPlan(input: {
   plan: ValidationPlan;
   profile: ValidationProfile;
-  availableMs: number;
   mediaAvailable: (kind: "screenshot" | "video") => boolean;
 }): ReadonlySet<string> {
   const { plan, profile, mediaAvailable } = input;
   const commandKeys = new Set(plan.commands.map(({ key }) => key));
   const media =
     plan.version === 2
-      ? plan.browser.flatMap(({ key, timeoutSeconds, evidence }) =>
+      ? plan.browser.flatMap(({ key, evidence }) =>
           evidence.map(({ kind, required }) => ({
             key: `browser:${kind}:${key}`,
             kind,
-            timeoutSeconds,
             required,
           })),
         )
@@ -224,19 +227,6 @@ export function requireValidationRunway(input: {
     throw new AttemptHandoffError("validation_incomplete");
   if (media.some(({ key, kind }) => required.has(key) && !mediaAvailable(kind)))
     throw new AttemptHandoffError("validation_unavailable");
-
-  let plannedMs = plan.commands.length ? 2 * VALIDATION_IO_MS : 0;
-  for (const { timeoutSeconds } of plan.commands)
-    plannedMs += timeoutSeconds * 1000 + 3 * VALIDATION_IO_MS + 4_000;
-  if (media.length) {
-    const supportedKinds = new Set(
-      media.filter(({ kind }) => mediaAvailable(kind)).map(({ kind }) => kind),
-    );
-    plannedMs += (2 + supportedKinds.size) * VALIDATION_IO_MS;
-  }
-  for (const { kind, timeoutSeconds } of media)
-    plannedMs += 4_000 + (mediaAvailable(kind) ? timeoutSeconds * 1000 + VALIDATION_IO_MS : 0);
-  if (plannedMs > input.availableMs) throw new AttemptHandoffError("insufficient_runway");
   return required;
 }
 
@@ -312,10 +302,9 @@ export async function validateCheckpoint(input: {
     };
     const required =
       handoff &&
-      requireValidationRunway({
+      admitValidationPlan({
         plan: pinned.plan,
         profile: proseOnly ? { requiredEvidence: [] } : handoff.profile,
-        availableMs: handoff.deadlineMs - Date.now(),
         mediaAvailable,
       });
     if (!handoff || pinned.plan.commands.length) {

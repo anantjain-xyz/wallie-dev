@@ -7,11 +7,17 @@ import { WorkerAttemptDeadlineError } from "./worker-attempt-deadline";
 const VALIDATION_RESERVE_MS = 10 * 60_000;
 const FINALIZATION_RESERVE_MS = 2 * 60_000;
 export const VALIDATION_IO_MS = 15_000;
+/**
+ * Bounded harness work that must still follow a validation command inside the
+ * validation window: its identity probe, the final probe and one timing write.
+ */
+export const VALIDATION_COMMAND_TAIL_MS = 2 * VALIDATION_IO_MS + 2_000;
 
 const failureMessages = {
   attempt_timeout: "Wallie attempt exceeded its deadline.",
   agent_timeout: "Agent exceeded its handoff deadline; time was reserved for Wallie.",
-  insufficient_runway: "The frozen validation plan cannot fit before the finalization reserve.",
+  insufficient_runway:
+    "Validation ran out of time: a check in the frozen plan could not finish before the finalization reserve.",
   validation_timeout: "Wallie validation exceeded its deadline.",
   finalization_timeout: "Wallie finalization exceeded the attempt deadline.",
   validation_incomplete: "Wallie could not complete validation on the exact checkpoint.",
@@ -37,6 +43,11 @@ export function reserveAttemptHandoff(deadlineMs: number, validates: boolean, no
     agentDeadlineMs: deadlineMs - reserveMs,
     validationDeadlineMs: deadlineMs - finalizationMs,
   };
+}
+
+/** Time a validation command may still run when it starts at `now`. */
+export function validationCommandRunwayMs(validationDeadlineMs: number, now = Date.now()) {
+  return validationDeadlineMs - VALIDATION_COMMAND_TAIL_MS - now;
 }
 
 export function handoffSignal(deadlineMs: number, parent: AbortSignal | undefined, error: Error) {

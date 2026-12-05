@@ -1333,7 +1333,7 @@ describe("processPipelineJob (generic stage runner)", () => {
     }
   });
 
-  it("retains private Retry source when the frozen plan cannot fit; nothing is published", async () => {
+  it("retains private Retry source when validation runs out of runway; nothing is published", async () => {
     const { admin, rpc, insertedArtifacts } = buildAdminMock({ session: baseSession() });
     const deadlineAt = new Date(Date.now() + 30 * 60_000).toISOString();
     const checkpoint = {
@@ -1357,6 +1357,19 @@ describe("processPipelineJob (generic stage runner)", () => {
       expect.objectContaining({
         p_phase: "validation",
         p_outcome: "insufficient_runway",
+      }),
+    );
+    // A 30-minute attempt reserves 10 minutes, 2 of them for finalization and
+    // 32 seconds for the probes after the last command. The reserve rounds
+    // down to whole seconds once any setup time has elapsed.
+    expect(mocked.renderStagePrompt).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        validationPlanInstructions: expect.objectContaining({
+          source: "run.validationPlanInstructions",
+          trust: "trusted",
+          value: expect.stringMatching(/At least 44[78] seconds are guaranteed/),
+        }),
       }),
     );
     expect(mocked.prepareSourceDelivery).not.toHaveBeenCalled();
