@@ -3,14 +3,25 @@
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
-import { HCaptchaField, type CaptchaState } from "@/components/auth/hcaptcha-field";
+import { HCaptchaField } from "@/components/auth/hcaptcha-field";
 
 const captchaPendingLabel = "Running security check…";
 const captchaFailedMessage =
-  "The security check couldn’t run. Turn off content blockers for this page, reload, and try again.";
+  "The security check couldn’t run. Try again, or turn off content blockers for this page and reload.";
+const captchaTimedOutMessage =
+  "The security check didn’t respond in time. Try again, or turn off content blockers for this page and reload.";
+
+const captchaStartTimeoutMs = 15_000;
+const captchaOpenTimeoutMs = 180_000;
 
 const captchaNoticeLinkClassName =
   "underline decoration-border-strong underline-offset-4 hover:text-foreground";
+
+type CaptchaFlowState =
+  | { status: "idle" }
+  | { challengeOpen: boolean; requestId: number; status: "checking" }
+  | { requestId: number | null; status: "ready"; token: string }
+  | { reason: "error" | "timeout"; retrySubmits: boolean; status: "failed" };
 
 type AuthFormProps = {
   action: string;
@@ -42,13 +53,14 @@ export function AuthForm({
   submitLabel,
 }: AuthFormProps) {
   const [pending, setPending] = useState(false);
-  const [captcha, setCaptcha] = useState<CaptchaState>({ status: "pending" });
-  // The visitor submitted: run the security check, then send once it passes.
-  const [submitAfterCaptcha, setSubmitAfterCaptcha] = useState(false);
+  const [captcha, setCaptcha] = useState<CaptchaFlowState>({ status: "idle" });
+  const [retryCount, setRetryCount] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
   const feedbackRef = useRef<HTMLDivElement>(null);
+  const requestIdRef = useRef(0);
+  const submittedRequestIdRef = useRef<number | null>(null);
   const pendingStatusId = useId();
-  const waitingForCaptcha = submitAfterCaptcha && captcha.status === "pending";
+  const waitingForCaptcha = captcha.status === "checking";
   const busyLabel = pending ? pendingLabel : waitingForCaptcha ? captchaPendingLabel : null;
 
   useEffect(() => {
@@ -57,16 +69,90 @@ export function AuthForm({
     }
   }, [feedback]);
 
-  const handleCaptchaChange = useCallback((next: CaptchaState) => {
-    setCaptcha(next);
-    if (next.status === "failed") setSubmitAfterCaptcha(false);
+  const startCaptchaCheck = useCallback((options: { retry: boolean }) => {
+    const nextRequestId = requestIdRef.current + 1;
+    requestIdRef.current = nextRequestId;
+    if (options.retry) {
+      setRetryCount((count) => count + 1);
+    }
+    setCaptcha({ challengeOpen: false, requestId: nextRequestId, status: "checking" });
   }, []);
-  const handleCaptchaDismiss = useCallback(() => setSubmitAfterCaptcha(false), []);
+
+  const handleCaptchaToken = useCallback((token: string) => {
+    setCaptcha((current) => ({
+      requestId: current.status === "checking" ? current.requestId : null,
+      status: "ready",
+      token,
+    }));
+  }, []);
+
+  const handleCaptchaOpen = useCallback(() => {
+    setCaptcha((current) =>
+      current.status === "checking" && !current.challengeOpen
+        ? { ...current, challengeOpen: true }
+        : current,
+    );
+  }, []);
+
+  const handleCaptchaDismiss = useCallback(() => {
+    setCaptcha((current) => (current.status === "checking" ? { status: "idle" } : current));
+  }, []);
+
+  const handleCaptchaExpire = useCallback(() => {
+    setCaptcha((current) => (current.status === "ready" ? { status: "idle" } : current));
+  }, []);
+
+  const handleCaptchaReset = useCallback(() => {
+    setCaptcha((current) => (current.status === "ready" ? { status: "idle" } : current));
+  }, []);
+
+  const handleCaptchaError = useCallback(() => {
+    setCaptcha((current) => ({
+      reason: "error",
+      retrySubmits:
+        current.status === "checking" || (current.status === "failed" && current.retrySubmits),
+      status: "failed",
+    }));
+  }, []);
+
+  const handleCaptchaRetry = useCallback(() => {
+    if (captcha.status !== "failed") return;
+    if (captcha.retrySubmits && (formRef.current?.reportValidity() ?? true)) {
+      startCaptchaCheck({ retry: true });
+      return;
+    }
+    setRetryCount((count) => count + 1);
+    setCaptcha({ status: "idle" });
+  }, [captcha, startCaptchaCheck]);
 
   useEffect(() => {
     // The hidden token field is already committed when this effect runs.
-    if (submitAfterCaptcha && captcha.status === "ready") formRef.current?.requestSubmit();
-  }, [captcha, submitAfterCaptcha]);
+    // Record the consumed request before calling requestSubmit so a browser-
+    // blocked submit (e.g. invalid email edited while checking) cannot leave
+    // stale deferred-submit intent behind.
+    if (
+      captcha.status !== "ready" ||
+      captcha.requestId === null ||
+      submittedRequestIdRef.current === captcha.requestId
+    ) {
+      return;
+    }
+    submittedRequestIdRef.current = captcha.requestId;
+    formRef.current?.requestSubmit();
+  }, [captcha]);
+
+  useEffect(() => {
+    if (captcha.status !== "checking") return;
+    const timeoutMs = captcha.challengeOpen ? captchaOpenTimeoutMs : captchaStartTimeoutMs;
+    const timer = window.setTimeout(() => {
+      setCaptcha((current) =>
+        current.status === "checking" && current.requestId === captcha.requestId
+          ? { reason: "timeout", retrySubmits: true, status: "failed" }
+          : current,
+      );
+    }, timeoutMs);
+    return () => window.clearTimeout(timer);
+  }, [captcha]);
 
   const submitButton = (
     <button
@@ -88,18 +174,17 @@ export function AuthForm({
       aria-busy={pending || waitingForCaptcha}
       aria-labelledby={ariaLabelledBy}
       onSubmit={(event) => {
-        if (pending) {
+        if (pending || waitingForCaptcha) {
           event.preventDefault();
           return;
         }
 
         if (captchaSiteKey && captcha.status !== "ready") {
           event.preventDefault();
-          setSubmitAfterCaptcha(captcha.status === "pending");
+          startCaptchaCheck({ retry: captcha.status === "failed" });
           return;
         }
 
-        setSubmitAfterCaptcha(false);
         setPending(true);
       }}
     >
@@ -129,15 +214,32 @@ export function AuthForm({
               value={captcha.status === "ready" ? captcha.token : ""}
             />
             <HCaptchaField
-              challengeRequested={submitAfterCaptcha}
-              onChange={handleCaptchaChange}
+              challengeRequestId={captcha.status === "checking" ? captcha.requestId : null}
               onDismiss={handleCaptchaDismiss}
+              onError={handleCaptchaError}
+              onExpire={handleCaptchaExpire}
+              onOpen={handleCaptchaOpen}
+              onReset={handleCaptchaReset}
+              onToken={handleCaptchaToken}
+              retryCount={retryCount}
               siteKey={captchaSiteKey}
             />
             {captcha.status === "failed" ? (
-              <p role="alert" className="mb-3 text-sm leading-5 text-danger">
-                {captchaFailedMessage}
-              </p>
+              <div
+                role="alert"
+                className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm leading-5 text-danger"
+              >
+                <p>
+                  {captcha.reason === "timeout" ? captchaTimedOutMessage : captchaFailedMessage}
+                </p>
+                <button
+                  type="button"
+                  onClick={handleCaptchaRetry}
+                  className="font-medium underline decoration-danger/50 underline-offset-4 hover:decoration-danger focus-visible:rounded-[4px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
+                  Try security check again
+                </button>
+              </div>
             ) : null}
             {submitButton}
             {/* hCaptcha requires this notice wherever its widget is invisible. */}
