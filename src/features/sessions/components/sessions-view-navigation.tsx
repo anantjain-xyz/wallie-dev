@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 
+import { writeSessionsViewPreference } from "@/components/app-shell/sessions-view-preference";
 import { PAGE_HEADER_TITLE_CLASS } from "@/components/ui/page-shell";
 import { PIPELINE_STATUS_FILTERS } from "@/features/pipeline/types";
 import type { SessionDisplayStatus } from "@/features/sessions/display-status";
 import { workspaceBasePath, workspaceSessionsPath } from "@/lib/routes";
-import { startInteraction } from "@/lib/telemetry/interaction-rum";
+import { isUnmodifiedPrimaryClick, startInteraction } from "@/lib/telemetry/interaction-rum";
 import { cn } from "@/lib/utils";
 
 type SessionsViewProps = {
@@ -56,6 +57,9 @@ export function SessionsViewNavigation({
             className={itemClass}
             href={href}
             key={key}
+            onClick={(event) => {
+              if (isUnmodifiedPrimaryClick(event)) writeSessionsViewPreference(key);
+            }}
             onNavigate={
               key === "list"
                 ? () =>

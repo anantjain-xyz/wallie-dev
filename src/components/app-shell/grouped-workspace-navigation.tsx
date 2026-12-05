@@ -1,3 +1,4 @@
+import type { SessionsViewPreference } from "@/components/app-shell/sessions-view-preference";
 import {
   matchWorkspaceLocation,
   workspaceScopeHref,
@@ -33,6 +34,7 @@ export function getGroupedWorkspaceNavigation({
   factories,
   pathname,
   preferRememberedScope,
+  preferredSessionsView = "list",
   returnTo,
   scope,
   workspaceSlug,
@@ -41,6 +43,7 @@ export function getGroupedWorkspaceNavigation({
   factories: readonly FactorySelectionOption[];
   pathname: string;
   preferRememberedScope?: boolean;
+  preferredSessionsView?: SessionsViewPreference;
   returnTo?: string | null;
   scope: WorkspaceNavigationScope;
   workspaceSlug: string;
@@ -55,6 +58,7 @@ export function getGroupedWorkspaceNavigation({
   const managed = factories.some((factory) => factory.canManage && factory.status === "active");
   const definition = canManageDefinition && factories.some(({ status }) => status === "active");
   const unresolvedScope = scope.kind === "global" || scope.kind === "resource-pending";
+  const sessionsEntry: WorkspaceRoute = preferredSessionsView === "board" ? "board" : "sessions";
   const link = (route: WorkspaceRoute, fromFactory = false) =>
     workspaceScopeHref(
       route,
@@ -65,7 +69,13 @@ export function getGroupedWorkspaceNavigation({
 
   const sidebar = destinations.map(({ id, label, entry }) => {
     const active = id === destination;
-    const route = active && location && !fromInbox ? location.route : entry;
+    const plannedEntry = id === "sessions" ? sessionsEntry : entry;
+    const route =
+      active && location && !fromInbox
+        ? id === "sessions" && location.detail
+          ? sessionsEntry
+          : location.route
+        : plannedEntry;
     return {
       id,
       label,

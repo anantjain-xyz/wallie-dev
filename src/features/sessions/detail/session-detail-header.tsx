@@ -1,7 +1,10 @@
+"use client";
+
 import type { ReactNode } from "react";
 
+import { useSessionsViewPreference } from "@/components/app-shell/sessions-view-preference";
 import { BackLink } from "@/components/ui/back-link";
-import { workspaceSessionsPath } from "@/lib/routes";
+import { workspaceBasePath, workspaceSessionsPath } from "@/lib/routes";
 import type { parseSessionBrowseReturn } from "@/lib/sessions/browse-return";
 
 export function SessionDetailHeader({
@@ -19,13 +22,19 @@ export function SessionDetailHeader({
   title: ReactNode;
   workspaceSlug: string;
 }) {
+  const preferredView = useSessionsViewPreference();
+  const fallbackHref =
+    preferredView === "board"
+      ? workspaceBasePath(workspaceSlug)
+      : workspaceSessionsPath(workspaceSlug);
+
   return (
     <header className="mb-3 min-w-0 space-y-1.5 sm:mb-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
           <nav aria-label="Breadcrumb" className="flex shrink-0 items-center gap-2">
             <BackLink
-              href={browseReturn?.href ?? workspaceSessionsPath(workspaceSlug)}
+              href={browseReturn?.href ?? fallbackHref}
               className="min-h-11 hover:text-foreground sm:min-h-8"
             >
               {browseReturn?.label ?? "Sessions"}
