@@ -39,11 +39,12 @@ select ok(public.begin_worker_dispatch((select job_id from captured),1,(select w
 select ok(not public.begin_worker_dispatch((select job_id from captured),1,(select workflow_id from captured)), 'replay cannot execute the same attempt');
 select ok(not public.begin_worker_dispatch((select job_id from captured),2,(select workflow_id from captured)), 'a different attempt cannot adopt the fence');
 
-create temp table expired as select * from public.claim_next_worker_dispatch(2,2,1800000);
+create temp table expired as select * from public.claim_next_worker_dispatch(2,2,86400000);
+select is((select deadline_at from expired), now()+interval '24 hours', 'an attempt may be given the 24-hour sandbox ceiling');
 update public.worker_dispatches set deadline_at=now()-interval '1 second' where job_id=(select job_id from expired);
 select ok(not public.begin_worker_dispatch((select job_id from expired),1,(select workflow_id from expired)), 'expired attempts cannot start');
 select throws_ok('select * from public.claim_next_worker_dispatch(0,2,1800000)', 'P0001', 'Invalid worker dispatch limits', 'reject invalid global capacity');
-select throws_ok('select * from public.claim_next_worker_dispatch(10,2,1800001)', 'P0001', 'Invalid worker dispatch limits', 'attempts cannot exceed 30 minutes');
+select throws_ok('select * from public.claim_next_worker_dispatch(10,2,86400001)', 'P0001', 'Invalid worker dispatch limits', 'attempts cannot exceed 24 hours');
 
 -- Simulate the outbox write failing after the queue claim.
 update public.agent_jobs set status='queued' where id=(select job_id from expired);

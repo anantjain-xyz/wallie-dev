@@ -288,6 +288,43 @@ select is(public.save_session_retry_handoff_checkpoint(job_id,1,run_id,repeat('a
 select is((select count(*) from public.session_checkpoint_publications where run_id=fallback.run_id),0::bigint,
   'the preferred checkpoint never authorizes publication') from fallback;
 
+-- An agent stopped at its handoff cutoff has settled nothing. Wallie snapshots
+-- its working tree, uncommitted changes included, and offers it for Retry.
+create temp table cutoff_candidate as
+select f.job_id,f.run_id,s.workspace_id,repeat('1',40) as head_sha,repeat('2',64) as digest,
+  s.workspace_id::text||'/'||f.run_id::text||'-retry-1-'||gen_random_uuid()::text||'.bundle' as path,
+  null::uuid as upload_operation_id
+from preferred_retry f cross join build b join public.sessions s on s.id=b.session_id;
+update cutoff_candidate set upload_operation_id=public.begin_workspace_resource_operation(
+  workspace_id,'upload','',path,'session-source-checkpoints',clock_timestamp()+interval '5 minutes');
+insert into storage.objects(bucket_id,name) select 'session-source-checkpoints',path from cutoff_candidate;
+select throws_ok($$select public.record_session_attempt_timing(job_id,run_id,1,'agent',0,86400001) from cutoff_candidate$$,
+  '23514',null,'no phase is budgeted past the 24-hour attempt ceiling');
+select ok(public.record_session_attempt_timing(job_id,run_id,1,'agent',0,85800000),
+  'the agent phase of a 24-hour attempt records its budget') from cutoff_candidate;
+select is(public.save_session_retry_handoff_checkpoint(job_id,1,run_id,repeat('a',40),head_sha,digest,
+  clock_timestamp()+interval '5 minutes',upload_operation_id,path),false,
+  'an agent that is still inside its window cannot offer a handoff snapshot') from cutoff_candidate;
+select ok(public.record_session_attempt_timing(job_id,run_id,1,'agent',0,p_outcome=>'timeout'),
+  'the owned attempt records the agent cutoff') from cutoff_candidate;
+grant select on cutoff_candidate to service_role;
+set local role service_role;
+select ok(public.save_session_retry_handoff_checkpoint(job_id,1,run_id,repeat('a',40),head_sha,digest,
+  clock_timestamp()+interval '5 minutes',upload_operation_id,path),
+  'the snapshot taken at the agent cutoff becomes the Retry checkpoint') from cutoff_candidate;
+reset role;
+select ok((select handoff_snapshot from public.session_retry_checkpoints c where c.source_run_id=cutoff_candidate.run_id),
+  'the cutoff snapshot is recorded as the preferred source') from cutoff_candidate;
+select is(public.fail_session_job_attempt(job_id,1,'Agent exceeded its handoff deadline; time was reserved for Wallie.',false,0,run_id),
+  'error','the cutoff still fails the attempt: interrupted work is never published') from cutoff_candidate;
+create temp table cutoff_retry as select receipt.* from build b cross join cutoff_candidate f
+cross join lateral pg_temp.retry_checkpoint_job(b.session_id,f.run_id) receipt;
+update cutoff_retry set run_id=pg_temp.start_retry_checkpoint_job(job_id);
+select is((select head_sha from public.get_session_retry_checkpoint(job_id,1,run_id)),repeat('1',40),
+  'manual Retry resumes from the work saved at the cutoff') from cutoff_retry;
+select is((select count(*) from public.session_checkpoint_publications where run_id=cutoff_candidate.run_id),0::bigint,
+  'the cutoff snapshot never authorizes publication') from cutoff_candidate;
+
 select ok(not has_table_privilege('authenticated','public.session_retry_checkpoints','select')
   and not has_table_privilege('authenticated','public.session_retry_checkpoint_jobs','select')
   and not has_function_privilege('authenticated','public.get_session_retry_checkpoint(uuid,integer,uuid)','execute')

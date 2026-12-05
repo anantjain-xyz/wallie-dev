@@ -36,6 +36,7 @@ import {
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { DEFAULT_WORKER_JOB_TIMEOUT_MS, MAX_WORKER_JOB_TIMEOUT_MS } from "@/env/worker";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 import {
   resolveEffectiveSessionRepository,
@@ -139,6 +140,7 @@ import { ExecutionOwnershipLostError, RunEventCapture } from "./run-events";
 import {
   captureSourceCheckpoint,
   readSourceBase,
+  SourceCaptureError,
   type SourceCheckpoint,
   UnsupportedLfsCheckpointError,
   UnsupportedSourceTransformError,
@@ -173,6 +175,10 @@ import {
 type AdminClient = SupabaseClient<Database>;
 type SessionRow = Tables<"sessions">;
 const RETRY_CHECKPOINT_LEAD_MS = 60_000;
+/** Part of the unused handoff reserve an agent stopped at its cutoff may spend on a snapshot. */
+const CUTOFF_SNAPSHOT_MS = 60_000;
+/** The attempt still has to record its failure and release the sandbox. */
+const CUTOFF_SNAPSHOT_TAIL_MS = 30_000;
 
 interface ProcessPipelineJobResult {
   jobId: string;
@@ -329,6 +335,7 @@ async function runStage(input: {
   let retryCheckpointTimer: ReturnType<typeof setTimeout> | undefined;
   let retryCheckpointController: AbortController | undefined;
   let saveRejectedSource: ((checkpoint: SourceCheckpoint) => Promise<boolean>) | undefined;
+  let saveCutoffSource: (() => Promise<boolean>) | undefined;
   let handoffSource: SourceCheckpoint | undefined;
   let agentSettled = false;
   let timings: AttemptTimings | undefined;
@@ -733,8 +740,11 @@ async function runStage(input: {
       connection: sandboxSelection?.connection,
       installationToken,
       timeoutMs: executionDeadlineAt
-        ? Math.max(1, Math.min(1_800_000, Date.parse(executionDeadlineAt) - Date.now()))
-        : 1_800_000,
+        ? Math.max(
+            1,
+            Math.min(MAX_WORKER_JOB_TIMEOUT_MS, Date.parse(executionDeadlineAt) - Date.now()),
+          )
+        : DEFAULT_WORKER_JOB_TIMEOUT_MS,
       ownerId: runId ?? undefined,
       repoFullName: github.repo.full_name,
       signal,
@@ -1185,6 +1195,40 @@ async function runStage(input: {
           deadline.signal,
         );
       };
+      const saveSnapshot = saveRejectedSource;
+      saveCutoffSource = async () => {
+        using deadline = handoffSignal(
+          Math.min(
+            Date.parse(deadlineAt) - CUTOFF_SNAPSHOT_TAIL_MS,
+            Date.now() + CUTOFF_SNAPSHOT_MS,
+          ),
+          signal,
+          new AttemptHandoffError("attempt_timeout"),
+        );
+        const capture = () =>
+          untilAbort(
+            async () =>
+              captureSourceCheckpoint({
+                sandbox: retryCheckpointContext.sandbox,
+                baseSha: sourceBase,
+                signal: deadline.signal,
+                sensitiveValues: [
+                  ...((await readCheckpointSensitiveValues?.(deadline.signal)) ?? []),
+                  ...sensitiveValues(),
+                ],
+                ...(scopedBindingId ? { scopedCredential: true } : {}),
+              }),
+            deadline.signal,
+          );
+        // The stopped CLI's last write can land while the snapshot is taken;
+        // the capture then reports a tree that changed under it. Take it again.
+        const checkpoint = await capture().catch((error: unknown) => {
+          if (!(error instanceof SourceCaptureError) || error.failure.kind !== "script")
+            throw error;
+          return capture();
+        });
+        return checkpoint.kind === "bundle" && (await saveSnapshot(checkpoint));
+      };
       retryCheckpointTimer = setTimeout(
         () => {
           void saveSource(checkpointSignal)
@@ -1628,7 +1672,27 @@ async function runStage(input: {
           if (isScopedCredentialCleanupError(retryError)) await discardUnsafeScopedSandbox();
         }
       }
-      if (!agentSettled && error.code === "agent_timeout") retainSource = false;
+      if (!agentSettled && error.code === "agent_timeout") {
+        // Nothing was handed off, so there is nothing to validate or publish.
+        // The working tree may still hold the whole attempt: keep it for Retry.
+        if (saveCutoffSource && runId) {
+          clearTimeout(retryCheckpointTimer);
+          retryCheckpointController?.abort();
+          try {
+            if (await saveCutoffSource())
+              await persistRunMessage(admin, runId, session.workspace_id, {
+                kind: "worker_progress",
+                messageMd:
+                  "The agent reached its time limit. Saved its work in progress, including uncommitted changes, for Retry.",
+                signal: AbortSignal.timeout(5_000),
+              }).catch(() => undefined);
+          } catch (snapshotError) {
+            if (isScopedCredentialCleanupError(snapshotError)) await discardUnsafeScopedSandbox();
+            else console.warn("Could not save the interrupted agent's work.", { jobId: job.id });
+          }
+        }
+        retainSource = false;
+      }
     }
     if (
       capture &&

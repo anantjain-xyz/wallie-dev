@@ -23,7 +23,7 @@
     "WALLIE_WORKER_DISPATCH_ENABLED": "false",
     "WALLIE_WORKER_AUTH_ENABLED": "false",
     "WORKER_MAX_CONCURRENT_JOBS": "10",
-    "WORKER_JOB_TIMEOUT_MS": "1800000",
+    "WORKER_JOB_TIMEOUT_MS": "86400000",
     "WALLIE_ENABLED_SANDBOX_PROVIDERS": "vercel,e2b,daytona",
   },
   "durable_objects": { "bindings": [{ "name": "DISPATCHER", "class_name": "Dispatcher" }] },

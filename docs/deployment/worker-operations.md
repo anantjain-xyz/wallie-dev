@@ -45,6 +45,7 @@ The code is authoritative for defaults:
 | Sandbox reaper interval        | 60 seconds      | `src/worker/config.ts`       |
 | Default stall timeout          | 15 minutes      | `src/worker/config.ts`       |
 | Hard attempt deadline          | 30 minutes      | `WORKER_JOB_TIMEOUT_MS`      |
+| Attempt deadline ceiling       | 24 hours        | `src/env/worker.ts`          |
 | Default workspace concurrency  | 2               | Claim RPC/config fallback    |
 | Process concurrency            | 10              | `WORKER_MAX_CONCURRENT_JOBS` |
 
@@ -70,10 +71,41 @@ expires.
 
 Each attempt has a wall-clock deadline covering configuration reads, sandbox
 setup, agent execution, publication, and cleanup. `WORKER_JOB_TIMEOUT_MS` accepts
-a positive integer up to 30 minutes; unset means 30 minutes. This portable limit
-fits every supported sandbox driver. Longer attempts need a provider lifetime
-contract before this limit can be raised. Heartbeats cannot extend
-this deadline. On expiry, the worker aborts execution, starts sandbox cleanup,
+a positive integer up to 24 hours; unset means 30 minutes. The deadline is a
+backstop against a runaway attempt, not a target: a sandbox is released as soon
+as its attempt ends. Heartbeats cannot extend this deadline.
+
+The sandbox is created with the same lifetime, so the deadline must fit the
+plan of every connected sandbox account:
+
+| Provider | Longest sandbox lifetime                            |
+| -------- | --------------------------------------------------- |
+| E2B      | 24 hours on Pro, 1 hour on Hobby                    |
+| Vercel   | 24 hours on Pro and Enterprise, 45 minutes on Hobby |
+| Daytona  | No documented ceiling                               |
+
+The 30-minute default fits every plan. The checked-in production Worker
+configuration sets 24 hours, the longest lifetime all three providers grant on a
+paid plan. A provider rejects a sandbox that asks for more than its plan
+allows, and every attempt on that connection then fails during setup, so lower
+`WORKER_JOB_TIMEOUT_MS` when any connected account is on a shorter plan.
+
+Other limits do not move with the deadline:
+
+- The GitHub installation token placed in the sandbox expires after one hour.
+  Wallie mints a fresh token for publication, so delivery is unaffected, but an
+  agent's own `git fetch` or `gh` call can fail later in a long attempt.
+- A Cloudflare Workflow step has no wall-clock limit while it waits on I/O,
+  but it has at most five minutes of CPU time (`limits.cpu_ms`). Relaying an
+  agent's events spends it slowly; a very long, very chatty attempt can still
+  reach it and is then recovered as an interrupted attempt.
+- The stall sweep only recovers attempts whose worker stopped sending
+  heartbeats. A live worker whose agent hangs holds its workspace slot and its
+  sandbox until the deadline, or until someone cancels the session.
+- Without an [execution policy](../architecture/execution-budgets.md), token
+  spend is bounded only by this deadline.
+
+On expiry, the worker aborts execution, starts sandbox cleanup,
 and uses `fail_session_job_attempt` to retire only the captured job and attempt.
 If a start races a runless failure, recovery re-reads the same attempt once.
 Recovery itself is limited to 10 seconds, after which the scheduler releases its
@@ -92,8 +124,8 @@ See [Execution budgets](../architecture/execution-budgets.md).
 ### Reserved handoff inside the existing deadline
 
 The shared stage runner gives the agent an earlier handoff cutoff. Both Node and
-Workerd keep their existing claim and sandbox envelope: at most 30 minutes from
-claim, or less when configuration or the pinned session budget requires it.
+Workerd keep their existing claim and sandbox envelope: the configured attempt
+deadline from claim, or less when the pinned session budget requires it.
 Setup is part of that time. The runner calculates the reserve before provisioning
 the sandbox, so slow setup cannot spend it on the agent.
 
@@ -130,8 +162,15 @@ the sandbox, so slow setup cannot spend it on the agent.
   GitHub CI and other execution engines keep their own budgets.
 
 If the agent misses handoff, Wallie does not start validation or accept its
-output. The retry scanner attempts to save eligible committed source before
-the cutoff. A plan that runs out of time, an unavailable required check or
+output: an interrupted agent has produced no final result and no validation
+plan. The retry scanner attempts to save eligible committed source before
+the cutoff. At the cutoff Wallie then spends up to one minute of the unused
+reserve on a snapshot of the working tree, uncommitted changes included, and
+keeps it as the preferred source for manual Retry. The snapshot passes the
+same reserved-path and sensitive-value checks as any source checkpoint. The
+stopped CLI can still be writing; a tree that changes under the snapshot is
+captured once more. If no snapshot can be taken, the earlier backup of committed
+source remains usable and the attempt fails as before. A plan that runs out of time, an unavailable required check or
 validation expiry also prevents adoption; Wallie can retain the source captured before
 validation for manual Retry, without rereading a checkout where an interrupted
 command may still be winding down. A verified handoff supersedes an earlier
@@ -151,9 +190,12 @@ The service-only `session_attempt_phase_timings` table records server-clock
 start/end times, sanitized outcomes, and budget caps by exact attempt and
 command/media ordinal. A hard interruption can close an open entry as
 `interrupted` without inventing a check result. Timings contain no command text,
-output or credentials and cannot satisfy validation policy. This change does
-not make genuinely larger runs fit in 30 minutes or extend any in-flight claim.
-Apply the forward timing and Retry migrations before starting the new worker.
+output or credentials and cannot satisfy validation policy. Raising the deadline
+does not extend any in-flight claim.
+Apply the forward timing, Retry and deadline-ceiling migrations before starting
+the new worker. The dispatcher tolerates the opposite order for the ceiling: a
+database that still rejects a deadline above 30 minutes is claimed at 30
+minutes, with a logged warning, until its migration is applied.
 
 Do not manually set a queued job to running. That bypasses row locks, workspace
 capacity, mutation locks, attempt accounting, and heartbeat ownership.

@@ -36,6 +36,18 @@ select throws_ok($$select public.begin_workspace_resource_operation(
   'de100000-0000-4000-8000-000000000001','sandbox','vercel','','',now()+interval '1 hour',
   (select connection_revision from old_connection))$$, 'P0011',
   'Sandbox connection changed. Refresh and try again.', 'a preloaded stale connection cannot acquire a sandbox');
+select throws_ok($$select public.begin_workspace_resource_operation(
+  'de100000-0000-4000-8000-000000000001','sandbox','vercel','','',now()+interval '26 hours 1 minute',
+  (select connection_revision from public.workspace_vercel_sandbox_connections where workspace_id='de100000-0000-4000-8000-000000000001'))$$,
+  '22023','Invalid resource recovery deadline.','a sandbox reservation cannot outlive the 24-hour attempt ceiling and its buffers');
+select throws_ok($$select public.begin_workspace_resource_operation(
+  'de100000-0000-4000-8000-000000000001','upload','','fixture','session-source-checkpoints',now()+interval '3 hours 1 minute')$$,
+  '22023','Invalid resource recovery deadline.','other reservations keep the three-hour recovery bound');
+create temp table long_operation as select public.begin_workspace_resource_operation(
+  'de100000-0000-4000-8000-000000000001','sandbox','vercel','','',now()+interval '24 hours 55 minutes',
+  (select connection_revision from public.workspace_vercel_sandbox_connections where workspace_id='de100000-0000-4000-8000-000000000001')) as id;
+select ok((select id is not null from long_operation),'a sandbox may be reserved for a 24-hour attempt');
+delete from public.workspace_resource_operations where id=(select id from long_operation);
 create temp table deletion_operation as select public.begin_workspace_resource_operation(
   'de100000-0000-4000-8000-000000000001', 'sandbox', 'vercel', '', '', now()+interval '1 hour',
   (select connection_revision from public.workspace_vercel_sandbox_connections where workspace_id='de100000-0000-4000-8000-000000000001')) as id;
