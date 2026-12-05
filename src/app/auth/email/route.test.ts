@@ -19,11 +19,17 @@ vi.mock("@/lib/supabase/server", () => ({
 
 import { POST } from "@/app/auth/email/route";
 
-function createEmailRequest(input: { email: string; next?: string; cookie?: string }) {
+function createEmailRequest(input: {
+  captchaToken?: string;
+  cookie?: string;
+  email: string;
+  next?: string;
+}) {
   const body = new FormData();
 
   body.set("email", input.email);
   body.set("next", input.next ?? "/");
+  if (input.captchaToken !== undefined) body.set("captchaToken", input.captchaToken);
 
   return new NextRequest("http://localhost:3000/auth/email", {
     body,
@@ -101,6 +107,76 @@ describe("POST /auth/email", () => {
     expect(response.headers.get("set-cookie")).toContain(
       `${emailCodeAuthCookieName}=owner%40example.com`,
     );
+  });
+
+  it("sends the visitor's CAPTCHA token to Supabase when CAPTCHA is configured", async () => {
+    vi.stubEnv("WALLIE_HCAPTCHA_SITE_KEY", "site-key");
+    mocked.createSupabaseServerClient.mockResolvedValue({
+      auth: { signInWithOtp: mocked.signInWithOtp },
+    });
+    mocked.signInWithOtp.mockResolvedValue({ error: null });
+
+    const response = await POST(
+      createEmailRequest({ email: "owner@example.com", captchaToken: " visitor-token " }),
+    );
+
+    expect(mocked.signInWithOtp).toHaveBeenCalledWith({
+      email: "owner@example.com",
+      options: {
+        captchaToken: "visitor-token",
+        emailRedirectTo: "https://wallie.dev/auth/confirm?next=%2F",
+      },
+    });
+    expect(new URL(response.headers.get("location")!).searchParams.get("status")).toBe(
+      "check_email",
+    );
+  });
+
+  it("refuses a send without a CAPTCHA token before calling Supabase", async () => {
+    vi.stubEnv("WALLIE_HCAPTCHA_SITE_KEY", "site-key");
+
+    const response = await POST(createEmailRequest({ email: "Owner@Example.com" }));
+
+    expect(mocked.createSupabaseServerClient).not.toHaveBeenCalled();
+    expect(mocked.signInWithOtp).not.toHaveBeenCalled();
+    const location = new URL(response.headers.get("location")!);
+    expect(location.searchParams.get("error")).toBe("captcha_failed");
+    expect(response.cookies.get(emailSignInRetryCookieName)?.value).toBe(
+      `${location.searchParams.get("retry")}:owner@example.com`,
+    );
+    expect(response.cookies.get(emailCodeAuthCookieName)).toBeUndefined();
+  });
+
+  it("reports a token Supabase rejects as a CAPTCHA failure", async () => {
+    vi.stubEnv("WALLIE_HCAPTCHA_SITE_KEY", "site-key");
+    mocked.createSupabaseServerClient.mockResolvedValue({
+      auth: { signInWithOtp: mocked.signInWithOtp },
+    });
+    mocked.signInWithOtp.mockResolvedValue({
+      error: { code: "captcha_failed", message: "captcha protection: request disallowed" },
+    });
+
+    const response = await POST(
+      createEmailRequest({ email: "owner@example.com", captchaToken: "stale-token" }),
+    );
+
+    const location = new URL(response.headers.get("location")!);
+    expect(location.searchParams.get("error")).toBe("captcha_failed");
+    expect(response.cookies.get(emailCodeAuthCookieName)).toBeUndefined();
+  });
+
+  it("ignores a submitted CAPTCHA token when CAPTCHA is not configured", async () => {
+    mocked.createSupabaseServerClient.mockResolvedValue({
+      auth: { signInWithOtp: mocked.signInWithOtp },
+    });
+    mocked.signInWithOtp.mockResolvedValue({ error: null });
+
+    await POST(createEmailRequest({ email: "owner@example.com", captchaToken: "unused" }));
+
+    expect(mocked.signInWithOtp).toHaveBeenCalledWith({
+      email: "owner@example.com",
+      options: { emailRedirectTo: "https://wallie.dev/auth/confirm?next=%2F" },
+    });
   });
 
   it("keeps the editable retry address without starting a pending code request when send fails", async () => {

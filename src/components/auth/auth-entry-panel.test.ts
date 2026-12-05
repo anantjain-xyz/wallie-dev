@@ -132,6 +132,21 @@ describe("AuthEntryPanel", () => {
     expect(html).not.toContain('name="email"');
   });
 
+  it("adds the CAPTCHA to the email form only", () => {
+    expect(renderPanel()).not.toContain('name="captchaToken"');
+    expect(renderPanel({ captchaSiteKey: "site-key" })).toContain('name="captchaToken"');
+    expect(
+      renderPanel({ canUseEmailCode: true, captchaSiteKey: "site-key", statusCode: "check_email" }),
+    ).not.toContain('name="captchaToken"');
+  });
+
+  it("offers the same address again after a failed security check", () => {
+    const html = renderPanel({ errorCode: "captcha_failed", retryEmail: "retry@example.test" });
+
+    expect(html).toContain("The security check didn’t finish.");
+    expect(html).toContain('value="retry@example.test"');
+  });
+
   it("returns send failures to the original email form", () => {
     const html = renderPanel({
       canUseEmailCode: true,
