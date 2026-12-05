@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
+import { EmptyState } from "@/components/ui/page-sections";
 import { upsertSecretPreview } from "@/features/settings/secret-previews";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { useApiAction } from "@/features/settings/use-api-action";
@@ -178,9 +179,17 @@ export function WorkspaceSecretsPanel({
       {isLoadingSecrets ? (
         <p className="text-[13px] text-muted">Loading secret previews…</p>
       ) : otherSecrets.length === 0 ? (
-        <p className="text-[13px] text-muted">
-          {secrets.length ? "No other workspace secrets yet." : "No workspace secrets yet."}
-        </p>
+        <EmptyState
+          density="compact"
+          description={
+            secrets.length
+              ? "Only the Linear API key is saved. Add another key above when an integration needs one."
+              : "Add a key above and Wallie will keep it encrypted for this workspace."
+          }
+          illustration="shield-idle"
+          surface="embedded"
+          title={secrets.length ? "No other workspace secrets yet" : "No workspace secrets yet"}
+        />
       ) : (
         <ul className="divide-y divide-border rounded-[6px] border border-border bg-sheet">
           {otherSecrets.map((secret) => (

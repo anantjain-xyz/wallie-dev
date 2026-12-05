@@ -233,7 +233,7 @@ async function FailureGroupsPage({
               ? "No failure groups match these filters"
               : after
                 ? "No more failure groups"
-                : "No failure groups yet"
+                : "Smooth sailing—no failure groups yet"
           }
         />
       )}

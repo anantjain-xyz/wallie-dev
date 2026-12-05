@@ -54,14 +54,16 @@ export function SessionsZeroState({
       description={
         hasArchivedSessions
           ? shouldResumeSetup
-            ? "All sessions are archived. Finish setup to start a session."
-            : "All sessions are archived."
+            ? "Everything’s neatly archived. Finish setup to start a session."
+            : "Everything’s neatly archived. Nothing left to review here."
           : shouldResumeSetup
             ? "Set up this workspace to start sessions."
             : "Start from a prompt. Wallie will take it stage by stage."
       }
       illustration="sessions-idle"
-      title={hasArchivedSessions ? "No unarchived sessions" : "No sessions yet"}
+      title={
+        hasArchivedSessions ? "Everything’s neatly archived" : "No sessions yet—ready to build?"
+      }
     />
   );
 }

@@ -353,26 +353,32 @@ export function FactoryInboxPage({
               surface="embedded"
               title="No active factories are available to you."
             />
+          ) : cursor ? (
+            <EmptyState
+              action={
+                <Link
+                  className="ui-button min-h-11 border-border-control sm:min-h-9"
+                  href={workspaceInboxPath(workspaceSlug, { factory: "all", kind })}
+                >
+                  View Inbox across factories
+                </Link>
+              }
+              description="Nothing else on this page—head back to the newest items."
+              illustration="page-end"
+              surface="embedded"
+              title="You’ve reached the end of the inbox"
+            />
           ) : factoryId ? (
             <InboxScopeRecovery
               kind={kind}
               message={
-                cursor
-                  ? "No items on this page."
-                  : kind === "review"
-                    ? "No pending reviews in this factory."
-                    : kind === "clarification"
-                      ? "No pending clarifications in this factory."
-                      : "No pending reviews or clarifications in this factory."
+                kind === "review"
+                  ? "No reviews waiting in this factory"
+                  : kind === "clarification"
+                    ? "No open questions in this factory"
+                    : "All caught up in this factory"
               }
               workspaceSlug={workspaceSlug}
-            />
-          ) : cursor ? (
-            <EmptyState
-              description="Nothing else on this page—head back to the newest items."
-              illustration="page-end"
-              surface="embedded"
-              title="No items on this page."
             />
           ) : (
             <EmptyState
@@ -385,18 +391,20 @@ export function FactoryInboxPage({
                 </Link>
               }
               description={
-                kind
-                  ? "Agents will surface requests here as soon as they need you."
-                  : "When an agent finishes a stage for review or has a question, it’ll land right here."
+                kind === "review"
+                  ? "When an agent finishes a stage for review, it’ll land right here."
+                  : kind === "clarification"
+                    ? "When an agent has a question about the work, it’ll land right here."
+                    : "When an agent finishes a stage for review or has a question, it’ll land right here."
               }
               illustration="inbox-clear"
               surface="embedded"
               title={
                 kind === "review"
-                  ? "No pending reviews."
+                  ? "No reviews waiting right now"
                   : kind === "clarification"
-                    ? "No pending clarifications."
-                    : "No pending items."
+                    ? "No clarifications waiting right now"
+                    : "Inbox zero—nothing waiting on you"
               }
             />
           )

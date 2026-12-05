@@ -364,7 +364,7 @@ test("Inbox opens exact reviews and reconciles supersession, approval and access
       "page",
     );
     expect(new URL(page.url()).searchParams.get("factory")).toBe(delegated.id);
-    await expect(main.getByText("No pending clarifications in this factory.")).toBeVisible();
+    await expect(main.getByText("No open questions in this factory")).toBeVisible();
     await expect(main.getByRole("link", { name: "View Inbox across factories" })).toHaveAttribute(
       "href",
       `${workspacePath}/inbox?factory=all&kind=clarification`,

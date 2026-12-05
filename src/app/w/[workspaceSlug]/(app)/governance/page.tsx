@@ -272,7 +272,13 @@ function AccessOverview({
           </div>
         ) : query.afterPrincipal ? (
           <div className="ui-sheet min-w-0 divide-y divide-border">
-            <SheetLine>No service principals on this page.</SheetLine>
+            <EmptyState
+              density="compact"
+              description="You’ve reached the end of the principal list."
+              illustration="page-end"
+              surface="embedded"
+              title="No service principals on this page"
+            />
             <ResourcePages href={`${filterHref("afterPrincipal")}#service-principals`} previous />
           </div>
         ) : (
@@ -298,11 +304,21 @@ function AccessOverview({
               {bindings.length ? (
                 <CredentialRows data={data} scope={scope} />
               ) : (
-                <SheetLine>
-                  {query.afterBinding
-                    ? "No more credential bindings."
-                    : "None attached. Select an approved grant in Runtime & Releases to attach one."}
-                </SheetLine>
+                <EmptyState
+                  density="compact"
+                  description={
+                    query.afterBinding
+                      ? "You’ve seen every credential binding."
+                      : "Select an approved grant in Runtime & Releases to attach one."
+                  }
+                  illustration={query.afterBinding ? "page-end" : "shield-idle"}
+                  surface="embedded"
+                  title={
+                    query.afterBinding
+                      ? "No more credential bindings"
+                      : "No credentials attached yet"
+                  }
+                />
               )}
               <ResourcePages
                 href={`${filterHref("afterBinding")}#credential-ownership`}
@@ -337,11 +353,17 @@ function AccessOverview({
             subscriptionUses={(grant) => grantSubscriptionDependencies(subscriptions, grant)}
           />
         ) : (
-          <SheetLine>
-            {query.afterGrant
-              ? "No more execution grants."
-              : "No execution grants yet. Until a grant is approved and in a release, sessions use their creator’s credentials."}
-          </SheetLine>
+          <EmptyState
+            density="compact"
+            description={
+              query.afterGrant
+                ? "You’ve seen every execution grant."
+                : "Until a grant is approved and in a release, sessions use their creator’s credentials."
+            }
+            illustration={query.afterGrant ? "page-end" : "shield-idle"}
+            surface="embedded"
+            title={query.afterGrant ? "No more execution grants" : "No execution grants yet"}
+          />
         )}
         <ResourcePages
           href={`${filterHref("afterGrant")}#execution-grants`}

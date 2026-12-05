@@ -352,13 +352,13 @@ describe("SessionsPage accessibility", () => {
     expect(await screen.findByRole("alertdialog")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Archive session" }));
 
-    expect(await screen.findByText("No sessions on this page")).toBeVisible();
+    expect(await screen.findByText("Nothing left on this page")).toBeVisible();
     expect(screen.getByRole("link", { name: "View all sessions" })).toHaveAttribute(
       "href",
       "/w/acme/sessions?scope=all",
     );
     expect(screen.queryByText("No sessions yet")).toBeNull();
-    expect(screen.queryByText("No unarchived sessions")).toBeNull();
+    expect(screen.queryByText("Everything’s neatly archived")).toBeNull();
     expect(screen.queryByRole("link", { name: /New session/ })).toBeNull();
   });
 

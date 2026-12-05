@@ -158,7 +158,7 @@ export function SessionsPage({
         action={action ?? undefined}
         body={action ? undefined : "Refresh the list or change filters to see more sessions."}
         illustration="page-end"
-        title="No sessions on this page"
+        title="Nothing left on this page"
       />
     );
   }
@@ -182,7 +182,7 @@ export function SessionsPage({
             }
             body="No sessions left on this page—jump back to page one."
             illustration="page-end"
-            title="No sessions on this page"
+            title="End of the ledger"
           />
         );
       case "filtered":
@@ -237,12 +237,14 @@ export function SessionsPage({
             }
             body={
               resolution.scope === "active"
-                ? "All sessions are archived. View all sessions to find them."
+                ? "Everything’s neatly archived. View all sessions to find them."
                 : "Nothing in the archive yet. View all sessions to get back to work."
             }
             illustration="archive-box"
             title={
-              resolution.scope === "active" ? "No unarchived sessions" : "No archived sessions"
+              resolution.scope === "active"
+                ? "Everything’s neatly archived"
+                : "Nothing in the archive yet"
             }
           />
         );
@@ -260,7 +262,7 @@ export function SessionsPage({
               </Link>
             }
             body="No sessions have started here yet. Peek across all factories or start one."
-            title="No sessions in this factory yet"
+            title="This factory is quiet so far"
           />
         );
     }

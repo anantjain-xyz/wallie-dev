@@ -388,9 +388,7 @@ test("one exact factory session survives browser, API and MCP handoffs", async (
     const { second, currentReview } =
       await test.step("Reconcile a new exact review after offline transport and revocation", async () => {
         await inbox.click();
-        await expect(
-          page.getByText("No pending reviews or clarifications in this factory."),
-        ).toBeVisible();
+        await expect(page.getByText("All caught up in this factory")).toBeVisible();
         await context.setOffline(true);
         try {
           await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);

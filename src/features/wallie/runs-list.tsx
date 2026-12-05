@@ -134,7 +134,7 @@ export function RunsList({
           description="Each agent attempt shows up here once a session gets moving. Start from a prompt to put a run on the board."
           headingAs="h2"
           illustration="runs-idle"
-          title="No runs yet"
+          title="No runs on the board yet"
         />
       ) : (
         <div className="space-y-8">
