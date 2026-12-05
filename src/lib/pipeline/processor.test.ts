@@ -2257,6 +2257,110 @@ describe("processPipelineJob (generic stage runner)", () => {
     },
   );
 
+  it.each([
+    { stage: "plan", specification: false, overBy: 0, outcome: "success" },
+    { stage: "plan", specification: false, overBy: 1, outcome: "error" },
+    // No later stage carries the final stage's artifact.
+    { stage: "build", specification: false, overBy: 1, outcome: "success" },
+    // A revision of a specification stage carries its own prior draft.
+    { stage: "build", specification: true, overBy: 1, outcome: "error" },
+  ] as const)(
+    "ends the pinned $stage attempt (specification: $specification) in $outcome when its artifact is $overBy bytes over the context budget",
+    async ({ stage, specification, overBy, outcome }) => {
+      const id = (suffix: number) => `77b00000-0000-4000-8000-${String(suffix).padStart(12, "0")}`;
+      const [planId, buildId, pipelineId, repositoryId, revisionId] = [1, 2, 3, 4, 5].map(id);
+      const stageId = stage === "plan" ? planId : buildId;
+      const original = { title: "Initial title", promptMd: "Initial user prompt" };
+      const available = 128 * 1024 - Buffer.byteLength(original.title + original.promptMd);
+      const finalOutput = "p".repeat(available + overBy);
+      mocked.createAgentRunner.mockReturnValue(
+        makeRunner([{ type: "completion", taskComplete: true, summary: "Done", finalOutput }]),
+      );
+      const stageFields = {
+        description: "",
+        anyoneCanApprove: false,
+        approverMemberIds: [],
+        previousStageIds: [],
+      };
+      // A pinned specification stage runs as the definition's named agent.
+      const promptMd = "Specify the work.";
+      const implementationAgent = {
+        agentId: id(6),
+        promptRevisionId: id(7),
+        promptMd,
+        promptSha256: createHash("sha256").update(promptMd).digest("hex"),
+      };
+      if (specification) mocked.loadRunAgentPrompt.mockResolvedValueOnce(implementationAgent);
+      const { definitionJson, canonicalDigest } = serializeFactoryDefinition({
+        schemaVersion: 1,
+        kind: "serial",
+        pipelineId,
+        repositoryId,
+        sandboxProvider: "vercel",
+        agent: {
+          provider: "codex",
+          model: "gpt-5.5",
+          effort: "low",
+          concurrencyLimit: 2,
+          stallTimeoutMs: 120000,
+          maxRetries: 2,
+          maxTurns: 17,
+        },
+        ...(specification ? { implementationAgent } : {}),
+        operatingRulesMd: "",
+        operatingRuleStageIds: [],
+        executionPolicyRevisionId: null,
+        deliveryPolicyRevisionId: null,
+        skillIds: [],
+        toolIds: [],
+        stages: [
+          { ...stageFields, id: planId, slug: "plan", name: "Plan", promptTemplateMd: "Plan." },
+          { ...stageFields, id: buildId, slug: "build", name: "Build", promptTemplateMd: "Build." },
+        ],
+      });
+      const { admin, rpc, insertedArtifacts } = buildAdminMock({
+        session: baseSession({
+          execute_pinned_definition: true,
+          factory_definition_provenance: "pinned",
+          factory_definition_revision_id: revisionId,
+          pipeline_id: pipelineId,
+          current_stage_id: stageId,
+          specification_stage_id: specification ? stageId : null,
+          github_repository_id: repositoryId,
+        }),
+        pinnedDefinition: { definition_json: definitionJson, canonical_digest: canonicalDigest },
+        originalInput: {
+          original_title: original.title,
+          original_prompt_md: original.promptMd,
+          definition_revision_id: revisionId,
+          github_repository_id: repositoryId,
+        },
+        priorGitInput: { repository_id: repositoryId },
+        githubRepositories: [{ id: repositoryId, full_name: "acme/app", default_branch: "main" }],
+      });
+
+      const result = await processPipelineJob({
+        admin,
+        job: baseJob({ stage_id: stageId, trigger_type: "manual_run" }),
+      });
+
+      expect(result.result).toBe(outcome);
+      if (outcome === "success") {
+        expect(insertedArtifacts[0]?.artifact_json).toBe(finalOutput);
+        return;
+      }
+      expect(insertedArtifacts).toHaveLength(0);
+      expect(mocked.captureSourceCheckpoint).not.toHaveBeenCalled();
+      expect(rpc).toHaveBeenCalledWith(
+        "fail_session_job_attempt",
+        expect.objectContaining({
+          p_error: `${stage === "plan" ? "Plan" : "Build"} produced a ${(available + 1).toLocaleString("en")}-byte artifact, but later attempts can carry only ${available.toLocaleString("en")} more bytes of required context. No artifact was created.`,
+          p_retry: false,
+        }),
+      );
+    },
+  );
+
   it.each(["plan", "build"] as const)(
     "loads routing for the %s stage before its attempt starts",
     async (stage) => {

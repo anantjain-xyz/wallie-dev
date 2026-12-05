@@ -129,6 +129,26 @@ create function pg_temp.memory_manifest(slot integer) returns jsonb language sql
       'status','selected','sha256',encode(sha256(convert_to('é','UTF8')),'hex'),'utf8Bytes',2)),
     'budget',pg_temp.manifest()->'budget' || '{"usedUtf8Bytes":72,"estimatedTokens":72}'::jsonb);
 $$;
+
+-- One UTF-8 byte is one estimated token, so both budgets end at 128 KiB.
+create function pg_temp.sized_manifest(base jsonb, required_bytes integer, max_tokens integer)
+returns jsonb language sql immutable as $$
+  select jsonb_set(base,'{required,0,utf8Bytes}',to_jsonb(required_bytes)) || jsonb_build_object('budget',
+    base->'budget' || jsonb_build_object('maxEstimatedTokens',max_tokens,
+      'usedUtf8Bytes',(base->'budget'->>'usedUtf8Bytes')::integer - 20 + required_bytes,
+      'estimatedTokens',(base->'budget'->>'usedUtf8Bytes')::integer - 20 + required_bytes));
+$$;
+select ok(internal.is_factory_memory_run_context_manifest(pg_temp.sized_manifest(pg_temp.manifest(),131022,131072)),
+  'a required input can spend the whole 128 KiB context budget');
+select ok(internal.is_factory_memory_run_context_manifest(pg_temp.sized_manifest(pg_temp.memory_manifest(101),131020,131072)),
+  'a memory manifest can spend the whole 128 KiB context budget');
+select ok(not internal.is_factory_memory_run_context_manifest(pg_temp.sized_manifest(pg_temp.manifest(),131023,131072)),
+  'context usage cannot exceed 128 KiB');
+select ok(not internal.is_factory_memory_run_context_manifest(pg_temp.sized_manifest(pg_temp.memory_manifest(101),131021,131072)),
+  'memory manifest usage cannot exceed 128 KiB');
+select ok(not internal.is_factory_memory_run_context_manifest(pg_temp.sized_manifest(pg_temp.manifest(),20,131073)),
+  'the estimated token limit cannot exceed the byte limit');
+
 create temp table memory_attempt as select * from pg_temp.initial_attempt('Freeze exact memory');
 select throws_ok($$select pg_temp.pin_context(job_id,run_id,1,pg_temp.memory_manifest(201))
   from memory_attempt$$,'PT409',null,'memory from a foreign factory cannot enter a run manifest');

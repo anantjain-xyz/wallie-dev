@@ -45,7 +45,7 @@ describe("packRunContext", () => {
   it("records explicit production limits and a body-free empty context", () => {
     expect(DEFAULT_RUN_CONTEXT_LIMITS).toEqual({
       maxUtf8Bytes: 128 * 1024,
-      maxEstimatedTokens: 32_768,
+      maxEstimatedTokens: 128 * 1024,
     });
     expect(packRunContext(emptyInput)).toEqual({
       documents: [],
@@ -58,7 +58,7 @@ describe("packRunContext", () => {
         conversation: { throughSequence: 0, olderOmitted: 0, messages: [] },
         budget: {
           maxUtf8Bytes: 128 * 1024,
-          maxEstimatedTokens: 32_768,
+          maxEstimatedTokens: 128 * 1024,
           usedUtf8Bytes: 0,
           estimatedTokens: 0,
         },
@@ -131,6 +131,19 @@ describe("packRunContext", () => {
         expect(error).toMatchObject({ requiredKey: required[1].key });
       }
     }
+  });
+
+  it("fits a required artifact up to the whole 128 KiB production budget", () => {
+    const key = `predecessor/${id(1)}/plan/${id(2)}/${id(3)}/2`;
+    const pack = (bytes: number) =>
+      packRunContext({ ...emptyInput, requiredInputs: [{ key, body: "p".repeat(bytes) }] });
+    for (const bytes of [35_175, 128 * 1024]) {
+      expect(pack(bytes).manifest.budget).toMatchObject({
+        usedUtf8Bytes: bytes,
+        estimatedTokens: bytes,
+      });
+    }
+    expect(() => pack(128 * 1024 + 1)).toThrow(RunContextRequiredInputTooLargeError);
   });
 
   it("keeps required inputs, ordered documents and chronological messages under one exact budget", () => {
@@ -282,7 +295,7 @@ describe("runContextManifestSchema", () => {
       { ...base, required: [{ ...base.required[0], body: "malformed manifest with content" }] },
       { ...base, budget: { ...base.budget, usedUtf8Bytes: 0 } },
       { ...base, budget: { ...base.budget, estimatedTokens: 0 } },
-      { ...base, budget: { ...base.budget, maxEstimatedTokens: 32_769 } },
+      { ...base, budget: { ...base.budget, maxEstimatedTokens: 128 * 1024 + 1 } },
       { ...base, conversation: { ...base.conversation, throughSequence: 0 } },
       {
         ...base,
