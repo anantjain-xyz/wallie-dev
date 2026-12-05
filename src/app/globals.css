@@ -1661,6 +1661,14 @@
   box-shadow: none;
 }
 
+/* A composer highlights its whole frame while files are dragged over it so
+   the textarea and its attachment strip read as one drop target. */
+.ui-composer[data-drag-active="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  background-color: color-mix(in srgb, var(--accent-soft) 55%, var(--surface-sheet));
+}
+
 @media (forced-colors: active) {
   .ui-composer:has(> textarea:focus-visible) {
     outline: 2px solid CanvasText;
@@ -1670,6 +1678,12 @@
 
   .ui-composer > textarea:focus-visible {
     outline: none;
+  }
+
+  .ui-composer[data-drag-active="true"] {
+    outline: 2px dashed Highlight;
+    outline-offset: -2px;
+    box-shadow: none;
   }
 }
 

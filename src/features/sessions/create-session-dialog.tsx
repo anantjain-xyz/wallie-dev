@@ -163,6 +163,23 @@ function fixedRepositoryOption(
     : undefined;
 }
 
+function hasDraggedFiles(dataTransfer: DataTransfer | null | undefined): boolean {
+  if (!dataTransfer) return false;
+  if (dataTransfer.files && dataTransfer.files.length > 0) return true;
+  if (Array.from(dataTransfer.types ?? []).includes("Files")) return true;
+  return Array.from(dataTransfer.items ?? []).some((item) => item.kind === "file");
+}
+
+function extractDroppedFiles(dataTransfer: DataTransfer | null | undefined): File[] {
+  if (!dataTransfer) return [];
+  const files = Array.from(dataTransfer.files ?? []);
+  if (files.length > 0) return files;
+  return Array.from(dataTransfer.items ?? [])
+    .filter((item) => item.kind === "file")
+    .map((item) => item.getAsFile())
+    .filter((file): file is File => file !== null);
+}
+
 const subscribeToNothing = () => () => undefined;
 
 export function preloadSessionRepositories(input: SessionRepositoryCacheKey) {
@@ -407,6 +424,7 @@ function CreateSessionDialogBody({
     setWorkflowCatalog(null);
   }
   const [imageDrafts, setImageDrafts] = useState<SessionImageDraft[]>([]);
+  const [isPromptDragActive, setIsPromptDragActive] = useState(false);
   const [attachmentMessage, setAttachmentMessage] = useState<string | null>(null);
   const [linearDraftUrl, setLinearUrl] = useState("");
   const [linearFieldOpen, setLinearFieldOpen] = useState(false);
@@ -1169,6 +1187,54 @@ function CreateSessionDialogBody({
     manualOverrideChoice,
   );
   const dialogDisabled = isSubmitting || unconfirmed;
+  const atImageLimit = imageDrafts.length >= maxSessionAttachments;
+  const canDropImages = scopeOptionsReady && !dialogDisabled && !atImageLimit;
+  const showPromptDropTarget = isPromptDragActive && canDropImages;
+
+  useEffect(() => {
+    if (!open) setIsPromptDragActive(false);
+  }, [open]);
+
+  useEffect(() => {
+    if (!isPromptDragActive) return;
+    const clearDragState = () => setIsPromptDragActive(false);
+    window.addEventListener("dragend", clearDragState);
+    window.addEventListener("drop", clearDragState);
+    return () => {
+      window.removeEventListener("dragend", clearDragState);
+      window.removeEventListener("drop", clearDragState);
+    };
+  }, [isPromptDragActive]);
+
+  function handlePromptDragEnter(event: React.DragEvent<HTMLDivElement>) {
+    if (!hasDraggedFiles(event.dataTransfer)) return;
+    if (!canDropImages) return;
+    setIsPromptDragActive(true);
+  }
+
+  function handlePromptDragOver(event: React.DragEvent<HTMLDivElement>) {
+    if (!hasDraggedFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = canDropImages ? "copy" : "none";
+    if (canDropImages && !isPromptDragActive) setIsPromptDragActive(true);
+  }
+
+  function handlePromptDragLeave(event: React.DragEvent<HTMLDivElement>) {
+    if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) {
+      return;
+    }
+    setIsPromptDragActive(false);
+  }
+
+  function handlePromptDrop(event: React.DragEvent<HTMLDivElement>) {
+    setIsPromptDragActive(false);
+    const files = extractDroppedFiles(event.dataTransfer);
+    if (files.length === 0 && !hasDraggedFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    if (!scopeOptionsReady || dialogDisabled) return;
+    if (files.length > 0) handleImageFiles(files);
+  }
+
   const factoryOptions = destination.catalog?.factories;
   const factoryUnavailable = Boolean(factoryOptions?.length && destination.unavailable);
   const chooseFactory =
@@ -1460,7 +1526,24 @@ function CreateSessionDialogBody({
               <label className="text-[15px] font-semibold text-foreground" htmlFor="session-prompt">
                 Prompt
               </label>
-              <div className="ui-composer">
+              <div
+                className="ui-composer relative"
+                data-drag-active={showPromptDropTarget ? "true" : undefined}
+                onDragEnter={handlePromptDragEnter}
+                onDragLeave={handlePromptDragLeave}
+                onDragOver={handlePromptDragOver}
+                onDrop={handlePromptDrop}
+              >
+                {showPromptDropTarget ? (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 top-2 z-10 flex justify-center"
+                  >
+                    <span className="rounded-full border border-accent bg-sheet px-3 py-1 text-xs font-medium text-accent shadow-sm">
+                      Drop images to attach
+                    </span>
+                  </div>
+                ) : null}
                 <textarea
                   id="session-prompt"
                   disabled={dialogDisabled}
