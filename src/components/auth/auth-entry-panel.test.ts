@@ -73,8 +73,10 @@ describe("AuthEntryPanel", () => {
     expect(html).toContain('aria-label="Six-digit sign-in code"');
     expect(html).toContain("Verify code");
     expect(html).toContain("ui-button-primary min-h-11 w-full");
-    expect(html).toContain("Back to email entry");
+    expect(html).toContain("Use a different email");
     expect(html).toContain('href="/login?next=%2Fw%2Facme"');
+    expect(html).not.toContain("Back to Wallie");
+    expect(countMatches(html, "<a ")).toBe(1);
     expect(countMatches(html, 'name="tokenDigit"')).toBe(6);
     expect(countMatches(html, 'aria-label="Digit ')).toBe(6);
     expect(countMatches(html, 'inputMode="numeric"')).toBe(6);
@@ -110,7 +112,7 @@ describe("AuthEntryPanel", () => {
 
     expect(html).toContain("Check your email");
     expect(html).toContain("That code didn’t work.");
-    expect(html).toContain("Back to email entry");
+    expect(html).toContain("Use a different email");
     expect(html).toContain("Verify code");
     expect(html).toContain('role="alert" tabindex="-1"');
     expect(countMatches(html, 'name="tokenDigit"')).toBe(6);
@@ -126,7 +128,7 @@ describe("AuthEntryPanel", () => {
     });
 
     expect(countMatches(html, 'name="tokenDigit"')).toBe(6);
-    expect(html).toContain("Back to email entry");
+    expect(html).toContain("Use a different email");
     expect(html).toContain("That sign-in link didn’t work. Try the code from the email.");
     expect(html).not.toContain("Send sign-in email");
     expect(html).not.toContain('name="email"');

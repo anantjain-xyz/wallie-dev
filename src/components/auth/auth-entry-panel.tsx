@@ -1,5 +1,3 @@
-import Link from "next/link";
-
 import { AuthForm } from "@/components/auth/auth-form";
 import { EmailCodeInputs } from "@/components/auth/email-code-inputs";
 import { WallieMark } from "@/components/shared/wallie-mark";
@@ -91,12 +89,6 @@ export function AuthEntryPanel({
             <input type="hidden" name="next" value={next} />
             <EmailCodeInputs />
           </AuthForm>
-          <Link
-            href={loginPath(next)}
-            className="ui-touch-target mt-1 inline-flex min-h-11 items-center rounded-[6px] text-sm font-medium text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            Back to email entry
-          </Link>
         </>
       ) : (
         <>
@@ -130,11 +122,12 @@ export function AuthEntryPanel({
           </AuthForm>
         </>
       )}
+      {/* One way back per step: the code step returns to email entry, where Back to Wallie lives. */}
       <BackLink
-        href="/"
+        href={showEmailCodeForm ? loginPath(next) : "/"}
         className="ui-touch-target mt-4 min-h-11 w-fit rounded-[6px] text-sm text-muted underline decoration-border-strong underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
-        Back to Wallie
+        {showEmailCodeForm ? "Use a different email" : "Back to Wallie"}
       </BackLink>
     </div>
   );
