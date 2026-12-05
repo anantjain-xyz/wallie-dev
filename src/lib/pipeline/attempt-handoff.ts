@@ -26,9 +26,77 @@ const failureMessages = {
   timing_unavailable: "Wallie could not record timing for the owned attempt.",
 };
 
+export type ValidationIncompleteStage =
+  | "plan"
+  | "admit"
+  | "commands"
+  | "browser"
+  | "final_checkpoint"
+  | "persist"
+  | "handoff";
+
+/**
+ * Secret-free description of why validation could not complete on the exact
+ * checkpoint: fixed stage/failure tokens, allowlisted schema field paths, Zod
+ * issue codes, SQLSTATE/PostgREST codes, or error class names. Never raw text.
+ */
+export type ValidationIncompleteDiagnostic = {
+  stage: ValidationIncompleteStage;
+  failure: string;
+  path?: string;
+  issue?: string;
+  errorCode?: string;
+  errorName?: string;
+};
+
+const SAFE_DIAGNOSTIC_TOKEN = /^[a-z][a-z0-9_]{0,63}$/;
+const SAFE_DIAGNOSTIC_PATH =
+  /^(?:[a-zA-Z][a-zA-Z0-9_]{0,31}|\d{1,3})(?:\.(?:[a-zA-Z][a-zA-Z0-9_]{0,31}|\d{1,3})){0,11}$/;
+const SAFE_DATABASE_ERROR_CODE = /^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/;
+const SAFE_ERROR_CLASS_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+
+export function safeDiagnosticErrorName(error: unknown): string | undefined {
+  if (!(error instanceof Error)) return undefined;
+  return SAFE_ERROR_CLASS_NAME.test(error.name) ? error.name : undefined;
+}
+
+export function safeDatabaseErrorCode(error: unknown): string | undefined {
+  if (!error || typeof error !== "object" || !("code" in error)) return undefined;
+  const { code } = error as { code?: unknown };
+  return typeof code === "string" && SAFE_DATABASE_ERROR_CODE.test(code) ? code : undefined;
+}
+
+function formatValidationDiagnostic(diagnostic: ValidationIncompleteDiagnostic): string {
+  const fields = [`stage=${diagnostic.stage}`];
+  if (SAFE_DIAGNOSTIC_TOKEN.test(diagnostic.failure)) fields.push(`failure=${diagnostic.failure}`);
+  if (diagnostic.path && SAFE_DIAGNOSTIC_PATH.test(diagnostic.path))
+    fields.push(`path=${diagnostic.path}`);
+  if (diagnostic.issue && SAFE_DIAGNOSTIC_TOKEN.test(diagnostic.issue))
+    fields.push(`issue=${diagnostic.issue}`);
+  if (diagnostic.errorCode && SAFE_DATABASE_ERROR_CODE.test(diagnostic.errorCode))
+    fields.push(`code=${diagnostic.errorCode}`);
+  if (diagnostic.errorName && SAFE_ERROR_CLASS_NAME.test(diagnostic.errorName))
+    fields.push(`error=${diagnostic.errorName}`);
+  return ` Diagnostic: ${fields.join(" ")}.`;
+}
+
+/** Plain error carrying a secret-free validation diagnostic without changing non-handoff semantics. */
+export class ValidationDiagnosticError extends Error {
+  constructor(
+    message: string,
+    readonly diagnostic: ValidationIncompleteDiagnostic,
+  ) {
+    super(message);
+    this.name = "ValidationDiagnosticError";
+  }
+}
+
 export class AttemptHandoffError extends Error {
-  constructor(readonly code: keyof typeof failureMessages) {
-    super(failureMessages[code]);
+  constructor(
+    readonly code: keyof typeof failureMessages,
+    readonly diagnostic?: ValidationIncompleteDiagnostic,
+  ) {
+    super(failureMessages[code] + (diagnostic ? formatValidationDiagnostic(diagnostic) : ""));
     this.name = "AttemptHandoffError";
   }
 }

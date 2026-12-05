@@ -41,7 +41,7 @@ for that attempt there. Version 1 uses this shape:
 }
 ```
 
-Each command and report has an explicit key. `timeoutSeconds` is between 1 and 300.
+Each command and report has an explicit key. `timeoutSeconds` is between 1 and 86400.
 It is an upper limit for that one command, not time reserved for it. The run
 prompt states how many seconds of validation the attempt guarantees.
 Configuration permits at most 20 commands, 10 reports per command, and 100 asset

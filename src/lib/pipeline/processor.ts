@@ -1594,7 +1594,10 @@ async function runStage(input: {
           })
         : source;
       if (validationWindow && activePhase !== "finalization")
-        throw new AttemptHandoffError("validation_incomplete");
+        throw new AttemptHandoffError("validation_incomplete", {
+          stage: "handoff",
+          failure: "finalization_not_started",
+        });
       const optionalDeadlineMs = Math.min(
         Date.now() + 5_000,
         handoff?.validationDeadlineMs ?? Infinity,
