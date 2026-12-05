@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { readAuthCaptchaSiteKey } from "@/env/server";
+import { readAuthCaptchaSiteKey } from "@/env/auth-captcha";
 import { buildAppUrl } from "@/lib/app-url";
 import { normalizeNextPath } from "@/lib/auth";
 import {

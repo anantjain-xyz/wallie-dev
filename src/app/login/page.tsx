@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 
 import { AuthEntryPanel, emailSendErrorCodes } from "@/components/auth/auth-entry-panel";
 import { SplashShell } from "@/components/auth/splash-shell";
-import { readAuthCaptchaSiteKey } from "@/env/server";
+import { readAuthCaptchaSiteKey } from "@/env/auth-captcha";
 import {
   ensureProfileForUser,
   isWorkspaceInvitationPath,

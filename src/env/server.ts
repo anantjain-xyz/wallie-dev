@@ -8,11 +8,10 @@ import {
   supabasePublicEnvSchema,
   type ClientEnv,
 } from "@/env/client";
+import { authCaptchaEnvSchema } from "@/env/auth-captcha";
 import { deployEnvSchema } from "@/env/deploy";
 import { workerControlEnvSchema } from "@/env/worker";
 import { factoryEventDispatchRelayEnvSchema, workerWakeEnvSchema } from "@/env/cloudflare";
-
-type EnvInput = Record<string, string | undefined>;
 
 const requiredEnvStringSchema = z.string().min(1);
 const optionalEnvStringSchema = z.preprocess(
@@ -39,20 +38,6 @@ export const titleGenerationEnvSchema = z.object({
       .optional(),
   ),
 });
-
-// hCaptcha site key for the sign-in form. Public by design: the matching
-// secret lives in Supabase Auth, which verifies each token.
-export const authCaptchaEnvSchema = z.object({
-  WALLIE_HCAPTCHA_SITE_KEY: optionalEnvStringSchema,
-});
-
-/** Returns the sign-in CAPTCHA site key, or null when CAPTCHA is not configured. */
-export function readAuthCaptchaSiteKey(input: EnvInput = process.env): string | null {
-  const parsed = authCaptchaEnvSchema.safeParse({
-    WALLIE_HCAPTCHA_SITE_KEY: input.WALLIE_HCAPTCHA_SITE_KEY,
-  });
-  return (parsed.success && parsed.data.WALLIE_HCAPTCHA_SITE_KEY?.trim()) || null;
-}
 
 const benchmarkReplayCliSchema = z
   .object({
@@ -140,6 +125,7 @@ export const supabaseAdminEnvSchema = supabasePublicEnvSchema.extend({
   SUPABASE_SECRET_KEY: requiredEnvStringSchema,
 });
 export type SupabaseAdminEnv = z.infer<typeof supabaseAdminEnvSchema>;
+type EnvInput = Record<string, string | undefined>;
 
 export function parseSupabaseAdminEnv(input: EnvInput = process.env): SupabaseAdminEnv {
   const publicEnv = parseSupabasePublicEnv(input);

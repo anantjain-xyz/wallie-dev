@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseServerEnv, readAuthCaptchaSiteKey } from "@/env/server";
+import { parseServerEnv } from "@/env/server";
 
 const validEnv = {
   NEXT_PUBLIC_APP_URL: "http://localhost:3000",
@@ -9,16 +9,6 @@ const validEnv = {
   SUPABASE_SECRET_KEY: "secret-key",
   WALLIE_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
 };
-
-describe("readAuthCaptchaSiteKey", () => {
-  it.each([undefined, "", "   "])("treats %j as CAPTCHA not configured", (value) => {
-    expect(readAuthCaptchaSiteKey({ WALLIE_HCAPTCHA_SITE_KEY: value })).toBeNull();
-  });
-
-  it("reads the site key without the unrelated required server settings", () => {
-    expect(readAuthCaptchaSiteKey({ WALLIE_HCAPTCHA_SITE_KEY: " site-key " })).toBe("site-key");
-  });
-});
 
 describe("parseServerEnv", () => {
   it("accepts the scaffolded required environment variables", () => {
