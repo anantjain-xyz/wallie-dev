@@ -263,6 +263,12 @@ describe("shared interaction accessibility tokens", () => {
     );
   });
 
+  it("keeps decorative keycap borders visible in forced-colors", () => {
+    expect(stylesheet).toMatch(
+      /@media \(forced-colors: active\)\s*\{[\s\S]*?\.ui-kbd\s*\{\s*border: 1px solid currentColor;/u,
+    );
+  });
+
   it("keeps keyboard focus distinct from the forced-colors selected ring without box-shadow", () => {
     const forcedSelectedFocus = stylesheet.match(
       /@media \(forced-colors: active\)\s*\{[^@]*?\.ui-shell-nav-link\[aria-current="page"\]:focus-visible,\s*\.ui-factory-nav-link\[aria-current="page"\]:focus-visible,\s*\.ui-filter-chip-active:focus-visible\s*\{([^}]*)\}/u,
