@@ -16,8 +16,9 @@ export function validationPlanPath(runId: string): string {
 }
 
 /**
- * `guaranteedRunwayMs` is the command time Wallie holds back for this attempt
- * even when the agent uses its whole turn. Omit it when no deadline applies.
+ * `guaranteedRunwayMs` is the validation time Wallie holds back for this attempt
+ * even when the agent uses its whole turn. Source capture and plan pinning run
+ * inside it before the first command. Omit it when no deadline applies.
  */
 export function validationPlanInstructions(runId: string, guaranteedRunwayMs?: number): string {
   const seconds =
@@ -27,7 +28,7 @@ export function validationPlanInstructions(runId: string, guaranteedRunwayMs?: n
       ? []
       : [
           seconds >= 1
-            ? `- All commands share one validation window that opens when you finish. At least ${seconds} seconds are guaranteed for the whole plan; finishing earlier leaves more, up to the rest of this attempt. Wallie runs the commands in order and stops each one at its own timeoutSeconds or at the end of the window, whichever comes first. A command still running when the window ends fails the whole attempt, so choose checks whose combined real run time fits well inside ${seconds} seconds.`
+            ? `- All commands share one validation window that opens when you finish. About ${seconds} seconds are guaranteed for it; finishing earlier leaves more, up to the rest of this attempt. Wallie first captures the source and saves the plan inside that window, then runs the commands in order and stops each one at its own timeoutSeconds or at the end of the window, whichever comes first. A command still running when the window ends fails the whole attempt, so choose checks whose combined real run time fits well inside ${seconds} seconds.`
             : "- Almost no validation time remains in this attempt. Keep the plan to the fewest and fastest checks; a command still running when the validation window ends fails the whole attempt.",
         ];
   return [

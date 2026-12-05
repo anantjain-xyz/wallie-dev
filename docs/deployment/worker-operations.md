@@ -124,7 +124,9 @@ the sandbox, so slow setup cannot spend it on the agent.
 - The run prompt tells the agent the validation time that is guaranteed even
   if it uses its whole turn: the validation part of the reserve less those 32
   seconds. That is 447 seconds for a 30-minute attempt, because the reserve
-  rounds down once setup has used any time. Finishing earlier leaves more.
+  rounds down once setup has used any time. Source capture and plan pinning
+  run inside that window before the first command, so the prompt gives it as
+  an approximate figure. Finishing earlier leaves more.
   GitHub CI and other execution engines keep their own budgets.
 
 If the agent misses handoff, Wallie does not start validation or accept its

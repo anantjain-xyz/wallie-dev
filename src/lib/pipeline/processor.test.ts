@@ -1368,7 +1368,7 @@ describe("processPipelineJob (generic stage runner)", () => {
         validationPlanInstructions: expect.objectContaining({
           source: "run.validationPlanInstructions",
           trust: "trusted",
-          value: expect.stringMatching(/At least 44[78] seconds are guaranteed/),
+          value: expect.stringMatching(/About 44[78] seconds are guaranteed/),
         }),
       }),
     );
