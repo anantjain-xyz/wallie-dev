@@ -1674,3 +1674,85 @@ describe("create-session dialog loading", () => {
     });
   });
 });
+
+describe("ShellHeader keyboard shortcuts", () => {
+  beforeAll(() => {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        addEventListener: vi.fn(),
+        matches: false,
+        media: query,
+        removeEventListener: vi.fn(),
+      })),
+    });
+
+    class ResizeObserverStub {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+
+    vi.stubGlobal("ResizeObserver", ResizeObserverStub);
+  });
+
+  afterEach(async () => {
+    cleanup();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    mocked.pathname = "/w/acme-corp";
+    mocked.prefetch.mockClear();
+    mocked.push.mockClear();
+    mocked.replace.mockClear();
+    mocked.searchParams = new URLSearchParams();
+    window.localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  afterAll(() => {
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(window, "matchMedia");
+  });
+
+  it("navigates with G chords and opens New session on C", async () => {
+    mountShell();
+    await screen.findByRole("link", { name: "Inbox" });
+
+    fireEvent.keyDown(document.body, { key: "g" });
+    fireEvent.keyDown(document.body, { key: "i" });
+    expect(mocked.push).toHaveBeenCalledWith("/w/acme-corp/inbox?factory=factory-1");
+
+    mocked.push.mockClear();
+    fireEvent.keyDown(document.body, { key: "c" });
+    expect(await screen.findByRole("dialog", { name: "New session" })).toBeVisible();
+  });
+
+  it("opens the Keyboard shortcuts dialog with ?", async () => {
+    mountShell();
+    await screen.findByRole("link", { name: "Inbox" });
+
+    fireEvent.keyDown(document.body, { key: "?" });
+    const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+    expect(within(dialog).getByText("New session")).toBeVisible();
+    expect(within(dialog).getByText("Inbox")).toBeVisible();
+
+    fireEvent.keyDown(document.body, { key: "?" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull(),
+    );
+  });
+
+  it("does not fire shortcuts while typing", async () => {
+    mountShell();
+    await screen.findByRole("link", { name: "Inbox" });
+    const input = document.createElement("input");
+    document.body.append(input);
+    input.focus();
+
+    fireEvent.keyDown(input, { key: "g" });
+    fireEvent.keyDown(input, { key: "i" });
+
+    expect(mocked.push).not.toHaveBeenCalled();
+    input.remove();
+  });
+});

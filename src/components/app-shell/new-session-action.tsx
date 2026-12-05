@@ -12,6 +12,7 @@ import {
 
 import { PlusIcon } from "@/components/shared/icons/plus-icon";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import {
   finishInteraction,
   interactionRouteTemplateForPath,
@@ -210,6 +211,7 @@ export function NewSessionButton({
   return (
     <button
       aria-describedby={describedBy}
+      aria-keyshortcuts={appearance && !disabledReason ? "c" : undefined}
       aria-label="New session"
       className={cn(
         appearance === "quiet" ? "ui-button" : "ui-button-primary",
@@ -230,6 +232,13 @@ export function NewSessionButton({
     >
       <PlusIcon className="h-3.5 w-3.5" />
       <span className={appearance ? undefined : "hidden lg:inline"}>New session</span>
+      {appearance && !disabledReason ? (
+        <ShortcutHint
+          className="ms-0.5"
+          keys={["C"]}
+          tone={appearance === "quiet" ? "on-control" : "on-primary"}
+        />
+      ) : null}
     </button>
   );
 }

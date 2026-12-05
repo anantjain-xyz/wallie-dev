@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, type Ref } from "react";
+import { useCallback, useMemo, useState, type Ref } from "react";
 
+import { useRegisterShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
+import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
 import {
   FILTER_CONTROL_CLASS,
   FILTER_SEARCH_CLASS,
@@ -62,6 +64,25 @@ export function SessionsSearchForm({
   const value = draft.trim();
   const disabled = pending || value === appliedQuery.trim();
   const buttonClass = cn("ui-button shrink-0 px-2.5 md:px-3", FILTER_CONTROL_CLASS);
+  const focusSearch = useCallback(() => {
+    const element = typeof inputRef === "function" ? null : inputRef?.current;
+    element?.focus();
+  }, [inputRef]);
+  const searchShortcuts = useMemo<RegisteredShortcut[]>(
+    () => [
+      {
+        ariaKeyShortcuts: "/",
+        id: "focus-sessions-search",
+        keys: ["/"],
+        label: "Search sessions",
+        onTrigger: focusSearch,
+        section: "page",
+        sequence: ["/"],
+      },
+    ],
+    [focusSearch],
+  );
+  useRegisterShortcuts("sessions-search", searchShortcuts);
 
   return (
     <form
@@ -87,6 +108,7 @@ export function SessionsSearchForm({
           onChange={(event) => onDraftChange(event.target.value)}
           placeholder={placeholder}
           ref={inputRef}
+          shortcutHint="/"
           value={draft}
         />
         <button className={buttonClass} disabled={disabled} type="submit">

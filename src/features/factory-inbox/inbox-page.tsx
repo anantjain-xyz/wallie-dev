@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { TimeDisplay } from "@/components/shared/time-display";
+import { useRegisterShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
+import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { EmptyState } from "@/components/ui/page-sections";
 import { PageHeader } from "@/components/ui/page-shell";
@@ -109,6 +111,40 @@ export function FactoryInboxPage({
   const inbox = view.kind === "ready" ? view.inbox : null;
   const scope = { factory: factoryId ?? "all", kind };
   const returnTo = workspaceInboxPath(workspaceSlug, { ...scope, cursor: cursor ?? undefined });
+  const inboxViewIndex = INBOX_VIEWS.findIndex((entry) => entry.kind === kind);
+  const previousInboxView = inboxViewIndex > 0 ? INBOX_VIEWS[inboxViewIndex - 1] : undefined;
+  const nextInboxView =
+    inboxViewIndex >= 0 && inboxViewIndex < INBOX_VIEWS.length - 1
+      ? INBOX_VIEWS[inboxViewIndex + 1]
+      : undefined;
+  const navigateToInboxView = (target: (typeof INBOX_VIEWS)[number]) => {
+    router.push(workspaceInboxPath(workspaceSlug, { ...scope, kind: target.kind }), {
+      scroll: false,
+    });
+  };
+  const inboxShortcuts: RegisteredShortcut[] = [
+    {
+      ariaKeyShortcuts: "[",
+      enabled: Boolean(previousInboxView),
+      id: "previous-inbox-view",
+      keys: ["["],
+      label: "Previous Inbox view",
+      onTrigger: previousInboxView ? () => navigateToInboxView(previousInboxView) : undefined,
+      section: "page",
+      sequence: ["["],
+    },
+    {
+      ariaKeyShortcuts: "]",
+      enabled: Boolean(nextInboxView),
+      id: "next-inbox-view",
+      keys: ["]"],
+      label: "Next Inbox view",
+      onTrigger: nextInboxView ? () => navigateToInboxView(nextInboxView) : undefined,
+      section: "page",
+      sequence: ["]"],
+    },
+  ];
+  useRegisterShortcuts("inbox-views", inboxShortcuts);
 
   useEffect(() => {
     let active = true;
