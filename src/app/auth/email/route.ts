@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { readAuthCaptchaSiteKey } from "@/env/server";
 import { buildAppUrl } from "@/lib/app-url";
 import { normalizeNextPath } from "@/lib/auth";
 import {
@@ -58,6 +59,20 @@ export async function POST(request: NextRequest) {
     return redirectToEntry(request, next, { error: "email_sign_in_failed" });
   }
 
+  // With CAPTCHA configured, Supabase Auth rejects sends without a token. Stop
+  // scripted posts here instead of spending an Auth request on them.
+  const captchaToken = readAuthCaptchaSiteKey()
+    ? String(formData.get("captchaToken") ?? "").trim()
+    : null;
+  if (captchaToken === "") {
+    return redirectToEntry(
+      request,
+      next,
+      { error: "captcha_failed" },
+      { kind: "retry", address: email },
+    );
+  }
+
   const supabase = await createSupabaseServerClient();
   const confirmUrl = buildAppUrl("/auth/confirm");
   const continuation = createSessionSearchContinuation(
@@ -72,6 +87,7 @@ export async function POST(request: NextRequest) {
     email,
     options: {
       emailRedirectTo: confirmUrl.toString(),
+      ...(captchaToken ? { captchaToken } : {}),
     },
   });
 
@@ -79,7 +95,7 @@ export async function POST(request: NextRequest) {
     return redirectToEntry(
       request,
       next,
-      { error: "email_sign_in_failed" },
+      { error: error.code === "captcha_failed" ? "captcha_failed" : "email_sign_in_failed" },
       {
         kind: "retry",
         address: email,

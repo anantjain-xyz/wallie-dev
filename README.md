@@ -450,6 +450,7 @@ Fill in the required values. Integration variables can be left blank until you c
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Yes      | Supabase anon / publishable key                                                                                                                            |
 | `SUPABASE_SECRET_KEY`                  | Yes      | Supabase service role key                                                                                                                                  |
 | `WALLIE_ENCRYPTION_KEY`                | Yes      | Hex (64+ chars) or base64 (43+ chars) secret used for AES-256-GCM at-rest encryption                                                                       |
+| `WALLIE_HCAPTCHA_SITE_KEY`             | No       | hCaptcha site key for the sign-in CAPTCHA. Leave unset locally; see the self-hosting guide before enabling it.                                             |
 | `GITHUB_APP_ID`                        | GitHub   | GitHub App "General" -> "App ID"                                                                                                                           |
 | `GITHUB_APP_CLIENT_ID`                 | GitHub   | GitHub App Client ID for installation ownership authorization                                                                                              |
 | `GITHUB_APP_CLIENT_SECRET`             | GitHub   | GitHub App client secret (server only)                                                                                                                     |

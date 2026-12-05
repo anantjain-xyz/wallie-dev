@@ -71,6 +71,13 @@ See [Next.js runtime environment guidance](https://nextjs.org/docs/app/guides/se
    `supabase db push` runs the baseline migration plus all forward migrations against your hosted database. Do **not** load `supabase/seed.sql` — that's local development demo data.
 
 3. **Auth:** in **Authentication → URL Configuration**, set the **Site URL** to your production origin (e.g. `https://wallie.example.com`) and add the email/magic-link/invite callback to **Redirect URLs**. The app's email sign-in and workspace invites redirect to `/auth/confirm`, sometimes with `?next=...`; allow-list `https://wallie.example.com/auth/confirm**` to cover both forms. Supabase ignores `redirectTo` URLs that aren't allow-listed, which would silently break login and invite acceptance. Enable email sign-in. If you want the branded emails, copy the templates from `supabase/templates/auth/` into **Authentication → Email Templates**.
+   **Sign-in CAPTCHA (recommended):** the sign-in form emails any address it is given, so automated submissions can send mail to strangers and damage your sender reputation. To require an hCaptcha check:
+   1. Create a site in the hCaptcha dashboard and copy its site key and your account secret.
+   2. Set `WALLIE_HCAPTCHA_SITE_KEY` to the site key in every environment that uses this Supabase project, including previews, and deploy.
+   3. In **Authentication → Attack Protection**, enable CAPTCHA protection with the hCaptcha provider and the secret.
+
+   Supabase enforces CAPTCHA for the whole project: while it is enabled, email sign-in fails in any environment that lacks the site key, so do step 2 first. The check is invisible unless hCaptcha decides the visitor must solve a challenge. Workspace invitations and 6-digit code verification are not challenged.
+
 4. From **Project Settings → API**, collect:
    - Project URL → `NEXT_PUBLIC_SUPABASE_URL`
    - Publishable / anon key → `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
@@ -100,6 +107,7 @@ For the packaged Docker image and runtime configuration smoke check, see [Web co
    | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`                               | From step 1                                                |
    | `SUPABASE_SECRET_KEY`                                                | From step 1                                                |
    | `WALLIE_ENCRYPTION_KEY`                                              | From step 2                                                |
+   | `WALLIE_HCAPTCHA_SITE_KEY`                                           | Optional hCaptcha site key from step 1                     |
    | `GITHUB_APP_CLIENT_ID` / `GITHUB_APP_CLIENT_SECRET`                  | From step 5; required for new connections                  |
    | `GITHUB_APP_ID` / `GITHUB_APP_PRIVATE_KEY` / `GITHUB_WEBHOOK_SECRET` | From step 5                                                |
    | `WALLIE_ENABLED_SANDBOX_PROVIDERS`                                   | Start with `vercel`; add `e2b`, then `daytona` to roll out |

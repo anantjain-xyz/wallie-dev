@@ -11,14 +11,22 @@ const signInIncomplete = "Sign-in didn’t finish. Request a new sign-in email."
 const authErrorMessages = {
   auth_callback_failed: signInIncomplete,
   auth_confirmation_failed: "That sign-in link didn’t work. Request a new email.",
+  captcha_failed: "The security check didn’t finish. Try sending the sign-in email again.",
   email_code_failed: "That code didn’t work. Check all 6 digits or request a new email.",
   email_sign_in_failed: "We couldn’t send the sign-in email. Check your address and try again.",
   invalid_provider: "That sign-in method isn’t available. Use your email to sign in.",
   oauth_sign_in_failed: "That sign-in method couldn’t start. Use your email to sign in.",
 } as const;
 
+/** Errors from a failed send, after which the form offers the same address again. */
+export const emailSendErrorCodes: ReadonlySet<string> = new Set([
+  "captcha_failed",
+  "email_sign_in_failed",
+]);
+
 type AuthEntryPanelProps = {
   canUseEmailCode?: boolean;
+  captchaSiteKey?: string | null;
   errorCode?: string | null;
   next: string;
   retryEmail?: string;
@@ -29,6 +37,7 @@ const emailCodeFallbackErrors = new Set(["auth_confirmation_failed", "email_code
 
 export function AuthEntryPanel({
   canUseEmailCode = false,
+  captchaSiteKey,
   errorCode,
   next,
   retryEmail,
@@ -103,6 +112,7 @@ export function AuthEntryPanel({
           <AuthForm
             action="/auth/email"
             ariaLabelledBy="sign-in-heading"
+            captchaSiteKey={captchaSiteKey}
             className="grid gap-3"
             feedback={feedback}
             pendingLabel="Sending sign-in email…"
@@ -115,7 +125,9 @@ export function AuthEntryPanel({
                 aria-describedby="email-delivery"
                 type="email"
                 name="email"
-                defaultValue={errorCode === "email_sign_in_failed" ? retryEmail : undefined}
+                defaultValue={
+                  errorCode && emailSendErrorCodes.has(errorCode) ? retryEmail : undefined
+                }
                 required
                 autoComplete="email"
                 inputMode="email"

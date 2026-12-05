@@ -12,6 +12,8 @@ import { deployEnvSchema } from "@/env/deploy";
 import { workerControlEnvSchema } from "@/env/worker";
 import { factoryEventDispatchRelayEnvSchema, workerWakeEnvSchema } from "@/env/cloudflare";
 
+type EnvInput = Record<string, string | undefined>;
+
 const requiredEnvStringSchema = z.string().min(1);
 const optionalEnvStringSchema = z.preprocess(
   (value) => (typeof value === "string" && value.trim().length === 0 ? undefined : value),
@@ -37,6 +39,20 @@ export const titleGenerationEnvSchema = z.object({
       .optional(),
   ),
 });
+
+// hCaptcha site key for the sign-in form. Public by design: the matching
+// secret lives in Supabase Auth, which verifies each token.
+export const authCaptchaEnvSchema = z.object({
+  WALLIE_HCAPTCHA_SITE_KEY: optionalEnvStringSchema,
+});
+
+/** Returns the sign-in CAPTCHA site key, or null when CAPTCHA is not configured. */
+export function readAuthCaptchaSiteKey(input: EnvInput = process.env): string | null {
+  const parsed = authCaptchaEnvSchema.safeParse({
+    WALLIE_HCAPTCHA_SITE_KEY: input.WALLIE_HCAPTCHA_SITE_KEY,
+  });
+  return (parsed.success && parsed.data.WALLIE_HCAPTCHA_SITE_KEY?.trim()) || null;
+}
 
 const benchmarkReplayCliSchema = z
   .object({
@@ -86,6 +102,7 @@ export const serverEnvSchema = z.object({
   ...deployEnvSchema.shape,
   ...workerControlEnvSchema.shape,
   ...titleGenerationEnvSchema.shape,
+  ...authCaptchaEnvSchema.shape,
   GITHUB_APP_ID: optionalEnvStringSchema,
   GITHUB_APP_CLIENT_ID: optionalEnvStringSchema,
   GITHUB_APP_CLIENT_SECRET: optionalEnvStringSchema,
@@ -123,7 +140,6 @@ export const supabaseAdminEnvSchema = supabasePublicEnvSchema.extend({
   SUPABASE_SECRET_KEY: requiredEnvStringSchema,
 });
 export type SupabaseAdminEnv = z.infer<typeof supabaseAdminEnvSchema>;
-type EnvInput = Record<string, string | undefined>;
 
 export function parseSupabaseAdminEnv(input: EnvInput = process.env): SupabaseAdminEnv {
   const publicEnv = parseSupabasePublicEnv(input);
@@ -147,6 +163,7 @@ export function parseServerEnv(input: EnvInput = process.env): ServerEnv {
     WALLIE_ORDERED_RUN_CAPTURE_ENABLED: input.WALLIE_ORDERED_RUN_CAPTURE_ENABLED,
     OPENROUTER_API_KEY: input.OPENROUTER_API_KEY,
     WALLIE_TITLE_MODEL: input.WALLIE_TITLE_MODEL,
+    WALLIE_HCAPTCHA_SITE_KEY: input.WALLIE_HCAPTCHA_SITE_KEY,
     GITHUB_APP_ID: input.GITHUB_APP_ID,
     GITHUB_APP_CLIENT_ID: input.GITHUB_APP_CLIENT_ID,
     GITHUB_APP_CLIENT_SECRET: input.GITHUB_APP_CLIENT_SECRET,
