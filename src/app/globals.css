@@ -706,6 +706,11 @@
     background: color-mix(in srgb, var(--danger-soft) 90%, var(--danger));
   }
 
+  /* Decorative keycap badges used by keyboard shortcut hints. */
+  .ui-kbd {
+    border: 1px solid transparent;
+  }
+
   .ui-dropdown {
     @apply absolute top-full z-50 mt-1 min-w-[180px] rounded-[10px] border border-border bg-overlay py-1;
     box-shadow: var(--shadow-elevated);
@@ -1330,6 +1335,11 @@
 
   .ui-status-progress-value {
     background: Highlight;
+  }
+
+  /* Fills and borders flatten in forced colors; keep keycaps legible. */
+  .ui-kbd {
+    border: 1px solid currentColor;
   }
 
   /* Fills are discarded in forced colors, so selected navigation and chips

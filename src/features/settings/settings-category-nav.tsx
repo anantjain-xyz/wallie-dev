@@ -5,6 +5,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
+import { useRegisterShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
+import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
 import { useFactoryManagementLeaveGuard } from "@/features/settings/islands/factory-management-navigation";
 import {
   FACTORY_ROW_ANCHOR_PREFIX,
@@ -176,6 +178,47 @@ export function SettingsCategoryNav({
       });
     });
   }, []);
+
+  const navigateToCategory = useCallback(
+    (category: SettingsCategory) => {
+      if (category === activeCategory) return;
+      if ((category === "personal" && stopPersonalNavigation()) || !confirmFactoryLeave()) return;
+      setOpenCategory(null);
+      router.push(`/w/${workspaceSlug}/settings?category=${category}`);
+    },
+    [activeCategory, confirmFactoryLeave, router, stopPersonalNavigation, workspaceSlug],
+  );
+
+  const categoryIndex = SETTINGS_CATEGORY_LINKS.findIndex(({ id }) => id === activeCategory);
+  const previousCategory =
+    categoryIndex > 0 ? SETTINGS_CATEGORY_LINKS[categoryIndex - 1] : undefined;
+  const nextCategory =
+    categoryIndex >= 0 && categoryIndex < SETTINGS_CATEGORY_LINKS.length - 1
+      ? SETTINGS_CATEGORY_LINKS[categoryIndex + 1]
+      : undefined;
+  const categoryShortcuts: RegisteredShortcut[] = [
+    {
+      ariaKeyShortcuts: "[",
+      enabled: Boolean(previousCategory),
+      id: "previous-settings-category",
+      keys: ["["],
+      label: "Previous settings category",
+      onTrigger: previousCategory ? () => navigateToCategory(previousCategory.id) : undefined,
+      section: "page",
+      sequence: ["["],
+    },
+    {
+      ariaKeyShortcuts: "]",
+      enabled: Boolean(nextCategory),
+      id: "next-settings-category",
+      keys: ["]"],
+      label: "Next settings category",
+      onTrigger: nextCategory ? () => navigateToCategory(nextCategory.id) : undefined,
+      section: "page",
+      sequence: ["]"],
+    },
+  ];
+  useRegisterShortcuts("settings-categories", categoryShortcuts);
 
   useEffect(() => {
     const submenu = settingsCategorySubmenu(activeCategory, canManage);

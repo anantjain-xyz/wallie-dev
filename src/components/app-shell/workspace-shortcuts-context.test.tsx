@@ -1,0 +1,122 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import "@testing-library/jest-dom/vitest";
+import { useMemo } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  useWorkspaceShortcuts,
+  WorkspaceShortcutsProvider,
+} from "@/components/app-shell/workspace-shortcuts-context";
+import { OVERLAY_ROOT_ID } from "@/components/ui/portal-root";
+import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
+
+function Toggle() {
+  const { enabled, setEnabled } = useWorkspaceShortcuts();
+  return (
+    <button onClick={() => setEnabled(!enabled)} type="button">
+      {enabled ? "enabled" : "disabled"}
+    </button>
+  );
+}
+
+function Harness({ onInbox, onNewSession }: { onInbox: () => void; onNewSession: () => void }) {
+  const shortcuts = useMemo<RegisteredShortcut[]>(
+    () => [
+      {
+        ariaKeyShortcuts: "c",
+        id: "new-session",
+        keys: ["C"],
+        label: "New session",
+        onTrigger: onNewSession,
+        section: "actions",
+        sequence: ["c"],
+      },
+      {
+        ariaKeyShortcuts: "g i",
+        id: "inbox",
+        keys: ["G", "I"],
+        label: "Inbox",
+        onTrigger: onInbox,
+        section: "navigation",
+        sequence: ["g", "i"],
+      },
+    ],
+    [onInbox, onNewSession],
+  );
+
+  return (
+    <WorkspaceShortcutsProvider shortcuts={shortcuts}>
+      <input aria-label="Prompt" data-testid="prompt" />
+      <Toggle />
+    </WorkspaceShortcutsProvider>
+  );
+}
+
+describe("WorkspaceShortcutsProvider", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    const root = document.createElement("div");
+    root.id = OVERLAY_ROOT_ID;
+    document.body.append(root);
+  });
+
+  afterEach(() => {
+    cleanup();
+    document.getElementById(OVERLAY_ROOT_ID)?.remove();
+    vi.clearAllMocks();
+  });
+
+  it("triggers single-key and chord shortcuts", () => {
+    const onNewSession = vi.fn();
+    const onInbox = vi.fn();
+    render(<Harness onInbox={onInbox} onNewSession={onNewSession} />);
+
+    fireEvent.keyDown(document.body, { key: "c" });
+    expect(onNewSession).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(document.body, { key: "g" });
+    expect(onInbox).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "i" });
+    expect(onInbox).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores shortcuts while typing in an editable field", () => {
+    const onNewSession = vi.fn();
+    render(<Harness onInbox={vi.fn()} onNewSession={onNewSession} />);
+
+    fireEvent.keyDown(screen.getByTestId("prompt"), { key: "c" });
+    expect(onNewSession).not.toHaveBeenCalled();
+  });
+
+  it("ignores shortcuts while another overlay is open", () => {
+    const onNewSession = vi.fn();
+    render(<Harness onInbox={vi.fn()} onNewSession={onNewSession} />);
+
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    document.getElementById(OVERLAY_ROOT_ID)?.append(dialog);
+
+    fireEvent.keyDown(document.body, { key: "c" });
+    expect(onNewSession).not.toHaveBeenCalled();
+  });
+
+  it("pauses dispatch when single-key shortcuts are disabled", () => {
+    const onNewSession = vi.fn();
+    const onInbox = vi.fn();
+    render(<Harness onInbox={onInbox} onNewSession={onNewSession} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "enabled" }));
+    fireEvent.keyDown(document.body, { key: "c" });
+    fireEvent.keyDown(document.body, { key: "g" });
+    fireEvent.keyDown(document.body, { key: "i" });
+
+    expect(onNewSession).not.toHaveBeenCalled();
+    expect(onInbox).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "disabled" }));
+    fireEvent.keyDown(document.body, { key: "c" });
+    expect(onNewSession).toHaveBeenCalledTimes(1);
+  });
+});
