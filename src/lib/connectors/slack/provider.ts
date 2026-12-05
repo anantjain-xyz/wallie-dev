@@ -4,6 +4,8 @@ import { createHash, createPublicKey, verify } from "node:crypto";
 
 import { z } from "zod/v4";
 
+import { fetchRefusingRedirects } from "@/lib/http/refuse-redirects";
+
 import {
   slackAppIdSchema as appId,
   slackChannelIdSchema as channelId,
@@ -244,12 +246,11 @@ async function readJson(
   signal: AbortSignal,
 ) {
   try {
-    const response = await fetcher(url, {
-      ...options,
-      signal,
-      redirect: "error",
-      cache: "no-store",
-    });
+    const response = await fetchRefusingRedirects(
+      url,
+      { ...options, signal, cache: "no-store" },
+      fetcher,
+    );
     if (response.status === 429) throw new SlackProviderError("rate_limited");
     if (response.status === 401 || response.status === 403) {
       throw new SlackProviderError("access_denied");

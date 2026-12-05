@@ -1,6 +1,7 @@
 import "server-only";
 
 import { factoryEventDispatchRelayEnvSchema } from "@/env/cloudflare";
+import { fetchRefusingRedirects } from "@/lib/http/refuse-redirects";
 
 export async function requestFactoryEventDispatch(env: unknown) {
   const config = factoryEventDispatchRelayEnvSchema.safeParse(env);
@@ -13,10 +14,9 @@ export async function requestFactoryEventDispatch(env: unknown) {
   if (!url || !secret) throw new Error("The event dispatch relay is unavailable.");
 
   try {
-    const response = await fetch(url, {
+    const response = await fetchRefusingRedirects(url, {
       method: "POST",
       headers: { Authorization: `Bearer ${secret}` },
-      redirect: "error",
       signal: AbortSignal.timeout(55_000),
     });
     await response.body?.cancel();
