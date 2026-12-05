@@ -53,14 +53,21 @@ describe("sessions view preference storage", () => {
     expect(readSessionsViewPreference()).toBeNull();
   });
 
-  it("tolerates a throwing setItem and still notifies subscribers", () => {
+  it("retains the requested view when setItem fails", () => {
+    window.localStorage.setItem(SESSIONS_VIEW_STORAGE_KEY, "list");
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("blocked");
     });
-    const listener = vi.fn();
+    let observed: string | null = null;
+    const listener = vi.fn(() => {
+      observed = readSessionsViewPreference();
+    });
     const unsubscribe = subscribeSessionsViewPreference(listener);
     writeSessionsViewPreference("board");
     expect(listener).toHaveBeenCalledOnce();
+    expect(observed).toBe("board");
+    expect(window.localStorage.getItem(SESSIONS_VIEW_STORAGE_KEY)).toBe("list");
+    expect(readSessionsViewPreference()).toBe("board");
     unsubscribe();
   });
 
