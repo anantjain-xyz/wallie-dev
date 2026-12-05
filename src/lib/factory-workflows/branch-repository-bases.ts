@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { mintSandboxRepositoryToken } from "@/features/github/sandbox-token";
+import { fetchRefusingRedirects } from "@/lib/http/refuse-redirects";
 
 import type { Database } from "@/lib/supabase/database.types";
 
@@ -38,7 +39,7 @@ async function observeRepositoryBase(scope: Observation, signal: AbortSignal): P
     "User-Agent": "Wallie",
     "X-GitHub-Api-Version": "2022-11-28",
   };
-  const repository = await fetch(url, { headers, redirect: "error", signal });
+  const repository = await fetchRefusingRedirects(url, { headers, signal });
   if (!repository.ok) throw new Error("The branch repository is unavailable.");
   const identity = repositoryIdentity.parse(await repository.json());
   if (
@@ -48,11 +49,10 @@ async function observeRepositoryBase(scope: Observation, signal: AbortSignal): P
   ) {
     throw new Error("The branch repository identity changed.");
   }
-  const response = await fetch(`${url}/branches/${encodeURIComponent(scope.base_branch)}`, {
-    headers,
-    redirect: "error",
-    signal,
-  });
+  const response = await fetchRefusingRedirects(
+    `${url}/branches/${encodeURIComponent(scope.base_branch)}`,
+    { headers, signal },
+  );
   if (!response.ok) throw new Error("The branch repository base is unavailable.");
   const branch = branchIdentity.parse(await response.json());
   if (branch.name !== scope.base_branch) throw new Error("The branch repository base changed.");

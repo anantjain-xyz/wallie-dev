@@ -175,7 +175,7 @@ describe("issued foreman OpenAI transport", () => {
         "Content-Type": "application/json",
         Accept: "application/json",
       },
-      redirect: "error",
+      redirect: "manual",
       cache: "no-store",
     });
     expect(JSON.parse(String(init?.body))).toEqual({

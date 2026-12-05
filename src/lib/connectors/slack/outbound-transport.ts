@@ -1,5 +1,7 @@
 import { z } from "zod/v4";
 
+import { fetchRefusingRedirects } from "@/lib/http/refuse-redirects";
+
 const slackOrigin = "https://slack.com";
 const requestTimeoutMs = 5_000;
 const clockSkewMs = 60_000;
@@ -306,16 +308,19 @@ async function slackCall(
   const url = new URL(`/api/${method}`, slackOrigin);
   if ("query" in request) url.search = request.query.toString();
   try {
-    const response = await scope.fetcher(url, {
-      ...("body" in request ? { method: "POST", body: request.body } : { method: "GET" }),
-      headers: {
-        Authorization: `Bearer ${scope.botToken}`,
-        ...("body" in request ? { "Content-Type": "application/json; charset=utf-8" } : {}),
+    const response = await fetchRefusingRedirects(
+      url,
+      {
+        ...("body" in request ? { method: "POST", body: request.body } : { method: "GET" }),
+        headers: {
+          Authorization: `Bearer ${scope.botToken}`,
+          ...("body" in request ? { "Content-Type": "application/json; charset=utf-8" } : {}),
+        },
+        cache: "no-store",
+        signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
       },
-      cache: "no-store",
-      redirect: "error",
-      signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
-    });
+      scope.fetcher,
+    );
     const result = await readSlackResponse(response);
     const after = await checkAuthority(scope, signal);
     if (after === "current") return result;
