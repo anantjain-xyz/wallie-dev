@@ -2257,6 +2257,96 @@ describe("processPipelineJob (generic stage runner)", () => {
     },
   );
 
+  it.each([
+    { overBy: 0, outcome: "success" },
+    { overBy: 1, outcome: "error" },
+  ] as const)(
+    "ends a pinned attempt in $outcome when its artifact is $overBy bytes over the context budget",
+    async ({ overBy, outcome }) => {
+      const id = (suffix: number) => `77b00000-0000-4000-8000-${String(suffix).padStart(12, "0")}`;
+      const [stageId, pipelineId, repositoryId, revisionId] = [1, 2, 3, 4].map(id);
+      const original = { title: "Initial title", promptMd: "Initial user prompt" };
+      const available = 128 * 1024 - Buffer.byteLength(original.title + original.promptMd);
+      const finalOutput = "p".repeat(available + overBy);
+      mocked.createAgentRunner.mockReturnValue(
+        makeRunner([{ type: "completion", taskComplete: true, summary: "Done", finalOutput }]),
+      );
+      const { definitionJson, canonicalDigest } = serializeFactoryDefinition({
+        schemaVersion: 1,
+        kind: "serial",
+        pipelineId,
+        repositoryId,
+        sandboxProvider: "vercel",
+        agent: {
+          provider: "codex",
+          model: "gpt-5.5",
+          effort: "low",
+          concurrencyLimit: 2,
+          stallTimeoutMs: 120000,
+          maxRetries: 2,
+          maxTurns: 17,
+        },
+        operatingRulesMd: "",
+        operatingRuleStageIds: [],
+        executionPolicyRevisionId: null,
+        deliveryPolicyRevisionId: null,
+        skillIds: [],
+        toolIds: [],
+        stages: [
+          {
+            id: stageId,
+            slug: "plan",
+            name: "Plan",
+            description: "",
+            promptTemplateMd: "Plan.",
+            anyoneCanApprove: false,
+            approverMemberIds: [],
+            previousStageIds: [],
+          },
+        ],
+      });
+      const { admin, rpc, insertedArtifacts } = buildAdminMock({
+        session: baseSession({
+          execute_pinned_definition: true,
+          factory_definition_provenance: "pinned",
+          factory_definition_revision_id: revisionId,
+          pipeline_id: pipelineId,
+          current_stage_id: stageId,
+          github_repository_id: repositoryId,
+        }),
+        pinnedDefinition: { definition_json: definitionJson, canonical_digest: canonicalDigest },
+        originalInput: {
+          original_title: original.title,
+          original_prompt_md: original.promptMd,
+          definition_revision_id: revisionId,
+          github_repository_id: repositoryId,
+        },
+        priorGitInput: { repository_id: repositoryId },
+        githubRepositories: [{ id: repositoryId, full_name: "acme/app", default_branch: "main" }],
+      });
+
+      const result = await processPipelineJob({
+        admin,
+        job: baseJob({ stage_id: stageId, trigger_type: "manual_run" }),
+      });
+
+      expect(result.result).toBe(outcome);
+      if (outcome === "success") {
+        expect(insertedArtifacts[0]?.artifact_json).toBe(finalOutput);
+        return;
+      }
+      expect(insertedArtifacts).toHaveLength(0);
+      expect(mocked.captureSourceCheckpoint).not.toHaveBeenCalled();
+      expect(rpc).toHaveBeenCalledWith(
+        "fail_session_job_attempt",
+        expect.objectContaining({
+          p_error: `Plan produced a ${(available + 1).toLocaleString("en")}-byte artifact, but later attempts can carry only ${available.toLocaleString("en")} more bytes of required context. No artifact was created.`,
+          p_retry: false,
+        }),
+      );
+    },
+  );
+
   it.each(["plan", "build"] as const)(
     "loads routing for the %s stage before its attempt starts",
     async (stage) => {

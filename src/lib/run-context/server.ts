@@ -13,9 +13,18 @@ import { untrustedPromptValue } from "@/lib/pipeline/prompt-safety";
 import type { SpecificationPromptContext } from "@/lib/prompt-templates";
 import type { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
-import { runContextManifestSchema, type RunContextManifest } from "./contracts";
+import {
+  DEFAULT_RUN_CONTEXT_LIMITS,
+  runContextManifestSchema,
+  type RunContextManifest,
+} from "./contracts";
 import { formatRunContextMessage } from "./conversation";
-import { factoryMemoryPromptValue, fingerprintRunContextInput, packRunContext } from "./packing";
+import {
+  factoryMemoryPromptValue,
+  fingerprintRunContextInput,
+  packRunContext,
+  RunContextArtifactTooLargeError,
+} from "./packing";
 
 const maxConversationMessages = 32;
 
@@ -112,6 +121,37 @@ export function requiredRunContextInputs(input: {
     }
   }
   return required;
+}
+
+/**
+ * Every later attempt carries the title, the prompt and each approved
+ * predecessor as required inputs. Report an artifact those inputs leave no
+ * room for while its own stage can still be rerun.
+ */
+export function artifactRunContextOverflow(input: {
+  stage: { id: string; name: string };
+  artifactMarkdown: string;
+  sessionPrompt: { title: string; promptMd: string };
+  predecessors: AttemptPredecessor[];
+  predecessorText: Record<string, string>;
+}) {
+  const { stage, artifactMarkdown, sessionPrompt, predecessorText } = input;
+  const carried = requiredRunContextInputs({
+    sessionPrompt,
+    feedback: null,
+    // A rerun replaces this stage's own earlier artifact.
+    predecessors: input.predecessors.filter(({ stageId }) => stageId !== stage.id),
+    predecessorText,
+  });
+  const { maxUtf8Bytes, maxEstimatedTokens } = DEFAULT_RUN_CONTEXT_LIMITS;
+  const available = carried.reduce(
+    (remaining, { body }) => remaining - fingerprintRunContextInput(body).utf8Bytes,
+    Math.min(maxUtf8Bytes, maxEstimatedTokens),
+  );
+  const { utf8Bytes } = fingerprintRunContextInput(artifactMarkdown);
+  return utf8Bytes > available
+    ? new RunContextArtifactTooLargeError(stage.name, utf8Bytes, Math.max(0, available))
+    : null;
 }
 
 function attemptArgs(scope: ContextScope) {

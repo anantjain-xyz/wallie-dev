@@ -10,8 +10,13 @@ import { renderStagePrompt } from "@/lib/prompt-templates";
 import type { Database } from "@/lib/supabase/database.types";
 
 import type { RunContextManifest } from "./contracts";
-import { packRunContext } from "./packing";
-import { frozenRepositoryCommits, prepareRunContext, requiredRunContextInputs } from "./server";
+import { packRunContext, RunContextArtifactTooLargeError } from "./packing";
+import {
+  artifactRunContextOverflow,
+  frozenRepositoryCommits,
+  prepareRunContext,
+  requiredRunContextInputs,
+} from "./server";
 
 vi.mock("@/lib/factory-context/retrieval", () => ({
   retrieveFactoryContextDocuments: vi.fn(),
@@ -165,6 +170,58 @@ function database() {
 }
 
 beforeEach(() => vi.mocked(retrieveFactoryContextDocuments).mockReset());
+
+describe("artifactRunContextOverflow", () => {
+  const { sessionPrompt, predecessors, predecessorText } = userInput;
+  const budget = 128 * 1024;
+  const carried = (...bodies: string[]) =>
+    bodies.reduce((total, body) => total + Buffer.byteLength(body), 0);
+  const base = carried(sessionPrompt.title, sessionPrompt.promptMd);
+  // One two-byte character keeps the measure in UTF-8 bytes, not characters.
+  const artifact = (bytes: number) => "é" + "p".repeat(bytes - 2);
+  const overflow = (stageId: string, bytes: number) =>
+    artifactRunContextOverflow({
+      stage: { id: stageId, name: "Build" },
+      artifactMarkdown: artifact(bytes),
+      sessionPrompt,
+      predecessors,
+      predecessorText,
+    });
+
+  it("accepts an artifact that the next attempt can carry with its predecessors", () => {
+    const available = budget - base - carried(predecessorText.prior);
+    expect(overflow(id(90), available)).toBeNull();
+    // The accepted artifact and the carried inputs fill the next attempt exactly.
+    const next = packRunContext({
+      requiredInputs: [
+        ...requiredRunContextInputs({ ...userInput, feedback: null }),
+        { key: "predecessor/next", body: artifact(available) },
+      ],
+      retrieval: { documents: [], receipts: [] },
+      conversation: { throughSequence: 0, olderOmitted: 0, messages: [] },
+    });
+    expect(next.manifest.budget.usedUtf8Bytes).toBe(budget);
+  });
+
+  it("reports UTF-8 bytes and the remaining room when an artifact cannot fit", () => {
+    const available = budget - base - carried(predecessorText.prior);
+    const error = overflow(id(90), available + 1);
+    expect(error).toBeInstanceOf(RunContextArtifactTooLargeError);
+    expect(error).toMatchObject({
+      artifactUtf8Bytes: available + 1,
+      availableUtf8Bytes: available,
+      message: `Build produced a ${(available + 1).toLocaleString("en")}-byte artifact, but later attempts can carry only ${available.toLocaleString("en")} more bytes of required context. No artifact was created.`,
+    });
+  });
+
+  it("does not count the earlier artifact of the stage being rerun", () => {
+    const rerunStageId = approvedPredecessor.stageId;
+    expect(overflow(rerunStageId, budget - base)).toBeNull();
+    expect(overflow(rerunStageId, budget - base + 1)).toBeInstanceOf(
+      RunContextArtifactTooLargeError,
+    );
+  });
+});
 
 describe("frozen context", () => {
   it("keeps approved memories as typed, exact references across new selections and retries", async () => {
