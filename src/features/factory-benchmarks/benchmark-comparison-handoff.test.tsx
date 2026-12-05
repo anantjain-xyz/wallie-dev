@@ -143,7 +143,8 @@ it("resumes a paused comparison and offers to show progress", async () => {
   render(<BenchmarkComparisonResume endpoint={endpoint} />);
   fireEvent.click(screen.getByRole("button", { name: "Resume trials" }));
   const showProgress = await screen.findByRole("button", { name: "Show progress" });
-  expect(showProgress).toHaveFocus();
+  // Focus moves in a passive effect, which can run after the button is found.
+  await waitFor(() => expect(showProgress).toHaveFocus());
   expect(
     screen.getByText("Schedule resumed. Waiting trials start as capacity and budget allow."),
   ).toBeVisible();
