@@ -74,7 +74,7 @@ from the migrated database; never edit `database.types.ts` manually.
 | Vercel server variable | `WALLIE_WORKER_WAKE_URL`                                                 | Deployed Worker URL ending in `/internal/wake`                      |
 | Cloudflare variable    | `WALLIE_WORKER_DISPATCH_ENABLED`                                         | Defaults to `false`; enable after live qualification                |
 | Cloudflare variable    | `WALLIE_WORKER_AUTH_ENABLED`                                             | Defaults to `false`; enable Cursor sign-in while jobs remain paused |
-| Cloudflare variables   | `WORKER_MAX_CONCURRENT_JOBS`, `WORKER_JOB_TIMEOUT_MS`                    | Checked in: `10`, `86400000` (24 hours; schema default `1800000`)   |
+| Cloudflare variables   | `WORKER_MAX_CONCURRENT_JOBS`, `WORKER_JOB_TIMEOUT_MS`                    | Checked in: `10`, `3600000` (1 hour; schema default `1800000`)      |
 | Cloudflare variables   | `WALLIE_ENABLED_SANDBOX_PROVIDERS`, `WALLIE_DAYTONA_API_URL_ALLOWLIST`   | Match the web deployment's enablement and endpoint policy           |
 
 Workspace sandbox and personal agent credentials stay encrypted in Supabase.

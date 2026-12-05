@@ -85,10 +85,13 @@ plan of every connected sandbox account:
 | Daytona  | No documented ceiling                               |
 
 The 30-minute default fits every plan. The checked-in production Worker
-configuration sets 24 hours, the longest lifetime all three providers grant on a
-paid plan. A provider rejects a sandbox that asks for more than its plan
-allows, and every attempt on that connection then fails during setup, so lower
-`WORKER_JOB_TIMEOUT_MS` when any connected account is on a shorter plan.
+configuration sets 1 hour, the longest lifetime the connected E2B Hobby account
+grants; a Vercel Hobby connection would need 45 minutes or less. A provider
+rejects a sandbox that asks for more than its plan allows (E2B answers
+`400: Timeout cannot be greater than 1 hours`), and every attempt on that
+connection then fails during setup, so keep `WORKER_JOB_TIMEOUT_MS` within the
+shortest plan of any connected account. Raise it, up to the 24-hour ceiling,
+only after every connected account is on a plan that allows the longer lifetime.
 
 Other limits do not move with the deadline:
 
