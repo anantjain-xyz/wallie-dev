@@ -4,7 +4,7 @@ import Link from "next/link";
 import { formatUtcDay, formatUtcTime } from "@/components/insights/format";
 import { formatUtcTimestamp } from "@/components/shared/time-format";
 import { TimeDisplay } from "@/components/shared/time-display";
-import { ContentSection } from "@/components/ui/page-sections";
+import { ContentSection, EmptyState } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { Status, agentRunStatusValue } from "@/components/ui/status";
 import { withFactoryQuery } from "@/features/factories/factory-selection";
@@ -125,13 +125,15 @@ export function RunsList({
           }
         />
       ) : firstRun ? (
-        <RunsListNotice
+        <EmptyState
           action={
             <Link className="ui-button" href={sessionsHref}>
               View sessions
             </Link>
           }
-          description="A run is one agent attempt at a stage. Runs appear here when a session starts work."
+          description="Each agent attempt shows up here once a session gets moving. Start from a prompt to put a run on the board."
+          headingAs="h2"
+          illustration="runs-idle"
           title="No runs yet"
         />
       ) : (
@@ -153,7 +155,7 @@ export function RunsList({
             title={query.cursor ? "Older runs" : "All runs"}
           >
             {runs.length === 0 ? (
-              <RunsListNotice
+              <EmptyState
                 action={
                   query.cursor ? (
                     <Link className="ui-button" href={latestHref}>
@@ -167,9 +169,11 @@ export function RunsList({
                 }
                 description={
                   query.cursor
-                    ? "Every older run has been shown."
-                    : "Widen or clear the filters to see more runs."
+                    ? "You’ve reached the bottom of the run history."
+                    : "Try widening or clearing your filters to bring runs back into view."
                 }
+                headingAs="h2"
+                illustration={query.cursor ? "page-end" : "search-empty"}
                 title={query.cursor ? "No older runs" : "No runs match these filters"}
               />
             ) : (

@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
+import { EmptyState } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { FactorySelector } from "@/features/factories/factory-selector";
@@ -191,46 +192,50 @@ async function FailureGroupsPage({
           }}
           pending={pending}
         />
-      ) : (
+      ) : page.cursor_unavailable ? (
         <section aria-label="Failure groups" className="ui-sheet space-y-3 px-4 py-6 sm:px-5">
-          <h2 className="type-section-title">
-            {page.cursor_unavailable
-              ? "This page of results is unavailable"
-              : after
-                ? "No more failure groups"
-                : filtered
-                  ? "No failure groups match these filters"
-                  : "No failure groups yet"}
-          </h2>
-          {filtered || after || page.cursor_unavailable ? (
-            <>
-              <p className="type-secondary text-muted">
-                {filtered
-                  ? "Groups that don’t match the failure type, factory revision or state are hidden."
-                  : "The list changed since this page was opened."}
-              </p>
+          <h2 className="type-section-title">This page of results is unavailable</h2>
+          <p className="type-secondary text-muted">The list changed since this page was opened.</p>
+          <Link className="ui-button" href={workspaceFailureGroupsPath(workspaceSlug, preserved)}>
+            View first page
+          </Link>
+        </section>
+      ) : (
+        <EmptyState
+          action={
+            filtered || after ? (
               <Link
                 className="ui-button"
                 href={filtered ? reset : workspaceFailureGroupsPath(workspaceSlug, preserved)}
               >
                 {filtered ? "Clear filters" : "View first page"}
               </Link>
-            </>
-          ) : (
-            <>
-              <p className="type-secondary max-w-[65ch] text-muted">
-                A group forms when the same agent fails the same check or scorer on the same task
-                class. A group is ready to investigate once enough sessions have evidence.
-              </p>
+            ) : (
               <Link
                 className="ui-button"
                 href={workspaceRunsPath(workspaceSlug, { factory: scope.factoryId })}
               >
                 Browse runs
               </Link>
-            </>
-          )}
-        </section>
+            )
+          }
+          description={
+            filtered
+              ? "Groups that don’t match the failure type, factory revision or state are hidden. Try clearing a filter."
+              : after
+                ? "You’ve seen every failure group in this list."
+                : "When the same agent hits the same check or scorer failure across runs, Wallie groups them here for investigation."
+          }
+          headingAs="h2"
+          illustration={filtered ? "search-empty" : after ? "page-end" : "all-clear"}
+          title={
+            filtered
+              ? "No failure groups match these filters"
+              : after
+                ? "No more failure groups"
+                : "No failure groups yet"
+          }
+        />
       )}
     </PageContainer>
   );

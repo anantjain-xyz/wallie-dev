@@ -279,6 +279,7 @@ function AccessOverview({
           <EmptyState
             action={newPrincipal}
             description="Start here. A service principal has no access until you approve a grant for it."
+            illustration="shield-idle"
             title="No service principals yet"
           />
         )}

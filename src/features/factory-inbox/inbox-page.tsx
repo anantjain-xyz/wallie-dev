@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { TimeDisplay } from "@/components/shared/time-display";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { EmptyState } from "@/components/ui/page-sections";
 import { PageHeader } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
 import {
@@ -346,9 +347,12 @@ export function FactoryInboxPage({
           </p>
         ) : view.inbox.items.length === 0 ? (
           !hasActiveFactories ? (
-            <p className="max-w-[66ch] px-3 py-5 type-body text-muted sm:px-5">
-              No active factories are available to you. Ask a workspace admin for access.
-            </p>
+            <EmptyState
+              description="Ask a workspace admin for access to an active factory."
+              illustration="shield-idle"
+              surface="embedded"
+              title="No active factories are available to you."
+            />
           ) : factoryId ? (
             <InboxScopeRecovery
               kind={kind}
@@ -364,26 +368,37 @@ export function FactoryInboxPage({
               workspaceSlug={workspaceSlug}
             />
           ) : cursor ? (
-            <p className="px-3 py-5 type-body text-muted sm:px-5">No items on this page.</p>
+            <EmptyState
+              description="Nothing else on this page—head back to the newest items."
+              illustration="page-end"
+              surface="embedded"
+              title="No items on this page."
+            />
           ) : (
-            <div className="px-3 py-5 type-body sm:px-5">
-              <p className="font-semibold text-foreground">
-                {kind === "review"
+            <EmptyState
+              action={
+                <Link
+                  className="ui-button min-h-11 border-border-control sm:min-h-9"
+                  href={workspaceSessionsPath(workspaceSlug, { factory: "all" })}
+                >
+                  View sessions
+                </Link>
+              }
+              description={
+                kind
+                  ? "Agents will surface requests here as soon as they need you."
+                  : "When an agent finishes a stage for review or has a question, it’ll land right here."
+              }
+              illustration="inbox-clear"
+              surface="embedded"
+              title={
+                kind === "review"
                   ? "No pending reviews."
                   : kind === "clarification"
                     ? "No pending clarifications."
-                    : "No pending items."}
-              </p>
-              {!kind ? (
-                <p className="mt-1 text-muted">Reviews and clarification requests appear here.</p>
-              ) : null}
-              <Link
-                className="ui-button mt-3 min-h-11 border-border-control sm:min-h-9"
-                href={workspaceSessionsPath(workspaceSlug, { factory: "all" })}
-              >
-                View sessions
-              </Link>
-            </div>
+                    : "No pending items."
+              }
+            />
           )
         ) : (
           <ul className="divide-y divide-border">
@@ -454,6 +469,11 @@ export function FactoryInboxUnavailable({
       />
       <section aria-label="Inbox availability" className="ui-sheet">
         <InboxScopeRecovery
+          description={
+            hasActiveFactories
+              ? "Refresh to try again. If it keeps happening, the factory may still be starting up."
+              : "Ask a workspace admin for access to an active factory."
+          }
           hasActiveFactories={hasActiveFactories}
           kind={kind}
           manageFactoriesHref={manageFactoriesHref}
@@ -470,39 +490,52 @@ export function FactoryInboxUnavailable({
 }
 
 function InboxScopeRecovery({
+  description,
   hasActiveFactories = true,
   kind,
   manageFactoriesHref,
   message,
   workspaceSlug,
 }: {
-  kind?: FactoryInboxKind;
+  description?: string;
   hasActiveFactories?: boolean;
+  kind?: FactoryInboxKind;
   manageFactoriesHref?: string;
   message: string;
   workspaceSlug: string;
 }) {
   return (
-    <div className="px-3 py-5 type-body sm:px-5">
-      <p className="max-w-[66ch] font-medium text-foreground" role="status">
-        {message}
-      </p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {hasActiveFactories ? (
-          <Link
-            className="ui-button min-h-11 border-border-control sm:min-h-9"
-            href={workspaceInboxPath(workspaceSlug, { factory: "all", kind })}
-          >
-            View Inbox across factories
-          </Link>
-        ) : null}
-        {manageFactoriesHref ? (
-          <Link className="ui-button min-h-11 sm:min-h-9" href={manageFactoriesHref}>
-            Manage factories
-          </Link>
-        ) : null}
-      </div>
-    </div>
+    <EmptyState
+      action={
+        <>
+          {hasActiveFactories ? (
+            <Link
+              className="ui-button min-h-11 border-border-control sm:min-h-9"
+              href={workspaceInboxPath(workspaceSlug, { factory: "all", kind })}
+            >
+              View Inbox across factories
+            </Link>
+          ) : null}
+          {manageFactoriesHref ? (
+            <Link className="ui-button min-h-11 sm:min-h-9" href={manageFactoriesHref}>
+              Manage factories
+            </Link>
+          ) : null}
+        </>
+      }
+      description={
+        description ??
+        (kind === "review"
+          ? "Everything here has been reviewed. Check another factory or start a new session."
+          : kind === "clarification"
+            ? "Agents aren’t waiting on any clarifications here right now."
+            : "No reviews or clarifications waiting here—enjoy the calm.")
+      }
+      illustration="inbox-clear"
+      status
+      surface="embedded"
+      title={message}
+    />
   );
 }
 

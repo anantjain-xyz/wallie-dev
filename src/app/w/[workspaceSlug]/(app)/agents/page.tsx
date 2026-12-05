@@ -134,6 +134,7 @@ async function AgentsPage({
               ) : null
             }
             description="An agent is a reusable system prompt. Save a prompt, then pin it in a release or a workflow step."
+            illustration="blueprint"
             title="No agents in this factory yet"
           />
         </section>
@@ -216,10 +217,18 @@ async function AgentsPage({
               />
             ))
           ) : (
-            <li className="px-4 py-5 sm:px-5">
-              <p className="type-secondary text-muted">
-                {after ? "No agents on this page." : "No matching agents."}
-              </p>
+            <li>
+              <EmptyState
+                density="compact"
+                description={
+                  after
+                    ? "You’ve reached the end of the agent list."
+                    : "Try a broader search or clear the filters to see every agent."
+                }
+                illustration={after ? "page-end" : "search-empty"}
+                surface="embedded"
+                title={after ? "No agents on this page." : "No matching agents."}
+              />
             </li>
           )}
         </ListSheet>

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
-import { BlockedNote } from "@/components/ui/page-sections";
+import { BlockedNote, EmptyState } from "@/components/ui/page-sections";
 import { Status, type StatusValue } from "@/components/ui/status";
 import { requestAccess } from "./access-request";
 import { AccessFormSection } from "./access-section";
@@ -171,7 +171,13 @@ export function GovernanceEventSubscriptions({
               ))}
             </ul>
           ) : canCreate ? (
-            <p className="type-secondary p-4 text-muted sm:p-5">No event subscriptions yet.</p>
+            <EmptyState
+              density="compact"
+              description="Subscribe an endpoint to receive signed event payloads as work moves."
+              illustration="deliveries-idle"
+              surface="embedded"
+              title="No event subscriptions yet."
+            />
           ) : null}
         </>
       )}
@@ -523,9 +529,17 @@ function DeliveryHistory({
         </div>
       </div>
       {page && page.deliveries.length === 0 ? (
-        <p className="type-secondary text-muted">
-          {cursor ? "No older deliveries." : "No deliveries yet."}
-        </p>
+        <EmptyState
+          density="compact"
+          description={
+            cursor
+              ? "You’ve reached the oldest delivery for this subscription."
+              : "Deliveries will appear here once this subscription starts receiving events."
+          }
+          illustration={cursor ? "page-end" : "deliveries-idle"}
+          surface="embedded"
+          title={cursor ? "No older deliveries." : "No deliveries yet."}
+        />
       ) : null}
       {page?.deliveries.length ? (
         <ul className="divide-y divide-border">

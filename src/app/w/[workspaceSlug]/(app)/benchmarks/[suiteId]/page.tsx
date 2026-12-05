@@ -15,7 +15,7 @@ import { formatUtcDate, formatUtcDateTime } from "@/components/insights/format";
 import { Stepper } from "@/components/insights/lists";
 import { Verdict } from "@/components/insights/verdict";
 import { BackLink } from "@/components/ui/back-link";
-import { ContentSection } from "@/components/ui/page-sections";
+import { ContentSection, EmptyState } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { BenchmarkComparisonForm } from "@/features/factory-benchmarks/benchmark-comparison-form";
 import {
@@ -339,10 +339,13 @@ export default async function BenchmarkSuitePage({
                   />
                 </>
               ) : (
-                <p className="type-secondary px-4 py-5 text-muted sm:px-5">
-                  No tasks were saved in this revision. Add tasks in a new revision before running a
-                  comparison.
-                </p>
+                <EmptyState
+                  density="compact"
+                  description="Add tasks in a new revision before running a comparison."
+                  illustration="blueprint"
+                  surface="embedded"
+                  title="No tasks were saved in this revision."
+                />
               )}
             </div>
           </ContentSection>
