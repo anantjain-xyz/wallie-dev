@@ -5,7 +5,6 @@ import type { ComponentProps, ReactNode, Ref } from "react";
 
 import { WorkspaceNavigation } from "@/components/app-shell/navigation-motion";
 import { useOptionalWorkspaceShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
-import { shortcutAriaKeyShortcuts } from "@/components/app-shell/workspace-shortcuts";
 import type { WorkspaceDestination } from "@/components/app-shell/workspace-location";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -86,7 +85,7 @@ export function WorkspaceNavLinks({
           <Link
             {...getLinkProps(item)}
             aria-current={item.active ? "page" : undefined}
-            aria-keyshortcuts={shortcutAriaKeyShortcuts(destinationSequence(item.id))}
+            aria-keyshortcuts={destinationSequence(item.id).join(" ")}
             className={cn(
               "ui-shell-nav-link w-full min-w-0 gap-2.5",
               item.active && "ui-shell-nav-link-active font-semibold",

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { useRef } from "react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -33,8 +33,9 @@ function Harness({ draft = "" }: { draft?: string }) {
 describe("SessionsSearchForm shortcut", () => {
   afterEach(cleanup);
 
-  it("focuses the search input on / without inserting the character", () => {
+  it("focuses the search input on / without inserting the character", async () => {
     render(<Harness />);
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
     const input = screen.getByRole("searchbox");
 
     fireEvent.keyDown(document.body, { key: "/" });

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { useMemo } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -68,10 +68,15 @@ describe("WorkspaceShortcutsProvider", () => {
     vi.clearAllMocks();
   });
 
-  it("triggers single-key and chord shortcuts", () => {
+  async function waitForRuntime() {
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+  }
+
+  it("triggers single-key and chord shortcuts", async () => {
     const onNewSession = vi.fn();
     const onInbox = vi.fn();
     render(<Harness onInbox={onInbox} onNewSession={onNewSession} />);
+    await waitForRuntime();
 
     fireEvent.keyDown(document.body, { key: "c" });
     expect(onNewSession).toHaveBeenCalledTimes(1);
@@ -82,17 +87,19 @@ describe("WorkspaceShortcutsProvider", () => {
     expect(onInbox).toHaveBeenCalledTimes(1);
   });
 
-  it("ignores shortcuts while typing in an editable field", () => {
+  it("ignores shortcuts while typing in an editable field", async () => {
     const onNewSession = vi.fn();
     render(<Harness onInbox={vi.fn()} onNewSession={onNewSession} />);
+    await waitForRuntime();
 
     fireEvent.keyDown(screen.getByTestId("prompt"), { key: "c" });
     expect(onNewSession).not.toHaveBeenCalled();
   });
 
-  it("ignores shortcuts while another overlay is open", () => {
+  it("ignores shortcuts while another overlay is open", async () => {
     const onNewSession = vi.fn();
     render(<Harness onInbox={vi.fn()} onNewSession={onNewSession} />);
+    await waitForRuntime();
 
     const dialog = document.createElement("div");
     dialog.setAttribute("role", "dialog");
@@ -102,10 +109,11 @@ describe("WorkspaceShortcutsProvider", () => {
     expect(onNewSession).not.toHaveBeenCalled();
   });
 
-  it("pauses dispatch when single-key shortcuts are disabled", () => {
+  it("pauses dispatch when single-key shortcuts are disabled", async () => {
     const onNewSession = vi.fn();
     const onInbox = vi.fn();
     render(<Harness onInbox={onInbox} onNewSession={onNewSession} />);
+    await waitForRuntime();
 
     fireEvent.click(screen.getByRole("button", { name: "enabled" }));
     fireEvent.keyDown(document.body, { key: "c" });

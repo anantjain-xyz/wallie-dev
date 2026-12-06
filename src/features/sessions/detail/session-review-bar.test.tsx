@@ -802,6 +802,7 @@ describe("SessionReviewBar keyboard shortcut", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Request changes" })).toBeEnabled(),
     );
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
     fireEvent.keyDown(document.body, { key: "r" });
     expect(await screen.findByRole("dialog")).toBeVisible();
   });

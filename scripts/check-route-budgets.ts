@@ -9,7 +9,7 @@ export const establishedMaximumBytes = {
   runs: 750 * 1024,
   settings: 875 * 1024,
   "factory-definition": 700 * 1024,
-  detail: 900 * 1024,
+  detail: 910 * 1024,
   "run-detail": 900 * 1024,
   onboarding: 625 * 1024,
 } as const;

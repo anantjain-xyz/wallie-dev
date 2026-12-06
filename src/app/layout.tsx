@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, Inter } from "next/font/google";
 import { connection } from "next/server";
 
+import { WorkspaceShortcutsRoot } from "@/components/app-shell/workspace-shortcuts-root";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { ProductionTelemetry } from "@/components/telemetry/production-telemetry";
 import { isVercelTelemetryEnabled } from "@/env/deploy";
@@ -135,10 +136,12 @@ export default async function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeBootstrapScript }} />
         <SupabasePublicConfigProvider value={supabaseConfig}>
           <OverlayProvider>
-            <a href="#main-content" className="ui-skip-link">
-              Skip to main content
-            </a>
-            {children}
+            <WorkspaceShortcutsRoot>
+              <a href="#main-content" className="ui-skip-link">
+                Skip to main content
+              </a>
+              {children}
+            </WorkspaceShortcutsRoot>
           </OverlayProvider>
         </SupabasePublicConfigProvider>
         {isVercelTelemetryEnabled() ? (

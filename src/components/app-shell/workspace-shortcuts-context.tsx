@@ -13,22 +13,12 @@ import {
   type ReactNode,
 } from "react";
 
-import { OVERLAY_ROOT_ID } from "@/components/ui/portal-root";
-import { ShortcutHint } from "@/components/ui/shortcut-hint";
-import {
-  hasOpenBlockingOverlay,
-  isEditableShortcutTarget,
-  isShortcutEnabled,
-  normalizeShortcutKey,
-  shouldIgnoreShortcutEvent,
-  WorkspaceShortcutMatcher,
-  type RegisteredShortcut,
-} from "@/components/app-shell/workspace-shortcuts";
+import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
 
-const LazyKeyboardShortcutsDialog = dynamic(
+const LazyWorkspaceShortcutsRuntime = dynamic(
   () =>
-    import("@/components/app-shell/keyboard-shortcuts-dialog").then(
-      (module) => module.KeyboardShortcutsDialog,
+    import("@/components/app-shell/workspace-shortcuts-runtime").then(
+      (module) => module.WorkspaceShortcutsRuntime,
     ),
   { loading: () => null, ssr: false },
 );
@@ -73,6 +63,55 @@ function shortcutSignature(shortcuts: readonly RegisteredShortcut[]) {
       shortcut.enabled !== false,
     ]),
   );
+}
+
+export type ShellShortcutDestination = {
+  href?: string;
+  id: string;
+  label: string;
+};
+
+export type ShellShortcutSource = {
+  createDisabledReason?: string;
+  destinations: readonly ShellShortcutDestination[];
+  hrefs: { board?: string; list?: string; runs?: string };
+  onNavigate: (href: string) => void;
+  onNewSession: () => void;
+  tabs: readonly { active: boolean; href: string; label: string }[];
+};
+
+let shellSource: ShellShortcutSource | undefined;
+const shellSourceListeners = new Set<() => void>();
+
+function publishShellSource() {
+  for (const listener of shellSourceListeners) listener();
+}
+
+function subscribeShellSource(listener: () => void) {
+  shellSourceListeners.add(listener);
+  return () => {
+    shellSourceListeners.delete(listener);
+  };
+}
+
+function readShellSource() {
+  return shellSource;
+}
+
+function readServerShellSource() {
+  return undefined;
+}
+
+export function useWorkspaceShellShortcuts(source: ShellShortcutSource) {
+  useEffect(() => {
+    shellSource = source;
+    publishShellSource();
+    return () => {
+      if (shellSource !== source) return;
+      shellSource = undefined;
+      publishShellSource();
+    };
+  }, [source]);
 }
 
 export type WorkspaceShortcutsContextValue = {
@@ -121,50 +160,15 @@ export function useRegisterShortcuts(sourceId: string, shortcuts: readonly Regis
   }, [register, sourceId, unregister]);
 }
 
-function ShortcutChordIndicator({
-  pendingPrefix,
-  shortcuts,
-}: {
-  pendingPrefix: string | null;
-  shortcuts: readonly RegisteredShortcut[];
-}) {
-  const options = shortcuts.filter(
-    (shortcut) =>
-      shortcut.section === "navigation" &&
-      shortcut.sequence.length === 2 &&
-      shortcut.sequence[0] === pendingPrefix &&
-      isShortcutEnabled(shortcut),
-  );
-
-  if (!pendingPrefix || options.length === 0) return null;
-
-  return (
-    <div
-      aria-live="polite"
-      className="pointer-events-none fixed right-4 bottom-4 z-[var(--z-toast)] flex max-w-[calc(100vw-2rem)] flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-sheet px-3 py-2 text-xs text-muted shadow-[var(--shadow-elevated)]"
-      data-shortcut-chord-indicator=""
-      role="status"
-    >
-      <span className="font-medium text-foreground">Go to…</span>
-      <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        {options.map((shortcut) => (
-          <span className="inline-flex items-center gap-1" key={shortcut.id}>
-            <ShortcutHint alwaysVisible keys={[shortcut.keys[1] ?? shortcut.sequence[1]]} />
-            <span>{shortcut.label}</span>
-          </span>
-        ))}
-      </span>
-    </div>
-  );
-}
-
 export function WorkspaceShortcutsProvider({
   children,
   pathname,
+  shellShortcuts,
   shortcuts: providedShortcuts,
 }: {
   children: ReactNode;
   pathname?: string;
+  shellShortcuts?: ShellShortcutSource;
   shortcuts?: readonly RegisteredShortcut[];
 }) {
   const registryRef = useRef<Map<string, readonly RegisteredShortcut[]>>(new Map());
@@ -172,21 +176,13 @@ export function WorkspaceShortcutsProvider({
   const [shortcuts, setShortcuts] = useState<readonly RegisteredShortcut[]>([]);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [pendingPrefix, setPendingPrefix] = useState<string | null>(null);
+  const [resetToken, setResetToken] = useState(0);
   const enabled = useSyncExternalStore(subscribeEnabled, readStoredEnabled, () => true);
-  const enabledRef = useRef(enabled);
-  const dialogOpenRef = useRef(dialogOpen);
-  const matcherRef = useRef<WorkspaceShortcutMatcher | null>(null);
-  if (matcherRef.current == null) {
-    matcherRef.current = new WorkspaceShortcutMatcher({ onPendingChange: setPendingPrefix });
-  }
-
-  useEffect(() => {
-    enabledRef.current = enabled;
-  }, [enabled]);
-
-  useEffect(() => {
-    dialogOpenRef.current = dialogOpen;
-  }, [dialogOpen]);
+  const storedShellShortcuts = useSyncExternalStore(
+    subscribeShellSource,
+    readShellSource,
+    readServerShellSource,
+  );
 
   const publish = useCallback(() => {
     setShortcuts(Array.from(registryRef.current.values()).flat());
@@ -213,12 +209,17 @@ export function WorkspaceShortcutsProvider({
     [publish],
   );
 
+  const registerShell = useCallback(
+    (next: readonly RegisteredShortcut[]) => register("shell", next),
+    [register],
+  );
+
   const openDialog = useCallback(() => {
-    matcherRef.current?.reset();
+    setResetToken((token) => token + 1);
     setDialogOpen(true);
   }, []);
   const closeDialog = useCallback(() => setDialogOpen(false), []);
-  const resetPending = useCallback(() => matcherRef.current?.reset(), []);
+  const resetPending = useCallback(() => setResetToken((token) => token + 1), []);
   const setEnabled = useCallback((value: boolean) => writeStoredEnabled(value), []);
 
   const providedLatest = useRef<readonly RegisteredShortcut[]>(providedShortcuts ?? []);
@@ -232,59 +233,6 @@ export function WorkspaceShortcutsProvider({
     register("shell", providedLatest.current);
     return () => unregister("shell");
   }, [register, unregister]);
-
-  useEffect(() => {
-    matcherRef.current?.reset();
-  }, [pathname]);
-
-  useEffect(() => {
-    const clear = () => matcherRef.current?.reset();
-    window.addEventListener("blur", clear);
-    return () => window.removeEventListener("blur", clear);
-  }, []);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (shouldIgnoreShortcutEvent(event)) return;
-      if (isEditableShortcutTarget(event.target)) return;
-
-      const key = normalizeShortcutKey(event);
-      const overlayRoot = document.getElementById(OVERLAY_ROOT_ID);
-
-      if (key === "?") {
-        if (hasOpenBlockingOverlay(overlayRoot, { allowShortcutsDialog: true })) return;
-        event.preventDefault();
-        matcherRef.current?.reset();
-        setDialogOpen((open) => !open);
-        return;
-      }
-
-      if (dialogOpenRef.current) return;
-      if (!enabledRef.current) return;
-      if (hasOpenBlockingOverlay(overlayRoot)) return;
-
-      if (key === "Escape") {
-        matcherRef.current?.reset();
-        return;
-      }
-
-      const result = matcherRef.current?.dispatch(
-        key,
-        Array.from(registryRef.current.values()).flat(),
-      );
-      if (result === "pending") {
-        event.preventDefault();
-        return;
-      }
-      if (result) {
-        event.preventDefault();
-        result.onTrigger?.();
-      }
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, []);
 
   const value = useMemo<WorkspaceShortcutsContextValue>(
     () => ({
@@ -316,16 +264,19 @@ export function WorkspaceShortcutsProvider({
   return (
     <WorkspaceShortcutsContext.Provider value={value}>
       {children}
-      <ShortcutChordIndicator pendingPrefix={pendingPrefix} shortcuts={shortcuts} />
-      {dialogOpen ? (
-        <LazyKeyboardShortcutsDialog
-          enabled={enabled}
-          onEnabledChange={setEnabled}
-          onOpenChange={(open) => setDialogOpen(open)}
-          open={dialogOpen}
-          shortcuts={shortcuts}
-        />
-      ) : null}
+      <LazyWorkspaceShortcutsRuntime
+        dialogOpen={dialogOpen}
+        enabled={enabled}
+        onDialogOpenChange={setDialogOpen}
+        onEnabledChange={setEnabled}
+        onPendingChange={setPendingPrefix}
+        onRegisterShell={registerShell}
+        pathname={pathname}
+        pendingPrefix={pendingPrefix}
+        resetToken={resetToken}
+        shellShortcuts={shellShortcuts ?? storedShellShortcuts}
+        shortcuts={shortcuts}
+      />
     </WorkspaceShortcutsContext.Provider>
   );
 }

@@ -21,6 +21,7 @@ import {
   workspaceScopeLocationKey,
   workspaceScopePreferenceKey,
 } from "@/components/app-shell/workspace-location";
+import { WorkspaceShortcutsProvider } from "@/components/app-shell/workspace-shortcuts-context";
 import { WorkspaceScopeHandoff } from "@/components/app-shell/workspace-scope-context";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
@@ -101,24 +102,31 @@ function shellElement(
     OverlayProvider,
     null,
     createElement(
-      ShellHeader,
-      header,
-      createElement(WorkspaceScopeHandoff, {
-        snapshot: {
-          factories: factories.filter(({ status }) => status === "active"),
-          locationKey: workspaceScopeLocationKey(receiptPath, location?.detail ? undefined : query),
-          picker: location?.detail ? "locked" : "header",
-          scope: resolveWorkspaceScope(
-            location,
-            factories,
-            query,
-            location?.detail ? resourceFactoryId : undefined,
-          ),
-          viewerId: header.viewerId,
-          workspaceId: header.workspace.id,
-        },
-      }),
-      children,
+      WorkspaceShortcutsProvider,
+      null,
+      createElement(
+        ShellHeader,
+        header,
+        createElement(WorkspaceScopeHandoff, {
+          snapshot: {
+            factories: factories.filter(({ status }) => status === "active"),
+            locationKey: workspaceScopeLocationKey(
+              receiptPath,
+              location?.detail ? undefined : query,
+            ),
+            picker: location?.detail ? "locked" : "header",
+            scope: resolveWorkspaceScope(
+              location,
+              factories,
+              query,
+              location?.detail ? resourceFactoryId : undefined,
+            ),
+            viewerId: header.viewerId,
+            workspaceId: header.workspace.id,
+          },
+        }),
+        children,
+      ),
     ),
   );
 }
@@ -1717,6 +1725,7 @@ describe("ShellHeader keyboard shortcuts", () => {
   it("navigates with G chords and opens New session on C", async () => {
     mountShell();
     await screen.findByRole("link", { name: "Inbox" });
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
 
     fireEvent.keyDown(document.body, { key: "g" });
     fireEvent.keyDown(document.body, { key: "i" });
@@ -1730,6 +1739,7 @@ describe("ShellHeader keyboard shortcuts", () => {
   it("opens the Keyboard shortcuts dialog with ?", async () => {
     mountShell();
     await screen.findByRole("link", { name: "Inbox" });
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
 
     fireEvent.keyDown(document.body, { key: "?" });
     const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
@@ -1745,6 +1755,7 @@ describe("ShellHeader keyboard shortcuts", () => {
   it("does not fire shortcuts while typing", async () => {
     mountShell();
     await screen.findByRole("link", { name: "Inbox" });
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
     const input = document.createElement("input");
     document.body.append(input);
     input.focus();

@@ -51,11 +51,10 @@ import {
   useWorkspaceScopeSnapshot,
   WorkspaceScopeContext,
 } from "@/components/app-shell/workspace-scope-context";
-import { WorkspaceShortcutsProvider } from "@/components/app-shell/workspace-shortcuts-context";
 import {
-  shortcutAriaKeyShortcuts,
-  type RegisteredShortcut,
-} from "@/components/app-shell/workspace-shortcuts";
+  type ShellShortcutSource,
+  useWorkspaceShellShortcuts,
+} from "@/components/app-shell/workspace-shortcuts-context";
 import {
   NavigationMenuIcon,
   type ShellNavItem,
@@ -567,84 +566,20 @@ export function ShellHeader({
     [locationKey, router, startNavigation, visibleCreationPreview],
   );
 
-  const shellShortcuts = useMemo<RegisteredShortcut[]>(() => {
+  const shellShortcutSource = useMemo<ShellShortcutSource>(() => {
     const activeScope = globalScope ? remembered : scoped;
-    const destinationHref = (id: ShellNavItem["id"]) =>
-      sidebar.find((item) => item.id === id)?.href;
-    const navigationShortcut = (
-      id: string,
-      label: string,
-      keys: readonly string[],
-      href: string | undefined,
-    ): RegisteredShortcut => ({
-      ariaKeyShortcuts: shortcutAriaKeyShortcuts(keys.map((key) => key.toLowerCase())),
-      id,
-      keys,
-      label,
-      onTrigger: href ? () => navigateToHref(href) : undefined,
-      section: "navigation",
-      sequence: keys.map((key) => key.toLowerCase()),
-    });
-    const shortcuts: RegisteredShortcut[] = [
-      {
-        ariaKeyShortcuts: "c",
-        enabled: !createDisabledReason,
-        id: "new-session",
-        keys: ["C"],
-        label: "New session",
-        onTrigger: openNewSession,
-        section: "actions",
-        sequence: ["c"],
+    return {
+      createDisabledReason,
+      destinations: sidebar.map(({ href, id, label }) => ({ href, id, label })),
+      hrefs: {
+        board: scopedPipelineHref,
+        list: workspaceScopeHref("sessions", workspace.slug, activeScope, globalScope),
+        runs: workspaceScopeHref("runs", workspace.slug, activeScope, globalScope),
       },
-      navigationShortcut("nav-inbox", "Inbox", ["G", "I"], destinationHref("inbox")),
-      navigationShortcut("nav-sessions", "Sessions", ["G", "S"], destinationHref("sessions")),
-      navigationShortcut("nav-board", "Sessions Board", ["G", "B"], scopedPipelineHref),
-      navigationShortcut(
-        "nav-list",
-        "Sessions List",
-        ["G", "L"],
-        workspaceScopeHref("sessions", workspace.slug, activeScope, globalScope),
-      ),
-      navigationShortcut("nav-insights", "Insights", ["G", "N"], destinationHref("insights")),
-      navigationShortcut(
-        "nav-runs",
-        "Runs",
-        ["G", "R"],
-        workspaceScopeHref("runs", workspace.slug, activeScope, globalScope),
-      ),
-      navigationShortcut("nav-factory", "Factory", ["G", "F"], destinationHref("factory")),
-      navigationShortcut("nav-settings", "Settings", ["G", ","], destinationHref("settings")),
-    ];
-
-    if (tabs.length > 1) {
-      const activeIndex = tabs.findIndex((tab) => tab.active);
-      const previous = activeIndex > 0 ? tabs[activeIndex - 1] : undefined;
-      const next = activeIndex >= 0 ? tabs[activeIndex + 1] : undefined;
-      shortcuts.push(
-        {
-          ariaKeyShortcuts: "[",
-          enabled: Boolean(previous),
-          id: "previous-tab",
-          keys: ["["],
-          label: "Previous tab",
-          onTrigger: previous ? () => navigateToHref(previous.href) : undefined,
-          section: "page",
-          sequence: ["["],
-        },
-        {
-          ariaKeyShortcuts: "]",
-          enabled: Boolean(next),
-          id: "next-tab",
-          keys: ["]"],
-          label: "Next tab",
-          onTrigger: next ? () => navigateToHref(next.href) : undefined,
-          section: "page",
-          sequence: ["]"],
-        },
-      );
-    }
-
-    return shortcuts;
+      onNavigate: navigateToHref,
+      onNewSession: openNewSession,
+      tabs: tabs.map(({ active, href, label }) => ({ active, href, label })),
+    };
   }, [
     createDisabledReason,
     globalScope,
@@ -657,6 +592,7 @@ export function ShellHeader({
     tabs,
     workspace.slug,
   ]);
+  useWorkspaceShellShortcuts(shellShortcutSource);
 
   const mainBody = (
     <>
@@ -677,7 +613,7 @@ export function ShellHeader({
 
   return (
     <WorkspaceScopeContext.Provider value={scopeContext}>
-      <WorkspaceShortcutsProvider pathname={pathname} shortcuts={shellShortcuts}>
+      <>
         <div className="flex min-h-[100svh] min-w-0 flex-col bg-sheet">
           <header
             className="ui-shell-header sticky top-0 z-20 min-w-0 border-b border-border bg-sheet"
@@ -854,7 +790,7 @@ export function ShellHeader({
             workflowLaunchActivationId={workflowLaunchActivationId}
           />
         ) : null}
-      </WorkspaceShortcutsProvider>
+      </>
     </WorkspaceScopeContext.Provider>
   );
 }

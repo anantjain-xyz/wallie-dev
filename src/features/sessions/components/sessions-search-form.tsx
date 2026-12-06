@@ -9,6 +9,7 @@ import {
   FILTER_SEARCH_CLASS,
   FilterSearch,
 } from "@/components/ui/filter-controls";
+import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { cn } from "@/lib/utils";
 
 export function useSessionsSearchDraft(appliedQuery: string) {
@@ -61,8 +62,10 @@ export function SessionsSearchForm({
   placeholder: string;
   showClear: boolean;
 }) {
+  const [focused, setFocused] = useState(false);
   const value = draft.trim();
   const disabled = pending || value === appliedQuery.trim();
+  const showHint = !focused && draft.length === 0;
   const buttonClass = cn("ui-button shrink-0 px-2.5 md:px-3", FILTER_CONTROL_CLASS);
   const focusSearch = useCallback(() => {
     const element = typeof inputRef === "function" ? null : inputRef?.current;
@@ -98,17 +101,26 @@ export function SessionsSearchForm({
       </label>
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
         <FilterSearch
+          aria-keyshortcuts="/"
           aria-label={accessibleLabel}
           autoComplete="off"
-          className="[&::-webkit-search-cancel-button]:hidden"
+          className={cn("[&::-webkit-search-cancel-button]:hidden", showHint && "pr-9")}
           description={description}
           id={inputId}
           maxLength={maxLength}
           name="q"
+          onBlur={() => setFocused(false)}
           onChange={(event) => onDraftChange(event.target.value)}
+          onFocus={() => setFocused(true)}
           placeholder={placeholder}
           ref={inputRef}
-          shortcutHint="/"
+          trailing={
+            showHint ? (
+              <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2">
+                <ShortcutHint keys={["/"]} tone="on-control" />
+              </span>
+            ) : null
+          }
           value={draft}
         />
         <button className={buttonClass} disabled={disabled} type="submit">
