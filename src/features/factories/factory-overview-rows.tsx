@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { cn } from "@/lib/utils";
+
 /**
  * Overview-only rows. The shared `ListRow` puts the status beside the name;
  * Overview reads as a table of tabs (name, what is set up, one status), so its
@@ -46,22 +48,37 @@ export function OverviewLinkRow({
   );
 }
 
-/** One numbered step of the setup checklist: title, status, one line, and its button if current. */
+/**
+ * One numbered step of the setup checklist: title, status, one line, and its button if current.
+ * Below `sm` only the `current` step keeps its description; the others are one
+ * line each, with `note` (why it can't start yet) in place of the description.
+ */
 export function OverviewSetupStep({
   action,
+  current = false,
   description,
+  note,
   number,
   status,
   title,
 }: {
   action?: ReactNode;
+  current?: boolean;
   description: ReactNode;
+  /** Phone-only, a few words: why this step cannot be done yet. */
+  note?: string;
   number: number;
   status?: ReactNode;
   title: string;
 }) {
   return (
-    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 p-4">
+    <li
+      aria-current={current ? "step" : undefined}
+      className={cn(
+        "flex flex-wrap items-center justify-between gap-x-4 gap-y-3 p-4",
+        !current && "max-sm:flex-nowrap max-sm:py-3",
+      )}
+    >
       <div className="flex min-w-0 items-baseline gap-3">
         <span
           aria-hidden="true"
@@ -77,10 +94,15 @@ export function OverviewSetupStep({
             </h3>
             {status}
           </div>
-          <p className="type-secondary max-w-[65ch] text-muted">{description}</p>
+          <p className={cn("type-secondary max-w-[65ch] text-muted", !current && "max-sm:hidden")}>
+            {description}
+          </p>
         </div>
       </div>
-      {action}
+      {note && !current ? (
+        <p className="type-secondary min-w-0 text-right text-muted sm:hidden">{note}</p>
+      ) : null}
+      {action ? <div className="flex shrink-0 max-sm:w-full max-sm:*:w-full">{action}</div> : null}
     </li>
   );
 }
