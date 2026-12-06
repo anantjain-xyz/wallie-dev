@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   useRegisterShortcuts,
+  useWorkspaceShellShortcuts,
   useWorkspaceShortcuts,
   WorkspaceShortcutsProvider,
 } from "@/components/app-shell/workspace-shortcuts-context";
@@ -35,7 +36,6 @@ function Harness({ onInbox, onNewSession }: { onInbox: () => void; onNewSession:
         sequence: ["c"],
       },
       {
-        ariaKeyShortcuts: "g i",
         id: "inbox",
         keys: ["G", "I"],
         label: "Inbox",
@@ -73,10 +73,36 @@ function PageShortcutHarness({ onPage }: { onPage: () => void }) {
   );
   useRegisterShortcuts("page-shortcut", shortcuts);
   return (
-    <button onClick={() => setPageShortcutsSuspended(true)} type="button">
-      suspend
-    </button>
+    <>
+      <button onClick={() => setPageShortcutsSuspended(true)} type="button">
+        suspend
+      </button>
+      <button onClick={() => setPageShortcutsSuspended(false)} type="button">
+        restore
+      </button>
+    </>
   );
+}
+
+function ShellShortcutOwner({
+  onNavigate,
+  onNewSession,
+}: {
+  onNavigate: (href: string) => void;
+  onNewSession: () => void;
+}) {
+  const source = useMemo(
+    () => ({
+      destinations: [{ href: "/w/acme/inbox", id: "inbox", label: "Inbox" }],
+      hrefs: {},
+      onNavigate,
+      onNewSession,
+      tabs: [],
+    }),
+    [onNavigate, onNewSession],
+  );
+  useWorkspaceShellShortcuts(source);
+  return null;
 }
 
 describe("WorkspaceShortcutsProvider", () => {
@@ -166,21 +192,24 @@ describe("WorkspaceShortcutsProvider", () => {
     expect(second).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the in-memory toggle when storage writes fail", async () => {
+  it("keeps the in-memory toggle and stops dispatch when storage writes fail", async () => {
     const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("storage blocked");
     });
-    render(<Harness onInbox={vi.fn()} onNewSession={vi.fn()} />);
+    const onNewSession = vi.fn();
+    render(<Harness onInbox={vi.fn()} onNewSession={onNewSession} />);
     await waitForRuntime();
 
     fireEvent.click(screen.getByRole("button", { name: "enabled" }));
     expect(screen.getByRole("button", { name: "disabled" })).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: "c" });
+    expect(onNewSession).not.toHaveBeenCalled();
 
     setItem.mockRestore();
     fireEvent.click(screen.getByRole("button", { name: "disabled" }));
   });
 
-  it("suspends page-scoped shortcuts while the shell replaces its children", async () => {
+  it("suspends and restores page-scoped shortcuts while the shell replaces its children", async () => {
     const onPage = vi.fn();
     render(
       <WorkspaceShortcutsProvider>
@@ -195,5 +224,35 @@ describe("WorkspaceShortcutsProvider", () => {
     fireEvent.click(screen.getByRole("button", { name: "suspend" }));
     fireEvent.keyDown(document.body, { key: "[" });
     expect(onPage).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "restore" }));
+    fireEvent.keyDown(document.body, { key: "[" });
+    expect(onPage).toHaveBeenCalledTimes(2);
+  });
+
+  it("unregisters shell shortcuts when the shell unmounts on non-shell workspace routes", async () => {
+    const onNavigate = vi.fn();
+    const onNewSession = vi.fn();
+    const { rerender } = render(
+      <WorkspaceShortcutsProvider pathname="/w/acme/sessions">
+        <ShellShortcutOwner onNavigate={onNavigate} onNewSession={onNewSession} />
+      </WorkspaceShortcutsProvider>,
+    );
+    await waitForRuntime();
+
+    fireEvent.keyDown(document.body, { key: "g" });
+    fireEvent.keyDown(document.body, { key: "i" });
+    expect(onNavigate).toHaveBeenCalledWith("/w/acme/inbox");
+
+    onNavigate.mockClear();
+    rerender(
+      <WorkspaceShortcutsProvider pathname="/w/acme/onboarding">{null}</WorkspaceShortcutsProvider>,
+    );
+
+    fireEvent.keyDown(document.body, { key: "g" });
+    fireEvent.keyDown(document.body, { key: "i" });
+    fireEvent.keyDown(document.body, { key: "c" });
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect(onNewSession).not.toHaveBeenCalled();
   });
 });

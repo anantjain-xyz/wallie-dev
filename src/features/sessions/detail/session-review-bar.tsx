@@ -13,7 +13,10 @@ import {
 } from "react";
 import dynamic from "next/dynamic";
 
-import { useRegisterShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
+import {
+  useOptionalWorkspaceShortcuts,
+  useRegisterShortcuts,
+} from "@/components/app-shell/workspace-shortcuts-context";
 import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
@@ -209,8 +212,10 @@ export function SessionReviewBar({
     () => sessionSubmitShortcutHint(navigator.platform),
     () => null,
   );
+  const shortcutsEnabled = useOptionalWorkspaceShortcuts()?.enabled ?? true;
   const requestChangesEnabled =
     mode.kind === "reviewable" && !(phaseActionBusy || artifactUnverified || exactReviewClosed);
+  const showRequestChangesShortcut = requestChangesEnabled && shortcutsEnabled;
   const openRequestChanges = useCallback(() => {
     const previous = rejectionArtifactRef.current;
     if (
@@ -665,13 +670,13 @@ export function SessionReviewBar({
             <button
               ref={requestChangesTriggerRef}
               type="button"
-              aria-keyshortcuts={requestChangesEnabled ? "r" : undefined}
+              aria-keyshortcuts={showRequestChangesShortcut ? "r" : undefined}
               className="ui-button min-h-11 min-w-0 whitespace-normal focus-visible:outline-accent sm:min-h-9"
               disabled={phaseActionBusy || artifactUnverified || exactReviewClosed}
               onClick={openRequestChanges}
             >
               Request changes
-              {requestChangesEnabled ? (
+              {showRequestChangesShortcut ? (
                 <ShortcutHint className="ms-1.5" keys={["R"]} tone="on-control" />
               ) : null}
             </button>

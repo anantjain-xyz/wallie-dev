@@ -26,7 +26,7 @@ function shortcut(overrides: Partial<RegisteredShortcut>): RegisteredShortcut {
 }
 
 const chord = shortcut({
-  ariaKeyShortcuts: "g i",
+  ariaKeyShortcuts: undefined,
   id: "inbox",
   keys: ["G", "I"],
   label: "Inbox",

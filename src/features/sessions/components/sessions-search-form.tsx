@@ -2,7 +2,10 @@
 
 import { useCallback, useMemo, useRef, useState, type Ref } from "react";
 
-import { useRegisterShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
+import {
+  useOptionalWorkspaceShortcuts,
+  useRegisterShortcuts,
+} from "@/components/app-shell/workspace-shortcuts-context";
 import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
 import {
   FILTER_CONTROL_CLASS,
@@ -14,8 +17,7 @@ import { cn } from "@/lib/utils";
 
 function assignInputRef(ref: Ref<HTMLInputElement>, node: HTMLInputElement | null) {
   if (typeof ref === "function") {
-    ref(node);
-    return;
+    return ref(node);
   }
   if (ref) {
     (ref as { current: HTMLInputElement | null }).current = node;
@@ -74,14 +76,21 @@ export function SessionsSearchForm({
 }) {
   const [focused, setFocused] = useState(false);
   const localInputRef = useRef<HTMLInputElement | null>(null);
+  const shortcutsEnabled = useOptionalWorkspaceShortcuts()?.enabled ?? true;
   const value = draft.trim();
   const disabled = pending || value === appliedQuery.trim();
-  const showHint = !focused && draft.length === 0;
+  const showHint = shortcutsEnabled && !focused && draft.length === 0;
   const buttonClass = cn("ui-button shrink-0 px-2.5 md:px-3", FILTER_CONTROL_CLASS);
   const setInputRef = useCallback(
     (node: HTMLInputElement | null) => {
       localInputRef.current = node;
-      assignInputRef(inputRef, node);
+      const cleanup = assignInputRef(inputRef, node);
+      if (typeof cleanup === "function") {
+        return () => {
+          localInputRef.current = null;
+          cleanup();
+        };
+      }
     },
     [inputRef],
   );
@@ -118,7 +127,7 @@ export function SessionsSearchForm({
       </label>
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
         <FilterSearch
-          aria-keyshortcuts="/"
+          aria-keyshortcuts={shortcutsEnabled ? "/" : undefined}
           aria-label={accessibleLabel}
           autoComplete="off"
           className={cn("[&::-webkit-search-cancel-button]:hidden", showHint && "pr-9")}

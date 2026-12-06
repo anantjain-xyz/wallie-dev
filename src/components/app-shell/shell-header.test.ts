@@ -1746,6 +1746,8 @@ describe("ShellHeader keyboard shortcuts", () => {
     const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
     expect(within(dialog).getByText("New session")).toBeVisible();
     expect(within(dialog).getByText("Inbox")).toBeVisible();
+    const toggle = within(dialog).getByRole("checkbox");
+    await waitFor(() => expect(toggle).toHaveFocus());
 
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "?" });
     await waitFor(() =>
@@ -1804,20 +1806,23 @@ describe("ShellHeader keyboard shortcuts", () => {
 
       expect(mocked.push).not.toHaveBeenCalled();
       expect(pending.run).not.toBeNull();
-      pending.run?.();
+      act(() => {
+        pending.run?.();
+      });
       expect(mocked.push).toHaveBeenCalledWith("/w/acme-corp/inbox?factory=factory-1");
     } finally {
       unregister();
     }
   });
 
-  it("hides the New session C hint when single-key shortcuts are disabled", async () => {
+  it("hides single-key shortcut hints when single-key shortcuts are disabled", async () => {
     mountShell();
-    await screen.findByRole("link", { name: "Inbox" });
+    const inbox = await screen.findByRole("link", { name: "Inbox" });
     await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
 
     const newSession = screen.getByRole("button", { name: "New session" });
     expect(newSession).toHaveAttribute("aria-keyshortcuts", "c");
+    expect(inbox).toHaveAttribute("aria-description", "Shortcut: G then I");
 
     fireEvent.click(screen.getByRole("button", { name: "Shortcuts" }));
     const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
@@ -1829,5 +1834,6 @@ describe("ShellHeader keyboard shortcuts", () => {
 
     expect(newSession).not.toHaveAttribute("aria-keyshortcuts");
     expect(within(newSession).queryByText("C")).toBeNull();
+    expect(inbox).not.toHaveAttribute("aria-description");
   });
 });

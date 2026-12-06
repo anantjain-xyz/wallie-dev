@@ -4,7 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { writeSessionsViewPreference } from "@/components/app-shell/sessions-view-preference";
-import { useRegisterShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
+import {
+  useOptionalWorkspaceShortcuts,
+  useRegisterShortcuts,
+} from "@/components/app-shell/workspace-shortcuts-context";
 import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
 import { PAGE_HEADER_TITLE_CLASS } from "@/components/ui/page-shell";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
@@ -29,6 +32,7 @@ export function SessionsViewNavigation({
   workspaceSlug,
 }: SessionsViewProps) {
   const router = useRouter();
+  const shortcutsEnabled = useOptionalWorkspaceShortcuts()?.enabled ?? true;
   const sharedStatus = PIPELINE_STATUS_FILTERS.find((value) => value === status);
   const boardParams = new URLSearchParams({ factory });
   if (sharedStatus) boardParams.set("status", sharedStatus);
@@ -100,7 +104,7 @@ export function SessionsViewNavigation({
         const relative = views.findIndex((entry) => entry.key === key) < currentIndex ? "[" : "]";
         const link = (
           <Link
-            aria-keyshortcuts={relative}
+            aria-keyshortcuts={shortcutsEnabled ? relative : undefined}
             className={itemClass}
             href={href}
             key={key}
@@ -130,6 +134,7 @@ export function SessionsViewNavigation({
                 <ShortcutHint alwaysVisible keys={[relative]} tone="on-tooltip" />
               </span>
             }
+            disabled={!shortcutsEnabled}
             key={key}
           >
             {link}

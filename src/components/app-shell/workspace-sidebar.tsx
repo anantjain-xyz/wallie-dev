@@ -6,7 +6,7 @@ import type { ComponentProps, ReactNode, Ref } from "react";
 import { WorkspaceNavigation } from "@/components/app-shell/navigation-motion";
 import { useOptionalWorkspaceShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
 import type { WorkspaceDestination } from "@/components/app-shell/workspace-location";
-import { shortcutSequenceDescription } from "@/components/app-shell/workspace-shortcuts";
+import { shortcutSequenceDescription } from "@/components/app-shell/workspace-shortcut-description";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -74,6 +74,8 @@ export function WorkspaceNavLinks({
   items,
   mobile = false,
 }: WorkspaceNavLinksProps & { mobile?: boolean }) {
+  const shortcutsEnabled = useOptionalWorkspaceShortcuts()?.enabled ?? true;
+
   return (
     <ul className="flex flex-1 flex-col gap-1">
       {items.map((item) => {
@@ -82,7 +84,7 @@ export function WorkspaceNavLinks({
           <Link
             {...getLinkProps(item)}
             aria-current={item.active ? "page" : undefined}
-            aria-description={shortcutSequenceDescription(keys)}
+            aria-description={shortcutsEnabled ? shortcutSequenceDescription(keys) : undefined}
             className={cn(
               "ui-shell-nav-link w-full min-w-0 gap-2.5",
               item.active && "ui-shell-nav-link-active font-semibold",
@@ -111,6 +113,7 @@ export function WorkspaceNavLinks({
                     <ShortcutHint alwaysVisible keys={keys} tone="on-tooltip" />
                   </span>
                 }
+                disabled={!shortcutsEnabled}
               >
                 {link}
               </Tooltip>

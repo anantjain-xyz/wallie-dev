@@ -90,6 +90,7 @@ export type ShellShortcutSource = {
 };
 
 let shellSource: ShellShortcutSource | undefined;
+let shellSourceOwner: symbol | null = null;
 const shellSourceListeners = new Set<() => void>();
 
 function publishShellSource() {
@@ -112,15 +113,24 @@ function readServerShellSource() {
 }
 
 export function useWorkspaceShellShortcuts(source: ShellShortcutSource) {
+  const ownerRef = useRef<symbol | null>(null);
+
   useEffect(() => {
+    ownerRef.current ??= Symbol("shell-shortcuts");
+    shellSourceOwner = ownerRef.current;
     shellSource = source;
     publishShellSource();
+  }, [source]);
+
+  useEffect(() => {
+    const owner = (ownerRef.current ??= Symbol("shell-shortcuts"));
     return () => {
-      if (shellSource !== source) return;
+      if (shellSourceOwner !== owner) return;
+      shellSourceOwner = null;
       shellSource = undefined;
       publishShellSource();
     };
-  }, [source]);
+  }, []);
 }
 
 export type WorkspaceShortcutsContextValue = {
@@ -240,11 +250,15 @@ export function WorkspaceShortcutsProvider({
 
   useEffect(() => {
     providedLatest.current = providedShortcuts ?? [];
-    if (providedShortcuts) register("provided", providedShortcuts);
-  }, [providedShortcuts, register]);
+    if (providedShortcuts) {
+      register("provided", providedShortcuts);
+    } else {
+      unregister("provided");
+    }
+  }, [providedShortcuts, register, unregister]);
 
   useEffect(() => {
-    register("provided", providedLatest.current);
+    if (providedLatest.current.length > 0) register("provided", providedLatest.current);
     return () => unregister("provided");
   }, [register, unregister]);
 
