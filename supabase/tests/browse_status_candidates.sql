@@ -21,7 +21,10 @@ cross join (values
   (105, 'awaiting_review', true),
   (106, 'approved', false),
   (107, 'rejected', false),
-  (108, 'in_progress', false)
+  (108, 'in_progress', false),
+  (109, 'rejected', false),
+  (110, 'rejected', false),
+  (111, 'rejected', false)
 ) fixture(n, phase, archived)
 where p.id = 'd1b2c3d4-0001-4000-8000-000000000001';
 
@@ -36,7 +39,10 @@ from (values
   (103, 4, 'error', 1),
   (104, 5, 'error', 1),
   (106, 6, 'success', 1),
-  (108, 7, 'queued', 1)
+  (108, 7, 'queued', 1),
+  (109, 8, 'queued', 1),
+  (110, 9, 'started', 1),
+  (111, 10, 'running', 1)
 ) run(session_number, n, status, minute)
 join public.sessions s on s.number = run.session_number
   and s.workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001';
@@ -61,11 +67,26 @@ $$, $$values
   ('approved', '[106]'::jsonb, '[106]'::jsonb),
   ('awaiting_review', '[102,101]'::jsonb, '[105,102,101]'::jsonb),
   ('failed', '[103,104]'::jsonb, '[104,103]'::jsonb),
-  ('in_progress', '[108]'::jsonb, '[108]'::jsonb),
+  ('in_progress', '[111,110,109,108]'::jsonb, '[111,110,109,108]'::jsonb),
   ('rejected', '[107]'::jsonb, '[107]'::jsonb),
-  ('unfiltered', '[103,102,101,108,107,106,104]'::jsonb, '[108,107,106,105,104,103,102,101]'::jsonb),
-  ('unknown', '[]'::jsonb, '[108,107,106,105,104,103,102,101]'::jsonb)
+  ('unfiltered', '[103,102,101,111,110,109,108,107,106,104]'::jsonb, '[111,110,109,108,107,106,105,104,103,102,101]'::jsonb),
+  ('unknown', '[]'::jsonb, '[111,110,109,108,107,106,105,104,103,102,101]'::jsonb)
 $$, 'both invoker RPCs keep latest-error overrides, archives, ties and their own invalid-filter behavior');
+
+select is(jsonb_path_query_array(board, '$.cards[*].number'), '[111,110,109,108]'::jsonb,
+  'Pipeline classifies a rejected session with an active rerun as in progress')
+from browse_status_results where status = 'in_progress';
+select is(jsonb_path_query_array(ledger, '$.sessions[*].number'), '[111,110,109,108]'::jsonb,
+  'Ledger classifies a rejected session with an active rerun as in progress')
+from browse_status_results where status = 'in_progress';
+select is(jsonb_path_query_array(board, '$.cards[*].latestRunStatus'),
+  '["running","started","queued","queued"]'::jsonb,
+  'Pipeline preserves the active run status for retrying rejected sessions')
+from browse_status_results where status = 'in_progress';
+select is(jsonb_path_query_array(ledger, '$.sessions[*].latestRunStatus'),
+  '["running","started","queued","queued"]'::jsonb,
+  'Ledger preserves the active run status for retrying rejected sessions')
+from browse_status_results where status = 'in_progress';
 
 select is(jsonb_path_query_array(board, '$.cards[*].latestRunStatus'), '["running",null]'::jsonb,
   'Pipeline retains a newer retry and a null latest run')
