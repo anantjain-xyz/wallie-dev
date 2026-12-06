@@ -37,6 +37,7 @@ describe("validation plan instructions", () => {
     expect(instructions).toContain(
       `each timeout is 1–${MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS} seconds`,
     );
+    expect(instructions).toContain("retained only up to 64 KiB and discarded when larger");
   });
 
   it("follows a shorter attempt deadline rather than a fixed number", () => {
