@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render as renderUi, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { flowSummary, readyPeriod } from "./analytics-test-fixtures";
@@ -10,6 +10,24 @@ import { ReportingHealth } from "./reporting-health";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 afterEach(cleanup);
+
+/**
+ * Deep-analysis sections are closed on phones only; from sm they always show,
+ * so these tests read them open.
+ */
+function sectionDisclosures(container: HTMLElement) {
+  return [...container.querySelectorAll("details")].filter((details) =>
+    details.querySelector(":scope > section"),
+  );
+}
+
+function render(ui: Parameters<typeof renderUi>[0]) {
+  const result = renderUi(ui);
+  sectionDisclosures(result.container).forEach((details) => {
+    details.open = true;
+  });
+  return result;
+}
 
 type Supabase = Parameters<typeof ReportingHealth>[0]["supabase"];
 const window = { from: "2026-11-01T00:00:00.000Z", to: "2026-11-15T00:00:00.000Z" };
@@ -82,6 +100,9 @@ it("shows freshness facts, report coverage and the first recorded day", async ()
   await act(async () => {
     render(body);
   });
+  sectionDisclosures(document.body).forEach((details) => {
+    details.open = true;
+  });
   expect(screen.getByText("Current")).toBeVisible();
   expect(screen.getByText(/^20 Nov.*10:00 UTC$/)).toBeVisible();
   expect(screen.getByText("nothing")).toBeVisible();
@@ -128,6 +149,9 @@ it("shows status and controls before the report read lands, then fills in covera
   });
   await act(async () => {
     render(body);
+  });
+  sectionDisclosures(document.body).forEach((details) => {
+    details.open = true;
   });
   expect(screen.getByText("Paused", { exact: true })).toBeVisible();
   expect(screen.getByRole("button", { name: "Resume projection" })).toBeVisible();

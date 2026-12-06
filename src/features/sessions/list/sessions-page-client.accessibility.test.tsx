@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { ComponentProps } from "react";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
@@ -282,6 +282,11 @@ describe("SessionsPage accessibility", () => {
     await user.click(trigger);
     expect(await screen.findByRole("menu", { name: "Actions for session #339" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "Rename" })).toHaveFocus();
+    // Touch cannot open the title tooltip, so the menu carries the full title
+    // (shown on coarse pointers only) without adding a focus stop.
+    const fullTitle = within(screen.getByRole("menu")).getByText("Label forms and filters");
+    expect(fullTitle).toHaveClass("hidden", "pointer-coarse:block");
+    expect(fullTitle).not.toHaveAttribute("role", "menuitem");
     expect(
       screen.getByRole("menuitem", { name: "Archive session" }).querySelector("svg"),
     ).not.toBeNull();

@@ -95,7 +95,7 @@ export interface AgentRunnerStartInput {
   /**
    * Sandbox the agent CLI runs inside. Owned by the phase; reused across turns.
    * Optional at the interface boundary; current CLI runners (codex,
-   * claude-code, cursor, opencode) require it and assert at start.
+   * claude-code, cursor, opencode, pi) require it and assert at start.
    */
   sandbox?: SandboxHandle;
   prompt: string;
@@ -163,6 +163,7 @@ export const DEFAULT_CODEX_MODEL = getRecommendedAgentModel("codex");
 export const DEFAULT_CLAUDE_CODE_MODEL = getRecommendedAgentModel("claude-code");
 export const DEFAULT_CURSOR_MODEL = getRecommendedAgentModel("cursor");
 export const DEFAULT_OPENCODE_MODEL = getRecommendedAgentModel("opencode");
+export const DEFAULT_PI_MODEL = getRecommendedAgentModel("pi");
 export const DEFAULT_AGENT_EFFORT = RECOMMENDED_AGENT_EFFORT;
 export const DEFAULT_CODEX_REASONING_EFFORT = DEFAULT_AGENT_EFFORT;
 export const DEFAULT_CLAUDE_CODE_EFFORT = DEFAULT_AGENT_EFFORT;

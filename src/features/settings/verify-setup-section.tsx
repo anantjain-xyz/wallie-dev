@@ -156,7 +156,16 @@ export function VerifySetupSection({
       : undefined;
 
   return (
-    <Section anchorId="verify" title="Verify setup">
+    <Section
+      anchorId="verify"
+      disclosure={{
+        attention: needsAttention.length
+          ? `${needsAttention.length} ${needsAttention.length === 1 ? "needs" : "need"} attention`
+          : undefined,
+        summary: `${passing.length} passing ${passing.length === 1 ? "check" : "checks"}`,
+      }}
+      title="Verify setup"
+    >
       <div className="space-y-8">
         <div className="rounded-[6px] border border-border bg-sheet p-3 sm:p-4">
           <div className="mb-4 min-w-0">

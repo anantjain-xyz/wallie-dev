@@ -192,10 +192,15 @@ export function ProviderAccessPanel({
         </AccessPanel>
       );
     case "opencode":
+    case "pi":
       return (
         <AccessPanel
           heading={showHeading}
-          scope="OpenCode sessions you start with personal access use keys from your account."
+          scope={
+            provider === "pi"
+              ? "Pi sessions you start with personal access use the same provider keys as OpenCode: the Zen key for opencode/ models, otherwise the key for the model’s provider id."
+              : "OpenCode sessions you start with personal access use keys from your account."
+          }
           variant={variant}
         >
           <OpenCodeConnectionPanel

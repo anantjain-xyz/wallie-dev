@@ -12,7 +12,7 @@ import { XIcon } from "@/components/shared/icons/x-icon";
 import { Spinner } from "@/components/shared/spinner";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem, DropdownMenuLabel } from "@/components/ui/dropdown-menu";
 import { Status, resolveStatusDefinition } from "@/components/ui/status";
 import { useOptionalToast } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -106,9 +106,16 @@ export function SessionRowIsland({
 
   const displayTitle = resolveOptimisticTitle(session, titleOverride);
   const { archivedAt, phaseStatus } = resolveOptimisticArchive(session, archiveOverride);
+  // Archiving an active session parks phaseStatus at rejected before the refresh
+  // settles latestRunStatus to canceled. Ignore the stale active run during that
+  // window so the pill keeps showing "Not running" instead of "In progress".
+  const staleActiveRunAfterArchive =
+    archiveOverride?.authoritativeUpdatedAt === session.updatedAt &&
+    session.phaseStatus === "in_progress" &&
+    phaseStatus === "rejected";
   const displayStatus = sessionDisplayStatus({
     phaseStatus,
-    latestRunStatus: session.latestRunStatus,
+    latestRunStatus: staleActiveRunAfterArchive ? null : session.latestRunStatus,
   });
   const statusLabel =
     displayStatus === "canceled"
@@ -578,6 +585,10 @@ export function SessionRowIsland({
               label={`Actions for session #${session.number}`}
               ref={actionsTriggerRef}
             >
+              {/* The title tooltip never opens on touch; show the full title here. */}
+              <DropdownMenuLabel className="hidden max-w-72 text-[13px] leading-5 font-medium normal-case tracking-normal break-words text-foreground pointer-coarse:block">
+                {displayTitle}
+              </DropdownMenuLabel>
               <DropdownMenuItem onSelect={startEditing}>
                 <PencilIcon className="h-3.5 w-3.5" />
                 Rename

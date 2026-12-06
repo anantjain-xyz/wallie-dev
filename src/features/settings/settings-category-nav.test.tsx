@@ -13,6 +13,7 @@ import {
   SettingsCategoryNav,
 } from "@/features/settings/settings-category-nav";
 import type { SettingsCategory } from "@/features/settings/settings-categories";
+import { allowSettingsCategoryLeave } from "@/features/settings/settings-leave-guard";
 import {
   PersonalSettingsNavigation,
   useBlockPersonalSettings,
@@ -239,6 +240,26 @@ describe("SettingsCategoryNav hash routing", () => {
     confirm.mockReturnValue(true);
     fireEvent.click(usage);
     expect(navigate).toHaveBeenCalledWith("/w/acme/settings?category=advanced");
+  });
+
+  it("lends its leave guards to navigation outside the page while mounted", () => {
+    const id = "00000000-0000-4000-8000-000000000001";
+    searchParams = new URLSearchParams(`category=workspace&manageFactory=${id}`);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const { unmount } = render(
+      <FactoryManagementNavigation>
+        <FactoryEditorGuard busy={false} dirty />
+        <SettingsCategoryNav activeCategory="workspace" canManage workspaceSlug="acme" />
+      </FactoryManagementNavigation>,
+    );
+    expect(allowSettingsCategoryLeave("advanced")).toBe(false);
+    expect(confirm).toHaveBeenLastCalledWith("Discard unsaved edits to this factory and leave?");
+    confirm.mockReturnValue(true);
+    expect(allowSettingsCategoryLeave("advanced")).toBe(true);
+    unmount();
+    confirm.mockClear();
+    expect(allowSettingsCategoryLeave("advanced")).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
   });
 
   it("keeps the editor URL when a cross-category hash change is declined", () => {

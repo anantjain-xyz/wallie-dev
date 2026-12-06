@@ -14,6 +14,7 @@ import {
   selectWorkspaceFactory,
   workspaceFactoryPicker,
 } from "./helpers/select";
+import { switchThemeOnPhone } from "./helpers/theme";
 
 function localOrigin(value: string | undefined) {
   const url = value ? new URL(value) : null;
@@ -1152,7 +1153,7 @@ test("factory management changes only the selected factory and leaves workspace 
     await capture(page, info, "04-restored-mobile");
     await page.reload();
     await expect(memberSelect).toBeVisible();
-    await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
+    await switchThemeOnPhone(page, "dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await memberSelect.evaluate((element) => element.scrollIntoView({ block: "center" }));
     await memberSelect.fill("Jo Rivera");

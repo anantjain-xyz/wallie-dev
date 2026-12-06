@@ -57,6 +57,7 @@ function fixture(
     timeoutSeconds?: number | number[];
     blockSecond?: boolean;
     failSecond?: boolean;
+    truncateSecond?: boolean;
     emptyPlan?: boolean;
     unchanged?: boolean;
     requireEvidenceOnUnchanged?: boolean;
@@ -109,9 +110,12 @@ function fixture(
           stdout = finishSecond.promise;
           enteredSecond.resolve();
         } else {
+          const truncated = Boolean(options.truncateSecond && launches.length === 2);
           stdout = JSON.stringify({
             ...commandOutput,
             exitCode: options.failSecond && launches.length === 2 ? 7 : 0,
+            truncated,
+            log: truncated ? "" : commandOutput.log,
           });
         }
       } else stdout = JSON.stringify({ commitSha, treeSha, clean: true });
@@ -435,29 +439,59 @@ export function testAttemptHandoff() {
     }
   });
 
-  it("retains a completed failing check on the exact source without preparing publication", async () => {
+  it("completes validation when a passing check exceeds the 64 KiB log cap and omits the truncated log", async () => {
     try {
-      const f = fixture({ failSecond: true });
+      const f = fixture({ truncateSecond: true });
       const finalization = vi.fn().mockResolvedValue(undefined);
-      await expect(f.validate(new AbortController().signal, finalization)).rejects.toMatchObject({
-        code: "validation_failed",
+      const checkpoint = await f.validate(new AbortController().signal, finalization);
+      expect(checkpoint.headSha).toBe(headSha);
+      expect(finalization).toHaveBeenCalledWith("completed");
+      const evidence = f.requests.find(({ path }) => path === "record_session_validation_evidence");
+      expect(evidence?.body).toMatchObject({
+        p_commit_sha: headSha,
+        p_validation_tree_sha: treeSha,
+        p_records: expect.arrayContaining([
+          expect.objectContaining({ key: "types", status: "passed", exitCode: 0 }),
+        ]),
       });
-      expect(finalization).toHaveBeenCalledWith("failed");
-      expect(f.requests).toContainEqual({
-        path: "record_session_validation_evidence",
-        body: expect.objectContaining({
+      const assets = (evidence?.body.p_assets ?? []) as Array<{ key: string }>;
+      expect(assets.map(({ key }) => key)).toEqual(["lint/log", "unit/log", "smoke/log"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([
+    { truncateSecond: false, expectedAssets: ["lint/log", "types/log", "unit/log", "smoke/log"] },
+    { truncateSecond: true, expectedAssets: ["lint/log", "unit/log", "smoke/log"] },
+  ])(
+    "retains a completed failing check on the exact source without preparing publication (truncated=$truncateSecond)",
+    async ({ truncateSecond, expectedAssets }) => {
+      try {
+        const f = fixture({ failSecond: true, truncateSecond });
+        const finalization = vi.fn().mockResolvedValue(undefined);
+        await expect(f.validate(new AbortController().signal, finalization)).rejects.toMatchObject({
+          code: "validation_failed",
+        });
+        expect(finalization).toHaveBeenCalledWith("failed");
+        const evidence = f.requests.find(
+          ({ path }) => path === "record_session_validation_evidence",
+        );
+        expect(evidence?.body).toMatchObject({
           p_commit_sha: headSha,
           p_validation_tree_sha: treeSha,
           p_records: expect.arrayContaining([
             expect.objectContaining({ key: "types", status: "failed", exitCode: 7 }),
           ]),
-        }),
-      });
-      expect(f.requests.some(({ path }) => path.includes("publication"))).toBe(false);
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
+        });
+        const assets = (evidence?.body.p_assets ?? []) as Array<{ key: string }>;
+        expect(assets.map(({ key }) => key)).toEqual(expectedAssets);
+        expect(f.requests.some(({ path }) => path.includes("publication"))).toBe(false);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
 
   it("persists partial timings when a provider ignores abort without persisting any passing evidence", async () => {
     vi.useFakeTimers();

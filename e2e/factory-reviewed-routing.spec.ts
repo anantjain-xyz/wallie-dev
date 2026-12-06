@@ -23,6 +23,7 @@ import { workspaceFactoryDefinitionPath, workspaceRunDetailPath } from "@/lib/ro
 import { signInViaMagicLink } from "./helpers/auth";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
 import { expectDropdownValue, selectDropdownOption } from "./helpers/select";
+import { switchThemeOnPhone } from "./helpers/theme";
 
 const overrideReason = "Use the reviewed fallback for this invoice task.";
 
@@ -328,7 +329,7 @@ test("activates a reviewed routing draft, audits a one-task override and preserv
         ).toBeUndefined();
 
         await page.setViewportSize({ width: 390, height: 844 });
-        await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
+        await switchThemeOnPhone(page, "dark");
         await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
         await page.getByRole("button", { name: "New session", exact: true }).click();
         const dialog = page.getByRole("dialog");

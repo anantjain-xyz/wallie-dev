@@ -24,6 +24,7 @@ import {
   openWorkspaceFactoryPicker,
   workspaceFactoryChoices,
 } from "./helpers/select";
+import { switchThemeOnPhone } from "./helpers/theme";
 
 type Admin = SupabaseClient<Database>;
 const provider = "e2b";
@@ -1757,7 +1758,7 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
       fullPage: true,
     });
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
+    await switchThemeOnPhone(page, "dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
@@ -2318,7 +2319,7 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
       fullPage: true,
     });
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
+    await switchThemeOnPhone(page, "dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),

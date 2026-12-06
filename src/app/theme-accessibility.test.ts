@@ -292,6 +292,17 @@ describe("shared interaction accessibility tokens", () => {
     expect(stylesheet).not.toContain("@container email-code-form (max-width: 283px)");
   });
 
+  it("keeps text entry at 16px on touch and phone widths so iOS does not zoom on focus", () => {
+    const rule = stylesheet.match(
+      /@media \(pointer: coarse\), \(max-width: 767px\) \{\s*:where\(\s*input:not\(([^)]*)\),\s*select,\s*textarea\s*\):not\(([^)]*)\) \{\s*font-size: 16px;\s*\}/u,
+    );
+    expect(rule).not.toBeNull();
+    expect(rule?.[1]).toContain('[type="checkbox"]');
+    expect(rule?.[1]).toContain('[type="radio"]');
+    // Larger display fields (the 22px code and session title inputs) keep their size.
+    expect(rule?.[2]).toContain('[class*="text-[2"]');
+  });
+
   it("keeps overlays inside inline safe areas and focusable scroll regions visible", () => {
     expect(stylesheet).toContain("--overlay-gutter-inline: max(");
     expect(stylesheet).toContain("env(safe-area-inset-left)");

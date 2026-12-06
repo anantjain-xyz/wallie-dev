@@ -66,6 +66,29 @@ export async function getOpenCodeAuthForSession(
   };
 }
 
+/**
+ * Pi and OpenCode share provider ids for API keys (`opencode` is the Zen key),
+ * so Pi uses the same saved keys: the one for the model's provider.
+ */
+export async function getPiCredentialForSession(
+  admin: AdminClient,
+  session: SessionCredentialOwner,
+  model: string,
+): Promise<OpenCodeCredential> {
+  const auth = await getOpenCodeAuthForSession(admin, session, model);
+  const providerId = parseOpenCodeModelId(model)?.providerId;
+  const credential =
+    providerId === OPENCODE_ZEN_PROVIDER_ID
+      ? auth.credential
+      : providerId && auth.providerCredentials[providerId];
+  if (!credential) {
+    throw new OpenCodeNotConnectedError(
+      `Session has no active human owner in this workspace with a connected API key for "${providerId}".`,
+    );
+  }
+  return credential;
+}
+
 async function loadSessionCredentials(
   admin: AdminClient,
   session: SessionCredentialOwner,

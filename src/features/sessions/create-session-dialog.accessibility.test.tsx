@@ -219,7 +219,7 @@ describe("factory session composer", () => {
     );
   });
 
-  it("blocks cached singleton options on reopen and requires a choice when the catalog grows", async () => {
+  it("renders cached singleton options on reopen and requires a choice when the catalog grows", async () => {
     const all = { kind: "all" } as const;
     const user = userEvent.setup();
     const pending = Promise.withResolvers<(typeof bench)[]>();
@@ -235,13 +235,13 @@ describe("factory session composer", () => {
     clientMocks.loadSessionCreationFactoriesFromClient.mockReturnValue(pending.promise);
     view.rerender(renderScope(all));
 
-    expect(screen.getByText("Loading factories…")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();
-    expect(screen.queryByLabelText("Add images")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", linkLinearIssue)).not.toBeInTheDocument();
-    await user.click(screen.getByLabelText("Prompt"));
-    await user.keyboard("{Control>}{Enter}{/Control}");
-    expect(clientMocks.createSessionFromClient).not.toHaveBeenCalled();
+    // Reopen renders from the cached catalog while the background refresh is pending.
+    expect(screen.queryByText("Loading factories…")).not.toBeInTheDocument();
+    expect(screen.getByText(central.name)).toBeVisible();
+    expect(screen.getByLabelText("Prompt")).toHaveValue("Preserve the draft");
+    expect(screen.getByRole("button", { name: "Start session" })).toBeEnabled();
+    expect(screen.getByLabelText("Add images")).toBeInTheDocument();
+    expect(await screen.findByRole("button", linkLinearIssue)).toBeVisible();
     await act(async () => pending.resolve([bench, central]));
 
     expect(await screen.findByRole("combobox", { name: "Factory" })).toHaveTextContent(
@@ -442,6 +442,98 @@ describe("factory session composer", () => {
     },
   );
 
+  it("renders initial factories immediately and loads session options without waiting for the factory refresh", async () => {
+    const pending = Promise.withResolvers<(typeof bench)[]>();
+    clientMocks.loadSessionCreationFactoriesFromClient.mockReturnValue(pending.promise);
+    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue(benchOptions);
+    render(
+      <OverlayProvider>
+        <CreateSessionDialog
+          creationScope={{ kind: "factory", factory: bench }}
+          initialFactories={[bench, central]}
+          onClose={vi.fn()}
+          open
+          userId="user-1"
+          workspaceId={workspaceId}
+          workspaceSlug="acme"
+        />
+      </OverlayProvider>,
+    );
+
+    const picker = screen.getByRole("combobox", { name: "Factory" });
+    expect(picker).toHaveTextContent(bench.name);
+    expect(screen.queryByText("Loading factories…")).not.toBeInTheDocument();
+    expect(await screen.findByText(stage.name)).toBeVisible();
+    expect(clientMocks.loadSessionRepositoryOptionsFromClient).toHaveBeenCalledWith({
+      factoryId: bench.id,
+      workspaceId,
+    });
+
+    await act(async () => pending.resolve([bench, central]));
+    expect(picker).toHaveTextContent(bench.name);
+  });
+
+  it("keeps optimistic factories when the background refresh fails", async () => {
+    const user = userEvent.setup();
+    clientMocks.loadSessionCreationFactoriesFromClient.mockRejectedValue(new Error("Network down"));
+    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue(benchOptions);
+    clientMocks.createSessionFromClient.mockResolvedValueOnce({
+      canonicalUrl: "/w/acme/sessions/42",
+      number: 42,
+    });
+    render(
+      <OverlayProvider>
+        <CreateSessionDialog
+          creationScope={{ kind: "factory", factory: bench }}
+          initialFactories={[bench]}
+          onClose={vi.fn()}
+          open
+          userId="user-1"
+          workspaceId={workspaceId}
+          workspaceSlug="acme"
+        />
+      </OverlayProvider>,
+    );
+
+    expect(await screen.findByText(stage.name)).toBeVisible();
+    expect(screen.queryByText("Couldn’t load factories.")).not.toBeInTheDocument();
+    expect(screen.getByText("Factory").parentElement).toHaveTextContent(bench.name);
+    await user.type(screen.getByLabelText("Prompt"), "Start anyway");
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    expect(clientMocks.createSessionFromClient).toHaveBeenCalledWith(
+      expect.objectContaining({ factoryId: bench.id, promptMd: "Start anyway" }),
+    );
+  });
+
+  it("reconciles a background removal and preserves the prompt draft", async () => {
+    const user = userEvent.setup();
+    const pending = Promise.withResolvers<(typeof central)[]>();
+    clientMocks.loadSessionCreationFactoriesFromClient.mockReturnValue(pending.promise);
+    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue(benchOptions);
+    render(
+      <OverlayProvider>
+        <CreateSessionDialog
+          creationScope={{ kind: "factory", factory: bench }}
+          initialFactories={[bench, central]}
+          onClose={vi.fn()}
+          open
+          userId="user-1"
+          workspaceId={workspaceId}
+          workspaceSlug="acme"
+        />
+      </OverlayProvider>,
+    );
+
+    expect(await screen.findByText(stage.name)).toBeVisible();
+    await user.type(screen.getByLabelText("Prompt"), "Keep this draft");
+
+    await act(async () => pending.resolve([central]));
+
+    expect(await screen.findByText(/Choose another\./)).toBeVisible();
+    expect(screen.getByLabelText("Prompt")).toHaveValue("Keep this draft");
+    expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();
+  });
+
   it("ignores a late eligible catalog for a previous scope when the current one is empty", async () => {
     const pending = Promise.withResolvers<(typeof bench)[]>();
     clientMocks.loadSessionCreationFactoriesFromClient
@@ -595,6 +687,55 @@ describe("factory session composer", () => {
       factoryId: bench.id,
       workspaceId,
     });
+  });
+
+  it("keeps a pinned destination on its fixed factory when optimistic factories are supplied", async () => {
+    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue(benchOptions);
+    render(
+      <OverlayProvider>
+        <CreateSessionDialog
+          creationScope={{ kind: "pinned", factory: bench }}
+          initialFactories={[bench, central]}
+          onClose={vi.fn()}
+          open
+          userId="user-1"
+          workspaceId={workspaceId}
+          workspaceSlug="acme"
+        />
+      </OverlayProvider>,
+    );
+    expect(await screen.findByText(stage.name)).toBeVisible();
+    expect(screen.getByText("Factory").parentElement).toHaveTextContent(bench.name);
+    expect(screen.queryByRole("combobox", { name: "Factory" })).not.toBeInTheDocument();
+    expect(clientMocks.loadSessionCreationFactoriesFromClient).not.toHaveBeenCalled();
+  });
+
+  it("keeps reloading reachable when an empty shell seed fails to refresh", async () => {
+    clientMocks.loadSessionCreationFactoriesFromClient
+      .mockRejectedValueOnce(new Error("Network down"))
+      .mockResolvedValueOnce([bench, central]);
+    render(
+      <OverlayProvider>
+        <CreateSessionDialog
+          creationScope={{ kind: "all" }}
+          initialFactories={[]}
+          onClose={vi.fn()}
+          open
+          userId="user-1"
+          workspaceId={workspaceId}
+          workspaceSlug="acme"
+        />
+      </OverlayProvider>,
+    );
+
+    expect(screen.queryByText("Loading factories…")).not.toBeInTheDocument();
+    expect(await screen.findByText("Couldn’t load factories.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Reload factories" }));
+
+    expect(await screen.findByRole("combobox", { name: "Factory" })).toHaveTextContent(
+      "Choose a factory",
+    );
+    expect(screen.queryByText("Couldn’t load factories.")).not.toBeInTheDocument();
   });
 });
 

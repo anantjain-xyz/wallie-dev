@@ -20,6 +20,7 @@ import {
   runsListPageHref,
   summarizeRunsInFlight,
 } from "@/features/wallie/runs-list-state";
+import { cn } from "@/lib/utils";
 
 const WINDOW_MS = 60 * 60 * 1000;
 const MAX_LANES = 12;
@@ -39,7 +40,10 @@ function stallThreshold(runs: readonly WorkspaceRunCatalogItem[]) {
   return runs.find((run) => run.recovery)?.recovery?.activity.thresholdMs ?? null;
 }
 
-/** The one-sentence answer above the sections: is anything in flight stuck right now? */
+/**
+ * The one-sentence answer above the sections: is anything in flight stuck right now?
+ * Below md only a quiet run earns the space, without its supporting sentence.
+ */
 export function RunsListVerdict({
   inFlight,
   now,
@@ -62,13 +66,13 @@ export function RunsListVerdict({
           </Link>
         }
         detail={
-          <>
+          <span className="max-md:hidden">
             {quietFor === null
               ? "The quietest run’s last activity was not recorded."
               : `The quietest, #${quietest.sessionNumber} ${quietest.stageName ?? "session run"}, has saved nothing for ${formatDurationMs(quietFor)}.`}{" "}
             Quiet alone does not confirm that the worker stopped. Its session shows the recovery
             actions.
-          </>
+          </span>
         }
         headline={`${formatCount(counts.quiet)}${more(counts.runningTruncated)} running ${plural(counts.quiet, "run has", "runs have")} saved no activity for longer than ${threshold === null ? "the stall limit" : `the ${formatDurationMs(threshold)} stall limit`}.`}
         tone="warn"
@@ -79,6 +83,7 @@ export function RunsListVerdict({
     return (
       <Verdict
         detail="The table below lists finished runs, newest first."
+        className="max-md:hidden"
         headline="No runs are in flight right now."
         tone="neutral"
       />
@@ -86,6 +91,7 @@ export function RunsListVerdict({
   if (counts.unassessed > 0)
     return (
       <Verdict
+        className="max-md:hidden"
         detail="Without a recorded activity state a run cannot be checked against the stall limit, so a quiet run may not be flagged here. Refresh to try again."
         headline={`${formatCount(counts.running)}${more(counts.runningTruncated)} running and ${formatCount(counts.queued)}${more(counts.queuedTruncated)} queued; activity could not be checked for ${formatCount(counts.unassessed)} running ${plural(counts.unassessed, "run")}.`}
         tone="neutral"
@@ -94,6 +100,7 @@ export function RunsListVerdict({
   if (counts.runningTruncated)
     return (
       <Verdict
+        className="max-md:hidden"
         detail="More running runs exist than one read loads, so a quiet run may not be shown here."
         headline={`${formatCount(counts.running)}+ running and ${formatCount(counts.queued)}${more(counts.queuedTruncated)} queued; none of the loaded running runs has gone quiet.`}
         tone="neutral"
@@ -101,6 +108,7 @@ export function RunsListVerdict({
     );
   return (
     <Verdict
+      className="max-md:hidden"
       detail={
         threshold === null
           ? undefined
@@ -112,11 +120,52 @@ export function RunsListVerdict({
   );
 }
 
+/**
+ * The phone stand-in for "In flight now": the counts that already exist, each linking to its
+ * status filter. The 60-minute timeline needs more width than a phone row has.
+ */
+export function RunsInFlightCounts({
+  className,
+  inFlight,
+  scope: { workspaceSlug, query, factoryQuery },
+}: {
+  className?: string;
+  inFlight: RunsInFlight;
+  scope: Scope;
+}) {
+  const textClass = cn("type-secondary text-muted", className);
+  if (inFlight.kind === "error")
+    return (
+      <p className={textClass}>In-flight counts couldn’t load. The list below is still complete.</p>
+    );
+  const counts = summarizeRunsInFlight(inFlight.runs, inFlight.truncated);
+  if (counts.running + counts.queued === 0)
+    return <p className={textClass}>Nothing in flight right now.</p>;
+  const filterHref = (status: RunCatalogQuery["status"]) =>
+    runsListPageHref(workspaceSlug, { ...query, status }, undefined, factoryQuery);
+  return (
+    <p className={cn("type-secondary flex flex-wrap items-center text-muted", className)}>
+      <span className="me-1">In flight:</span>
+      <Link className="ui-link-action" href={filterHref("running")} prefetch={false}>
+        {formatCount(counts.running)}
+        {counts.runningTruncated ? "+" : ""} running
+      </Link>
+      <span aria-hidden="true">·</span>
+      <Link className="ui-link-action" href={filterHref("queued")} prefetch={false}>
+        {formatCount(counts.queued)}
+        {counts.queuedTruncated ? "+" : ""} queued
+      </Link>
+    </p>
+  );
+}
+
 export function RunsInFlightSection({
+  className,
   inFlight,
   factoryNames,
   scope,
 }: {
+  className?: string;
   inFlight: RunsInFlight;
   factoryNames?: Record<string, string>;
   scope: Scope;
@@ -125,6 +174,7 @@ export function RunsInFlightSection({
   const threshold = inFlight.kind === "ready" ? stallThreshold(inFlight.runs) : null;
   return (
     <ContentSection
+      className={className}
       description={
         <>
           Runs that have not finished, matching the filters above except status.

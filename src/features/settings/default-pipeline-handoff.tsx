@@ -25,9 +25,17 @@ export function DefaultPipelineHandoff({
   const published =
     factory?.snapshot?.published && !factory.snapshot.draft ? factory.snapshot.pipeline : null;
   const readPipeline = published ?? (factory?.phase === "legacy" ? pipeline : null);
+  const summaryStages = factory?.snapshot?.published
+    ? factory.snapshot.publishedStages
+    : readPipeline?.stages;
 
   return (
-    <Section anchorId="pipeline" heading="h3" title="Pipeline">
+    <Section
+      anchorId="pipeline"
+      disclosure={{ summary: summaryStages?.map(({ name }) => name).join(", ") || undefined }}
+      heading="h3"
+      title="Pipeline"
+    >
       {canManage ? (
         <div className="space-y-3">
           <p className="type-secondary text-muted">
@@ -83,7 +91,7 @@ export function DefaultDeliveryPolicy({
   const pipelineId = factory?.snapshot?.pipeline.id ?? livePipelineId;
   if (!pipelineId) return null;
   return (
-    <Section anchorId="delivery-policy" heading="h3" title="Delivery policy">
+    <Section anchorId="delivery-policy" disclosure={{}} heading="h3" title="Delivery policy">
       <div className="space-y-4">
         <DeliveryPolicySection
           canManage={canManage}

@@ -12,6 +12,8 @@ import {
   type SettingsCategory,
 } from "@/features/settings/settings-categories";
 import { usePersonalSettingsGuard } from "@/features/settings/personal-settings-navigation";
+import { openSettingsDisclosure } from "@/features/settings/settings-disclosure";
+import { registerSettingsLeaveGuard } from "@/features/settings/settings-leave-guard";
 import { cn } from "@/lib/utils";
 
 type SettingsCategoryNavProps = {
@@ -152,6 +154,14 @@ export function SettingsCategoryNav({
   const { blocked: factoryNavigationBlocked, confirmLeave: confirmFactoryLeave } =
     useFactoryManagementLeaveGuard();
   const confirmFactoryHashLeave = useEffectEvent(confirmFactoryLeave);
+  useEffect(
+    () =>
+      registerSettingsLeaveGuard(
+        (category) =>
+          !(category === "personal" && stopPersonalNavigation()) && confirmFactoryLeave(),
+      ),
+    [confirmFactoryLeave, stopPersonalNavigation],
+  );
   const activeSection =
     activeAnchor === "factory-setup" ||
     activeAnchor === "factory-management" ||
@@ -166,6 +176,7 @@ export function SettingsCategoryNav({
     mountedSectionIds.includes(id),
   );
   const reachTarget = useCallback((target: HTMLElement) => {
+    openSettingsDisclosure(target);
     const heading = target.querySelector<HTMLElement>("[data-settings-heading]");
     heading?.focus({ preventScroll: true });
     setActiveAnchor(target.id);
