@@ -199,6 +199,103 @@ describe("ColumnChart", () => {
     expect(table.parentElement?.parentElement).toHaveClass("sr-only");
   });
 
+  it("reads out a tapped column on phones and steps with previous and next", () => {
+    const { container } = render(
+      <ColumnChart
+        categories={categories}
+        series={[
+          { name: "This period", values: [2, 4, 3] },
+          { color: "muted", name: "Previous period", values: [1, null, 2] },
+        ]}
+        title="Runs"
+      />,
+    );
+    const readout = screen.getByRole("group", { name: "Values in Runs" });
+    expect(readout).toHaveClass("sm:hidden");
+    expect(readout).toHaveTextContent("Tap for exact values");
+
+    const columns = container.querySelectorAll("[data-tip]");
+    fireEvent.pointerDown(columns[1]!.querySelector("rect")!, { pointerType: "touch" });
+    expect(readout).toHaveTextContent("2 Jan This period 4 Previous period unavailable");
+    expect(columns[1]).toHaveAttribute("data-selected");
+
+    fireEvent.click(within(readout).getByRole("button", { name: "Next point" }));
+    expect(readout).toHaveTextContent("3 Jan This period 3 Previous period 2");
+    expect(columns[1]).not.toHaveAttribute("data-selected");
+    expect(columns[2]).toHaveAttribute("data-selected");
+    expect(within(readout).getByRole("button", { name: "Next point" })).toBeDisabled();
+
+    fireEvent.click(within(readout).getByRole("button", { name: "Previous point" }));
+    expect(readout).toHaveTextContent("2 Jan");
+
+    // A lifted finger keeps the selection; a mouse leaving does not touch it.
+    fireEvent.pointerLeave(container.querySelector("figure")!, { pointerType: "touch" });
+    expect(readout).toHaveTextContent("2 Jan");
+
+    // Tapping the plot away from a mark clears it.
+    fireEvent.pointerDown(container.querySelector("svg[role=img]")!, { pointerType: "touch" });
+    expect(readout).toHaveTextContent("Tap for exact values");
+    expect(container.querySelector("[data-selected]")).toBeNull();
+  });
+
+  it("starts previous and next from the ends and drops the read-out in the table view", () => {
+    render(
+      <ColumnChart
+        categories={categories}
+        series={[{ name: "Runs", values: [1, 2, 3] }]}
+        title="Runs"
+      />,
+    );
+    const readout = screen.getByRole("group", { name: "Values in Runs" });
+    fireEvent.click(within(readout).getByRole("button", { name: "Previous point" }));
+    expect(readout).toHaveTextContent("3 Jan Runs 3");
+    fireEvent.click(screen.getByRole("button", { name: "Show Runs as a table" }));
+    expect(screen.queryByRole("group", { name: "Values in Runs" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the hover tooltip for a mouse", () => {
+    const { container } = render(
+      <ColumnChart
+        categories={categories}
+        series={[{ name: "Runs", values: [1, 2, 3] }]}
+        title="Runs"
+      />,
+    );
+    const figure = container.querySelector("figure")!;
+    fireEvent.pointerMove(container.querySelectorAll("[data-tip] rect")[0]!, {
+      pointerType: "mouse",
+    });
+    const tip = figure.querySelector("div[aria-hidden=true].absolute");
+    expect(tip).toHaveTextContent("1 JanRuns1");
+    expect(tip).not.toHaveClass("max-sm:hidden");
+    expect(screen.getByRole("group", { name: "Values in Runs" })).toHaveTextContent(
+      "Tap for exact values",
+    );
+    fireEvent.pointerLeave(figure, { pointerType: "mouse" });
+    expect(figure.querySelector("div[aria-hidden=true].absolute")).toBeNull();
+  });
+
+  it("thins crowded axis labels on narrow phone plots and ends the last one at its column", () => {
+    const { container } = render(
+      <ColumnChart
+        categories={["5 Oct", "12 Oct", "19 Oct", "26 Oct (3 days)"]}
+        series={[{ name: "Merged", values: [14, 19, 22, 9] }]}
+        title="Merged PRs per week"
+      />,
+    );
+    const labels = [...container.querySelectorAll("svg[role=img] > g > text")].filter(
+      (node) => node.getAttribute("y") === String(200 - 32 + 17),
+    );
+    expect(labels.map((node) => node.getAttribute("class"))).toEqual([
+      null,
+      "max-sm:@max-[480px]:hidden",
+      "max-sm:@max-[480px]:hidden",
+      "max-sm:[text-anchor:end]",
+    ]);
+    // Desktop keeps the centred labels.
+    expect(labels.every((node) => node.getAttribute("text-anchor") === "middle")).toBe(true);
+  });
+
   it("can start in the table view", () => {
     render(
       <ColumnChart

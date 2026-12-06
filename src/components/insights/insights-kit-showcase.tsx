@@ -146,7 +146,7 @@ export function InsightsKitShowcase() {
           title="Outcomes"
         >
           <div className="ui-sheet">
-            <StatTiles label="Outcomes">
+            <StatTiles comparison="vs previous 21 days" label="Outcomes">
               <StatTile
                 delta={
                   throughput ? { ...throughput, versus: "vs previous 21 days (52)" } : undefined
@@ -408,7 +408,8 @@ export function InsightsKitShowcase() {
           id="table"
           title="Detail table"
         >
-          <div className="ui-sheet overflow-x-auto">
+          {/* Positioned, so screen-reader-only text in the cells scrolls with the table. */}
+          <div className="ui-sheet relative overflow-x-auto">
             <table className="w-full border-collapse text-[13px]">
               <thead>
                 <tr className="type-annotation border-b border-border text-left font-semibold uppercase tracking-[0.06em] text-muted">

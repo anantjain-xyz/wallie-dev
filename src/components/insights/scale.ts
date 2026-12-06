@@ -209,6 +209,101 @@ export function thinLabels(count: number, max = 8): number[] {
   return shown;
 }
 
+export type AxisLabel = {
+  /** Where the label sits along the plot, 0..1. */
+  position: number;
+  text: string;
+  anchor: "end" | "middle" | "start";
+};
+
+/** Rough width of axis text at the 12px phone size, in px. */
+const NARROW_CHAR_PX = 6.2;
+/** Minimum space between two neighbouring axis labels, in px. */
+const NARROW_LABEL_GAP = 6;
+
+/*
+ * Phone-only classes that hide an axis label when the plot (the chart's
+ * `@container`) is narrower than the width at which it still fits. Written out
+ * in full so Tailwind generates them. Widths are in plot px.
+ */
+const NARROW_HIDE_CLASSES: readonly (readonly [number, string])[] = [
+  [120, "max-sm:@max-[120px]:hidden"],
+  [160, "max-sm:@max-[160px]:hidden"],
+  [200, "max-sm:@max-[200px]:hidden"],
+  [240, "max-sm:@max-[240px]:hidden"],
+  [280, "max-sm:@max-[280px]:hidden"],
+  [320, "max-sm:@max-[320px]:hidden"],
+  [360, "max-sm:@max-[360px]:hidden"],
+  [420, "max-sm:@max-[420px]:hidden"],
+  [480, "max-sm:@max-[480px]:hidden"],
+  [560, "max-sm:@max-[560px]:hidden"],
+  [640, "max-sm:hidden"],
+];
+
+function labelExtent(label: AxisLabel) {
+  const width = label.text.length * NARROW_CHAR_PX;
+  if (label.anchor === "start") return { left: 0, right: width };
+  if (label.anchor === "end") return { left: width, right: 0 };
+  return { left: width / 2, right: width / 2 };
+}
+
+/** The narrowest plot, in px, at which no two neighbouring labels overlap. */
+function fitWidth(labels: readonly AxisLabel[], order: readonly number[]): number {
+  let width = 0;
+  for (let index = 1; index < order.length; index += 1) {
+    const a = labels[order[index - 1]!]!;
+    const b = labels[order[index]!]!;
+    const span = b.position - a.position;
+    const need = labelExtent(a).right + labelExtent(b).left + NARROW_LABEL_GAP;
+    width = Math.max(width, span > 0 ? need / span : Infinity);
+  }
+  return width;
+}
+
+/** Every other label, always keeping the first and the last. */
+function halve(order: readonly number[]): number[] {
+  const kept = order.filter((_, index) => index % 2 === 0);
+  const last = order[order.length - 1]!;
+  if (kept[kept.length - 1] !== last) {
+    // The last label is kept in place of its neighbour, which would crowd it.
+    if (kept.length > 1) kept.pop();
+    kept.push(last);
+  }
+  return kept;
+}
+
+/**
+ * For each axis label (sorted by position), the class that hides it on a phone
+ * when the plot is too narrow for it, or `undefined` when it always shows.
+ * Labels are dropped in rounds (every other one, keeping the first and last)
+ * until the rest fit; the chart needs an `@container` around its plot.
+ */
+export function narrowLabelClasses(labels: readonly AxisLabel[]): (string | undefined)[] {
+  const rounds: { dropped: number[]; width: number }[] = [];
+  let order = labels.map((_, index) => index);
+  while (order.length > 2) {
+    const next = halve(order);
+    rounds.push({
+      dropped: order.filter((index) => !next.includes(index)),
+      width: fitWidth(labels, order),
+    });
+    order = next;
+  }
+  // A label dropped in an early round must hide at least wherever a later round hides.
+  for (let round = rounds.length - 2; round >= 0; round -= 1) {
+    rounds[round]!.width = Math.max(rounds[round]!.width, rounds[round + 1]!.width);
+  }
+  const classes: (string | undefined)[] = labels.map(() => undefined);
+  for (const { dropped, width } of rounds) {
+    if (width < NARROW_HIDE_CLASSES[0]![0]) continue;
+    const hide =
+      NARROW_HIDE_CLASSES.find(([threshold]) => threshold >= width)?.[1] ??
+      NARROW_HIDE_CLASSES[NARROW_HIDE_CLASSES.length - 1]![1];
+    for (const index of dropped) classes[index] = hide;
+  }
+  return classes;
+}
+
 /** Percentage string for SVG coordinates, rounded to keep markup small. */
 export function pct(fraction: number): string {
   return `${Math.round(fraction * 10_000) / 100}%`;

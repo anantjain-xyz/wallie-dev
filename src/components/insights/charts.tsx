@@ -8,11 +8,13 @@ import { Legend, type LegendItem, type LegendShape } from "./legend";
 import {
   axisFraction,
   clamp01,
+  narrowLabelClasses,
   pct,
   seriesColor,
   thinLabels,
   tickLabels,
   valueAxis,
+  type AxisLabel,
   type SeriesColor,
   type ValueAxis,
 } from "./scale";
@@ -161,24 +163,26 @@ function CategoryLabels({
 }) {
   const shown = thinLabels(categories.length, LABEL_BUDGET);
   const last = categories.length - 1;
+  const anchors = shown.map((index): AxisLabel["anchor"] =>
+    spread && last > 0 ? (index === 0 ? "start" : index === last ? "end" : "middle") : "middle",
+  );
+  // On phones a centred last label would hang past the plot, so it ends at its column.
+  const phoneEnd = (order: number) => !spread && shown.length > 1 && shown[order] === last;
+  // Narrow plots (phones only) drop labels until the rest fit.
+  const narrow = narrowLabelClasses(
+    shown.map((index, order) => ({
+      anchor: phoneEnd(order) ? "end" : anchors[order]!,
+      position: position(index),
+      text: categories[index] ?? "",
+    })),
+  );
   return (
     <g>
       {shown.map((index, order) => (
         <text
-          // Narrow screens keep every other label.
-          className={
-            shown.length > 4 && order % 2 === 1 && index !== last ? "max-sm:hidden" : undefined
-          }
+          className={cn(narrow[order], phoneEnd(order) && "max-sm:[text-anchor:end]") || undefined}
           key={index}
-          textAnchor={
-            spread && last > 0
-              ? index === 0
-                ? "start"
-                : index === last
-                  ? "end"
-                  : "middle"
-              : "middle"
-          }
+          textAnchor={anchors[order]}
           x={pct(position(index))}
           y={height + 17}
         >
@@ -255,7 +259,8 @@ function TwinTable({
   rows: readonly (readonly string[])[];
 }) {
   return (
-    <div className="overflow-x-auto">
+    // Positioned, so screen-reader-only text inside scrolls with the table.
+    <div className="relative overflow-x-auto">
       <table className="w-full border-collapse text-[13px] leading-5">
         <caption className="sr-only">{caption}</caption>
         <thead>
@@ -263,7 +268,7 @@ function TwinTable({
             {columns.map((column, index) => (
               <th
                 className={cn(
-                  "border-b border-border px-3 py-2 type-annotation font-semibold uppercase tracking-[0.06em] text-muted whitespace-nowrap first:pl-0 last:pr-0",
+                  "border-b border-border px-3 py-2 type-annotation max-sm:text-xs font-semibold uppercase tracking-[0.06em] text-muted whitespace-nowrap first:pl-0 last:pr-0",
                   index === 0 ? "text-left" : "text-right",
                 )}
                 key={column}
@@ -406,7 +411,7 @@ export function ColumnChart(props: ColumnChartProps) {
   }
 
   const chart = (
-    <div className="ui-viz relative pb-[22px] pl-11 pr-3 pt-2.5">
+    <div className="ui-viz @container relative touch-pan-y touch-pinch-zoom pb-[22px] pl-11 pr-3 pt-2.5">
       <svg
         aria-label={
           props.ariaLabel ??
@@ -475,6 +480,7 @@ export function ColumnChart(props: ColumnChartProps) {
                 );
               })}
               <rect
+                className="ui-viz-hit"
                 fill="transparent"
                 height={height}
                 width={`${band.toFixed(3)}%`}
@@ -497,6 +503,7 @@ export function ColumnChart(props: ColumnChartProps) {
       defaultView={props.defaultView}
       description={props.description}
       legend={autoLegend(series, props.legend, () => "square")}
+      markCount={categories.length}
       table={categoryTable(props, format, stacked && series.length > 1)}
       title={props.title}
     />
@@ -560,7 +567,7 @@ export function LineChart(props: CategoryProps) {
   });
 
   const chart = (
-    <div className="ui-viz relative pb-[22px] pl-11 pr-3 pt-2.5">
+    <div className="ui-viz @container relative touch-pan-y touch-pinch-zoom pb-[22px] pl-11 pr-3 pt-2.5">
       <svg
         aria-label={props.ariaLabel ?? defaultAriaLabel("Line chart", props.title, categories)}
         className="block w-full overflow-visible"
@@ -658,6 +665,7 @@ export function LineChart(props: CategoryProps) {
       defaultView={props.defaultView}
       description={props.description}
       legend={autoLegend(series, props.legend, (item) => (item.dashed ? "dashed" : "line"))}
+      markCount={categories.length}
       table={categoryTable(props, format, false)}
       title={props.title}
     />
@@ -717,6 +725,12 @@ export function ScatterChart(props: ScatterChartProps) {
   );
   const xLabels = tickLabels(xAxis, xFormat);
   const fx = (value: number) => clamp01(axisFraction(xAxis, value));
+  const xTicks: AxisLabel[] = xAxis.ticks.map((tick, index) => ({
+    anchor: index === 0 ? "start" : index === xAxis.ticks.length - 1 ? "end" : "middle",
+    position: fx(tick),
+    text: xLabels[index] ?? "",
+  }));
+  const xNarrow = narrowLabelClasses(xTicks);
   const y = (value: number) => height * (1 - clamp01(axisFraction(yAxis, value)));
   const frontier = points.filter((point) => point.frontier).sort((a, b) => a.x - b.x);
   const step = frontier
@@ -728,7 +742,7 @@ export function ScatterChart(props: ScatterChartProps) {
     .join("");
 
   const chart = (
-    <div className="ui-viz relative pb-[22px] pl-11 pr-3 pt-2.5">
+    <div className="ui-viz @container relative touch-pan-y touch-pinch-zoom pb-[22px] pl-11 pr-3 pt-2.5">
       <svg
         aria-label={
           props.ariaLabel ??
@@ -739,14 +753,15 @@ export function ScatterChart(props: ScatterChartProps) {
         role="img"
       >
         <ValueGrid axis={yAxis} format={yFormat} height={height} />
-        {xAxis.ticks.map((tick, index) => (
+        {xTicks.map((tick, index) => (
           <text
-            key={tick}
-            textAnchor={index === 0 ? "start" : index === xAxis.ticks.length - 1 ? "end" : "middle"}
-            x={pct(fx(tick))}
+            className={xNarrow[index]}
+            key={xAxis.ticks[index]}
+            textAnchor={tick.anchor}
+            x={pct(tick.position)}
             y={height + 17}
           >
-            {xLabels[index]}
+            {tick.text}
           </text>
         ))}
         <text x="6" y="4">
@@ -851,6 +866,7 @@ export function ScatterChart(props: ScatterChartProps) {
       defaultView={props.defaultView}
       description={props.description}
       legend={props.legend ? <Legend items={props.legend} label="Series" /> : null}
+      markCount={points.length}
       table={table}
       title={props.title}
     />

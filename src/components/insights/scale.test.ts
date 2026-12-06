@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   axisFraction,
   MAX_CATEGORICAL_SERIES,
+  narrowLabelClasses,
   niceCeil,
   pct,
   seriesColor,
@@ -152,5 +153,55 @@ describe("tickLabels precision", () => {
       "80%",
       "100%",
     ]);
+  });
+});
+
+describe("narrowLabelClasses", () => {
+  const weeks = ["5 Oct", "12 Oct", "19 Oct", "26 Oct (3 days)"];
+
+  it("leaves labels that fit any phone plot alone", () => {
+    expect(
+      narrowLabelClasses(
+        ["a", "b", "c"].map((text, index) => ({
+          anchor: "middle" as const,
+          position: (index + 0.5) / 3,
+          text,
+        })),
+      ),
+    ).toEqual([undefined, undefined, undefined]);
+  });
+
+  it("drops the middle labels below the width at which a long last label crowds them", () => {
+    const classes = narrowLabelClasses(
+      weeks.map((text, index) => ({
+        anchor: index === weeks.length - 1 ? ("end" as const) : ("middle" as const),
+        position: (index + 0.5) / weeks.length,
+        text,
+      })),
+    );
+    // The first and last labels always show; the rest hide only on narrow phone plots.
+    expect(classes).toEqual([
+      undefined,
+      "max-sm:@max-[480px]:hidden",
+      "max-sm:@max-[480px]:hidden",
+      undefined,
+    ]);
+  });
+
+  it("drops labels in rounds, earlier rounds at least as early as later ones", () => {
+    const days = Array.from({ length: 9 }, (_, index) => ({
+      anchor: "middle" as const,
+      position: (index + 0.5) / 9,
+      text: `${index + 10} Oct`,
+    }));
+    const classes = narrowLabelClasses(days);
+    expect(classes[0]).toBeUndefined();
+    expect(classes[8]).toBeUndefined();
+    // Odd labels go first (round one), then every other remaining one.
+    const width = (value: string | undefined) => Number(/\[(\d+)px\]/.exec(value ?? "")?.[1] ?? 0);
+    expect(width(classes[1])).toBeGreaterThanOrEqual(width(classes[2]));
+    expect(classes[1]).toBe(classes[3]);
+    expect(classes[2]).toBe(classes[6]);
+    expect(classes[4]).toBeUndefined();
   });
 });

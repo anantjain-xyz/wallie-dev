@@ -298,10 +298,11 @@ export function RankedBars({
     max ?? Math.max(0, ...rows.flatMap((row) => [row.value, row.previous]).filter(isAvailable));
   const width = (value: number) => (scaleMax > 0 ? clamp01(value / scaleMax) : 0);
   const head = showHeader
-    ? "border-b border-border type-annotation font-semibold uppercase tracking-[0.06em] text-muted"
+    ? "border-b border-border type-annotation font-semibold uppercase tracking-[0.06em] text-muted max-sm:text-xs"
     : "sr-only";
   return (
-    <table className={cn("w-full border-collapse text-[13px] leading-5", className)}>
+    // Positioned, so screen-reader-only text stays inside a scrolling wrapper.
+    <table className={cn("relative w-full border-collapse text-[13px] leading-5", className)}>
       <caption className="sr-only">{label}</caption>
       <thead className={showHeader ? undefined : "sr-only"}>
         <tr>
