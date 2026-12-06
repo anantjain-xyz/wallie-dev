@@ -163,3 +163,14 @@ it("shows the comparison the report uses when the URL leaves it to the default",
   renderBar({ core: { ...core, compare: undefined } });
   expect(screen.getByRole("combobox", { name: /Compare/ })).toHaveTextContent("Previous 7 days");
 });
+
+it("puts a summary row in words and Export in front of the controls for phones", () => {
+  renderBar({ exportMenu: <button type="button">Export</button> });
+  const summary = screen.getByRole("button", { name: /^Filters:/ });
+  expect(summary).toHaveTextContent("1 to 7 Nov 2026, UTC · vs previous 7 days · production");
+  expect(summary).toHaveAttribute("aria-haspopup", "dialog");
+  expect(summary).toHaveAttribute("aria-expanded", "false");
+  expect(summary.parentElement).toHaveClass("sm:hidden");
+  expect(summary.parentElement).toContainElement(screen.getByRole("button", { name: "Export" }));
+  expect(screen.getByRole("button", { name: "Custom" }).closest(".max-sm\\:hidden")).not.toBeNull();
+});

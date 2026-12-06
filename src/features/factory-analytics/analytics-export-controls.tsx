@@ -33,6 +33,8 @@ export function AnalyticsExportControls({
   const [downloading, setDownloading] = useState<AnalyticsExportFormat | null>(null);
   const [message, setMessage] = useState<FlashMessage | null>(null);
   const requestId = useRef<string | null>(null);
+  // Unique per instance: phones and wider screens each mount their own Export.
+  const headingId = useId();
   const endpoint = factoryAnalyticsExportsPath(workspaceId, factoryId);
   const snapshot = capture?.receipt ?? null;
   const expired = capture?.expired ?? false;
@@ -127,9 +129,9 @@ export function AnalyticsExportControls({
   }
 
   return (
-    <section aria-labelledby="analytics-export-heading" className="min-w-0 space-y-3">
+    <section aria-labelledby={headingId} className="min-w-0 space-y-3">
       <div className="space-y-1">
-        <h2 className="text-sm font-semibold text-foreground" id="analytics-export-heading">
+        <h2 className="text-sm font-semibold text-foreground" id={headingId}>
           Export analytics
         </h2>
         <p className="type-secondary text-muted">
