@@ -212,7 +212,7 @@ async function ImprovementsPage({
         >
           <section aria-label="Improvement proposals" className="ui-sheet min-w-0">
             {page.proposals.length ? (
-              <div className="overflow-x-auto">
+              <div className="relative overflow-x-auto">
                 <table className="w-full min-w-[520px] text-left text-[13px] leading-5">
                   <caption className="sr-only">Improvement proposals, newest first</caption>
                   <thead>

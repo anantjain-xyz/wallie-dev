@@ -12,7 +12,7 @@ import { XIcon } from "@/components/shared/icons/x-icon";
 import { Spinner } from "@/components/shared/spinner";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem, DropdownMenuLabel } from "@/components/ui/dropdown-menu";
 import { Status, resolveStatusDefinition } from "@/components/ui/status";
 import { useOptionalToast } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -578,6 +578,10 @@ export function SessionRowIsland({
               label={`Actions for session #${session.number}`}
               ref={actionsTriggerRef}
             >
+              {/* The title tooltip never opens on touch; show the full title here. */}
+              <DropdownMenuLabel className="hidden max-w-72 text-[13px] leading-5 font-medium normal-case tracking-normal break-words text-foreground pointer-coarse:block">
+                {displayTitle}
+              </DropdownMenuLabel>
               <DropdownMenuItem onSelect={startEditing}>
                 <PencilIcon className="h-3.5 w-3.5" />
                 Rename

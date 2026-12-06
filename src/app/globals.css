@@ -1784,6 +1784,20 @@
   }
 }
 
+/* iOS Safari zooms the page when a focused field's text is under 16px. Text
+   entry stays at least 16px on touch and phone widths, overriding the compact
+   sizes features set on fields; desktop keeps them. Fields that already render
+   larger (the 20-22px title and code inputs) keep their size. */
+@media (pointer: coarse), (max-width: 767px) {
+  :where(
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+    select,
+    textarea
+  ):not([class*="text-[2"], [class*="text-lg"], [class*="text-xl"], [class*="text-2xl"]) {
+    font-size: 16px;
+  }
+}
+
 .ui-completion-check {
   stroke-dasharray: 1;
   stroke-dashoffset: 0;

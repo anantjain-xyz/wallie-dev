@@ -613,7 +613,7 @@ export function QualityCostSection({
           <HowSure frontier={frontier} names={names} />
         </div>
         {frontier.items.length ? (
-          <div className="min-w-0 overflow-x-auto border-t border-border">
+          <div className="relative min-w-0 overflow-x-auto border-t border-border">
             <table className="type-secondary w-full min-w-[860px] text-left tabular-nums">
               <caption className="sr-only">Configurations, ranked on this basis</caption>
               <thead className="type-annotation text-muted">
@@ -1023,7 +1023,7 @@ export function ProgressSection({
       title="Progress by configuration"
     >
       <div className="ui-sheet min-w-0">
-        <div className="min-w-0 overflow-x-auto">
+        <div className="relative min-w-0 overflow-x-auto">
           <table className="type-secondary w-full min-w-[760px] text-left tabular-nums">
             <caption className="sr-only">Progress by configuration</caption>
             <thead className="type-annotation text-muted">

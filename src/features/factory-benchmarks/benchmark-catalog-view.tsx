@@ -309,7 +309,7 @@ export function BenchmarkSuitesTable({
     );
   return (
     <div className="ui-sheet">
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className={tableClass}>
           <caption className="sr-only">Benchmark suites</caption>
           <thead>
@@ -446,7 +446,7 @@ export function RecentRunsForCapture({
             again.
           </p>
         ) : runs.length ? (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className={tableClass}>
               <caption className="sr-only">Recent successful runs</caption>
               <thead>
