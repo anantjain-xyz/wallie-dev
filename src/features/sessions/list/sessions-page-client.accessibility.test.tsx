@@ -475,6 +475,70 @@ describe("SessionsPage accessibility", () => {
     expect(new URL(first.href).searchParams.toString()).toBe(href.searchParams.toString());
   });
 
+  it("opens the row actions as a bottom sheet below sm and returns focus to the trigger", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((query: string) => ({
+        addEventListener: () => undefined,
+        matches: query === "(max-width: 39.99rem)",
+        media: query,
+        removeEventListener: () => undefined,
+      })),
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>(() => undefined)),
+    );
+    render(
+      <OverlayProvider>
+        <main>
+          <SessionsPage initialData={initialData} />
+        </main>
+      </OverlayProvider>,
+    );
+
+    const trigger = screen.getByRole("button", { name: "Actions for session #339" });
+    await user.click(trigger);
+    const sheet = await screen.findByRole("dialog", { name: "#339 Label forms and filters" });
+    expect(sheet).toHaveClass("ui-dialog-sheet");
+    expect(screen.queryByRole("menu")).toBeNull();
+    const actions = within(
+      within(sheet).getByRole("group", { name: "Actions for session #339" }),
+    ).getAllByRole("button");
+    expect(actions.map((action) => action.textContent)).toEqual(["Rename", "Archive session"]);
+    for (const action of actions) expect(action).toHaveClass("min-h-12!", "w-full");
+    expect(actions[1]).toHaveClass("text-danger");
+
+    const openSheetAxe = await axe.run(document.body, {
+      rules: { "color-contrast": { enabled: false } },
+    });
+    expect(openSheetAxe.violations).toEqual([]);
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(trigger).toHaveFocus());
+
+    // Destructive actions keep the existing confirmation.
+    await user.keyboard("{Enter}");
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Archive session" }),
+    );
+    expect(await screen.findByRole("alertdialog")).toBeVisible();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await waitFor(() => expect(trigger).toHaveFocus());
+
+    await user.click(trigger);
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Rename" }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "Session #339 title" })).toHaveFocus(),
+    );
+  });
+
   it("restores title-link focus when inline rename is canceled", async () => {
     const user = userEvent.setup();
     render(
