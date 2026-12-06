@@ -77,7 +77,7 @@ describe("route bundle budgets", () => {
     {
       name: "run-detail",
       route: "/w/[workspaceSlug]/runs/[runId]",
-      ceiling: establishedMaximumBytes.detail,
+      ceiling: establishedMaximumBytes["run-detail"],
     },
   ])(
     "enforces the $name route ceiling and requires its build diagnostic",
