@@ -13,6 +13,7 @@ import {
 } from "@/features/settings/settings-categories";
 import { usePersonalSettingsGuard } from "@/features/settings/personal-settings-navigation";
 import { openSettingsDisclosure } from "@/features/settings/settings-disclosure";
+import { registerSettingsLeaveGuard } from "@/features/settings/settings-leave-guard";
 import { cn } from "@/lib/utils";
 
 type SettingsCategoryNavProps = {
@@ -153,6 +154,14 @@ export function SettingsCategoryNav({
   const { blocked: factoryNavigationBlocked, confirmLeave: confirmFactoryLeave } =
     useFactoryManagementLeaveGuard();
   const confirmFactoryHashLeave = useEffectEvent(confirmFactoryLeave);
+  useEffect(
+    () =>
+      registerSettingsLeaveGuard(
+        (category) =>
+          !(category === "personal" && stopPersonalNavigation()) && confirmFactoryLeave(),
+      ),
+    [confirmFactoryLeave, stopPersonalNavigation],
+  );
   const activeSection =
     activeAnchor === "factory-setup" ||
     activeAnchor === "factory-management" ||
