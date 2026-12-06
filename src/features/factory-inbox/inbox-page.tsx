@@ -713,7 +713,8 @@ function InboxRow({
             </span>
           ) : null}
           <span className="shrink-0 font-mono text-xs">#{item.sessionNumber}</span>
-          <span className="min-w-0 truncate">
+          {/* Across factories the factory name truncates first; the stage stays whole. */}
+          <span className={`min-w-0 truncate ${allFactories ? "min-[360px]:shrink-0" : ""}`}>
             {item.stageName} · <span aria-hidden="true">v{item.artifactVersion}</span>
             <span className="sr-only">Version {item.artifactVersion}</span>
           </span>
@@ -721,9 +722,7 @@ function InboxRow({
             · <TimeDisplay initialNow={initialNow} value={item.occurredAt} variant="relative" />
           </span>
           {allFactories ? (
-            <span className="min-w-0 shrink-[100] truncate max-[359px]:hidden">
-              · {item.factoryName}
-            </span>
+            <span className="min-w-0 truncate max-[359px]:hidden">· {item.factoryName}</span>
           ) : null}
         </p>
       </div>
