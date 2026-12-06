@@ -104,6 +104,7 @@ vi.mock("@/features/sessions/components/sessions-zero-state", () => ({
 
 import {
   formatLaneStateSummary,
+  laneReviewCount,
   pipelineDashboardCardStatus,
   PipelinePageClient,
 } from "@/features/pipeline/pipeline-page-client";
@@ -290,6 +291,28 @@ describe("pipeline filter helpers", () => {
         isPartial: true,
       }),
     ).toBe("Loaded: 1 awaiting review");
+  });
+
+  it("counts loaded reviews for the stage strip, as a lower bound while more pages remain", () => {
+    const review = (number: number) =>
+      card(number, PLAN_STAGE_ID, { phaseStatus: "awaiting_review" });
+    const running = card(9, PLAN_STAGE_ID);
+
+    expect(laneReviewCount([review(1), review(2), running], false)).toEqual({
+      accessibleLabel: ", 2 awaiting review",
+      label: "2 to review",
+    });
+    // Realtime changes loaded cards without refetching unloaded ones, so never claim exactness.
+    expect(laneReviewCount([review(1), running], true)).toEqual({
+      accessibleLabel: ", 1 or more awaiting review",
+      label: "1+ to review",
+    });
+    expect(laneReviewCount([running], false)).toEqual({
+      accessibleLabel: "",
+      label: "None to review",
+    });
+    expect(laneReviewCount([running], true).label).toBeNull();
+    expect(laneReviewCount([], false).label).toBe("None to review");
   });
 
   it("treats a rejected session whose latest run errored as failed", () => {
@@ -962,6 +985,11 @@ describe("PipelinePageClient", () => {
     expect(planTab.getAttribute("tabindex")).toBe("0");
     expect(buildTab.getAttribute("tabindex")).toBe("-1");
 
+    expect(planTab.getAttribute("aria-label")).toBe("Plan, 2 sessions");
+    expect(within(planTab).queryByText("None to review")).toBeNull();
+    expect(within(buildTab).getByText("None to review")).toBeTruthy();
+    expect(buildTab.className).toContain("min-h-14");
+
     planTab.focus();
     await userEvent.keyboard("{ArrowRight}");
     expect(buildTab.getAttribute("aria-selected")).toBe("true");
@@ -1009,6 +1037,14 @@ describe("PipelinePageClient", () => {
     expect(reviewLink.getAttribute("href")).toBe("/w/wallie/sessions/1");
     expect(reviewLink.textContent).toBe("Needs review");
     expect(reviewCard.getByText("Awaiting review")).toBeTruthy();
+    // globals.css restyles the narrow Board card through the status attribute.
+    expect(
+      reviewCard.getByText("Awaiting review").closest(".ui-status")?.getAttribute("data-status"),
+    ).toBe("awaiting_review");
+    const planTab = screen.getByRole("tab", {
+      name: "Plan, 2 sessions, 1 or more awaiting review",
+    });
+    expect(within(planTab).getByText("1+ to review").className).toContain("text-accent");
 
     reviewLink.focus();
     await userEvent.tab();
@@ -1170,6 +1206,22 @@ describe("PipelinePageClient", () => {
       ),
     );
     expect(screen.queryByRole("link", { name: "Review session Needs review" })).toBeNull();
+  });
+
+  it("keeps the unfiltered status control on the phone search row until Clear search appears", () => {
+    installSupabaseMock();
+    render(<PipelinePageClient enableRealtime={false} initialData={initialData()} />);
+    const bar = screen.getByLabelText("Board filters");
+    const status = screen.getByRole("combobox", { name: "Filter by status" });
+    expect(bar.className).toContain("max-sm:[&>form]:basis-56");
+    expect(status.className).toContain("max-sm:w-11");
+    expect(status.textContent).toBe("All statuses");
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search Board sessions" }), {
+      target: { value: "Plan" },
+    });
+    expect(screen.getByRole("button", { name: "Clear search" })).toBeTruthy();
+    expect(bar.className).not.toContain("max-sm:[&>form]:basis-56");
   });
 
   it("describes an authoritative filter miss without suggesting more unfiltered pages", async () => {

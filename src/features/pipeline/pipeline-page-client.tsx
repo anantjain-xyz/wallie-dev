@@ -23,6 +23,8 @@ import {
   type RefObject,
 } from "react";
 
+import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
+import { SlidersIcon } from "@/components/shared/icons/sliders-icon";
 import { FilterSelectTrigger, ClearFilters } from "@/components/ui/filter-controls";
 import { Select, SelectContent, SelectItem } from "@/components/ui/select";
 import {
@@ -265,6 +267,24 @@ export function formatLaneStateSummary(
   }
   const summary = parts.join(" · ");
   return options?.isPartial ? `Loaded: ${summary}` : summary;
+}
+
+/**
+ * Sessions awaiting review among a lane's loaded cards. While another page remains the count is a
+ * lower bound: realtime updates change loaded cards without refetching the unloaded ones.
+ */
+export function laneReviewCount(
+  cards: readonly PipelineDashboardCard[],
+  hasMore: boolean,
+): { accessibleLabel: string; label: string | null } {
+  const count = cards.filter(
+    (card) => pipelineDashboardCardStatus(card) === "awaiting_review",
+  ).length;
+  if (count === 0) return { accessibleLabel: "", label: hasMore ? null : "None to review" };
+  return {
+    accessibleLabel: `, ${count}${hasMore ? " or more" : ""} awaiting review`,
+    label: `${count}${hasMore ? "+" : ""} to review`,
+  };
 }
 
 export function PipelinePageClient({
@@ -1239,7 +1259,7 @@ function PipelinePageContent({
             </p>
             <div
               aria-labelledby="pipeline-stage-label"
-              className="flex gap-2 overflow-x-auto overscroll-x-contain pb-1"
+              className={pipelineLayout.stageStrip}
               onFocus={revealFocusedStage}
               onKeyDown={handleStageTabKeyDown}
               role="tablist"
@@ -1249,14 +1269,20 @@ function PipelinePageContent({
                 const selected = activeLaneKey === key;
                 const context = !lane.pipeline.isDefault ? lane.pipeline.name : undefined;
                 const label = context ? `${context} — ${lane.name}` : lane.name;
+                const review = laneReviewCount(
+                  visibleCardsByLane.get(key)?.visibleCards ?? [],
+                  Boolean(lane.cursor),
+                );
                 return (
                   <button
                     aria-controls={`pipeline-lane-panel-${key}`}
-                    aria-label={`${label}, ${lane.totalCount} ${displayedFiltersActive ? "matching " : ""}${lane.totalCount === 1 ? "session" : "sessions"}`}
+                    aria-label={`${label}, ${lane.totalCount} ${displayedFiltersActive ? "matching " : ""}${lane.totalCount === 1 ? "session" : "sessions"}${review.accessibleLabel}`}
                     aria-selected={selected}
                     className={cn(
-                      "ui-filter-chip max-w-full min-h-11 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
-                      selected && "ui-filter-chip-active",
+                      pipelineLayout.stageTab,
+                      selected
+                        ? "font-semibold text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-accent"
+                        : "font-medium text-muted hover:text-foreground",
                     )}
                     data-pipeline-stage-tab={key}
                     id={`pipeline-stage-tab-${key}`}
@@ -1266,10 +1292,22 @@ function PipelinePageContent({
                     tabIndex={selected ? 0 : -1}
                     type="button"
                   >
-                    <span className="min-w-0 truncate">{label}</span>
-                    <span className="ml-1 type-annotation tabular-nums text-muted">
-                      {lane.totalCount}
+                    <span className="flex max-w-full min-w-0 items-baseline gap-1.5 text-sm leading-5">
+                      <span className="min-w-0 truncate">{label}</span>
+                      <span className="font-medium tabular-nums text-muted">{lane.totalCount}</span>
                     </span>
+                    {review.label ? (
+                      <span
+                        className={cn(
+                          "text-xs leading-4",
+                          review.accessibleLabel
+                            ? "font-semibold text-accent"
+                            : "font-normal text-muted",
+                        )}
+                      >
+                        {review.label}
+                      </span>
+                    ) : null}
                   </button>
                 );
               })}
@@ -1337,6 +1375,9 @@ const PipelineFilters = memo(function PipelineFilters({
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const { search, setSearch } = useSessionsSearchDraft(searchQuery);
   const searchUnapplied = search.draft.trim() !== searchQuery;
+  const showClear = Boolean(search.draft || searchQuery);
+  // With Clear search showing, the phone row is too narrow to keep the status control beside it.
+  const compactStatus = statusFilter === "all" && !showClear;
   function clearSearch(status: StatusFilter) {
     setSearch({ ...search, draft: "", submitted: searchQuery ? "" : null });
     updateFilters("", status);
@@ -1347,7 +1388,11 @@ const PipelineFilters = memo(function PipelineFilters({
     <>
       <CommandBar
         aria-label="Board filters"
-        className={`${pipelineLayout.controls} [&>form]:max-w-[44rem]`}
+        className={cn(
+          pipelineLayout.controls,
+          "[&>form]:max-w-[44rem]",
+          compactStatus && pipelineLayout.searchInline,
+        )}
       >
         <SessionsSearchForm
           accessibleLabel="Search Board sessions"
@@ -1365,14 +1410,27 @@ const PipelineFilters = memo(function PipelineFilters({
           }}
           pending={pending}
           placeholder="Title, session #, Linear key, or PR #…"
-          showClear={Boolean(search.draft || searchQuery)}
+          showClear={showClear}
         />
         <Select
           value={statusFilter}
           onValueChange={(value) => updateFilters(searchQuery, parseBoardStatus(value))}
         >
-          <FilterSelectTrigger accessibleLabel="Filter by status">
-            {STATUS_FILTER_OPTIONS.find((option) => option.key === statusFilter)?.label}
+          <FilterSelectTrigger
+            accessibleLabel="Filter by status"
+            className={statusFilter === "all" ? "max-sm:w-11 max-sm:justify-center" : undefined}
+            indicator={
+              <ChevronDownIcon
+                className={cn("text-muted", statusFilter === "all" && "max-sm:hidden")}
+              />
+            }
+          >
+            {statusFilter === "all" ? (
+              <SlidersIcon className="size-4 shrink-0 text-foreground sm:hidden" />
+            ) : null}
+            <span className={cn("min-w-0 truncate", statusFilter === "all" && "max-sm:sr-only")}>
+              {STATUS_FILTER_OPTIONS.find((option) => option.key === statusFilter)?.label}
+            </span>
           </FilterSelectTrigger>
           <SelectContent>
             {STATUS_FILTER_OPTIONS.map((option) => (
@@ -1598,6 +1656,9 @@ function pullRequestReferenceLabel(
   return total === 1 ? "PR" : `PR ${index + 1}`;
 }
 
+const cardReferenceLinkClass =
+  "relative z-20 underline decoration-border underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas";
+
 function CardReferenceLine({
   linearIssueId,
   linearIssueUrl,
@@ -1620,7 +1681,7 @@ function CardReferenceLine({
     parts.push(
       <a
         key="linear"
-        className="relative z-20 underline decoration-border underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+        className={cardReferenceLinkClass}
         href={linearIssueUrl}
         rel="noreferrer"
         target="_blank"
@@ -1636,7 +1697,7 @@ function CardReferenceLine({
     parts.push(
       <a
         key={pullRequest.id}
-        className="relative z-20 underline decoration-border underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+        className={cardReferenceLinkClass}
         href={pullRequest.pullRequestUrl!}
         rel="noreferrer"
         target="_blank"

@@ -4,6 +4,7 @@ import { type RefObject, useId } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { DialogContent, DialogFooter } from "@/components/ui/dialog";
+import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import type { ArtifactReviewThread, ReviewCursor } from "@/features/sessions/review/types";
 import {
   isSessionSubmitShortcut,
@@ -56,6 +57,8 @@ export type SessionFeedbackSheetProps = {
   selectionNotice: string | null;
   sessionId?: string;
   stageName: string;
+  /** Platform label for the submit shortcut, when known on the client. */
+  submitShortcutHint: string | null;
   threadMax: number;
 };
 
@@ -97,6 +100,7 @@ export function SessionFeedbackSheet({
   selectionNotice,
   sessionId,
   stageName,
+  submitShortcutHint,
   threadMax,
 }: SessionFeedbackSheetProps) {
   const feedbackFieldId = useId();
@@ -329,6 +333,9 @@ export function SessionFeedbackSheet({
             pending={phaseActionPending === "reject"}
             pendingLabel="Queueing…"
           />
+          {submitShortcutHint ? (
+            <ShortcutHint className="ms-2" keys={[submitShortcutHint]} tone="on-primary" />
+          ) : null}
         </button>
       </DialogFooter>
       {previewText !== null ? (

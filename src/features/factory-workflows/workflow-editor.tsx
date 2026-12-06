@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import { registerWorkspaceNavigationGuard } from "@/components/app-shell/workspace-navigation-guard";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -532,7 +533,12 @@ export function WorkflowEditor({
     window.addEventListener("beforeunload", warnOnUnload);
     document.addEventListener("click", guardLink, true);
     navigation?.addEventListener("navigate", guardHistory);
+    const unregisterGuard = registerWorkspaceNavigationGuard((navigate, trigger) => {
+      confirmationOrigin.current = trigger;
+      setConfirmation({ kind: "leave", proceed: navigate });
+    });
     return () => {
+      unregisterGuard();
       window.removeEventListener("beforeunload", warnOnUnload);
       document.removeEventListener("click", guardLink, true);
       navigation?.removeEventListener("navigate", guardHistory);

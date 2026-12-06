@@ -21,6 +21,8 @@ import {
   workspaceScopeLocationKey,
   workspaceScopePreferenceKey,
 } from "@/components/app-shell/workspace-location";
+import { WorkspaceShortcutsProvider } from "@/components/app-shell/workspace-shortcuts-context";
+import { registerWorkspaceNavigationGuard } from "@/components/app-shell/workspace-navigation-guard";
 import { WorkspaceScopeHandoff } from "@/components/app-shell/workspace-scope-context";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
@@ -101,24 +103,31 @@ function shellElement(
     OverlayProvider,
     null,
     createElement(
-      ShellHeader,
-      header,
-      createElement(WorkspaceScopeHandoff, {
-        snapshot: {
-          factories: factories.filter(({ status }) => status === "active"),
-          locationKey: workspaceScopeLocationKey(receiptPath, location?.detail ? undefined : query),
-          picker: location?.detail ? "locked" : "header",
-          scope: resolveWorkspaceScope(
-            location,
-            factories,
-            query,
-            location?.detail ? resourceFactoryId : undefined,
-          ),
-          viewerId: header.viewerId,
-          workspaceId: header.workspace.id,
-        },
-      }),
-      children,
+      WorkspaceShortcutsProvider,
+      null,
+      createElement(
+        ShellHeader,
+        header,
+        createElement(WorkspaceScopeHandoff, {
+          snapshot: {
+            factories: factories.filter(({ status }) => status === "active"),
+            locationKey: workspaceScopeLocationKey(
+              receiptPath,
+              location?.detail ? undefined : query,
+            ),
+            picker: location?.detail ? "locked" : "header",
+            scope: resolveWorkspaceScope(
+              location,
+              factories,
+              query,
+              location?.detail ? resourceFactoryId : undefined,
+            ),
+            viewerId: header.viewerId,
+            workspaceId: header.workspace.id,
+          },
+        }),
+        children,
+      ),
     ),
   );
 }
@@ -1790,5 +1799,159 @@ describe("create-session dialog loading", () => {
       ...input,
       factoryId: undefined,
     });
+  });
+});
+
+describe("ShellHeader keyboard shortcuts", () => {
+  beforeAll(() => {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        addEventListener: vi.fn(),
+        matches: false,
+        media: query,
+        removeEventListener: vi.fn(),
+      })),
+    });
+
+    class ResizeObserverStub {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+
+    vi.stubGlobal("ResizeObserver", ResizeObserverStub);
+  });
+
+  afterEach(async () => {
+    cleanup();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    mocked.pathname = "/w/acme-corp";
+    mocked.prefetch.mockClear();
+    mocked.push.mockClear();
+    mocked.replace.mockClear();
+    mocked.searchParams = new URLSearchParams();
+    window.localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  afterAll(() => {
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(window, "matchMedia");
+  });
+
+  it("navigates with G chords and opens New session on C", async () => {
+    mountShell();
+    await screen.findByRole("link", { name: "Inbox" });
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+
+    fireEvent.keyDown(document.body, { key: "g" });
+    fireEvent.keyDown(document.body, { key: "i" });
+    expect(mocked.push).toHaveBeenCalledWith("/w/acme-corp/inbox?factory=factory-1");
+
+    mocked.push.mockClear();
+    fireEvent.keyDown(document.body, { key: "c" });
+    expect(await screen.findByRole("dialog", { name: "New session" })).toBeVisible();
+  });
+
+  it("opens the Keyboard shortcuts dialog with ?", async () => {
+    mountShell();
+    await screen.findByRole("link", { name: "Inbox" });
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+
+    fireEvent.keyDown(document.body, { key: "?" });
+    const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+    expect(within(dialog).getByText("New session")).toBeVisible();
+    expect(within(dialog).getByText("Inbox")).toBeVisible();
+    const toggle = within(dialog).getByRole("checkbox");
+    await waitFor(() => expect(toggle).toHaveFocus());
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "?" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull(),
+    );
+  });
+
+  it("restores focus to the element that opened the shortcuts dialog", async () => {
+    mountShell();
+    await screen.findByRole("link", { name: "Inbox" });
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+
+    const trigger = screen.getByRole("button", { name: "Shortcuts" });
+    trigger.focus();
+    fireEvent.click(trigger);
+    await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).getByRole("button", {
+        name: "Close",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull(),
+    );
+    expect(trigger).toHaveFocus();
+  });
+
+  it("does not fire shortcuts while typing", async () => {
+    mountShell();
+    await screen.findByRole("link", { name: "Inbox" });
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+    const input = document.createElement("input");
+    document.body.append(input);
+    input.focus();
+
+    fireEvent.keyDown(input, { key: "g" });
+    fireEvent.keyDown(input, { key: "i" });
+
+    expect(mocked.push).not.toHaveBeenCalled();
+    input.remove();
+  });
+
+  it("routes shortcut navigation through the registered unsaved-edit guard", async () => {
+    mountShell();
+    await screen.findByRole("link", { name: "Inbox" });
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+
+    const pending: { run: (() => void) | null } = { run: null };
+    const unregister = registerWorkspaceNavigationGuard((navigate) => {
+      pending.run = navigate;
+    });
+    try {
+      fireEvent.keyDown(document.body, { key: "g" });
+      fireEvent.keyDown(document.body, { key: "i" });
+
+      expect(mocked.push).not.toHaveBeenCalled();
+      expect(pending.run).not.toBeNull();
+      act(() => {
+        pending.run?.();
+      });
+      expect(mocked.push).toHaveBeenCalledWith("/w/acme-corp/inbox?factory=factory-1");
+    } finally {
+      unregister();
+    }
+  });
+
+  it("hides single-key shortcut hints when single-key shortcuts are disabled", async () => {
+    mountShell();
+    const inbox = await screen.findByRole("link", { name: "Inbox" });
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+
+    const newSession = screen.getByRole("button", { name: "New session" });
+    expect(newSession).toHaveAttribute("aria-keyshortcuts", "c");
+    expect(inbox).toHaveAttribute("aria-description", "Shortcut: G then I");
+
+    fireEvent.click(screen.getByRole("button", { name: "Shortcuts" }));
+    const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+    fireEvent.click(within(dialog).getByRole("checkbox"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull(),
+    );
+
+    expect(newSession).not.toHaveAttribute("aria-keyshortcuts");
+    expect(within(newSession).queryByText("C")).toBeNull();
+    expect(inbox).not.toHaveAttribute("aria-description");
   });
 });

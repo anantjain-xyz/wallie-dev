@@ -27,6 +27,7 @@ import {
   useOptionalRouteProgress,
 } from "@/components/ui/route-progress";
 import { SelectField } from "@/components/ui/select";
+import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { useOptionalToast, type ToastInput } from "@/components/ui/toast";
 import {
   createSessionFromClient,
@@ -1944,12 +1945,7 @@ function CreateSessionDialogBody({
                 pendingLabel={unconfirmed ? "Retrying…" : "Starting…"}
               />
               {submitShortcutHint ? (
-                <kbd
-                  aria-hidden="true"
-                  className="ms-2 hidden rounded-[4px] bg-current/15 px-1 font-sans type-annotation font-medium sm:inline-block"
-                >
-                  {submitShortcutHint}
-                </kbd>
+                <ShortcutHint className="ms-2" keys={[submitShortcutHint]} tone="on-primary" />
               ) : null}
             </button>
           </footer>
