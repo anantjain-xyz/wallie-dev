@@ -3,7 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Try it free at wallie.dev](https://img.shields.io/badge/Try%20it%20free-wallie.dev-6b46ff.svg)](https://wallie.dev)
 
-AI-powered product development automation. Wallie turns a work prompt -- optionally linked to a Linear issue -- into reviewed, staged work. It runs Codex, Claude Code, Cursor, or OpenCode in a GitHub-backed sandbox, preserves a versioned artifact for every stage, and keeps the human approval loop in the dashboard.
+AI-powered product development automation. Wallie turns a work prompt -- optionally linked to a Linear issue -- into reviewed, staged work. It runs Codex, Claude Code, Cursor, OpenCode, or Pi in a GitHub-backed sandbox, preserves a versioned artifact for every stage, and keeps the human approval loop in the dashboard.
 
 > **Just want to use it?** [**wallie.dev**](https://wallie.dev) is a free, fully-hosted instance. To run your first task, connect a GitHub repository, a sandbox provider, and your agent credentials. Linear is optional.
 >
@@ -23,7 +23,7 @@ flowchart LR
   worker --> db
   worker --> pipeline["processPipelineJob / runStage"]
   pipeline --> sandbox["Sandbox provider"]
-  pipeline --> agent["Codex, Claude Code, Cursor, or OpenCode"]
+  pipeline --> agent["Codex, Claude Code, Cursor, OpenCode, or Pi"]
   sandbox --> github["GitHub repo and pull request"]
   worker --> github
   worker --> linear["Linear API"]
@@ -38,7 +38,7 @@ A single generic stage runner (`processPipelineJob()` in `src/lib/pipeline/proce
 
 1. Render the pipeline operating rules and stage prompt template against the session context (title, prompt, prior stage artifacts, attempt number, and last reviewer feedback).
 2. Restore the job's fixed Git checkpoint and repository in a sandbox on its own attempt branch. The first execution resolves the session's initial base; successor inputs are selected during review handoff and retries reuse their original input.
-3. Run the workspace's configured agent (Codex, Claude Code, Cursor, or OpenCode) inside the sandbox.
+3. Run the workspace's configured agent (Codex, Claude Code, Cursor, OpenCode, or Pi) inside the sandbox.
 4. Capture safe source changes in private durable storage and save the original artifact in an immutable publication intent. Push and verify an exact retained remote checkpoint, then atomically accept the checkpoint, versioned markdown artifact, and review state. Interrupted publication retries within the original attempt deadline; PR delivery runs independently after adoption.
 5. Flip the session to `awaiting_review` without making pull-request plumbing a prerequisite for artifact review.
 
@@ -148,12 +148,13 @@ Worker scheduler polls agent_jobs --> claim_next_agent_job RPC
 
 Artifacts contain only the provider's final deliverable. Progress, tool events, partial output, and the final response remain in Run history.
 
-| Provider    | Final deliverable boundary                                 |
-| ----------- | ---------------------------------------------------------- |
-| Codex       | `codex exec --output-last-message` file                    |
-| Claude Code | Successful terminal `result.result`                        |
-| Cursor      | Successful terminal `result.result`                        |
-| OpenCode    | Text parts for the last completed step with `reason: stop` |
+| Provider    | Final deliverable boundary                                       |
+| ----------- | ---------------------------------------------------------------- |
+| Codex       | `codex exec --output-last-message` file                          |
+| Claude Code | Successful terminal `result.result`                              |
+| Cursor      | Successful terminal `result.result`                              |
+| OpenCode    | Text parts for the last completed step with `reason: stop`       |
+| Pi          | Text of the last assistant `message_end` with `stopReason: stop` |
 
 If the final deliverable is missing or blank, the stage fails without creating an artifact. Run history retains available output and the failure reason. Provider errors also prevent publication. Usage accounting remains independent of artifact content.
 
@@ -254,7 +255,7 @@ workspaces/[workspaceId]/maintenance/tick/                      <- privileged ma
 - **secrets/** -- [crypto.ts](src/lib/secrets/crypto.ts) AES-256-GCM encrypt/decrypt for stored credentials.
 - **linear/** -- [client.ts](src/lib/linear/client.ts) GraphQL client.
 - **linear-routing/** -- per-workspace rules mapping a Linear issue to a tracked repository.
-- **agent-runner/** -- provider dispatch ([index.ts](src/lib/agent-runner/index.ts)) plus per-provider Codex, Claude Code, Cursor, and OpenCode runners that execute the agent CLI through the provider-neutral sandbox handle.
+- **agent-runner/** -- provider dispatch ([index.ts](src/lib/agent-runner/index.ts)) plus per-provider Codex, Claude Code, Cursor, OpenCode, and Pi runners that execute the agent CLI through the provider-neutral sandbox handle.
 - **agent-config/** -- contracts + parsing for `workspace_agent_config` (provider, model, recommended defaults).
 - **agent-credentials/** -- resolves which user credential a session run should use.
 - **codex/**, **claude-code/**, **cursor/**, and **opencode/** -- provider-specific credential validation, delegated auth where supported, and session-owner credential resolution.
@@ -311,20 +312,20 @@ Everything else is UI glue or integration plumbing.
 
 ## Tech Stack
 
-| Layer           | Technology                                     |
-| --------------- | ---------------------------------------------- |
-| Framework       | Next.js 16 (App Router) on Vercel              |
-| Language        | TypeScript (strict mode)                       |
-| UI              | React 19, Tailwind CSS 4                       |
-| Database        | Supabase PostgreSQL 17 with Row-Level Security |
-| Auth            | Supabase Auth (email magic link + code)        |
-| Realtime        | Supabase Realtime (live session updates)       |
-| Storage         | Supabase Storage (workspace avatars)           |
-| AI              | Codex, Claude Code, Cursor, or OpenCode CLI    |
-| Integrations    | GitHub App (Octokit), Linear GraphQL           |
-| Testing         | Vitest, Playwright, ESLint, Prettier           |
-| Package manager | pnpm 10                                        |
-| Node            | >= 22.13                                       |
+| Layer           | Technology                                      |
+| --------------- | ----------------------------------------------- |
+| Framework       | Next.js 16 (App Router) on Vercel               |
+| Language        | TypeScript (strict mode)                        |
+| UI              | React 19, Tailwind CSS 4                        |
+| Database        | Supabase PostgreSQL 17 with Row-Level Security  |
+| Auth            | Supabase Auth (email magic link + code)         |
+| Realtime        | Supabase Realtime (live session updates)        |
+| Storage         | Supabase Storage (workspace avatars)            |
+| AI              | Codex, Claude Code, Cursor, OpenCode, or Pi CLI |
+| Integrations    | GitHub App (Octokit), Linear GraphQL            |
+| Testing         | Vitest, Playwright, ESLint, Prettier            |
+| Package manager | pnpm 10                                         |
+| Node            | >= 22.13                                        |
 
 ## Project Structure
 
@@ -395,7 +396,7 @@ supabase/
 - [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started)
 - A tunnel tool that exposes `localhost:3000` to the public internet. [ngrok](https://ngrok.com/) or [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) both work. You only need this if you want to exercise GitHub webhooks; Supabase + Linear + the dev UI work without a tunnel.
 - Accounts/access:
-  - Codex, Claude Code, Cursor, or OpenCode access for agent runs
+  - Codex, Claude Code, Cursor, OpenCode, or Pi access for agent runs
   - Optionally, a Linear workspace + personal API key (for linked issue context and reconciliation)
   - A GitHub user or org where you can create a GitHub App (for GitHub integration)
 

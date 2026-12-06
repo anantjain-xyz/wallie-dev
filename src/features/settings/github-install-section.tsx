@@ -25,7 +25,18 @@ export function GitHubInstallSection({
   workspaceId,
 }: GitHubInstallSectionProps) {
   return (
-    <Section anchorId="github" heading="h3" title="GitHub">
+    <Section
+      anchorId="github"
+      disclosure={{
+        attention: github.installation?.suspended ? "Suspended" : undefined,
+        open: Boolean(feedback),
+        summary: github.installation
+          ? `${github.installation.targetName} · ${github.installation.suspended ? "Suspended" : "Connected"}`
+          : "Not connected",
+      }}
+      heading="h3"
+      title="GitHub"
+    >
       {feedback}
       <GitHubConnectionPanel
         canManage={canManage}

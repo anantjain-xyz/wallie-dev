@@ -24,7 +24,8 @@ describe("effective factory execution profile", () => {
       ).toEqual({
         provider,
         model,
-        effort: provider === "codex" || provider === "claude-code" ? "high" : null,
+        effort:
+          provider === "codex" || provider === "claude-code" || provider === "pi" ? "high" : null,
         maxTurns: provider === "claude-code" ? 12 : null,
         sandboxProvider,
         credentialAuthority: { kind: "human", memberId: "owner" },

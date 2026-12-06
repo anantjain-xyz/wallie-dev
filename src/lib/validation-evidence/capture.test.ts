@@ -573,7 +573,16 @@ describe("trusted validation capture", { timeout: 20_000 }, () => {
         commitSha: sha,
         handoff: { timings, deadlineMs: Date.now() + 10 * 60_000 },
       }),
-    ).rejects.toMatchObject({ code: "validation_timeout" });
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof AttemptHandoffError &&
+        error.code === "validation_timeout" &&
+        error.diagnostic?.stage === "commands" &&
+        error.diagnostic.failure === "command_timeout" &&
+        error.diagnostic.path === "commands.0.timeoutSeconds" &&
+        error.message ===
+          "Wallie validation exceeded its deadline. Diagnostic: stage=commands failure=command_timeout path=commands.0.timeoutSeconds.",
+    );
     expect(timings).toHaveBeenLastCalledWith("command", 1, { outcome: "timeout" }, undefined);
 
     // The declared cap is five minutes, but only two seconds of runway remain.
@@ -590,7 +599,12 @@ describe("trusted validation capture", { timeout: 20_000 }, () => {
         commitSha: clipped.sha,
         handoff: { timings, deadlineMs: Date.now() + VALIDATION_COMMAND_TAIL_MS + 3_000 },
       }),
-    ).rejects.toMatchObject({ code: "insufficient_runway" });
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof AttemptHandoffError &&
+        error.code === "insufficient_runway" &&
+        error.diagnostic === undefined,
+    );
     expect(performance.now() - started).toBeLessThan(10_000);
     expect(timings.mock.calls.map(([, ordinal, entry]) => [ordinal, entry])).toEqual([
       [1, { budgetMs: 300_000 }],

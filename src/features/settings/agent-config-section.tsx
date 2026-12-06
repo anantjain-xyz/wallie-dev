@@ -170,6 +170,14 @@ function toDrafts(config: AgentConfigMap): Record<AgentConfigKey, string> {
   };
 }
 
+/** "Claude Code · claude-opus-4-8", from the saved (not drafted) runtime. */
+function savedRuntimeSummary(config: AgentConfigMap) {
+  const saved = toDrafts(config);
+  const provider = normalizeAgentProviderName(saved.agent_provider);
+  const label = AGENT_PROVIDER_SELECT_OPTIONS.find(({ value }) => value === provider)?.label;
+  return [label, saved.agent_model.trim()].filter(Boolean).join(" · ") || undefined;
+}
+
 export function AgentConfigSection({
   anchorId = "coding-agent",
   canManage,
@@ -453,6 +461,11 @@ export function AgentConfigSection({
         </PersonalSettingsLink>
       }
       anchorId={anchorId}
+      disclosure={{
+        attention: dirtyFields.length ? "Unsaved changes" : undefined,
+        open: dirtyFields.length > 0 || hasErrors,
+        summary: savedRuntimeSummary(agentConfig),
+      }}
       heading="h3"
       tagline={
         <>
