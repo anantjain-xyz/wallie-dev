@@ -21,6 +21,15 @@ const core = {
   environment: "production",
 };
 
+const preset30 = {
+  value: "30d",
+  label: "30d",
+  href: action,
+  days: 30,
+  changes: {},
+  rangeLabel: "8 Oct to 6 Nov 2026, UTC",
+};
+
 function renderBar(overrides: Partial<Parameters<typeof AnalyticsFilterBar>[0]> = {}) {
   return render(
     <AnalyticsFilterBar
@@ -31,8 +40,8 @@ function renderBar(overrides: Partial<Parameters<typeof AnalyticsFilterBar>[0]> 
       environments={["production", "staging"]}
       preset="custom"
       presets={[
-        { value: "7d", label: "7d", href: `${action}?from=a` },
-        { value: "30d", label: "30d", href: action },
+        { ...preset30, value: "7d", label: "7d", href: `${action}?from=a`, days: 7 },
+        preset30,
       ]}
       rangeLabel="1 to 7 Nov 2026, UTC"
       scorer={{ scorerRevision: "revision" }}
@@ -150,7 +159,7 @@ it("resets an edited custom draft when another range is applied", () => {
       days={31}
       environments={["production", "staging"]}
       preset="30d"
-      presets={[{ value: "30d", label: "30d", href: action }]}
+      presets={[preset30]}
       rangeLabel="1 to 31 Oct 2026, UTC"
       scorer={{ scorerRevision: "revision" }}
     />,

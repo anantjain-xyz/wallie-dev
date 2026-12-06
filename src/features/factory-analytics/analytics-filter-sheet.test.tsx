@@ -84,7 +84,7 @@ function renderSheet(overrides: Partial<Parameters<typeof AnalyticsFilterSheet>[
 it("states the applied filters in words for the phone summary row", () => {
   expect(
     analyticsFilterSummary({ preset: "30d", rangeLabel: "x", days: 30, comparing: true }),
-  ).toBe("Last 30 days · vs previous 30 days");
+  ).toBe("Last 30 days · vs previous period");
   expect(
     analyticsFilterSummary({
       preset: "custom",

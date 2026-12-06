@@ -317,7 +317,7 @@ export function AnalyticsView({
         selector={factorySelector}
         title="Analytics"
       />
-      <Suspense fallback={<div className="mb-6 h-[74px] border-y border-border" />}>
+      <Suspense fallback={<div className="mb-6 h-[74px] border-y border-border max-sm:h-[94px]" />}>
         <FilterRow
           {...filterProps}
           exportMenu={exportMenu}

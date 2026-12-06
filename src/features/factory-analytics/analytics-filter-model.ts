@@ -34,7 +34,7 @@ export function checkCustomRange(
 }
 
 /**
- * The phone summary row, in words: "Last 30 days · vs previous 30 days", plus
+ * The phone summary row, in words: "Last 30 days · vs previous period", plus
  * the deploy environment when one is set.
  */
 export function analyticsFilterSummary({
@@ -51,9 +51,11 @@ export function analyticsFilterSummary({
   environment?: string;
 }) {
   const unit = days === 1 ? "day" : "days";
+  const custom = preset === "custom";
   return [
-    preset === "custom" ? rangeLabel : `Last ${days} ${unit}`,
-    comparing ? `vs previous ${days} ${unit}` : "No comparison",
+    custom ? rangeLabel : `Last ${days} ${unit}`,
+    // A preset already says how long the period is.
+    comparing ? (custom ? `vs previous ${days} ${unit}` : "vs previous period") : "No comparison",
     ...(environment ? [environment] : []),
   ].join(" · ");
 }

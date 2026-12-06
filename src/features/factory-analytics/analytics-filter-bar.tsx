@@ -37,7 +37,7 @@ const AnalyticsFilterSheet = dynamic(
  * and exports keep working.
  *
  * Below `sm` the controls give way to one summary row ("Last 30 days · vs
- * previous 30 days") that opens them in a bottom sheet, with Export beside it.
+ * previous period") that opens them in a bottom sheet, with Export beside it.
  */
 export function AnalyticsFilterBar({
   action,
