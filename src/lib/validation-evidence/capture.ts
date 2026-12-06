@@ -429,8 +429,18 @@ export async function captureValidationEvidence(
         log: string;
         reports: Array<{ key: string; bytes: string | null }>;
       };
-      if (timings && raw.timedOut)
-        throw new AttemptHandoffError(raw.clipped ? "insufficient_runway" : "validation_timeout");
+      if (timings && raw.timedOut) {
+        throw new AttemptHandoffError(
+          raw.clipped ? "insufficient_runway" : "validation_timeout",
+          raw.clipped
+            ? undefined
+            : {
+                stage: "commands",
+                failure: "command_timeout",
+                path: `commands.${index}.timeoutSeconds`,
+              },
+        );
+      }
       record.exitCode = Number.isSafeInteger(raw.exitCode) ? raw.exitCode : null;
       // A truncation boundary could split a secret. Discard the entire log
       // rather than persist a credential prefix that cannot be recognized.
