@@ -417,6 +417,37 @@ describe("AuthForm", () => {
     expect(container.querySelector('a[href="https://www.hcaptcha.com/terms"]')).toBeTruthy();
   });
 
+  it("can suppress the inline hCaptcha notice when the page renders it elsewhere", () => {
+    installHCaptcha();
+    const { container } = render(
+      <AuthForm
+        action="/auth/email"
+        captchaSiteKey="site-key"
+        pendingLabel="Sending sign-in email…"
+        showCaptchaNotice={false}
+        submitLabel="Send sign-in email"
+      >
+        <input name="email" defaultValue="owner@example.com" />
+      </AuthForm>,
+    );
+
+    expect(container.textContent).not.toContain("Protected by hCaptcha.");
+    expect(container.querySelector('[name="captchaToken"]')).toBeTruthy();
+  });
+
+  it("frames a failed security check in the shared danger alert surface", () => {
+    const { widgets } = installHCaptcha();
+    const { form } = renderCaptchaForm();
+
+    fireEvent.submit(form);
+    act(() => widgets[0]!["error-callback"]());
+
+    const alert = screen.getByRole("alert");
+    expect(alert.className).toContain("rounded-[6px]");
+    expect(alert.className).toContain("border-danger/20");
+    expect(alert.className).toContain("bg-danger-soft");
+  });
+
   it("removes the widget when the form unmounts", () => {
     const { remove } = installHCaptcha();
     const { unmount } = renderCaptchaForm();

@@ -14,6 +14,7 @@ vi.mock("./capture", () => ({
 }));
 vi.mock("./plan", () => ({ pinValidationPlan: mocks.pinPlan }));
 vi.mock("@/lib/pipeline/source-checkpoint", () => ({ captureSourceCheckpoint: mocks.checkpoint }));
+import { AttemptHandoffError, ValidationDiagnosticError } from "@/lib/pipeline/attempt-handoff";
 import {
   persistValidationEvidence,
   admitValidationPlan,
@@ -590,5 +591,151 @@ describe("durable validation evidence", () => {
       }),
     ).rejects.toMatchObject({ name: "AbortError" });
     expect(admin.rpc).not.toHaveBeenCalled();
+  });
+
+  it("surfaces secret-free plan diagnostics and logs a warning during handoff validation", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      mocks.pinPlan.mockRejectedValueOnce(
+        new ValidationDiagnosticError("Validation plan is invalid.", {
+          stage: "plan",
+          failure: "invalid_schema",
+          path: "commands.1.timeoutSeconds",
+          issue: "too_big",
+        }),
+      );
+      const admin = adminMock();
+      const handoff = {
+        profile: { requiredEvidence: [] },
+        requireEvidenceOnUnchanged: false,
+        deadlineMs: Date.now() + 60_000,
+        finalizationDeadlineMs: Date.now() + 120_000,
+        signal: new AbortController().signal,
+        timings: vi.fn().mockResolvedValue(undefined),
+        beginFinalization: vi.fn().mockResolvedValue(undefined),
+      };
+      await expect(
+        validateCheckpoint({
+          admin: admin as never,
+          workspaceId: "ws",
+          pipelineId: "pipeline",
+          runId: "run-diag",
+          sandbox: {} as never,
+          checkpoint: { kind: "unchanged", baseSha: sha, headSha: sha },
+          secrets: [],
+          handoff,
+        }),
+      ).rejects.toSatisfy(
+        (error: unknown) =>
+          error instanceof AttemptHandoffError &&
+          error.code === "validation_incomplete" &&
+          error.message ===
+            "Wallie could not complete validation on the exact checkpoint. Diagnostic: stage=plan failure=invalid_schema path=commands.1.timeoutSeconds issue=too_big.",
+      );
+      expect(warn).toHaveBeenCalledWith("Validation handoff incomplete.", {
+        runId: "run-diag",
+        stage: "plan",
+        failure: "invalid_schema",
+        path: "commands.1.timeoutSeconds",
+        issue: "too_big",
+      });
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("never leaks raw exception messages when an unexpected error aborts handoff validation", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      mocks.pinPlan.mockRejectedValueOnce(new TypeError("provider secret-token-123"));
+      const admin = adminMock();
+      const handoff = {
+        profile: { requiredEvidence: [] },
+        requireEvidenceOnUnchanged: false,
+        deadlineMs: Date.now() + 60_000,
+        finalizationDeadlineMs: Date.now() + 120_000,
+        signal: new AbortController().signal,
+        timings: vi.fn().mockResolvedValue(undefined),
+        beginFinalization: vi.fn().mockResolvedValue(undefined),
+      };
+      await expect(
+        validateCheckpoint({
+          admin: admin as never,
+          workspaceId: "ws",
+          pipelineId: "pipeline",
+          runId: "run-unexpected",
+          sandbox: {} as never,
+          checkpoint: { kind: "unchanged", baseSha: sha, headSha: sha },
+          secrets: ["secret-token-123"],
+          handoff,
+        }),
+      ).rejects.toSatisfy(
+        (error: unknown) =>
+          error instanceof AttemptHandoffError &&
+          error.code === "validation_incomplete" &&
+          error.message ===
+            "Wallie could not complete validation on the exact checkpoint. Diagnostic: stage=plan failure=unexpected error=TypeError." &&
+          !error.message.includes("secret-token-123"),
+      );
+      expect(warn).toHaveBeenCalledWith("Validation handoff incomplete.", {
+        runId: "run-unexpected",
+        stage: "plan",
+        failure: "unexpected",
+        errorName: "TypeError",
+      });
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("preserves database error codes when evidence persistence fails during handoff", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const plan = {
+        version: 1 as const,
+        commands: [{ key: "unit", command: "pnpm test", timeoutSeconds: 60, reports: [] }],
+      };
+      mocks.pinPlan.mockResolvedValueOnce({ plan, treeSha: tree });
+      const admin = adminMock();
+      admin.rpc.mockResolvedValueOnce({
+        data: null,
+        error: { code: "23514", message: "raw postgres detail" },
+      });
+      const handoff = {
+        profile: { requiredEvidence: [] },
+        requireEvidenceOnUnchanged: false,
+        deadlineMs: Date.now() + 60_000,
+        finalizationDeadlineMs: Date.now() + 120_000,
+        signal: new AbortController().signal,
+        timings: vi.fn().mockResolvedValue(undefined),
+        beginFinalization: vi.fn().mockResolvedValue(undefined),
+      };
+      await expect(
+        validateCheckpoint({
+          admin: admin as never,
+          workspaceId: "ws",
+          pipelineId: "pipeline",
+          runId: "run-persist",
+          sandbox: {} as never,
+          checkpoint: { kind: "unchanged", baseSha: sha, headSha: sha },
+          secrets: [],
+          handoff,
+        }),
+      ).rejects.toSatisfy(
+        (error: unknown) =>
+          error instanceof AttemptHandoffError &&
+          error.code === "validation_incomplete" &&
+          error.message ===
+            "Wallie could not complete validation on the exact checkpoint. Diagnostic: stage=persist failure=evidence_persist_failed code=23514.",
+      );
+      expect(warn).toHaveBeenCalledWith("Validation handoff incomplete.", {
+        runId: "run-persist",
+        stage: "persist",
+        failure: "evidence_persist_failed",
+        errorCode: "23514",
+      });
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

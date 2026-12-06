@@ -1,14 +1,72 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  AttemptHandoffError,
+  safeDatabaseErrorCode,
+  safeDiagnosticErrorName,
+  ValidationDiagnosticError,
+  type ValidationIncompleteDiagnostic,
+} from "@/lib/pipeline/attempt-handoff";
 import { readSandboxBoundedTextFile } from "@/lib/sandbox/bounded-text-file";
 import type { Database } from "@/lib/supabase/database.types";
 import type { SandboxHandle } from "@/lib/sandbox/types";
 import { readValidationIdentity, redactValidationCommand, redactValidationText } from "./capture";
 import { browserRunIdentitySchema } from "./browser-contract";
-import { validationPlanSchema, type ValidationPlan } from "./contracts";
+import {
+  MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS,
+  validationPlanSchema,
+  type ValidationPlan,
+} from "./contracts";
 
 const MAX_PLAN_BYTES = 64 * 1024;
+const ALLOWED_PLAN_SCHEMA_FIELDS = new Set([
+  "version",
+  "commands",
+  "key",
+  "command",
+  "timeoutSeconds",
+  "reports",
+  "path",
+  "kind",
+  "required",
+  "browser",
+  "interactions",
+  "action",
+  "testId",
+  "regionTestId",
+  "excludedTestIds",
+  "evidence",
+]);
+
+function validationPlanSchemaDiagnostic(
+  issues: ReadonlyArray<{ code: string; path: ReadonlyArray<string | number> }>,
+): ValidationIncompleteDiagnostic {
+  const first = issues[0];
+  if (!first) return { stage: "plan", failure: "invalid_schema" };
+  const safeSegments: string[] = [];
+  for (const segment of first.path) {
+    if (
+      typeof segment === "number" &&
+      Number.isInteger(segment) &&
+      segment >= 0 &&
+      segment < 1000
+    ) {
+      safeSegments.push(String(segment));
+    } else if (typeof segment === "string" && ALLOWED_PLAN_SCHEMA_FIELDS.has(segment)) {
+      safeSegments.push(segment);
+    } else {
+      break;
+    }
+  }
+  const path = safeSegments.length ? safeSegments.join(".") : undefined;
+  return {
+    stage: "plan",
+    failure: "invalid_schema",
+    ...(path ? { path } : {}),
+    issue: first.code,
+  };
+}
 
 export function validationPlanPath(runId: string): string {
   if (!/^[a-zA-Z0-9-]+$/.test(runId)) throw new Error("Invalid validation run identity.");
@@ -37,7 +95,7 @@ export function validationPlanInstructions(runId: string, guaranteedRunwayMs?: n
 Write this run's validation commands to \`${validationPlanPath(runId)}\` before finishing. Wallie has initialized it with an empty plan. This file is outside the source checkout; Wallie saves an immutable copy with this run and independently executes it against the captured commit.
 
 - Use this version-1 JSON shape: {"version":1,"commands":[{"key":"tests","command":"<repository test command>","timeoutSeconds":120,"reports":[]}]}
-- Choose commands appropriate to this task and preserve any required evidence keys from the delivery policy. Each key must be unique. Include at most 20 commands; each timeout is 1–300 seconds.`,
+- Choose commands appropriate to this task and preserve any required evidence keys from the delivery policy. Each key must be unique. Include at most 20 commands; each timeout is 1–${MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS} seconds.`,
     ...budget,
     `- Commands must be noninteractive and leave the source unchanged. For a report, add {"key":"report","path":"tests.json","required":true,"kind":"report"} and write it to \`$WALLIE_EVIDENCE_DIR/tests.json\` during execution. Report paths are relative to that fresh output directory. Command stdout/stderr logs are retained only up to 64 KiB and discarded when larger; write structured output to a report in \`$WALLIE_EVIDENCE_DIR\` (up to 1 MiB) if reviewers need to inspect it.
 - If a policy requests visual verification, use version 2 with the same commands and a browser array. Each check has a unique key, a local path, timeoutSeconds (1–30), up to 12 interactions with action (click or expectVisible) and testId, regionTestId, excludedTestIds, and evidence entries with kind (screenshot or video) and boolean required. Wallie resolves its own isolated app target. Name visual requirements browser:<kind>:<check key>. Visual requests remain unavailable without an approved isolated capture runtime.
@@ -65,15 +123,28 @@ export async function readValidationPlan(input: {
     maxBytes: MAX_PLAN_BYTES,
     signal: input.signal,
   });
-  if (text === null) throw new Error("Validation plan is unavailable or exceeds its limit.");
+  if (text === null) {
+    throw new ValidationDiagnosticError("Validation plan is unavailable or exceeds its limit.", {
+      stage: "plan",
+      failure: "plan_unreadable",
+    });
+  }
   let value: unknown;
   try {
     value = JSON.parse(text);
   } catch {
-    throw new Error("Validation plan is invalid.");
+    throw new ValidationDiagnosticError("Validation plan is invalid.", {
+      stage: "plan",
+      failure: "invalid_json",
+    });
   }
   const parsed = validationPlanSchema.safeParse(value);
-  if (!parsed.success) throw new Error("Validation plan is invalid.");
+  if (!parsed.success) {
+    throw new ValidationDiagnosticError(
+      "Validation plan is invalid.",
+      validationPlanSchemaDiagnostic(parsed.error.issues),
+    );
+  }
   const metadata = JSON.stringify({
     commands: parsed.data.commands.map(({ key, reports }) => ({ key, reports })),
     browser: parsed.data.version === 2 ? parsed.data.browser : undefined,
@@ -83,8 +154,12 @@ export async function readValidationPlan(input: {
     parsed.data.commands.some(
       ({ command }) => redactValidationCommand(command, input.secrets) !== command,
     )
-  )
-    throw new Error("Validation plan contains sensitive material.");
+  ) {
+    throw new ValidationDiagnosticError("Validation plan contains sensitive material.", {
+      stage: "plan",
+      failure: "sensitive_material",
+    });
+  }
   return parsed.data;
 }
 
@@ -105,9 +180,24 @@ export async function pinValidationPlan(input: {
     }
 > {
   const plan = await readValidationPlan(input);
-  const identity = await readValidationIdentity(input.sandbox, input.signal);
-  if (!identity.clean || identity.commitSha !== input.commitSha)
-    throw new Error("Validation checkpoint changed before plan capture.");
+  let identity: Awaited<ReturnType<typeof readValidationIdentity>>;
+  try {
+    identity = await readValidationIdentity(input.sandbox, input.signal);
+  } catch (error) {
+    input.signal?.throwIfAborted();
+    if (error instanceof AttemptHandoffError) throw error;
+    throw new ValidationDiagnosticError("Validation source identity is unavailable.", {
+      stage: "plan",
+      failure: "identity_probe_failed",
+      errorName: safeDiagnosticErrorName(error),
+    });
+  }
+  if (!identity.clean || identity.commitSha !== input.commitSha) {
+    throw new ValidationDiagnosticError("Validation checkpoint changed before plan capture.", {
+      stage: "plan",
+      failure: !identity.clean ? "checkpoint_dirty" : "checkpoint_sha_mismatch",
+    });
+  }
   const request = input.admin.rpc("pin_session_validation_plan", {
     p_run_id: input.runId,
     p_commit_sha: input.commitSha,
@@ -116,15 +206,33 @@ export async function pinValidationPlan(input: {
   });
   const { data, error } = await (input.signal ? request.abortSignal(input.signal) : request);
   input.signal?.throwIfAborted();
+  if (error) {
+    const errorCode = safeDatabaseErrorCode(error);
+    throw new ValidationDiagnosticError("Validation plan could not be saved.", {
+      stage: "plan",
+      failure: "pin_rpc_failed",
+      ...(errorCode ? { errorCode } : {}),
+    });
+  }
   if (
-    error ||
     !data ||
     data.run_id !== input.runId ||
     data.commit_sha !== input.commitSha ||
     data.validation_tree_sha !== identity.treeSha
-  )
-    throw new Error("Validation plan could not be saved.");
-  const storedPlan = validationPlanSchema.parse(data.plan);
+  ) {
+    throw new ValidationDiagnosticError("Validation plan could not be saved.", {
+      stage: "plan",
+      failure: "pin_response_mismatch",
+    });
+  }
+  const stored = validationPlanSchema.safeParse(data.plan);
+  if (!stored.success) {
+    throw new ValidationDiagnosticError("Validation plan is invalid.", {
+      ...validationPlanSchemaDiagnostic(stored.error.issues),
+      failure: "stored_plan_invalid",
+    });
+  }
+  const storedPlan = stored.data;
   if (storedPlan.version === 1) return { plan: storedPlan, treeSha: identity.treeSha };
   return {
     plan: storedPlan,

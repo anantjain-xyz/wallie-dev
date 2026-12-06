@@ -7,9 +7,11 @@ import {
   AttemptHandoffError,
   handoffOutcome,
   handoffSignal,
+  safeDiagnosticErrorName,
   untilAbort,
   VALIDATION_IO_MS,
   validationCommandRunwayMs,
+  ValidationDiagnosticError,
   type AttemptTimings,
   type PhaseOutcome,
 } from "@/lib/pipeline/attempt-handoff";
@@ -320,7 +322,10 @@ export async function captureValidationEvidence(
     !initial.clean ||
     (handoff?.expectedTreeSha && initial.treeSha !== handoff.expectedTreeSha)
   ) {
-    throw new Error("Validation checkpoint changed before execution.");
+    throw new ValidationDiagnosticError("Validation checkpoint changed before execution.", {
+      stage: "commands",
+      failure: !initial.clean ? "checkpoint_dirty" : "checkpoint_changed",
+    });
   }
   const result: CapturedValidationEvidence = {
     commitSha: input.commitSha,
@@ -335,7 +340,10 @@ export async function captureValidationEvidence(
     })),
   );
   if (redactValidationText(identities, secrets) !== identities) {
-    throw new Error("Validation identities contain sensitive material.");
+    throw new ValidationDiagnosticError("Validation identities contain sensitive material.", {
+      stage: "commands",
+      failure: "sensitive_material",
+    });
   }
   let totalBytes = 0;
   const addAsset = (asset: Omit<ValidationEvidenceAsset, "id">): boolean => {
@@ -471,9 +479,13 @@ export async function captureValidationEvidence(
       if (timings) {
         outcome = handoffOutcome(signal?.aborted ? signal.reason : error, signal?.aborted);
         signal?.throwIfAborted();
-        throw error instanceof AttemptHandoffError
-          ? error
-          : new AttemptHandoffError("validation_incomplete");
+        if (error instanceof AttemptHandoffError) throw error;
+        const errorName = safeDiagnosticErrorName(error);
+        throw new AttemptHandoffError("validation_incomplete", {
+          stage: "commands",
+          failure: "command_harness_error",
+          ...(errorName ? { errorName } : {}),
+        });
       }
       signal?.throwIfAborted();
       record.status = "error";

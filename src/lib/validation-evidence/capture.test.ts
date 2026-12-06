@@ -5,11 +5,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { AttemptHandoffError, VALIDATION_COMMAND_TAIL_MS } from "@/lib/pipeline/attempt-handoff";
+import {
+  AttemptHandoffError,
+  VALIDATION_COMMAND_TAIL_MS,
+  ValidationDiagnosticError,
+} from "@/lib/pipeline/attempt-handoff";
 import type { SandboxHandle } from "@/lib/sandbox/types";
 import { shellQuote } from "@/lib/sandbox/command";
 import { captureValidationEvidence, redactValidationText } from "./capture";
-import { validationPlanSchema } from "./contracts";
+import { MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS, validationPlanSchema } from "./contracts";
 import {
   pinValidationPlan,
   prepareValidationPlan,
@@ -771,6 +775,116 @@ describe("evidence contracts and redaction", () => {
     expect(
       validationPlanSchema.safeParse({ version: 1, commands: [], assertions: "passed" }).success,
     ).toBe(false);
+  });
+
+  it("accepts command timeouts up to 86400 seconds and rejects values outside 1–86400", () => {
+    expect(
+      validationPlanSchema.safeParse({
+        version: 1,
+        commands: [
+          { ...command("tests", "pnpm test"), timeoutSeconds: 340 },
+          {
+            ...command("long", "pnpm check"),
+            timeoutSeconds: MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS,
+          },
+        ],
+      }).success,
+    ).toBe(true);
+    expect(
+      validationPlanSchema.safeParse({
+        version: 1,
+        commands: [{ ...command("zero", "true"), timeoutSeconds: 0 }],
+      }).success,
+    ).toBe(false);
+    expect(
+      validationPlanSchema.safeParse({
+        version: 1,
+        commands: [
+          {
+            ...command("over", "true"),
+            timeoutSeconds: MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS + 1,
+          },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("attaches secret-free schema and RPC diagnostics when plan reading or pinning fails", async () => {
+    const { sandbox, sha } = await fixture();
+    const runId = randomUUID();
+    const path = validationPlanPath(runId);
+    directories.push(path);
+
+    await writeFile(
+      path,
+      JSON.stringify({
+        version: 1,
+        commands: [
+          command("tests", "pnpm test"),
+          {
+            ...command("check-fast", "pnpm check:fast"),
+            timeoutSeconds: MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS + 1,
+          },
+        ],
+      }),
+    );
+    await expect(readValidationPlan({ sandbox, runId, secrets: [] })).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ValidationDiagnosticError &&
+        error.message === "Validation plan is invalid." &&
+        error.diagnostic.stage === "plan" &&
+        error.diagnostic.failure === "invalid_schema" &&
+        error.diagnostic.path === "commands.1.timeoutSeconds" &&
+        error.diagnostic.issue === "too_big",
+    );
+
+    await writeFile(
+      path,
+      JSON.stringify({
+        version: 1,
+        commands: [],
+        ghp_secret_field_never_echoed: true,
+      }),
+    );
+    await expect(readValidationPlan({ sandbox, runId, secrets: [] })).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ValidationDiagnosticError &&
+        error.diagnostic.stage === "plan" &&
+        error.diagnostic.failure === "invalid_schema" &&
+        error.diagnostic.issue === "unrecognized_keys" &&
+        !JSON.stringify(error.diagnostic).includes("ghp_secret_field_never_echoed"),
+    );
+
+    await writeFile(path, "{invalid json");
+    await expect(readValidationPlan({ sandbox, runId, secrets: [] })).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ValidationDiagnosticError &&
+        error.diagnostic.stage === "plan" &&
+        error.diagnostic.failure === "invalid_json",
+    );
+
+    await writeFile(path, JSON.stringify({ version: 1, commands: [command("tests", "true")] }));
+    const rpc = vi.fn(async () => ({
+      data: null,
+      error: { code: "23514", message: "raw postgres detail with secret-value" },
+    }));
+    await expect(
+      pinValidationPlan({
+        admin: { rpc } as never,
+        sandbox,
+        runId,
+        commitSha: sha,
+        secrets: ["secret-value"],
+      }),
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ValidationDiagnosticError &&
+        error.message === "Validation plan could not be saved." &&
+        error.diagnostic.stage === "plan" &&
+        error.diagnostic.failure === "pin_rpc_failed" &&
+        error.diagnostic.errorCode === "23514" &&
+        !JSON.stringify(error.diagnostic).includes("secret-value"),
+    );
   });
 
   it("redacts secret encodings and common credential forms", () => {

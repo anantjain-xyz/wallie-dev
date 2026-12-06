@@ -7,9 +7,14 @@ import { deliveryRequirementsSchema } from "@/lib/delivery-policy/contracts";
 import {
   AttemptHandoffError,
   handoffSignal,
+  safeDatabaseErrorCode,
+  safeDiagnosticErrorName,
   untilAbort,
   VALIDATION_IO_MS,
+  ValidationDiagnosticError,
   type AttemptTimings,
+  type ValidationIncompleteDiagnostic,
+  type ValidationIncompleteStage,
 } from "@/lib/pipeline/attempt-handoff";
 import type { Database, Json } from "@/lib/supabase/database.types";
 import { uploadWorkspaceObject } from "@/lib/workspaces/resource-operations";
@@ -178,7 +183,14 @@ export async function persistValidationEvidence(input: {
     () => (signal ? request.abortSignal(signal) : request),
     signal,
   );
-  if (error) throw new Error("Validation evidence could not be recorded.");
+  if (error) {
+    const errorCode = safeDatabaseErrorCode(error);
+    throw new ValidationDiagnosticError("Validation evidence could not be recorded.", {
+      stage: "persist",
+      failure: "evidence_persist_failed",
+      ...(errorCode ? { errorCode } : {}),
+    });
+  }
   return missing.size === 0;
 }
 
@@ -224,10 +236,17 @@ export function admitValidationPlan(input: {
       key.startsWith("browser:") ? !mediaKeys.has(key) : !commandKeys.has(key),
     )
   )
-    throw new AttemptHandoffError("validation_incomplete");
+    throw new AttemptHandoffError("validation_incomplete", {
+      stage: "admit",
+      failure: "missing_required_evidence",
+    });
   if (media.some(({ key, kind }) => required.has(key) && !mediaAvailable(kind)))
     throw new AttemptHandoffError("validation_unavailable");
   return required;
+}
+
+function logValidationIncomplete(runId: string, diagnostic?: ValidationIncompleteDiagnostic): void {
+  console.warn("Validation handoff incomplete.", { runId, ...(diagnostic ?? {}) });
 }
 
 export async function validateCheckpoint(input: {
@@ -256,6 +275,7 @@ export async function validateCheckpoint(input: {
   } | null = null;
   const handoff = input.handoff;
   const validationSignal = handoff?.signal ?? input.signal;
+  let validationStage: ValidationIncompleteStage = "plan";
   try {
     if (
       !handoff &&
@@ -300,6 +320,7 @@ export async function validateCheckpoint(input: {
         runtime !== undefined && (input.approvedToolIds?.includes(runtime.approvalScopeId) ?? false)
       );
     };
+    validationStage = "admit";
     const required =
       handoff &&
       admitValidationPlan({
@@ -308,6 +329,7 @@ export async function validateCheckpoint(input: {
         mediaAvailable,
       });
     if (!handoff || pinned.plan.commands.length) {
+      validationStage = "commands";
       evidence = await captureValidationEvidence({
         sandbox: input.sandbox,
         commitSha: input.checkpoint.headSha,
@@ -324,20 +346,34 @@ export async function validateCheckpoint(input: {
             }
           : {}),
       });
-      if (
-        required &&
-        (evidence.records.length !== pinned.plan.commands.length ||
-          evidence.records.some((record) => record.status === "error" || record.status === "stale"))
-      )
-        throw new AttemptHandoffError("validation_incomplete");
-      if (required)
+      if (required) {
+        if (evidence.records.length !== pinned.plan.commands.length) {
+          throw new AttemptHandoffError("validation_incomplete", {
+            stage: "commands",
+            failure: "command_count_mismatch",
+          });
+        }
+        if (evidence.records.some((record) => record.status === "stale")) {
+          throw new AttemptHandoffError("validation_incomplete", {
+            stage: "commands",
+            failure: "checkpoint_changed",
+          });
+        }
+        if (evidence.records.some((record) => record.status === "error")) {
+          throw new AttemptHandoffError("validation_incomplete", {
+            stage: "commands",
+            failure: "command_execution_error",
+          });
+        }
         requiredCheckFailed = evidence.records.some(
           (record) =>
             record.missingRequiredReports.length > 0 ||
             (required.has(record.key) && record.status !== "passed"),
         );
+      }
     }
     if (handoff && browser && !requiredCheckFailed) {
+      validationStage = "browser";
       const identity = await readValidationIdentity(
         input.sandbox,
         validationSignal,
@@ -347,8 +383,12 @@ export async function validateCheckpoint(input: {
         !identity.clean ||
         identity.commitSha !== browser.identity.commitSha ||
         identity.treeSha !== browser.identity.treeSha
-      )
-        throw new AttemptHandoffError("validation_incomplete");
+      ) {
+        throw new AttemptHandoffError("validation_incomplete", {
+          stage: "browser",
+          failure: !identity.clean ? "checkpoint_dirty" : "checkpoint_changed",
+        });
+      }
       await recordBrowserVerification({
         ...input,
         ...browser,
@@ -364,10 +404,26 @@ export async function validateCheckpoint(input: {
   } catch (error) {
     if (handoff) {
       validationSignal?.throwIfAborted();
-      throw error instanceof AttemptHandoffError ||
+      if (
+        error instanceof AttemptHandoffError ||
         (error instanceof Error && error.name === "ExecutionOwnershipLostError")
-        ? error
-        : new AttemptHandoffError("validation_incomplete");
+      ) {
+        if (error instanceof AttemptHandoffError && error.code === "validation_incomplete") {
+          logValidationIncomplete(input.runId, error.diagnostic);
+        }
+        throw error;
+      }
+      const errorName = safeDiagnosticErrorName(error);
+      const diagnostic: ValidationIncompleteDiagnostic =
+        error instanceof ValidationDiagnosticError
+          ? error.diagnostic
+          : {
+              stage: validationStage,
+              failure: "unexpected",
+              ...(errorName ? { errorName } : {}),
+            };
+      logValidationIncomplete(input.runId, diagnostic);
+      throw new AttemptHandoffError("validation_incomplete", diagnostic);
     }
     input.signal?.throwIfAborted();
     // No receipt is a nonpassing result. Agent markdown cannot replace it.
@@ -390,7 +446,14 @@ export async function validateCheckpoint(input: {
   );
   if (evidence) {
     if (checkpoint.headSha !== evidence.commitSha) {
-      if (handoff) throw new AttemptHandoffError("validation_incomplete");
+      if (handoff) {
+        const diagnostic: ValidationIncompleteDiagnostic = {
+          stage: "final_checkpoint",
+          failure: "checkpoint_changed",
+        };
+        logValidationIncomplete(input.runId, diagnostic);
+        throw new AttemptHandoffError("validation_incomplete", diagnostic);
+      }
       // The validation command edited files; the final retained code is different.
       // Mark every earlier receipt stale even if a command reported exit zero.
       evidence.records = evidence.records.map((record) => ({ ...record, status: "stale" }));
@@ -425,10 +488,20 @@ export async function validateCheckpoint(input: {
       }
     } catch (error) {
       input.signal?.throwIfAborted();
-      if (handoff)
-        throw error instanceof AttemptHandoffError
-          ? error
-          : new AttemptHandoffError("validation_incomplete");
+      if (handoff) {
+        if (error instanceof AttemptHandoffError) throw error;
+        const errorName = safeDiagnosticErrorName(error);
+        const diagnostic: ValidationIncompleteDiagnostic =
+          error instanceof ValidationDiagnosticError
+            ? error.diagnostic
+            : {
+                stage: "persist",
+                failure: "unexpected",
+                ...(errorName ? { errorName } : {}),
+              };
+        logValidationIncomplete(input.runId, diagnostic);
+        throw new AttemptHandoffError("validation_incomplete", diagnostic);
+      }
       // Evidence outages must not discard durable source work. Readiness needs
       // an immutable receipt and therefore cannot pass when this write is absent.
     }
