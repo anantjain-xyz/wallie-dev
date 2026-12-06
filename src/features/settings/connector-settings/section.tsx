@@ -11,7 +11,7 @@ import { FactorySelector } from "@/features/factories/factory-selector";
 import { Section } from "@/features/settings/settings-ui";
 import { workspaceFactoriesPath } from "@/lib/routes";
 
-import { ConnectorResources } from "./resources";
+import { ConnectorResources } from "./resources-lazy";
 
 export async function ConnectorSettingsSection({
   requestedFactory,

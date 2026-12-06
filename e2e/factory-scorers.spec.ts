@@ -3,6 +3,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { signInViaMagicLink } from "./helpers/auth";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
 import { selectDropdownOption } from "./helpers/select";
+import { switchThemeOnPhone } from "./helpers/theme";
 
 test.use({ actionTimeout: 10_000 });
 
@@ -129,7 +130,7 @@ test("an operator authors, binds, and revisits exact scorer revisions", async ({
     );
     await expect(page.getByRole("button", { name: "Save revision", exact: true })).toBeDisabled();
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Switch to dark mode" }).click();
+    await switchThemeOnPhone(page, "dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await capture(page, info, "04-scorer-historical-mobile-dark");
 

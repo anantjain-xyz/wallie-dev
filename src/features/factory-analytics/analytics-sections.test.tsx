@@ -1,20 +1,38 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render as renderUi, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { AnalyticsCost } from "./analytics-cost";
+import { AnalyticsCost, costSummary } from "./analytics-cost";
 import { AnalyticsOutcomes, AnalyticsVerdict } from "./analytics-outcomes";
-import { AnalyticsQuality } from "./analytics-quality";
+import { AnalyticsQuality, qualitySummary } from "./analytics-quality";
 import { recoverAnalyticsFilters, type AnalyticsWindow } from "./analytics-query";
-import { AnalyticsSpeed } from "./analytics-speed";
+import { AnalyticsSpeed, speedSummary } from "./analytics-speed";
 import { blankPeriod, flowSummary, readyPeriod } from "./analytics-test-fixtures";
-import { AnalyticsThroughput } from "./analytics-throughput";
+import { AnalyticsThroughput, throughputSummary } from "./analytics-throughput";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 
 afterEach(cleanup);
+
+/**
+ * Deep-analysis sections are closed on phones only; from sm they always show,
+ * so these tests read them open.
+ */
+function sectionDisclosures(container: HTMLElement) {
+  return [...container.querySelectorAll("details")].filter((details) =>
+    details.querySelector(":scope > section"),
+  );
+}
+
+function render(ui: Parameters<typeof renderUi>[0]) {
+  const result = renderUi(ui);
+  sectionDisclosures(result.container).forEach((details) => {
+    details.open = true;
+  });
+  return result;
+}
 
 const { query } = recoverAnalyticsFilters(
   { from: "2026-11-01", to: "2026-11-08", dimension: "model" },
@@ -220,4 +238,48 @@ it("labels a merged count as partial when PR recording doesn’t cover the perio
   expect(
     screen.getByText(/This count is partial: PR recording doesn’t cover the full period/),
   ).toBeVisible();
+});
+
+it("collapses the deep-analysis sections to a one-line summary and keeps quality open", () => {
+  const { container } = renderUi(
+    <>
+      <AnalyticsThroughput {...base} periods={both} />
+      <AnalyticsSpeed {...base} periods={both} />
+      <AnalyticsCost {...base} periods={both} />
+      <AnalyticsQuality
+        {...base}
+        factoryId="factory"
+        periods={both}
+        scorer={{ data: null, revisionHref: () => "#" }}
+        workspaceSlug="demo"
+      />
+    </>,
+  );
+  const disclosures = sectionDisclosures(container);
+  expect(disclosures.map((details) => details.open)).toEqual([false, false, false, true]);
+  const summaries = disclosures.map((details) => details.querySelector("summary")!);
+  expect(
+    summaries.map((summary) => summary.firstElementChild?.firstElementChild?.textContent),
+  ).toEqual([
+    "What produced the merges",
+    "Where the time goes",
+    "What it costs",
+    "Is the work holding up",
+  ]);
+  expect(summaries[0]).toHaveTextContent(/\d+ merged PRs, split by model/);
+  expect(summaries[1]).toHaveTextContent(/^Where the time goesTo merge, median /);
+  expect(summaries[2]).toHaveTextContent(/\$8\.33\+ per merged PR · partial/);
+  // Each heading stays in the section for assistive tech and in-page links.
+  expect(screen.getByRole("heading", { level: 2, name: "What it costs" })).toBeInTheDocument();
+  expect(disclosures[2]!.querySelector("#cost")).not.toBeNull();
+});
+
+it("summarizes missing numbers with the reason instead of a zero", () => {
+  const blank = { primary: blankPeriod(query), comparison: null };
+  expect(throughputSummary(blank, query)).toBe("Merged PRs couldn’t load");
+  expect(speedSummary(blank, query)).toBe("Timing couldn’t load");
+  expect(costSummary(blank, query)).toBe("Cost couldn’t load");
+  expect(qualitySummary(blank, { data: null, revisionHref: () => "#" })).toBe(
+    "Reverts couldn’t load",
+  );
 });

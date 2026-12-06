@@ -11,6 +11,7 @@ import {
   improvementBrowserFixtureSchema,
   runImprovementBrowserFixture,
 } from "./helpers/factory-improvement-fixture";
+import { switchThemeOnPhone } from "./helpers/theme";
 
 const adoptionResultSchema = z.object({
   adoption: factoryImprovementAdoptionSchema,
@@ -111,7 +112,7 @@ test("adopts the exact reviewed revision and retains a read-only receipt", async
 
     await capture(page, info, "01-adoption-checklist-light", section);
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Switch to dark mode" }).click();
+    await switchThemeOnPhone(page, "dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
     const action = section.getByRole("button", { name: "Adopt configuration", exact: true });

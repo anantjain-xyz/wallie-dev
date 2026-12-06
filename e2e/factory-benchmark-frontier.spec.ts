@@ -10,6 +10,7 @@ import { routingDraftResponseSchema } from "@/lib/model-routing/draft-contracts"
 import { signInViaMagicLink } from "./helpers/auth";
 import { selectDropdownOption } from "./helpers/select";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
+import { switchThemeOnPhone } from "./helpers/theme";
 
 async function capture(page: Page, section: Locator, info: TestInfo, name: string) {
   await page.evaluate(async () => {
@@ -221,7 +222,7 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
 
     await page.goto(comparisonPath);
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
+    await switchThemeOnPhone(page, "dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await expect(winnerRow).toBeVisible();
     await capture(page, section, info, "benchmark-frontier-mobile-dark");
