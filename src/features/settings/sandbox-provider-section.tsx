@@ -360,6 +360,19 @@ export function SandboxProviderSection({
   return (
     <SectionLayout
       anchorId="sandbox"
+      disclosure={
+        variant === "settings"
+          ? {
+              attention: dirty ? "Unsaved changes" : undefined,
+              open: dirty,
+              summary: `${providerLabel(settings.activeProvider)} · ${
+                settings.connections[settings.activeProvider]
+                  ? "Workspace default"
+                  : "Not connected"
+              }`,
+            }
+          : undefined
+      }
       heading="h3"
       tagline={
         variant === "settings"
