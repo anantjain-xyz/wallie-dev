@@ -47,7 +47,6 @@ import type {
   SessionReviewSession,
 } from "@/features/sessions/detail/data";
 import { SessionRefreshContext } from "@/features/sessions/detail/session-refresh-context";
-import { loadSessionRecoverySnapshot, SessionRecoveryAccessError } from "./recovery-snapshot";
 import { useRealtimeRecovery } from "@/features/wallie/realtime-recovery-context";
 import {
   RECORDING_EVIDENCE_PARAM,
@@ -958,10 +957,15 @@ function SessionDetailContent({
       pullRequests: new Set<string>(),
     };
     recoveryChangesRef.current = changes;
+    // Recovery only runs after a realtime gap, so its parser (and the schema
+    // library behind it) loads on demand instead of with the page.
+    let recovery: typeof import("./recovery-snapshot") | null = null;
     try {
       const supabase = await getSupabase();
       if (signal.aborted) return;
-      const result = await loadSessionRecoverySnapshot({
+      recovery = await import("./recovery-snapshot");
+      if (signal.aborted) return;
+      const result = await recovery.loadSessionRecoverySnapshot({
         supabase,
         workspaceSlug: initialData.workspaceSlug,
         sessionNumber: baseline.number,
@@ -994,7 +998,7 @@ function SessionDetailContent({
           : recovered.currentStageSlug,
       );
     } catch (error) {
-      if (!signal.aborted && error instanceof SessionRecoveryAccessError) {
+      if (!signal.aborted && recovery && error instanceof recovery.SessionRecoveryAccessError) {
         leaveUnavailableSession();
       }
       throw error;
