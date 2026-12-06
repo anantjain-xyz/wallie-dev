@@ -48,8 +48,10 @@ import {
 } from "@/features/settings/workspace-member-settings";
 import { workspaceFactoryDefinitionPath, workspaceSettingsPath } from "@/lib/routes";
 
+// Top-level section headers, whether the section is plain or collapsible (`Section` with
+// `disclosure` puts its header inside a `<details>`).
 const categorySectionsClass =
-  "space-y-7 sm:space-y-8 [&>section>.settings-section-header]:items-center [&>section>.settings-section-header]:border-b-0 [&>section>.settings-section-header]:pb-0 [&>section>.settings-section-header]:mb-3 [&>section>header_p]:max-w-[72ch]";
+  "space-y-7 sm:space-y-8 [&>section>.settings-section-header]:items-center [&>section>.settings-section-header]:border-b-0 [&>section>.settings-section-header]:pb-0 [&>section>.settings-section-header]:mb-3 [&>section>header_p]:max-w-[72ch] [&>section>details>.settings-section-header]:items-center [&>section>details>.settings-section-header]:border-b-0 [&>section>details>.settings-section-header]:pb-0 [&>section>details>.settings-section-header]:mb-3 [&>section>details>header_p]:max-w-[72ch]";
 
 type SettingsServerShellProps = {
   automationPreview?: ReactNode;
@@ -174,6 +176,7 @@ async function IntegrationDetails({
     <>
       <Section
         anchorId="factory-configuration"
+        disclosure={{ summary: factoryName }}
         tagline={`${factoryName ? `${factoryName} is the workspace default.` : "These settings apply to the default factory."}${data.canManage ? " Review, test and publish drafts in Factory." : ""}`}
         title="Default factory"
       >
@@ -260,6 +263,9 @@ async function UsageSection({
   return (
     <Section
       anchorId="usage"
+      disclosure={{
+        summary: `${new Intl.NumberFormat().format(result.value.totalRuns)} ${result.value.totalRuns === 1 ? "run" : "runs"} started`,
+      }}
       tagline="All-time usage for this workspace, including failed runs. Cost is based on reported or estimated usage, not your provider bill."
       title="Usage"
     >
@@ -288,12 +294,13 @@ function AdvancedCategory(props: SettingsServerShellProps) {
         <>
           <Section
             anchorId="run-history"
+            disclosure={{}}
             tagline="Manage how long this workspace keeps run content and request private exports."
             title="Retention and exports"
           >
             <RunHistoryIsland workspaceId={props.initialData.workspace.id} />
           </Section>
-          <Section anchorId="maintenance" title="Maintenance">
+          <Section anchorId="maintenance" disclosure={{}} title="Maintenance">
             <MaintenanceIsland
               canManage
               workspaceId={props.initialData.workspace.id}

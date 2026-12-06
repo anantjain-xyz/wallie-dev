@@ -210,6 +210,11 @@ export function WorkspaceSecretsIntegrationIsland({
   return (
     <Section
       anchorId="workspace-secrets"
+      disclosure={{
+        summary: secrets.length
+          ? `${secrets.length} ${secrets.length === 1 ? "secret" : "secrets"}`
+          : "No workspace secrets yet",
+      }}
       heading="h3"
       tagline="Saved values are encrypted. This list shows previews only."
       title="Workspace secrets"

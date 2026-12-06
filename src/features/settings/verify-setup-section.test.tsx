@@ -126,6 +126,8 @@ it.each([
       setFlashMessage={vi.fn()}
     />,
   );
+  // From `sm` up the section always shows its checks; jsdom has no media queries, so open it.
+  document.querySelector<HTMLDetailsElement>("details[data-settings-disclosure]")!.open = true;
 
   expect(screen.getByRole("heading", { name: "Workspace readiness" })).toBeVisible();
   expect(screen.getByText("Workspace sandbox capability")).toBeVisible();
