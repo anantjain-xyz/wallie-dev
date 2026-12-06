@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { HCaptchaField } from "@/components/auth/hcaptcha-field";
+import { HCaptchaNotice } from "@/components/auth/hcaptcha-notice";
 
 const captchaPendingLabel = "Running security check…";
 const captchaFailedMessage =
@@ -13,9 +14,6 @@ const captchaTimedOutMessage =
 
 const captchaStartTimeoutMs = 15_000;
 const captchaOpenTimeoutMs = 180_000;
-
-const captchaNoticeLinkClassName =
-  "underline decoration-border-strong underline-offset-4 hover:text-foreground";
 
 type CaptchaFlowState =
   | { status: "idle" }
@@ -36,6 +34,8 @@ type AuthFormProps = {
   } | null;
   method?: "post";
   pendingLabel: string;
+  /** Set false when the parent renders the required notice elsewhere on the page. */
+  showCaptchaNotice?: boolean;
   submitClassName?: string;
   submitLabel: string;
 };
@@ -49,6 +49,7 @@ export function AuthForm({
   feedback,
   method = "post",
   pendingLabel,
+  showCaptchaNotice = true,
   submitClassName = "ui-button-primary min-h-11 w-full",
   submitLabel,
 }: AuthFormProps) {
@@ -227,7 +228,7 @@ export function AuthForm({
             {captcha.status === "failed" ? (
               <div
                 role="alert"
-                className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm leading-5 text-danger"
+                className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded-[6px] border border-danger/20 bg-danger-soft px-3 py-2.5 text-sm leading-5 text-danger"
               >
                 <p>
                   {captcha.reason === "timeout" ? captchaTimedOutMessage : captchaFailedMessage}
@@ -243,17 +244,7 @@ export function AuthForm({
             ) : null}
             {submitButton}
             {/* hCaptcha requires this notice wherever its widget is invisible. */}
-            <p className="type-secondary mt-3 text-muted">
-              Protected by hCaptcha. Its{" "}
-              <a className={captchaNoticeLinkClassName} href="https://www.hcaptcha.com/privacy">
-                Privacy Policy
-              </a>{" "}
-              and{" "}
-              <a className={captchaNoticeLinkClassName} href="https://www.hcaptcha.com/terms">
-                Terms of Service
-              </a>{" "}
-              apply.
-            </p>
+            {showCaptchaNotice ? <HCaptchaNotice className="mt-3" /> : null}
           </div>
         ) : (
           submitButton
