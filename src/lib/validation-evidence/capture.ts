@@ -103,9 +103,14 @@ const child = spawn('bash',['--noprofile','--norc','-c',command.command],{
   env:{...process.env,WALLIE_EVIDENCE_DIR:directory}, detached:true, stdio:['ignore','pipe','pipe']
 });
 const append = (chunk) => {
-  const remaining = 65536 - log.length;
-  if(chunk.length > remaining) truncated=true;
-  if(remaining > 0) log=Buffer.concat([log,chunk.subarray(0,remaining)]);
+  if(truncated) return;
+  const remaining = ${MAX_EVIDENCE_LOG_BYTES} - log.length;
+  if(chunk.length > remaining) {
+    truncated=true;
+    log=Buffer.alloc(0);
+    return;
+  }
+  log=Buffer.concat([log,chunk]);
 };
 child.stdout.on('data',append); child.stderr.on('data',append);
 const kill = () => { try { process.kill(-child.pid,'SIGKILL'); } catch {} };
@@ -150,9 +155,9 @@ function finish(code,error) {
   child.stdout.destroy(); child.stderr.destroy(); child.unref();
   try {
     const reports=command.reports.map(spec=>({key:spec.key,bytes:timedOut ? null : report(spec)}));
-    // Cancellation may cut a credential in the middle. The collector discards
-    // truncated logs, so treat timeout output as truncated as well.
-    process.stdout.write(JSON.stringify({exitCode:code,error:!!error||timedOut,timedOut,clipped,truncated:truncated||timedOut,log:timedOut ? '' : log.toString('base64'),reports}));
+    // Cancellation or log truncation may cut a credential in the middle.
+    // Drop the buffered log before it crosses the sandbox boundary.
+    process.stdout.write(JSON.stringify({exitCode:code,error:!!error||timedOut,timedOut,clipped,truncated:truncated||timedOut,log:truncated||timedOut ? '' : log.toString('base64'),reports}));
   } finally {
     fs.rmSync(directory,{recursive:true,force:true});
     if(cancelPath) fs.rmSync(cancelPath,{force:true});
@@ -172,6 +177,7 @@ async function boundedNode(
   parent?: AbortSignal,
   timeoutMs?: number,
   cancelGroup?: () => Promise<void>,
+  env?: Record<string, string>,
 ) {
   using deadline = timeoutMs
     ? handoffSignal(Date.now() + timeoutMs, parent, new AttemptHandoffError("validation_timeout"))
@@ -185,7 +191,7 @@ async function boundedNode(
   };
   const launch = sandbox.exec("node", ["-e", script, ...args], {
     cwd: sandbox.repoPath,
-    env: { GIT_NO_REPLACE_OBJECTS: "1" },
+    ...(env ? { env } : {}),
     signal: cancelGroup ? undefined : signal,
   });
   if (deadline) {
@@ -227,7 +233,11 @@ export async function readValidationIdentity(
   signal?: AbortSignal,
   timeoutMs?: number,
 ): Promise<Identity> {
-  const value = JSON.parse(await boundedNode(sandbox, PROBE, [], signal, timeoutMs)) as Identity;
+  const value = JSON.parse(
+    await boundedNode(sandbox, PROBE, [], signal, timeoutMs, undefined, {
+      GIT_NO_REPLACE_OBJECTS: "1",
+    }),
+  ) as Identity;
   if (!SHA.test(value.commitSha) || !SHA.test(value.treeSha) || typeof value.clean !== "boolean") {
     throw new Error("Validation source identity is unavailable.");
   }
@@ -416,6 +426,8 @@ export async function captureValidationEvidence(
       record.exitCode = Number.isSafeInteger(raw.exitCode) ? raw.exitCode : null;
       // A truncation boundary could split a secret. Discard the entire log
       // rather than persist a credential prefix that cannot be recognized.
+      // Logs are optional diagnostics; oversized output still preserves the
+      // command's observed exit status, cleanliness check, and declared reports.
       const log = raw.truncated ? null : safeText(Buffer.from(raw.log, "base64"), secrets);
       if (log)
         addAsset({
@@ -449,7 +461,7 @@ export async function captureValidationEvidence(
       record.status =
         !after.clean || after.commitSha !== input.commitSha || after.treeSha !== initial.treeSha
           ? "stale"
-          : raw.error || raw.truncated || record.exitCode === null
+          : raw.error || record.exitCode === null
             ? "error"
             : record.exitCode !== 0 || record.missingRequiredReports.length
               ? "failed"

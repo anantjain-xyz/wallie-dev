@@ -27,6 +27,7 @@ describe("validation plan instructions", () => {
     // The maximum stays a documented limit, never the suggested default.
     expect(instructions).not.toContain('"timeoutSeconds":300');
     expect(instructions).toContain("each timeout is 1–300 seconds");
+    expect(instructions).toContain("retained only up to 64 KiB and discarded when larger");
   });
 
   it("follows a shorter attempt deadline rather than a fixed number", () => {
