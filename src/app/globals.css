@@ -1304,6 +1304,13 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* Axis text stays at the 12px floor on phones; labels thin to fit instead. */
+  @media (width < 40rem) {
+    .ui-viz text {
+      font-size: 12px;
+    }
+  }
+
   .ui-viz .ui-viz-label {
     fill: var(--foreground);
     font-weight: 600;
@@ -1325,12 +1332,25 @@
     stroke-width: 1;
   }
 
-  .ui-viz-col:hover .ui-viz-cross {
+  .ui-viz-col:hover .ui-viz-cross,
+  .ui-viz-col[data-selected] .ui-viz-cross {
     opacity: 1;
   }
 
-  .ui-viz-col:hover .ui-viz-bar {
+  .ui-viz-col:hover .ui-viz-bar,
+  .ui-viz-col[data-selected] .ui-viz-bar {
     opacity: 0.8;
+  }
+
+  /* A column picked by touch (ChartFigure) is tinted. */
+  .ui-viz-col[data-selected] .ui-viz-hit {
+    fill: var(--foreground);
+    fill-opacity: 0.06;
+  }
+
+  /* A point picked by touch is ringed. */
+  [data-tip][data-selected] .ui-viz-dot {
+    stroke: var(--foreground);
   }
 
   .ui-viz-dot {
