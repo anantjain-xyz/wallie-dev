@@ -29,6 +29,7 @@ export const ACCOUNT_MENU_SIDE_OFFSET = 20;
 /** Same gap on mobile now that workspace nav shares the single header row. */
 export const ACCOUNT_MENU_MOBILE_SIDE_OFFSET = ACCOUNT_MENU_SIDE_OFFSET;
 
+/** A dropdown menu at `sm` and up; below `sm` a bottom sheet: identity, then actions, sign-out last. */
 export function AccountMenu({
   avatarUrl = null,
   email,
@@ -51,15 +52,17 @@ export function AccountMenu({
         align="end"
         className="min-w-56"
         label="Account"
+        presentation="sheet"
         sideOffset={mobileHeader ? ACCOUNT_MENU_MOBILE_SIDE_OFFSET : ACCOUNT_MENU_SIDE_OFFSET}
       >
         <DropdownMenuLabel className="normal-case tracking-normal">
           <span className="block type-secondary font-medium text-muted">Signed in as</span>
-          <span className="mt-0.5 block max-w-52 whitespace-normal text-sm font-semibold text-foreground [overflow-wrap:anywhere]">
+          <span className="mt-0.5 block max-w-52 whitespace-normal max-sm:max-w-none text-sm font-semibold text-foreground [overflow-wrap:anywhere]">
             {email ?? "Email unavailable"}
           </span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {phoneThemeItem ? <PhoneThemeItem /> : null}
         <form action="/auth/signout" method="post" ref={signOutFormRef}>
           <DropdownMenuItem
             asChild
@@ -74,26 +77,23 @@ export function AccountMenu({
             </button>
           </DropdownMenuItem>
         </form>
-        {phoneThemeItem ? <PhoneThemeItem /> : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
 /*
- * Rendered after sign-out so the menu's first-item focus never lands on an
- * item that `sm:hidden` removes on wider screens.
+ * Phones only, ahead of sign-out so sign-out stays last in the sheet. At `sm` and up `sm:hidden`
+ * takes it out of the layout, and the menu's focus moves skip an item that cannot take focus, so
+ * sign-out is still the first action there.
  */
 function PhoneThemeItem() {
   const { Icon, label, toggle } = useThemeToggle();
 
   return (
-    <>
-      <DropdownMenuSeparator className="sm:hidden" />
-      <DropdownMenuItem className="sm:hidden" onSelect={toggle}>
-        <Icon className="h-3.5 w-3.5" />
-        {label}
-      </DropdownMenuItem>
-    </>
+    <DropdownMenuItem className="sm:hidden" onSelect={toggle}>
+      <Icon className="h-3.5 w-3.5" />
+      {label}
+    </DropdownMenuItem>
   );
 }

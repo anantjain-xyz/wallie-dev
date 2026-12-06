@@ -27,52 +27,21 @@ export function RunSessionFilter({
     : anySession;
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
-  const [result, setResult] = useState<{ query: string; options: RunSessionOption[] } | null>(null);
-  const [failedQuery, setFailedQuery] = useState<string | null>(null);
   const query = search.trim();
-  const options =
-    result?.query === query
-      ? [
-          anySession,
-          ...result.options.map(({ id, label, factoryName }) => ({
-            value: id,
-            label,
-            description: factoryName,
-          })),
-        ]
-      : [anySession];
-  const failed = failedQuery === query;
-  const loading = !failed && result?.query !== query;
-
-  useEffect(() => {
-    if (!open) return;
-    const controller = new AbortController();
-    const timer = setTimeout(
-      async () => {
-        try {
-          const response = await fetch(
-            `/api/workspaces/${workspaceId}/runs/session-options?${new URLSearchParams({ factory, q: query })}`,
-            { cache: "no-store", signal: controller.signal },
-          );
-          if (!response.ok) throw new Error("Session search unavailable.");
-          const options: RunSessionOption[] = await response.json();
-          if (controller.signal.aborted) return;
-          setFailedQuery(null);
-          setResult({ query, options });
-        } catch {
-          if (!controller.signal.aborted) {
-            setResult(null);
-            setFailedQuery(query);
-          }
-        }
-      },
-      query ? 180 : 0,
-    );
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [factory, open, query, workspaceId]);
+  const { failed, loading, ...matches } = useRunSessionSearch({
+    enabled: open,
+    factory,
+    query,
+    workspaceId,
+  });
+  const options = [
+    anySession,
+    ...(matches.options ?? []).map(({ id, label, factoryName }) => ({
+      value: id,
+      label,
+      description: factoryName,
+    })),
+  ];
 
   return (
     <div className="min-w-0 basis-full sm:basis-56">
@@ -89,8 +58,6 @@ export function RunSessionFilter({
           setOpen(nextOpen);
           if (!nextOpen) {
             setSearch("");
-            setResult(null);
-            setFailedQuery(null);
           }
         }}
         onOptionSelect={(option) =>
@@ -117,4 +84,63 @@ export function RunSessionFilter({
       />
     </div>
   );
+}
+
+/**
+ * Debounced session search for the run filters. Returns the options for `query` once they have
+ * loaded (`null` while loading or after a failure); a new `query` never shows stale options.
+ */
+export function useRunSessionSearch({
+  enabled,
+  factory,
+  query,
+  workspaceId,
+}: {
+  enabled: boolean;
+  factory: string;
+  query: string;
+  workspaceId: string;
+}) {
+  const [result, setResult] = useState<{ query: string; options: RunSessionOption[] } | null>(null);
+  const [failedQuery, setFailedQuery] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    const timer = setTimeout(
+      async () => {
+        try {
+          const response = await fetch(
+            `/api/workspaces/${workspaceId}/runs/session-options?${new URLSearchParams({ factory, q: query })}`,
+            { cache: "no-store", signal: controller.signal },
+          );
+          if (!response.ok) throw new Error("Session search unavailable.");
+          const options: RunSessionOption[] = await response.json();
+          if (controller.signal.aborted) return;
+          setFailedQuery(null);
+          setResult({ query, options });
+        } catch {
+          if (!controller.signal.aborted) {
+            setResult(null);
+            setFailedQuery(query);
+          }
+        }
+      },
+      query ? 180 : 0,
+    );
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+      // A closed or re-queried search never shows an earlier answer.
+      setResult(null);
+      setFailedQuery(null);
+    };
+  }, [enabled, factory, query, workspaceId]);
+
+  const failed = failedQuery === query;
+  return {
+    failed,
+    loading: !failed && result?.query !== query,
+    options: result?.query === query ? result.options : null,
+  };
 }
