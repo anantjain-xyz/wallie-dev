@@ -152,7 +152,8 @@ export function stageTimelineLabel(entry: StageTimelineEntry): string {
     case "starting":
       return "Starting";
     case "waiting":
-      return "Waiting for a run";
+      // Only a rejected current stage without a known rerun is "waiting".
+      return "Changes requested";
     case "failed":
       return "Failed";
     case "not_running":

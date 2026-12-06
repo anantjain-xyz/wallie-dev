@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import {
   type FocusEvent,
   type ReactNode,
@@ -121,6 +122,11 @@ import { finishInteraction, startInteraction } from "@/lib/telemetry/interaction
 import { cn } from "@/lib/utils";
 
 import { newerStageExecution, parseStageExecution, type StageExecution } from "./stage-execution";
+
+// Only run-focused stages show it; review pages don't ship it.
+const SessionStageStatus = dynamic(() =>
+  import("./session-stage-status").then(({ SessionStageStatus }) => SessionStageStatus),
+);
 
 type FeedbackReceipt = {
   feedbackBatchId: string;
@@ -1865,6 +1871,22 @@ function SessionDetailContent({
               : "No output was recorded for this stage."
           }
           artifact={artifactViewer}
+          status={
+            !session.archivedAt &&
+            (session.phaseStatus === "in_progress" || session.phaseStatus === "rejected") ? (
+              <SessionStageStatus
+                feedback={{
+                  initialNow: renderNow,
+                  refreshKey: `${session.rejectionCount ?? ""}:${session.currentArtifactId ?? ""}`,
+                  stageSlug: session.currentStageSlug,
+                }}
+                phaseStatus={session.phaseStatus}
+                sessionId={session.id}
+                stageId={session.currentStageId}
+                stageName={currentStageName}
+              />
+            ) : undefined
+          }
           reviewHeader={handoff.title ? <SessionReviewHandoff {...handoff} /> : undefined}
           context={
             <SessionInspector
