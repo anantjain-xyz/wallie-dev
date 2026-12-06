@@ -13,6 +13,8 @@ import {
 } from "react";
 
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
+import { useRegisterShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
+import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
 import { useFactoryManagementLeaveGuard } from "@/features/settings/islands/factory-management-navigation";
 import {
   FACTORY_ROW_ANCHOR_PREFIX,
@@ -212,6 +214,37 @@ export function SettingsCategoryNav({
       });
     });
   }, []);
+
+  const categoryIndex = SETTINGS_CATEGORY_LINKS.findIndex(({ id }) => id === activeCategory);
+  const stepCategory = (
+    offset: -1 | 1,
+    key: "[" | "]",
+    id: string,
+    label: string,
+  ): RegisteredShortcut => {
+    const target = categoryIndex >= 0 ? SETTINGS_CATEGORY_LINKS[categoryIndex + offset] : undefined;
+    return {
+      ariaKeyShortcuts: key,
+      enabled: Boolean(target),
+      id,
+      keys: [key],
+      label,
+      onTrigger: target
+        ? () => {
+            if ((target.id === "personal" && stopPersonalNavigation()) || !confirmFactoryLeave())
+              return;
+            setOpenCategory(null);
+            router.push(`/w/${workspaceSlug}/settings?category=${target.id}`);
+          }
+        : undefined,
+      section: "page",
+      sequence: [key],
+    };
+  };
+  useRegisterShortcuts("settings-categories", [
+    stepCategory(-1, "[", "previous-settings-category", "Previous settings category"),
+    stepCategory(1, "]", "next-settings-category", "Next settings category"),
+  ]);
 
   useEffect(() => {
     const submenu = settingsCategorySubmenu(activeCategory, canManage);

@@ -52,6 +52,7 @@ type DialogContentProps = Omit<
   closeLabel?: string;
   description?: ReactNode;
   dismissible?: boolean;
+  "data-wallie-shortcuts-dialog"?: string;
   hideCloseButton?: boolean;
   title: ReactNode;
   /**
