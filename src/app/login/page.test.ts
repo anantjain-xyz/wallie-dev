@@ -145,10 +145,14 @@ describe("/login page", () => {
     const render = async () =>
       renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve({}) }));
 
-    expect(await render()).not.toContain('name="captchaToken"');
+    const withoutKey = await render();
+    expect(withoutKey).not.toContain('name="captchaToken"');
+    expect(withoutKey).not.toContain("Protected by hCaptcha.");
     vi.stubEnv("WALLIE_HCAPTCHA_SITE_KEY", "site-key");
     try {
-      expect(await render()).toContain('name="captchaToken"');
+      const withKey = await render();
+      expect(withKey).toContain('name="captchaToken"');
+      expect(withKey).toContain("Protected by hCaptcha.");
     } finally {
       vi.unstubAllEnvs();
     }

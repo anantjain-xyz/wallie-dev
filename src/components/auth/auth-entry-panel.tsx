@@ -1,5 +1,6 @@
 import { AuthForm } from "@/components/auth/auth-form";
 import { EmailCodeInputs } from "@/components/auth/email-code-inputs";
+import { HCaptchaNotice } from "@/components/auth/hcaptcha-notice";
 import { WallieMark } from "@/components/shared/wallie-mark";
 import { BackLink } from "@/components/ui/back-link";
 import { isWorkspaceInvitationPath } from "@/lib/auth";
@@ -70,77 +71,89 @@ export function AuthEntryPanel({
       : null;
 
   return (
-    <div className="w-full max-w-[28.5rem] rounded-[6px] border border-border bg-sheet p-4 sm:p-7">
-      <header className="mb-5 space-y-2 border-b border-border pb-4">
-        <WallieMark className="mb-3 size-8 text-foreground" />
-        <h1 id="sign-in-heading" className="type-page-title">
-          {showEmailCodeForm ? "Check your email" : "Sign in to Wallie"}
-        </h1>
-        {showEmailCodeForm ? (
-          <p className="type-body text-pretty text-foreground">
-            Open the sign-in link in your email, or enter the 6-digit code below.
-          </p>
-        ) : nextMessage ? (
-          <p className="type-body text-pretty text-muted">{nextMessage}</p>
-        ) : null}
-      </header>
+    <div className="w-full max-w-[28.5rem]">
+      <div className="overflow-hidden rounded-[6px] border border-border bg-sheet">
+        <div className="p-5 sm:p-7">
+          <header className="mb-5 space-y-2 border-b border-border pb-4">
+            <WallieMark className="mb-3 size-8 text-foreground" />
+            <h1 id="sign-in-heading" className="type-page-title">
+              {showEmailCodeForm ? "Check your email" : "Sign in to Wallie"}
+            </h1>
+            {showEmailCodeForm ? (
+              <p className="type-body text-pretty text-foreground">
+                Open the sign-in link in your email, or enter the 6-digit code below.
+              </p>
+            ) : nextMessage ? (
+              <p className="type-body text-pretty text-muted">{nextMessage}</p>
+            ) : null}
+          </header>
 
-      {showEmailCodeForm ? (
-        <>
-          <AuthForm
-            action="/auth/code"
-            ariaLabelledBy="sign-in-heading"
-            className="email-code-form grid gap-4"
-            feedback={feedback}
-            pendingLabel="Verifying code…"
-            submitLabel="Verify code"
+          {showEmailCodeForm ? (
+            <>
+              <AuthForm
+                action="/auth/code"
+                ariaLabelledBy="sign-in-heading"
+                className="email-code-form grid gap-4"
+                feedback={feedback}
+                pendingLabel="Verifying code…"
+                submitLabel="Verify code"
+              >
+                <input type="hidden" name="next" value={next} />
+                <EmailCodeInputs />
+              </AuthForm>
+            </>
+          ) : (
+            <>
+              <AuthForm
+                action="/auth/email"
+                ariaLabelledBy="sign-in-heading"
+                captchaSiteKey={captchaSiteKey}
+                className="grid gap-4"
+                feedback={feedback}
+                pendingLabel="Sending sign-in email…"
+                showCaptchaNotice={false}
+                submitLabel="Send sign-in email"
+              >
+                <input type="hidden" name="next" value={next} />
+                <div>
+                  <label className="block">
+                    <span className="ui-label mb-1.5 block text-foreground">Email address</span>
+                    <input
+                      aria-describedby="email-delivery"
+                      type="email"
+                      name="email"
+                      defaultValue={
+                        errorCode && emailSendErrorCodes.has(errorCode) ? retryEmail : undefined
+                      }
+                      required
+                      autoComplete="email"
+                      inputMode="email"
+                      placeholder="you@company.com"
+                      spellCheck={false}
+                      className="ui-input min-h-11"
+                    />
+                  </label>
+                  <p id="email-delivery" className="mt-1.5 text-xs leading-4 text-muted">
+                    We’ll send a link and a 6-digit code. No password needed.
+                  </p>
+                </div>
+              </AuthForm>
+            </>
+          )}
+        </div>
+        <div className="border-t border-border bg-control-hover/50 px-5 py-2.5 sm:px-7">
+          {/* One way back per step: the code step returns to email entry, where Back to Wallie lives. */}
+          <BackLink
+            href={showEmailCodeForm ? loginPath(next) : "/"}
+            className="ui-touch-target inline-flex min-h-11 w-fit items-center rounded-[6px] text-[13px] font-medium text-muted transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-8"
           >
-            <input type="hidden" name="next" value={next} />
-            <EmailCodeInputs />
-          </AuthForm>
-        </>
-      ) : (
-        <>
-          <AuthForm
-            action="/auth/email"
-            ariaLabelledBy="sign-in-heading"
-            captchaSiteKey={captchaSiteKey}
-            className="grid gap-3"
-            feedback={feedback}
-            pendingLabel="Sending sign-in email…"
-            submitLabel="Send sign-in email"
-          >
-            <input type="hidden" name="next" value={next} />
-            <label className="block">
-              <span className="ui-label mb-1.5 block text-foreground">Email address</span>
-              <input
-                aria-describedby="email-delivery"
-                type="email"
-                name="email"
-                defaultValue={
-                  errorCode && emailSendErrorCodes.has(errorCode) ? retryEmail : undefined
-                }
-                required
-                autoComplete="email"
-                inputMode="email"
-                placeholder="you@company.com"
-                spellCheck={false}
-                className="ui-input min-h-11"
-              />
-            </label>
-            <p id="email-delivery" className="type-secondary text-muted">
-              We’ll send a link and a 6-digit code. No password needed.
-            </p>
-          </AuthForm>
-        </>
-      )}
-      {/* One way back per step: the code step returns to email entry, where Back to Wallie lives. */}
-      <BackLink
-        href={showEmailCodeForm ? loginPath(next) : "/"}
-        className="ui-touch-target mt-4 min-h-11 w-fit rounded-[6px] text-sm text-muted underline decoration-border-strong underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-      >
-        {showEmailCodeForm ? "Use a different email" : "Back to Wallie"}
-      </BackLink>
+            {showEmailCodeForm ? "Use a different email" : "Back to Wallie"}
+          </BackLink>
+        </div>
+      </div>
+      {!showEmailCodeForm && captchaSiteKey ? (
+        <HCaptchaNotice className="mt-4 text-center" />
+      ) : null}
     </div>
   );
 }
