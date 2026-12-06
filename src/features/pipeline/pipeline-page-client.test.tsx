@@ -293,7 +293,7 @@ describe("pipeline filter helpers", () => {
     ).toBe("Loaded: 1 awaiting review");
   });
 
-  it("counts loaded reviews for the stage strip, marking a lower bound when more pages remain", () => {
+  it("counts loaded reviews for the stage strip, as a lower bound while more pages remain", () => {
     const review = (number: number) =>
       card(number, PLAN_STAGE_ID, { phaseStatus: "awaiting_review" });
     const running = card(9, PLAN_STAGE_ID);
@@ -302,18 +302,17 @@ describe("pipeline filter helpers", () => {
       accessibleLabel: ", 2 awaiting review",
       label: "2 to review",
     });
-    // Lanes sort review-first, so a loaded non-review card makes the count exact.
-    expect(laneReviewCount([review(1), running], true).label).toBe("1 to review");
-    expect(laneReviewCount([review(1), review(2)], true)).toEqual({
-      accessibleLabel: ", 2 or more awaiting review",
-      label: "2+ to review",
+    // Realtime changes loaded cards without refetching unloaded ones, so never claim exactness.
+    expect(laneReviewCount([review(1), running], true)).toEqual({
+      accessibleLabel: ", 1 or more awaiting review",
+      label: "1+ to review",
     });
-    expect(laneReviewCount([running], true)).toEqual({
+    expect(laneReviewCount([running], false)).toEqual({
       accessibleLabel: "",
       label: "None to review",
     });
+    expect(laneReviewCount([running], true).label).toBeNull();
     expect(laneReviewCount([], false).label).toBe("None to review");
-    expect(laneReviewCount([], true).label).toBeNull();
   });
 
   it("treats a rejected session whose latest run errored as failed", () => {
@@ -987,7 +986,8 @@ describe("PipelinePageClient", () => {
     expect(buildTab.getAttribute("tabindex")).toBe("-1");
 
     expect(planTab.getAttribute("aria-label")).toBe("Plan, 2 sessions");
-    expect(within(planTab).getByText("None to review")).toBeTruthy();
+    expect(within(planTab).queryByText("None to review")).toBeNull();
+    expect(within(buildTab).getByText("None to review")).toBeTruthy();
     expect(buildTab.className).toContain("min-h-14");
     expect(screen.getByRole("heading", { name: "Plan" }).closest("header")?.classList).toContain(
       "pipeline-narrow:hidden",
@@ -1040,10 +1040,11 @@ describe("PipelinePageClient", () => {
     expect(reviewLink.getAttribute("href")).toBe("/w/wallie/sessions/1");
     expect(reviewLink.textContent).toBe("Needs review");
     expect(reviewCard.getByText("Awaiting review")).toBeTruthy();
+    // globals.css restyles the narrow Board card through this hook and the status attribute.
+    expect(reviewLink.closest("article")?.classList).toContain("pipeline-card");
     expect(
-      reviewCard.getByText("Awaiting review").closest("[data-pipeline-card-status]")?.className,
-    ).toContain("pipeline-narrow:[&>.ui-status]:bg-accent-soft");
-    expect(linearLink.classList).toContain("pipeline-narrow:pointer-events-none");
+      reviewCard.getByText("Awaiting review").closest(".ui-status")?.getAttribute("data-status"),
+    ).toBe("awaiting_review");
     const planTab = screen.getByRole("tab", {
       name: "Plan, 2 sessions, 1 or more awaiting review",
     });

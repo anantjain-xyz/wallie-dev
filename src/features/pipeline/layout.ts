@@ -33,5 +33,5 @@ export const pipelineLayout = {
   // The stage strip already names the selected lane and its counts on phones.
   laneHeader: "border-b border-border px-3.5 py-3 pipeline-narrow:hidden",
   laneSummary: "mt-1 text-xs leading-[18px] text-muted",
-  laneRow: "min-w-0 px-3.5 py-2.5 pipeline-narrow:px-4",
+  laneRow: "min-w-0 px-3.5 py-2.5",
 } as const;

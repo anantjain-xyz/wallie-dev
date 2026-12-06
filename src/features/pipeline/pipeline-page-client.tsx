@@ -270,8 +270,8 @@ export function formatLaneStateSummary(
 }
 
 /**
- * Sessions awaiting review among a lane's loaded cards. Lanes sort review-first, so the count is
- * exact unless every loaded card awaits review and another page remains ("25+").
+ * Sessions awaiting review among a lane's loaded cards. While another page remains the count is a
+ * lower bound: realtime updates change loaded cards without refetching the unloaded ones.
  */
 export function laneReviewCount(
   cards: readonly PipelineDashboardCard[],
@@ -280,13 +280,10 @@ export function laneReviewCount(
   const count = cards.filter(
     (card) => pipelineDashboardCardStatus(card) === "awaiting_review",
   ).length;
-  if (count === 0) {
-    return { accessibleLabel: "", label: cards.length || !hasMore ? "None to review" : null };
-  }
-  const atLeast = hasMore && count === cards.length;
+  if (count === 0) return { accessibleLabel: "", label: hasMore ? null : "None to review" };
   return {
-    accessibleLabel: `, ${count}${atLeast ? " or more" : ""} awaiting review`,
-    label: `${count}${atLeast ? "+" : ""} to review`,
+    accessibleLabel: `, ${count}${hasMore ? " or more" : ""} awaiting review`,
+    label: `${count}${hasMore ? "+" : ""} to review`,
   };
 }
 
@@ -1659,10 +1656,8 @@ function pullRequestReferenceLabel(
   return total === 1 ? "PR" : `PR ${index + 1}`;
 }
 
-// The narrow Board can't give these inline links a 44px target, so taps go to the card link and
-// the PR / Linear links stay on the session page (and on keyboard focus here).
 const cardReferenceLinkClass =
-  "relative z-20 underline decoration-border underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas pipeline-narrow:pointer-events-none pipeline-narrow:no-underline";
+  "relative z-20 underline decoration-border underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas";
 
 function CardReferenceLine({
   linearIssueId,
@@ -1717,7 +1712,7 @@ function CardReferenceLine({
   }
 
   return (
-    <p className="type-annotation leading-4 text-muted pipeline-narrow:min-w-0 pipeline-narrow:truncate">
+    <p className="type-annotation leading-4 text-muted">
       {parts.map((part, index) => (
         <span key={index}>
           {index > 0 ? " · " : null}
@@ -1812,15 +1807,7 @@ export const PipelineCard = memo(function PipelineCard({
         onClick={cancelPreviousActivation}
         onDeferredNavigation={openAfterPrefetch}
       >
-        <span
-          className={cn(
-            "[overflow-wrap:anywhere]",
-            !overview &&
-              "line-clamp-3 pipeline-narrow:block pipeline-narrow:truncate pipeline-narrow:[overflow-wrap:normal]",
-          )}
-        >
-          {title}
-        </span>
+        <span className={cn("[overflow-wrap:anywhere]", !overview && "line-clamp-3")}>{title}</span>
       </SessionDetailLink>
     </Title>
   );
@@ -1833,7 +1820,7 @@ export const PipelineCard = memo(function PipelineCard({
       rejectionCount={rejectionCount}
     />
   );
-  const statusPill = (
+  const status = (
     <Status
       className={sessionInlineStatusClass}
       compact
@@ -1841,27 +1828,11 @@ export const PipelineCard = memo(function PipelineCard({
       value={displayStatus}
     />
   );
-  // The pill keeps the List's markup; the narrow Board restyles it from outside so it stays on
-  // one line and marks sessions waiting on a person with the full attention pill.
-  const status = overview ? (
-    statusPill
-  ) : (
-    <span
-      className={cn(
-        "contents pipeline-narrow:[&>.ui-status]:shrink-0 pipeline-narrow:[&>.ui-status>span]:whitespace-nowrap",
-        awaitingReview &&
-          "pipeline-narrow:[&>.ui-status]:items-center pipeline-narrow:[&>.ui-status]:border pipeline-narrow:[&>.ui-status]:bg-accent-soft pipeline-narrow:[&>.ui-status]:px-2 pipeline-narrow:[&>.ui-status]:font-semibold pipeline-narrow:[&>.ui-status]:text-accent pipeline-narrow:[&>.ui-status>svg]:top-0",
-      )}
-      data-pipeline-card-status=""
-    >
-      {statusPill}
-    </span>
-  );
   const updated = (
-    <div className="type-annotation leading-4 text-muted pipeline-narrow:shrink-0 pipeline-narrow:whitespace-nowrap">
+    <div className="type-annotation leading-4 text-muted">
       {!opening && (
         <p>
-          <span className={overview ? undefined : "pipeline-narrow:sr-only"}>Updated </span>
+          <span>Updated </span>
           <TimeDisplay initialNow={initialNow} value={updatedAt} variant="relative" />
         </p>
       )}
@@ -1875,7 +1846,7 @@ export const PipelineCard = memo(function PipelineCard({
         "relative isolate focus-within:bg-control-hover hover:bg-control-hover",
         overview
           ? "grid min-w-0 items-center gap-x-3 gap-y-1 px-3.5 py-2 sm:grid-cols-[minmax(0,1fr)_9rem_7rem]"
-          : pipelineLayout.laneRow,
+          : cn(pipelineLayout.laneRow, "pipeline-card"),
       )}
       data-session-id={id}
     >
@@ -1891,8 +1862,8 @@ export const PipelineCard = memo(function PipelineCard({
       ) : (
         <>
           {heading}
-          <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 pipeline-narrow:mt-0.5 pipeline-narrow:flex-nowrap pipeline-narrow:items-center pipeline-narrow:gap-x-2">
-            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1 pipeline-narrow:flex-nowrap pipeline-narrow:items-center pipeline-narrow:gap-x-2">
+          <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">
               {status}
               {references}
             </div>
