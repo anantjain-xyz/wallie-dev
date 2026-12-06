@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { iconClassName } from "@/components/shared/icons/icon";
 import { TimeDisplay } from "@/components/shared/time-display";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { EmptyState } from "@/components/ui/page-sections";
@@ -33,6 +34,24 @@ import {
 import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
 
 const ACCESS_RECHECK_MS = 30_000;
+
+function RefreshIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      className={iconClassName(className)}
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="1.4"
+      viewBox="0 0 16 16"
+    >
+      <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9" />
+      <path d="M13.5 2.5v3.25h-3.25" />
+    </svg>
+  );
+}
 const INBOX_VIEWS = [
   { label: "All items", kind: undefined },
   { label: "Reviews", kind: "review" },
@@ -277,31 +296,43 @@ export function FactoryInboxPage({
   ]);
 
   const pending = manualRefresh === "pending";
+  const refreshDisabled = pending || view.kind === "offline";
+  function refresh() {
+    if (manualRequest.current || !isOnline()) return;
+    manualRequest.current = Symbol();
+    setManualRefresh("pending");
+    recovery.retry();
+    recovery.invalidate();
+  }
   return (
-    <SessionsWorkbench className="pt-5 sm:pt-10">
+    <SessionsWorkbench className="pt-2 sm:pt-10">
       <PageHeader
         actions={
           <>
             {factoryId === null || inbox ? factorySelector : null}
             <button
               aria-busy={pending}
-              className="ui-button"
-              disabled={pending || view.kind === "offline"}
-              onClick={() => {
-                if (manualRequest.current || !isOnline()) return;
-                manualRequest.current = Symbol();
-                setManualRefresh("pending");
-                recovery.retry();
-                recovery.invalidate();
-              }}
+              className="ui-button max-sm:hidden"
+              disabled={refreshDisabled}
+              onClick={refresh}
               type="button"
             >
               <ActionButtonLabel idle="Refresh" pending={pending} pendingLabel="Refreshing…" />
             </button>
+            <button
+              aria-busy={pending}
+              aria-label="Refresh Inbox"
+              className="ui-icon-button text-muted sm:hidden"
+              disabled={refreshDisabled}
+              onClick={refresh}
+              type="button"
+            >
+              <RefreshIcon className={pending ? "motion-safe:animate-spin" : undefined} />
+            </button>
           </>
         }
         actionsRightOnDesktop
-        className="mb-4 items-center sm:mb-6"
+        className="mb-2 items-center sm:mb-6"
         title="Inbox"
       />
       <p role="status" className="sr-only">
@@ -312,12 +343,15 @@ export function FactoryInboxPage({
             : ""}
       </p>
       <section aria-labelledby="inbox-pending" className="ui-sheet">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b border-border px-3 py-2.5 sm:px-5 sm:py-3.5">
-          <h2 className="type-section-title" id="inbox-pending">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b border-border py-0.5 sm:px-5 sm:py-3.5">
+          <h2 className="type-section-title max-sm:sr-only" id="inbox-pending">
             Pending items
           </h2>
           {inbox ? (
-            <nav aria-label="Inbox item type" className="flex min-w-0 flex-wrap gap-1">
+            <nav
+              aria-label="Inbox item type"
+              className="flex min-w-0 gap-1 max-sm:flex-1 max-sm:overflow-x-auto max-sm:px-2 max-sm:py-px sm:flex-wrap"
+            >
               {INBOX_VIEWS.map(({ label, kind: option }) => {
                 const count = option
                   ? inbox.counts[option]
@@ -325,13 +359,20 @@ export function FactoryInboxPage({
                 return (
                   <Link
                     aria-current={kind === option ? "page" : undefined}
-                    className="ui-button min-h-11 gap-1 border-transparent bg-transparent px-1.5 text-xs aria-[current=page]:border-border-control aria-[current=page]:bg-control-muted aria-[current=page]:font-semibold sm:min-h-9 sm:gap-2 sm:px-2.5 sm:text-sm"
+                    className="ui-button min-h-11 gap-1.5 border-transparent bg-transparent px-2.5 text-[13px] aria-[current=page]:border-border-control aria-[current=page]:bg-control-muted aria-[current=page]:font-semibold max-sm:shrink-0 max-sm:rounded-full sm:min-h-9 sm:gap-2 sm:px-2.5 sm:text-sm"
                     href={workspaceInboxPath(workspaceSlug, { ...scope, kind: option })}
                     key={label}
                     prefetch={false}
                     scroll={false}
                   >
-                    {label}{" "}
+                    {option ? (
+                      label
+                    ) : (
+                      // "All" is enough beside the counts on a phone; the name stays "All items".
+                      <span>
+                        All <span className="max-sm:sr-only">items</span>
+                      </span>
+                    )}{" "}
                     <span className="text-xs tabular-nums text-muted">
                       {count.toLocaleString("en-US")}
                     </span>
@@ -410,14 +451,21 @@ export function FactoryInboxPage({
           )
         ) : (
           <ul className="divide-y divide-border">
-            {view.inbox.items.map((item) => (
-              <InboxRow
-                initialNow={initialNow}
-                item={item}
-                key={item.sessionId}
-                returnTo={returnTo}
-                workspaceSlug={workspaceSlug}
-              />
+            {groupInboxItems(view.inbox.items, initialNow).map((group) => (
+              <Fragment key={`${group.age}-${group.items[0]?.sessionId}`}>
+                <InboxGroupHeader group={group} />
+                {group.items.map((item) => (
+                  <InboxRow
+                    allFactories={factoryId === null}
+                    group={group}
+                    initialNow={initialNow}
+                    item={item}
+                    key={item.sessionId}
+                    returnTo={returnTo}
+                    workspaceSlug={workspaceSlug}
+                  />
+                ))}
+              </Fragment>
             ))}
           </ul>
         )}
@@ -547,12 +595,76 @@ function InboxScopeRecovery({
   );
 }
 
+const INBOX_GROUP_AGE_MS = 24 * 60 * 60 * 1000;
+const REVIEW_STATUS_LABEL = "Awaiting review";
+const CLARIFICATION_STATUS_LABEL = "Clarification needed";
+const BLOCKING_STATUS_LABEL = "Open blocking request";
+
+export type InboxItemGroup = {
+  age: "recent" | "older";
+  items: FactoryInboxItem[];
+  /** Set when every item in the group shares it, so rows can omit it on phones. */
+  kind: FactoryInboxKind | null;
+  allBlocking: boolean;
+};
+
+/**
+ * Splits the newest-first page into consecutive runs by waiting time, measured
+ * against the server's render time so both renders agree. Order is never
+ * changed: pagination and desktop keep the chronological list.
+ */
+export function groupInboxItems(items: readonly FactoryInboxItem[], now: string): InboxItemGroup[] {
+  const nowMs = Date.parse(now);
+  const groups: InboxItemGroup[] = [];
+  for (const item of items) {
+    const age = nowMs - Date.parse(item.occurredAt) >= INBOX_GROUP_AGE_MS ? "older" : "recent";
+    const last = groups.at(-1);
+    if (last?.age === age) {
+      last.items.push(item);
+      if (last.kind !== item.kind) last.kind = null;
+      last.allBlocking &&= item.hasBlockingFeedback;
+    } else {
+      groups.push({ age, items: [item], kind: item.kind, allBlocking: item.hasBlockingFeedback });
+    }
+  }
+  return groups;
+}
+
+function InboxGroupHeader({ group }: { group: InboxItemGroup }) {
+  return (
+    <li className="flex min-h-8 items-center gap-1.5 bg-canvas px-4 py-1.5 text-xs leading-4 font-semibold text-foreground sm:hidden">
+      {group.kind ? (
+        <span>
+          {group.kind === "clarification" ? CLARIFICATION_STATUS_LABEL : REVIEW_STATUS_LABEL}
+        </span>
+      ) : null}
+      {group.allBlocking ? <span className="text-danger">{BLOCKING_STATUS_LABEL}</span> : null}
+      <span className={group.kind || group.allBlocking ? "font-medium text-muted" : undefined}>
+        {group.kind || group.allBlocking
+          ? group.age === "older"
+            ? "waiting over a day"
+            : "last 24 hours"
+          : group.age === "older"
+            ? "Waiting over a day"
+            : "Last 24 hours"}
+      </span>
+      <span className="ml-auto font-medium tabular-nums text-muted">
+        {group.items.length.toLocaleString("en-US")}
+      </span>
+    </li>
+  );
+}
+
 function InboxRow({
+  allFactories,
+  group,
   initialNow,
   item,
   returnTo,
   workspaceSlug,
 }: {
+  allFactories: boolean;
+  group: InboxItemGroup;
   initialNow: string;
   item: FactoryInboxItem;
   returnTo: string;
@@ -560,27 +672,28 @@ function InboxRow({
 }) {
   const clarification = item.kind === "clarification";
   return (
-    <li className="relative grid min-w-0 items-start gap-x-5 gap-y-1 px-3 py-3.5 focus-within:bg-control-hover hover:bg-control-hover sm:px-5 md:grid-cols-[10rem_minmax(0,1fr)_minmax(6rem,8rem)]">
-      <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-0.5 md:flex-col">
+    <li className="relative grid min-w-0 items-start gap-x-5 gap-y-1 px-3 py-3.5 focus-within:bg-control-hover hover:bg-control-hover max-sm:flex max-sm:items-center max-sm:gap-3 max-sm:px-4 max-sm:py-3 sm:px-5 md:grid-cols-[10rem_minmax(0,1fr)_minmax(6rem,8rem)]">
+      {/* Phones show the shared status in the group header; screen readers keep it per row. */}
+      <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-0.5 max-sm:sr-only md:flex-col">
         <Status
           compact
           className={`${sessionInlineStatusClass} font-semibold text-foreground`}
-          label={clarification ? "Clarification needed" : "Awaiting review"}
+          label={clarification ? CLARIFICATION_STATUS_LABEL : REVIEW_STATUS_LABEL}
           value="awaiting_review"
         />
         {item.hasBlockingFeedback ? (
           <Status
             compact
             className={`${sessionInlineStatusClass} text-danger`}
-            label="Open blocking request"
+            label={BLOCKING_STATUS_LABEL}
             value="blocked"
           />
         ) : null}
       </div>
-      <div className="min-w-0">
-        <h3 className="max-w-[68ch] text-[15px] leading-5 font-semibold text-foreground [overflow-wrap:anywhere]">
+      <div className="min-w-0 max-sm:flex-1">
+        <h3 className="max-w-[68ch] text-[15px] leading-5 font-semibold text-foreground [overflow-wrap:anywhere] max-sm:truncate">
           <Link
-            className="rounded-[2px] underline decoration-border-strong underline-offset-4 after:absolute after:inset-0 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-accent"
+            className="rounded-[2px] underline decoration-border-strong underline-offset-4 after:absolute after:inset-0 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-accent max-sm:no-underline max-sm:focus-visible:outline-0 max-sm:focus-visible:after:outline-2 max-sm:focus-visible:after:-outline-offset-2 max-sm:focus-visible:after:outline-accent"
             href={workspaceSessionDetailPath(workspaceSlug, item.sessionNumber, {
               ...sessionReviewQuery(item),
               returnTo,
@@ -590,15 +703,43 @@ function InboxRow({
             {item.title}
           </Link>
         </h3>
-        <p className="mt-1 text-xs leading-[18px] text-muted [overflow-wrap:anywhere]">
+        <p className="mt-1 text-xs leading-[18px] text-muted [overflow-wrap:anywhere] max-sm:hidden">
           {item.factoryName} · {item.stageName} · Version {item.artifactVersion}
         </p>
+        <p className="mt-0.5 flex min-w-0 items-baseline gap-1.5 text-[13px] leading-5 whitespace-nowrap text-muted sm:hidden">
+          {item.hasBlockingFeedback && !group.allBlocking ? (
+            <span aria-hidden="true" className="shrink-0 font-semibold text-danger">
+              Blocking ·
+            </span>
+          ) : null}
+          <span className="shrink-0 font-mono text-xs">#{item.sessionNumber}</span>
+          <span className="min-w-0 truncate">
+            {item.stageName} · <span aria-hidden="true">v{item.artifactVersion}</span>
+            <span className="sr-only">Version {item.artifactVersion}</span>
+          </span>
+          <span className="shrink-0 tabular-nums">
+            · <TimeDisplay initialNow={initialNow} value={item.occurredAt} variant="relative" />
+          </span>
+          {allFactories ? (
+            // A zero basis gives the factory only the space left over, so the stage
+            // truncates only once the factory has none.
+            <span className="min-w-0 flex-[1_1_0%] truncate max-[359px]:hidden">
+              · {item.factoryName}
+            </span>
+          ) : null}
+        </p>
       </div>
-      <p className="min-w-0 text-xs leading-[18px] text-muted [overflow-wrap:anywhere] md:self-center md:text-right">
+      <p className="min-w-0 text-xs leading-[18px] text-muted [overflow-wrap:anywhere] max-sm:hidden md:self-center md:text-right">
         {item.sourceLabel}
         {" · "}
         <TimeDisplay initialNow={initialNow} value={item.occurredAt} variant="relative" />
       </p>
+      <span
+        aria-hidden="true"
+        className="inline-flex h-8 shrink-0 items-center rounded-[6px] border border-border-control bg-sheet px-3 text-[13px] font-semibold text-foreground sm:hidden"
+      >
+        {clarification ? "Answer" : "Review"}
+      </span>
     </li>
   );
 }
