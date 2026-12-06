@@ -272,6 +272,8 @@
   body {
     min-height: 100vh;
     min-height: 100svh;
+    /* Room for a phone `PinnedBar` fixed to the bottom of the viewport. */
+    padding-block-end: var(--wallie-pinned-bar-height, 0px);
     max-width: 100%;
     background: var(--surface-canvas);
     color: var(--foreground);
@@ -1061,6 +1063,54 @@
     @apply flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 border-b border-border pb-3;
   }
 
+  /*
+   * Collapsible settings sections (`Section` with `disclosure`). Below `sm` each
+   * section is a summary row (title, current value, chevron) that opens to its
+   * form; the section's own heading moves into the row, so the header keeps
+   * only its tagline and actions. From `sm` up, where `::details-content` is
+   * supported, the row is hidden and the content always shows, exactly like a
+   * plain section. Browsers without it keep the rows at every width.
+   */
+  .settings-disclosure > summary {
+    list-style: none;
+  }
+
+  .settings-disclosure > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .settings-disclosure-summary {
+    @apply flex min-h-14 cursor-pointer touch-manipulation items-center gap-3 border-b border-border py-2.5 hover:bg-control-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent;
+  }
+
+  .settings-disclosure-header {
+    @apply border-b-0 pt-3 pb-0;
+  }
+
+  .settings-disclosure-heading {
+    @apply sr-only;
+  }
+
+  @media (min-width: 640px) {
+    @supports selector(::details-content) {
+      .settings-disclosure::details-content {
+        content-visibility: visible;
+      }
+
+      .settings-disclosure > .settings-disclosure-summary {
+        display: none;
+      }
+
+      .settings-disclosure-header {
+        @apply border-b pt-0 pb-3;
+      }
+
+      .settings-disclosure-heading {
+        @apply not-sr-only;
+      }
+    }
+  }
+
   .ui-tab {
     @apply inline-flex cursor-pointer items-center rounded-[6px] border border-transparent px-2.5 py-1 text-xs font-medium text-muted transition-[color,background-color,border-color,box-shadow,transform] duration-150;
   }
@@ -1306,6 +1356,25 @@
   :root {
     /* Single-row mobile chrome matches the desktop header height budget. */
     --shell-scroll-padding: calc(3rem + env(safe-area-inset-top));
+  }
+}
+
+/*
+ * Collapsed settings rows sit flush as one list on phones; an open row keeps a
+ * gap below its form. Unlayered so it wins over the `space-y-*` utilities.
+ */
+@media (max-width: 639.98px) {
+  .settings-disclosure-section {
+    margin-block: 0;
+  }
+
+  /* Rows with and without a current value share one height (the coarse-pointer rule sets 44px). */
+  .settings-disclosure-summary {
+    min-height: 3.5rem;
+  }
+
+  .settings-disclosure-section:has(> .settings-disclosure[open]) {
+    margin-block-end: 1.5rem;
   }
 }
 

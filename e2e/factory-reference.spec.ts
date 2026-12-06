@@ -247,6 +247,8 @@ for (const viewport of viewports) {
 
         await page.goto("/dev/settings?category=advanced&state=missing-usage");
         const usage = page.locator("#usage");
+        // Phones collapse the section to a summary row; open it to read the totals.
+        if (viewport.width < 640) await usage.locator("summary").click();
         await expect(usage.getByText("Runs started", { exact: true })).toBeVisible();
         await expect(usage.getByText("Unavailable", { exact: true })).toHaveCount(3);
         await usage.scrollIntoViewIfNeeded();
