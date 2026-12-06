@@ -172,12 +172,7 @@ export function RunInspector({
       <PageHeader
         actions={benchmarkCapture}
         actionsRightOnDesktop
-        className={cn(
-          "mb-4 max-sm:gap-y-2",
-          // On phones the actions share the back link's row instead of taking one of their own.
-          benchmarkCapture &&
-            "max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:[&>:nth-child(2)]:col-span-2 max-sm:[&>:nth-child(3)]:col-start-2 max-sm:[&>:nth-child(3)]:row-start-1",
-        )}
+        className="mb-4"
         description={
           <>
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
