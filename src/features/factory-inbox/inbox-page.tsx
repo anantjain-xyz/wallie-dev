@@ -8,7 +8,7 @@ import { iconClassName } from "@/components/shared/icons/icon";
 import { TimeDisplay } from "@/components/shared/time-display";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { EmptyState } from "@/components/ui/page-sections";
-import { PAGE_HEADER_TITLE_CLASS, PageHeader } from "@/components/ui/page-shell";
+import { PageHeader } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
 import {
   sessionInlineStatusClass,
@@ -309,12 +309,7 @@ export function FactoryInboxPage({
       <PageHeader
         actions={
           <>
-            {factoryId === null || inbox ? (
-              // Phones keep the title row to the heading and the icon refresh;
-              // a page-level factory picker, when the shell does not own one,
-              // gets its own row below.
-              <div className="max-sm:mt-2 max-sm:empty:hidden sm:contents">{factorySelector}</div>
-            ) : null}
+            {factoryId === null || inbox ? factorySelector : null}
             <button
               aria-busy={pending}
               className="ui-button max-sm:hidden"
@@ -324,13 +319,6 @@ export function FactoryInboxPage({
             >
               <ActionButtonLabel idle="Refresh" pending={pending} pendingLabel="Refreshing…" />
             </button>
-          </>
-        }
-        actionsRightOnDesktop
-        className="mb-2 items-center max-sm:gap-y-0 sm:mb-6"
-        title={
-          <div className="flex items-center justify-between gap-3">
-            <h1 className={`${PAGE_HEADER_TITLE_CLASS} min-w-0 flex-1`}>Inbox</h1>
             <button
               aria-busy={pending}
               aria-label="Refresh Inbox"
@@ -341,9 +329,11 @@ export function FactoryInboxPage({
             >
               <RefreshIcon className={pending ? "motion-safe:animate-spin" : undefined} />
             </button>
-          </div>
+          </>
         }
-        titleAsChild
+        actionsRightOnDesktop
+        className="mb-2 items-center sm:mb-6"
+        title="Inbox"
       />
       <p role="status" className="sr-only">
         {pending

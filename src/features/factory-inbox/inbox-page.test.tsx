@@ -244,11 +244,11 @@ describe("FactoryInboxPage", () => {
     },
   );
 
-  it("refreshes from the phone icon button in the title row", () => {
+  it("refreshes from the phone icon button in the page header", () => {
     renderInbox({ items: [review], counts: { review: 1, clarification: 0 }, nextCursor: null });
     const icon = screen.getByRole("button", { name: "Refresh Inbox" });
     expect(icon).toHaveClass("sm:hidden");
-    expect(icon.closest("div")).toContainElement(screen.getByRole("heading", { name: "Inbox" }));
+    expect(icon.closest("header")).toContainElement(screen.getByRole("heading", { name: "Inbox" }));
     expect(screen.getByRole("button", { name: "Refresh" })).toHaveClass("max-sm:hidden");
     fireEvent.click(icon);
     expect(recovery.retry).toHaveBeenCalledOnce();
