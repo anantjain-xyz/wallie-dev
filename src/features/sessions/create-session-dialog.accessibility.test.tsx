@@ -1751,6 +1751,8 @@ describe("CreateSessionDialog accessibility", () => {
     const formFields = [
       screen.getByLabelText("Add images"),
       screen.getByRole("button", linkLinearIssue),
+      // The Options toggle is `sm:hidden`; jsdom applies no media queries, so it is focusable here.
+      screen.getByRole("button", { name: /^Options/ }),
       screen.getByRole("combobox", { name: "Repository" }),
       stages,
     ];
