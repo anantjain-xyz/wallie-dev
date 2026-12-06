@@ -163,7 +163,7 @@ describe("buildStageTimeline", () => {
     expect(timeline.map((entry) => entry.status)).toEqual(["completed", "current", "upcoming"]);
   });
 
-  it("keeps rejected stages neutral until execution is known", () => {
+  it("says changes were requested, with a neutral marker, until execution is known", () => {
     const timeline = buildStageTimeline(makeSession({ phaseStatus: "rejected" }));
     expect(timeline[1]?.status).toBe("waiting");
     render(
@@ -171,7 +171,7 @@ describe("buildStageTimeline", () => {
     );
     expect(
       screen
-        .getByRole("button", { name: "Build: Waiting for a run" })
+        .getByRole("button", { name: "Build: Changes requested" })
         .querySelector('[aria-hidden="true"]')?.textContent,
     ).toBe("2");
   });

@@ -124,7 +124,12 @@ test("keeps the Usage & retention outline scoped by role without Rate limits", a
         role === "owner" ? ["Usage", "Retention and exports", "Maintenance"] : ["Usage"];
       await expect(outline.getByRole("list").getByRole("link")).toHaveText(sections);
       for (const name of sections) {
-        await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+        // Phones show each section as a collapsed summary row; wider screens show its heading.
+        await expect(
+          width === 390
+            ? page.locator("#settings-sections summary").filter({ hasText: name })
+            : page.getByRole("heading", { name, exact: true }),
+        ).toBeVisible();
       }
       await expect(page.locator("#rate-limits")).toHaveCount(0);
       if (role === "member") {

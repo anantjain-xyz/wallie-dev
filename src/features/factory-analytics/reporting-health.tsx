@@ -22,7 +22,7 @@ import {
   recordingStartDay,
   type Periods,
 } from "./analytics-model";
-import { SheetFoot, SheetNote, TextLink } from "./analytics-ui";
+import { SectionDisclosure, SheetFoot, SheetNote, TextLink } from "./analytics-ui";
 
 async function readHealth(
   supabase: AuthenticatedWorkspaceContext["supabase"],
@@ -107,57 +107,68 @@ export async function ReportingHealth({
           : []),
       ]
     : [];
+  const summary = !health
+    ? "Processing details couldn’t load"
+    : health.sourceSnapshotAt
+      ? `${status.label}, last update ${formatUtcDateTime(health.sourceSnapshotAt)}`
+      : `${status.label}, not built yet`;
   return (
-    <ContentSection
-      actions={<Status compact label={status.label} value={status.value} />}
-      className="scroll-mt-4"
-      description="Whether the numbers above are complete and up to date."
-      headingId="data-health-heading"
-      id="data-health"
-      title="Data health"
-    >
-      <div className="ui-sheet min-w-0 divide-y divide-border" id="reporting-health" tabIndex={-1}>
-        {!health ? (
-          <SheetNote>
-            Processing details couldn’t load. Reload this page to try again; session work and
-            recording continue.
-          </SheetNote>
-        ) : (
-          <div className="space-y-2 p-4 sm:p-5">
-            <FactList items={facts} layout="inline" />
-            {health.paused && rebuild?.state === "queued" ? (
-              <p className="text-xs text-muted">
-                The queued rebuild starts after processing resumes.
-              </p>
-            ) : null}
-          </div>
-        )}
-        <Suspense
-          fallback={
-            <div className="p-4 sm:p-5">
-              <p className="text-xs text-muted" role="status">
-                Loading recording coverage…
-              </p>
-            </div>
-          }
+    <SectionDisclosure summary={summary} title="Data health">
+      <ContentSection
+        actions={<Status compact label={status.label} value={status.value} />}
+        className="scroll-mt-4"
+        description="Whether the numbers above are complete and up to date."
+        headingId="data-health-heading"
+        id="data-health"
+        title="Data health"
+      >
+        <div
+          className="ui-sheet min-w-0 divide-y divide-border"
+          id="reporting-health"
+          tabIndex={-1}
         >
-          <RecordingCoverage
-            periods={periods}
-            showRecordingSince={Boolean(health)}
-            showSinceHref={showSinceHref}
-          />
-        </Suspense>
-        {health?.canManage ? (
-          <ProjectionControls
-            factoryId={factoryId}
-            key={`${workspaceId}:${factoryId}`}
-            paused={health.paused}
-            rebuilding={rebuild?.state === "queued" || rebuild?.state === "building"}
-            workspaceId={workspaceId}
-          />
-        ) : null}
-      </div>
-    </ContentSection>
+          {!health ? (
+            <SheetNote>
+              Processing details couldn’t load. Reload this page to try again; session work and
+              recording continue.
+            </SheetNote>
+          ) : (
+            <div className="space-y-2 p-4 sm:p-5">
+              <FactList items={facts} layout="inline" />
+              {health.paused && rebuild?.state === "queued" ? (
+                <p className="text-xs text-muted">
+                  The queued rebuild starts after processing resumes.
+                </p>
+              ) : null}
+            </div>
+          )}
+          <Suspense
+            fallback={
+              <div className="p-4 sm:p-5">
+                <p className="text-xs text-muted" role="status">
+                  Loading recording coverage…
+                </p>
+              </div>
+            }
+          >
+            <RecordingCoverage
+              periods={periods}
+              showRecordingSince={Boolean(health)}
+              showSinceHref={showSinceHref}
+            />
+          </Suspense>
+          {health?.canManage ? (
+            <ProjectionControls
+              factoryId={factoryId}
+              key={`${workspaceId}:${factoryId}`}
+              paused={health.paused}
+              rebuilding={rebuild?.state === "queued" || rebuild?.state === "building"}
+              workspaceId={workspaceId}
+            />
+          ) : null}
+        </div>
+      </ContentSection>
+    </SectionDisclosure>
   );
 }
 

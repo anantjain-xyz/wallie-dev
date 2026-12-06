@@ -29,6 +29,19 @@ non-modal: their content still portals to `#wallie-overlay-root` (or into an ope
 dialog), but opening a listbox or menu does not `hideOthers` / `inert` the application tree. `Select`
 is a first-party listbox (Radix Select has no `modal` API). `DropdownMenu` defaults to `modal={false}`.
 
+### Bottom sheets on phones
+
+Below `sm` (640px), `DialogContent variant="sheet"` and every `AlertDialogContent` dock to the
+bottom of the visual viewport (above the on-screen keyboard) as a full-width sheet: decorative grab
+handle, fixed title row with a 44px close button, scrollable body, and a sticky `DialogFooter` /
+`AlertDialogFooter` whose actions stack full width. Keep the footer's DOM order Cancel first and the
+primary or destructive action last: below `sm` the footer is `column-reverse`, so the action is drawn
+nearest the thumb with Cancel beneath it, while keyboard order stays Cancel then action, matching the
+desktop row. At `sm` and up the sheet is the unchanged centred dialog. The chrome uses the
+`ui-dialog-sheet`, `-handle`, `-header`, `-body`, `-footer`, and `-close` classes (exported as
+`DIALOG_SHEET_CLASS`); the handle is not draggable. Caller width utilities cannot narrow a phone
+sheet. Motion is the shared overlay timing and honors reduced motion.
+
 The development-only `/dev/ui-primitives` route exercises all six patterns in light, dark, and a
 reduced-motion override. The override exists only for deterministic visual testing; the production
 styles also honor `prefers-reduced-motion: reduce`.
