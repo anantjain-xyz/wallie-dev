@@ -73,6 +73,7 @@ test("legacy URLs keep their scope and mobile jump links focus the destination",
   const link = category.getByRole("link", { name: "Factory connectors" });
   await expect(parent).toHaveAttribute("aria-current", "page");
   await expect(link).toBeHidden();
+  await rail.getByRole("button", { name: "Settings category: Integrations" }).click();
   await parent.focus();
   await page.keyboard.press("Tab");
   await expect(jump).toBeFocused();
@@ -118,7 +119,12 @@ test("keeps the Usage & retention outline scoped by role without Rate limits", a
       const category = navigation.getByRole("link", { name: "Usage & retention", exact: true });
       await expect(category).toHaveAttribute("aria-current", "page");
       const outline = category.locator("..");
-      if (width === 390) await outline.getByRole("button", { name: "Jump to a section" }).click();
+      if (width === 390) {
+        await navigation
+          .getByRole("button", { name: "Settings category: Usage & retention" })
+          .click();
+        await outline.getByRole("button", { name: "Jump to a section" }).click();
+      }
 
       const sections =
         role === "owner" ? ["Usage", "Retention and exports", "Maintenance"] : ["Usage"];

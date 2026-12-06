@@ -371,15 +371,20 @@ export function SettingsServerShell(props: SettingsServerShellProps) {
   return (
     <div className="min-h-full bg-sheet dark:bg-canvas">
       <div className="mx-auto max-w-[1080px] px-4 pt-4 pb-20 sm:px-8 sm:pt-7">
-        <header className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border pb-2 sm:mb-6 sm:pb-3">
-          <h1 className="type-page-title">{title}</h1>
-          {props.category !== "personal" ? (
-            <p className="type-secondary text-muted">
-              Workspace {props.initialData.currentMember.role}
+        {/* Below `lg` the category picker shares the title row (grid column 2);
+            from `lg` the header spans both columns above the side rail. */}
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start lg:grid-cols-[176px_minmax(0,1fr)] lg:gap-x-8">
+          <header className="col-start-1 row-start-1 mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 self-stretch border-b border-border pb-2 max-lg:content-center max-lg:items-center sm:mb-6 sm:pb-3 lg:col-span-2">
+            <p aria-hidden="true" className="type-page-title lg:hidden">
+              Settings
             </p>
-          ) : null}
-        </header>
-        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[176px_minmax(0,1fr)] lg:gap-8">
+            <h1 className="type-page-title max-lg:sr-only">{title}</h1>
+            {props.category !== "personal" ? (
+              <p className="type-secondary text-muted max-sm:hidden">
+                Workspace {props.initialData.currentMember.role}
+              </p>
+            ) : null}
+          </header>
           <PersonalSettingsNavigation key={props.initialData.workspace.id}>
             <FactoryManagementNavigation>
               <SettingsCategoryNav
@@ -387,7 +392,10 @@ export function SettingsServerShell(props: SettingsServerShellProps) {
                 canManage={props.initialData.canManage}
                 workspaceSlug={props.initialData.workspace.slug}
               />
-              <div className="min-w-0" id="settings-sections">
+              <div
+                className="col-span-2 row-start-2 min-w-0 lg:col-span-1 lg:col-start-2"
+                id="settings-sections"
+              >
                 <ActiveCategory {...props} />
               </div>
             </FactoryManagementNavigation>
