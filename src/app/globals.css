@@ -2,6 +2,8 @@
 
 /* Landscape phones and short windows need document scrolling even at tablet widths. */
 @custom-variant pipeline-wide (@media (min-width: 48rem) and (min-height: 32rem));
+/* The exact complement of pipeline-wide: the one-stage-at-a-time Board. */
+@custom-variant pipeline-narrow (@media not all and (min-width: 48rem) and (min-height: 32rem));
 
 /* Codex-style two-second sweep: a soft ten-character band travels across the
    text, with room outside each end. CSS keeps timers out of React renders. */

@@ -23,6 +23,8 @@ import {
   type RefObject,
 } from "react";
 
+import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
+import { SlidersIcon } from "@/components/shared/icons/sliders-icon";
 import { FilterSelectTrigger, ClearFilters } from "@/components/ui/filter-controls";
 import { Select, SelectContent, SelectItem } from "@/components/ui/select";
 import {
@@ -265,6 +267,27 @@ export function formatLaneStateSummary(
   }
   const summary = parts.join(" · ");
   return options?.isPartial ? `Loaded: ${summary}` : summary;
+}
+
+/**
+ * Sessions awaiting review among a lane's loaded cards. Lanes sort review-first, so the count is
+ * exact unless every loaded card awaits review and another page remains ("25+").
+ */
+export function laneReviewCount(
+  cards: readonly PipelineDashboardCard[],
+  hasMore: boolean,
+): { accessibleLabel: string; label: string | null } {
+  const count = cards.filter(
+    (card) => pipelineDashboardCardStatus(card) === "awaiting_review",
+  ).length;
+  if (count === 0) {
+    return { accessibleLabel: "", label: cards.length || !hasMore ? "None to review" : null };
+  }
+  const atLeast = hasMore && count === cards.length;
+  return {
+    accessibleLabel: `, ${count}${atLeast ? " or more" : ""} awaiting review`,
+    label: `${count}${atLeast ? "+" : ""} to review`,
+  };
 }
 
 export function PipelinePageClient({
@@ -1239,7 +1262,7 @@ function PipelinePageContent({
             </p>
             <div
               aria-labelledby="pipeline-stage-label"
-              className="flex gap-2 overflow-x-auto overscroll-x-contain pb-1"
+              className={pipelineLayout.stageStrip}
               onFocus={revealFocusedStage}
               onKeyDown={handleStageTabKeyDown}
               role="tablist"
@@ -1249,14 +1272,20 @@ function PipelinePageContent({
                 const selected = activeLaneKey === key;
                 const context = !lane.pipeline.isDefault ? lane.pipeline.name : undefined;
                 const label = context ? `${context} — ${lane.name}` : lane.name;
+                const review = laneReviewCount(
+                  visibleCardsByLane.get(key)?.visibleCards ?? [],
+                  Boolean(lane.cursor),
+                );
                 return (
                   <button
                     aria-controls={`pipeline-lane-panel-${key}`}
-                    aria-label={`${label}, ${lane.totalCount} ${displayedFiltersActive ? "matching " : ""}${lane.totalCount === 1 ? "session" : "sessions"}`}
+                    aria-label={`${label}, ${lane.totalCount} ${displayedFiltersActive ? "matching " : ""}${lane.totalCount === 1 ? "session" : "sessions"}${review.accessibleLabel}`}
                     aria-selected={selected}
                     className={cn(
-                      "ui-filter-chip max-w-full min-h-11 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
-                      selected && "ui-filter-chip-active",
+                      pipelineLayout.stageTab,
+                      selected
+                        ? "font-semibold text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-accent"
+                        : "font-medium text-muted hover:text-foreground",
                     )}
                     data-pipeline-stage-tab={key}
                     id={`pipeline-stage-tab-${key}`}
@@ -1266,10 +1295,22 @@ function PipelinePageContent({
                     tabIndex={selected ? 0 : -1}
                     type="button"
                   >
-                    <span className="min-w-0 truncate">{label}</span>
-                    <span className="ml-1 type-annotation tabular-nums text-muted">
-                      {lane.totalCount}
+                    <span className="flex max-w-full min-w-0 items-baseline gap-1.5 text-sm leading-5">
+                      <span className="min-w-0 truncate">{label}</span>
+                      <span className="font-medium tabular-nums text-muted">{lane.totalCount}</span>
                     </span>
+                    {review.label ? (
+                      <span
+                        className={cn(
+                          "text-xs leading-4",
+                          review.accessibleLabel
+                            ? "font-semibold text-accent"
+                            : "font-normal text-muted",
+                        )}
+                      >
+                        {review.label}
+                      </span>
+                    ) : null}
                   </button>
                 );
               })}
@@ -1347,7 +1388,11 @@ const PipelineFilters = memo(function PipelineFilters({
     <>
       <CommandBar
         aria-label="Board filters"
-        className={`${pipelineLayout.controls} [&>form]:max-w-[44rem]`}
+        className={cn(
+          pipelineLayout.controls,
+          "[&>form]:max-w-[44rem]",
+          statusFilter === "all" && pipelineLayout.searchInline,
+        )}
       >
         <SessionsSearchForm
           accessibleLabel="Search Board sessions"
@@ -1371,8 +1416,21 @@ const PipelineFilters = memo(function PipelineFilters({
           value={statusFilter}
           onValueChange={(value) => updateFilters(searchQuery, parseBoardStatus(value))}
         >
-          <FilterSelectTrigger accessibleLabel="Filter by status">
-            {STATUS_FILTER_OPTIONS.find((option) => option.key === statusFilter)?.label}
+          <FilterSelectTrigger
+            accessibleLabel="Filter by status"
+            className={statusFilter === "all" ? "max-sm:w-11 max-sm:justify-center" : undefined}
+            indicator={
+              <ChevronDownIcon
+                className={cn("text-muted", statusFilter === "all" && "max-sm:hidden")}
+              />
+            }
+          >
+            {statusFilter === "all" ? (
+              <SlidersIcon className="size-4 shrink-0 text-foreground sm:hidden" />
+            ) : null}
+            <span className={cn("min-w-0 truncate", statusFilter === "all" && "max-sm:sr-only")}>
+              {STATUS_FILTER_OPTIONS.find((option) => option.key === statusFilter)?.label}
+            </span>
           </FilterSelectTrigger>
           <SelectContent>
             {STATUS_FILTER_OPTIONS.map((option) => (
@@ -1598,6 +1656,11 @@ function pullRequestReferenceLabel(
   return total === 1 ? "PR" : `PR ${index + 1}`;
 }
 
+// The narrow Board can't give these inline links a 44px target, so taps go to the card link and
+// the PR / Linear links stay on the session page (and on keyboard focus here).
+const cardReferenceLinkClass =
+  "relative z-20 underline decoration-border underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas pipeline-narrow:pointer-events-none pipeline-narrow:no-underline";
+
 function CardReferenceLine({
   linearIssueId,
   linearIssueUrl,
@@ -1620,7 +1683,7 @@ function CardReferenceLine({
     parts.push(
       <a
         key="linear"
-        className="relative z-20 underline decoration-border underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+        className={cardReferenceLinkClass}
         href={linearIssueUrl}
         rel="noreferrer"
         target="_blank"
@@ -1636,7 +1699,7 @@ function CardReferenceLine({
     parts.push(
       <a
         key={pullRequest.id}
-        className="relative z-20 underline decoration-border underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+        className={cardReferenceLinkClass}
         href={pullRequest.pullRequestUrl!}
         rel="noreferrer"
         target="_blank"
@@ -1651,7 +1714,7 @@ function CardReferenceLine({
   }
 
   return (
-    <p className="type-annotation leading-4 text-muted">
+    <p className="type-annotation leading-4 text-muted pipeline-narrow:min-w-0 pipeline-narrow:truncate">
       {parts.map((part, index) => (
         <span key={index}>
           {index > 0 ? " · " : null}
@@ -1746,7 +1809,15 @@ export const PipelineCard = memo(function PipelineCard({
         onClick={cancelPreviousActivation}
         onDeferredNavigation={openAfterPrefetch}
       >
-        <span className={cn("[overflow-wrap:anywhere]", !overview && "line-clamp-3")}>{title}</span>
+        <span
+          className={cn(
+            "[overflow-wrap:anywhere]",
+            !overview &&
+              "line-clamp-3 pipeline-narrow:block pipeline-narrow:truncate pipeline-narrow:[overflow-wrap:normal]",
+          )}
+        >
+          {title}
+        </span>
       </SessionDetailLink>
     </Title>
   );
@@ -1759,7 +1830,7 @@ export const PipelineCard = memo(function PipelineCard({
       rejectionCount={rejectionCount}
     />
   );
-  const status = (
+  const statusPill = (
     <Status
       className={sessionInlineStatusClass}
       compact
@@ -1767,11 +1838,28 @@ export const PipelineCard = memo(function PipelineCard({
       value={displayStatus}
     />
   );
+  // The pill keeps the List's markup; the narrow Board restyles it from outside so it stays on
+  // one line and marks sessions waiting on a person with the full attention pill.
+  const status = overview ? (
+    statusPill
+  ) : (
+    <span
+      className={cn(
+        "contents pipeline-narrow:[&>.ui-status]:shrink-0 pipeline-narrow:[&>.ui-status>span]:whitespace-nowrap",
+        awaitingReview &&
+          "pipeline-narrow:[&>.ui-status]:items-center pipeline-narrow:[&>.ui-status]:border pipeline-narrow:[&>.ui-status]:bg-accent-soft pipeline-narrow:[&>.ui-status]:px-2 pipeline-narrow:[&>.ui-status]:font-semibold pipeline-narrow:[&>.ui-status]:text-accent pipeline-narrow:[&>.ui-status>svg]:top-0",
+      )}
+      data-pipeline-card-status=""
+    >
+      {statusPill}
+    </span>
+  );
   const updated = (
-    <div className="type-annotation leading-4 text-muted">
+    <div className="type-annotation leading-4 text-muted pipeline-narrow:shrink-0 pipeline-narrow:whitespace-nowrap">
       {!opening && (
         <p>
-          Updated <TimeDisplay initialNow={initialNow} value={updatedAt} variant="relative" />
+          <span className={overview ? undefined : "pipeline-narrow:sr-only"}>Updated </span>
+          <TimeDisplay initialNow={initialNow} value={updatedAt} variant="relative" />
         </p>
       )}
       <p role="status">{opening ? "Opening session…" : ""}</p>
@@ -1800,8 +1888,8 @@ export const PipelineCard = memo(function PipelineCard({
       ) : (
         <>
           {heading}
-          <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">
+          <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 pipeline-narrow:mt-0.5 pipeline-narrow:flex-nowrap pipeline-narrow:items-center pipeline-narrow:gap-x-2">
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1 pipeline-narrow:flex-nowrap pipeline-narrow:items-center pipeline-narrow:gap-x-2">
               {status}
               {references}
             </div>
