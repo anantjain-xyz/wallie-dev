@@ -134,6 +134,35 @@ type SessionCreationAttempt = ReplayableSessionAttempt & {
   recoverDraft: () => void;
 };
 
+/**
+ * Images for a draft restored after a background failure. The restored draft must not
+ * resubmit attachment IDs the server can no longer accept, so those images go back to
+ * `local` and upload replacements before the next request.
+ */
+function restoredImageDrafts(
+  attempt: { draft: { imageDrafts: SessionImageDraft[] }; input: CreateSessionInput },
+  failure: { attachmentsChanged: boolean; requestAlreadyCreated: boolean },
+): SessionImageDraft[] {
+  const { imageDrafts } = attempt.draft;
+  if (failure.requestAlreadyCreated) {
+    // The original request created a session that now owns the submitted images:
+    // forget their IDs instead of deleting them.
+    const submittedIds = new Set(attempt.input.attachmentIds);
+    return imageDrafts.map((image) =>
+      image.attachmentId && submittedIds.has(image.attachmentId)
+        ? { ...image, attachmentId: undefined, refreshAfter: undefined, status: "local" }
+        : image,
+    );
+  }
+  if (failure.attachmentsChanged) {
+    // The server refused these IDs even if the browser still considers the images fresh.
+    return imageDrafts.map((image) =>
+      image.status === "ready" ? { ...image, refreshAfter: undefined, status: "local" } : image,
+    );
+  }
+  return imageDrafts;
+}
+
 /** Serialized composer state carried with an attempt so it can be restored later. */
 export type RecoverableSessionDraft = {
   canDiscardAttachments: boolean;
@@ -493,15 +522,7 @@ function ScopedCreateSessionDialog({ onDraftReset, ...props }: CreateSessionDial
         ...attempt.draft,
         canDiscardAttachments: rejected && !requestAlreadyCreated,
         errorMessage,
-        // The server refused these attachment IDs, so the restored draft must upload
-        // replacements even if the browser still considers the images fresh.
-        imageDrafts: attachmentsChanged
-          ? attempt.draft.imageDrafts.map((image) =>
-              image.status === "ready"
-                ? { ...image, refreshAfter: undefined, status: "local" }
-                : image,
-            )
-          : attempt.draft.imageDrafts,
+        imageDrafts: restoredImageDrafts(attempt, { attachmentsChanged, requestAlreadyCreated }),
         invalidateOverride: optionsChanged || routingDenied,
         launchTarget: attempt.launchTarget,
         reloadWorkflows: optionsChanged && Boolean(attempt.input.workflowSelection),

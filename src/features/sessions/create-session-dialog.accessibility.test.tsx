@@ -2795,6 +2795,43 @@ describe("optimistic session creation", () => {
     );
   });
 
+  it("uploads replacements for images bound by a request that was already created", async () => {
+    prepareDraftOptions();
+    clientMocks.createSessionFromClient.mockRejectedValueOnce(
+      Object.assign(new Error("Already created"), {
+        code: "session_request_conflict",
+        status: 409,
+      }),
+    );
+    const user = userEvent.setup();
+    render(<OptimisticDraftHarness />);
+    await fillImageDraft(user);
+    clientMocks.uploadSessionAttachmentFromClient.mockResolvedValueOnce({
+      id: "replacement-attachment",
+      contentType: "image/png",
+      fileName: "draft.png",
+      sizeBytes: 8,
+    });
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    await screen.findByText(/A session was already created for that request/);
+    await waitFor(() =>
+      expect(clientMocks.uploadSessionAttachmentFromClient).toHaveBeenCalledTimes(2),
+    );
+    await screen.findByText(/8 B · Ready/);
+    // The created session owns the original image, so it is never deleted.
+    expect(clientMocks.deletePendingSessionAttachmentFromClient).not.toHaveBeenCalled();
+    clientMocks.createSessionFromClient.mockResolvedValueOnce({
+      canonicalUrl: "/w/acme/sessions/42",
+      number: 42,
+    });
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    await waitFor(() =>
+      expect(clientMocks.createSessionFromClient).toHaveBeenLastCalledWith(
+        expect.objectContaining({ attachmentIds: ["replacement-attachment"] }),
+      ),
+    );
+  });
+
   it("restores an editable draft after rejection and starts a fresh request after correction", async () => {
     prepareDraftOptions();
     clientMocks.createSessionFromClient.mockRejectedValueOnce(
