@@ -16,6 +16,7 @@ import type { Database } from "@/lib/supabase/database.types";
 import { signInViaMagicLink } from "./helpers/auth";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
 import { expectDropdownValue, selectDropdownOption } from "./helpers/select";
+import { switchThemeOnPhone } from "./helpers/theme";
 
 const upstreamModel = "openai/gpt-4.1-2025-04-14";
 const nativeCodexModel = "gpt-4.1-2025-04-14";
@@ -281,7 +282,7 @@ test("a manager holds the model fixed across harnesses and freezes exact factory
     await screenshot(page, info, "01-benchmark-same-model-across-harnesses-desktop-light");
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Switch to dark mode" }).click();
+    await switchThemeOnPhone(page, "dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     const runtime = candidate.getByRole("combobox", { name: "Worker runtime", exact: true });
     await selectDropdownOption(runtime, "workerd");
@@ -497,7 +498,7 @@ test("a manager holds the model fixed across harnesses and freezes exact factory
     await expect(frozenScorers.getByText("Invoice accuracy · Revision 2")).toHaveCount(0);
     await expect(form.getByText("Scoring budget $12.345678")).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Switch to dark mode" }).click();
+    await switchThemeOnPhone(page, "dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await screenshot(page, info, "06-benchmark-frozen-scoring-mobile-dark");
 

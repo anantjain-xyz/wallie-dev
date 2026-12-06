@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import {
   type FocusEvent,
   type ReactNode,
@@ -47,7 +48,6 @@ import type {
   SessionReviewSession,
 } from "@/features/sessions/detail/data";
 import { SessionRefreshContext } from "@/features/sessions/detail/session-refresh-context";
-import { loadSessionRecoverySnapshot, SessionRecoveryAccessError } from "./recovery-snapshot";
 import { useRealtimeRecovery } from "@/features/wallie/realtime-recovery-context";
 import {
   RECORDING_EVIDENCE_PARAM,
@@ -122,6 +122,11 @@ import { finishInteraction, startInteraction } from "@/lib/telemetry/interaction
 import { cn } from "@/lib/utils";
 
 import { newerStageExecution, parseStageExecution, type StageExecution } from "./stage-execution";
+
+// Only run-focused stages show it; review pages don't ship it.
+const SessionStageStatus = dynamic(() =>
+  import("./session-stage-status").then(({ SessionStageStatus }) => SessionStageStatus),
+);
 
 type FeedbackReceipt = {
   feedbackBatchId: string;
@@ -958,10 +963,15 @@ function SessionDetailContent({
       pullRequests: new Set<string>(),
     };
     recoveryChangesRef.current = changes;
+    // Recovery only runs after a realtime gap, so its parser (and the schema
+    // library behind it) loads on demand instead of with the page.
+    let recovery: typeof import("./recovery-snapshot") | null = null;
     try {
       const supabase = await getSupabase();
       if (signal.aborted) return;
-      const result = await loadSessionRecoverySnapshot({
+      recovery = await import("./recovery-snapshot");
+      if (signal.aborted) return;
+      const result = await recovery.loadSessionRecoverySnapshot({
         supabase,
         workspaceSlug: initialData.workspaceSlug,
         sessionNumber: baseline.number,
@@ -994,7 +1004,7 @@ function SessionDetailContent({
           : recovered.currentStageSlug,
       );
     } catch (error) {
-      if (!signal.aborted && error instanceof SessionRecoveryAccessError) {
+      if (!signal.aborted && recovery && error instanceof recovery.SessionRecoveryAccessError) {
         leaveUnavailableSession();
       }
       throw error;
@@ -1861,6 +1871,22 @@ function SessionDetailContent({
               : "No output was recorded for this stage."
           }
           artifact={artifactViewer}
+          status={
+            !session.archivedAt &&
+            (session.phaseStatus === "in_progress" || session.phaseStatus === "rejected") ? (
+              <SessionStageStatus
+                feedback={{
+                  initialNow: renderNow,
+                  refreshKey: `${session.rejectionCount ?? ""}:${session.currentArtifactId ?? ""}`,
+                  stageSlug: session.currentStageSlug,
+                }}
+                phaseStatus={session.phaseStatus}
+                sessionId={session.id}
+                stageId={session.currentStageId}
+                stageName={currentStageName}
+              />
+            ) : undefined
+          }
           reviewHeader={handoff.title ? <SessionReviewHandoff {...handoff} /> : undefined}
           context={
             <SessionInspector

@@ -7,6 +7,7 @@ import type { Database } from "@/lib/supabase/database.types";
 
 import { signInViaMagicLink } from "./helpers/auth";
 import { selectDropdownOption } from "./helpers/select";
+import { switchThemeOnPhone } from "./helpers/theme";
 
 async function checked<T>(operation: PromiseLike<{ data: T; error: unknown }>) {
   const { data, error } = await operation;
@@ -209,7 +210,7 @@ test("Governance manages receiver metadata and shows the signing secret only onc
     await receiver.getByRole("button", { name: "View deliveries" }).click();
     await expect(receiver.getByText("No deliveries yet.", { exact: true })).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
+    await switchThemeOnPhone(page, "dark");
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
     ).toBeLessThanOrEqual(1);

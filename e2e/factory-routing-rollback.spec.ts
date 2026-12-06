@@ -30,6 +30,7 @@ import type { Database } from "@/lib/supabase/database.types";
 
 import { signInViaMagicLink } from "./helpers/auth";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
+import { switchThemeOnPhone } from "./helpers/theme";
 
 const activationSchema = z.object({
   activation: z.object({ revisionId: z.uuid(), activationNumber: z.number().int().positive() }),
@@ -441,7 +442,7 @@ test("qualifies an exact benchmark candidate and rolls back its canary while an 
       await link.click();
       const evidence = await inspectRetainedAlert();
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
+      await switchThemeOnPhone(page, "dark");
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
       await capture(page, evidence, info, "routing-retained-alert-mobile-dark");
       await page.setViewportSize({ width: 1440, height: 960 });
