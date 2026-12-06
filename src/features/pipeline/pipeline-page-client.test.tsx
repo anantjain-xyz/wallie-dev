@@ -989,9 +989,6 @@ describe("PipelinePageClient", () => {
     expect(within(planTab).queryByText("None to review")).toBeNull();
     expect(within(buildTab).getByText("None to review")).toBeTruthy();
     expect(buildTab.className).toContain("min-h-14");
-    expect(screen.getByRole("heading", { name: "Plan" }).closest("header")?.classList).toContain(
-      "pipeline-narrow:hidden",
-    );
 
     planTab.focus();
     await userEvent.keyboard("{ArrowRight}");
@@ -1040,8 +1037,7 @@ describe("PipelinePageClient", () => {
     expect(reviewLink.getAttribute("href")).toBe("/w/wallie/sessions/1");
     expect(reviewLink.textContent).toBe("Needs review");
     expect(reviewCard.getByText("Awaiting review")).toBeTruthy();
-    // globals.css restyles the narrow Board card through this hook and the status attribute.
-    expect(reviewLink.closest("article")?.classList).toContain("pipeline-card");
+    // globals.css restyles the narrow Board card through the status attribute.
     expect(
       reviewCard.getByText("Awaiting review").closest(".ui-status")?.getAttribute("data-status"),
     ).toBe("awaiting_review");

@@ -1832,8 +1832,7 @@ export const PipelineCard = memo(function PipelineCard({
     <div className="type-annotation leading-4 text-muted">
       {!opening && (
         <p>
-          <span>Updated </span>
-          <TimeDisplay initialNow={initialNow} value={updatedAt} variant="relative" />
+          Updated <TimeDisplay initialNow={initialNow} value={updatedAt} variant="relative" />
         </p>
       )}
       <p role="status">{opening ? "Opening session…" : ""}</p>
@@ -1846,7 +1845,7 @@ export const PipelineCard = memo(function PipelineCard({
         "relative isolate focus-within:bg-control-hover hover:bg-control-hover",
         overview
           ? "grid min-w-0 items-center gap-x-3 gap-y-1 px-3.5 py-2 sm:grid-cols-[minmax(0,1fr)_9rem_7rem]"
-          : cn(pipelineLayout.laneRow, "pipeline-card"),
+          : pipelineLayout.laneRow,
       )}
       data-session-id={id}
     >

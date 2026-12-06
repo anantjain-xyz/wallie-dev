@@ -5,37 +5,46 @@
 /* The exact complement of pipeline-wide: the one-stage-at-a-time Board. */
 @custom-variant pipeline-narrow (@media not all and (min-width: 48rem) and (min-height: 32rem));
 
-/* Narrow Board cards: two fixed lines. Unlayered selectors keep the per-card markup small (the
-   board document has a byte budget) and override the card's desktop utilities. The PR / Linear
-   links can't get a 44px target in the meta line, so taps go to the card; the links stay
-   keyboard-reachable here and on the session page. */
+/* Narrow Board lanes and cards (below pipeline-wide): one edge-to-edge lane without its header
+   (the stage strip names it) and two-line cards. Selectors instead of utilities keep the board
+   document under its byte budget, and being unlayered they override the desktop utilities. The
+   PR / Linear links can't get a 44px target in the meta line, so taps go to the card; the links
+   stay keyboard-reachable here and on the session page. */
 @media not all and (min-width: 48rem) and (min-height: 32rem) {
-  .pipeline-card {
+  .pipeline-board > section {
+    border-inline-width: 0;
+    border-top-width: 0;
+    border-radius: 0;
+  }
+  .pipeline-board > section > header {
+    display: none;
+  }
+  .pipeline-board article {
     padding-inline: 1rem;
   }
-  .pipeline-card > h3 span {
+  .pipeline-board article > h3 span {
     display: block;
     overflow: hidden;
     overflow-wrap: normal;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .pipeline-card > div,
-  .pipeline-card > div > div:first-child {
+  .pipeline-board article > div,
+  .pipeline-board article > div > div:first-child {
     flex-wrap: nowrap;
     align-items: center;
     column-gap: 0.5rem;
   }
-  .pipeline-card > div {
+  .pipeline-board article > div {
     margin-top: 0.125rem;
   }
-  .pipeline-card .ui-status {
+  .pipeline-board article .ui-status {
     flex-shrink: 0;
   }
-  .pipeline-card .ui-status > span {
+  .pipeline-board article .ui-status > span {
     white-space: nowrap;
   }
-  .pipeline-card .ui-status[data-status="awaiting_review"] {
+  .pipeline-board article .ui-status[data-status="awaiting_review"] {
     align-items: center;
     border-width: 1px;
     background-color: var(--color-accent-soft);
@@ -44,30 +53,30 @@
     padding-block: 0;
     padding-inline: 0.5rem;
   }
-  .pipeline-card .ui-status[data-status="awaiting_review"] > svg {
+  .pipeline-board article .ui-status[data-status="awaiting_review"] > svg {
     top: 0;
   }
-  .pipeline-card > div > div > p {
+  .pipeline-board article > div > div > p {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .pipeline-card > div > div > p a {
+  .pipeline-board article > div > div > p a {
     pointer-events: none;
     text-decoration-line: none;
   }
-  .pipeline-card > div > div:last-child {
+  .pipeline-board article > div > div:last-child {
     flex-shrink: 0;
     white-space: nowrap;
   }
-  .pipeline-card > div > div:last-child > p > span:first-child {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+  /* Visually drop the "Updated" prefix; screen readers still hear it. */
+  .pipeline-board article > div > div:last-child > p:first-child {
+    display: flex;
+    font-size: 0;
+  }
+  .pipeline-board article > div > div:last-child > p > time {
+    font-size: 11px;
   }
 }
 
