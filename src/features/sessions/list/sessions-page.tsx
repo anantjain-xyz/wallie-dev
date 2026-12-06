@@ -353,7 +353,7 @@ export function SessionsPage({
             {queryState.cursor ? "Later page" : "First page"} · {sessions.length}{" "}
             {sessions.length === 1 ? "session" : "sessions"}
           </p>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 max-sm:flex-nowrap">
             {queryState.cursor ? (
               <Link className="ui-button" href={firstPageHref}>
                 Back to first page
@@ -368,7 +368,10 @@ export function SessionsPage({
                 >
                   Next page
                 </Link>
-                <span id="sessions-next-page-direction" className="text-xs text-muted">
+                <span
+                  id="sessions-next-page-direction"
+                  className="text-xs text-muted max-sm:sr-only"
+                >
                   {sessionsPaginationDirection(queryState.sort)}
                 </span>
               </>

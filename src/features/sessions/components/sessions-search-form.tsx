@@ -2,6 +2,7 @@
 
 import { useState, type Ref } from "react";
 
+import { XIcon } from "@/components/shared/icons/x-icon";
 import {
   FILTER_CONTROL_CLASS,
   FILTER_SEARCH_CLASS,
@@ -33,6 +34,8 @@ export function useSessionsSearchDraft(appliedQuery: string) {
 export function SessionsSearchForm({
   accessibleLabel,
   appliedQuery,
+  className,
+  compactOnPhone = false,
   description,
   draft,
   inputId,
@@ -47,6 +50,12 @@ export function SessionsSearchForm({
 }: {
   accessibleLabel: string;
   appliedQuery: string;
+  className?: string;
+  /**
+   * Below `sm`, drop the Search button (Enter submits; the keyboard shows a search key) and
+   * shrink Clear search to a 44px icon button so the field shares one row with other controls.
+   */
+  compactOnPhone?: boolean;
   description: string;
   draft: string;
   inputId: string;
@@ -66,7 +75,7 @@ export function SessionsSearchForm({
   return (
     <form
       aria-label="Search sessions"
-      className={FILTER_SEARCH_CLASS}
+      className={cn(FILTER_SEARCH_CLASS, className)}
       onSubmit={(event) => {
         event.preventDefault();
         if (!disabled) onSearch(value);
@@ -81,6 +90,7 @@ export function SessionsSearchForm({
           autoComplete="off"
           className="[&::-webkit-search-cancel-button]:hidden"
           description={description}
+          enterKeyHint="search"
           id={inputId}
           maxLength={maxLength}
           name="q"
@@ -89,12 +99,30 @@ export function SessionsSearchForm({
           ref={inputRef}
           value={draft}
         />
-        <button className={buttonClass} disabled={disabled} type="submit">
+        <button
+          className={cn(buttonClass, compactOnPhone && "max-sm:hidden")}
+          disabled={disabled}
+          type="submit"
+        >
           Search
         </button>
         {showClear ? (
-          <button className={buttonClass} onClick={onClear} type="button">
-            Clear search
+          <button
+            className={cn(
+              buttonClass,
+              compactOnPhone && "max-sm:w-11 max-sm:justify-center max-sm:px-0",
+            )}
+            onClick={onClear}
+            type="button"
+          >
+            {compactOnPhone ? (
+              <>
+                <XIcon className="h-4 w-4 sm:hidden" />
+                <span className="max-sm:sr-only">Clear search</span>
+              </>
+            ) : (
+              "Clear search"
+            )}
           </button>
         ) : null}
       </div>
