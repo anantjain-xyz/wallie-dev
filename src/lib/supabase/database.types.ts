@@ -17176,13 +17176,13 @@ export type Database = {
           workspace_id: string
         }[]
       }
-      release_factory_command_admission: {
-        Args: { p_admission_id: string; p_lease_id: string }
-        Returns: boolean
-      }
       release_expired_pending_pr_reviews: {
         Args: never
         Returns: number
+      }
+      release_factory_command_admission: {
+        Args: { p_admission_id: string; p_lease_id: string }
+        Returns: boolean
       }
       release_run_export: {
         Args: { p_export_id: string; p_lease_token: string }

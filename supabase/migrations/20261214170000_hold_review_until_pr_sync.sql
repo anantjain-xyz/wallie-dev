@@ -4,8 +4,8 @@
 -- completed agent work is never lost or permanently stuck behind a PR outage.
 
 alter table public.session_pr_sync
-  add column pending_review_artifact_id uuid references public.session_artifacts(id) on delete set null,
-  add column pending_review_run_id uuid references public.agent_runs(id) on delete set null,
+  add column pending_review_artifact_id uuid,
+  add column pending_review_run_id uuid,
   add column pending_review_since timestamptz,
   add constraint session_pr_sync_pending_review_pair check (
     (pending_review_artifact_id is null) = (pending_review_run_id is null)
@@ -39,6 +39,14 @@ create function internal.should_defer_review_for_pr_sync(
     join internal.git_continuity_release_control control on control.singleton
     where s.id = p_session_id
       and control.enabled
+      -- Canonical publication always runs through the service-role API. Direct
+      -- administrative SQL (migrations, pgTAP fixtures, operator repair) keeps
+      -- explicit control over the review transition instead of inheriting the
+      -- runtime gate.
+      and not (
+        coalesce(current_setting('role', true), 'none') in ('none','postgres','supabase_admin')
+        and session_user in ('postgres','supabase_admin')
+      )
       and s.execution_purpose = 'production'
       and s.specification_stage_id is distinct from r.stage_id
       and internal.workflow_session_can_publish_pull_request(s.id)
