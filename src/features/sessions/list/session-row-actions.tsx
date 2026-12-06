@@ -523,6 +523,8 @@ export function SessionRowIsland({
             {connections ? <div className="sessions-ledger-connections">{connections}</div> : null}
             <div aria-hidden="true" className="sessions-ledger-title-flow">
               <span className="font-mono">#{session.number}</span>
+              {/* Archived state comes before optional metadata so it is never clipped. */}
+              {isArchived ? <Status aria-label={undefined} compact value="archived" /> : null}
               <span className="sessions-ledger-title-flow-shrink text-foreground">{stageName}</span>
               {displayStatus === "awaiting_review" ? (
                 <Status aria-label={undefined} compact label={statusLabel} value={displayStatus} />
@@ -530,9 +532,10 @@ export function SessionRowIsland({
                 <span className="font-medium">{visibleStatusLabel}</span>
               )}
               {factoryName ? (
-                <span className="sessions-ledger-title-flow-shrink">{factoryName}</span>
+                <span className="sessions-ledger-title-flow-shrink sessions-ledger-title-flow-factory">
+                  {factoryName}
+                </span>
               ) : null}
-              {isArchived ? <Status aria-label={undefined} compact value="archived" /> : null}
               {pullRequestIndicator ? (
                 <span className="sessions-ledger-title-flow-pr font-mono">
                   {pullRequestIndicator}

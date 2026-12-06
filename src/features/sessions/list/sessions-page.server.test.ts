@@ -239,7 +239,9 @@ describe("Sessions ledger server render", () => {
     expect(flows[1]).not.toContain("data-status=");
 
     // Archived rows stay identifiable on the meta line.
+    // Archived precedes the shrinkable stage/factory so narrow rows never clip it.
     expect(flows[2]).toContain('data-status="archived"');
+    expect(flows[2].indexOf('data-status="archived"')).toBeLessThan(flows[2].indexOf(">Plan<"));
   });
 
   it("keeps static row text in SSR HTML for 50 rows without absolute overlay links", () => {
@@ -437,6 +439,9 @@ describe("Sessions ledger server render", () => {
     expect(stylesheet).not.toContain("contain-intrinsic-size: auto 0 auto 76px");
     expect(stylesheet).toMatch(/\.sessions-ledger-session-title::after \{[\s\S]*?inset: 0/);
     expect(stylesheet).not.toContain(".sessions-ledger-title-flow-repository");
+    expect(stylesheet).toMatch(
+      /\.sessions-ledger-title-flow-factory \{\s*flex: 1 1 0;\s*min-width: 0;/,
+    );
     expect(rowIslandSource).toMatch(
       /sessions-ledger-cell-repository[\s\S]*?<span[^>]*className="[^"]*\bblock\b[^"]*\btruncate\b/,
     );
