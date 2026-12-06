@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { ContentSection } from "@/components/ui/page-sections";
+import { ContentSection, EmptyState } from "@/components/ui/page-sections";
 import { SelectField } from "@/components/ui/select";
 import { AnalyticsScorerSelectionForm } from "@/features/factory-analytics/analytics-scorer-selection-form";
 import type {
@@ -96,12 +96,18 @@ function TrendsFigure({ trend, dayHref }: { trend: ScoreTrend; dayHref: (day: st
             })}
           </ul>
         ) : (
-          <p className="type-secondary text-muted">No candidate runs in this date range.</p>
+          <EmptyState
+            density="compact"
+            description="Widen the date range to bring scored runs into view."
+            illustration="search-empty"
+            surface="embedded"
+            title="No candidate runs in this date range."
+          />
         )}
       </figure>
       <div
         aria-label="Scrollable scorer trend table"
-        className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-accent"
+        className="relative overflow-x-auto focus-visible:outline-2 focus-visible:outline-accent"
         role="region"
         tabIndex={0}
       >
@@ -343,7 +349,13 @@ function CohortRows({
         </form>
       </header>
       {!trend.rows.length ? (
-        <p className="type-secondary px-4 py-4 text-muted sm:px-5">No runs match these filters.</p>
+        <EmptyState
+          density="compact"
+          description="Try clearing a filter to see the rest of the scored runs."
+          illustration="search-empty"
+          surface="embedded"
+          title="No runs match these filters."
+        />
       ) : (
         <ul className="divide-y divide-border">
           {trend.rows.map((row) => {

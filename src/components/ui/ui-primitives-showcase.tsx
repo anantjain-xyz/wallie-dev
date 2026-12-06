@@ -26,11 +26,42 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useLiveRegion } from "@/components/ui/live-region";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+import { MultiSelectField } from "@/components/ui/multi-select-field";
+import {
+  Select,
+  SelectContent,
+  SelectField,
+  SelectItem,
+  SelectTrigger,
+} from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
 
 const themes = ["light", "dark"] as const;
+const sheetStatuses = [
+  "Queued",
+  "In progress",
+  "Awaiting review",
+  "Changes requested",
+  "Approved",
+  "Failed",
+  "Cancelled",
+  "Archived",
+] as const;
+const repositoryOptions = [
+  "acme-corp/api-service",
+  "acme-corp/webapp",
+  "acme-corp/mobile",
+  "acme-corp/infrastructure",
+  "acme-corp/docs",
+].map((value) => ({ label: value, value }));
+const stageOptions = [
+  { description: "Write the plan", label: "Plan", value: "plan" },
+  { description: "Implement it", label: "Build", value: "build" },
+  { description: "Check the change", label: "Review", value: "review" },
+  { description: "Merge and deploy", label: "Land", value: "land" },
+];
+const moveTargets = ["Plan", "Build", "Review", "Land", "Backlog", "Done"] as const;
 
 export function UiPrimitivesShowcase() {
   const { announce } = useLiveRegion();
@@ -38,6 +69,8 @@ export function UiPrimitivesShowcase() {
   const [theme, setTheme] = useState<(typeof themes)[number]>("light");
   const [reducedMotion, setReducedMotion] = useState(false);
   const [selection, setSelection] = useState("build");
+  const [repository, setRepository] = useState("acme-corp/webapp");
+  const [stages, setStages] = useState<string[]>(stageOptions.map((stage) => stage.value));
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -187,6 +220,49 @@ export function UiPrimitivesShowcase() {
           </ShowcaseCard>
 
           <ShowcaseCard
+            description="Below 640px a dialog docks to the bottom with a sticky footer."
+            title="Bottom sheet"
+          >
+            <Dialog>
+              <DialogTrigger asChild>
+                <button className="ui-button" type="button">
+                  Filter sessions
+                </button>
+              </DialogTrigger>
+              <DialogContent
+                description="Show sessions that match every selected filter."
+                title="Filter sessions"
+                variant="sheet"
+              >
+                <fieldset className="space-y-1">
+                  <legend className="type-label">Status</legend>
+                  {sheetStatuses.map((status) => (
+                    <label
+                      className="flex min-h-11 items-center gap-3 text-sm text-foreground"
+                      key={status}
+                    >
+                      <input defaultChecked={status === "Awaiting review"} type="checkbox" />
+                      {status}
+                    </label>
+                  ))}
+                </fieldset>
+                <DialogFooter>
+                  <DialogClose asChild>
+                    <button className="ui-button" type="button">
+                      Clear filters
+                    </button>
+                  </DialogClose>
+                  <DialogClose asChild>
+                    <button className="ui-button-primary" type="button">
+                      Show sessions
+                    </button>
+                  </DialogClose>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          </ShowcaseCard>
+
+          <ShowcaseCard
             description="Actions support arrows, Home/End, typeahead, and Escape."
             title="Menu"
           >
@@ -218,6 +294,53 @@ export function UiPrimitivesShowcase() {
                 <SelectItem value="land">Land</SelectItem>
               </SelectContent>
             </Select>
+          </ShowcaseCard>
+
+          <ShowcaseCard
+            description="Below 640px fields pick from a bottom sheet titled with their label."
+            title="Select field"
+          >
+            <div className="space-y-4">
+              <SelectField
+                label="Repository"
+                onValueChange={setRepository}
+                options={repositoryOptions}
+                value={repository}
+              />
+              <MultiSelectField
+                description="Uncheck stages to skip them."
+                emptyMessage="This pipeline has no stages."
+                error={stages.length === 0 ? "Select at least one stage." : undefined}
+                id="showcase-stages"
+                label="Stages"
+                onValuesChange={setStages}
+                options={stageOptions}
+                summary={
+                  stages.length === stageOptions.length
+                    ? `All ${stageOptions.length} stages`
+                    : `${stages.length} of ${stageOptions.length} stages`
+                }
+                values={stages}
+              />
+            </div>
+          </ShowcaseCard>
+
+          <ShowcaseCard
+            description="Longer menus opt into the bottom sheet below 640px."
+            title="Menu sheet"
+          >
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button className="ui-button" type="button">
+                  Move session
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent label="Move session to" presentation="sheet">
+                {moveTargets.map((target) => (
+                  <DropdownMenuItem key={target}>{target}</DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </ShowcaseCard>
 
           <ShowcaseCard

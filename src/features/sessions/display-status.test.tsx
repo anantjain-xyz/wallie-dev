@@ -53,12 +53,19 @@ function surfaces(item: SessionListItem) {
   );
 }
 
+/** Board + List status pills; the phone row's decorative aria-hidden copy is excluded. */
+function accessiblePills(container: HTMLElement, filter = "") {
+  return [...container.querySelectorAll(`.ui-status${filter}`)].filter(
+    (pill) => !pill.closest('[aria-hidden="true"]'),
+  );
+}
+
 const phases: SessionPhaseStatus[] = ["in_progress", "awaiting_review", "approved", "rejected"];
 describe("shared session status", () => {
   it.each(phases)("renders matching compact pills for %s and its failed run", (phaseStatus) => {
     for (const latestRunStatus of [null, "error"] as const) {
       const view = render(surfaces({ ...session, phaseStatus, latestRunStatus }));
-      const pills = view.container.querySelectorAll(".ui-status");
+      const pills = accessiblePills(view.container);
       expect(pills).toHaveLength(2);
       expect(pills[0]!.outerHTML).toBe(pills[1]!.outerHTML);
       expect(pills[1]!.getAttribute("data-status")).toBe(
@@ -73,13 +80,33 @@ describe("shared session status", () => {
     expect(sessionDisplayStatus({ phaseStatus: "rejected" })).toBe("rejected");
   });
 
+  it.each(["queued", "started", "running"] as const)(
+    "shows a retrying rejected session as in progress for a %s run",
+    (latestRunStatus) => {
+      const item = { ...session, phaseStatus: "rejected" as const, latestRunStatus };
+      expect(sessionDisplayStatus(item)).toBe("in_progress");
+
+      const view = render(surfaces(item));
+      const pills = view.container.querySelectorAll('.ui-status[data-status="in_progress"]');
+      expect(pills).toHaveLength(2);
+      expect([...pills].map((pill) => pill.textContent)).toEqual(["In progress", "In progress"]);
+      view.unmount();
+    },
+  );
+
+  it("keeps review readiness authoritative over an active run", () => {
+    for (const latestRunStatus of ["queued", "started", "running"] as const) {
+      expect(sessionDisplayStatus({ phaseStatus: "awaiting_review", latestRunStatus })).toBe(
+        "awaiting_review",
+      );
+    }
+  });
+
   it("updates failed pills after a retry without treating archive state as workflow status", () => {
     const view = render(surfaces({ ...session, latestRunStatus: "error" }));
-    expect(view.container.querySelectorAll('.ui-status[data-status="failed"]')).toHaveLength(2);
+    expect(accessiblePills(view.container, '[data-status="failed"]')).toHaveLength(2);
     view.rerender(surfaces({ ...session, latestRunStatus: "running" }));
-    expect(view.container.querySelectorAll('.ui-status[data-status="in_progress"]')).toHaveLength(
-      2,
-    );
+    expect(accessiblePills(view.container, '[data-status="in_progress"]')).toHaveLength(2);
     view.rerender(
       surfaces({
         ...session,
@@ -88,9 +115,9 @@ describe("shared session status", () => {
         latestRunStatus: "canceled",
       }),
     );
-    expect(view.container.querySelectorAll('.ui-status[data-status="approved"]')).toHaveLength(2);
+    expect(accessiblePills(view.container, '[data-status="approved"]')).toHaveLength(2);
     view.rerender(surfaces({ ...session, phaseStatus: "rejected", latestRunStatus: "canceled" }));
-    const stopped = view.container.querySelectorAll('.ui-status[data-status="canceled"]');
+    const stopped = accessiblePills(view.container, '[data-status="canceled"]');
     expect(stopped).toHaveLength(2);
     expect([...stopped].map((pill) => pill.textContent)).toEqual(["Run stopped", "Run stopped"]);
   });

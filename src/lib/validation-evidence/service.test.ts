@@ -14,9 +14,10 @@ vi.mock("./capture", () => ({
 }));
 vi.mock("./plan", () => ({ pinValidationPlan: mocks.pinPlan }));
 vi.mock("@/lib/pipeline/source-checkpoint", () => ({ captureSourceCheckpoint: mocks.checkpoint }));
+import { AttemptHandoffError, ValidationDiagnosticError } from "@/lib/pipeline/attempt-handoff";
 import {
   persistValidationEvidence,
-  requireValidationRunway,
+  admitValidationPlan,
   shouldCaptureValidationEvidence,
   validateCheckpoint,
 } from "./service";
@@ -75,15 +76,28 @@ describe("validation plan admission", () => {
   it("admits an empty plan only when no required check is missing", () => {
     const input = {
       plan: { version: 1 as const, commands: [] },
-      availableMs: 0,
       mediaAvailable: () => false,
     };
-    expect(requireValidationRunway({ ...input, profile: { requiredEvidence: [] } })).toEqual(
-      new Set(),
-    );
+    expect(admitValidationPlan({ ...input, profile: { requiredEvidence: [] } })).toEqual(new Set());
     expect(() =>
-      requireValidationRunway({ ...input, profile: { requiredEvidence: ["unit"] } }),
+      admitValidationPlan({ ...input, profile: { requiredEvidence: ["unit"] } }),
     ).toThrow(expect.objectContaining({ code: "validation_incomplete" }));
+  });
+
+  it("does not reject a plan for the sum of its declared timeouts", () => {
+    const commands = [300, 300, 300, 120].map((timeoutSeconds, index) => ({
+      key: `check-${index}`,
+      command: "pnpm check",
+      timeoutSeconds,
+      reports: [],
+    }));
+    expect(
+      admitValidationPlan({
+        plan: { version: 1, commands },
+        profile: { requiredEvidence: ["check-0"] },
+        mediaAvailable: () => false,
+      }),
+    ).toEqual(new Set(["check-0"]));
   });
 
   it.each([true, false])(
@@ -102,17 +116,16 @@ describe("validation plan admission", () => {
       ];
       const input = {
         plan: { version: 2 as const, commands: [], browser },
-        availableMs: 60_000,
         mediaAvailable: () => false,
       };
       expect(() =>
-        requireValidationRunway({
+        admitValidationPlan({
           ...input,
           profile: { requiredEvidence: planRequires ? [] : ["browser:screenshot:fixture"] },
         }),
       ).toThrow(expect.objectContaining({ code: "validation_unavailable" }));
       expect(
-        requireValidationRunway({
+        admitValidationPlan({
           ...input,
           profile: { requiredEvidence: [] },
           plan: {
@@ -578,5 +591,151 @@ describe("durable validation evidence", () => {
       }),
     ).rejects.toMatchObject({ name: "AbortError" });
     expect(admin.rpc).not.toHaveBeenCalled();
+  });
+
+  it("surfaces secret-free plan diagnostics and logs a warning during handoff validation", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      mocks.pinPlan.mockRejectedValueOnce(
+        new ValidationDiagnosticError("Validation plan is invalid.", {
+          stage: "plan",
+          failure: "invalid_schema",
+          path: "commands.1.timeoutSeconds",
+          issue: "too_big",
+        }),
+      );
+      const admin = adminMock();
+      const handoff = {
+        profile: { requiredEvidence: [] },
+        requireEvidenceOnUnchanged: false,
+        deadlineMs: Date.now() + 60_000,
+        finalizationDeadlineMs: Date.now() + 120_000,
+        signal: new AbortController().signal,
+        timings: vi.fn().mockResolvedValue(undefined),
+        beginFinalization: vi.fn().mockResolvedValue(undefined),
+      };
+      await expect(
+        validateCheckpoint({
+          admin: admin as never,
+          workspaceId: "ws",
+          pipelineId: "pipeline",
+          runId: "run-diag",
+          sandbox: {} as never,
+          checkpoint: { kind: "unchanged", baseSha: sha, headSha: sha },
+          secrets: [],
+          handoff,
+        }),
+      ).rejects.toSatisfy(
+        (error: unknown) =>
+          error instanceof AttemptHandoffError &&
+          error.code === "validation_incomplete" &&
+          error.message ===
+            "Wallie could not complete validation on the exact checkpoint. Diagnostic: stage=plan failure=invalid_schema path=commands.1.timeoutSeconds issue=too_big.",
+      );
+      expect(warn).toHaveBeenCalledWith("Validation handoff incomplete.", {
+        runId: "run-diag",
+        stage: "plan",
+        failure: "invalid_schema",
+        path: "commands.1.timeoutSeconds",
+        issue: "too_big",
+      });
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("never leaks raw exception messages when an unexpected error aborts handoff validation", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      mocks.pinPlan.mockRejectedValueOnce(new TypeError("provider secret-token-123"));
+      const admin = adminMock();
+      const handoff = {
+        profile: { requiredEvidence: [] },
+        requireEvidenceOnUnchanged: false,
+        deadlineMs: Date.now() + 60_000,
+        finalizationDeadlineMs: Date.now() + 120_000,
+        signal: new AbortController().signal,
+        timings: vi.fn().mockResolvedValue(undefined),
+        beginFinalization: vi.fn().mockResolvedValue(undefined),
+      };
+      await expect(
+        validateCheckpoint({
+          admin: admin as never,
+          workspaceId: "ws",
+          pipelineId: "pipeline",
+          runId: "run-unexpected",
+          sandbox: {} as never,
+          checkpoint: { kind: "unchanged", baseSha: sha, headSha: sha },
+          secrets: ["secret-token-123"],
+          handoff,
+        }),
+      ).rejects.toSatisfy(
+        (error: unknown) =>
+          error instanceof AttemptHandoffError &&
+          error.code === "validation_incomplete" &&
+          error.message ===
+            "Wallie could not complete validation on the exact checkpoint. Diagnostic: stage=plan failure=unexpected error=TypeError." &&
+          !error.message.includes("secret-token-123"),
+      );
+      expect(warn).toHaveBeenCalledWith("Validation handoff incomplete.", {
+        runId: "run-unexpected",
+        stage: "plan",
+        failure: "unexpected",
+        errorName: "TypeError",
+      });
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("preserves database error codes when evidence persistence fails during handoff", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const plan = {
+        version: 1 as const,
+        commands: [{ key: "unit", command: "pnpm test", timeoutSeconds: 60, reports: [] }],
+      };
+      mocks.pinPlan.mockResolvedValueOnce({ plan, treeSha: tree });
+      const admin = adminMock();
+      admin.rpc.mockResolvedValueOnce({
+        data: null,
+        error: { code: "23514", message: "raw postgres detail" },
+      });
+      const handoff = {
+        profile: { requiredEvidence: [] },
+        requireEvidenceOnUnchanged: false,
+        deadlineMs: Date.now() + 60_000,
+        finalizationDeadlineMs: Date.now() + 120_000,
+        signal: new AbortController().signal,
+        timings: vi.fn().mockResolvedValue(undefined),
+        beginFinalization: vi.fn().mockResolvedValue(undefined),
+      };
+      await expect(
+        validateCheckpoint({
+          admin: admin as never,
+          workspaceId: "ws",
+          pipelineId: "pipeline",
+          runId: "run-persist",
+          sandbox: {} as never,
+          checkpoint: { kind: "unchanged", baseSha: sha, headSha: sha },
+          secrets: [],
+          handoff,
+        }),
+      ).rejects.toSatisfy(
+        (error: unknown) =>
+          error instanceof AttemptHandoffError &&
+          error.code === "validation_incomplete" &&
+          error.message ===
+            "Wallie could not complete validation on the exact checkpoint. Diagnostic: stage=persist failure=evidence_persist_failed code=23514.",
+      );
+      expect(warn).toHaveBeenCalledWith("Validation handoff incomplete.", {
+        runId: "run-persist",
+        stage: "persist",
+        failure: "evidence_persist_failed",
+        errorCode: "23514",
+      });
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

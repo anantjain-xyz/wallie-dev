@@ -1,15 +1,16 @@
 import Form from "next/form";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 
 import { sessionLaunchHref } from "@/components/app-shell/shell-navigation";
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
-import { ContentSection, ListRow, ListSheet } from "@/components/ui/page-sections";
+import { ContentSection, EmptyState, ListRow, ListSheet } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
 import { loadDefaultWorkflowStageNames } from "@/features/factories/factory-overview-data";
 import { FactorySelector } from "@/features/factories/factory-selector";
+import { PhoneDisclosure } from "@/features/factory-overview/phone-disclosure";
 import { loadWorkflowAuthoringScope } from "@/features/factory-workflows/authoring-page-data";
 import { CreateWorkflowDialog } from "@/features/factory-workflows/create-workflow-form";
 import { DeleteWorkflowDraftButton } from "@/features/factory-workflows/delete-workflow-draft";
@@ -424,50 +425,54 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
               className="ui-sheet min-w-0 divide-y divide-border"
             >
               {search ? <div className="px-4 py-4 sm:px-5">{search}</div> : null}
-              <div className="space-y-1 p-4 sm:p-5">
-                {directory.cursorUnavailable ? (
+              {directory.cursorUnavailable ? (
+                <div className="p-4 sm:p-5">
                   <p className="type-secondary text-muted">
                     This page of results is no longer available.{" "}
                     <Link href={firstHref} className="underline underline-offset-4">
                       First page
                     </Link>
                   </p>
-                ) : (
-                  <>
-                    <p className="font-medium text-foreground">
-                      {workflowDirectoryEmptyMessage({ q, after })}
-                    </p>
-                    {empty ? (
-                      <p className="type-secondary max-w-[65ch] text-muted">
-                        Sessions use the default workflow until you publish a custom one. New
-                        workflow asks for a name and one of these starting points.
-                      </p>
-                    ) : null}
-                  </>
-                )}
-              </div>
+                </div>
+              ) : (
+                <EmptyState
+                  description={
+                    empty
+                      ? "Sessions use the default workflow until you publish a custom one. New workflow asks for a name and one of these starting points."
+                      : "Try a different search, or start a new workflow from a starting point below."
+                  }
+                  headingAs="h2"
+                  illustration={empty ? "blueprint" : "search-empty"}
+                  surface="embedded"
+                  title={workflowDirectoryEmptyMessage({ q, after })}
+                />
+              )}
               {empty ? (
-                <ul aria-label="Starting points" className="divide-y divide-border">
-                  {workflowStartingPoints(prerequisites).map(({ id, label, summary, note }) => (
-                    <li
-                      className="grid gap-x-6 gap-y-0.5 px-4 py-3 sm:grid-cols-[180px_minmax(0,1fr)] sm:px-5"
-                      key={id || "blank"}
-                    >
-                      <span className="text-[13px] font-medium text-foreground">{label}</span>
-                      <span className="type-secondary text-muted">
-                        {summary}
-                        {note ? (
-                          <>
-                            {" "}
-                            <span className={note.tone === "warning" ? "text-warning" : undefined}>
-                              {note.text}
-                            </span>
-                          </>
-                        ) : null}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                <StartingPointsDisclosure collapseOnPhone={prerequisites.state === "no-definition"}>
+                  <ul aria-label="Starting points" className="divide-y divide-border">
+                    {workflowStartingPoints(prerequisites).map(({ id, label, summary, note }) => (
+                      <li
+                        className="grid gap-x-6 gap-y-0.5 px-4 py-3 sm:grid-cols-[180px_minmax(0,1fr)] sm:px-5"
+                        key={id || "blank"}
+                      >
+                        <span className="text-[13px] font-medium text-foreground">{label}</span>
+                        <span className="type-secondary text-muted">
+                          {summary}
+                          {note ? (
+                            <>
+                              {" "}
+                              <span
+                                className={note.tone === "warning" ? "text-warning" : undefined}
+                              >
+                                {note.text}
+                              </span>
+                            </>
+                          ) : null}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </StartingPointsDisclosure>
               ) : null}
               {pagination ? (
                 <div className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
@@ -479,5 +484,27 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
         </ContentSection>
       </div>
     </PageContainer>
+  );
+}
+
+/**
+ * Until the first release only Product delivery can be drafted, so phones keep
+ * the starting points behind one line. From sm up the list is always written out.
+ */
+function StartingPointsDisclosure({
+  children,
+  collapseOnPhone,
+}: {
+  children: ReactNode;
+  collapseOnPhone: boolean;
+}) {
+  if (!collapseOnPhone) return children;
+  return (
+    <PhoneDisclosure
+      summary="Product delivery can be drafted now; the rest open after the first release."
+      title="Starting points"
+    >
+      {children}
+    </PhoneDisclosure>
   );
 }

@@ -45,6 +45,7 @@ The code is authoritative for defaults:
 | Sandbox reaper interval        | 60 seconds      | `src/worker/config.ts`       |
 | Default stall timeout          | 15 minutes      | `src/worker/config.ts`       |
 | Hard attempt deadline          | 30 minutes      | `WORKER_JOB_TIMEOUT_MS`      |
+| Attempt deadline ceiling       | 24 hours        | `src/env/worker.ts`          |
 | Default workspace concurrency  | 2               | Claim RPC/config fallback    |
 | Process concurrency            | 10              | `WORKER_MAX_CONCURRENT_JOBS` |
 
@@ -70,10 +71,55 @@ expires.
 
 Each attempt has a wall-clock deadline covering configuration reads, sandbox
 setup, agent execution, publication, and cleanup. `WORKER_JOB_TIMEOUT_MS` accepts
-a positive integer up to 30 minutes; unset means 30 minutes. This portable limit
-fits every supported sandbox driver. Longer attempts need a provider lifetime
-contract before this limit can be raised. Heartbeats cannot extend
-this deadline. On expiry, the worker aborts execution, starts sandbox cleanup,
+a positive integer up to 24 hours; unset means 30 minutes. The deadline is a
+backstop against a runaway attempt, not a target: a sandbox is released as soon
+as its attempt ends. Heartbeats cannot extend this deadline.
+
+The sandbox is created with the same lifetime, so the deadline must fit the
+plan of every connected sandbox account:
+
+| Provider | Longest sandbox lifetime                            |
+| -------- | --------------------------------------------------- |
+| E2B      | 24 hours on Pro, 1 hour on Hobby                    |
+| Vercel   | 24 hours on Pro and Enterprise, 45 minutes on Hobby |
+| Daytona  | No documented ceiling                               |
+
+The 30-minute default fits every plan. The checked-in production Worker
+configuration sets 1 hour, the longest lifetime the connected E2B Hobby account
+grants; a Vercel Hobby connection would need 45 minutes or less. A provider
+rejects a sandbox that asks for more than its plan allows (E2B answers
+`400: Timeout cannot be greater than 1 hours`), and every attempt on that
+connection then fails during setup, so keep `WORKER_JOB_TIMEOUT_MS` within the
+shortest plan of any connected account. Raise it, up to the 24-hour ceiling,
+only after every connected account is on a plan that allows the longer lifetime.
+
+Other limits do not move with the deadline:
+
+- The GitHub installation token placed in the sandbox expires after one hour.
+  Wallie mints a fresh token for publication, so delivery is unaffected, but an
+  agent's own `git fetch` or `gh` call can fail later in a long attempt.
+- A Cloudflare Workflow step has no wall-clock limit while it waits on I/O,
+  but it has at most five minutes of CPU time (`limits.cpu_ms`). Relaying an
+  agent's events spends it slowly; a very long, very chatty attempt can still
+  reach it and is then recovered as an interrupted attempt.
+- The stall sweep only recovers attempts whose worker stopped sending
+  heartbeats. A live worker whose agent hangs holds its workspace slot and its
+  sandbox until the deadline, or until someone cancels the session.
+- Without an [execution policy](../architecture/execution-budgets.md), token
+  spend is bounded only by this deadline.
+- A sandbox creation that fails before the provider returns an ID keeps its
+  reservation until the sandbox could no longer exist: acquisition time plus
+  the requested lifetime. Until then that provider's connection cannot be
+  rotated or removed, and workspace deletion waits. With a 24-hour deadline
+  that is about a day instead of about an hour, including when the provider
+  refused the request outright.
+
+Lower the deadline before restoring older database limits, never after: an
+attempt already claimed with a long deadline would request a sandbox
+reservation the older three-hour bound rejects, and fail during setup. Stop
+issuing long claims and let outstanding attempts finish or be recovered first.
+
+On expiry, the worker aborts execution, starts sandbox cleanup,
 and uses `fail_session_job_attempt` to retire only the captured job and attempt.
 If a start races a runless failure, recovery re-reads the same attempt once.
 Recovery itself is limited to 10 seconds, after which the scheduler releases its
@@ -92,8 +138,8 @@ See [Execution budgets](../architecture/execution-budgets.md).
 ### Reserved handoff inside the existing deadline
 
 The shared stage runner gives the agent an earlier handoff cutoff. Both Node and
-Workerd keep their existing claim and sandbox envelope: at most 30 minutes from
-claim, or less when configuration or the pinned session budget requires it.
+Workerd keep their existing claim and sandbox envelope: the configured attempt
+deadline from claim, or less when the pinned session budget requires it.
 Setup is part of that time. The runner calculates the reserve before provisioning
 the sandbox, so slow setup cannot spend it on the agent.
 
@@ -108,22 +154,45 @@ the sandbox, so slow setup cannot spend it on the agent.
   reserves only finalization time and does not execute a repository check.
   The reserves round down to whole seconds. Earlier completions hand off
   immediately, and earlier validation completion starts finalization immediately.
-- Wallie freezes the exact source and plan at handoff. It compares the sum of
-  declared child caps and bounded transport/probe/timing overhead against the
-  clock left **before** finalization. Four 45-second command caps need at least
-  406 seconds (including two shared Git probes); four 90-second caps need at
-  least 586 seconds. These are admission bounds, not estimates of how long
-  those commands actually ran. Required commands, reports and media cannot
-  be omitted to fit. A completed non-required check can still report failure.
+- Wallie freezes the exact source and plan at handoff. Declared command
+  timeouts are upper limits, so their sum is not an admission test. Commands
+  run in order. Each one may run until its own timeout or until 32 seconds
+  before finalization, whichever comes first. A command that this cutoff stops,
+  or that has less than one second left before it, ends the attempt with the
+  `insufficient_runway` outcome. A command that reaches its own timeout ends
+  it with `timeout`. Four checks declared at 300, 300, 300 and 120 seconds
+  pass with 16 minutes left when they finish in time. Required commands,
+  reports and media cannot be omitted to fit. A completed non-required check
+  can still report failure.
   Required reports upload first. Optional command logs and reports share at
   most five seconds or a tenth of the remaining finalization time, whichever
   is smaller.
+- The run prompt tells the agent the validation time that is guaranteed even
+  if it uses its whole turn: the validation part of the reserve less those 32
+  seconds. That is 447 seconds for a 30-minute attempt, because the reserve
+  rounds down once setup has used any time. Source capture and plan pinning
+  run inside that window before the first command, so the prompt gives it as
+  an approximate figure. Finishing earlier leaves more.
   GitHub CI and other execution engines keep their own budgets.
 
 If the agent misses handoff, Wallie does not start validation or accept its
-output. The retry scanner attempts to save eligible committed source before
-the cutoff. An impossible plan, unavailable required check or validation
-expiry also prevents adoption; Wallie can retain the source captured before
+output: an interrupted agent has produced no final result and no validation
+plan. The retry scanner attempts to save eligible committed source before
+the cutoff. At the cutoff Wallie waits up to 15 seconds for the runner to
+acknowledge the stop, then spends up to one minute of the unused reserve on a
+snapshot of the working tree, uncommitted changes included, and keeps it as the
+preferred source for manual Retry. A runner that does not acknowledge the stop,
+or whose shutdown fails, may still be writing or holding a credential, so its
+tree is not captured. If its scoped-credential cleanup failed, Wallie discards
+the sandbox. A backup of committed source still in flight gets up to 15 seconds
+to finish before the snapshot starts, and is not cancelled when no snapshot is
+taken. The
+snapshot passes the same reserved-path and sensitive-value checks as any source
+checkpoint. A process the stopped CLI left behind can still write; a tree that
+changes under the snapshot is captured once more. If no snapshot is taken, the
+earlier backup of committed source remains usable and the attempt fails as
+before. A plan that runs out of time, an unavailable required check or
+validation expiry also prevents adoption; Wallie can retain the source captured before
 validation for manual Retry, without rereading a checkout where an interrupted
 command may still be winding down. A verified handoff supersedes an earlier
 backup only while the worker still owns the attempt, before retirement and
@@ -142,9 +211,12 @@ The service-only `session_attempt_phase_timings` table records server-clock
 start/end times, sanitized outcomes, and budget caps by exact attempt and
 command/media ordinal. A hard interruption can close an open entry as
 `interrupted` without inventing a check result. Timings contain no command text,
-output or credentials and cannot satisfy validation policy. This change does
-not make genuinely larger runs fit in 30 minutes or extend any in-flight claim.
-Apply the forward timing and Retry migrations before starting the new worker.
+output or credentials and cannot satisfy validation policy. Raising the deadline
+does not extend any in-flight claim.
+Apply the forward timing, Retry and deadline-ceiling migrations before starting
+the new worker. The dispatcher tolerates the opposite order for the ceiling: a
+database that still rejects a deadline above 30 minutes is claimed at 30
+minutes, with a logged warning, until its migration is applied.
 
 Do not manually set a queued job to running. That bypasses row locks, workspace
 capacity, mutation locks, attempt accounting, and heartbeat ownership.

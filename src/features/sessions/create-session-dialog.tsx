@@ -20,19 +20,21 @@ import { FactoryIcon } from "@/components/shared/icons/factory-icon";
 import { GitHubIcon } from "@/components/shared/icons/github-icon";
 import { LinearIcon } from "@/components/shared/icons/linear-icon";
 import { XIcon } from "@/components/shared/icons/x-icon";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { MultiSelectField } from "@/components/ui/multi-select-field";
 import {
   ROUTE_NAVIGATION_STARTED_EVENT,
   useOptionalRouteProgress,
 } from "@/components/ui/route-progress";
 import { SelectField } from "@/components/ui/select";
+import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { useOptionalToast, type ToastInput } from "@/components/ui/toast";
 import {
   createSessionFromClient,
   deletePendingSessionAttachmentFromClient,
   uploadSessionAttachmentFromClient,
   type CreateSessionInput,
+  type SessionCreationFactory,
 } from "@/features/sessions/client";
 import {
   useSessionCreationDestination,
@@ -45,6 +47,7 @@ import {
   type SessionCreationPreview,
 } from "@/features/sessions/pending-session-creation";
 import { extractLinearIssueId } from "@/features/sessions/linear-issue-url";
+import { SessionOptionsDisclosure } from "@/features/sessions/session-options-disclosure";
 import {
   SessionImageAttachments,
   type SessionImageDraft,
@@ -101,6 +104,7 @@ export type SessionCreationLaunchTarget = {
 type CreateSessionDialogProps = {
   creationContextKey?: string;
   creationScope: SessionCreationScope;
+  initialFactories?: readonly SessionCreationFactory[];
   launchKey?: string;
   onClose: (reason?: "preview") => void;
   onCloseAutoFocus?: () => void;
@@ -241,6 +245,23 @@ function fixedRepositoryOption(
   return options.length === 1 && options[0].value === selectedGithubRepositoryId
     ? options[0]
     : undefined;
+}
+
+function hasDraggedFiles(dataTransfer: DataTransfer | null | undefined): boolean {
+  if (!dataTransfer) return false;
+  if (dataTransfer.files && dataTransfer.files.length > 0) return true;
+  if (Array.from(dataTransfer.types ?? []).includes("Files")) return true;
+  return Array.from(dataTransfer.items ?? []).some((item) => item.kind === "file");
+}
+
+function extractDroppedFiles(dataTransfer: DataTransfer | null | undefined): File[] {
+  if (!dataTransfer) return [];
+  const files = Array.from(dataTransfer.files ?? []);
+  if (files.length > 0) return files;
+  return Array.from(dataTransfer.items ?? [])
+    .filter((item) => item.kind === "file")
+    .map((item) => item.getAsFile())
+    .filter((file): file is File => file !== null);
 }
 
 const subscribeToNothing = () => () => undefined;
@@ -651,6 +672,7 @@ function CreateSessionDialogBody({
   creationContextKey,
   creationScope,
   initialDraft = null,
+  initialFactories,
   launchKey,
   notifyResult,
   onClose,
@@ -703,9 +725,10 @@ function CreateSessionDialogBody({
     open,
     workspaceId,
     creationContextKey,
+    initialFactories,
   );
   const targetFactoryId = destination.factory?.id.toLowerCase();
-  const targetFactoryName = destination.catalogIsCurrent ? destination.factory?.name : undefined;
+  const targetFactoryName = destination.catalogReady ? destination.factory?.name : undefined;
   const scopeKey = JSON.stringify([
     creationScope.kind,
     destination.editable ? creationContextKey : undefined,
@@ -771,12 +794,12 @@ function CreateSessionDialogBody({
   }, [open]);
 
   useEffect(() => {
-    if (open && destination.catalogIsCurrent && targetFactoryId) {
+    if (open && destination.catalogReady && targetFactoryId) {
       void preloadSessionRepositories({ userId, workspaceId, factoryId: targetFactoryId }).catch(
         () => undefined,
       );
     }
-  }, [open, destination.catalogIsCurrent, targetFactoryId, userId, workspaceId]);
+  }, [open, destination.catalogReady, targetFactoryId, userId, workspaceId]);
 
   const [prompt, setPrompt] = useState(initialDraft?.prompt ?? "");
   const [manualDraftSpecification, setDraftSpecification] = useState(
@@ -805,9 +828,11 @@ function CreateSessionDialogBody({
   const [imageDrafts, setImageDrafts] = useState<SessionImageDraft[]>(
     initialDraft?.imageDrafts ?? [],
   );
+  const [isPromptDragActive, setIsPromptDragActive] = useState(false);
   const [attachmentMessage, setAttachmentMessage] = useState<string | null>(null);
   const [linearDraftUrl, setLinearUrl] = useState(initialDraft?.linearDraftUrl ?? "");
   const [linearFieldOpen, setLinearFieldOpen] = useState(initialDraft?.linearFieldOpen ?? false);
+  const [sessionOptionsOpen, setSessionOptionsOpen] = useState(false);
   const [githubRepositoryId, setGithubRepositoryId] = useState(
     initialDraft?.githubRepositoryId ?? "",
   );
@@ -862,7 +887,7 @@ function CreateSessionDialogBody({
   }, []);
 
   const repositoryCacheKey =
-    targetFactoryId && destination.catalogIsCurrent
+    targetFactoryId && destination.catalogReady
       ? { userId, workspaceId, factoryId: targetFactoryId }
       : null;
   const repositorySnapshot = useSessionRepositories(repositoryCacheKey);
@@ -1260,7 +1285,7 @@ function CreateSessionDialogBody({
     if (
       submitInFlightRef.current ||
       draftSubmittedRef.current ||
-      !destination.catalogIsCurrent ||
+      !destination.catalogReady ||
       launchConflictsWithRetry ||
       factoryConflictsWithRetry
     ) {
@@ -1570,6 +1595,10 @@ function CreateSessionDialogBody({
       const scopeCurrent = dialogContextRef.current.scopeKey === attempt.scopeKey;
       submitInFlightRef.current = false;
       const code = error instanceof Error && "code" in error ? error.code : undefined;
+      const status =
+        error instanceof Error && "status" in error && typeof error.status === "number"
+          ? error.status
+          : undefined;
       const requestAlreadyCreated = code === "session_request_conflict";
       const knownRejection =
         error instanceof Error && "creationRejected" in error && error.creationRejected === true;
@@ -1597,6 +1626,9 @@ function CreateSessionDialogBody({
       ) {
         invalidateSessionRepositoryCache(workspaceId, attempt.input.factoryId);
         if (scopeCurrent) invalidateOverrideChoice();
+      }
+      if (code === "factory_archived" || code === "factory_access_denied" || status === 404) {
+        destination.reload();
       }
       if (
         scopeCurrent &&
@@ -1680,10 +1712,60 @@ function CreateSessionDialogBody({
     manualOverrideChoice,
   );
   const dialogDisabled = isSubmitting || unconfirmed;
-  const factoryOptions = destination.catalog?.factories;
+  const atImageLimit = imageDrafts.length >= maxSessionAttachments;
+  const canDropImages = scopeOptionsReady && !dialogDisabled && !atImageLimit;
+  const showPromptDropTarget = isPromptDragActive && canDropImages;
+
+  useEffect(() => {
+    if (!open) setIsPromptDragActive(false);
+  }, [open]);
+
+  useEffect(() => {
+    if (!isPromptDragActive) return;
+    const clearDragState = () => setIsPromptDragActive(false);
+    window.addEventListener("dragend", clearDragState);
+    window.addEventListener("drop", clearDragState);
+    return () => {
+      window.removeEventListener("dragend", clearDragState);
+      window.removeEventListener("drop", clearDragState);
+    };
+  }, [isPromptDragActive]);
+
+  function handlePromptDragEnter(event: React.DragEvent<HTMLDivElement>) {
+    if (!hasDraggedFiles(event.dataTransfer)) return;
+    if (!canDropImages) return;
+    setIsPromptDragActive(true);
+  }
+
+  function handlePromptDragOver(event: React.DragEvent<HTMLDivElement>) {
+    if (!hasDraggedFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = canDropImages ? "copy" : "none";
+    if (canDropImages && !isPromptDragActive) setIsPromptDragActive(true);
+  }
+
+  function handlePromptDragLeave(event: React.DragEvent<HTMLDivElement>) {
+    if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) {
+      return;
+    }
+    setIsPromptDragActive(false);
+  }
+
+  function handlePromptDrop(event: React.DragEvent<HTMLDivElement>) {
+    setIsPromptDragActive(false);
+    const files = extractDroppedFiles(event.dataTransfer);
+    if (files.length === 0 && !hasDraggedFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    if (!scopeOptionsReady || dialogDisabled) return;
+    if (files.length > 0) handleImageFiles(files);
+  }
+
+  const factoryOptions = destination.factories;
   const factoryUnavailable = Boolean(factoryOptions?.length && destination.unavailable);
   const chooseFactory =
-    !!factoryOptions?.length && (factoryOptions.length > 1 || !destination.factory);
+    destination.editable &&
+    !!factoryOptions?.length &&
+    (factoryOptions.length > 1 || !destination.factory);
   const fixedWorkflowLabel = factoryConflictsWithRetry
     ? undefined
     : unconfirmedAttempt && !launchConflictsWithRetry
@@ -1749,6 +1831,36 @@ function CreateSessionDialogBody({
       snapshot={repositorySnapshot}
     />
   ) : null;
+  const stagesSummary =
+    selectedStageIds.length === stageOptions.length
+      ? stageOptions.length === 1
+        ? "1 stage selected"
+        : `All ${stageOptions.length} stages`
+      : selectedStageIds.length === 0
+        ? "No stages selected"
+        : `${selectedStageIds.length} of ${stageOptions.length} stages`;
+  // Phones collapse the optional settings behind one row; its summary names the current choices.
+  const sessionOptionsSummary = !repositorySnapshot.data
+    ? repositorySnapshot.error
+      ? "Session options unavailable"
+      : "Loading session options…"
+    : [
+        fixedRepository
+          ? null
+          : (repositorySelectOptions.find(({ value }) => value === selectedGithubRepositoryId)
+              ?.label ??
+            (repositorySelectOptions.length ? "Choose a repository" : "No repository")),
+        showWorkflowChoice
+          ? (eligibleWorkflowOptions.find(
+              ({ activationId }) => activationId === workflowActivationId,
+            )?.label ?? defaultWorkflowOption.label)
+          : null,
+        stageOptions.length ? stagesSummary : null,
+        draftSpecification ? "Draft a specification" : null,
+        overrideTarget ? "Routing override" : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
 
   return (
     <Dialog
@@ -1764,9 +1876,17 @@ function CreateSessionDialogBody({
         title={
           <span className="type-section-title block sm:text-[24px] sm:leading-8">New session</span>
         }
+        variant="sheet"
         onCloseAutoFocus={onCloseAutoFocus}
         onEscapeKeyDown={(event) => {
-          if (document.getElementById(factoryFieldId)?.getAttribute("aria-expanded") === "true") {
+          // An open select (factory, repository, workflow, routing) handles its own Escape; on
+          // phones it is a sheet over this one, so Escape must close only that sheet.
+          if (
+            document.getElementById(factoryFieldId)?.getAttribute("aria-expanded") === "true" ||
+            document.querySelector(
+              '[role="dialog"] [aria-haspopup="listbox"][aria-expanded="true"]',
+            )
+          ) {
             event.preventDefault();
           }
         }}
@@ -1776,15 +1896,17 @@ function CreateSessionDialogBody({
             errorRef.current?.focus();
           } else if (destination.editable && event.currentTarget instanceof HTMLElement) {
             event.preventDefault();
-            (
-              event.currentTarget.querySelector<HTMLElement>(`#${factoryFieldId}`) ??
-              event.currentTarget
-            ).focus({ preventScroll: true });
+            const factoryField =
+              event.currentTarget.querySelector<HTMLElement>(`#${factoryFieldId}`) ?? null;
+            const focusTarget =
+              factoryField ?? (targetFactoryName ? promptRef.current : null) ?? event.currentTarget;
+            focusTarget.focus({ preventScroll: true });
           }
         }}
       >
         <form
           className="flex min-h-0 flex-col"
+          onInvalidCapture={() => setSessionOptionsOpen(true)}
           onKeyDown={handleFormKeyDown}
           onSubmit={handleSubmit}
         >
@@ -1908,11 +2030,11 @@ function CreateSessionDialogBody({
               </div>
             ) : null}
             {destination.editable ? (
-              !destination.catalog ? (
+              destination.isLoading ? (
                 <p aria-busy="true" className="text-sm text-muted" role="status">
                   Loading factories…
                 </p>
-              ) : destination.catalog.error ? (
+              ) : destination.error ? (
                 <div
                   className="flex flex-wrap items-center justify-between gap-2 text-sm"
                   role="alert"
@@ -1922,7 +2044,7 @@ function CreateSessionDialogBody({
                     Reload factories
                   </button>
                 </div>
-              ) : destination.catalog.factories?.length === 0 ? (
+              ) : destination.factories?.length === 0 ? (
                 <p className="text-sm text-muted" role="status">
                   You can’t start a session in any active factory. Ask a workspace admin for access.
                 </p>
@@ -1971,7 +2093,24 @@ function CreateSessionDialogBody({
               <label className="text-[15px] font-semibold text-foreground" htmlFor="session-prompt">
                 Prompt
               </label>
-              <div className="ui-composer">
+              <div
+                className="ui-composer relative"
+                data-drag-active={showPromptDropTarget ? "true" : undefined}
+                onDragEnter={handlePromptDragEnter}
+                onDragLeave={handlePromptDragLeave}
+                onDragOver={handlePromptDragOver}
+                onDrop={handlePromptDrop}
+              >
+                {showPromptDropTarget ? (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 top-2 z-10 flex justify-center"
+                  >
+                    <span className="rounded-full border border-accent bg-sheet px-3 py-1 text-xs font-medium text-accent shadow-sm">
+                      Drop images to attach
+                    </span>
+                  </div>
+                ) : null}
                 <textarea
                   id="session-prompt"
                   disabled={dialogDisabled}
@@ -1988,7 +2127,7 @@ function CreateSessionDialogBody({
                       .filter((file): file is File => file !== null);
                     if (files.length > 0) handleImageFiles(files);
                   }}
-                  className="min-h-28 text-[15px] leading-6"
+                  className="min-h-28 text-[15px] leading-6 max-sm:h-[clamp(7rem,calc(var(--wallie-visual-viewport-height)_-_26rem),16rem)]"
                   placeholder="Describe the work…"
                   ref={promptRef}
                 />
@@ -2091,218 +2230,220 @@ function CreateSessionDialogBody({
               </p>
             ) : null}
 
-            {scopeOptionsReady ? repositoryField : null}
+            <SessionOptionsDisclosure
+              collapsible={scopeOptionsReady}
+              id="session-options"
+              onOpenChange={setSessionOptionsOpen}
+              open={sessionOptionsOpen}
+              summary={sessionOptionsSummary}
+            >
+              {scopeOptionsReady ? repositoryField : null}
 
-            {showWorkflowChoice ? (
-              <div className="min-w-0 space-y-2">
-                <SelectField
-                  disabled={
-                    isSubmitting ||
-                    draftSpecification ||
-                    overrideChoice !== null ||
-                    ((!factoryDefinitionDigest ||
-                      repositorySnapshot.isStale ||
-                      !workflowRepositoryAvailable) &&
-                      !workflowActivationId)
-                  }
-                  emptyOption={defaultWorkflowOption}
-                  label="Workflow"
-                  labelClassName="text-sm font-medium"
-                  onValueChange={setWorkflowActivationId}
-                  options={[
-                    ...(workflowSelectionUnavailable
-                      ? [
-                          {
-                            disabled: true,
-                            label: "Choose a current workflow",
-                            value: workflowActivationId,
-                          },
-                        ]
-                      : []),
-                    ...eligibleWorkflowOptions.map(({ activationId, label }) => ({
-                      label,
-                      value: activationId,
-                    })),
-                  ]}
-                  value={workflowActivationId}
-                  wrap
-                />
-                {workflowNotice ? (
-                  <p className="type-secondary text-warning" role="status">
-                    {workflowNotice}
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
-            {showStageStepper ? (
-              <div className="space-y-2">
-                <p className="text-sm font-medium" id="session-stages-label">
-                  Stages
-                </p>
-                <ol
-                  aria-labelledby="session-stages-label"
-                  className="flex flex-wrap items-center gap-x-1.5 gap-y-2"
-                >
-                  {stageOptions.map((stage, index) => (
-                    <li className="flex min-w-0 items-center gap-1.5" key={stage.id}>
-                      {index > 0 ? <ArrowRightIcon className="size-3.5 text-muted" /> : null}
-                      <span className="flex min-w-0 items-center gap-1.5 rounded-[6px] border border-border bg-sheet py-1 ps-1 pe-2.5 text-[13px] font-medium">
-                        <span
-                          aria-hidden="true"
-                          className="grid size-5 shrink-0 place-items-center rounded-[4px] bg-control-muted type-annotation font-semibold text-muted tabular-nums"
-                        >
-                          {index + 1}
-                        </span>
-                        <span className="min-w-0 wrap-anywhere">{stage.name}</span>
-                        {index === 0 && draftSpecification ? (
-                          <span className="rounded-[4px] bg-accent-soft px-1.5 type-annotation font-semibold text-accent">
-                            Spec
-                          </span>
-                        ) : null}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            ) : scopeOptionsReady && repositorySnapshot.data && stageOptions.length === 0 ? (
-              <p role="status">
-                This pipeline has no stages. Ask a workspace admin to configure it.
-              </p>
-            ) : scopeOptionsReady && repositorySnapshot.data ? (
-              <MultiSelectField
-                description="Uncheck stages to skip them."
-                disabled={dialogDisabled || repositorySnapshot.isStale}
-                emptyMessage="This pipeline has no stages. Ask a workspace admin to configure it."
-                error={selectedStageIds.length === 0 ? "Select at least one stage." : undefined}
-                id="session-stages"
-                label="Stages"
-                onValuesChange={(values) => {
-                  const selected = new Set(values);
-                  setExcludedStageIds(
-                    stageOptions
-                      .filter((stage) => !selected.has(stage.id))
-                      .map((stage) => stage.id),
-                  );
-                }}
-                options={stageOptions.map((stage) => ({
-                  description: stage.description || undefined,
-                  label: stage.name,
-                  value: stage.id,
-                }))}
-                summary={
-                  selectedStageIds.length === stageOptions.length
-                    ? stageOptions.length === 1
-                      ? "1 stage selected"
-                      : `All ${stageOptions.length} stages`
-                    : selectedStageIds.length === 0
-                      ? "No stages selected"
-                      : `${selectedStageIds.length} of ${stageOptions.length} stages`
-                }
-                values={selectedStageIds}
-              />
-            ) : null}
-
-            {!workflowLaunchRequested && (canDraftSpecification || draftSpecification) ? (
-              <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1 text-sm text-foreground">
-                <input
-                  aria-describedby="session-specification-description"
-                  aria-labelledby="session-specification-label"
-                  checked={draftSpecification}
-                  className="mt-1 size-4 shrink-0 accent-accent"
-                  disabled={
-                    isSubmitting ||
-                    unconfirmed ||
-                    overrideChoice !== null ||
-                    !!workflowActivationId ||
-                    (repositorySnapshot.isStale && !draftSpecification)
-                  }
-                  onChange={(event) => setDraftSpecification(event.target.checked)}
-                  type="checkbox"
-                />
-                <span>
-                  <span id="session-specification-label">
-                    Draft a specification in the first stage
-                  </span>
-                  <span
-                    id="session-specification-description"
-                    className={
-                      specificationUnavailable
-                        ? "mt-1 block text-xs text-danger"
-                        : "mt-1 block text-xs text-muted"
+              {showWorkflowChoice ? (
+                <div className="min-w-0 space-y-2">
+                  <SelectField
+                    disabled={
+                      isSubmitting ||
+                      draftSpecification ||
+                      overrideChoice !== null ||
+                      ((!factoryDefinitionDigest ||
+                        repositorySnapshot.isStale ||
+                        !workflowRepositoryAvailable) &&
+                        !workflowActivationId)
                     }
-                    role={specificationUnavailable ? "alert" : undefined}
+                    emptyOption={defaultWorkflowOption}
+                    label="Workflow"
+                    labelClassName="text-sm font-medium"
+                    onValueChange={setWorkflowActivationId}
+                    options={[
+                      ...(workflowSelectionUnavailable
+                        ? [
+                            {
+                              disabled: true,
+                              label: "Choose a current workflow",
+                              value: workflowActivationId,
+                            },
+                          ]
+                        : []),
+                      ...eligibleWorkflowOptions.map(({ activationId, label }) => ({
+                        label,
+                        value: activationId,
+                      })),
+                    ]}
+                    value={workflowActivationId}
+                    wrap
+                  />
+                  {workflowNotice ? (
+                    <p className="type-secondary text-warning" role="status">
+                      {workflowNotice}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+              {showStageStepper ? (
+                <div className="space-y-2">
+                  <p className="text-sm font-medium" id="session-stages-label">
+                    Stages
+                  </p>
+                  <ol
+                    aria-labelledby="session-stages-label"
+                    className="flex flex-wrap items-center gap-x-1.5 gap-y-2"
                   >
-                    {specificationUnavailable
-                      ? specificationReadiness
-                      : overrideChoice
-                        ? "Use the routing policy to draft a specification."
-                        : `${firstSelectedStageName ?? "The first stage"} writes a specification without changing code and can ask you clarifying questions.${showStageStepper ? "" : " No stage is added."}`}
-                  </span>
-                </span>
-              </label>
-            ) : null}
-            {overrideTargets.length || overrideChoice ? (
-              <fieldset className="min-w-0 space-y-3 rounded-md border border-border p-3">
-                <legend className="px-1 text-sm font-medium">Routing override</legend>
-                <SelectField
-                  disabled={isSubmitting || unconfirmed || repositorySnapshot.isStale}
-                  emptyOption={{ label: "Use routing policy", value: "" }}
-                  label={overrideStageScoped ? "Routing for one stage" : "Routing for this session"}
-                  labelClassName="text-sm font-medium"
-                  onValueChange={(target) => {
-                    if (target) setOverrideChoice({ scope: overrideScope, target });
-                    else {
-                      setOverrideChoice(null);
-                      setOverrideReason("");
-                    }
+                    {stageOptions.map((stage, index) => (
+                      <li className="flex min-w-0 items-center gap-1.5" key={stage.id}>
+                        {index > 0 ? <ArrowRightIcon className="size-3.5 text-muted" /> : null}
+                        <span className="flex min-w-0 items-center gap-1.5 rounded-[6px] border border-border bg-sheet py-1 ps-1 pe-2.5 text-[13px] font-medium">
+                          <span
+                            aria-hidden="true"
+                            className="grid size-5 shrink-0 place-items-center rounded-[4px] bg-control-muted type-annotation font-semibold text-muted tabular-nums"
+                          >
+                            {index + 1}
+                          </span>
+                          <span className="min-w-0 wrap-anywhere">{stage.name}</span>
+                          {index === 0 && draftSpecification ? (
+                            <span className="rounded-[4px] bg-accent-soft px-1.5 type-annotation font-semibold text-accent">
+                              Spec
+                            </span>
+                          ) : null}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              ) : scopeOptionsReady && repositorySnapshot.data && stageOptions.length === 0 ? (
+                <p role="status">
+                  This pipeline has no stages. Ask a workspace admin to configure it.
+                </p>
+              ) : scopeOptionsReady && repositorySnapshot.data ? (
+                <MultiSelectField
+                  description="Uncheck stages to skip them."
+                  disabled={dialogDisabled || repositorySnapshot.isStale}
+                  emptyMessage="This pipeline has no stages. Ask a workspace admin to configure it."
+                  error={selectedStageIds.length === 0 ? "Select at least one stage." : undefined}
+                  id="session-stages"
+                  label="Stages"
+                  onValuesChange={(values) => {
+                    const selected = new Set(values);
+                    setExcludedStageIds(
+                      stageOptions
+                        .filter((stage) => !selected.has(stage.id))
+                        .map((stage) => stage.id),
+                    );
                   }}
-                  options={[
-                    ...(overrideNeedsSelection
-                      ? [{ disabled: true, label: "Choose again", value: "review" }]
-                      : []),
-                    ...overrideTargets.map((target) => ({
-                      label: overrideTargetLabel(target),
-                      value: routingTargetKey(target, overrideStageScoped),
-                    })),
-                  ]}
-                  value={
-                    overrideTarget
-                      ? routingTargetKey(overrideTarget, overrideStageScoped)
-                      : overrideNeedsSelection
-                        ? "review"
-                        : ""
-                  }
-                  wrap
+                  options={stageOptions.map((stage) => ({
+                    description: stage.description || undefined,
+                    label: stage.name,
+                    value: stage.id,
+                  }))}
+                  summary={stagesSummary}
+                  values={selectedStageIds}
                 />
-                {overrideStageScoped ? (
-                  <p className="type-secondary text-muted">
-                    This factory routes each stage by the rule for its own slug. An override
-                    replaces that choice for the stage it names; other stages keep the policy.
-                  </p>
-                ) : null}
-                {overrideNeedsSelection && !unconfirmed ? (
-                  <p className="type-secondary text-warning" role="status">
-                    Choose a routing override again or use the routing policy.
-                  </p>
-                ) : null}
-                {overrideTarget ? (
-                  <label className="block space-y-1.5">
-                    <span className="block text-sm font-medium">Reason for override</span>
-                    <textarea
-                      className="ui-textarea w-full"
-                      disabled={isSubmitting || unconfirmed || repositorySnapshot.isStale}
-                      maxLength={500}
-                      onChange={(event) => setOverrideReason(event.target.value)}
-                      required
-                      rows={2}
-                      value={overrideReason}
-                    />
-                  </label>
-                ) : null}
-              </fieldset>
-            ) : null}
+              ) : null}
+
+              {!workflowLaunchRequested && (canDraftSpecification || draftSpecification) ? (
+                <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1 text-sm text-foreground">
+                  <input
+                    aria-describedby="session-specification-description"
+                    aria-labelledby="session-specification-label"
+                    checked={draftSpecification}
+                    className="mt-1 size-4 shrink-0 accent-accent"
+                    disabled={
+                      isSubmitting ||
+                      unconfirmed ||
+                      overrideChoice !== null ||
+                      !!workflowActivationId ||
+                      (repositorySnapshot.isStale && !draftSpecification)
+                    }
+                    onChange={(event) => setDraftSpecification(event.target.checked)}
+                    type="checkbox"
+                  />
+                  <span>
+                    <span id="session-specification-label">
+                      Draft a specification in the first stage
+                    </span>
+                    <span
+                      id="session-specification-description"
+                      className={
+                        specificationUnavailable
+                          ? "mt-1 block text-xs text-danger"
+                          : "mt-1 block text-xs text-muted"
+                      }
+                      role={specificationUnavailable ? "alert" : undefined}
+                    >
+                      {specificationUnavailable
+                        ? specificationReadiness
+                        : overrideChoice
+                          ? "Use the routing policy to draft a specification."
+                          : `${firstSelectedStageName ?? "The first stage"} writes a specification without changing code and can ask you clarifying questions.${showStageStepper ? "" : " No stage is added."}`}
+                    </span>
+                  </span>
+                </label>
+              ) : null}
+              {overrideTargets.length || overrideChoice ? (
+                <fieldset className="min-w-0 space-y-3 rounded-md border border-border p-3">
+                  <legend className="px-1 text-sm font-medium">Routing override</legend>
+                  <SelectField
+                    disabled={isSubmitting || unconfirmed || repositorySnapshot.isStale}
+                    emptyOption={{ label: "Use routing policy", value: "" }}
+                    label={
+                      overrideStageScoped ? "Routing for one stage" : "Routing for this session"
+                    }
+                    labelClassName="text-sm font-medium"
+                    onValueChange={(target) => {
+                      if (target) setOverrideChoice({ scope: overrideScope, target });
+                      else {
+                        setOverrideChoice(null);
+                        setOverrideReason("");
+                      }
+                    }}
+                    options={[
+                      ...(overrideNeedsSelection
+                        ? [{ disabled: true, label: "Choose again", value: "review" }]
+                        : []),
+                      ...overrideTargets.map((target) => ({
+                        label: overrideTargetLabel(target),
+                        value: routingTargetKey(target, overrideStageScoped),
+                      })),
+                    ]}
+                    value={
+                      overrideTarget
+                        ? routingTargetKey(overrideTarget, overrideStageScoped)
+                        : overrideNeedsSelection
+                          ? "review"
+                          : ""
+                    }
+                    wrap
+                  />
+                  {overrideStageScoped ? (
+                    <p className="type-secondary text-muted">
+                      This factory routes each stage by the rule for its own slug. An override
+                      replaces that choice for the stage it names; other stages keep the policy.
+                    </p>
+                  ) : null}
+                  {overrideNeedsSelection && !unconfirmed ? (
+                    <p className="type-secondary text-warning" role="status">
+                      Choose a routing override again or use the routing policy.
+                    </p>
+                  ) : null}
+                  {overrideTarget ? (
+                    <label className="block space-y-1.5">
+                      <span className="block text-sm font-medium">Reason for override</span>
+                      <textarea
+                        className="ui-textarea w-full"
+                        disabled={isSubmitting || unconfirmed || repositorySnapshot.isStale}
+                        maxLength={500}
+                        onChange={(event) => setOverrideReason(event.target.value)}
+                        required
+                        rows={2}
+                        value={overrideReason}
+                      />
+                    </label>
+                  ) : null}
+                </fieldset>
+              ) : null}
+            </SessionOptionsDisclosure>
           </div>
-          <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
+          <DialogFooter className="mt-0 shrink-0 flex-wrap items-center border-t border-border pt-3 max-sm:mt-0 max-sm:items-stretch">
             {draftHasEdits ? (
               <button
                 type="button"
@@ -2311,7 +2452,7 @@ function CreateSessionDialogBody({
                   onClose();
                   onReset();
                 }}
-                className="me-auto min-h-11 rounded px-0.5 text-[13px] text-muted underline underline-offset-2 hover:text-danger focus-visible:outline-2 focus-visible:outline-offset-2 disabled:no-underline sm:min-h-9"
+                className="me-auto min-h-11 rounded px-0.5 text-[13px] text-muted underline max-sm:mx-auto underline-offset-2 hover:text-danger focus-visible:outline-2 focus-visible:outline-offset-2 disabled:no-underline sm:min-h-9"
               >
                 Discard draft
               </button>
@@ -2320,7 +2461,7 @@ function CreateSessionDialogBody({
               type="button"
               disabled={isSubmittingHere || hasActiveAttachmentOperation}
               onClick={() => onClose()}
-              className="ui-button min-h-11 sm:min-h-9"
+              className="ui-button min-h-11 max-sm:hidden sm:min-h-9"
             >
               Close
             </button>
@@ -2330,7 +2471,7 @@ function CreateSessionDialogBody({
               disabled={
                 unconfirmed
                   ? isSubmitting ||
-                    !destination.catalogIsCurrent ||
+                    !destination.catalogReady ||
                     launchConflictsWithRetry ||
                     factoryConflictsWithRetry
                   : specificationUnavailable ||
@@ -2350,7 +2491,7 @@ function CreateSessionDialogBody({
                       stageCount: stageOptions.length,
                     })
               }
-              className="ui-button-primary min-h-11 sm:min-h-9"
+              className="ui-button-primary min-h-11 max-sm:h-12 sm:min-h-9"
             >
               <ActionButtonLabel
                 idle={unconfirmed ? "Retry original request" : "Start session"}
@@ -2358,15 +2499,10 @@ function CreateSessionDialogBody({
                 pendingLabel={unconfirmed ? "Retrying…" : "Starting…"}
               />
               {submitShortcutHint ? (
-                <kbd
-                  aria-hidden="true"
-                  className="ms-2 hidden rounded-[4px] bg-current/15 px-1 font-sans type-annotation font-medium sm:inline-block"
-                >
-                  {submitShortcutHint}
-                </kbd>
+                <ShortcutHint className="ms-2" keys={[submitShortcutHint]} tone="on-primary" />
               ) : null}
             </button>
-          </footer>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

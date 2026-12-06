@@ -6,7 +6,7 @@ import { Legend } from "@/components/insights/legend";
 import { Stepper, type StepperStep } from "@/components/insights/lists";
 import { SegmentBar } from "@/components/insights/marks";
 import type { VerdictProps } from "@/components/insights/verdict";
-import { ContentSection } from "@/components/ui/page-sections";
+import { ContentSection, EmptyState } from "@/components/ui/page-sections";
 import { agentRunStatusValue, Status } from "@/components/ui/status";
 import type { WorkspaceRunCatalogItem } from "@/features/wallie/run-catalog";
 import {
@@ -309,7 +309,7 @@ export function BenchmarkSuitesTable({
     );
   return (
     <div className="ui-sheet">
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className={tableClass}>
           <caption className="sr-only">Benchmark suites</caption>
           <thead>
@@ -446,7 +446,7 @@ export function RecentRunsForCapture({
             again.
           </p>
         ) : runs.length ? (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className={tableClass}>
               <caption className="sr-only">Recent successful runs</caption>
               <thead>
@@ -499,10 +499,13 @@ export function RecentRunsForCapture({
             </table>
           </div>
         ) : (
-          <p className="type-secondary px-4 py-5 text-muted sm:px-5">
-            No successful runs yet. Runs that ended in an error or were canceled can also become
-            tasks: browse all runs to find them.
-          </p>
+          <EmptyState
+            density="compact"
+            description="Runs that ended in an error or were canceled can also become tasks: browse all runs to find them."
+            illustration="runs-idle"
+            surface="embedded"
+            title="No successful runs yet"
+          />
         )}
         <div className="border-t border-border px-4 py-4 sm:px-5">
           <p className="type-secondary rounded-md bg-accent-soft px-3.5 py-2.5 text-accent">

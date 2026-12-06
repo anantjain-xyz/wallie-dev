@@ -54,11 +54,13 @@ provider -> E2B -> Template**):
 E2B_API_KEY=e2b_... pnpm exec tsx scripts/build-e2b-template.ts wallie-8gb 8192 2
 ```
 
-The script extends E2B's base image, which already provides what Wallie's
-sandbox setup expects: `apt`, `sudo`, `npm`, and the `user` home directory. A
-template built another way must provide the same. Session sandboxes and the
-repository capability check both start from the saved template, so the check
-exercises the size real runs get. Wallie does not verify the name when the
+The script extends E2B's base image—which already provides `apt`, `sudo`,
+`npm`, and the `user` home directory—and pre-installs Node 22 with Corepack's
+`pnpm` shim enabled so runs start with `pnpm` already on `PATH` (sandbox setup
+also enables `pnpm` via Corepack for existing templates that do not bake it in).
+A template built another way must provide the same base tools. Session sandboxes
+and the repository capability check both start from the saved template, so the
+check exercises the size real runs get. Wallie does not verify the name when the
 connection is saved; a missing or inaccessible template fails sandbox creation
 with E2B's error.
 

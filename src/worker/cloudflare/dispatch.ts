@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { DEFAULT_WORKER_JOB_TIMEOUT_MS } from "@/env/worker";
 import { WorkerAttemptDeadlineError } from "@/lib/pipeline/worker-attempt-deadline";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 
@@ -148,13 +149,26 @@ export async function dispatchWork(
       .limit(100);
     if (pending.error) throw new Error("Could not load pending dispatches.");
     for (const dispatch of pending.data ?? []) await safely(() => deliverJob(dispatch));
-    for (let slot = 0; slot < config.maxConcurrent; slot++) {
-      const claimed = await admin.rpc("claim_next_worker_dispatch", {
+    let timeoutMs = config.timeoutMs;
+    const claim = () =>
+      admin.rpc("claim_next_worker_dispatch", {
         p_max_concurrent: config.maxConcurrent,
         p_default_workspace_limit: 2,
-        p_timeout_ms: config.timeoutMs,
+        p_timeout_ms: timeoutMs,
         accept_benchmark_trials: true,
       });
+    for (let slot = 0; slot < config.maxConcurrent; slot++) {
+      let claimed = await claim();
+      // A database that predates the 24-hour ceiling rejects a longer deadline.
+      // Keep dispatching at the portable one until its migration is applied.
+      if (
+        claimed.error?.message === "Invalid worker dispatch limits" &&
+        timeoutMs > DEFAULT_WORKER_JOB_TIMEOUT_MS
+      ) {
+        console.warn("[cloudflare-dispatch] database rejects the configured attempt deadline");
+        timeoutMs = DEFAULT_WORKER_JOB_TIMEOUT_MS;
+        claimed = await claim();
+      }
       if (claimed.error) throw new Error("Could not claim workflow dispatch.");
       const dispatch = claimed.data?.[0];
       if (!dispatch) break;

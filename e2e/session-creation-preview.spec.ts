@@ -456,7 +456,10 @@ for (const mobile of [false, true]) {
     });
     if (mobile)
       await page.screenshot({ path: ".wallie/screenshots/creation-rejected-mobile-viewport.png" });
-    await page.getByRole("button", { name: "Close", exact: true }).click();
+    // Phones close the sheet with its title-row X; the footer Close is desktop only.
+    await page
+      .getByRole("button", { name: mobile ? "Close dialog" : "Close", exact: true })
+      .click();
     await expect(page.getByRole("heading", { name: "Sessions", exact: true })).toBeVisible();
     expect(requests).toHaveLength(1);
   });

@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
-import { BlockedNote } from "@/components/ui/page-sections";
+import { BlockedNote, EmptyState } from "@/components/ui/page-sections";
 import { Status, type StatusValue } from "@/components/ui/status";
 import type { GovernanceData } from "@/features/factory-governance/governance-data";
 import { requestAccess } from "./access-request";
@@ -496,9 +496,17 @@ export function MachineTokensSection({
           ) : null}
         </ul>
       ) : issuable.length || !blocked ? (
-        <p className="type-secondary p-4 text-muted sm:p-5">
-          {paged ? "No more machine tokens." : "No machine tokens yet."}
-        </p>
+        <EmptyState
+          density="compact"
+          description={
+            paged
+              ? "You’ve seen every token for this grant."
+              : "Issue a token when a machine needs to call Wallie on this grant’s behalf."
+          }
+          illustration={paged ? "page-end" : "shield-idle"}
+          surface="embedded"
+          title={paged ? "No more machine tokens." : "No machine tokens yet."}
+        />
       ) : null}
       {footer ? <div className="min-w-0 px-4 py-3 sm:px-5">{footer}</div> : null}
     </AccessFormSection>

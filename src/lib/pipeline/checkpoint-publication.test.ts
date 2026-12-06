@@ -198,6 +198,10 @@ function makeState(input: { noCode?: boolean; prepared?: boolean } = {}) {
       state.publication!.lease_expires_at = null;
       return request(response(true));
     }
+    if (name === "claim_session_pr_sync") {
+      state.events.push("claim_pr");
+      return request(response(null));
+    }
     throw new Error(`Unexpected RPC ${name}`);
   });
   const from = vi.fn((table: string) => {
@@ -627,4 +631,53 @@ it("does not replace immutable original output when releasing a failed publicati
   });
   expect(state.artifacts).toEqual([]);
   expect(mocked.push).toHaveBeenCalledOnce();
+});
+
+it("skips inline canonical PR drain in publishSessionCheckpoint and still returns adopted if the caller signal aborts after commit", async () => {
+  const { state, rpc, publish } = makeState();
+  const caller = new AbortController();
+  const baseRpc = rpc.getMockImplementation()!;
+  rpc.mockImplementation((name: string, args: Record<string, unknown> = {}) => {
+    const result = baseRpc(name, args);
+    if (name === "adopt_session_checkpoint_publication") {
+      caller.abort(new Error("Attempt deadline elapsed right after adoption"));
+    }
+    return result;
+  });
+  expect(await publish({ signal: caller.signal })).toBe("adopted");
+  expect(state.events).not.toContain("claim_pr");
+  expect(rpc).not.toHaveBeenCalledWith("claim_session_pr_sync", expect.anything());
+});
+
+it("propagates caller abort from publishSessionCheckpoint when adoption did not commit", async () => {
+  const { state, publish } = makeState();
+  const caller = new AbortController();
+  mocked.push.mockImplementationOnce(async (args: RetainedSourceRestoreInput) => {
+    await args.beforePush?.();
+    caller.abort(new Error("Session cancelled before adoption"));
+    args.signal?.throwIfAborted();
+    return args.retainedRef;
+  });
+  await expect(publish({ signal: caller.signal })).rejects.toThrow(
+    "Session cancelled before adoption",
+  );
+  expect(state.artifacts).toEqual([]);
+});
+
+it("drains canonical PRs after crash-recovered adoption by default and skips when prDrain is skip", async () => {
+  const first = makeState({ prepared: true });
+  expect(await drainCheckpointPublications(first.admin, { runId, limit: 1 })).toEqual({
+    adopted: 1,
+    failed: 0,
+  });
+  expect(first.rpc).toHaveBeenCalledWith("claim_session_pr_sync", { p_session_id: "session" });
+
+  const second = makeState({ prepared: true });
+  expect(
+    await drainCheckpointPublications(second.admin, { runId, limit: 1, prDrain: "skip" }),
+  ).toEqual({
+    adopted: 1,
+    failed: 0,
+  });
+  expect(second.rpc).not.toHaveBeenCalledWith("claim_session_pr_sync", expect.anything());
 });

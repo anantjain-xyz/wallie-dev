@@ -59,14 +59,13 @@ export type ParsedOpenCodeLine = {
 // Sandbox setup writes the approved checkout token to the original home. Bind
 // the GitHub HTTPS helper to that file before OpenCode changes HOME.
 /**
- * Wallie hands the agent run-scoped files outside the checkout under `/tmp`
- * (the validation plan, the memory proposal, and session attachments).
- * OpenCode defaults `external_directory` to "ask", and `opencode run` rejects
- * every ask, so writing those files fails and ends the turn. OpenCode matches
- * this permission on the parent directory (`/tmp/*`), so that is the narrowest
- * rule covering them. The sandbox, not this rule, is the isolation boundary.
+ * OpenCode defaults `external_directory` to "ask", and non-interactive
+ * `opencode run` auto-rejects every ask, ending the turn with exit code 0.
+ * Wallie hands the agent run-scoped files under `/tmp` (validation plans,
+ * memory proposals, attachments) and agents routinely inspect toolchain paths
+ * outside the checkout. The sandbox, not this rule, is the isolation boundary.
  */
-export const OPENCODE_RUN_PERMISSION = { external_directory: { "/tmp/*": "allow" } } as const;
+export const OPENCODE_RUN_PERMISSION = { external_directory: "allow" } as const;
 
 export const openCodeGitCredentialConfig = {
   GIT_CONFIG_COUNT: "2",
@@ -349,12 +348,14 @@ export class OpenCodeRunner implements AgentRunner {
     const messageText = new Map<string, Map<string, string>>();
     const tools = new ToolEventTracker();
     let lastStep: { messageId: string | undefined; reason: string | undefined } | undefined;
+    let rejectedPermissionTool: string | undefined;
 
     const handleLine = (line: string): AgentEvent[] => {
       const parsed = parseOpenCodeLine(mcp ? safety.redact(line) : line, secrets);
       if (!parsed) return [];
       if (parsed.sessionId) lastSessionId = parsed.sessionId;
       if (parsed.step) {
+        if (parsed.step.kind === "start") rejectedPermissionTool = undefined;
         lastStep = {
           messageId: parsed.messageId,
           reason: parsed.step.kind === "finish" ? parsed.step.reason : undefined,
@@ -411,8 +412,23 @@ export class OpenCodeRunner implements AgentRunner {
         return event;
       });
       const tracked = events.flatMap((event) => {
-        if (event.type === "tool_use") return tools.start(event);
-        if (event.type === "tool_result") return tools.finish(event);
+        if (event.type === "tool_use") {
+          rejectedPermissionTool = undefined;
+          return tools.start(event);
+        }
+        if (event.type === "tool_result") {
+          const finished = tools.finish(event);
+          if (finished.some((entry) => entry.type === "tool_result")) {
+            rejectedPermissionTool =
+              event.status === "error" && OPENCODE_PERMISSION_REJECTION_PATTERN.test(event.output)
+                ? event.tool
+                : undefined;
+          }
+          return finished;
+        }
+        if (event.type === "progress" || event.type === "text") {
+          rejectedPermissionTool = undefined;
+        }
         if (event.type === "error") {
           deferredErrors.push(event);
           return [];
@@ -537,6 +553,17 @@ export class OpenCodeRunner implements AgentRunner {
         ? messageText.get(lastStep.messageId)
         : undefined;
     const finalOutput = finalParts ? [...finalParts.values()].join("\n") : undefined;
+    if (!finalOutput?.trim() && rejectedPermissionTool) {
+      if (failedCompletion) yield failedCompletion;
+      yield {
+        type: "error",
+        message: redactSecrets(
+          `OpenCode aborted after auto-rejecting a permission request for "${rejectedPermissionTool}" in non-interactive mode.`,
+          secrets,
+        ),
+      };
+      return;
+    }
     yield {
       type: "completion",
       taskComplete: true,
@@ -548,6 +575,8 @@ export class OpenCodeRunner implements AgentRunner {
 }
 
 const MODEL_CATALOG_TIMEOUT_MS = 30_000;
+const OPENCODE_PERMISSION_REJECTION_PATTERN =
+  /\bThe user rejected permission to use this specific tool call\.?/i;
 
 /** Settle with `work`, or reject as soon as `signal` aborts. */
 async function beforeAbort<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -801,7 +830,7 @@ function openCodeErrorMessage(error: unknown): string | undefined {
 
 type ToolCapture = { truncated: boolean };
 
-function serializeToolInput(
+export function serializeToolInput(
   input: unknown,
   secrets: Array<string | undefined>,
 ): Pick<Extract<AgentEvent, { type: "tool_use" }>, "input" | "captureTruncated"> {

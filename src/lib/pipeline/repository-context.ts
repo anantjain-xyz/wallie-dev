@@ -1,6 +1,7 @@
 import "server-only";
 
 import { mintSandboxRepositoryToken } from "@/features/github/sandbox-token";
+import { fetchRefusingRedirects } from "@/lib/http/refuse-redirects";
 import type { SandboxHandle } from "@/lib/sandbox/types";
 import type { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -68,10 +69,9 @@ export async function materializeFactoryRepositoryContext(input: {
       signal?.throwIfAborted();
       // Look up the commit by numeric ID. A public repository that reuses a
       // stale owner/name must not supply a different context tree.
-      const response = await fetch(
+      const response = await fetchRefusingRedirects(
         `https://api.github.com/repositories/${repository.repo_id}/commits/${expectedCommit ?? "HEAD"}`,
         {
-          redirect: "error",
           headers: {
             Accept: "application/vnd.github+json",
             Authorization: `Bearer ${token}`,

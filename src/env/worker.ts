@@ -1,5 +1,20 @@
 import { z } from "zod";
 
+/**
+ * Ceiling for one attempt: the longest sandbox lifetime that E2B, Vercel and
+ * Daytona all grant on a paid plan. The database enforces the same bound.
+ */
+export const MAX_WORKER_JOB_TIMEOUT_MS = 24 * 60 * 60_000;
+/** Fits every supported sandbox plan, including the free ones. */
+export const DEFAULT_WORKER_JOB_TIMEOUT_MS = 30 * 60_000;
+
+export const workerJobTimeoutMsSchema = z.coerce
+  .number()
+  .int()
+  .positive()
+  .max(MAX_WORKER_JOB_TIMEOUT_MS)
+  .default(DEFAULT_WORKER_JOB_TIMEOUT_MS);
+
 export const workerRunCaptureEnvSchema = z.object({
   WALLIE_ORDERED_RUN_CAPTURE_ENABLED: z
     .enum(["true", "false"])
@@ -10,7 +25,7 @@ export const workerRunCaptureEnvSchema = z.object({
 export const workerControlEnvSchema = workerRunCaptureEnvSchema.extend({
   WORKER_JOB_TIMEOUT_MS: z.preprocess(
     (value) => (value === "" ? undefined : value),
-    z.coerce.number().int().positive().max(1_800_000).default(1_800_000),
+    workerJobTimeoutMsSchema,
   ),
   WORKER_CONTROL_SOCKET: z.preprocess(
     (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),

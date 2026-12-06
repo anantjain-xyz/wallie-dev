@@ -13,10 +13,19 @@ import {
   previousLabel,
   revertBreakdown,
   revertOf,
+  revertTile,
   type RevertSummary,
   type ScorerSignal,
 } from "./analytics-model";
-import { Panel, SheetFoot, SheetNote, TextLink, type AnalyticsSectionProps } from "./analytics-ui";
+import {
+  Panel,
+  SectionDisclosure,
+  SheetFoot,
+  SheetNote,
+  summaryNote,
+  TextLink,
+  type AnalyticsSectionProps,
+} from "./analytics-ui";
 
 export type ScorerPanel = {
   /** null: the read failed. */
@@ -58,6 +67,17 @@ export function scorerSignal(
   };
 }
 
+/** The closed section's one line: the scorer pass rate, else the reverted PRs. */
+export function qualitySummary(periods: AnalyticsSectionProps["periods"], scorer: ScorerPanel) {
+  const totals = scorer.data?.trend?.totals;
+  if (totals && totals.decided_count > 0)
+    return `${formatPercent(totals.pass_count / totals.decided_count)} passed, ${formatCount(totals.pass_count)} of ${formatCount(totals.decided_count)} decided runs`;
+  const tile = revertTile(periods);
+  return tile.value !== null && tile.unit
+    ? `${tile.value} ${tile.unit} merged PRs reverted`
+    : summaryNote(tile.note, "Reverts unavailable");
+}
+
 /** "Is the work holding up": scorer verdicts on sampled runs, and PRs reverted after they merged. */
 export function AnalyticsQuality({
   periods,
@@ -68,22 +88,28 @@ export function AnalyticsQuality({
   factoryId,
 }: AnalyticsSectionProps & { scorer: ScorerPanel; workspaceSlug: string; factoryId: string }) {
   return (
-    <ContentSection
-      description="Scorer verdicts on sampled runs, and PRs reverted after they merged."
-      headingId="quality-heading"
-      id="quality"
+    <SectionDisclosure
+      defaultOpen
+      summary={qualitySummary(periods, scorer)}
       title="Is the work holding up"
     >
-      <div className="ui-sheet min-w-0 divide-y divide-border">
-        <ScorerVerdicts
-          factoryId={factoryId}
-          query={query}
-          scorer={scorer}
-          workspaceSlug={workspaceSlug}
-        />
-        <Reverts href={href} periods={periods} query={query} />
-      </div>
-    </ContentSection>
+      <ContentSection
+        description="Scorer verdicts on sampled runs, and PRs reverted after they merged."
+        headingId="quality-heading"
+        id="quality"
+        title="Is the work holding up"
+      >
+        <div className="ui-sheet min-w-0 divide-y divide-border">
+          <ScorerVerdicts
+            factoryId={factoryId}
+            query={query}
+            scorer={scorer}
+            workspaceSlug={workspaceSlug}
+          />
+          <Reverts href={href} periods={periods} query={query} />
+        </div>
+      </ContentSection>
+    </SectionDisclosure>
   );
 }
 

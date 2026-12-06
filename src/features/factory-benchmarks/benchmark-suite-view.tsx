@@ -333,7 +333,7 @@ export function SuiteTaskTable({
           Picked by tag: {selectionTags.join(", ")}
         </p>
       ) : null}
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className={tableClass}>
           <caption className="sr-only">Tasks in this revision</caption>
           <thead>
@@ -542,11 +542,15 @@ export function SuiteResultsTable({
   resultsScope?: "all" | "revision";
 }) {
   if (!comparisons.items.length) {
-    return <div className="ui-sheet px-4 py-5 sm:px-5">{empty}</div>;
+    return (
+      <div className="ui-sheet flex flex-col items-center px-6 py-8 text-center [&_p]:max-w-[46ch] [&_p]:text-muted">
+        {empty}
+      </div>
+    );
   }
   return (
     <div className="ui-sheet">
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className={tableClass}>
           <caption className="sr-only">Comparisons on this suite</caption>
           <thead>

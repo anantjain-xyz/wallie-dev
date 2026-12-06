@@ -62,3 +62,13 @@ it.each([false, true])("plays the mark only once per confirmation (reduced: %s)"
   rerender(approved);
   expect(animate).toHaveBeenCalledTimes(reduced ? 0 : 1);
 });
+
+it.each([
+  [{ jumpLabel: "Jump to decision" }, true],
+  [{ jumpLabel: "Jump to decision", status: "Approving…" }, false],
+  [{ jumpLabel: "Jump to clarification" }, false],
+  [{}, false],
+])("marks only a plain pending review as named by the decision bar (%j)", (props, named) => {
+  const { container } = render(<SessionReviewHandoff title="Review Plan v1" {...props} />);
+  expect(container.querySelector("section")?.hasAttribute("data-named-by-decision")).toBe(named);
+});

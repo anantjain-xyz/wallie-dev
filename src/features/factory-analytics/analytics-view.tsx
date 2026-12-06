@@ -7,6 +7,7 @@ import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 import type { ScoreTrendPanelData } from "@/lib/factory-evaluations/score-trends";
 import { workspaceAnalyticsPath, workspaceInboxPath } from "@/lib/routes";
+import { cn } from "@/lib/utils";
 
 import type { loadAnalyticsEvidence, loadAnalyticsPeriods } from "./analytics-data";
 import { AnalyticsCost } from "./analytics-cost";
@@ -72,14 +73,19 @@ export function analyticsPresets(
 ): { presets: AnalyticsPreset[]; preset: string } {
   const end = Math.floor(now.getTime() / DAY_MS) * DAY_MS;
   const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-  const presets = PRESET_DAYS.map((days) => ({
-    value: `${days}d`,
-    label: `${days}d`,
-    href:
-      days === 30
-        ? fieldsHref({ from: undefined, to: undefined })
-        : fieldsHref({ from: day(end - days * DAY_MS), to: day(end) }),
-  }));
+  const presets = PRESET_DAYS.map((days) => {
+    const from = day(end - days * DAY_MS);
+    const to = day(end);
+    const changes = days === 30 ? { from: undefined, to: undefined } : { from, to };
+    return {
+      value: `${days}d`,
+      label: `${days}d`,
+      href: fieldsHref(changes),
+      days,
+      changes,
+      rangeLabel: formatUtcRange(from, to, { endExclusive: true }),
+    };
+  });
   const explicit = search.from !== undefined || search.to !== undefined;
   const days = periodDays(query);
   const preset = !explicit
@@ -154,11 +160,12 @@ async function FilterRow({
   );
 }
 
-function SectionFallback({ title }: { title: string }) {
+function SectionFallback({ title, collapsed = false }: { title: string; collapsed?: boolean }) {
   return (
-    <div aria-busy="true" className="space-y-4">
+    <div aria-busy="true" className={cn("space-y-4", collapsed && "max-sm:py-3.5")}>
       <h2 className="type-section-title text-muted">{title}</h2>
-      <div className="ui-sheet h-40 animate-pulse" />
+      {/* A section that loads closed on phones keeps to its summary row's height. */}
+      <div className={cn("ui-sheet h-40 animate-pulse", collapsed && "max-sm:hidden")} />
     </div>
   );
 }
@@ -204,12 +211,19 @@ function AnalyticsHeader({
   exportMenu,
   title,
   description,
+  compactOnPhone = false,
 }: {
   back: ReactNode;
   selector: ReactNode;
   exportMenu: ReactNode;
   title: string;
   description: string;
+  /**
+   * Below sm the active Insights tab already names the page: keep the title
+   * for assistive tech only, drop the description, and put the actions on
+   * the title row.
+   */
+  compactOnPhone?: boolean;
 }) {
   return (
     <>
@@ -218,11 +232,18 @@ function AnalyticsHeader({
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {selector}
-            {exportMenu}
+            {/* On phones the report's filter summary row carries Export instead. */}
+            <div className={cn(compactOnPhone && "max-sm:hidden")}>{exportMenu}</div>
           </div>
         }
         actionsRightOnDesktop
-        className="mb-5"
+        className={cn(
+          "mb-5",
+          compactOnPhone &&
+            "max-sm:mb-4 max-sm:justify-end max-sm:[&_h1]:sr-only max-sm:[&>div:first-child>p]:hidden",
+          // Nothing is left to show on the phone header row.
+          compactOnPhone && !selector && "max-sm:mb-0",
+        )}
         description={description}
         title={title}
       />
@@ -264,6 +285,7 @@ export function AnalyticsView({
   const links = analyticsLinks({ workspaceSlug, factoryId: factory.id, query, scorerFields });
   const { presets, preset } = analyticsPresets(query, links.fieldsHref, search);
   const days = periodDays(query);
+  const exportMenu = <ExportMenu factoryId={factory.id} query={query} workspaceId={workspaceId} />;
   const filterProps = {
     action: links.action,
     core: links.core,
@@ -287,16 +309,18 @@ export function AnalyticsView({
     <PageContainer>
       <AnalyticsHeader
         back={null}
+        compactOnPhone
         description={
           factorySelector ? ANALYTICS_DESCRIPTION : `${factory.name}. ${ANALYTICS_DESCRIPTION}`
         }
-        exportMenu={<ExportMenu factoryId={factory.id} query={query} workspaceId={workspaceId} />}
+        exportMenu={exportMenu}
         selector={factorySelector}
         title="Analytics"
       />
-      <Suspense fallback={<div className="mb-6 h-[74px] border-y border-border" />}>
+      <Suspense fallback={<div className="mb-6 h-[74px] border-y border-border max-sm:h-[94px]" />}>
         <FilterRow
           {...filterProps}
+          exportMenu={exportMenu}
           environmentsRead={environmentsRead}
           periodsRead={reads.periodsRead}
         />
@@ -316,48 +340,16 @@ export function AnalyticsView({
           )}
         </Await>
       </Suspense>
+      {/*
+        Daily glance first (outcomes, what to do next, whether the work holds
+        up), then the deep analysis, which collapses to summary rows on phones.
+      */}
       <div className="space-y-10">
         <Suspense fallback={<SectionFallback title="Outcomes" />}>
           <Await read={reads.periodsRead}>
             {(periods) => <AnalyticsOutcomes periods={periods} query={query} />}
           </Await>
         </Suspense>
-        <Suspense fallback={<SectionFallback title="What produced the merges" />}>
-          <Await read={Promise.all([reads.periodsRead, reads.labelsRead])}>
-            {([periods, labels]) => (
-              <AnalyticsThroughput {...sectionBase} labels={labels} periods={periods} />
-            )}
-          </Await>
-        </Suspense>
-        <Suspense fallback={<SectionFallback title="Where the time goes" />}>
-          <Await read={reads.periodsRead}>
-            {(periods) => (
-              <AnalyticsSpeed {...sectionBase} labels={EMPTY_LABELS} periods={periods} />
-            )}
-          </Await>
-        </Suspense>
-        <Suspense fallback={<SectionFallback title="What it costs" />}>
-          <Await read={reads.periodsRead}>
-            {(periods) => (
-              <AnalyticsCost {...sectionBase} labels={EMPTY_LABELS} periods={periods} />
-            )}
-          </Await>
-        </Suspense>
-        <Suspense fallback={<SectionFallback title="Is the work holding up" />}>
-          <Await read={Promise.all([reads.periodsRead, reads.scorerRead])}>
-            {([periods, scorer]) => (
-              <AnalyticsQuality
-                {...sectionBase}
-                factoryId={factory.id}
-                labels={EMPTY_LABELS}
-                periods={periods}
-                scorer={scorerPanel(scorer)}
-                workspaceSlug={workspaceSlug}
-              />
-            )}
-          </Await>
-        </Suspense>
-        {reads.canary}
         <Suspense fallback={null}>
           <Await read={Promise.all([reads.periodsRead, reads.scorerRead, reads.canaryAlertHref])}>
             {([periods, scorer, routingAlertHref]) => (
@@ -376,7 +368,45 @@ export function AnalyticsView({
             )}
           </Await>
         </Suspense>
-        {reads.dataHealth}
+        <Suspense fallback={<SectionFallback title="Is the work holding up" />}>
+          <Await read={Promise.all([reads.periodsRead, reads.scorerRead])}>
+            {([periods, scorer]) => (
+              <AnalyticsQuality
+                {...sectionBase}
+                factoryId={factory.id}
+                labels={EMPTY_LABELS}
+                periods={periods}
+                scorer={scorerPanel(scorer)}
+                workspaceSlug={workspaceSlug}
+              />
+            )}
+          </Await>
+        </Suspense>
+        {reads.canary}
+        <div className="space-y-10 max-sm:space-y-0 max-sm:divide-y max-sm:divide-border max-sm:border-y max-sm:border-border max-sm:[&>details[open]]:pb-6">
+          <Suspense fallback={<SectionFallback collapsed title="What produced the merges" />}>
+            <Await read={Promise.all([reads.periodsRead, reads.labelsRead])}>
+              {([periods, labels]) => (
+                <AnalyticsThroughput {...sectionBase} labels={labels} periods={periods} />
+              )}
+            </Await>
+          </Suspense>
+          <Suspense fallback={<SectionFallback collapsed title="Where the time goes" />}>
+            <Await read={reads.periodsRead}>
+              {(periods) => (
+                <AnalyticsSpeed {...sectionBase} labels={EMPTY_LABELS} periods={periods} />
+              )}
+            </Await>
+          </Suspense>
+          <Suspense fallback={<SectionFallback collapsed title="What it costs" />}>
+            <Await read={reads.periodsRead}>
+              {(periods) => (
+                <AnalyticsCost {...sectionBase} labels={EMPTY_LABELS} periods={periods} />
+              )}
+            </Await>
+          </Suspense>
+          {reads.dataHealth}
+        </div>
       </div>
     </PageContainer>
   );

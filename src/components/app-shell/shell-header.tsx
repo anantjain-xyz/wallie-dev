@@ -25,6 +25,10 @@ import {
   NewSessionButton,
 } from "@/components/app-shell/new-session-action";
 import {
+  type SessionsViewPreference,
+  useRememberedSessionsView,
+} from "@/components/app-shell/sessions-view-preference";
+import {
   readSessionLaunchActivation,
   resolveSessionReturnTo,
   sessionLaunchHref,
@@ -48,11 +52,15 @@ import {
   WorkspaceScopeContext,
 } from "@/components/app-shell/workspace-scope-context";
 import {
+  type ShellShortcutSource,
+  useOptionalWorkspaceShortcuts,
+  useWorkspaceShellShortcuts,
+} from "@/components/app-shell/workspace-shortcuts-context";
+import { runWorkspaceGuardedNavigation } from "@/components/app-shell/workspace-navigation-guard";
+import {
   NavigationMenuIcon,
   type ShellNavItem,
-  WorkspaceNavLinks,
   WorkspaceSidebar,
-  WorkspaceUtilityLinks,
 } from "@/components/app-shell/workspace-sidebar";
 import {
   WorkspaceSwitcher,
@@ -60,14 +68,21 @@ import {
 } from "@/components/app-shell/workspace-switcher";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { RouteProgressNoticeSlot, useOptionalRouteProgress } from "@/components/ui/route-progress";
-import type { FactorySelectionOption } from "@/features/factories/factory-selection";
+import {
+  activeFactoryOptions,
+  type FactorySelectionOption,
+} from "@/features/factories/factory-selection";
 import {
   shouldShowOnboardingResumeCta,
   type OnboardingResumeState,
 } from "@/features/onboarding/resume";
 import type { WorkspaceSummary } from "@/lib/auth";
 import { workspaceBasePath, workspaceOnboardingPath, workspaceSessionsPath } from "@/lib/routes";
-import { isUnmodifiedPrimaryClick } from "@/lib/telemetry/interaction-rum";
+import {
+  interactionRouteTemplateForPath,
+  isUnmodifiedPrimaryClick,
+  startInteraction,
+} from "@/lib/telemetry/interaction-rum";
 import { cn } from "@/lib/utils";
 import type { SessionCreationPreview } from "@/features/sessions/pending-session-creation";
 import type {
@@ -87,6 +102,13 @@ const LazyWorkspaceSubNavigation = dynamic(
       />
     ),
   },
+);
+
+const preloadDrawerNavigation = () => import("@/components/app-shell/workspace-drawer-navigation");
+
+const LazyWorkspaceDrawerNavigation = dynamic(
+  () => preloadDrawerNavigation().then((mod) => mod.WorkspaceDrawerNavigation),
+  { loading: () => <div aria-hidden="true" className="flex-1" /> },
 );
 
 const LazyWorkspaceViewTabs = dynamic(
@@ -160,6 +182,7 @@ export function ShellHeader({
   const returnParam = returnValues?.length === 1 ? returnValues[0] : null;
   const router = useRouter();
   const { startNavigation } = useOptionalRouteProgress();
+  const shortcutsContext = useOptionalWorkspaceShortcuts();
   const shouldResumeSetup = shouldShowOnboardingResumeCta(onboarding);
   const onboardingHref = workspaceOnboardingPath(workspace.slug);
   const setupLabel = canManageFactoryDefinition
@@ -181,6 +204,12 @@ export function ShellHeader({
   const pipelineHref = workspaceBasePath(workspace.slug);
   const sessionsHref = workspaceSessionsPath(workspace.slug);
   const location = matchWorkspaceLocation(pathname, workspace.slug);
+  const activeSessionsView: SessionsViewPreference | null =
+    location?.route === "board"
+      ? "board"
+      : location?.route === "sessions" && !location.detail && searchParams?.get("create") !== "1"
+        ? "list"
+        : null;
   const factoryRequest = readFactoryRequest(searchParams);
   const scopeLocationKey = workspaceScopeLocationKey(
     pathname,
@@ -188,12 +217,21 @@ export function ShellHeader({
   );
   const { snapshot, publish } = useWorkspaceScopeSnapshot(viewerId, workspace.id, scopeLocationKey);
   const currentFactories = snapshot?.factories ?? factories;
+  const optimisticCreationFactories = useMemo(
+    () =>
+      activeFactoryOptions(currentFactories)
+        .map(({ id, name }) => ({ id, name }))
+        .sort(
+          (left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id),
+        ),
+    [currentFactories],
+  );
   const scopeChoices =
     location && snapshot ? workspaceScopeOptions(location, currentFactories) : [];
   const visibleFactoryCount =
     location?.route === "automations" ? scopeChoices.length : currentFactories.length;
   const manageFactoriesHref = scopeChoices.length ? snapshot?.manageFactoriesHref : undefined;
-  const scoped = snapshot?.scope ?? { kind: "global" };
+  const scoped = useMemo(() => snapshot?.scope ?? { kind: "global" as const }, [snapshot?.scope]);
   const factoryLabel = workspaceFactoryScopeLabel(
     scoped,
     visibleFactoryCount,
@@ -210,13 +248,16 @@ export function ShellHeader({
     viewerId,
     workspaceId: workspace.id,
   });
-  const { activeItem, groups, sidebar, tabs } = getGroupedWorkspaceNavigation({
+  const preferredSessionsView = useRememberedSessionsView(activeSessionsView);
+  const { activeItem, drawer, groups, sidebar, tabs } = getGroupedWorkspaceNavigation({
     canManageDefinition: canManageFactoryDefinition,
     factories: currentFactories,
     pathname,
     preferRememberedScope: globalScope,
+    preferredSessionsView,
     returnTo: returnParam,
     scope: globalScope ? remembered : scoped,
+    settingsCategory: searchParams?.get("category"),
     workspaceSlug: workspace.slug,
   });
   const [guardedPickerTarget, setGuardedPickerTarget] = useState<HTMLDivElement | null>(null);
@@ -525,6 +566,61 @@ export function ShellHeader({
     globalScope ? remembered : scoped,
     globalScope,
   );
+
+  const openNewSession = useCallback(() => {
+    if (createDisabledReason) return;
+    startInteraction("open_create_dialog", interactionRouteTemplateForPath(pathname));
+    setUserCreateOwner({ key: composerKey, location: locationKey });
+  }, [composerKey, createDisabledReason, locationKey, pathname]);
+
+  const navigateToHref = useCallback(
+    (href: string) => {
+      if (href === locationKey) return;
+      const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      runWorkspaceGuardedNavigation(() => {
+        visibleCreationPreview?.dismiss();
+        startNavigation(href);
+        router.push(href);
+      }, trigger);
+    },
+    [locationKey, router, startNavigation, visibleCreationPreview],
+  );
+
+  const setPageShortcutsSuspended = shortcutsContext?.setPageShortcutsSuspended;
+  useEffect(() => {
+    if (!setPageShortcutsSuspended) return;
+    setPageShortcutsSuspended(Boolean(visibleCreationPreview));
+    return () => setPageShortcutsSuspended(false);
+  }, [setPageShortcutsSuspended, visibleCreationPreview]);
+
+  const shellShortcutSource = useMemo<ShellShortcutSource>(() => {
+    const activeScope = globalScope ? remembered : scoped;
+    return {
+      createDisabledReason,
+      destinations: sidebar.map(({ href, id, label }) => ({ href, id, label })),
+      hrefs: {
+        board: scopedPipelineHref,
+        list: workspaceScopeHref("sessions", workspace.slug, activeScope, globalScope),
+        runs: workspaceScopeHref("runs", workspace.slug, activeScope, globalScope),
+      },
+      onNavigate: navigateToHref,
+      onNewSession: openNewSession,
+      tabs: tabs.map(({ active, href, label }) => ({ active, href, label })),
+    };
+  }, [
+    createDisabledReason,
+    globalScope,
+    navigateToHref,
+    openNewSession,
+    remembered,
+    scoped,
+    scopedPipelineHref,
+    sidebar,
+    tabs,
+    workspace.slug,
+  ]);
+  useWorkspaceShellShortcuts(shellShortcutSource);
+
   const mainBody = (
     <>
       {isArchivedScope ? (
@@ -551,7 +647,7 @@ export function ShellHeader({
           ref={headerRef}
         >
           <div className="ui-shell-header-inset">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-0.5 sm:min-h-12 sm:flex-nowrap sm:gap-x-1">
+            <div className="flex min-h-[calc(3.25rem-1px)] min-w-0 flex-nowrap items-center gap-x-0.5 sm:min-h-12 sm:gap-x-1">
               <Dialog
                 open={drawerOpen}
                 onOpenChange={(open) => setDrawerLocation(open ? locationKey : null)}
@@ -560,6 +656,8 @@ export function ShellHeader({
                   <button
                     type="button"
                     aria-label={`Workspace navigation: ${activeItem?.label ?? "Pages"}`}
+                    onFocus={() => void preloadDrawerNavigation()}
+                    onPointerDown={() => void preloadDrawerNavigation()}
                     className={cn(
                       "ui-shell-nav-link size-11 justify-center px-2",
                       wideContent ? "xl:hidden" : "lg:hidden",
@@ -581,26 +679,13 @@ export function ShellHeader({
                   title="Workspace pages"
                   variant="navigation"
                 >
-                  <nav aria-label="Workspace navigation" className="flex flex-1 flex-col gap-4">
-                    <dl className="grid min-w-0 grid-cols-2 gap-3 border-y border-border p-2.5">
-                      <div className={factoryLabel ? "min-w-0" : "col-span-full min-w-0"}>
-                        <dt className="type-secondary text-muted">Workspace</dt>
-                        <dd className="ui-shell-scope-value">{workspace.name}</dd>
-                      </div>
-                      {factoryLabel ? (
-                        <div className="min-w-0">
-                          <dt className="type-secondary text-muted">Factory</dt>
-                          <dd className="ui-shell-scope-value">{factoryLabel}</dd>
-                        </div>
-                      ) : null}
-                    </dl>
-                    <WorkspaceNavLinks
-                      getLinkProps={(item) => navLinkProps(item, true)}
-                      items={sidebar}
-                      mobile
-                    />
-                  </nav>
-                  <WorkspaceUtilityLinks mobile />
+                  <LazyWorkspaceDrawerNavigation
+                    factoryLabel={factoryLabel}
+                    getLinkProps={(item) => navLinkProps(item, true)}
+                    items={sidebar}
+                    sections={drawer}
+                    workspaceName={workspace.name}
+                  />
                 </DialogContent>
               </Dialog>
               <WorkspaceSwitcher
@@ -633,6 +718,7 @@ export function ShellHeader({
                   describedBy={shouldResumeSetup ? setupReasonId : undefined}
                   disabledReason={createDisabledReason}
                   factoryId={creationFactoryId}
+                  iconOnlyOnPhone
                   onOpen={() => {
                     clearRecoverableLaunch();
                     setUserCreateOwner({
@@ -649,8 +735,8 @@ export function ShellHeader({
                   workspaceId={workspace.id}
                 />
                 <div className="ml-auto flex items-center gap-1 [&_.ui-icon-button]:border-transparent [&_.ui-icon-button:not(:hover)]:bg-transparent">
-                  <ThemeToggle />
-                  <AccountMenu avatarUrl={viewerAvatarUrl} email={viewerEmail} />
+                  <ThemeToggle className="max-sm:hidden" />
+                  <AccountMenu avatarUrl={viewerAvatarUrl} email={viewerEmail} phoneThemeItem />
                 </div>
               </div>
             </div>
@@ -714,6 +800,7 @@ export function ShellHeader({
           key={composerKey}
           creationContextKey={scopeLocationKey}
           creationScope={mountedComposer.scope}
+          initialFactories={optimisticCreationFactories}
           launchKey={launchKey}
           open={createOpen}
           onClose={handleCreateClose}

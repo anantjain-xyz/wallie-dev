@@ -11,7 +11,9 @@ import {
 } from "react";
 
 import { PlusIcon } from "@/components/shared/icons/plus-icon";
+import { useOptionalWorkspaceShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import {
   finishInteraction,
   interactionRouteTemplateForPath,
@@ -102,7 +104,7 @@ export function CreateSessionDialogLoading({
         if (!open) onClose?.();
       }}
     >
-      <DialogContent onCloseAutoFocus={onCloseAutoFocus} title="New session">
+      <DialogContent onCloseAutoFocus={onCloseAutoFocus} title="New session" variant="sheet">
         {onRetry ? (
           <div className="space-y-4">
             <p className="text-sm text-foreground" role="alert">
@@ -184,6 +186,7 @@ export function NewSessionButton({
   describedBy,
   disabledReason,
   factoryId,
+  iconOnlyOnPhone = false,
   onOpen,
   pathname,
   ref,
@@ -194,6 +197,8 @@ export function NewSessionButton({
   describedBy?: string;
   disabledReason?: string;
   factoryId?: string;
+  /** Below `sm`, show only the plus in a 44px square; `aria-label` keeps the name. */
+  iconOnlyOnPhone?: boolean;
   onOpen: () => void;
   pathname: string;
   ref?: Ref<HTMLButtonElement>;
@@ -201,21 +206,26 @@ export function NewSessionButton({
   workspaceId: string;
 }) {
   const preloads = useRef<Set<string> | null>(null);
+  const shortcuts = useOptionalWorkspaceShortcuts();
+  const shortcutEnabled = shortcuts?.enabled ?? true;
   function preload() {
     if (disabledReason) return;
     preloads.current ??= new Set();
     preloadCreateSessionDialogOnce(preloads.current, { userId, workspaceId, factoryId });
   }
+  const showShortcut = Boolean(appearance) && !disabledReason && shortcutEnabled;
 
   return (
     <button
       aria-describedby={describedBy}
+      aria-keyshortcuts={showShortcut ? "c" : undefined}
       aria-label="New session"
       className={cn(
         appearance === "quiet" ? "ui-button" : "ui-button-primary",
         appearance
           ? "min-h-11 shrink-0 gap-2 whitespace-nowrap font-semibold md:min-h-9 [@media(pointer:coarse)]:min-h-11"
           : "inline-flex size-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap px-0 lg:size-auto lg:min-h-9 lg:px-3",
+        appearance && iconOnlyOnPhone && "max-sm:size-11 max-sm:justify-center max-sm:px-0",
       )}
       disabled={Boolean(disabledReason)}
       onClick={() => {
@@ -229,7 +239,20 @@ export function NewSessionButton({
       type="button"
     >
       <PlusIcon className="h-3.5 w-3.5" />
-      <span className={appearance ? undefined : "hidden lg:inline"}>New session</span>
+      <span
+        className={
+          appearance ? (iconOnlyOnPhone ? "max-sm:hidden" : undefined) : "hidden lg:inline"
+        }
+      >
+        New session
+      </span>
+      {showShortcut ? (
+        <ShortcutHint
+          className="ms-0.5"
+          keys={["C"]}
+          tone={appearance === "quiet" ? "on-control" : "on-primary"}
+        />
+      ) : null}
     </button>
   );
 }

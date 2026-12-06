@@ -1349,7 +1349,7 @@ describe("SessionDetailPageClient", () => {
     expect(html).not.toContain("Cancel title edit");
   });
 
-  it("gives the title full width below the breadcrumb and archive actions", () => {
+  it("gives the title full width below the breadcrumb and archive actions from sm", () => {
     const data = makeSessionDetailData();
     data.session.title =
       "A deliberately long session title that must wrap in full without displacing archive actions";
@@ -1362,7 +1362,34 @@ describe("SessionDetailPageClient", () => {
     );
     expect(headerMatch?.[2]).toContain(data.session.title);
     expect(headerMatch?.[2]).toContain('aria-label="Archive session"');
-    expect(headerMatch?.[2]).not.toMatch(/line-clamp|overflow-hidden|truncate/);
+    const title = headerMatch?.[2]?.match(/<h1[\s\S]*?<\/h1>/)?.[0] ?? "";
+    expect(title).toContain(data.session.title);
+    // Phones clamp the compact title to two lines; from sm it always wraps in full.
+    expect(title.replace(/max-sm:line-clamp-2/g, "")).not.toMatch(
+      /line-clamp|overflow-hidden|truncate/,
+    );
+    expect(headerMatch?.[1]).toContain("sm:grid-cols-[minmax(0,1fr)_auto]");
+    expect(headerMatch?.[2]).toMatch(/sm:col-span-2[^"]*sm:row-start-2/);
+  });
+
+  it("shows the session number, current stage status and a Details sheet control on the phone meta line", () => {
+    const html = renderDetail();
+    const document = new DOMParser().parseFromString(html, "text/html");
+    const meta = document.querySelector("header p.truncate");
+    expect(meta?.textContent).toBe("#7 · Product · Awaiting review");
+    const details = document.querySelector('header button[aria-haspopup="dialog"]');
+    expect(details?.textContent).toBe("Details");
+    expect(details?.getAttribute("aria-expanded")).toBe("false");
+    expect(details?.className).toContain("sm:hidden");
+    expect(details?.className).toContain("min-h-11");
+    // The sheet body is loaded on first open, not rendered up front.
+    expect(html).not.toContain("No pull request linked");
+    const links = [...document.querySelectorAll('a[href="#session-context"]')];
+    expect(links.map((link) => link.textContent)).toEqual(["Session context"]);
+    expect(links[0]?.className).toContain("max-sm:hidden");
+    expect(
+      links[0]?.parentElement?.querySelector('nav[aria-label="Pipeline stages"]'),
+    ).not.toBeNull();
   });
 
   it("renders the header Archive control as a compact icon button", () => {

@@ -21,6 +21,15 @@ const core = {
   environment: "production",
 };
 
+const preset30 = {
+  value: "30d",
+  label: "30d",
+  href: action,
+  days: 30,
+  changes: {},
+  rangeLabel: "8 Oct to 6 Nov 2026, UTC",
+};
+
 function renderBar(overrides: Partial<Parameters<typeof AnalyticsFilterBar>[0]> = {}) {
   return render(
     <AnalyticsFilterBar
@@ -31,8 +40,8 @@ function renderBar(overrides: Partial<Parameters<typeof AnalyticsFilterBar>[0]> 
       environments={["production", "staging"]}
       preset="custom"
       presets={[
-        { value: "7d", label: "7d", href: `${action}?from=a` },
-        { value: "30d", label: "30d", href: action },
+        { ...preset30, value: "7d", label: "7d", href: `${action}?from=a`, days: 7 },
+        preset30,
       ]}
       rangeLabel="1 to 7 Nov 2026, UTC"
       scorer={{ scorerRevision: "revision" }}
@@ -150,7 +159,7 @@ it("resets an edited custom draft when another range is applied", () => {
       days={31}
       environments={["production", "staging"]}
       preset="30d"
-      presets={[{ value: "30d", label: "30d", href: action }]}
+      presets={[preset30]}
       rangeLabel="1 to 31 Oct 2026, UTC"
       scorer={{ scorerRevision: "revision" }}
     />,
@@ -162,4 +171,15 @@ it("resets an edited custom draft when another range is applied", () => {
 it("shows the comparison the report uses when the URL leaves it to the default", () => {
   renderBar({ core: { ...core, compare: undefined } });
   expect(screen.getByRole("combobox", { name: /Compare/ })).toHaveTextContent("Previous 7 days");
+});
+
+it("puts a summary row in words and Export in front of the controls for phones", () => {
+  renderBar({ exportMenu: <button type="button">Export</button> });
+  const summary = screen.getByRole("button", { name: /^Filters:/ });
+  expect(summary).toHaveTextContent("1 to 7 Nov 2026, UTC · vs previous 7 days · production");
+  expect(summary).toHaveAttribute("aria-haspopup", "dialog");
+  expect(summary).toHaveAttribute("aria-expanded", "false");
+  expect(summary.parentElement).toHaveClass("sm:hidden");
+  expect(summary.parentElement).toContainElement(screen.getByRole("button", { name: "Export" }));
+  expect(screen.getByRole("button", { name: "Custom" }).closest(".max-sm\\:hidden")).not.toBeNull();
 });

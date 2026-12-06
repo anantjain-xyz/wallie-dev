@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod/v4";
 
 import { mintSandboxRepositoryToken } from "@/features/github/sandbox-token";
+import { fetchRefusingRedirects } from "@/lib/http/refuse-redirects";
 
 import { contextFilePathSchema } from "./contracts";
 
@@ -159,11 +160,10 @@ export async function createGitHubResourceReader(
 
   return async (suffix, maxBytes, accept = githubJson) => {
     signal.throwIfAborted();
-    const response = await fetch(
+    const response = await fetchRefusingRedirects(
       `https://api.github.com/repositories/${input.repositoryId}/${suffix}`,
       {
         cache: "no-store",
-        redirect: "error",
         headers: {
           Accept: accept,
           Authorization: `Bearer ${token}`,

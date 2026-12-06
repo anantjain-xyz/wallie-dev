@@ -1,4 +1,4 @@
-import { useId, type ComponentProps } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 
 import { SearchIcon } from "@/components/shared/icons/search-icon";
 import { XIcon } from "@/components/shared/icons/x-icon";
@@ -13,8 +13,9 @@ export const FILTER_SEARCH_CLASS = "min-w-0 flex-1 basis-full sm:basis-60";
 export function FilterSearch({
   className,
   description,
+  trailing,
   ...props
-}: ComponentProps<"input"> & { description: string }) {
+}: ComponentProps<"input"> & { description: string; trailing?: ReactNode }) {
   const descriptionId = useId();
   return (
     <div className={cn("relative", FILTER_SEARCH_CLASS)}>
@@ -26,6 +27,7 @@ export function FilterSearch({
         type="search"
         {...props}
       />
+      {trailing}
       <span id={descriptionId} className="sr-only">
         {description}
       </span>

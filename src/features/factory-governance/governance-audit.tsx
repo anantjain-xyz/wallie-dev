@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { z } from "zod";
 
-import { ContentSection } from "@/components/ui/page-sections";
+import { ContentSection, EmptyState } from "@/components/ui/page-sections";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { auditDetailSchema } from "./governance-audit-detail";
 import { CopyGovernanceId } from "./governance-fields";
@@ -453,9 +453,16 @@ export function GovernanceAudit({
           )}
         </ul>
       ) : (
-        <div className="ui-sheet p-4 sm:p-5">
-          <p className="type-secondary text-muted">{empty}</p>
-        </div>
+        <EmptyState
+          density="compact"
+          description={
+            focused
+              ? "The referenced event may have been removed or is outside this selection."
+              : "Access changes show up here with who made them and when."
+          }
+          illustration={focused ? "shield-idle" : cursor ? "page-end" : "shield-idle"}
+          title={empty}
+        />
       )}
       {cursor || nextCursor ? (
         <div className="flex flex-wrap gap-2">

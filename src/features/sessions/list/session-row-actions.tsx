@@ -12,7 +12,7 @@ import { XIcon } from "@/components/shared/icons/x-icon";
 import { Spinner } from "@/components/shared/spinner";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem, DropdownMenuLabel } from "@/components/ui/dropdown-menu";
 import { Status, resolveStatusDefinition } from "@/components/ui/status";
 import { useOptionalToast } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -27,6 +27,11 @@ import {
   SessionDetailLinkPrefetchBoundary,
 } from "@/features/sessions/components/session-detail-link";
 import { sessionInlineStatusClass } from "@/features/sessions/components/sessions-workbench";
+import {
+  SessionRowActionsSheet,
+  isPhoneViewport,
+  type SessionRowSheetAction,
+} from "@/features/sessions/list/session-row-actions-sheet";
 import {
   resolveOptimisticArchive,
   resolveOptimisticTitle,
@@ -50,6 +55,8 @@ type SessionRowIslandProps = {
   connections: ReactNode;
   detailHref: string;
   factoryName?: string;
+  /** Server-rendered, non-interactive PR marker for the compact meta line. */
+  pullRequestIndicator?: ReactNode;
   readOnly?: boolean;
   repositoryLabel: string | null;
   scope: SessionFilterKey;
@@ -74,6 +81,7 @@ export function SessionRowIsland({
   connections,
   detailHref,
   factoryName,
+  pullRequestIndicator,
   readOnly = false,
   repositoryLabel,
   scope,
@@ -100,15 +108,25 @@ export function SessionRowIsland({
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [archiveDialogOpen, setArchiveDialogOpen] = useState(false);
   const [archiveDialogRequested, setArchiveDialogRequested] = useState(false);
+  const [actionsSheetOpen, setActionsSheetOpen] = useState(false);
+  const [actionsSheetRequested, setActionsSheetRequested] = useState(false);
+  const sheetActionRef = useRef<SessionRowSheetAction | null>(null);
   const editInputRef = useRef<HTMLInputElement | null>(null);
   const latestSessionRef = useRef(session);
   latestSessionRef.current = session;
 
   const displayTitle = resolveOptimisticTitle(session, titleOverride);
   const { archivedAt, phaseStatus } = resolveOptimisticArchive(session, archiveOverride);
+  // Archiving an active session parks phaseStatus at rejected before the refresh
+  // settles latestRunStatus to canceled. Ignore the stale active run during that
+  // window so the pill keeps showing "Not running" instead of "In progress".
+  const staleActiveRunAfterArchive =
+    archiveOverride?.authoritativeUpdatedAt === session.updatedAt &&
+    session.phaseStatus === "in_progress" &&
+    phaseStatus === "rejected";
   const displayStatus = sessionDisplayStatus({
     phaseStatus,
-    latestRunStatus: session.latestRunStatus,
+    latestRunStatus: staleActiveRunAfterArchive ? null : session.latestRunStatus,
   });
   const statusLabel =
     displayStatus === "canceled"
@@ -119,6 +137,7 @@ export function SessionRowIsland({
         ? "Not running"
         : undefined;
   const isArchived = Boolean(archivedAt);
+  const visibleStatusLabel = statusLabel ?? resolveStatusDefinition(displayStatus).label;
   const hiddenFromCurrentScope =
     (scope !== "archived" && archivePending === "archive") ||
     (scope === "all" && isArchived && session.archivedAt === null) ||
@@ -408,6 +427,44 @@ export function SessionRowIsland({
     }
   }
 
+  function requestArchiveOrUnarchive() {
+    setArchiveError(null);
+    if (isArchived) {
+      void unarchive();
+    } else {
+      setArchiveDialogRequested(true);
+      setArchiveDialogOpen(true);
+    }
+  }
+
+  function openActionsSheet() {
+    sheetActionRef.current = null;
+    setActionsSheetRequested(true);
+    setActionsSheetOpen(true);
+  }
+
+  // Below `sm` the row trigger opens a bottom action sheet instead of the dropdown. The
+  // viewport is read at event time, so the server-rendered trigger is the same everywhere.
+  function isPhoneTriggerEvent(event: React.SyntheticEvent) {
+    const trigger = actionsTriggerRef.current;
+    return Boolean(trigger?.contains(event.target as Node) && isPhoneViewport());
+  }
+
+  function handleSheetClosed() {
+    const action = sheetActionRef.current;
+    sheetActionRef.current = null;
+    if (action === "rename") {
+      startEditing();
+      return;
+    }
+    if (action === "archive" || action === "unarchive") {
+      requestArchiveOrUnarchive();
+      if (action === "archive") return;
+    }
+    const trigger = actionsTriggerRef.current;
+    if (trigger?.isConnected) trigger.focus();
+  }
+
   function handleEditSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void saveTitle();
@@ -482,7 +539,9 @@ export function SessionRowIsland({
           </form>
         ) : (
           <div className="sessions-ledger-session-summary min-w-0">
-            <span className="font-mono type-annotation text-muted">#{session.number}</span>
+            <span className="sessions-ledger-session-number font-mono type-annotation text-muted">
+              #{session.number}
+            </span>
             <Tooltip content={displayTitle}>
               <span className="sessions-ledger-session-title-clip">
                 <SessionDetailLink
@@ -496,8 +555,11 @@ export function SessionRowIsland({
                 </SessionDetailLink>
               </span>
             </Tooltip>
+            <span aria-hidden="true" className="sessions-ledger-title-age">
+              {updated}
+            </span>
             {factoryName ? (
-              <span className="col-start-2 min-w-0 break-words text-xs text-muted">
+              <span className="sessions-ledger-factory col-start-2 min-w-0 break-words text-xs text-muted">
                 {factoryName}
               </span>
             ) : null}
@@ -506,15 +568,26 @@ export function SessionRowIsland({
             ) : null}
             {connections ? <div className="sessions-ledger-connections">{connections}</div> : null}
             <div aria-hidden="true" className="sessions-ledger-title-flow">
-              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-                <span className="text-foreground [overflow-wrap:anywhere]">{stageName}</span>
-                <span className="font-semibold">
-                  {statusLabel ?? resolveStatusDefinition(displayStatus).label}
+              <span className="font-mono">#{session.number}</span>
+              {/* Archived state comes before optional metadata so it is never clipped. */}
+              {isArchived ? <Status aria-label={undefined} compact value="archived" /> : null}
+              <span className="sessions-ledger-title-flow-shrink text-foreground">{stageName}</span>
+              {displayStatus === "awaiting_review" ? (
+                // CSS-drawn copy of the Status pill: this aria-hidden line is
+                // repeated on every row, so keep its markup small.
+                <span className="sessions-ledger-title-flow-review">{visibleStatusLabel}</span>
+              ) : (
+                <span className="font-medium">{visibleStatusLabel}</span>
+              )}
+              {factoryName ? (
+                <span className="sessions-ledger-title-flow-shrink sessions-ledger-title-flow-factory">
+                  {factoryName}
                 </span>
-              </div>
-              <span className="sessions-ledger-title-flow-updated">Updated {updated}</span>
-              {repositoryLabel ? (
-                <span className="sessions-ledger-title-flow-repository">{repositoryLabel}</span>
+              ) : null}
+              {pullRequestIndicator ? (
+                <span className="sessions-ledger-title-flow-pr font-mono">
+                  {pullRequestIndicator}
+                </span>
               ) : null}
             </div>
           </div>
@@ -569,7 +642,26 @@ export function SessionRowIsland({
         <span className="block type-annotation text-muted">{updated}</span>
       </div>
 
-      <div className="sessions-ledger-cell sessions-ledger-cell-actions" role="cell">
+      <div
+        className="sessions-ledger-cell sessions-ledger-cell-actions"
+        role="cell"
+        // Capture runs before the dropdown trigger's own handlers; preventing default
+        // there keeps the dropdown closed while the phone sheet opens.
+        onClickCapture={(event) => {
+          if (!isPhoneTriggerEvent(event)) return;
+          event.preventDefault();
+          openActionsSheet();
+        }}
+        onKeyDownCapture={(event) => {
+          if (!["Enter", " ", "ArrowDown"].includes(event.key)) return;
+          if (!isPhoneTriggerEvent(event)) return;
+          event.preventDefault();
+          openActionsSheet();
+        }}
+        onPointerDownCapture={(event) => {
+          if (isPhoneTriggerEvent(event)) event.preventDefault();
+        }}
+      >
         {!isEditing && !readOnly ? (
           <>
             <ActionMenu
@@ -578,26 +670,33 @@ export function SessionRowIsland({
               label={`Actions for session #${session.number}`}
               ref={actionsTriggerRef}
             >
+              {/* The title tooltip never opens on touch; show the full title here. */}
+              <DropdownMenuLabel className="hidden max-w-72 text-[13px] leading-5 font-medium normal-case tracking-normal break-words text-foreground pointer-coarse:block">
+                {displayTitle}
+              </DropdownMenuLabel>
               <DropdownMenuItem onSelect={startEditing}>
                 <PencilIcon className="h-3.5 w-3.5" />
                 Rename
               </DropdownMenuItem>
-              <DropdownMenuItem
-                className="text-danger"
-                onSelect={() => {
-                  setArchiveError(null);
-                  if (isArchived) {
-                    void unarchive();
-                  } else {
-                    setArchiveDialogRequested(true);
-                    setArchiveDialogOpen(true);
-                  }
-                }}
-              >
+              <DropdownMenuItem className="text-danger" onSelect={requestArchiveOrUnarchive}>
                 <ArchiveIcon className="h-3.5 w-3.5" />
                 {isArchived ? "Unarchive" : "Archive"} session
               </DropdownMenuItem>
             </ActionMenu>
+            {actionsSheetRequested ? (
+              <SessionRowActionsSheet
+                isArchived={isArchived}
+                onClosed={handleSheetClosed}
+                onOpenChange={setActionsSheetOpen}
+                onSelect={(action) => {
+                  sheetActionRef.current = action;
+                  setActionsSheetOpen(false);
+                }}
+                open={actionsSheetOpen}
+                sessionNumber={session.number}
+                title={displayTitle}
+              />
+            ) : null}
             {archiveDialogRequested || archiveDialogOpen || archivePending === "archive" ? (
               <DestructiveConfirmationDialog
                 actionLabel="Archive session"

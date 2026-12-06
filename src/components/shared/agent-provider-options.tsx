@@ -14,6 +14,7 @@ export const AGENT_PROVIDER_LABELS = {
   "claude-code": "Claude Code",
   cursor: "Cursor",
   opencode: "OpenCode",
+  pi: "Pi",
 } as const satisfies Record<AgentProvider, string>;
 
 function agentProviderLabel(provider: AgentProvider): string {
@@ -36,6 +37,8 @@ export function AgentProviderLogo({
       return <CursorLogoIcon className={className} />;
     case "opencode":
       return <OpenCodeLogoIcon className={className} />;
+    case "pi":
+      return <PiLogoIcon className={className} />;
   }
 }
 
@@ -128,6 +131,26 @@ function CursorLogoIcon({ className, ...props }: IconProps) {
       <path
         d="m466.383 137.073-206.469-119.2034c-6.63-3.8287-14.811-3.8287-21.441 0l-206.4586 119.2034c-5.5734 3.218-9.0144 9.169-9.0144 15.615v240.375c0 6.436 3.441 12.397 9.0144 15.615l206.4686 119.203c6.63 3.829 14.811 3.829 21.441 0l206.468-119.203c5.574-3.218 9.015-9.17 9.015-15.615v-240.375c0-6.436-3.441-12.397-9.015-15.615zm-12.969 25.25-199.316 345.223c-1.347 2.326-4.904 1.376-4.904-1.319v-226.048c0-4.517-2.414-8.695-6.33-10.963l-195.7577-113.019c-2.3263-1.347-1.3764-4.905 1.3182-4.905h398.6305c5.661 0 9.199 6.136 6.368 11.041h-.009z"
         fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+function PiLogoIcon({ className, ...props }: IconProps) {
+  return (
+    <svg
+      aria-hidden="true"
+      className={cn("h-4 w-4 shrink-0", className)}
+      fill="none"
+      viewBox="0 0 24 24"
+      {...props}
+    >
+      {/* Text mark: the Greek letter pi, not an official Pi brand asset. */}
+      <path
+        d="M3 5h18M8 5v15M15.5 5v11.5c0 2 1 3.5 3.5 3.5"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeWidth="3"
       />
     </svg>
   );

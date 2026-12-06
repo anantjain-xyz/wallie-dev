@@ -7,8 +7,11 @@ import {
   AttemptHandoffError,
   handoffOutcome,
   handoffSignal,
+  safeDiagnosticErrorName,
   untilAbort,
   VALIDATION_IO_MS,
+  validationCommandRunwayMs,
+  ValidationDiagnosticError,
   type AttemptTimings,
   type PhaseOutcome,
 } from "@/lib/pipeline/attempt-handoff";
@@ -26,6 +29,8 @@ const SHA = /^[a-f0-9]{40}$/;
 export const MAX_EVIDENCE_LOG_BYTES = 64 * 1024;
 export const MAX_EVIDENCE_ASSET_BYTES = 1024 * 1024;
 export const MAX_EVIDENCE_TOTAL_BYTES = 4 * 1024 * 1024;
+/** The smallest declarable timeout. Less runway than this cannot run any command. */
+const MIN_COMMAND_RUNWAY_MS = 1_000;
 
 /** A bounded, fixed-format probe: raw provider output is never persisted. */
 const PROBE = String.raw`
@@ -80,21 +85,34 @@ const { spawn } = require('node:child_process');
 const { TextDecoder } = require('node:util');
 const command = JSON.parse(process.argv[1]);
 const cancelPath = process.argv[2];
+const limit = command.timeoutSeconds*1000;
 const remaining = cancelPath ? Number(process.argv[3])-Date.now() : Infinity;
-if(remaining<=0 || (cancelPath && fs.existsSync(cancelPath))) process.exit(1);
+if(cancelPath && fs.existsSync(cancelPath)) process.exit(1);
+// The declared timeout is a cap, never a reservation. A command that the
+// validation runway stops first reports that separately from its own cap.
+if(remaining<=0) {
+  fs.writeSync(1,JSON.stringify({exitCode:null,error:true,timedOut:true,clipped:true,truncated:true,log:'',reports:[]}));
+  process.exit(0);
+}
 const directory = fs.mkdtempSync('/tmp/wallie-validation-');
 fs.chmodSync(directory,0o700);
 let log = Buffer.alloc(0);
 let truncated = false;
 let timedOut = false;
+let clipped = false;
 let timer, cancellationPoll;
 const child = spawn('bash',['--noprofile','--norc','-c',command.command],{
   env:{...process.env,WALLIE_EVIDENCE_DIR:directory}, detached:true, stdio:['ignore','pipe','pipe']
 });
 const append = (chunk) => {
-  const remaining = 65536 - log.length;
-  if(chunk.length > remaining) truncated=true;
-  if(remaining > 0) log=Buffer.concat([log,chunk.subarray(0,remaining)]);
+  if(truncated) return;
+  const remaining = ${MAX_EVIDENCE_LOG_BYTES} - log.length;
+  if(chunk.length > remaining) {
+    truncated=true;
+    log=Buffer.alloc(0);
+    return;
+  }
+  log=Buffer.concat([log,chunk]);
 };
 child.stdout.on('data',append); child.stderr.on('data',append);
 const kill = () => { try { process.kill(-child.pid,'SIGKILL'); } catch {} };
@@ -105,7 +123,7 @@ for(const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>{
 // 'close' waits for inherited pipes, including pipes held by a descendant
 // that started another process group. Settle the receipt at the deadline
 // independently of that event, then release our readers and process handle.
-timer=setTimeout(timeOut,Math.min(command.timeoutSeconds*1000,remaining));
+timer=setTimeout(()=>{clipped=remaining<limit;timeOut();},Math.min(limit,remaining));
 if(cancelPath) cancellationPoll=setInterval(()=>{
   if(fs.existsSync(cancelPath)) timeOut();
 },50);
@@ -139,9 +157,9 @@ function finish(code,error) {
   child.stdout.destroy(); child.stderr.destroy(); child.unref();
   try {
     const reports=command.reports.map(spec=>({key:spec.key,bytes:timedOut ? null : report(spec)}));
-    // Cancellation may cut a credential in the middle. The collector discards
-    // truncated logs, so treat timeout output as truncated as well.
-    process.stdout.write(JSON.stringify({exitCode:code,error:!!error||timedOut,timedOut,truncated:truncated||timedOut,log:timedOut ? '' : log.toString('base64'),reports}));
+    // Cancellation or log truncation may cut a credential in the middle.
+    // Drop the buffered log before it crosses the sandbox boundary.
+    process.stdout.write(JSON.stringify({exitCode:code,error:!!error||timedOut,timedOut,clipped,truncated:truncated||timedOut,log:truncated||timedOut ? '' : log.toString('base64'),reports}));
   } finally {
     fs.rmSync(directory,{recursive:true,force:true});
     if(cancelPath) fs.rmSync(cancelPath,{force:true});
@@ -161,6 +179,7 @@ async function boundedNode(
   parent?: AbortSignal,
   timeoutMs?: number,
   cancelGroup?: () => Promise<void>,
+  env?: Record<string, string>,
 ) {
   using deadline = timeoutMs
     ? handoffSignal(Date.now() + timeoutMs, parent, new AttemptHandoffError("validation_timeout"))
@@ -174,7 +193,7 @@ async function boundedNode(
   };
   const launch = sandbox.exec("node", ["-e", script, ...args], {
     cwd: sandbox.repoPath,
-    env: { GIT_NO_REPLACE_OBJECTS: "1" },
+    ...(env ? { env } : {}),
     signal: cancelGroup ? undefined : signal,
   });
   if (deadline) {
@@ -216,7 +235,11 @@ export async function readValidationIdentity(
   signal?: AbortSignal,
   timeoutMs?: number,
 ): Promise<Identity> {
-  const value = JSON.parse(await boundedNode(sandbox, PROBE, [], signal, timeoutMs)) as Identity;
+  const value = JSON.parse(
+    await boundedNode(sandbox, PROBE, [], signal, timeoutMs, undefined, {
+      GIT_NO_REPLACE_OBJECTS: "1",
+    }),
+  ) as Identity;
   if (!SHA.test(value.commitSha) || !SHA.test(value.treeSha) || typeof value.clean !== "boolean") {
     throw new Error("Validation source identity is unavailable.");
   }
@@ -299,7 +322,10 @@ export async function captureValidationEvidence(
     !initial.clean ||
     (handoff?.expectedTreeSha && initial.treeSha !== handoff.expectedTreeSha)
   ) {
-    throw new Error("Validation checkpoint changed before execution.");
+    throw new ValidationDiagnosticError("Validation checkpoint changed before execution.", {
+      stage: "commands",
+      failure: !initial.clean ? "checkpoint_dirty" : "checkpoint_changed",
+    });
   }
   const result: CapturedValidationEvidence = {
     commitSha: input.commitSha,
@@ -314,7 +340,10 @@ export async function captureValidationEvidence(
     })),
   );
   if (redactValidationText(identities, secrets) !== identities) {
-    throw new Error("Validation identities contain sensitive material.");
+    throw new ValidationDiagnosticError("Validation identities contain sensitive material.", {
+      stage: "commands",
+      failure: "sensitive_material",
+    });
   }
   let totalBytes = 0;
   const addAsset = (asset: Omit<ValidationEvidenceAsset, "id">): boolean => {
@@ -363,10 +392,19 @@ export async function captureValidationEvidence(
         record.status = "stale";
         break;
       }
+      // Declared timeouts are caps, so the plan is never rejected for their sum.
+      // Each command instead runs only while the validation window still has
+      // room for it and for the harness probes that must follow it.
+      const launchedAt = Date.now();
+      const runwayMs = input.handoff
+        ? validationCommandRunwayMs(input.handoff.deadlineMs, launchedAt)
+        : Infinity;
+      if (runwayMs < MIN_COMMAND_RUNWAY_MS) throw new AttemptHandoffError("insufficient_runway");
+      const boundMs = Math.min(childMs, runwayMs);
       const cancellation = input.handoff && {
         path: `/tmp/wallie-validation-cancel-${randomUUID()}`,
         sandbox: input.sandbox,
-        deadlineMs: input.handoff.deadlineMs,
+        cutoffMs: launchedAt + runwayMs,
       };
       const raw = JSON.parse(
         await boundedNode(
@@ -374,10 +412,10 @@ export async function captureValidationEvidence(
           RUN_COMMAND,
           [
             JSON.stringify(command),
-            ...(cancellation ? [cancellation.path, String(cancellation.deadlineMs)] : []),
+            ...(cancellation ? [cancellation.path, String(cancellation.cutoffMs)] : []),
           ],
           signal,
-          ioMs ? childMs + ioMs : undefined,
+          ioMs ? boundMs + ioMs : undefined,
           cancellation
             ? () => cancellation.sandbox.writeFile(cancellation.path, "", { mode: 0o600 })
             : undefined,
@@ -386,14 +424,28 @@ export async function captureValidationEvidence(
         exitCode: number | null;
         error: boolean;
         timedOut?: boolean;
+        clipped?: boolean;
         truncated: boolean;
         log: string;
         reports: Array<{ key: string; bytes: string | null }>;
       };
-      if (timings && raw.timedOut) throw new AttemptHandoffError("validation_timeout");
+      if (timings && raw.timedOut) {
+        throw new AttemptHandoffError(
+          raw.clipped ? "insufficient_runway" : "validation_timeout",
+          raw.clipped
+            ? undefined
+            : {
+                stage: "commands",
+                failure: "command_timeout",
+                path: `commands.${index}.timeoutSeconds`,
+              },
+        );
+      }
       record.exitCode = Number.isSafeInteger(raw.exitCode) ? raw.exitCode : null;
       // A truncation boundary could split a secret. Discard the entire log
       // rather than persist a credential prefix that cannot be recognized.
+      // Logs are optional diagnostics; oversized output still preserves the
+      // command's observed exit status, cleanliness check, and declared reports.
       const log = raw.truncated ? null : safeText(Buffer.from(raw.log, "base64"), secrets);
       if (log)
         addAsset({
@@ -427,7 +479,7 @@ export async function captureValidationEvidence(
       record.status =
         !after.clean || after.commitSha !== input.commitSha || after.treeSha !== initial.treeSha
           ? "stale"
-          : raw.error || raw.truncated || record.exitCode === null
+          : raw.error || record.exitCode === null
             ? "error"
             : record.exitCode !== 0 || record.missingRequiredReports.length
               ? "failed"
@@ -437,9 +489,13 @@ export async function captureValidationEvidence(
       if (timings) {
         outcome = handoffOutcome(signal?.aborted ? signal.reason : error, signal?.aborted);
         signal?.throwIfAborted();
-        throw error instanceof AttemptHandoffError
-          ? error
-          : new AttemptHandoffError("validation_incomplete");
+        if (error instanceof AttemptHandoffError) throw error;
+        const errorName = safeDiagnosticErrorName(error);
+        throw new AttemptHandoffError("validation_incomplete", {
+          stage: "commands",
+          failure: "command_harness_error",
+          ...(errorName ? { errorName } : {}),
+        });
       }
       signal?.throwIfAborted();
       record.status = "error";

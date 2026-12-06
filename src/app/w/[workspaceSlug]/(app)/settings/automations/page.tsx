@@ -399,11 +399,18 @@ export default async function AutomationSettingsPage({
                   </Link>
                 }
                 description="An automation starts a session when a Linear issue changes state, a GitHub pull request event arrives, or a schedule comes due. You can dry-run it before it goes live."
+                illustration="deliveries-idle"
                 title="No automations yet"
               />
             ) : (
               <>
                 <EmptyState
+                  description={
+                    query.afterId
+                      ? "You’ve seen every automation in this list."
+                      : "Nothing is live here yet. Create one or check the archive below."
+                  }
+                  illustration={query.afterId ? "page-end" : "deliveries-idle"}
                   title={query.afterId ? "No more automations" : "No active automations"}
                 />
                 {paging}

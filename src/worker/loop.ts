@@ -4,7 +4,7 @@ import type {
   BrowserScreenshotRuntime,
   BrowserVideoRuntime,
 } from "@/lib/validation-evidence/browser-contract";
-import { workerRunCaptureEnvSchema } from "@/env/worker";
+import { DEFAULT_WORKER_JOB_TIMEOUT_MS, workerRunCaptureEnvSchema } from "@/env/worker";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 import type { AttemptWorkerRuntime } from "@/lib/pipeline/attempt-manifest";
 import { ExecutionBudgetExhaustedError } from "@/lib/pipeline/execution-budget";
@@ -78,7 +78,7 @@ export async function runClaimedJob(
   const controller = new AbortController();
   const now = Date.now();
   const deadlineMs = Math.min(
-    now + (options.timeoutMs ?? 1_800_000),
+    now + (options.timeoutMs ?? DEFAULT_WORKER_JOB_TIMEOUT_MS),
     options.deadlineAt ? Date.parse(options.deadlineAt) : Infinity,
   );
   const deadlineAt = new Date(deadlineMs).toISOString();

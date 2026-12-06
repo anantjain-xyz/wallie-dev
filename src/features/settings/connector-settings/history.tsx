@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { FILTER_CONTROL_CLASS } from "@/components/ui/filter-controls";
+import { EmptyState } from "@/components/ui/page-sections";
 import { SelectField } from "@/components/ui/select";
 import { ConnectionEvidence } from "@/features/settings/connection-evidence";
 import type { FlashMessage } from "@/features/settings/settings-types";
@@ -236,11 +237,17 @@ function DeliveryPage({
           ))}
         </ul>
       ) : (
-        <p className="rounded-md border border-border px-3 py-4 text-sm text-muted">
-          {lane === "all"
-            ? "No deliveries for this resource."
-            : `No ${lane === "ingress" ? "incoming" : "outgoing"} deliveries for this resource.`}
-        </p>
+        <EmptyState
+          density="compact"
+          description="Deliveries show up here once this connection starts moving events."
+          illustration="deliveries-idle"
+          surface="embedded"
+          title={
+            lane === "all"
+              ? "No deliveries for this resource."
+              : `No ${lane === "ingress" ? "incoming" : "outgoing"} deliveries for this resource.`
+          }
+        />
       )}
       {data ? (
         <div className="flex flex-wrap gap-2">

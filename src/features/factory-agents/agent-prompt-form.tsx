@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { z } from "zod";
 
+import { registerWorkspaceNavigationGuard } from "@/components/app-shell/workspace-navigation-guard";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { ContentSection, PinnedStatus } from "@/components/ui/page-sections";
 import { PinnedBar } from "@/components/ui/page-sections-client";
@@ -164,7 +165,17 @@ export function AgentPromptForm({
     }
     window.addEventListener("beforeunload", warnOnUnload);
     document.addEventListener("click", guardLink, true);
+    const unregisterGuard = registerWorkspaceNavigationGuard((navigate) => {
+      if (
+        window.confirm(
+          create ? "Leave without creating this agent?" : "Leave without saving this prompt?",
+        )
+      ) {
+        navigate();
+      }
+    });
     return () => {
+      unregisterGuard();
       window.removeEventListener("beforeunload", warnOnUnload);
       document.removeEventListener("click", guardLink, true);
     };

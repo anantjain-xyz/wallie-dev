@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { VisibleInteractionBoundary } from "@/components/telemetry/visible-interaction-boundary";
+import { EmptyState } from "@/components/ui/page-sections";
 import { PageHeader } from "@/components/ui/page-shell";
 import { withFactoryQuery } from "@/features/factories/factory-selection";
 import { SessionsViewTitle } from "@/features/sessions/components/sessions-view-navigation";
@@ -62,22 +63,23 @@ function resolveSessionsEmptyState(input: {
 function SessionsEmptyPanel({
   action,
   body,
+  illustration = "sessions-idle",
   title,
 }: {
   action?: ReactNode;
   body?: string;
+  illustration?: "sessions-idle" | "search-empty" | "page-end" | "archive-box";
   title: string;
 }) {
   return (
-    <section className="ui-sheet px-4 py-5 sm:px-5">
-      <h2 className="text-base font-semibold text-foreground">{title}</h2>
-      {body ? <p className="mt-1 max-w-[65ch] type-secondary text-muted">{body}</p> : null}
-      {action ? (
-        <div className="mt-4 flex flex-wrap gap-2 [&>a]:min-h-11 sm:[&>a]:min-h-9 [&>a:first-child]:border-border-control">
-          {action}
-        </div>
-      ) : null}
-    </section>
+    <EmptyState
+      action={action}
+      className="[&_a]:min-h-11 sm:[&_a]:min-h-9"
+      description={body}
+      headingAs="h2"
+      illustration={illustration}
+      title={title}
+    />
   );
 }
 
@@ -155,7 +157,8 @@ export function SessionsPage({
       <SessionsEmptyPanel
         action={action ?? undefined}
         body={action ? undefined : "Refresh the list or change filters to see more sessions."}
-        title="No sessions on this page"
+        illustration="page-end"
+        title="Nothing left on this page"
       />
     );
   }
@@ -177,7 +180,9 @@ export function SessionsPage({
                 Back to first page
               </Link>
             }
-            title="No sessions on this page"
+            body="No sessions left on this page—jump back to page one."
+            illustration="page-end"
+            title="End of the ledger"
           />
         );
       case "filtered":
@@ -206,6 +211,8 @@ export function SessionsPage({
                 </Link>
               </>
             }
+            body="Try loosening your search, switching factories, or clearing filters."
+            illustration="search-empty"
             title="No matching sessions"
           />
         );
@@ -228,15 +235,25 @@ export function SessionsPage({
                 View all sessions
               </Link>
             }
-            body={resolution.scope === "active" ? "All sessions are archived." : undefined}
+            body={
+              resolution.scope === "active"
+                ? "Everything’s neatly archived. View all sessions to find them."
+                : "Nothing in the archive yet. View all sessions to get back to work."
+            }
+            illustration="archive-box"
             title={
-              resolution.scope === "active" ? "No unarchived sessions" : "No archived sessions"
+              resolution.scope === "active"
+                ? "Everything’s neatly archived"
+                : "Nothing in the archive yet"
             }
           />
         );
       case "scope-empty":
         return resolution.aggregate ? (
-          <SessionsEmptyPanel title="No sessions across these factories yet" />
+          <SessionsEmptyPanel
+            body="No sessions have started in any of these factories yet."
+            title="No sessions across these factories yet"
+          />
         ) : (
           <SessionsEmptyPanel
             action={
@@ -244,7 +261,8 @@ export function SessionsPage({
                 View sessions across factories
               </Link>
             }
-            title="No sessions in this factory yet"
+            body="No sessions have started here yet. Peek across all factories or start one."
+            title="This factory is quiet so far"
           />
         );
     }
@@ -335,7 +353,7 @@ export function SessionsPage({
             {queryState.cursor ? "Later page" : "First page"} · {sessions.length}{" "}
             {sessions.length === 1 ? "session" : "sessions"}
           </p>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 max-sm:flex-nowrap">
             {queryState.cursor ? (
               <Link className="ui-button" href={firstPageHref}>
                 Back to first page
@@ -350,7 +368,10 @@ export function SessionsPage({
                 >
                   Next page
                 </Link>
-                <span id="sessions-next-page-direction" className="text-xs text-muted">
+                <span
+                  id="sessions-next-page-direction"
+                  className="text-xs text-muted max-sm:sr-only"
+                >
                   {sessionsPaginationDirection(queryState.sort)}
                 </span>
               </>

@@ -174,6 +174,7 @@ describe("EmptyState", () => {
         action={<a href="/new">New scorer</a>}
         description="A scorer grades a sample of finished runs."
         id="scorers-empty"
+        illustration="blueprint"
         title="No scorers in this factory yet"
       >
         <ul aria-label="Presets">
@@ -184,12 +185,67 @@ describe("EmptyState", () => {
     const sheet = container.firstChild as HTMLElement;
     expect(sheet).toHaveClass("ui-sheet", "divide-y");
     expect(sheet).toHaveAttribute("id", "scorers-empty");
-    expect(screen.getByText("No scorers in this factory yet")).toHaveClass("font-medium");
+    expect(screen.getByText("No scorers in this factory yet")).toHaveClass("font-semibold");
     expect(screen.getByText("A scorer grades a sample of finished runs.")).toHaveClass(
-      "max-w-[65ch]",
+      "max-w-[46ch]",
     );
     expect(screen.getByRole("link", { name: "New scorer" })).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Presets" })).toBeInTheDocument();
+    expect(container.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("centers the copy and action in a single hero block", () => {
+    const { container } = render(
+      <EmptyState
+        action={<button type="button">Do it</button>}
+        description="Support copy."
+        title="Nothing here"
+      />,
+    );
+    const hero = container.querySelector(".flex.flex-col.items-center.text-center");
+    expect(hero).not.toBeNull();
+    expect(hero).toHaveClass("py-10", "sm:py-12");
+    expect(screen.getByRole("button", { name: "Do it" }).parentElement).toHaveClass(
+      "justify-center",
+    );
+  });
+
+  it("embeds inside an existing surface without its own sheet chrome", () => {
+    const { container } = render(<EmptyState surface="embedded" title="Empty inside a card" />);
+    const wrapper = container.firstChild as HTMLElement;
+    expect(wrapper).not.toHaveClass("ui-sheet");
+    expect(wrapper).toHaveClass("divide-y");
+  });
+
+  it("supports compact density and a semantic heading level", () => {
+    const { container } = render(
+      <EmptyState density="compact" headingAs="h3" title="Compact empty" />,
+    );
+    expect(screen.getByRole("heading", { level: 3, name: "Compact empty" })).toBeInTheDocument();
+    const hero = container.querySelector(".flex.flex-col.items-center.text-center");
+    expect(hero).toHaveClass("py-7");
+  });
+
+  it("announces the title as a status when asked", () => {
+    render(<EmptyState status title="No pending items" />);
+    expect(screen.getByRole("status")).toHaveTextContent("No pending items");
+  });
+});
+
+describe("ListSheet empty", () => {
+  it("renders the empty slot in place of the row list, inside a valid sheet", () => {
+    render(
+      <ListSheet
+        empty={<EmptyState surface="embedded" title="No scorers match this search" />}
+        label="Factory scorers"
+      >
+        <ListRow name="Should not render" />
+      </ListSheet>,
+    );
+    const sheet = screen.getByRole("region", { name: "Factory scorers" });
+    expect(within(sheet).getByText("No scorers match this search")).toBeInTheDocument();
+    expect(screen.queryByRole("listitem")).toBeNull();
+    expect(sheet.querySelector("ul")).toBeNull();
   });
 });
 

@@ -29,10 +29,13 @@ for (const width of [320, 390, 1440]) {
     const toolRows = await tools
       .locator("button")
       .evaluateAll((buttons) => [
-        ...new Set(buttons.map((button) => Math.round(button.getBoundingClientRect().top))),
+        ...new Set(
+          buttons
+            .filter((button) => button.getClientRects().length > 0)
+            .map((button) => Math.round(button.getBoundingClientRect().top)),
+        ),
       ]);
-    if (width >= 390) expect(toolRows).toHaveLength(1);
-    else expect(toolRows.length).toBeLessThanOrEqual(2);
+    expect(toolRows).toHaveLength(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 
     await tools.getByRole("tab", { name: /^(Rendered|Full artifact)$/ }).click();

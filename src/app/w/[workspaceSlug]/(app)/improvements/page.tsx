@@ -4,7 +4,7 @@ import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page
 import { FilterBar, FilterButton, FilterChip, Freshness } from "@/components/insights/filter-bar";
 import { formatUtcDateTime, formatUtcDay } from "@/components/insights/format";
 import { Verdict } from "@/components/insights/verdict";
-import { ContentSection } from "@/components/ui/page-sections";
+import { ContentSection, EmptyState } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { failureGroupTitle } from "@/features/factory-failures/failure-group-summary";
 import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
@@ -205,6 +205,8 @@ async function ImprovementsPage({
         ) : null}
 
         <ContentSection
+          // With no proposals at all the header only restates the empty state; phones skip it.
+          className={empty ? "max-sm:[&>header]:hidden" : undefined}
           description="Each proposal moves through five steps: evidence, change, qualification, adoption and outcome. Open one to see where it stands."
           headingId="all-proposals-title"
           id="all-proposals"
@@ -212,7 +214,7 @@ async function ImprovementsPage({
         >
           <section aria-label="Improvement proposals" className="ui-sheet min-w-0">
             {page.proposals.length ? (
-              <div className="overflow-x-auto">
+              <div className="relative overflow-x-auto">
                 <table className="w-full min-w-[520px] text-left text-[13px] leading-5">
                   <caption className="sr-only">Improvement proposals, newest first</caption>
                   <thead>
@@ -257,36 +259,43 @@ async function ImprovementsPage({
                 </table>
               </div>
             ) : (
-              <div className="space-y-2 p-5">
-                <h2 className="type-section-title">
-                  {after.data
-                    ? "No more proposals"
-                    : reviewState.data
-                      ? "No proposals match this discussion state"
-                      : groupHref
-                        ? "No proposals for this group yet"
-                        : "No improvement proposals yet"}
-                </h2>
-                {empty ? (
-                  <>
-                    <p className="type-secondary text-muted">
-                      Proposals appear after a failure diagnosis finishes.
-                    </p>
-                    {!groupHref ? (
+              <EmptyState
+                action={
+                  empty ? (
+                    !groupHref ? (
                       <Link
                         className="ui-button"
                         href={workspaceFailureGroupsPath(workspaceSlug, factoryQuery)}
                       >
                         View failure groups
                       </Link>
-                    ) : null}
-                  </>
-                ) : reviewState.data && !after.data ? (
-                  <Link className="ui-button" href={filterHref()}>
-                    Show all discussion states
-                  </Link>
-                ) : null}
-              </div>
+                    ) : undefined
+                  ) : reviewState.data && !after.data ? (
+                    <Link className="ui-button" href={filterHref()}>
+                      Show all discussion states
+                    </Link>
+                  ) : undefined
+                }
+                description={
+                  empty
+                    ? "Once a failure diagnosis spots a better setup, its proposal lands here for review."
+                    : undefined
+                }
+                headingAs="h2"
+                illustration={
+                  after.data ? "page-end" : reviewState.data ? "search-empty" : "blueprint"
+                }
+                surface="embedded"
+                title={
+                  after.data
+                    ? "No more proposals"
+                    : reviewState.data
+                      ? "No proposals match this discussion state"
+                      : groupHref
+                        ? "No proposals for this group yet"
+                        : "No improvement proposals yet"
+                }
+              />
             )}
             {after.data || nextCursor ? (
               <nav

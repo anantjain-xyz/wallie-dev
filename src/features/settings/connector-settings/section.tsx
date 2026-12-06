@@ -11,7 +11,7 @@ import { FactorySelector } from "@/features/factories/factory-selector";
 import { Section } from "@/features/settings/settings-ui";
 import { workspaceFactoriesPath } from "@/lib/routes";
 
-import { ConnectorResources } from "./resources";
+import { ConnectorResources } from "./resources-lazy";
 
 export async function ConnectorSettingsSection({
   requestedFactory,
@@ -70,6 +70,11 @@ export function ConnectorSettingsPanel({
         ) : undefined
       }
       anchorId="connector-resources"
+      disclosure={{
+        // A chosen factory (or a return from Slack) lands here, so show its connectors.
+        open: options === null || requestedFactory !== undefined,
+        summary: options === null ? "Couldn’t load factories" : factory?.name,
+      }}
       tagline={
         factory && !factory.canManage
           ? "You can link your Slack account here. A factory manager manages mappings."

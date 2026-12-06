@@ -6,6 +6,7 @@ import {
   createAttemptTimings,
   handoffSignal,
   reserveAttemptHandoff,
+  VALIDATION_COMMAND_TAIL_MS,
 } from "@/lib/pipeline/attempt-handoff";
 import { publishSessionCheckpoint } from "@/lib/pipeline/checkpoint-publication";
 import { captureSourceCheckpoint } from "@/lib/pipeline/source-checkpoint";
@@ -53,9 +54,10 @@ function deferred<T>() {
 
 function fixture(
   options: {
-    timeoutSeconds?: number;
+    timeoutSeconds?: number | number[];
     blockSecond?: boolean;
     failSecond?: boolean;
+    truncateSecond?: boolean;
     emptyPlan?: boolean;
     unchanged?: boolean;
     requireEvidenceOnUnchanged?: boolean;
@@ -63,15 +65,19 @@ function fixture(
 ) {
   const plan: ValidationPlan = {
     version: 1,
-    commands: (options.emptyPlan ? [] : ["lint", "types", "unit", "smoke"]).map((key) => ({
+    commands: (options.emptyPlan ? [] : ["lint", "types", "unit", "smoke"]).map((key, index) => ({
       key,
       command: "fixture check",
-      timeoutSeconds: options.timeoutSeconds ?? 45,
+      timeoutSeconds:
+        (Array.isArray(options.timeoutSeconds)
+          ? options.timeoutSeconds[index]
+          : options.timeoutSeconds) ?? 45,
       reports: [],
     })),
   };
   const requests: Array<{ path: string; body: Record<string, unknown> }> = [];
   const launches: number[] = [];
+  const cutoffs: number[] = [];
   const killed = vi.fn().mockResolvedValue(undefined);
   const finishSecond = deferred<string>();
   const enteredSecond = deferred<void>();
@@ -99,13 +105,17 @@ function fixture(
       else if (args[2]?.startsWith("/tmp/wallie-validation-plan-")) stdout = JSON.stringify(plan);
       else if (args[2]?.startsWith("{")) {
         launches.push(Date.now());
+        cutoffs.push(Number(args[4]));
         if (launches.length === 2 && options.blockSecond) {
           stdout = finishSecond.promise;
           enteredSecond.resolve();
         } else {
+          const truncated = Boolean(options.truncateSecond && launches.length === 2);
           stdout = JSON.stringify({
             ...commandOutput,
             exitCode: options.failSecond && launches.length === 2 ? 7 : 0,
+            truncated,
+            log: truncated ? "" : commandOutput.log,
           });
         }
       } else stdout = JSON.stringify({ commitSha, treeSha, clean: true });
@@ -222,6 +232,7 @@ function fixture(
     phases,
     requests,
     launches,
+    cutoffs,
     killed,
     writeFile,
     finishSecond,
@@ -324,45 +335,163 @@ export function testAttemptHandoff() {
     }
   });
 
-  it("rejects a multi-check plan that would consume the finalization reserve before launching a check", async () => {
+  it("runs a plan whose declared timeouts exceed the runway when its checks finish in time", async () => {
     vi.useFakeTimers();
     try {
-      const f = fixture({ timeoutSeconds: 90 });
-      await vi.advanceTimersByTimeAsync(19 * 60_000 + 59_000);
-      await expect(
-        f.validate(new AbortController().signal, async () => undefined),
-      ).rejects.toMatchObject({ code: "insufficient_runway" });
-      expect(f.launches).toEqual([]);
-      expect(f.requests.map(({ path }) => path)).toEqual(["pin_session_validation_plan"]);
+      // Production shape: 300/300/300/120-second caps with 976,276 ms of
+      // validation window left. The caps sum to more than the window.
+      const f = fixture({ timeoutSeconds: [300, 300, 300, 120] });
+      const availableMs = 976_276;
+      await vi.advanceTimersByTimeAsync(f.phases.validationDeadlineMs - f.now - availableMs);
+      expect((300 + 300 + 300 + 120) * 1000).toBeGreaterThan(availableMs);
+      const finalization = vi.fn().mockResolvedValue(undefined);
+      const result = await f.validate(new AbortController().signal, finalization);
+      expect(result).toMatchObject({ baseSha, headSha });
+      expect(finalization).toHaveBeenCalledWith("completed");
+      expect(f.launches).toHaveLength(4);
+      // Every command may run to the same cutoff, short of the finalization reserve.
+      expect(new Set(f.cutoffs)).toEqual(
+        new Set([f.phases.validationDeadlineMs - VALIDATION_COMMAND_TAIL_MS]),
+      );
+      const pinned = f.requests.find(({ path }) => path === "pin_session_validation_plan")!;
+      expect(
+        (pinned.body.p_plan as ValidationPlan).commands.map(({ timeoutSeconds }) => timeoutSeconds),
+      ).toEqual([300, 300, 300, 120]);
+      expect(f.requests).toContainEqual({
+        path: "record_session_validation_evidence",
+        body: expect.objectContaining({
+          p_commit_sha: headSha,
+          p_validation_tree_sha: treeSha,
+          p_records: Array.from({ length: 4 }, () => expect.objectContaining({ status: "passed" })),
+        }),
+      });
     } finally {
       vi.unstubAllGlobals();
       vi.useRealTimers();
     }
   });
 
-  it("retains a completed failing check on the exact source without preparing publication", async () => {
+  it("ends the attempt when the runway stops a check before its declared timeout", async () => {
+    vi.useFakeTimers();
     try {
-      const f = fixture({ failSecond: true });
+      const f = fixture({ timeoutSeconds: 300, blockSecond: true });
+      // Four minutes of window remain: less than one 300-second cap.
+      await vi.advanceTimersByTimeAsync(f.phases.validationDeadlineMs - f.now - 240_000);
       const finalization = vi.fn().mockResolvedValue(undefined);
-      await expect(f.validate(new AbortController().signal, finalization)).rejects.toMatchObject({
-        code: "validation_failed",
+      const operation = f.validate(new AbortController().signal, finalization);
+      const outcome = expect(operation).rejects.toMatchObject({
+        code: "insufficient_runway",
+        message: expect.stringContaining("could not finish before the finalization reserve"),
       });
-      expect(finalization).toHaveBeenCalledWith("failed");
+      await f.enteredSecond.promise;
+      const cutoff = f.phases.validationDeadlineMs - VALIDATION_COMMAND_TAIL_MS;
+      expect(f.cutoffs).toEqual([cutoff, cutoff]);
+      await vi.advanceTimersByTimeAsync(cutoff - Date.now());
+      f.finishSecond.resolve(
+        JSON.stringify({
+          exitCode: null,
+          error: true,
+          timedOut: true,
+          clipped: true,
+          truncated: true,
+          log: "",
+          reports: [],
+        }),
+      );
+      await outcome;
+      expect(Date.now()).toBeLessThan(f.phases.validationDeadlineMs);
+      expect(f.launches).toHaveLength(2);
+      expect(finalization).not.toHaveBeenCalled();
       expect(f.requests).toContainEqual({
-        path: "record_session_validation_evidence",
+        path: "record_session_attempt_timing",
         body: expect.objectContaining({
+          p_phase: "command",
+          p_ordinal: 2,
+          p_outcome: "insufficient_runway",
+        }),
+      });
+      expect(f.requests.some(({ path }) => /evidence|publication/.test(path))).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not launch a check once only the harness tail of the validation window remains", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fixture();
+      await vi.advanceTimersByTimeAsync(
+        f.phases.validationDeadlineMs - f.now - VALIDATION_COMMAND_TAIL_MS,
+      );
+      await expect(
+        f.validate(new AbortController().signal, async () => undefined),
+      ).rejects.toMatchObject({ code: "insufficient_runway" });
+      expect(f.launches).toEqual([]);
+      expect(f.requests.map(({ path, body }) => [path, body.p_outcome])).toEqual([
+        ["pin_session_validation_plan", undefined],
+        ["record_session_attempt_timing", undefined],
+        ["record_session_attempt_timing", "insufficient_runway"],
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  it("completes validation when a passing check exceeds the 64 KiB log cap and omits the truncated log", async () => {
+    try {
+      const f = fixture({ truncateSecond: true });
+      const finalization = vi.fn().mockResolvedValue(undefined);
+      const checkpoint = await f.validate(new AbortController().signal, finalization);
+      expect(checkpoint.headSha).toBe(headSha);
+      expect(finalization).toHaveBeenCalledWith("completed");
+      const evidence = f.requests.find(({ path }) => path === "record_session_validation_evidence");
+      expect(evidence?.body).toMatchObject({
+        p_commit_sha: headSha,
+        p_validation_tree_sha: treeSha,
+        p_records: expect.arrayContaining([
+          expect.objectContaining({ key: "types", status: "passed", exitCode: 0 }),
+        ]),
+      });
+      const assets = (evidence?.body.p_assets ?? []) as Array<{ key: string }>;
+      expect(assets.map(({ key }) => key)).toEqual(["lint/log", "unit/log", "smoke/log"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([
+    { truncateSecond: false, expectedAssets: ["lint/log", "types/log", "unit/log", "smoke/log"] },
+    { truncateSecond: true, expectedAssets: ["lint/log", "unit/log", "smoke/log"] },
+  ])(
+    "retains a completed failing check on the exact source without preparing publication (truncated=$truncateSecond)",
+    async ({ truncateSecond, expectedAssets }) => {
+      try {
+        const f = fixture({ failSecond: true, truncateSecond });
+        const finalization = vi.fn().mockResolvedValue(undefined);
+        await expect(f.validate(new AbortController().signal, finalization)).rejects.toMatchObject({
+          code: "validation_failed",
+        });
+        expect(finalization).toHaveBeenCalledWith("failed");
+        const evidence = f.requests.find(
+          ({ path }) => path === "record_session_validation_evidence",
+        );
+        expect(evidence?.body).toMatchObject({
           p_commit_sha: headSha,
           p_validation_tree_sha: treeSha,
           p_records: expect.arrayContaining([
             expect.objectContaining({ key: "types", status: "failed", exitCode: 7 }),
           ]),
-        }),
-      });
-      expect(f.requests.some(({ path }) => path.includes("publication"))).toBe(false);
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
+        });
+        const assets = (evidence?.body.p_assets ?? []) as Array<{ key: string }>;
+        expect(assets.map(({ key }) => key)).toEqual(expectedAssets);
+        expect(f.requests.some(({ path }) => path.includes("publication"))).toBe(false);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
 
   it("persists partial timings when a provider ignores abort without persisting any passing evidence", async () => {
     vi.useFakeTimers();

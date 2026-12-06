@@ -51,6 +51,7 @@ function WorkspaceBadge({
   );
 }
 
+/** A dropdown menu at `sm` and up; below `sm` a bottom sheet of 48px rows. */
 export function WorkspaceSwitcher({
   active,
   avatarUrl,
@@ -93,8 +94,10 @@ export function WorkspaceSwitcher({
       <DropdownMenuContent
         className="ui-scope-menu min-w-56 max-w-[min(20rem,calc(100vw-1rem))] overflow-y-auto"
         label="Switch workspace"
+        presentation="sheet"
       >
-        <DropdownMenuLabel className="px-2.5 pb-1 pt-1.5 text-xs font-medium normal-case tracking-normal text-muted">
+        {/* Below `sm` the sheet's title row names the list. */}
+        <DropdownMenuLabel className="max-sm:hidden px-2.5 pb-1 pt-1.5 text-xs font-medium normal-case tracking-normal text-muted">
           Workspaces
         </DropdownMenuLabel>
         {workspaces.map(({ name, slug }) => {
@@ -119,7 +122,9 @@ export function WorkspaceSwitcher({
                   </span>
                   {ambiguousName ? <span className="block text-xs text-muted">{slug}</span> : null}
                 </span>
-                {isCurrent ? <CheckIcon className="ml-auto size-3.5 shrink-0 text-accent" /> : null}
+                {isCurrent ? (
+                  <CheckIcon className="ml-auto size-3.5 shrink-0 text-accent max-sm:size-5" />
+                ) : null}
               </Link>
             </DropdownMenuItem>
           );

@@ -5,7 +5,7 @@ import { formatCount, formatDurationMs, formatUsd, toMeasure } from "@/component
 import { Legend } from "@/components/insights/legend";
 import { FactList } from "@/components/insights/lists";
 import { SegmentBar } from "@/components/insights/marks";
-import { ContentSection } from "@/components/ui/page-sections";
+import { ContentSection, EmptyState } from "@/components/ui/page-sections";
 import { Status, type StatusValue } from "@/components/ui/status";
 import type {
   BenchmarkComparison,
@@ -122,7 +122,7 @@ export function BenchmarkComparisonTrials({
       <BenchmarkComparisonTrialFocus pageKey={pageKey} />
       <div className="ui-sheet min-w-0">
         {rows.length ? (
-          <div className="min-w-0 overflow-x-auto">
+          <div className="relative min-w-0 overflow-x-auto">
             <table className="type-secondary w-full min-w-[760px] text-left tabular-nums">
               <caption className="sr-only">Frozen trials</caption>
               <thead className="type-annotation text-muted">
@@ -218,7 +218,13 @@ export function BenchmarkComparisonTrials({
             </table>
           </div>
         ) : (
-          <p className="type-secondary px-4 py-4 text-muted sm:px-5">No trials on this page.</p>
+          <EmptyState
+            density="compact"
+            description="No trials left on this page—head back to the first page."
+            illustration="page-end"
+            surface="embedded"
+            title="No trials on this page."
+          />
         )}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3 sm:px-5">
           <span className="type-secondary text-muted">Ordered by task, then configuration.</span>

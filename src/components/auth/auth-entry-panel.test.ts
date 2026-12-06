@@ -40,7 +40,7 @@ describe("AuthEntryPanel", () => {
     expect(html).toContain('aria-describedby="email-delivery"');
     expect(html).toContain('autoComplete="email"');
     expect(html).toContain('inputMode="email"');
-    expect(html).toContain('class="grid gap-3"');
+    expect(html).toContain('class="grid gap-4"');
     expect(html).toContain("ui-button-primary min-h-11 w-full");
     expect(html).toContain("Back to Wallie");
   });
@@ -73,8 +73,10 @@ describe("AuthEntryPanel", () => {
     expect(html).toContain('aria-label="Six-digit sign-in code"');
     expect(html).toContain("Verify code");
     expect(html).toContain("ui-button-primary min-h-11 w-full");
-    expect(html).toContain("Back to email entry");
+    expect(html).toContain("Use a different email");
     expect(html).toContain('href="/login?next=%2Fw%2Facme"');
+    expect(html).not.toContain("Back to Wallie");
+    expect(countMatches(html, "<a ")).toBe(1);
     expect(countMatches(html, 'name="tokenDigit"')).toBe(6);
     expect(countMatches(html, 'aria-label="Digit ')).toBe(6);
     expect(countMatches(html, 'inputMode="numeric"')).toBe(6);
@@ -110,7 +112,7 @@ describe("AuthEntryPanel", () => {
 
     expect(html).toContain("Check your email");
     expect(html).toContain("That code didn’t work.");
-    expect(html).toContain("Back to email entry");
+    expect(html).toContain("Use a different email");
     expect(html).toContain("Verify code");
     expect(html).toContain('role="alert" tabindex="-1"');
     expect(countMatches(html, 'name="tokenDigit"')).toBe(6);
@@ -126,10 +128,43 @@ describe("AuthEntryPanel", () => {
     });
 
     expect(countMatches(html, 'name="tokenDigit"')).toBe(6);
-    expect(html).toContain("Back to email entry");
+    expect(html).toContain("Use a different email");
     expect(html).toContain("That sign-in link didn’t work. Try the code from the email.");
     expect(html).not.toContain("Send sign-in email");
     expect(html).not.toContain('name="email"');
+  });
+
+  it("adds the CAPTCHA to the email form only", () => {
+    expect(renderPanel()).not.toContain('name="captchaToken"');
+    expect(renderPanel({ captchaSiteKey: "site-key" })).toContain('name="captchaToken"');
+    expect(
+      renderPanel({ canUseEmailCode: true, captchaSiteKey: "site-key", statusCode: "check_email" }),
+    ).not.toContain('name="captchaToken"');
+  });
+
+  it("renders the hCaptcha notice once beneath the card on the email step", () => {
+    const html = renderPanel({ captchaSiteKey: "site-key" });
+
+    expect(countMatches(html, "Protected by hCaptcha.")).toBe(1);
+    expect(html.indexOf("Protected by hCaptcha.")).toBeGreaterThan(html.indexOf("</form>"));
+    expect(html).toContain('href="https://www.hcaptcha.com/privacy"');
+    expect(html).toContain('href="https://www.hcaptcha.com/terms"');
+    expect(html).toContain('target="_blank"');
+    expect(html).toContain('rel="noopener noreferrer"');
+  });
+
+  it("omits the hCaptcha notice without a site key or on the code step", () => {
+    expect(renderPanel()).not.toContain("Protected by hCaptcha.");
+    expect(
+      renderPanel({ canUseEmailCode: true, captchaSiteKey: "site-key", statusCode: "check_email" }),
+    ).not.toContain("Protected by hCaptcha.");
+  });
+
+  it("offers the same address again after a failed security check", () => {
+    const html = renderPanel({ errorCode: "captcha_failed", retryEmail: "retry@example.test" });
+
+    expect(html).toContain("The security check didn’t finish.");
+    expect(html).toContain('value="retry@example.test"');
   });
 
   it("returns send failures to the original email form", () => {

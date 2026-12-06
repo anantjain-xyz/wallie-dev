@@ -141,6 +141,23 @@ describe("/login page", () => {
     expect(html).not.toContain("owner@example.com");
   });
 
+  it("adds the sign-in CAPTCHA only when a site key is configured", async () => {
+    const render = async () =>
+      renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve({}) }));
+
+    const withoutKey = await render();
+    expect(withoutKey).not.toContain('name="captchaToken"');
+    expect(withoutKey).not.toContain("Protected by hCaptcha.");
+    vi.stubEnv("WALLIE_HCAPTCHA_SITE_KEY", "site-key");
+    try {
+      const withKey = await render();
+      expect(withKey).toContain('name="captchaToken"');
+      expect(withKey).toContain("Protected by hCaptcha.");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("only fills the editable address after that email send failed", async () => {
     mocked.cookies.mockResolvedValue({
       get: (name: string) =>
@@ -162,5 +179,9 @@ describe("/login page", () => {
       searchParams: Promise.resolve({ error: "email_sign_in_failed", retry: "another-attempt" }),
     });
     expect(renderToStaticMarkup(anotherAttempt)).not.toContain("retry@example.test");
+    const failedCheck = await LoginPage({
+      searchParams: Promise.resolve({ error: "captcha_failed", retry: "retry-attempt" }),
+    });
+    expect(renderToStaticMarkup(failedCheck)).toContain('value="retry@example.test"');
   });
 });

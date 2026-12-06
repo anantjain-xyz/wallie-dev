@@ -1,6 +1,8 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import {
+  type ComponentProps,
   type FocusEvent,
   type ReactNode,
   useCallback,
@@ -47,7 +49,6 @@ import type {
   SessionReviewSession,
 } from "@/features/sessions/detail/data";
 import { SessionRefreshContext } from "@/features/sessions/detail/session-refresh-context";
-import { loadSessionRecoverySnapshot, SessionRecoveryAccessError } from "./recovery-snapshot";
 import { useRealtimeRecovery } from "@/features/wallie/realtime-recovery-context";
 import {
   RECORDING_EVIDENCE_PARAM,
@@ -56,7 +57,7 @@ import {
 import { RecoveryDeferredError } from "@/features/wallie/realtime-recovery";
 import { resolveReviewMode } from "@/features/sessions/detail/review-mode";
 import { SessionActivityArchivedAtProvider } from "@/features/sessions/detail/session-activity-client";
-import { SessionDetailHeader } from "./session-detail-header";
+import { SessionDetailHeader, sessionMetaStatus } from "./session-detail-header";
 import { SESSION_CONTEXT_ID, SessionInspector } from "./session-inspector";
 import { ArchivedRetentionActions } from "./archived-retention-actions";
 import { useApprovalReview } from "./use-approval-review";
@@ -75,7 +76,11 @@ import {
   type SessionReviewArtifact,
 } from "@/features/sessions/detail/session-review-bar";
 import type { DisplayedArtifactIdentity } from "./artifact-panel";
-import { buildStageTimeline, StageTimeline } from "@/features/sessions/detail/stage-timeline";
+import {
+  buildStageTimeline,
+  StageTimeline,
+  stageTimelineDisplayLabel,
+} from "@/features/sessions/detail/stage-timeline";
 import type {
   SessionMutationErrorResponse,
   SessionMutationStage,
@@ -122,6 +127,16 @@ import { finishInteraction, startInteraction } from "@/lib/telemetry/interaction
 import { cn } from "@/lib/utils";
 
 import { newerStageExecution, parseStageExecution, type StageExecution } from "./stage-execution";
+
+// Opened from the phone header's Details control; loaded on first open.
+const SessionDetailsSheet = dynamic(() =>
+  import("./session-details-sheet").then(({ SessionDetailsSheet }) => SessionDetailsSheet),
+);
+
+// Only run-focused stages show it; review pages don't ship it.
+const SessionStageStatus = dynamic(() =>
+  import("./session-stage-status").then(({ SessionStageStatus }) => SessionStageStatus),
+);
 
 type FeedbackReceipt = {
   feedbackBatchId: string;
@@ -336,6 +351,10 @@ function SessionDetailContent({
   const currentRun = useStageExecution(session.id, latestRun);
   const stoppableRunId =
     currentRun && currentRun.stageId === session.currentStageId ? currentRun.id : null;
+  const publishingPullRequest =
+    session.phaseStatus === "in_progress" &&
+    currentRun?.stageId === session.currentStageId &&
+    currentRun.status === "success";
   const stopIntent = useRef<{ sessionId: string; expectedRunId: string; requestId: string } | null>(
     null,
   );
@@ -958,10 +977,15 @@ function SessionDetailContent({
       pullRequests: new Set<string>(),
     };
     recoveryChangesRef.current = changes;
+    // Recovery only runs after a realtime gap, so its parser (and the schema
+    // library behind it) loads on demand instead of with the page.
+    let recovery: typeof import("./recovery-snapshot") | null = null;
     try {
       const supabase = await getSupabase();
       if (signal.aborted) return;
-      const result = await loadSessionRecoverySnapshot({
+      recovery = await import("./recovery-snapshot");
+      if (signal.aborted) return;
+      const result = await recovery.loadSessionRecoverySnapshot({
         supabase,
         workspaceSlug: initialData.workspaceSlug,
         sessionNumber: baseline.number,
@@ -994,7 +1018,7 @@ function SessionDetailContent({
           : recovered.currentStageSlug,
       );
     } catch (error) {
-      if (!signal.aborted && error instanceof SessionRecoveryAccessError) {
+      if (!signal.aborted && recovery && error instanceof recovery.SessionRecoveryAccessError) {
         leaveUnavailableSession();
       }
       throw error;
@@ -1708,6 +1732,21 @@ function SessionDetailContent({
     </div>
   );
 
+  const currentTimelineEntry = stageTimeline.find(
+    (entry) => entry.stage.id === session.currentStageId,
+  );
+  const showsStageStatus =
+    stageFocus === "run" &&
+    !session.archivedAt &&
+    (session.phaseStatus === "in_progress" || session.phaseStatus === "rejected");
+  const headerStatus = currentTimelineEntry
+    ? sessionMetaStatus(
+        currentTimelineEntry.stage.name,
+        stageTimelineDisplayLabel(currentTimelineEntry, Boolean(session.archivedAt)),
+        // The stage status block leads with "<stage> · Changes requested" for a rejected stage.
+        showsStageStatus && session.phaseStatus === "rejected" ? "Changes requested" : null,
+      )
+    : undefined;
   const readOnlyReason = sessionReviewReadOnlyReason(session);
   const artifactViewer = artifactAvailable ? (
     <ArtifactPanel
@@ -1742,12 +1781,14 @@ function SessionDetailContent({
           : undefined
       }
       sessionId={session.id}
+      sessionTitle={session.title}
       specification={selectedStageIsSpecification}
       stageSlug={selectedStageSlug}
       versionNamedAbove={artifactNamedAbove && reviewVersion !== undefined}
     />
   ) : null;
   const stopControl = exactTarget ? null : !session.archivedAt &&
+    !publishingPullRequest &&
     (session.phaseStatus === "in_progress" || stopPending) &&
     phaseActionPending === null ? (
     <button
@@ -1772,7 +1813,7 @@ function SessionDetailContent({
       if (document.activeElement !== target) return;
       const style = getComputedStyle(bar);
       if (
-        style.position !== "sticky" ||
+        (style.position !== "sticky" && style.position !== "fixed") ||
         style.insetBlockEnd === "auto" ||
         style.visibility !== "visible"
       )
@@ -1802,7 +1843,16 @@ function SessionDetailContent({
           actions={session.archivedAt ? null : archiveActions}
           browseReturn={browseReturn}
           factoryName={initialData.factoryName}
+          metaAction={
+            <SessionDetailsControl
+              creatorDisplayName={creatorDisplayName}
+              initialNow={renderNow}
+              repository={repository}
+              session={session}
+            />
+          }
           sessionNumber={session.number}
+          status={headerStatus}
           workspaceSlug={initialData.workspaceSlug}
           title={
             <EditableSessionTitle
@@ -1835,20 +1885,7 @@ function SessionDetailContent({
             selectedStageSlug={selectedStageSlug}
             timeline={stageTimeline}
           />
-          <a
-            className="inline-flex min-h-11 shrink-0 items-center rounded-[4px] text-xs font-medium text-muted hover:text-foreground hover:underline focus-visible:outline-accent"
-            href={`#${SESSION_CONTEXT_ID}`}
-            onClick={(event) => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-              const context = document.getElementById(SESSION_CONTEXT_ID);
-              if (!context) return;
-              event.preventDefault();
-              context.focus({ preventScroll: true });
-              context.scrollIntoView({ block: "start", behavior: "instant" });
-            }}
-          >
-            Session context
-          </a>
+          <SessionContextLink className="max-sm:hidden" />
         </div>
         <SessionStageWorkspace
           stageName={selectedStageName}
@@ -1861,6 +1898,21 @@ function SessionDetailContent({
               : "No output was recorded for this stage."
           }
           artifact={artifactViewer}
+          status={
+            showsStageStatus ? (
+              <SessionStageStatus
+                feedback={{
+                  initialNow: renderNow,
+                  refreshKey: `${session.rejectionCount ?? ""}:${session.currentArtifactId ?? ""}`,
+                  stageSlug: session.currentStageSlug,
+                }}
+                phaseStatus={session.phaseStatus}
+                sessionId={session.id}
+                stageId={session.currentStageId}
+                stageName={currentStageName}
+              />
+            ) : undefined
+          }
           reviewHeader={handoff.title ? <SessionReviewHandoff {...handoff} /> : undefined}
           context={
             <SessionInspector
@@ -1978,6 +2030,65 @@ function SessionDetailContent({
         />
       </PageContainer>
     </div>
+  );
+}
+
+/** Phone-only header control that opens the session metadata as a bottom sheet. */
+function SessionDetailsControl(
+  props: Omit<
+    ComponentProps<typeof SessionDetailsSheet>,
+    "onOpenChange" | "open" | "restoreFocusRef"
+  >,
+) {
+  const [open, setOpen] = useState(false);
+  const [requested, setRequested] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        className="inline-flex min-h-11 shrink-0 items-center rounded-[4px] px-1 text-xs font-medium text-muted hover:text-foreground focus-visible:outline-accent sm:hidden"
+        onClick={() => {
+          setRequested(true);
+          setOpen(true);
+        }}
+      >
+        Details
+      </button>
+      {requested ? (
+        <SessionDetailsSheet
+          {...props}
+          onOpenChange={setOpen}
+          open={open}
+          restoreFocusRef={triggerRef}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function SessionContextLink({ className }: { className?: string }) {
+  return (
+    <a
+      className={cn(
+        "inline-flex min-h-11 shrink-0 items-center rounded-[4px] text-xs font-medium text-muted hover:text-foreground hover:underline focus-visible:outline-accent",
+        className,
+      )}
+      href={`#${SESSION_CONTEXT_ID}`}
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const context = document.getElementById(SESSION_CONTEXT_ID);
+        if (!context) return;
+        event.preventDefault();
+        context.focus({ preventScroll: true });
+        context.scrollIntoView({ block: "start", behavior: "instant" });
+      }}
+    >
+      Session context
+    </a>
   );
 }
 
@@ -2113,11 +2224,11 @@ function EditableSessionTitle({
   }
 
   return (
-    <h1 className={cn(PAGE_HEADER_TITLE_CLASS, "min-w-0")}>
+    <h1 className={cn(PAGE_HEADER_TITLE_CLASS, "min-w-0 max-sm:text-lg max-sm:leading-6")}>
       <button
         type="button"
         aria-busy={isSaving}
-        className="max-w-full cursor-text rounded-[4px] text-left text-inherit outline-none transition-colors hover:text-accent focus-visible:ring-2 focus-visible:ring-accent/40 disabled:cursor-wait disabled:opacity-70"
+        className="max-w-full cursor-text max-sm:line-clamp-2 rounded-[4px] text-left text-inherit outline-none transition-colors hover:text-accent focus-visible:ring-2 focus-visible:ring-accent/40 disabled:cursor-wait disabled:opacity-70"
         disabled={isSaving}
         onClick={startEditing}
       >

@@ -126,7 +126,7 @@ describe("GitHub context source", () => {
     for (const [, options] of fetchMock.mock.calls) {
       expect(options).toMatchObject({
         cache: "no-store",
-        redirect: "error",
+        redirect: "manual",
         signal: issued?.signal,
         headers: { Authorization: "Bearer read-context-token" },
       });

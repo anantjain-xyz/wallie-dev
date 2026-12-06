@@ -2,6 +2,107 @@
 
 /* Landscape phones and short windows need document scrolling even at tablet widths. */
 @custom-variant pipeline-wide (@media (min-width: 48rem) and (min-height: 32rem));
+/* The exact complement of pipeline-wide: the one-stage-at-a-time Board. */
+@custom-variant pipeline-narrow (@media not all and (min-width: 48rem) and (min-height: 32rem));
+
+/* Inline session status (sessionInlineStatusClass): one class instead of six arbitrary variants,
+   because it repeats on every Board, List and Inbox row and those documents have byte budgets. */
+@utility session-inline-status {
+  & > span {
+    white-space: normal;
+  }
+  & > svg {
+    position: relative;
+    top: calc(var(--spacing) * 0.5);
+  }
+  &[data-tone="attention"] > svg {
+    color: var(--color-accent);
+  }
+  &[data-tone="danger"] > svg {
+    color: var(--color-danger);
+  }
+  &[data-tone="success"] > svg {
+    color: var(--color-success);
+  }
+  &[data-tone="warning"] > svg {
+    color: var(--color-warning);
+  }
+}
+
+/* Narrow Board lanes and cards (below pipeline-wide): one edge-to-edge lane without its header
+   (the stage strip names it) and two-line cards. Selectors instead of utilities keep the board
+   document under its byte budget, and being unlayered they override the desktop utilities. The
+   PR / Linear links can't get a 44px target in the meta line, so taps go to the card; the links
+   stay keyboard-reachable here and on the session page. */
+@media not all and (min-width: 48rem) and (min-height: 32rem) {
+  .pipeline-board > section {
+    border-inline-width: 0;
+    border-top-width: 0;
+    border-radius: 0;
+  }
+  .pipeline-board > section > header {
+    display: none;
+  }
+  .pipeline-board article {
+    padding-inline: 1rem;
+  }
+  .pipeline-board article > h3 span {
+    display: block;
+    overflow: hidden;
+    overflow-wrap: normal;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pipeline-board article > div,
+  .pipeline-board article > div > div:first-child {
+    flex-wrap: nowrap;
+    align-items: center;
+    column-gap: 0.5rem;
+  }
+  .pipeline-board article > div {
+    margin-top: 0.125rem;
+  }
+  .pipeline-board article .ui-status {
+    flex-shrink: 0;
+  }
+  .pipeline-board article .ui-status > span {
+    white-space: nowrap;
+  }
+  .pipeline-board article .ui-status[data-status="awaiting_review"] {
+    align-items: center;
+    border-width: 1px;
+    background-color: var(--color-accent-soft);
+    color: var(--color-accent);
+    font-weight: 600;
+    padding-block: 0;
+    padding-inline: 0.5rem;
+  }
+  .pipeline-board article .ui-status[data-status="awaiting_review"] > svg {
+    top: 0;
+  }
+  .pipeline-board article > div > div > p {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pipeline-board article > div > div > p a {
+    pointer-events: none;
+    text-decoration-line: none;
+  }
+  .pipeline-board article > div > div:last-child {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  /* Visually drop the "Updated" prefix; screen readers still hear it. */
+  .pipeline-board article > div > div:last-child > p:has(> time) {
+    display: flex;
+    font-size: 0;
+  }
+  .pipeline-board article > div > div:last-child > p > time {
+    font-size: 11px;
+  }
+}
 
 /* Codex-style two-second sweep: a soft ten-character band travels across the
    text, with room outside each end. CSS keeps timers out of React renders. */
@@ -272,6 +373,8 @@
   body {
     min-height: 100vh;
     min-height: 100svh;
+    /* Room for a phone `PinnedBar` fixed to the bottom of the viewport. */
+    padding-block-end: var(--wallie-pinned-bar-height, 0px);
     max-width: 100%;
     background: var(--surface-canvas);
     color: var(--foreground);
@@ -327,7 +430,7 @@
   }
 
   .ui-shell-actions {
-    @apply flex basis-full items-center gap-2 border-t border-border px-1 py-0.5 sm:ms-auto sm:basis-auto sm:shrink-0 sm:border-t-0 sm:px-0;
+    @apply ms-auto flex shrink-0 items-center gap-1 py-0.5 sm:gap-2;
   }
 
   .ui-shell-scope-value {
@@ -401,7 +504,8 @@
     inset-inline-start: 0;
     z-index: var(--z-overlay-content);
     display: flex;
-    width: min(20rem, 100vw);
+    /* Leave a strip of backdrop to tap closed, even on the narrowest phones. */
+    width: min(20rem, calc(100vw - 3.5rem));
     max-width: 100vw;
     flex-direction: column;
     overflow: hidden;
@@ -449,6 +553,12 @@
     letter-spacing: -0.025em;
     line-height: 2.25rem;
     text-wrap: balance;
+
+    /* Phones: keep the title on one row with its primary action. */
+    @media (width < 40rem) {
+      font-size: 1.375rem;
+      line-height: 1.75rem;
+    }
   }
 
   .type-section-title {
@@ -537,6 +647,45 @@
   .artifact-table-scroll {
     max-width: 100%;
     overscroll-behavior-inline: contain;
+  }
+
+  /* Wide tables scroll inside their region instead of squeezing columns to a
+     character or two; long inline code stays on one line within a cell. */
+  .artifact-table-scroll :is(th, td) {
+    min-width: 7rem;
+  }
+
+  .artifact-table-scroll .artifact-inline-code {
+    overflow-wrap: normal;
+    white-space: nowrap;
+  }
+
+  /* Fade the edge that has more columns beyond it. Inactive (no fade) when the
+     table fits, and absent where scroll-driven animations are unsupported. */
+  @supports (animation-timeline: scroll()) {
+    .artifact-table-scroll {
+      animation: artifact-table-scroll-fade linear both;
+      animation-timeline: scroll(self inline);
+      mask-image: linear-gradient(
+        to right,
+        transparent,
+        #000 var(--artifact-table-fade-start),
+        #000 calc(100% - var(--artifact-table-fade-end)),
+        transparent
+      );
+    }
+  }
+
+  /* Phones: the page header already names the session; skip a leading H1
+     that only repeats it so the artifact's own content starts sooner. */
+  @media (width < 40rem) {
+    [data-artifact-title-repeat] .artifact-content > .artifact-heading-1:first-child {
+      display: none;
+    }
+
+    [data-artifact-title-repeat] .artifact-content > .artifact-heading-1:first-child + * {
+      margin-top: 0;
+    }
   }
 
   .artifact-heading-1:first-child,
@@ -706,6 +855,11 @@
     background: color-mix(in srgb, var(--danger-soft) 90%, var(--danger));
   }
 
+  /* Decorative keycap badges used by keyboard shortcut hints. */
+  .ui-kbd {
+    border: 1px solid transparent;
+  }
+
   .ui-dropdown {
     @apply absolute top-full z-50 mt-1 min-w-[180px] rounded-[10px] border border-border bg-overlay py-1;
     box-shadow: var(--shadow-elevated);
@@ -782,6 +936,90 @@
 
   .ui-dialog-close {
     @apply absolute right-3 top-3;
+  }
+
+  /* Bottom-sheet presentation: `DialogContent variant="sheet"` and every alert dialog.
+     Below `sm` the dialog docks to the bottom of the visual viewport (above the keyboard),
+     full width, with a grab handle, a fixed title row, a scrollable body and a sticky,
+     stacked footer. At `sm` and up these classes are inert and the centred dialog is
+     unchanged. Chrome matches the inline review comments sheet. */
+  .ui-dialog-sheet-handle {
+    display: none;
+  }
+
+  @media (width < 40rem) {
+    .ui-dialog-sheet {
+      top: auto;
+      right: 0;
+      bottom: var(--wallie-visual-viewport-bottom-offset);
+      left: 0;
+      display: flex;
+      flex-direction: column;
+      max-height: calc(var(--wallie-visual-viewport-height) - var(--overlay-gutter-block-start));
+      margin: 0;
+      overflow: hidden;
+      transform: none;
+      border-width: 1px 0 0;
+      border-radius: var(--overlay-radius) var(--overlay-radius) 0 0;
+      padding: 0 var(--overlay-gutter-inline) var(--overlay-gutter-block-end);
+      animation-name: wallie-sheet-enter;
+    }
+
+    .ui-dialog-sheet-handle {
+      display: flex;
+      height: 20px;
+      flex-shrink: 0;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .ui-dialog-sheet-handle::before {
+      width: 36px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--border-strong);
+      content: "";
+    }
+
+    /* The header stays put, but is capped at 45% of the sheet: an unusually long title or description scrolls
+       inside it instead of pushing the body and its actions out of reach. */
+    .ui-dialog-sheet-header {
+      flex-shrink: 0;
+      max-height: calc(
+        (var(--wallie-visual-viewport-height) - var(--overlay-gutter-block-start)) * 0.45
+      );
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding-block: 10px 12px;
+    }
+
+    .ui-dialog-sheet-close {
+      top: 20px;
+      right: max(4px, env(safe-area-inset-right));
+      width: 44px;
+      height: 44px;
+    }
+
+    /* Only the body scrolls; it bleeds into the gutters so focus rings are not clipped. */
+    .ui-dialog-sheet-body {
+      min-height: 0;
+      flex: 1 1 auto;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      margin-inline: calc(var(--overlay-gutter-inline) * -1);
+      padding: 4px var(--overlay-gutter-inline) 0;
+    }
+
+    /* Stacked full-width actions, primary (last child) nearest the thumb, Cancel below it. */
+    .ui-dialog-sheet-footer {
+      position: sticky;
+      bottom: 0;
+      flex-direction: column-reverse;
+      align-items: stretch;
+      margin-inline: calc(var(--overlay-gutter-inline) * -1);
+      background: var(--surface-overlay);
+      padding: 12px var(--overlay-gutter-inline) 0;
+    }
   }
 
   .ui-menu-content,
@@ -1055,6 +1293,54 @@
     @apply flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 border-b border-border pb-3;
   }
 
+  /*
+   * Collapsible settings sections (`Section` with `disclosure`). Below `sm` each
+   * section is a summary row (title, current value, chevron) that opens to its
+   * form; the section's own heading moves into the row, so the header keeps
+   * only its tagline and actions. From `sm` up, where `::details-content` is
+   * supported, the row is hidden and the content always shows, exactly like a
+   * plain section. Browsers without it keep the rows at every width.
+   */
+  .settings-disclosure > summary {
+    list-style: none;
+  }
+
+  .settings-disclosure > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .settings-disclosure-summary {
+    @apply flex min-h-14 cursor-pointer touch-manipulation items-center gap-3 border-b border-border py-2.5 hover:bg-control-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent;
+  }
+
+  .settings-disclosure-header {
+    @apply border-b-0 pt-3 pb-0;
+  }
+
+  .settings-disclosure-heading {
+    @apply sr-only;
+  }
+
+  @media (min-width: 640px) {
+    @supports selector(::details-content) {
+      .settings-disclosure::details-content {
+        content-visibility: visible;
+      }
+
+      .settings-disclosure > .settings-disclosure-summary {
+        display: none;
+      }
+
+      .settings-disclosure-header {
+        @apply border-b pt-0 pb-3;
+      }
+
+      .settings-disclosure-heading {
+        @apply not-sr-only;
+      }
+    }
+  }
+
   .ui-tab {
     @apply inline-flex cursor-pointer items-center rounded-[6px] border border-transparent px-2.5 py-1 text-xs font-medium text-muted transition-[color,background-color,border-color,box-shadow,transform] duration-150;
   }
@@ -1124,6 +1410,13 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* Axis text stays at the 12px floor on phones; labels thin to fit instead. */
+  @media (width < 40rem) {
+    .ui-viz text {
+      font-size: 12px;
+    }
+  }
+
   .ui-viz .ui-viz-label {
     fill: var(--foreground);
     font-weight: 600;
@@ -1145,12 +1438,25 @@
     stroke-width: 1;
   }
 
-  .ui-viz-col:hover .ui-viz-cross {
+  .ui-viz-col:hover .ui-viz-cross,
+  .ui-viz-col[data-selected] .ui-viz-cross {
     opacity: 1;
   }
 
-  .ui-viz-col:hover .ui-viz-bar {
+  .ui-viz-col:hover .ui-viz-bar,
+  .ui-viz-col[data-selected] .ui-viz-bar {
     opacity: 0.8;
+  }
+
+  /* A column picked by touch (ChartFigure) is tinted. */
+  .ui-viz-col[data-selected] .ui-viz-hit {
+    fill: var(--foreground);
+    fill-opacity: 0.06;
+  }
+
+  /* A point picked by touch is ringed. */
+  [data-tip][data-selected] .ui-viz-dot {
+    stroke: var(--foreground);
   }
 
   .ui-viz-dot {
@@ -1303,6 +1609,25 @@
   }
 }
 
+/*
+ * Collapsed settings rows sit flush as one list on phones; an open row keeps a
+ * gap below its form. Unlayered so it wins over the `space-y-*` utilities.
+ */
+@media (max-width: 639.98px) {
+  .settings-disclosure-section {
+    margin-block: 0;
+  }
+
+  /* Rows with and without a current value share one height (the coarse-pointer rule sets 44px). */
+  .settings-disclosure-summary {
+    min-height: 3.5rem;
+  }
+
+  .settings-disclosure-section:has(> .settings-disclosure[open]) {
+    margin-block-end: 1.5rem;
+  }
+}
+
 @media (forced-colors: active) {
   .ui-status {
     border-color: CanvasText;
@@ -1330,6 +1655,11 @@
 
   .ui-status-progress-value {
     background: Highlight;
+  }
+
+  /* Fills and borders flatten in forced colors; keep keycaps legible. */
+  .ui-kbd {
+    border: 1px solid currentColor;
   }
 
   /* Fills are discarded in forced colors, so selected navigation and chips
@@ -1371,7 +1701,7 @@
 
 .session-list-row {
   content-visibility: auto;
-  contain-intrinsic-size: auto 0 auto 76px;
+  contain-intrinsic-size: auto 0 auto 55px;
 }
 
 /* Size the ledger container so cards activate when columns no longer fit —
@@ -1449,7 +1779,8 @@
   overflow-wrap: anywhere;
 }
 
-/* Mobile-only metadata under the title; hidden on the wide table layout. */
+/* Mobile-only age and metadata line; hidden on the wide table layout. */
+.sessions-ledger-title-age,
 .sessions-ledger-title-flow {
   display: none;
 }
@@ -1475,11 +1806,14 @@
     display: none;
   }
 
+  /* Two-line row: title + age, then #number, stage, status and markers. */
   .sessions-ledger-row {
+    position: relative;
     grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
-    gap: 0.375rem;
-    padding: 0.75rem 0.875rem;
+    align-items: center;
+    gap: 0 0.25rem;
+    min-height: 3.4375rem;
+    padding: 0.3125rem 0.25rem 0.3125rem 0.875rem;
   }
 
   .sessions-ledger-cell-session {
@@ -1488,48 +1822,151 @@
     min-width: 0;
   }
 
+  /* Sits above the stretched title link so the menu stays reachable. */
   .sessions-ledger-cell-actions {
+    position: relative;
+    z-index: 1;
     grid-column: 2;
     grid-row: 1;
     justify-content: flex-end;
-    align-self: start;
-    margin-top: -0.15rem;
+    align-self: center;
   }
 
   .sessions-ledger-cell-actions .ui-icon-button {
     min-height: 2.75rem;
     min-width: 2.75rem;
+    border-color: transparent;
+    background-color: transparent;
+  }
+
+  .sessions-ledger-cell-actions .ui-icon-button:hover,
+  .sessions-ledger-cell-actions .ui-icon-button[data-state="open"] {
+    background-color: var(--control-muted);
   }
 
   .sessions-ledger-session-summary {
-    align-items: start;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 0.125rem 0.5rem;
+  }
+
+  .sessions-ledger-session-number,
+  .sessions-ledger-connections {
+    display: none;
+  }
+
+  .sessions-ledger-session-title-clip {
+    grid-column: 1;
+    max-height: none;
+    line-height: 1.375rem;
+  }
+
+  .sessions-ledger-session-title {
+    display: block;
+    -webkit-line-clamp: none;
+    min-width: 0;
+    min-height: 0;
+    overflow-wrap: normal;
+    white-space: nowrap;
+  }
+
+  /* The whole row opens the session; the title stays the one real link. */
+  .sessions-ledger-session-title::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+
+  .sessions-ledger-title-age {
+    display: block;
+    grid-column: 2;
+    color: var(--muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   .sessions-ledger-title-flow {
-    grid-column: 2;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.25rem;
-    min-width: 0;
-    margin-top: 0.15rem;
-    color: var(--muted);
-    font-size: 12px;
-    line-height: 1.4;
-  }
-
-  .sessions-ledger-title-flow-repository {
-    display: block;
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
     min-width: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.25rem;
     white-space: nowrap;
+  }
+
+  .sessions-ledger-title-flow > * {
+    flex: none;
+  }
+
+  .sessions-ledger-title-flow > .font-mono {
+    font-size: 12px;
+  }
+
+  .sessions-ledger-title-flow > .sessions-ledger-title-flow-shrink {
+    flex: 0 1 auto;
+    min-width: 2rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Optional factory context only takes leftover space, so it gives way
+     before stage, status or the archived marker. */
+  .sessions-ledger-title-flow > .sessions-ledger-title-flow-factory {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  /* The PR marker is the first thing to give up space on the meta line. */
+  .sessions-ledger-title-flow > .sessions-ledger-title-flow-pr {
+    display: flex;
+    flex: 0 4 auto;
+    min-width: 2.5rem;
+    margin-left: auto;
+    overflow: hidden;
+  }
+
+  /* Same tone and glyph as the attention-tone Status pill. */
+  .sessions-ledger-title-flow-review {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding-inline: 0.5rem;
+    border: 1px solid var(--accent);
+    border-radius: 9999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.125rem;
+  }
+
+  .sessions-ledger-title-flow-review::before {
+    content: "";
+    flex: none;
+    width: 0.875rem;
+    height: 0.875rem;
+    background-color: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-linecap='round'%3E%3Cpath d='M8 2.25 13.75 8 8 13.75 2.25 8 8 2.25Z'/%3E%3Cpath d='M8 5.25v3.5M8 11h.01'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+
+  .sessions-ledger-title-flow .ui-status {
+    padding-block: 0;
+    line-height: 1.125rem;
   }
 
   /* Real cells remain in the accessibility tree in the compact layout. */
   .sessions-ledger-cell-stage,
   .sessions-ledger-cell-status,
   .sessions-ledger-cell-updated,
-  .sessions-ledger-cell-repository {
+  .sessions-ledger-cell-repository,
+  .sessions-ledger-factory,
+  .sessions-ledger-archived {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1558,6 +1995,17 @@
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
     border-width: 0;
+  }
+}
+
+/* Narrow phones (320px): drop the PR marker so status stays whole. */
+@container sessions-ledger (max-width: 20rem) {
+  .sessions-ledger-title-flow > .sessions-ledger-title-flow-pr {
+    display: none;
+  }
+
+  .sessions-ledger-title-flow > .sessions-ledger-title-flow-shrink {
+    min-width: 0;
   }
 }
 
@@ -1661,6 +2109,14 @@
   box-shadow: none;
 }
 
+/* A composer highlights its whole frame while files are dragged over it so
+   the textarea and its attachment strip read as one drop target. */
+.ui-composer[data-drag-active="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  background-color: color-mix(in srgb, var(--accent-soft) 55%, var(--surface-sheet));
+}
+
 @media (forced-colors: active) {
   .ui-composer:has(> textarea:focus-visible) {
     outline: 2px solid CanvasText;
@@ -1670,6 +2126,12 @@
 
   .ui-composer > textarea:focus-visible {
     outline: none;
+  }
+
+  .ui-composer[data-drag-active="true"] {
+    outline: 2px dashed Highlight;
+    outline-offset: -2px;
+    box-shadow: none;
   }
 }
 
@@ -1770,6 +2232,227 @@
   }
 }
 
+/* Select, multi-select and menu sheets on phones. Below `sm` the shared `Select` listbox, an
+   expanded `MultiSelectField` and `DropdownMenuContent presentation="sheet"` dock to the bottom of
+   the visual viewport with the dialog sheet's chrome: backdrop, grab handle, title row, 48px rows,
+   safe-area padding. Unlayered so it wins over the coarse-pointer 44px floor, caller width
+   utilities and the popovers' inline placement (hence `!important` on the inset). A centred
+   dialog's transform makes it the containing block of anything fixed inside it, so there a sheet
+   could not reach the screen edge: inside one these stay anchored popovers. Inside a
+   `variant="sheet"` dialog they stack over the dialog sheet. */
+.ui-popup-sheet-backdrop,
+.ui-popup-sheet-header,
+.ui-multi-select-sheet-footer {
+  display: none;
+}
+
+@media (width < 40rem) {
+  .ui-popup-sheet-backdrop:not([hidden]):not(.ui-dialog-content:not(.ui-dialog-sheet) *) {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-overlay-backdrop);
+    display: block;
+    background: var(--overlay-backdrop);
+    touch-action: none;
+    animation: wallie-overlay-fade-in var(--overlay-motion-duration) var(--overlay-motion-easing);
+  }
+
+  :is(.ui-select-sheet, .ui-multi-select-options):not(.ui-dialog-content:not(.ui-dialog-sheet) *) {
+    position: fixed !important;
+    inset: auto 0 var(--wallie-visual-viewport-bottom-offset) !important;
+    z-index: var(--z-overlay-content);
+  }
+
+  /* Radix positions the menu's wrapper; dock the wrapper instead of the menu itself. */
+  [data-radix-popper-content-wrapper]:has(> .ui-menu-sheet) {
+    inset: auto 0 var(--wallie-visual-viewport-bottom-offset) !important;
+    min-width: 0 !important;
+    transform: none !important;
+  }
+
+  :is(.ui-select-sheet, .ui-menu-sheet, .ui-multi-select-options:not([hidden])):not(
+    .ui-dialog-content:not(.ui-dialog-sheet) *
+  ) {
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    max-height: calc(var(--wallie-visual-viewport-height) * 0.7);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-top: 3.5rem;
+    margin: 0;
+    border: 0 solid var(--border);
+    border-top-width: 1px;
+    border-radius: var(--overlay-radius) var(--overlay-radius) 0 0;
+    background: var(--surface-overlay);
+    padding: 0 0 env(safe-area-inset-bottom);
+    color: var(--foreground);
+    box-shadow: var(--shadow-elevated);
+    animation: wallie-sheet-enter var(--overlay-motion-duration) var(--overlay-motion-easing);
+  }
+
+  :is(.ui-select-sheet, .ui-menu-sheet, .ui-multi-select-options):not(
+      .ui-dialog-content:not(.ui-dialog-sheet) *
+    )
+    > .ui-popup-sheet-header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    height: 3.5rem;
+    flex-direction: column;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-overlay);
+    padding-inline: 16px;
+  }
+
+  .ui-popup-sheet-header::before {
+    width: 36px;
+    height: 4px;
+    flex-shrink: 0;
+    align-self: center;
+    margin-block: 8px;
+    border-radius: 999px;
+    background: var(--border-strong);
+    content: "";
+  }
+
+  .ui-popup-sheet-title {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.5rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ui-multi-select-sheet-count {
+    margin-left: 8px;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 400;
+  }
+
+  :is(.ui-select-sheet, .ui-menu-sheet):not(.ui-dialog-content:not(.ui-dialog-sheet) *)
+    :is(.ui-select-item, .ui-menu-item) {
+    min-height: 48px;
+    gap: 12px;
+    border-bottom: 1px solid var(--border);
+    border-radius: 0;
+    padding: 12px 16px;
+    font-size: 0.9375rem;
+    line-height: 1.375rem;
+  }
+
+  /* The selected check moves to the end of the row, clear of the label. */
+  .ui-select-sheet:not(.ui-dialog-content:not(.ui-dialog-sheet) *)
+    .ui-select-item:not([data-indicator="end"]) {
+    padding-right: 52px;
+  }
+
+  .ui-select-sheet:not(.ui-dialog-content:not(.ui-dialog-sheet) *) .ui-select-item-check {
+    inset: auto 16px auto auto;
+    color: var(--accent);
+  }
+
+  .ui-select-sheet:not(.ui-dialog-content:not(.ui-dialog-sheet) *) .ui-select-item-check svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  /* Rows are already divided. */
+  .ui-menu-sheet [role="separator"] {
+    display: none;
+  }
+
+  /* Multi-select rows: 48px, label first, a 22px check box at the end. Applies to the sheet and
+     to the inline list a centred dialog keeps, which also stops scrolling inside its own box. */
+  .ui-multi-select-options:not([hidden]) {
+    max-height: none;
+    padding: 0;
+  }
+
+  .ui-multi-select-options li {
+    min-height: 48px;
+    gap: 12px;
+    margin: 0;
+    border-bottom: 1px solid var(--border);
+    padding-inline: 12px;
+    font-size: 0.9375rem;
+    line-height: 1.375rem;
+  }
+
+  .ui-multi-select-options li:last-child {
+    border-bottom: 0;
+  }
+
+  .ui-multi-select-options li > input[type="checkbox"] {
+    order: 1;
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+
+  .ui-multi-select-options li > label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    align-self: stretch;
+    column-gap: 0.25em;
+    padding-block: 12px;
+  }
+
+  .ui-multi-select-options > p {
+    padding: 12px;
+  }
+
+  .ui-multi-select-options:not(.ui-dialog-content:not(.ui-dialog-sheet) *) li {
+    padding-inline: 16px;
+  }
+
+  .ui-multi-select-options:not(.ui-dialog-content:not(.ui-dialog-sheet) *) li:last-child {
+    border-bottom: 1px solid var(--border);
+  }
+
+  .ui-multi-select-options:not(.ui-dialog-content:not(.ui-dialog-sheet) *) > p {
+    padding-inline: 16px;
+  }
+
+  .ui-multi-select-options:not([hidden]):not(.ui-dialog-content:not(.ui-dialog-sheet) *) {
+    padding-bottom: 0;
+  }
+
+  .ui-multi-select-options:not(.ui-dialog-content:not(.ui-dialog-sheet) *)
+    > .ui-multi-select-sheet-footer:not([hidden]) {
+    position: sticky;
+    bottom: 0;
+    display: block;
+    background: var(--surface-overlay);
+    padding: 12px 16px max(12px, env(safe-area-inset-bottom));
+  }
+
+  .ui-multi-select-sheet-footer > .ui-button-primary {
+    min-height: 48px;
+  }
+}
+
+/* iOS Safari zooms the page when a focused field's text is under 16px. Text
+   entry stays at least 16px on touch and phone widths, overriding the compact
+   sizes features set on fields; desktop keeps them. Fields that already render
+   larger (the 20-22px title and code inputs) keep their size. */
+@media (pointer: coarse), (max-width: 767px) {
+  :where(
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+    select,
+    textarea
+  ):not([class*="text-[2"], [class*="text-lg"], [class*="text-xl"], [class*="text-2xl"]) {
+    font-size: 16px;
+  }
+}
+
 .ui-completion-check {
   stroke-dasharray: 1;
   stroke-dashoffset: 0;
@@ -1778,6 +2461,30 @@
 
 .ui-session-creation-enter {
   animation: wallie-session-creation-enter 180ms var(--overlay-motion-easing);
+}
+
+@property --artifact-table-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --artifact-table-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes artifact-table-scroll-fade {
+  from {
+    --artifact-table-fade-start: 0px;
+    --artifact-table-fade-end: 2rem;
+  }
+
+  to {
+    --artifact-table-fade-start: 2rem;
+    --artifact-table-fade-end: 0px;
+  }
 }
 
 @keyframes wallie-session-creation-enter {
@@ -1810,6 +2517,12 @@
   from {
     opacity: 0;
     transform: translate(-50%, 8px) scale(0.98);
+  }
+}
+
+@keyframes wallie-sheet-enter {
+  from {
+    transform: translateY(100%);
   }
 }
 

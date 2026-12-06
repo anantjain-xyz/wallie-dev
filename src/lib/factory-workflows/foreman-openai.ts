@@ -8,6 +8,7 @@ import { AgentOutputSafety } from "@/lib/agent-runner/safety";
 import { parseFactoryDefinitionJson } from "@/lib/factory-definitions/serialization";
 import { isFactoryDefinitionText } from "@/lib/factory-definitions/text";
 import { workflowNodeIdSchema } from "@/lib/factory-definitions/workflow-schema";
+import { fetchRefusingRedirects } from "@/lib/http/refuse-redirects";
 import { untrustedPromptValue, verifyPromptBoundary } from "@/lib/pipeline/prompt-safety";
 import { decryptSecretValue } from "@/lib/secrets/crypto";
 
@@ -377,18 +378,21 @@ export function createOpenAiReadOnlyInference({
 
         const post = async (url: string, body: string, signal: AbortSignal) =>
           readResponse(
-            await fetcher(url, {
-              method: "POST",
-              headers: {
-                Authorization: `Bearer ${apiKey}`,
-                "Content-Type": "application/json",
-                Accept: "application/json",
+            await fetchRefusingRedirects(
+              url,
+              {
+                method: "POST",
+                headers: {
+                  Authorization: `Bearer ${apiKey}`,
+                  "Content-Type": "application/json",
+                  Accept: "application/json",
+                },
+                body,
+                signal,
+                cache: "no-store",
               },
-              body,
-              signal,
-              redirect: "error",
-              cache: "no-store",
-            }),
+              fetcher,
+            ),
             signal,
           );
         const count = inputTokenReceipt.safeParse(

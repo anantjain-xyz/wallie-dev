@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { ContentSection } from "@/components/ui/page-sections";
+import { ContentSection, EmptyState } from "@/components/ui/page-sections";
 import { Status } from "@/components/ui/status";
 import type { AutomationHistory } from "@/lib/factory-automations/operator-contracts";
 import { workspaceSessionDetailPath } from "@/lib/routes";
@@ -115,9 +115,16 @@ export function AutomationOccurrenceHistory({
             })}
           </ol>
         ) : (
-          <p className="ui-sheet p-4 text-sm text-muted sm:px-5">
-            {firstHref ? "No older events." : "No events recorded yet."}
-          </p>
+          <EmptyState
+            density="compact"
+            description={
+              firstHref
+                ? "You’ve reached the oldest event for this automation."
+                : "When this automation fires, each occurrence will be recorded here."
+            }
+            illustration={firstHref ? "page-end" : "deliveries-idle"}
+            title={firstHref ? "No older events." : "No events recorded yet."}
+          />
         )
       ) : (
         <p className="ui-sheet p-4 text-sm text-danger sm:px-5" role="alert">

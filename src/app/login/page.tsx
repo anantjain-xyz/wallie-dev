@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 
-import { AuthEntryPanel } from "@/components/auth/auth-entry-panel";
+import { AuthEntryPanel, emailSendErrorCodes } from "@/components/auth/auth-entry-panel";
 import { SplashShell } from "@/components/auth/splash-shell";
+import { readAuthCaptchaSiteKey } from "@/env/auth-captcha";
 import {
   ensureProfileForUser,
   isWorkspaceInvitationPath,
@@ -43,7 +44,10 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const failedSend = cookieStore.get(emailSignInRetryCookieName)?.value;
   const retryPrefix = retryId ? `${retryId}:` : null;
   const retryEmail =
-    errorCode === "email_sign_in_failed" && retryPrefix && failedSend?.startsWith(retryPrefix)
+    errorCode &&
+    emailSendErrorCodes.has(errorCode) &&
+    retryPrefix &&
+    failedSend?.startsWith(retryPrefix)
       ? normalizeEmailCodeAddress(failedSend.slice(retryPrefix.length))
       : undefined;
   const supabase = await createSupabaseServerClient();
@@ -68,6 +72,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
     <SplashShell>
       <AuthEntryPanel
         canUseEmailCode={Boolean(requestedEmail)}
+        captchaSiteKey={readAuthCaptchaSiteKey()}
         errorCode={errorCode}
         next={next}
         retryEmail={retryEmail}

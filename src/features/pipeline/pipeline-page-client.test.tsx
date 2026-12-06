@@ -104,6 +104,7 @@ vi.mock("@/features/sessions/components/sessions-zero-state", () => ({
 
 import {
   formatLaneStateSummary,
+  laneReviewCount,
   pipelineDashboardCardStatus,
   PipelinePageClient,
 } from "@/features/pipeline/pipeline-page-client";
@@ -292,6 +293,28 @@ describe("pipeline filter helpers", () => {
     ).toBe("Loaded: 1 awaiting review");
   });
 
+  it("counts loaded reviews for the stage strip, as a lower bound while more pages remain", () => {
+    const review = (number: number) =>
+      card(number, PLAN_STAGE_ID, { phaseStatus: "awaiting_review" });
+    const running = card(9, PLAN_STAGE_ID);
+
+    expect(laneReviewCount([review(1), review(2), running], false)).toEqual({
+      accessibleLabel: ", 2 awaiting review",
+      label: "2 to review",
+    });
+    // Realtime changes loaded cards without refetching unloaded ones, so never claim exactness.
+    expect(laneReviewCount([review(1), running], true)).toEqual({
+      accessibleLabel: ", 1 or more awaiting review",
+      label: "1+ to review",
+    });
+    expect(laneReviewCount([running], false)).toEqual({
+      accessibleLabel: "",
+      label: "None to review",
+    });
+    expect(laneReviewCount([running], true).label).toBeNull();
+    expect(laneReviewCount([], false).label).toBe("None to review");
+  });
+
   it("treats a rejected session whose latest run errored as failed", () => {
     const failed = card(4, BUILD_STAGE_ID, {
       latestRunId: "run-4",
@@ -301,6 +324,17 @@ describe("pipeline filter helpers", () => {
 
     expect(pipelineDashboardCardStatus(failed)).toBe("failed");
     expect(formatLaneStateSummary([failed])).toBe("1 failed");
+  });
+
+  it("treats a rejected session with an active rerun as in progress", () => {
+    const retrying = card(4, BUILD_STAGE_ID, {
+      latestRunId: "run-5",
+      latestRunStatus: "queued",
+      phaseStatus: "rejected",
+    });
+
+    expect(pipelineDashboardCardStatus(retrying)).toBe("in_progress");
+    expect(formatLaneStateSummary([retrying])).toBe("1 in progress");
   });
 });
 
@@ -951,6 +985,11 @@ describe("PipelinePageClient", () => {
     expect(planTab.getAttribute("tabindex")).toBe("0");
     expect(buildTab.getAttribute("tabindex")).toBe("-1");
 
+    expect(planTab.getAttribute("aria-label")).toBe("Plan, 2 sessions");
+    expect(within(planTab).queryByText("None to review")).toBeNull();
+    expect(within(buildTab).getByText("None to review")).toBeTruthy();
+    expect(buildTab.className).toContain("min-h-14");
+
     planTab.focus();
     await userEvent.keyboard("{ArrowRight}");
     expect(buildTab.getAttribute("aria-selected")).toBe("true");
@@ -998,6 +1037,14 @@ describe("PipelinePageClient", () => {
     expect(reviewLink.getAttribute("href")).toBe("/w/wallie/sessions/1");
     expect(reviewLink.textContent).toBe("Needs review");
     expect(reviewCard.getByText("Awaiting review")).toBeTruthy();
+    // globals.css restyles the narrow Board card through the status attribute.
+    expect(
+      reviewCard.getByText("Awaiting review").closest(".ui-status")?.getAttribute("data-status"),
+    ).toBe("awaiting_review");
+    const planTab = screen.getByRole("tab", {
+      name: "Plan, 2 sessions, 1 or more awaiting review",
+    });
+    expect(within(planTab).getByText("1+ to review").className).toContain("text-accent");
 
     reviewLink.focus();
     await userEvent.tab();
@@ -1010,7 +1057,7 @@ describe("PipelinePageClient", () => {
     const supabase = installSupabaseMock();
     const failedCard = card(4, BUILD_STAGE_ID, {
       latestRunId: "run-4",
-      latestRunStatus: "running",
+      latestRunStatus: "queued",
       phaseStatus: "rejected",
       title: "Broken build",
     });
@@ -1018,7 +1065,9 @@ describe("PipelinePageClient", () => {
     await waitFor(() => expect(supabase.getAgentRunsHandler()).toBeDefined());
 
     const article = screen.getByRole("article");
-    expect(within(article).getByText("Changes requested")).toBeTruthy();
+    expect(within(article).getByText("In progress")).toBeTruthy();
+    expect(within(article).queryByText("Changes requested")).toBeNull();
+    expect(screen.getByText("1 in progress")).toBeTruthy();
     act(() => {
       supabase.getAgentRunsHandler()?.({
         eventType: "UPDATE",
@@ -1027,8 +1076,47 @@ describe("PipelinePageClient", () => {
     });
 
     expect(within(article).getByText("Failed")).toBeTruthy();
+    expect(within(article).queryByText("In progress")).toBeNull();
     expect(within(article).queryByText("Changes requested")).toBeNull();
     expect(screen.getByText("1 failed")).toBeTruthy();
+  });
+
+  it("shows a retried failed run as In progress instead of Changes requested", async () => {
+    const supabase = installSupabaseMock();
+    const failedCard = card(4, BUILD_STAGE_ID, {
+      latestRunId: "run-4",
+      latestRunStatus: "error",
+      phaseStatus: "rejected",
+      title: "Broken build",
+    });
+    render(<PipelinePageClient initialData={initialData([], [failedCard])} />);
+    await waitFor(() => expect(supabase.getAgentRunsHandler()).toBeDefined());
+
+    const article = screen.getByRole("article");
+    expect(within(article).getByText("Failed")).toBeTruthy();
+    expect(screen.getByText("1 failed")).toBeTruthy();
+
+    act(() => {
+      supabase.getAgentRunsHandler()?.({
+        eventType: "INSERT",
+        new: { id: "run-5", session_id: failedCard.id, status: "queued" },
+      });
+    });
+
+    expect(within(article).getByText("In progress")).toBeTruthy();
+    expect(within(article).queryByText("Changes requested")).toBeNull();
+    expect(within(article).queryByText("Failed")).toBeNull();
+    expect(screen.getByText("1 in progress")).toBeTruthy();
+
+    act(() => {
+      supabase.getAgentRunsHandler()?.({
+        eventType: "UPDATE",
+        new: { id: "run-5", session_id: failedCard.id, status: "running" },
+      });
+    });
+
+    expect(within(article).getByText("In progress")).toBeTruthy();
+    expect(within(article).queryByText("Changes requested")).toBeNull();
   });
 
   it("exposes Linear and pull-request destinations as interactive references", () => {
@@ -1118,6 +1206,22 @@ describe("PipelinePageClient", () => {
       ),
     );
     expect(screen.queryByRole("link", { name: "Review session Needs review" })).toBeNull();
+  });
+
+  it("keeps the unfiltered status control on the phone search row until Clear search appears", () => {
+    installSupabaseMock();
+    render(<PipelinePageClient enableRealtime={false} initialData={initialData()} />);
+    const bar = screen.getByLabelText("Board filters");
+    const status = screen.getByRole("combobox", { name: "Filter by status" });
+    expect(bar.className).toContain("max-sm:[&>form]:basis-56");
+    expect(status.className).toContain("max-sm:w-11");
+    expect(status.textContent).toBe("All statuses");
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search Board sessions" }), {
+      target: { value: "Plan" },
+    });
+    expect(screen.getByRole("button", { name: "Clear search" })).toBeTruthy();
+    expect(bar.className).not.toContain("max-sm:[&>form]:basis-56");
   });
 
   it("describes an authoritative filter miss without suggesting more unfiltered pages", async () => {

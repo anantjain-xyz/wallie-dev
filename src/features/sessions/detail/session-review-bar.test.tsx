@@ -2,12 +2,18 @@
 
 import "@testing-library/jest-dom/vitest";
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createElement } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { WorkspaceShortcutsProvider } from "@/components/app-shell/workspace-shortcuts-context";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
-import { SessionReviewBar } from "@/features/sessions/detail/session-review-bar";
+import {
+  DECISION_BLOCK_SIZE_PROPERTY,
+  SessionReviewBar,
+} from "@/features/sessions/detail/session-review-bar";
 import type { ApprovalReview } from "@/features/sessions/detail/use-approval-review";
 
 const approvalState = vi.hoisted(() => ({
@@ -411,6 +417,36 @@ describe("SessionReviewBar", () => {
     expect(screen.queryByText("Session complete")).toBeNull();
   });
 
+  it("presents Request changes as a phone bottom sheet with a 16px note and one footer row", async () => {
+    renderBar();
+    fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
+    const dialog = await screen.findByRole("dialog", { name: /Request changes/ });
+    expect(dialog).toHaveClass("ui-dialog-sheet");
+    const note = within(dialog).getByLabelText("Feedback for Wallie");
+    expect(note.className).toContain("max-sm:text-base");
+    expect(note.className).toContain("max-sm:[field-sizing:content]");
+    const footer = within(dialog).getByRole("button", { name: "Queue rerun" }).parentElement;
+    expect(footer).toHaveClass("ui-dialog-sheet-footer", "max-sm:flex-row");
+    // The sheet's own close button replaces the footer Close on phones.
+    expect(within(dialog).getByRole("button", { name: "Close" })).toHaveClass("max-sm:hidden");
+    expect(within(dialog).getByRole("button", { name: "Close dialog" })).toBeVisible();
+  });
+
+  it("keeps the note when the sheet is dismissed and reopened", async () => {
+    renderBar();
+    const trigger = screen.getByRole("button", { name: "Request changes" });
+    fireEvent.click(trigger);
+    fireEvent.change(await screen.findByLabelText("Feedback for Wallie"), {
+      target: { value: "Tighten the rollout plan." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Close dialog" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(trigger);
+    expect(await screen.findByLabelText("Feedback for Wallie")).toHaveValue(
+      "Tighten the rollout plan.",
+    );
+  });
+
   it("restores focus to Request changes when the dialog closes", async () => {
     renderBar();
     const trigger = screen.getByRole("button", { name: "Request changes" });
@@ -758,4 +794,113 @@ it("keeps approval disabled when review evidence is unavailable", () => {
   expect(screen.getByText("Could not confirm blocking requests.")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Reload comments" }));
   expect(approvalState.refresh).toHaveBeenCalled();
+});
+
+describe("SessionReviewBar keyboard shortcut", () => {
+  afterEach(() => {
+    approvalState.value = { reviewRevision: 7, blockingCount: 0 };
+    approvalState.error = null;
+    cleanup();
+  });
+
+  function renderWithShortcuts(overrides: Partial<Parameters<typeof SessionReviewBar>[0]> = {}) {
+    return render(
+      createElement(
+        WorkspaceShortcutsProvider,
+        null,
+        createElement(
+          OverlayProvider,
+          null,
+          createElement(SessionReviewBar, {
+            approveLabel: "Approve & advance",
+            mode: { canApprove: true, kind: "reviewable" },
+            onApprove: vi.fn(),
+            onReject: vi.fn().mockResolvedValue("accepted"),
+            reviewArtifact,
+            phaseActionPending: null,
+            ...overrides,
+          }),
+        ),
+      ),
+    );
+  }
+
+  it("exposes the R binding and a decorative keycap on Request changes", () => {
+    renderWithShortcuts();
+    const requestChanges = screen.getByRole("button", { name: "Request changes" });
+    expect(requestChanges).toHaveAttribute("aria-keyshortcuts", "r");
+    expect(within(requestChanges).getByText("R")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("opens Request changes when R is pressed", async () => {
+    renderWithShortcuts();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Request changes" })).toBeEnabled(),
+    );
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+    fireEvent.keyDown(document.body, { key: "r" });
+    expect(await screen.findByRole("dialog")).toBeVisible();
+  });
+
+  it("does not open Request changes with R when review controls are closed", async () => {
+    renderWithShortcuts({ mode: { kind: "completed", reason: "Session complete" } });
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+
+    fireEvent.keyDown(document.body, { key: "r" });
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("phone-pinned decision layout", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    document.documentElement.style.removeProperty(DECISION_BLOCK_SIZE_PROPERTY);
+  });
+
+  it("publishes the bar height while mounted so the page can reserve it", () => {
+    let report: ResizeObserverCallback = () => undefined;
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          report = callback;
+        }
+        observe() {}
+        disconnect = disconnect;
+      },
+    );
+    const { unmount } = renderBar();
+    act(() =>
+      report(
+        [
+          {
+            borderBoxSize: [{ blockSize: 92.4, inlineSize: 390 }],
+          } as unknown as ResizeObserverEntry,
+        ],
+        {} as ResizeObserver,
+      ),
+    );
+    const root = document.documentElement.style;
+    expect(root.getPropertyValue(DECISION_BLOCK_SIZE_PROPERTY)).toBe("93px");
+    unmount();
+    expect(disconnect).toHaveBeenCalled();
+    expect(root.getPropertyValue(DECISION_BLOCK_SIZE_PROPERTY)).toBe("");
+  });
+
+  it("pins below sm, stays under the shell header, and reserves its space", () => {
+    const css = readFileSync(
+      join(process.cwd(), "src/features/sessions/detail/session-review-layout.module.css"),
+      "utf8",
+    );
+    const phone = css.slice(css.indexOf("@media (width < 40rem) and (height >= 28rem)"));
+    expect(phone).toMatch(/> \.decision \{\s*position: fixed;/);
+    expect(phone).toContain(`padding-block-end: var(${DECISION_BLOCK_SIZE_PROPERTY}, 7.5rem);`);
+    expect(css).not.toMatch(/z-index: 20/);
+    expect(css).toMatch(
+      /inset-block-end: var\(--wallie-visual-viewport-bottom-offset\);\s*\/\*[^*]*\*\/\s*z-index: 10;/,
+    );
+  });
 });

@@ -111,8 +111,8 @@ describe("Sessions ledger server render", () => {
         }),
       ),
     );
-    expect(archivedOnlyDefault).toContain("No unarchived sessions");
-    expect(archivedOnlyDefault).not.toContain("No sessions yet");
+    expect(archivedOnlyDefault).toContain("Everything’s neatly archived");
+    expect(archivedOnlyDefault).not.toContain("No sessions yet—ready to build?");
     expect(archivedOnlyDefault).not.toContain("No matching sessions");
 
     const one = renderToStaticMarkup(
@@ -188,8 +188,63 @@ describe("Sessions ledger server render", () => {
     );
     expect(html).toContain("29m ago");
     expect(html).toContain(">2026-01-01</time>");
-    expect(html).toContain('sessions-ledger-title-flow-updated">Updated <time');
+    expect(html).toContain('aria-hidden="true" class="sessions-ledger-title-age"><time');
     expect(html).not.toContain("157d ago");
+  });
+
+  it("renders the compact meta line with a review pill, quiet status text and a non-link PR marker", () => {
+    const data = makeData(3);
+    data.sessions[0].repositoryFullName = "acme/very-long-repository-name";
+    data.sessions[0].pullRequests = [
+      {
+        branchName: "feat/one",
+        id: "pr-1",
+        isDraft: false,
+        pullRequestNumber: 12,
+        pullRequestState: "open",
+        pullRequestUrl: "https://github.com/acme/repo/pull/12",
+        repositoryFullName: "acme/repo",
+        repositoryHtmlUrl: "https://github.com/acme/repo",
+        updatedAt: "2026-06-07T11:00:00.000Z",
+      },
+    ];
+    data.sessions[1].phaseStatus = "in_progress";
+    data.sessions[2].archivedAt = "2026-06-07T10:30:00.000Z";
+    data.queryState.scope = "all";
+    const html = renderToStaticMarkup(
+      createElement(
+        OverlayProvider,
+        null,
+        createElement(SessionsPage, { initialData: data, initialNow: "2026-06-07T11:30:00.000Z" }),
+      ),
+    );
+    const flows = [...html.matchAll(/class="sessions-ledger-title-flow">([\s\S]*?)<\/div>/g)].map(
+      (match) => match[1],
+    );
+    expect(flows).toHaveLength(3);
+
+    // Awaiting review uses the real Status pill (icon + tone + text) on phones.
+    expect(flows[0]).toContain('<span class="font-mono">#1</span>');
+    expect(flows[0]).toContain(
+      '<span class="sessions-ledger-title-flow-review">Awaiting review</span>',
+    );
+    // The repeated per-row copy stays small (document byte budgets).
+    expect(flows[0]).not.toContain("ui-status");
+    // The PR marker is text, not a link; links stay in the desktop connections cell.
+    expect(flows[0]).toContain("sessions-ledger-title-flow-pr");
+    expect(flows[0]).toContain("PR #12");
+    expect(flows[0]).not.toContain("<a ");
+    expect(flows[0]).not.toContain("acme/very-long-repository-name");
+    expect(html).toContain('href="https://github.com/acme/repo/pull/12"');
+
+    // Other statuses stay quiet text.
+    expect(flows[1]).toContain('<span class="font-medium">In progress</span>');
+    expect(flows[1]).not.toContain("data-status=");
+
+    // Archived rows stay identifiable on the meta line.
+    // Archived precedes the shrinkable stage/factory so narrow rows never clip it.
+    expect(flows[2]).toContain('data-status="archived"');
+    expect(flows[2].indexOf('data-status="archived"')).toBeLessThan(flows[2].indexOf(">Plan<"));
   });
 
   it("keeps static row text in SSR HTML for 50 rows without absolute overlay links", () => {
@@ -257,7 +312,7 @@ describe("Sessions ledger server render", () => {
       }),
       { factoryQuery: "factory-9" },
     );
-    expect(pagedOut).toContain("No sessions on this page");
+    expect(pagedOut).toContain("End of the ledger");
     expect(pagedOut).toContain("Back to first page");
     expect(pagedOut).toContain("q=deploy");
     expect(pagedOut).toContain("scope=archived");
@@ -302,7 +357,7 @@ describe("Sessions ledger server render", () => {
     );
 
     const noSessionsSingle = renderPage(emptyData(), { factoryQuery: "factory-9" });
-    expect(noSessionsSingle).toContain("No sessions in this factory yet");
+    expect(noSessionsSingle).toContain("This factory is quiet so far");
     expect(noSessionsSingle).toContain("View sessions across factories");
     expect(noSessionsSingle).toContain('href="/w/acme/sessions?factory=all"');
     expect(noSessionsSingle).not.toContain("New session");
@@ -319,7 +374,7 @@ describe("Sessions ledger server render", () => {
       }),
       { factoryQuery: "factory-9" },
     );
-    expect(archivedSlice).toContain("No archived sessions");
+    expect(archivedSlice).toContain("Nothing in the archive yet");
     expect(archivedSlice).toContain("View all sessions");
     expect(archivedSlice).toContain("scope=all");
     expect(archivedSlice).toContain("factory=factory-9");
@@ -332,9 +387,9 @@ describe("Sessions ledger server render", () => {
       }),
       { factoryQuery: "factory-9" },
     );
-    expect(allSliceEmpty).toContain("No sessions in this factory yet");
+    expect(allSliceEmpty).toContain("This factory is quiet so far");
     expect(allSliceEmpty).toContain("View sessions across factories");
-    expect(allSliceEmpty).not.toContain("No unarchived sessions");
+    expect(allSliceEmpty).not.toContain("Everything’s neatly archived");
     expect(allSliceEmpty).not.toContain("New session");
   });
 
@@ -383,6 +438,13 @@ describe("Sessions ledger server render", () => {
     expect(stylesheet).toContain(".sessions-ledger-connections:empty");
     expect(commandBarSource).not.toContain("sticky top-[");
     expect(rowIslandSource).toContain("sessions-ledger-title-flow");
+    expect(stylesheet).toContain("contain-intrinsic-size: auto 0 auto 55px");
+    expect(stylesheet).not.toContain("contain-intrinsic-size: auto 0 auto 76px");
+    expect(stylesheet).toMatch(/\.sessions-ledger-session-title::after \{[\s\S]*?inset: 0/);
+    expect(stylesheet).not.toContain(".sessions-ledger-title-flow-repository");
+    expect(stylesheet).toMatch(
+      /\.sessions-ledger-title-flow-factory \{\s*flex: 1 1 0;\s*min-width: 0;/,
+    );
     expect(rowIslandSource).toMatch(
       /sessions-ledger-cell-repository[\s\S]*?<span[^>]*className="[^"]*\bblock\b[^"]*\btruncate\b/,
     );

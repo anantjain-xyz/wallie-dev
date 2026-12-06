@@ -51,7 +51,11 @@ describe("AccountMenu", () => {
     expect(trigger).toHaveTextContent("O");
 
     await user.click(trigger);
-    expect(await screen.findByRole("menu", { name: "Account" })).toBeVisible();
+    const menu = await screen.findByRole("menu", { name: "Account" });
+    expect(menu).toBeVisible();
+    // Below `sm` the shared menu docks as a bottom sheet with its title row.
+    expect(menu).toHaveClass("ui-menu-sheet");
+    expect(menu.querySelector(".ui-popup-sheet-title")).toHaveTextContent("Account");
     expect(screen.getByRole("menuitem", { name: "Sign out everywhere" })).toHaveFocus();
     expect(screen.getByText("owner@example.com")).toBeVisible();
 
@@ -129,6 +133,41 @@ describe("AccountMenu", () => {
 
     expect(trigger.querySelector("img")).toBeNull();
     expect(trigger).toHaveTextContent("O");
+  });
+
+  it("offers the theme switch before sign-out only when the phone header asks for it", async () => {
+    const user = userEvent.setup();
+    document.documentElement.dataset.theme = "light";
+    const { rerender } = render(
+      <OverlayProvider>
+        <AccountMenu email="owner@example.com" />
+      </OverlayProvider>,
+    );
+    const trigger = screen.getByRole("button", { name: "Account: owner@example.com" });
+
+    await user.click(trigger);
+    await screen.findByRole("menu", { name: "Account" });
+    expect(screen.queryByRole("menuitem", { name: /Switch to/ })).toBeNull();
+    await user.keyboard("{Escape}");
+
+    rerender(
+      <OverlayProvider>
+        <AccountMenu email="owner@example.com" phoneThemeItem />
+      </OverlayProvider>,
+    );
+    await user.click(trigger);
+    const items = await screen.findAllByRole("menuitem");
+    // Sign-out stays last in the phone sheet; at `sm` and up the theme item is not displayed.
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Switch to dark mode",
+      "Sign out everywhere",
+    ]);
+    expect(items[0]).toHaveClass("sm:hidden");
+    expect(items[1]).not.toHaveClass("sm:hidden");
+
+    await user.click(items[0]!);
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    delete document.documentElement.dataset.theme;
   });
 
   it("starts sign-out before the menu can unmount its form", async () => {

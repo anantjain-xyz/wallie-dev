@@ -189,16 +189,46 @@ export async function publishCanonicalPullRequest(
 /** Maintenance retries the durable obligation independently of artifact review. */
 export async function drainCanonicalPullRequests(
   admin: Admin,
-  options: { limit?: number; timeoutMs?: number; sessionId?: string } = {},
+  options: { limit?: number; timeoutMs?: number; sessionId?: string; signal?: AbortSignal } = {},
 ) {
   const result = { processed: 0, failed: 0 };
+  // A batch drain enforces the bounded fallback even for rows in backoff.
+  if (!options.sessionId && !options.signal?.aborted) {
+    // The sweep is best-effort and must never delay the claim loop behind a
+    // stalled RPC. Bound it with its own deadline even when no caller signal
+    // is supplied, and race the abort signal in case the transport ignores it.
+    const sweep = new AbortController();
+    const sweepSignal = options.signal
+      ? AbortSignal.any([sweep.signal, options.signal])
+      : sweep.signal;
+    const sweepTimeout = setTimeout(() => sweep.abort(), options.timeoutMs ?? 90_000);
+    const sweepAborted = new Promise<never>((_, reject) => {
+      const abort = () =>
+        reject(sweepSignal.reason ?? new Error("Pending PR review sweep timed out."));
+      sweepSignal.addEventListener("abort", abort, { once: true });
+      if (sweepSignal.aborted) abort();
+    });
+    try {
+      await Promise.race([
+        admin.rpc("release_expired_pending_pr_reviews").abortSignal(sweepSignal),
+        sweepAborted,
+      ]);
+    } catch {
+      // The sweep is best-effort; a failure must not block the drain batch.
+    } finally {
+      clearTimeout(sweepTimeout);
+    }
+  }
   for (let index = 0; index < (options.limit ?? 3); index++) {
     const controller = new AbortController();
+    const signal = options.signal
+      ? AbortSignal.any([controller.signal, options.signal])
+      : controller.signal;
     const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 90_000);
     const aborted = new Promise<never>((_, reject) =>
-      controller.signal.addEventListener(
+      signal.addEventListener(
         "abort",
-        () => reject(new Error("Canonical PR timed out.")),
+        () => reject(signal.reason ?? new Error("Canonical PR timed out.")),
         {
           once: true,
         },
@@ -211,14 +241,14 @@ export async function drainCanonicalPullRequests(
           .rpc("claim_session_pr_sync", {
             ...(options.sessionId ? { p_session_id: options.sessionId } : {}),
           })
-          .abortSignal(controller.signal);
+          .abortSignal(signal);
         if (claimError) throw new Error("Canonical PR claim failed.");
         if (!claim) return false;
         const { data, error } = await admin
           .from("session_pr_operations")
           .select("*")
           .eq("claim_id", claim)
-          .abortSignal(controller.signal)
+          .abortSignal(signal)
           .single();
         if (error || !data) throw new Error("Canonical PR operation is unavailable.");
         operation = data;
@@ -228,10 +258,10 @@ export async function drainCanonicalPullRequests(
           .eq("id", operation.epoch_id)
           .eq("workspace_id", operation.workspace_id)
           .eq("session_id", operation.session_id)
-          .abortSignal(controller.signal)
+          .abortSignal(signal)
           .single();
         if (epochError || !epoch) throw new Error("Canonical PR epoch is unavailable.");
-        await publishCanonicalPullRequest(admin, operation, epoch, controller.signal);
+        await publishCanonicalPullRequest(admin, operation, epoch, signal);
         return true;
       })();
       if (!(await Promise.race([work, aborted]))) break;
@@ -239,7 +269,7 @@ export async function drainCanonicalPullRequests(
     } catch (error) {
       result.failed++;
       const currentOperation = operation as Operation | null;
-      if (currentOperation?.claim_id && !controller.signal.aborted) {
+      if (currentOperation?.claim_id && !signal.aborted) {
         const conflict =
           error instanceof CanonicalRefConflictError ||
           (error instanceof CanonicalPrApiError &&
@@ -260,7 +290,7 @@ export async function drainCanonicalPullRequests(
               p_is_conflict: conflict,
               p_retry_creation_safe: creationSafe,
             })
-            .abortSignal(controller.signal),
+            .abortSignal(signal),
           aborted,
         ]).catch(() => undefined);
       }
