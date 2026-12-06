@@ -7,6 +7,10 @@ import {
   type WorkspaceNavigationScope,
 } from "@/components/app-shell/workspace-location";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
+import {
+  parseSettingsCategory,
+  SETTINGS_CATEGORY_LINKS,
+} from "@/features/settings/settings-categories";
 import { parseSessionBrowseReturn } from "@/lib/sessions/browse-return";
 
 const destinations = [
@@ -29,6 +33,9 @@ export type NavigationGroup = {
   items: NavigationLink[];
 };
 
+/** Pages under each destination that has them, for the compact navigation drawer. */
+export type DrawerSections = Partial<Record<WorkspaceDestination, NavigationGroup[]>>;
+
 export function getGroupedWorkspaceNavigation({
   canManageDefinition,
   factories,
@@ -37,6 +44,7 @@ export function getGroupedWorkspaceNavigation({
   preferredSessionsView = "list",
   returnTo,
   scope,
+  settingsCategory,
   workspaceSlug,
 }: {
   canManageDefinition: boolean;
@@ -46,6 +54,8 @@ export function getGroupedWorkspaceNavigation({
   preferredSessionsView?: SessionsViewPreference;
   returnTo?: string | null;
   scope: WorkspaceNavigationScope;
+  /** The `category` search param, so the drawer can mark the current Settings page. */
+  settingsCategory?: string | null;
   workspaceSlug: string;
 }) {
   const location = matchWorkspaceLocation(pathname, workspaceSlug);
@@ -87,24 +97,22 @@ export function getGroupedWorkspaceNavigation({
   function tab(route: WorkspaceRoute, label: string): NavigationLink {
     return { active: location?.tab === label, href: link(route), label };
   }
+  // Factory pages address the page's factory the same way the Factory entry
+  // does: from inside Factory an unresolved scope asks for a pick.
+  const inFactory = destination === "factory";
   function routeTab(route: WorkspaceRoute, label: string): NavigationLink {
-    return { active: location?.route === route, href: link(route, true), label };
+    return { active: location?.route === route, href: link(route, inFactory), label };
   }
 
-  let tabs: NavigationLink[] = [];
-  let groups: NavigationGroup[] = [];
-  if (destination === "insights") {
-    // Five views fit a tab row above the page, so Insights has no `groups`:
-    // those are the sidebar that Factory's longer, grouped list needs.
-    tabs = [
-      tab("analytics", "Analytics"),
-      tab("failures", "Failure groups"),
-      tab("improvements", "Improvements"),
-      tab("benchmarks", "Benchmarks"),
-      tab("runs", "Runs"),
-    ];
-  } else if (destination === "factory") {
-    const candidateGroups: NavigationGroup[] = [
+  const insightsTabs = [
+    tab("analytics", "Analytics"),
+    tab("failures", "Failure groups"),
+    tab("improvements", "Improvements"),
+    tab("benchmarks", "Benchmarks"),
+    tab("runs", "Runs"),
+  ];
+  const factoryGroups = (
+    [
       {
         id: "overview",
         items: [routeTab("factory", "Overview")],
@@ -134,10 +142,38 @@ export function getGroupedWorkspaceNavigation({
           ...(managed ? [routeTab("governance", "Access")] : []),
         ],
       },
-    ];
-    groups = candidateGroups.filter((group) => group.items.length > 0);
+    ] satisfies NavigationGroup[]
+  ).filter((group) => group.items.length > 0);
+  const currentSettingsCategory =
+    location?.route === "settings" && !location.detail
+      ? parseSettingsCategory(settingsCategory ?? undefined)
+      : null;
+  const settingsHref = link("settings");
+  const drawer: DrawerSections = {
+    insights: [{ id: "insights", items: insightsTabs }],
+    factory: factoryGroups,
+    settings: [
+      {
+        id: "settings",
+        items: SETTINGS_CATEGORY_LINKS.map(({ id, label }) => ({
+          active: id === currentSettingsCategory,
+          href: `${settingsHref}?${new URLSearchParams({ category: id })}`,
+          label,
+        })),
+      },
+    ],
+  };
+
+  let tabs: NavigationLink[] = [];
+  let groups: NavigationGroup[] = [];
+  if (destination === "insights") {
+    // Five views fit a tab row above the page, so Insights has no `groups`:
+    // those are the sidebar that Factory's longer, grouped list needs.
+    tabs = insightsTabs;
+  } else if (destination === "factory") {
+    groups = factoryGroups;
     tabs = groups.flatMap((group) => group.items);
   }
 
-  return { activeItem: sidebar.find((item) => item.active), groups, sidebar, tabs };
+  return { activeItem: sidebar.find((item) => item.active), drawer, groups, sidebar, tabs };
 }

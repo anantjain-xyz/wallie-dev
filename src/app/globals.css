@@ -401,7 +401,8 @@
     inset-inline-start: 0;
     z-index: var(--z-overlay-content);
     display: flex;
-    width: min(20rem, 100vw);
+    /* Leave a strip of backdrop to tap closed, even on the narrowest phones. */
+    width: min(20rem, calc(100vw - 3.5rem));
     max-width: 100vw;
     flex-direction: column;
     overflow: hidden;
