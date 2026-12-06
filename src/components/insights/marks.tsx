@@ -298,10 +298,11 @@ export function RankedBars({
     max ?? Math.max(0, ...rows.flatMap((row) => [row.value, row.previous]).filter(isAvailable));
   const width = (value: number) => (scaleMax > 0 ? clamp01(value / scaleMax) : 0);
   const head = showHeader
-    ? "border-b border-border type-annotation font-semibold uppercase tracking-[0.06em] text-muted"
+    ? "border-b border-border type-annotation font-semibold uppercase tracking-[0.06em] text-muted max-sm:text-xs"
     : "sr-only";
   return (
-    <table className={cn("w-full border-collapse text-[13px] leading-5", className)}>
+    // Positioned, so screen-reader-only text stays inside a scrolling wrapper.
+    <table className={cn("relative w-full border-collapse text-[13px] leading-5", className)}>
       <caption className="sr-only">{label}</caption>
       <thead className={showHeader ? undefined : "sr-only"}>
         <tr>
@@ -362,17 +363,20 @@ export function RankedBars({
                   ) : null}
                 </span>
               </td>
-              <td className="whitespace-nowrap py-1 text-right align-middle tabular-nums">
+              {/* Phones may wrap the share and note under the value instead of widening the row. */}
+              <td className="whitespace-nowrap py-1 text-right align-middle tabular-nums max-sm:whitespace-normal">
                 <span className={cn("font-semibold", !available && "font-normal text-muted")}>
                   {formatValue(row.value, format)}
                 </span>
                 {isAvailable(row.share) ? (
-                  <small className="ml-1 text-xs font-normal text-muted">
+                  <small className="ml-1 whitespace-nowrap text-xs font-normal text-muted">
                     {formatValue(row.share, "pct")}
                   </small>
                 ) : null}
                 {row.note ? (
-                  <small className="ml-1.5 text-xs font-normal text-muted">{row.note}</small>
+                  <small className="ml-1.5 whitespace-nowrap text-xs font-normal text-muted">
+                    {row.note}
+                  </small>
                 ) : null}
                 {row.previous !== undefined ? (
                   <span className="sr-only">

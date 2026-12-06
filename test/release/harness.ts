@@ -43,6 +43,16 @@ export type ReleaseState = {
   reason: string;
   updated_at: string;
 };
+export type ProviderPr = {
+  number: number;
+  html_url: string;
+  state: "open" | "closed";
+  draft: boolean;
+  merged_at: string | null;
+  updated_at: string;
+  head: { ref: string; sha: string; repo: { id: number; full_name: string } };
+  base: { ref: string; repo: { id: number; full_name: string } };
+};
 export type Manifest = {
   root: string;
   remote: string;
@@ -54,16 +64,7 @@ export type Manifest = {
   expectedSha: string;
   expectedFiles: Record<string, string>;
   outputPath: string;
-};
-type ProviderPr = {
-  number: number;
-  html_url: string;
-  state: "open" | "closed";
-  draft: boolean;
-  merged_at: string | null;
-  updated_at: string;
-  head: { ref: string; sha: string; repo: { id: number; full_name: string } };
-  base: { ref: string; repo: { id: number; full_name: string } };
+  initialPrs?: ProviderPr[];
 };
 
 export function adminClient(): Admin {
@@ -150,6 +151,7 @@ export async function configureTransport(input: {
   remote: string;
   repositoryName: string;
   repositoryNumericId: number;
+  initialPrs?: ProviderPr[];
   run: (input: AgentRunnerStartInput) => AsyncIterable<AgentEvent>;
 }) {
   const { FakeSandbox } = await import("@/lib/sandbox/fake");
@@ -159,7 +161,7 @@ export async function configureTransport(input: {
   const state = {
     blockedCheckpointPush: false,
     blockedCanonicalPush: false,
-    prs: [] as ProviderPr[],
+    prs: input.initialPrs ? structuredClone(input.initialPrs) : ([] as ProviderPr[]),
     createCount: 0,
     runnerStarts: 0,
     sandboxes: [] as InstanceType<typeof FakeSandbox>[],

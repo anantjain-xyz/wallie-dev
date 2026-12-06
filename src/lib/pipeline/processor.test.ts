@@ -450,6 +450,8 @@ interface MockOptions {
   usageError?: { message: string };
   phaseOwnershipLost?: (phase: unknown) => boolean;
   phaseTimingDelay?: (phase: unknown, outcome: unknown) => Promise<void>;
+  claimPrSyncError?: { message: string } | Error;
+  beforeClaimPrSync?: () => Promise<void>;
 }
 
 type AdminClient = SupabaseClient<Database>;
@@ -1093,6 +1095,12 @@ function buildAdminMock(opts: MockOptions) {
       if (opts.session?.phase_status !== "approved")
         updatedSessions.push({ phase_status: "rejected" });
       return { data: retrying ? "queued" : "error", error: null };
+    }
+    if (fn === "claim_session_pr_sync") {
+      if (opts.beforeClaimPrSync) await opts.beforeClaimPrSync();
+      if (opts.claimPrSyncError instanceof Error) throw opts.claimPrSyncError;
+      if (opts.claimPrSyncError) return { data: null, error: opts.claimPrSyncError };
+      return { data: null, error: null };
     }
     throw new Error(`Unexpected RPC ${fn}`);
   };
@@ -4012,13 +4020,50 @@ describe("processPipelineJob (generic stage runner)", () => {
       ]),
     );
     expect(insertedMessages).toEqual([
+      expect.objectContaining({ kind: "worker_progress" }),
       expect.objectContaining({ kind: "worker_completion", message_md: "Product run completed" }),
     ]);
+    expect(rpc).toHaveBeenCalledWith("claim_session_pr_sync", { p_session_id: "sess-1" });
     expect(updatedSessions).toEqual([
       { phase_status: "in_progress" },
       { current_artifact_version: 1, phase_status: "awaiting_review" },
     ]);
     expect(result.result).toBe("success");
+  });
+
+  it("keeps an adopted run successful and preserves worker_completion when canonical PR claim fails", async () => {
+    const { admin, insertedMessages, rpc } = buildAdminMock({
+      session: baseSession(),
+      claimPrSyncError: { message: "Canonical PR claim failed" },
+    });
+    const result = await processPipelineJob({ admin, job: baseJob() });
+    expect(result.result).toBe("success");
+    expect(rpc).toHaveBeenCalledWith("claim_session_pr_sync", { p_session_id: "sess-1" });
+    expect(insertedMessages).toEqual([
+      expect.objectContaining({ kind: "worker_progress" }),
+      expect.objectContaining({ kind: "worker_completion", message_md: "Product run completed" }),
+    ]);
+  });
+
+  it("records worker_completion before canonical PR synchronization so an abort during PR drain cannot omit it", async () => {
+    const attempt = new AbortController();
+    const { admin, insertedMessages, rpc } = buildAdminMock({
+      session: baseSession(),
+      beforeClaimPrSync: async () => {
+        attempt.abort(new Error("Attempt deadline elapsed during PR drain"));
+      },
+    });
+    const result = await processPipelineJob({
+      admin,
+      job: baseJob(),
+      signal: attempt.signal,
+    });
+    expect(result.result).toBe("success");
+    expect(rpc).toHaveBeenCalledWith("claim_session_pr_sync", { p_session_id: "sess-1" });
+    expect(insertedMessages).toEqual([
+      expect.objectContaining({ kind: "worker_progress" }),
+      expect.objectContaining({ kind: "worker_completion", message_md: "Product run completed" }),
+    ]);
   });
 
   it("passes the configured Claude turn budget and resolved non-main repository prompt fields", async () => {
@@ -4928,7 +4973,10 @@ describe("processPipelineJob (generic stage runner)", () => {
         },
       },
     });
-    expect(insertedMessages).toEqual([expect.objectContaining({ kind: "worker_completion" })]);
+    expect(insertedMessages).toEqual([
+      expect.objectContaining({ kind: "worker_progress" }),
+      expect.objectContaining({ kind: "worker_completion" }),
+    ]);
     expect(JSON.stringify(capturedEvents)).not.toContain(activeSecret);
     expect(JSON.stringify(capturedEvents)).not.toContain(unknownSecret);
   });
@@ -5456,9 +5504,11 @@ describe("processPipelineJob (generic stage runner)", () => {
     });
     for (const [name, args] of rpc.mock.calls) {
       expect(name).toMatch(
-        /^(start|complete)_session_job_attempt$|^publish_session_job_with_source$|^pin_session_job_git_input$|^pin_session_attempt_manifest$|^get_session_execution_budget$|^record_session_run_usage$|^append_agent_run_event$/,
+        /^(start|complete)_session_job_attempt$|^publish_session_job_with_source$|^pin_session_job_git_input$|^pin_session_attempt_manifest$|^get_session_execution_budget$|^record_session_run_usage$|^append_agent_run_event$|^claim_session_pr_sync$/,
       );
       if (name === "get_session_execution_budget") {
+        expect(args).toEqual({ p_session_id: "sess-1" });
+      } else if (name === "claim_session_pr_sync") {
         expect(args).toEqual({ p_session_id: "sess-1" });
       } else {
         expect(args).toMatchObject({ p_job_id: "job-1", p_attempt_count: 2 });
@@ -5673,7 +5723,10 @@ describe("processPipelineJob (generic stage runner)", () => {
     });
     expect(result.result).toBe("success");
     expect(capturedEvents).toEqual([]);
-    expect(insertedMessages).toEqual([expect.objectContaining({ kind: "worker_completion" })]);
+    expect(insertedMessages).toEqual([
+      expect.objectContaining({ kind: "worker_progress" }),
+      expect.objectContaining({ kind: "worker_completion" }),
+    ]);
     expect(rpc).toHaveBeenCalledWith("touch_agent_run_activity", {
       p_run_id: "run-1",
       p_job_id: "job-1",

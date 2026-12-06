@@ -151,6 +151,7 @@ function makeState(input: { pinned?: boolean; terminal?: "closed" | "merged" } =
     ambiguousFinishes: 0,
     observationSequence: 0,
     claimWait: undefined as Promise<Response> | undefined,
+    sweepWait: undefined as Promise<Response> | undefined,
     assertWait: undefined as Promise<Response> | undefined,
     failWait: undefined as Promise<Response> | undefined,
     afterGet: undefined as ((observed: CanonicalPullRequest) => void | Promise<void>) | undefined,
@@ -170,6 +171,11 @@ function makeState(input: { pinned?: boolean; terminal?: "closed" | "merged" } =
     args.p_operation_id === state.operation.id &&
     args.p_claim_id === state.operation.claim_id;
   const rpc = vi.fn((name: string, args: Record<string, unknown> = {}) => {
+    if (name === "release_expired_pending_pr_reviews") {
+      state.events.push("sweep");
+      if (state.sweepWait) return request(state.sweepWait);
+      return request(response(0));
+    }
     if (name === "claim_session_pr_sync") {
       state.events.push("claim");
       if (
@@ -1113,4 +1119,23 @@ it("claims only the requested session and stops after accepting its receipt", as
     { p_session_id: sessionId },
     { p_session_id: sessionId },
   ]);
+});
+
+it("bounds a stalled expiry sweep transport and still processes pending PR claims", async () => {
+  vi.useFakeTimers();
+  const { state, admin, rpc } = makeState({ pinned: true });
+  const stalledSweep = deferred<Response>();
+  state.sweepWait = stalledSweep.promise;
+  const draining = drainCanonicalPullRequests(admin, { limit: 1, timeoutMs: 100 });
+  await vi.advanceTimersByTimeAsync(100);
+  expect(await draining).toEqual({ processed: 1, failed: 0 });
+  const sweepIndex = rpc.mock.calls.findIndex(
+    ([name]) => name === "release_expired_pending_pr_reviews",
+  );
+  const sweepRequest = rpc.mock.results[sweepIndex].value;
+  expect(sweepRequest.abortSignal).toHaveBeenCalledWith(expect.any(AbortSignal));
+  expect(sweepRequest.abortSignal.mock.calls[0][0].aborted).toBe(true);
+  expect(state.receipts).toHaveLength(1);
+  stalledSweep.resolve(response(0));
+  await vi.advanceTimersByTimeAsync(0);
 });

@@ -232,7 +232,11 @@ for (const viewport of viewports) {
         ).toBeFocused();
         const categoryNav = page.getByRole("navigation", { name: "Settings categories" });
         const jump = categoryNav.getByRole("button", { name: "Jump to a section" });
-        if (viewport.width < 1024) await jump.click();
+        const picker = categoryNav.getByRole("button", { name: /^Settings category:/u });
+        if (viewport.width < 1024) {
+          await picker.click();
+          await jump.click();
+        }
         await expect(
           categoryNav.getByRole("link", { name: "Agent runtime", exact: true }),
         ).toHaveAttribute("href", "#runtime");
@@ -240,7 +244,10 @@ for (const viewport of viewports) {
           "href",
           /\/settings\?category=workspace$/u,
         );
-        if (viewport.width < 1024) await jump.click();
+        if (viewport.width < 1024) {
+          await jump.click();
+          await picker.click();
+        }
         await expect(page.locator('[role="status"][aria-busy="true"]')).toHaveCount(0);
         await page.evaluate(() => window.scrollTo(0, 0));
         await capture(page, info, "settings-integrations");
