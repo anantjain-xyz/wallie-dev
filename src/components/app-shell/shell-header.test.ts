@@ -1810,4 +1810,24 @@ describe("ShellHeader keyboard shortcuts", () => {
       unregister();
     }
   });
+
+  it("hides the New session C hint when single-key shortcuts are disabled", async () => {
+    mountShell();
+    await screen.findByRole("link", { name: "Inbox" });
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+
+    const newSession = screen.getByRole("button", { name: "New session" });
+    expect(newSession).toHaveAttribute("aria-keyshortcuts", "c");
+
+    fireEvent.click(screen.getByRole("button", { name: "Shortcuts" }));
+    const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+    fireEvent.click(within(dialog).getByRole("checkbox"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull(),
+    );
+
+    expect(newSession).not.toHaveAttribute("aria-keyshortcuts");
+    expect(within(newSession).queryByText("C")).toBeNull();
+  });
 });
