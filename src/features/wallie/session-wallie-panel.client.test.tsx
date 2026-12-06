@@ -477,7 +477,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
     },
   );
 
-  it("labels the current stage’s latest run separately from superseded and earlier stage attempts", () => {
+  it("leads each stage with its latest run and folds superseded attempts", () => {
     const fake = fakeSupabase();
     const view = panel(
       data([
@@ -496,18 +496,30 @@ describe("SessionWalliePanel run history lifecycle", () => {
       screen.getByRole("article", { name: "Latest Wallie run" }).getAttribute("data-run-id"),
     ).toBe("run-1");
     expect(screen.getByText("Latest Build attempt")).toBeTruthy();
-    for (const [id, label] of [
-      ["run-2", "Superseded attempt"],
-      ["run-3", "Earlier stage"],
-      ["run-4", "Superseded attempt"],
-    ]) {
+    const earlierStage = view.container.querySelector('[data-run-id="run-3"]');
+    if (!(earlierStage instanceof HTMLElement)) throw new Error("Earlier stage was not rendered");
+    expect(earlierStage.closest("details")).toBeNull();
+    expect(within(earlierStage).getByText("Earlier stage")).toBeTruthy();
+    // Superseded attempts fold, closed, under their stage, each a one-line row.
+    const groups = [...view.container.querySelectorAll("details[data-superseded-attempts]")];
+    expect(groups.map((group) => group.querySelector("summary")?.textContent)).toEqual([
+      "1 earlier Build attempt",
+      "1 earlier Plan attempt",
+    ]);
+    for (const [id, group] of [
+      ["run-2", groups[0]],
+      ["run-4", groups[1]],
+    ] as const) {
       const article = view.container.querySelector(`[data-run-id="${id}"]`);
       if (!(article instanceof HTMLElement)) throw new Error(`Historical ${id} was not rendered`);
-      expect(within(article).getByText(label)).toBeTruthy();
+      expect(article.closest("details")).toBe(group);
+      expect((group as HTMLDetailsElement).open).toBe(false);
+      expect(within(article).queryByText(/run$/)).toBeNull();
       expect(
         article.querySelector('time[data-time-display="absolute"]')?.getAttribute("datetime"),
       ).toBeTruthy();
     }
+    expect(earlierStage.compareDocumentPosition(groups[1]!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(screen.queryByRole("button", { name: /Retry (Build|Plan)/ })).toBeNull();
   });
 

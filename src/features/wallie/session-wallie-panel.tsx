@@ -1,7 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import {
@@ -27,7 +36,8 @@ import type {
   RunHistoryResponse,
 } from "@/features/wallie/contracts";
 import { useRealtimeRecovery } from "./realtime-recovery-context";
-import { WallieRunCard } from "@/features/wallie/run-activity";
+import { formatRunStageName, WallieRunCard } from "@/features/wallie/run-activity";
+import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import {
   mapAgentRunMessageRow,
   mapAgentRunRow,
@@ -722,6 +732,27 @@ function SessionWalliePanelContent({
     () => displayRuns.filter((run) => run.id !== summaryRunId),
     [displayRuns, summaryRunId],
   );
+  // Each stage leads with its newest attempt; attempts it superseded fold beneath it.
+  const historyGroups = useMemo(() => {
+    const groups = new Map<
+      string,
+      { key: string; latest: WallieRun | null; superseded: WallieRun[] }
+    >();
+    for (const run of historicalRuns) {
+      const key = run.stageId ?? `slug:${run.stageSlug ?? ""}`;
+      const group = groups.get(key) ?? { key, latest: null, superseded: [] };
+      groups.set(key, group);
+      const superseded = runs.some(
+        (later) =>
+          later.stageId === run.stageId &&
+          (later.createdAt > run.createdAt ||
+            (later.createdAt === run.createdAt && later.id > run.id)),
+      );
+      if (superseded) group.superseded.push(run);
+      else group.latest = run;
+    }
+    return [...groups.values()];
+  }, [historicalRuns, runs]);
   const retryConfiguration = initialData.factoryPinned
     ? "Uses the session’s pinned factory configuration."
     : "Execution uses code mode if a repository is linked when the attempt starts, otherwise project mode.";
@@ -993,6 +1024,40 @@ function SessionWalliePanelContent({
     }
   }, [isLoadingOlderRuns, nextRunCursor, session.id]);
 
+  const renderHistoryRun = (run: WallieRun, historyLabel?: string) => (
+    <WallieRunCard
+      key={run.id}
+      actionPending={pendingActionId === run.id}
+      branchName={
+        run.sandboxId
+          ? (run.branchName ??
+            (run.stageSlug ? buildLegacyStageBranchName(session.id, run.stageSlug) : null))
+          : null
+      }
+      cancelLocked={pendingActionId !== null}
+      compact={!historyLabel}
+      connectionState={sources[`history:${run.id}`] ?? "live"}
+      isExpanded={expandedRunId === run.id}
+      historyLabel={historyLabel}
+      messagesLoaded={loadedMessageRunIds.has(run.id)}
+      messagesLoadFailed={messageLoadErrorRunIds.has(run.id)}
+      nowMs={nowMs}
+      onCancel={handleCancelRun}
+      onReconnect={recovery.retry}
+      onRetry={handleRetryRun}
+      onToggle={handleToggleRun}
+      renderNow={renderNow}
+      retryLocked={pendingActionId !== null || runBlockingReasons(run).length > 0}
+      retryStageName={presentation?.currentStage.name}
+      retryDescription={retryDescription(run)}
+      retryConfiguration={retryConfiguration}
+      retryUnavailableReason={retryUnavailableNote}
+      run={run}
+      stallTimeoutMs={initialData.stallTimeoutMs}
+      workspaceId={session.workspaceId}
+    />
+  );
+
   return (
     <div className="min-w-0 space-y-5 overflow-x-clip">
       {flashMessage ? (
@@ -1109,48 +1174,18 @@ function SessionWalliePanelContent({
             <div
               className={cn("min-w-0 divide-y divide-border", focused && "border-y border-border")}
             >
-              {historicalRuns.map((run) => (
-                <WallieRunCard
-                  key={run.id}
-                  actionPending={pendingActionId === run.id}
-                  branchName={
-                    run.sandboxId
-                      ? (run.branchName ??
-                        (run.stageSlug
-                          ? buildLegacyStageBranchName(session.id, run.stageSlug)
-                          : null))
-                      : null
-                  }
-                  cancelLocked={pendingActionId !== null}
-                  connectionState={sources[`history:${run.id}`] ?? "live"}
-                  isExpanded={expandedRunId === run.id}
-                  historyLabel={
-                    runs.some(
-                      (later) =>
-                        later.stageId === run.stageId &&
-                        (later.createdAt > run.createdAt ||
-                          (later.createdAt === run.createdAt && later.id > run.id)),
-                    )
-                      ? "Superseded attempt"
-                      : "Earlier stage"
-                  }
-                  messagesLoaded={loadedMessageRunIds.has(run.id)}
-                  messagesLoadFailed={messageLoadErrorRunIds.has(run.id)}
-                  nowMs={nowMs}
-                  onCancel={handleCancelRun}
-                  onReconnect={recovery.retry}
-                  onRetry={handleRetryRun}
-                  onToggle={handleToggleRun}
-                  renderNow={renderNow}
-                  retryLocked={pendingActionId !== null || runBlockingReasons(run).length > 0}
-                  retryStageName={presentation?.currentStage.name}
-                  retryDescription={retryDescription(run)}
-                  retryConfiguration={retryConfiguration}
-                  retryUnavailableReason={retryUnavailableNote}
-                  run={run}
-                  stallTimeoutMs={initialData.stallTimeoutMs}
-                  workspaceId={session.workspaceId}
-                />
+              {historyGroups.map((group) => (
+                <Fragment key={group.key}>
+                  {group.latest ? renderHistoryRun(group.latest, "Earlier stage") : null}
+                  {group.superseded.length > 0 ? (
+                    <SupersededAttempts
+                      expanded={group.superseded.some((run) => run.id === expandedRunId)}
+                      runs={group.superseded}
+                    >
+                      {group.superseded.map((run) => renderHistoryRun(run))}
+                    </SupersededAttempts>
+                  ) : null}
+                </Fragment>
               ))}
             </div>
             {olderRunsError ? (
@@ -1173,5 +1208,37 @@ function SessionWalliePanelContent({
         ) : null}
       </div>
     </div>
+  );
+}
+
+/** Superseded attempts stay one tap away without weighing as much as the latest. */
+function SupersededAttempts({
+  children,
+  expanded,
+  runs,
+}: {
+  children: ReactNode;
+  /** A run inside is expanded, e.g. from a provenance link. */
+  expanded: boolean;
+  runs: WallieRun[];
+}) {
+  const [open, setOpen] = useState(false);
+  const stageName = formatRunStageName(runs[0]!);
+  return (
+    <details
+      className="group/attempts min-w-0"
+      data-superseded-attempts=""
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+      open={open || expanded}
+    >
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-[4px] py-1 text-sm text-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent [&::-webkit-details-marker]:hidden">
+        <ChevronDownIcon
+          aria-hidden="true"
+          className="size-3.5 shrink-0 -rotate-90 transition-transform group-open/attempts:rotate-0 motion-reduce:transition-none"
+        />
+        {runs.length} earlier {stageName} {runs.length === 1 ? "attempt" : "attempts"}
+      </summary>
+      <div className="min-w-0 divide-y divide-border border-t border-border pl-5">{children}</div>
+    </details>
   );
 }
