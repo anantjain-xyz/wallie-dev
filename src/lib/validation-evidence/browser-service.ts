@@ -7,6 +7,7 @@ import {
   AttemptHandoffError,
   handoffOutcome,
   handoffSignal,
+  safeDatabaseErrorCode,
   untilAbort,
   VALIDATION_IO_MS,
   type AttemptTimings,
@@ -205,7 +206,11 @@ export async function recordBrowserVerification(input: {
     return result;
   }
   if (!input.sourceMatches) {
-    if (timings) throw new AttemptHandoffError("validation_incomplete");
+    if (timings)
+      throw new AttemptHandoffError("validation_incomplete", {
+        stage: "browser",
+        failure: "source_changed",
+      });
     await recordWithoutMedia(
       admin,
       identity,
@@ -293,7 +298,14 @@ export async function recordBrowserVerification(input: {
       recordWithoutMedia(admin, identity, records, signal),
     );
     if (failure) throw failure;
-    if (timings && error) throw new AttemptHandoffError("validation_incomplete");
+    if (timings && error) {
+      const errorCode = safeDatabaseErrorCode(error);
+      throw new AttemptHandoffError("validation_incomplete", {
+        stage: "browser",
+        failure: "receipt_persist_failed",
+        ...(errorCode ? { errorCode } : {}),
+      });
+    }
     return;
   }
 
@@ -328,7 +340,15 @@ export async function recordBrowserVerification(input: {
   });
   signal?.throwIfAborted();
   if (error) {
-    if (timings) throw failure ?? new AttemptHandoffError("validation_incomplete");
+    if (timings) {
+      if (failure) throw failure;
+      const errorCode = safeDatabaseErrorCode(error);
+      throw new AttemptHandoffError("validation_incomplete", {
+        stage: "browser",
+        failure: "media_receipt_persist_failed",
+        ...(errorCode ? { errorCode } : {}),
+      });
+    }
     // The server may have committed before the response failed. Leave the
     // reservations to the normal recovery fence without removing any bytes here.
     await recordWithoutMedia(

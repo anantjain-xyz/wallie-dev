@@ -1,13 +1,19 @@
 import { describe, expect, it } from "vitest";
 
+import { MAX_WORKER_JOB_TIMEOUT_MS } from "@/env/worker";
 import {
   reserveAttemptHandoff,
   VALIDATION_COMMAND_TAIL_MS,
   validationCommandRunwayMs,
 } from "@/lib/pipeline/attempt-handoff";
+import { MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS } from "./contracts";
 import { validationPlanInstructions } from "./plan";
 
 describe("validation plan instructions", () => {
+  it("matches the 24-hour worker attempt ceiling for command timeouts", () => {
+    expect(MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS).toBe(MAX_WORKER_JOB_TIMEOUT_MS / 1000);
+  });
+
   it("states the guaranteed validation time derived from the attempt reserves", () => {
     const now = Date.parse("2026-12-05T00:00:00Z");
     const handoff = reserveAttemptHandoff(now + 30 * 60_000, true, now);
@@ -25,8 +31,12 @@ describe("validation plan instructions", () => {
     );
     expect(instructions).toContain("fits well inside 448 seconds");
     // The maximum stays a documented limit, never the suggested default.
-    expect(instructions).not.toContain('"timeoutSeconds":300');
-    expect(instructions).toContain("each timeout is 1–300 seconds");
+    expect(instructions).not.toContain(
+      `"timeoutSeconds":${MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS}`,
+    );
+    expect(instructions).toContain(
+      `each timeout is 1–${MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS} seconds`,
+    );
   });
 
   it("follows a shorter attempt deadline rather than a fixed number", () => {

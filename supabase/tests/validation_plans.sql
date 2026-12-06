@@ -40,7 +40,7 @@ create temp table plan as select '{"version":1,"commands":[{"key":"tests","comma
 
 select is(pg_temp.failure_state($$select public.pin_session_validation_plan(gen_random_uuid(),repeat('b',40),repeat('c',40),(select value from plan))$$),'42501','unknown runs cannot own plans');
 select is(pg_temp.failure_state($$select public.pin_session_validation_plan((select run_id from first_run),repeat('b',40),repeat('c',40),'{"version":1,"commands":[],"passed":true}')$$),'23514','plans cannot contain assertions of success');
-select is(pg_temp.failure_state($$select public.pin_session_validation_plan((select run_id from first_run),repeat('b',40),repeat('c',40),jsonb_set((select value from plan),'{commands,0,timeoutSeconds}','301'))$$),'23514','command timeouts are bounded');
+select is(pg_temp.failure_state($$select public.pin_session_validation_plan((select run_id from first_run),repeat('b',40),repeat('c',40),jsonb_set((select value from plan),'{commands,0,timeoutSeconds}','86401'))$$),'23514','command timeouts are bounded');
 select is(pg_temp.failure_state($$select public.pin_session_validation_plan((select run_id from first_run),repeat('b',40),repeat('c',40),jsonb_set((select value from plan),'{commands,0,reports}','[{"key":"report","path":"../secret","kind":"report","required":true}]'))$$),'23514','report paths stay inside their execution directory');
 select is(pg_temp.failure_state($$select public.pin_session_validation_plan((select run_id from first_run),repeat('b',40),repeat('c',40),jsonb_set((select value from plan),'{commands}',((select value->'commands' from plan)||(select value->'commands' from plan))))$$),'23514','command identities cannot collide');
 
@@ -49,7 +49,7 @@ select is((select session_id from pinned),(select session_id from first_run),'pl
 select is((select attempt_count from pinned),1,'plan belongs to the exact attempt');
 select is((select commit_sha from pinned),repeat('b',40),'plan pins the validated commit');
 select is((public.pin_session_validation_plan((select run_id from second_run),repeat('d',40),repeat('e',40),
-  jsonb_set((select value from plan),'{commands,0,command}','"pnpm check"'))).plan->'commands'->0->>'command','pnpm check','another session independently chooses commands');
+  jsonb_set(jsonb_set((select value from plan),'{commands,0,command}','"pnpm check"'),'{commands,0,timeoutSeconds}','86400'))).plan->'commands'->0->>'command','pnpm check','another session independently chooses commands');
 select is((select plan->'commands'->0->>'command' from public.session_validation_plans where run_id=(select run_id from first_run)),'pnpm test','parallel plans never overwrite each other');
 select is((public.pin_session_validation_plan((select run_id from first_run),repeat('b',40),repeat('c',40),(select value from plan))).created_at,
   (select created_at from pinned),'an exact retry returns the original plan');
