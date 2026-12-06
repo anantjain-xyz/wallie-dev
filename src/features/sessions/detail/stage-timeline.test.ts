@@ -9,7 +9,9 @@ import {
   StageTimeline,
   buildStageTimeline,
   centerStageTimelineSelection,
+  stageTimelineDisplayLabel,
   stageTimelineLabel,
+  stageTimelineOverflow,
 } from "@/features/sessions/detail/stage-timeline";
 import type { SessionReviewSession } from "@/features/sessions/detail/data";
 import type { StageExecution } from "./stage-execution";
@@ -330,6 +332,80 @@ describe("StageTimeline", () => {
       }),
     );
     expect(html.match(/aria-current="step"/g)).toHaveLength(1);
+  });
+
+  it("renders one-line chips with the marker on phones and the status line from sm", () => {
+    render(
+      createElement(StageTimeline, {
+        onSelect: vi.fn(),
+        selectedStageSlug: "build",
+        timeline: buildStageTimeline(makeSession()),
+      }),
+    );
+    const completed = screen.getByRole("button", { name: "Plan: Completed" });
+    const marker = completed.querySelector('[aria-hidden="true"]')!;
+    expect(marker.classList.contains("hidden")).toBe(false);
+    expect(marker.classList.contains("flex")).toBe(true);
+    expect(marker.querySelector("svg")).not.toBeNull();
+    const status = screen.getByText("Completed");
+    expect(status.classList.contains("hidden")).toBe(true);
+    expect(status.classList.contains("sm:block")).toBe(true);
+  });
+
+  it("labels the archived current stage like the rail does", () => {
+    const entry = buildStageTimeline(makeSession({ archivedAt: "2026-06-07T13:00:00.000Z" }))[1]!;
+    expect(stageTimelineDisplayLabel(entry, true)).toBe("Archived");
+    expect(stageTimelineDisplayLabel(entry, false)).toBe("Awaiting review");
+  });
+
+  it.each([
+    [
+      { clientWidth: 300, scrollLeft: 0, scrollWidth: 300 },
+      { end: false, start: false },
+    ],
+    [
+      { clientWidth: 300, scrollLeft: 0, scrollWidth: 400 },
+      { end: true, start: false },
+    ],
+    [
+      { clientWidth: 300, scrollLeft: 50, scrollWidth: 400 },
+      { end: true, start: true },
+    ],
+    [
+      { clientWidth: 300, scrollLeft: 100, scrollWidth: 400 },
+      { end: false, start: true },
+    ],
+  ])("reports which rail edges hide stages (%o)", (rail, expected) => {
+    expect(stageTimelineOverflow(rail)).toEqual(expected);
+  });
+
+  it("fades the clipped rail edge on phones once it overflows", () => {
+    const widths = vi
+      .spyOn(HTMLElement.prototype, "scrollWidth", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return this.tagName === "OL" ? 400 : 0;
+      });
+    const client = vi
+      .spyOn(HTMLElement.prototype, "clientWidth", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return this.tagName === "OL" ? 300 : 0;
+      });
+    try {
+      render(
+        createElement(StageTimeline, {
+          onSelect: vi.fn(),
+          selectedStageSlug: "plan",
+          timeline: buildStageTimeline(makeSession()),
+        }),
+      );
+      const rail = screen.getByRole("navigation", { name: "Pipeline stages" }).querySelector("ol")!;
+      expect(rail.dataset.overflowEnd).toBe("true");
+      expect(rail.dataset.overflowStart).toBeUndefined();
+      expect(rail.className).toContain("max-sm:[mask-image:linear-gradient(to_right");
+    } finally {
+      widths.mockRestore();
+      client.mockRestore();
+    }
   });
 
   it("contains long unbroken stage names at narrow widths", () => {
