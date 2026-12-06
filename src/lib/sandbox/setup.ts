@@ -184,8 +184,21 @@ export async function prepareUtilitySandboxNode(
   if (code !== 0) throw new Error("The utility sandbox could not prepare its Node runtime.");
 }
 
+const PNPM_BOOTSTRAP = `(
+  command -v pnpm >/dev/null 2>&1 ||
+  ! command -v corepack >/dev/null 2>&1 || (
+    corepack_bin="$(command -v corepack)" &&
+    (
+      "$corepack_bin" enable pnpm 2>/dev/null ||
+      (command -v sudo >/dev/null 2>&1 && sudo env PATH="$PATH" "$corepack_bin" enable pnpm)
+    ) &&
+    hash -r &&
+    command -v pnpm >/dev/null 2>&1
+  )
+)`;
+
 function resolveNodeBootstrap(provider: SandboxProvider): string {
-  if (provider !== "e2b") return NODE_VERSION_CHECK;
+  if (provider !== "e2b") return `(${NODE_VERSION_CHECK}) && ${PNPM_BOOTSTRAP}`;
 
   return `(
     ${NODE_VERSION_CHECK} || (
@@ -197,7 +210,7 @@ function resolveNodeBootstrap(provider: SandboxProvider): string {
       hash -r &&
       ${NODE_VERSION_CHECK}
     )
-  )`;
+  ) && ${PNPM_BOOTSTRAP}`;
 }
 
 function resolveGitHubCliBootstrap(provider: SandboxProvider): string {
