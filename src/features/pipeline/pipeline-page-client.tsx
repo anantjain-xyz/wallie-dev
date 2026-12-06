@@ -1378,6 +1378,9 @@ const PipelineFilters = memo(function PipelineFilters({
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const { search, setSearch } = useSessionsSearchDraft(searchQuery);
   const searchUnapplied = search.draft.trim() !== searchQuery;
+  const showClear = Boolean(search.draft || searchQuery);
+  // With Clear search showing, the phone row is too narrow to keep the status control beside it.
+  const compactStatus = statusFilter === "all" && !showClear;
   function clearSearch(status: StatusFilter) {
     setSearch({ ...search, draft: "", submitted: searchQuery ? "" : null });
     updateFilters("", status);
@@ -1391,7 +1394,7 @@ const PipelineFilters = memo(function PipelineFilters({
         className={cn(
           pipelineLayout.controls,
           "[&>form]:max-w-[44rem]",
-          statusFilter === "all" && pipelineLayout.searchInline,
+          compactStatus && pipelineLayout.searchInline,
         )}
       >
         <SessionsSearchForm
@@ -1410,7 +1413,7 @@ const PipelineFilters = memo(function PipelineFilters({
           }}
           pending={pending}
           placeholder="Title, session #, Linear key, or PR #…"
-          showClear={Boolean(search.draft || searchQuery)}
+          showClear={showClear}
         />
         <Select
           value={statusFilter}

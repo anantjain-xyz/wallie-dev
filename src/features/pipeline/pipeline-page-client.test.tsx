@@ -1211,6 +1211,22 @@ describe("PipelinePageClient", () => {
     expect(screen.queryByRole("link", { name: "Review session Needs review" })).toBeNull();
   });
 
+  it("keeps the unfiltered status control on the phone search row until Clear search appears", () => {
+    installSupabaseMock();
+    render(<PipelinePageClient enableRealtime={false} initialData={initialData()} />);
+    const bar = screen.getByLabelText("Board filters");
+    const status = screen.getByRole("combobox", { name: "Filter by status" });
+    expect(bar.className).toContain("max-sm:[&>form]:basis-56");
+    expect(status.className).toContain("max-sm:w-11");
+    expect(status.textContent).toBe("All statuses");
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search Board sessions" }), {
+      target: { value: "Plan" },
+    });
+    expect(screen.getByRole("button", { name: "Clear search" })).toBeTruthy();
+    expect(bar.className).not.toContain("max-sm:[&>form]:basis-56");
+  });
+
   it("describes an authoritative filter miss without suggesting more unfiltered pages", async () => {
     installSupabaseMock();
     const data = initialData([
