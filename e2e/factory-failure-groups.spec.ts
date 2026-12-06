@@ -8,6 +8,7 @@ import { z } from "zod/v4";
 import { signInViaMagicLink } from "./helpers/auth";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
 import { expectDropdownValue, openDropdownListbox, selectDropdownOption } from "./helpers/select";
+import { switchThemeOnPhone } from "./helpers/theme";
 
 const scorerSeed = z.object({
   runs: z.array(z.object({ runId: z.uuid() })).min(1),
@@ -133,7 +134,7 @@ test("reviews recurring failures and preserves source evidence across filters, s
     await capture(page, info, "01-failure-groups-desktop");
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Switch to dark mode" }).click();
+    await switchThemeOnPhone(page, "dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     const drawerTrigger = page.getByRole("button", { name: "Workspace navigation: Insights" });
     await drawerTrigger.press("Enter");

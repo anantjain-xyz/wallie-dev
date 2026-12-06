@@ -638,185 +638,182 @@ export function ShellHeader({
 
   return (
     <WorkspaceScopeContext.Provider value={scopeContext}>
-      <>
-        <div className="flex min-h-[100svh] min-w-0 flex-col bg-sheet">
-          <header
-            className="ui-shell-header sticky top-0 z-20 min-w-0 border-b border-border bg-sheet"
-            data-shell-header=""
-            ref={headerRef}
-          >
-            <div className="ui-shell-header-inset">
-              <div className="flex min-w-0 flex-wrap items-center gap-x-0.5 sm:min-h-12 sm:flex-nowrap sm:gap-x-1">
-                <Dialog
-                  open={drawerOpen}
-                  onOpenChange={(open) => setDrawerLocation(open ? locationKey : null)}
-                >
-                  <DialogTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label={`Workspace navigation: ${activeItem?.label ?? "Pages"}`}
-                      className={cn(
-                        "ui-shell-nav-link size-11 justify-center px-2",
-                        wideContent ? "xl:hidden" : "lg:hidden",
-                      )}
-                    >
-                      <NavigationMenuIcon />
-                    </button>
-                  </DialogTrigger>
-                  <DialogContent
-                    bodyClassName="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain p-1"
-                    closeLabel="Close navigation"
-                    onCloseAutoFocus={(event) => {
-                      if (!window.matchMedia(sidebarMediaQuery).matches) return;
-                      event.preventDefault();
-                      const activeLink =
-                        sidebarRef.current?.querySelector<HTMLAnchorElement>(
-                          '[aria-current="page"]',
-                        );
-                      (activeLink ?? mainRef.current)?.focus();
-                    }}
-                    title="Workspace pages"
-                    variant="navigation"
+      <div className="flex min-h-[100svh] min-w-0 flex-col bg-sheet">
+        <header
+          className="ui-shell-header sticky top-0 z-20 min-w-0 border-b border-border bg-sheet"
+          data-shell-header=""
+          ref={headerRef}
+        >
+          <div className="ui-shell-header-inset">
+            <div className="flex min-h-[calc(3.25rem-1px)] min-w-0 flex-nowrap items-center gap-x-0.5 sm:min-h-12 sm:gap-x-1">
+              <Dialog
+                open={drawerOpen}
+                onOpenChange={(open) => setDrawerLocation(open ? locationKey : null)}
+              >
+                <DialogTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={`Workspace navigation: ${activeItem?.label ?? "Pages"}`}
+                    className={cn(
+                      "ui-shell-nav-link size-11 justify-center px-2",
+                      wideContent ? "xl:hidden" : "lg:hidden",
+                    )}
                   >
-                    <nav aria-label="Workspace navigation" className="flex flex-1 flex-col gap-4">
-                      <dl className="grid min-w-0 grid-cols-2 gap-3 border-y border-border p-2.5">
-                        <div className={factoryLabel ? "min-w-0" : "col-span-full min-w-0"}>
-                          <dt className="type-secondary text-muted">Workspace</dt>
-                          <dd className="ui-shell-scope-value">{workspace.name}</dd>
-                        </div>
-                        {factoryLabel ? (
-                          <div className="min-w-0">
-                            <dt className="type-secondary text-muted">Factory</dt>
-                            <dd className="ui-shell-scope-value">{factoryLabel}</dd>
-                          </div>
-                        ) : null}
-                      </dl>
-                      <WorkspaceNavLinks
-                        getLinkProps={(item) => navLinkProps(item, true)}
-                        items={sidebar}
-                        mobile
-                      />
-                    </nav>
-                    <WorkspaceUtilityLinks mobile />
-                  </DialogContent>
-                </Dialog>
-                <WorkspaceSwitcher
-                  active={workspace}
-                  avatarUrl={workspaceAvatarUrl}
-                  currentPipelineLink={{
-                    href: scopedPipelineHref,
-                    ...navPrefetchHandlers(scopedPipelineHref),
-                    onClick: (event) => {
-                      if (isUnmodifiedPrimaryClick(event)) visibleCreationPreview?.dismiss();
-                    },
+                    <NavigationMenuIcon />
+                  </button>
+                </DialogTrigger>
+                <DialogContent
+                  bodyClassName="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain p-1"
+                  closeLabel="Close navigation"
+                  onCloseAutoFocus={(event) => {
+                    if (!window.matchMedia(sidebarMediaQuery).matches) return;
+                    event.preventDefault();
+                    const activeLink =
+                      sidebarRef.current?.querySelector<HTMLAnchorElement>('[aria-current="page"]');
+                    (activeLink ?? mainRef.current)?.focus();
                   }}
-                  options={workspaceOptions}
+                  title="Workspace pages"
+                  variant="navigation"
+                >
+                  <nav aria-label="Workspace navigation" className="flex flex-1 flex-col gap-4">
+                    <dl className="grid min-w-0 grid-cols-2 gap-3 border-y border-border p-2.5">
+                      <div className={factoryLabel ? "min-w-0" : "col-span-full min-w-0"}>
+                        <dt className="type-secondary text-muted">Workspace</dt>
+                        <dd className="ui-shell-scope-value">{workspace.name}</dd>
+                      </div>
+                      {factoryLabel ? (
+                        <div className="min-w-0">
+                          <dt className="type-secondary text-muted">Factory</dt>
+                          <dd className="ui-shell-scope-value">{factoryLabel}</dd>
+                        </div>
+                      ) : null}
+                    </dl>
+                    <WorkspaceNavLinks
+                      getLinkProps={(item) => navLinkProps(item, true)}
+                      items={sidebar}
+                      mobile
+                    />
+                  </nav>
+                  <WorkspaceUtilityLinks mobile />
+                </DialogContent>
+              </Dialog>
+              <WorkspaceSwitcher
+                active={workspace}
+                avatarUrl={workspaceAvatarUrl}
+                currentPipelineLink={{
+                  href: scopedPipelineHref,
+                  ...navPrefetchHandlers(scopedPipelineHref),
+                  onClick: (event) => {
+                    if (isUnmodifiedPrimaryClick(event)) visibleCreationPreview?.dismiss();
+                  },
+                }}
+                options={workspaceOptions}
+              />
+              {location && snapshot ? (
+                <WorkspaceFactoryPicker
+                  allowAll={location.mode === "aggregate" && !location.detail}
+                  choices={scopeChoices}
+                  guardTarget={snapshot.picker === "guarded" ? setGuardedPickerTarget : undefined}
+                  manageFactoriesHref={manageFactoriesHref}
+                  picker={snapshot.picker}
+                  resetParams={snapshot.resetParams}
+                  scope={scoped}
+                  visibleFactoryCount={visibleFactoryCount}
                 />
-                {location && snapshot ? (
-                  <WorkspaceFactoryPicker
-                    allowAll={location.mode === "aggregate" && !location.detail}
-                    choices={scopeChoices}
-                    guardTarget={snapshot.picker === "guarded" ? setGuardedPickerTarget : undefined}
-                    manageFactoriesHref={manageFactoriesHref}
-                    picker={snapshot.picker}
-                    resetParams={snapshot.resetParams}
-                    scope={scoped}
-                    visibleFactoryCount={visibleFactoryCount}
-                  />
-                ) : null}
-                <div className="ui-shell-actions">
-                  <NewSessionButton
-                    appearance={primaryLaunch ? "primary" : "quiet"}
-                    describedBy={shouldResumeSetup ? setupReasonId : undefined}
-                    disabledReason={createDisabledReason}
-                    factoryId={creationFactoryId}
-                    onOpen={() => setUserCreateOwner({ key: composerKey, location: locationKey })}
-                    pathname={pathname}
-                    ref={createTriggerRef}
-                    userId={viewerId}
-                    workspaceId={workspace.id}
-                  />
-                  <div className="ml-auto flex items-center gap-1 [&_.ui-icon-button]:border-transparent [&_.ui-icon-button:not(:hover)]:bg-transparent">
-                    <ThemeToggle />
-                    <AccountMenu avatarUrl={viewerAvatarUrl} email={viewerEmail} />
-                  </div>
+              ) : null}
+              <div className="ui-shell-actions">
+                <NewSessionButton
+                  appearance={primaryLaunch ? "primary" : "quiet"}
+                  describedBy={shouldResumeSetup ? setupReasonId : undefined}
+                  disabledReason={createDisabledReason}
+                  factoryId={creationFactoryId}
+                  iconOnlyOnPhone
+                  onOpen={() => setUserCreateOwner({ key: composerKey, location: locationKey })}
+                  pathname={pathname}
+                  ref={createTriggerRef}
+                  userId={viewerId}
+                  workspaceId={workspace.id}
+                />
+                <div className="ml-auto flex items-center gap-1 [&_.ui-icon-button]:border-transparent [&_.ui-icon-button:not(:hover)]:bg-transparent">
+                  <ThemeToggle className="max-sm:hidden" />
+                  <AccountMenu avatarUrl={viewerAvatarUrl} email={viewerEmail} phoneThemeItem />
                 </div>
               </div>
-              {shouldResumeSetup ? (
-                <div className="flex items-center justify-between gap-3 border-t border-border">
-                  <p id={setupReasonId} className="type-secondary py-1.5 text-muted">
-                    {setupReason}
-                  </p>
-                  <Link
-                    aria-describedby={setupReasonId}
-                    className="ui-link-action shrink-0"
-                    href={onboardingHref}
-                  >
-                    {setupLabel}
-                  </Link>
-                </div>
-              ) : null}
-              <RouteProgressNoticeSlot />
             </div>
-          </header>
-
-          <div className="flex min-w-0 flex-1">
-            <WorkspaceSidebar
-              getLinkProps={navLinkProps}
-              items={sidebar}
-              pathname={pathname}
-              sidebarRef={sidebarRef}
-              wideContent={wideContent}
-            />
-            <main
-              id="main-content"
-              tabIndex={-1}
-              className="min-w-0 flex-1 outline-none pb-[env(safe-area-inset-bottom)]"
-              ref={mainRef}
-            >
-              <RouteEntrance pathname={pathname} />
-              {activeItem && groups.length > 0 ? (
-                <div className="flex min-w-0 flex-1 flex-col md:min-h-[calc(100svh-var(--shell-scroll-padding))] md:flex-row">
-                  <LazyWorkspaceSubNavigation groups={groups} label={activeItem.label} />
-                  <div className="min-w-0 flex-1">{mainBody}</div>
-                </div>
-              ) : activeItem && tabs.length > 0 ? (
-                <>
-                  <LazyWorkspaceViewTabs
-                    label={activeItem.label}
-                    tabs={tabs}
-                    // A run page is the one Insights page in the wider "On this page" frame.
-                    wide={location?.route === "runs" && location.detail}
-                  />
-                  {mainBody}
-                </>
-              ) : (
-                mainBody
-              )}
-            </main>
+            {shouldResumeSetup ? (
+              <div className="flex items-center justify-between gap-3 border-t border-border">
+                <p id={setupReasonId} className="type-secondary py-1.5 text-muted">
+                  {setupReason}
+                </p>
+                <Link
+                  aria-describedby={setupReasonId}
+                  className="ui-link-action shrink-0"
+                  href={onboardingHref}
+                >
+                  {setupLabel}
+                </Link>
+              </div>
+            ) : null}
+            <RouteProgressNoticeSlot />
           </div>
-        </div>
+        </header>
 
-        {mountedComposer?.key === composerKey ? (
-          <LazyCreateSessionDialog
-            key={composerKey}
-            creationContextKey={scopeLocationKey}
-            creationScope={mountedComposer.scope}
-            initialFactories={optimisticCreationFactories}
-            launchKey={launchKey}
-            open={createOpen}
-            onClose={handleCreateClose}
-            onCloseAutoFocus={handleCreateCloseAutoFocus}
-            onDraftReset={clearRecoverableLaunch}
-            onPreviewChange={handleCreationPreview}
-            onReopen={handleCreateReopen}
-            userId={viewerId}
-            workspaceId={workspace.id}
-            workspaceSlug={workspace.slug}
-            workflowLaunchActivationId={workflowLaunchActivationId}
+        <div className="flex min-w-0 flex-1">
+          <WorkspaceSidebar
+            getLinkProps={navLinkProps}
+            items={sidebar}
+            pathname={pathname}
+            sidebarRef={sidebarRef}
+            wideContent={wideContent}
           />
-        ) : null}
-      </>
+          <main
+            id="main-content"
+            tabIndex={-1}
+            className="min-w-0 flex-1 outline-none pb-[env(safe-area-inset-bottom)]"
+            ref={mainRef}
+          >
+            <RouteEntrance pathname={pathname} />
+            {activeItem && groups.length > 0 ? (
+              <div className="flex min-w-0 flex-1 flex-col md:min-h-[calc(100svh-var(--shell-scroll-padding))] md:flex-row">
+                <LazyWorkspaceSubNavigation groups={groups} label={activeItem.label} />
+                <div className="min-w-0 flex-1">{mainBody}</div>
+              </div>
+            ) : activeItem && tabs.length > 0 ? (
+              <>
+                <LazyWorkspaceViewTabs
+                  label={activeItem.label}
+                  tabs={tabs}
+                  // A run page is the one Insights page in the wider "On this page" frame.
+                  wide={location?.route === "runs" && location.detail}
+                />
+                {mainBody}
+              </>
+            ) : (
+              mainBody
+            )}
+          </main>
+        </div>
+      </div>
+
+      {mountedComposer?.key === composerKey ? (
+        <LazyCreateSessionDialog
+          key={composerKey}
+          creationContextKey={scopeLocationKey}
+          creationScope={mountedComposer.scope}
+          initialFactories={optimisticCreationFactories}
+          launchKey={launchKey}
+          open={createOpen}
+          onClose={handleCreateClose}
+          onCloseAutoFocus={handleCreateCloseAutoFocus}
+          onDraftReset={clearRecoverableLaunch}
+          onPreviewChange={handleCreationPreview}
+          onReopen={handleCreateReopen}
+          userId={viewerId}
+          workspaceId={workspace.id}
+          workspaceSlug={workspace.slug}
+          workflowLaunchActivationId={workflowLaunchActivationId}
+        />
+      ) : null}
     </WorkspaceScopeContext.Provider>
   );
 }

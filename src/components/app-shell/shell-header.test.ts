@@ -278,6 +278,22 @@ describe("ShellHeader", () => {
     expect(screen.queryByRole("combobox", { name: "Factory" })).toBeNull();
   });
 
+  it("keeps the phone header on one row with an icon-only New session and no theme button", () => {
+    mountShell();
+    const header = document.querySelector<HTMLElement>("[data-shell-header]")!;
+    const row = header.querySelector(".ui-shell-header-inset > div")!;
+    expect(row).toHaveClass("flex-nowrap");
+    expect(row).not.toHaveClass("flex-wrap");
+
+    const launch = within(header).getByRole("button", { name: "New session" });
+    expect(launch).toHaveClass("max-sm:size-11", "max-sm:px-0");
+    expect(within(launch).getByText("New session")).toHaveClass("max-sm:hidden");
+
+    expect(
+      within(header).getByRole("button", { name: /^Switch to (dark|light) mode$/ }),
+    ).toHaveClass("max-sm:hidden");
+  });
+
   it("keeps New session available after onboarding is complete", () => {
     mountShell();
     expect(screen.getByRole("button", { name: "New session" })).toBeVisible();

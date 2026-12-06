@@ -6,6 +6,7 @@ import type { Database } from "@/lib/supabase/database.types";
 import { signInViaMagicLink } from "./helpers/auth";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
 import { selectDropdownOption } from "./helpers/select";
+import { switchThemeOnPhone } from "./helpers/theme";
 
 async function screenshot(page: Page, info: TestInfo, name: string) {
   await page.evaluate(() => document.fonts.ready);
@@ -105,7 +106,7 @@ test("a factory manager curates distinct suites and preserves the earlier task c
     await expect(page.getByRole("heading", { name: holdout, exact: true })).toBeVisible();
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Switch to dark mode" }).click();
+    await switchThemeOnPhone(page, "dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     const triageDetails = page.getByRole("link", { name: "Invoice triage task", exact: true });
     await triageDetails.focus();

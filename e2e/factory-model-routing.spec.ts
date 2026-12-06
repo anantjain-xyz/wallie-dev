@@ -10,6 +10,7 @@ import { workspaceFactoryDefinitionPath, workspaceRunDetailPath } from "@/lib/ro
 
 import { signInViaMagicLink } from "./helpers/auth";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
+import { switchThemeOnPhone } from "./helpers/theme";
 
 async function capture(page: Page, section: Locator, info: TestInfo, name: string) {
   await page.evaluate(async () => {
@@ -162,7 +163,7 @@ test("previews a saved routing policy and displays its historical decision after
       await capture(page, preview, info, "model-routing-preview-unmatched-light");
 
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
+      await switchThemeOnPhone(page, "dark");
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
       await slug.fill("deliv");
       await slug.evaluate((input) => input.scrollIntoView({ block: "center" }));

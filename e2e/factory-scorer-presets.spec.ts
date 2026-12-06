@@ -3,6 +3,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { signInViaMagicLink } from "./helpers/auth";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
 import { expectDropdownValue, selectDropdownOption } from "./helpers/select";
+import { switchThemeOnPhone } from "./helpers/theme";
 
 test.use({ actionTimeout: 10_000 });
 
@@ -88,7 +89,7 @@ test("an operator copies, edits, and publishes a scorer preset", async ({
     await expect(rubric).toHaveValue(original);
     await expect(page.getByLabel("Identifier", { exact: true })).toHaveValue("");
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Switch to dark mode" }).click();
+    await switchThemeOnPhone(page, "dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await capture(page, info, "02-scorer-preset-mobile-dark");
 

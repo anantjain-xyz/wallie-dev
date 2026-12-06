@@ -249,6 +249,8 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
     );
     await page.keyboard.press("Escape");
     await expect(menu).toBeFocused();
+    // Deep-analysis sections start collapsed to a summary row on phones.
+    await page.locator("details:has(> #speed) > summary").click();
     await page
       .getByRole("table", { name: /^Recorded time by phase/ })
       .getByRole("link", { name: "Agent working", exact: true })
