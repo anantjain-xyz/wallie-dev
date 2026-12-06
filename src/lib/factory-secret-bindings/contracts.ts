@@ -21,7 +21,8 @@ const openCodeScope = scope.extend({
   openCodeProviderId: openCodeProviderIdSchema,
 });
 const otherProviderScope = scope.extend({
-  provider: z.enum(AGENT_PROVIDERS).exclude(["opencode"]),
+  // Pi runs use personal credentials only; service bindings do not accept it.
+  provider: z.enum(AGENT_PROVIDERS).exclude(["opencode", "pi"]),
 });
 
 const query = z.object({

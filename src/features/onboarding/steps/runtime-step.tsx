@@ -592,9 +592,12 @@ export default function RuntimeStep({
   const dirty =
     hasUnsavedDrafts ||
     hasRepositoryDrafts ||
-    (selectedProvider === "opencode" && openCodeDraft?.dirty === true);
+    ((selectedProvider === "opencode" || selectedProvider === "pi") &&
+      openCodeDraft?.dirty === true);
   const pending =
-    busyAction !== null || (selectedProvider === "opencode" && openCodeDraft?.pending === true);
+    busyAction !== null ||
+    ((selectedProvider === "opencode" || selectedProvider === "pi") &&
+      openCodeDraft?.pending === true);
   useEffect(() => {
     onDraftStateChange?.({ dirty, pending });
   }, [dirty, onDraftStateChange, pending]);

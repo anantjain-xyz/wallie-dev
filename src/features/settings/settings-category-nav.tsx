@@ -20,6 +20,7 @@ import {
   type SettingsCategory,
 } from "@/features/settings/settings-categories";
 import { usePersonalSettingsGuard } from "@/features/settings/personal-settings-navigation";
+import { openSettingsDisclosure } from "@/features/settings/settings-disclosure";
 import { cn } from "@/lib/utils";
 
 type SettingsCategoryNavProps = {
@@ -190,6 +191,7 @@ export function SettingsCategoryNav({
     mountedSectionIds.includes(id),
   );
   const reachTarget = useCallback((target: HTMLElement) => {
+    openSettingsDisclosure(target);
     const heading = target.querySelector<HTMLElement>("[data-settings-heading]");
     heading?.focus({ preventScroll: true });
     setActiveAnchor(target.id);

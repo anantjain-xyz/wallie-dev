@@ -18,6 +18,18 @@ const DISPOSITIONS = [
   { value: "split", label: "Split" },
 ] as const;
 
+/*
+ * Below sm the filters take two rows, each full width and scrolling sideways
+ * instead of wrapping: the two selects, then the state chips and Clear. The
+ * 4px bleed on each side keeps focus rings inside the scroll box. From sm the
+ * rows are `contents`, so the controls sit in the filter row exactly as before.
+ */
+const PHONE_ROW_CLASS =
+  "-mx-1 -my-1 basis-[calc(100%+0.5rem)] gap-2 overflow-x-auto overscroll-x-contain px-1 py-1 sm:contents";
+/* A grid, so the revision picker's error message can span the row below. */
+export const FAILURE_SELECT_ROW_CLASS = `${PHONE_ROW_CLASS} grid grid-cols-[repeat(2,max-content)]`;
+export const FAILURE_CHIP_ROW_CLASS = `${PHONE_ROW_CLASS} flex`;
+
 export function FailureGroupFilters({
   path,
   factoryId,
@@ -67,43 +79,48 @@ export function FailureGroupFilters({
         }
         label="Failure group filters"
       >
-        <FilterSelect
-          label="Failure type"
-          name="symptom"
-          onValueChange={(value) => {
-            if (value !== filters.symptom) update({ ...filters, symptom: value });
-          }}
-          options={[
-            { label: "All", value: "" },
-            { label: "Validation check", value: "validation" },
-            { label: "Scorer", value: "scorer" },
-          ]}
-          value={filters.symptom}
-        />
-        <FailureRevisionPicker
-          endpoint={`${path}/revisions?factory=${factoryId}`}
-          initialPage={revisions}
-          onValueChange={(value) => {
-            if (value !== filters.revision || revisionProblem === "malformed") {
-              update({ ...filters, revision: value });
-            }
-          }}
-          pinned={pinned}
-          selected={filters.revision}
-        />
-        {DISPOSITIONS.map(({ value, label }) => {
-          const pressed = filters.disposition === value;
-          return (
-            <FilterChip
-              href={href({ ...filters, disposition: pressed ? "" : value })}
-              key={value}
-              pressed={pressed}
-            >
-              {label}
-            </FilterChip>
-          );
-        })}
-        {filtered ? <FilterButton href={clearHref}>Clear filters</FilterButton> : null}
+        <div className={FAILURE_SELECT_ROW_CLASS}>
+          <FilterSelect
+            label="Failure type"
+            name="symptom"
+            onValueChange={(value) => {
+              if (value !== filters.symptom) update({ ...filters, symptom: value });
+            }}
+            options={[
+              { label: "All", value: "" },
+              { label: "Validation check", value: "validation" },
+              { label: "Scorer", value: "scorer" },
+            ]}
+            value={filters.symptom}
+          />
+          <FailureRevisionPicker
+            endpoint={`${path}/revisions?factory=${factoryId}`}
+            initialPage={revisions}
+            onValueChange={(value) => {
+              if (value !== filters.revision || revisionProblem === "malformed") {
+                update({ ...filters, revision: value });
+              }
+            }}
+            pinned={pinned}
+            selected={filters.revision}
+          />
+        </div>
+        <div className={FAILURE_CHIP_ROW_CLASS}>
+          {DISPOSITIONS.map(({ value, label }) => {
+            const pressed = filters.disposition === value;
+            return (
+              <FilterChip
+                className="shrink-0 whitespace-nowrap"
+                href={href({ ...filters, disposition: pressed ? "" : value })}
+                key={value}
+                pressed={pressed}
+              >
+                {label}
+              </FilterChip>
+            );
+          })}
+          {filtered ? <FilterButton href={clearHref}>Clear filters</FilterButton> : null}
+        </div>
       </FilterBar>
     </div>
   );

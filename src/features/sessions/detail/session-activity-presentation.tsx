@@ -64,12 +64,12 @@ export function SessionActivityPlaceholder({ children }: { children: ReactNode }
   return (
     <SessionRunSurface>
       {presentation ? (
-        <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
-          <h2 className="text-base font-semibold">{presentation.currentStage.name} run</h2>
-          {presentation.stopControl}
-        </div>
+        <h2 className="mb-3 text-base font-semibold">{presentation.currentStage.name} run</h2>
       ) : null}
       {children}
+      {presentation?.stopControl ? (
+        <div className="mt-3 flex justify-end">{presentation.stopControl}</div>
+      ) : null}
     </SessionRunSurface>
   );
 }

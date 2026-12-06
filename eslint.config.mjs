@@ -41,16 +41,78 @@ const wallieTypographyPlugin = {
   },
 };
 
+const JSX_FILE_PATTERN = /\.[cm]?[jt]sx$/;
+const REACT_OR_HOOK_REFERENCE_PATTERN =
+  /(?:["']react(?:-dom)?(?:\/[^"']*)?["']|(?<![.\w])use[A-Z]|createElement\b)/;
+
+const reactCompilerHookRules = [
+  "react-hooks/static-components",
+  "react-hooks/use-memo",
+  "react-hooks/component-hook-factories",
+  "react-hooks/preserve-manual-memoization",
+  "react-hooks/incompatible-library",
+  "react-hooks/immutability",
+  "react-hooks/globals",
+  "react-hooks/refs",
+  "react-hooks/set-state-in-effect",
+  "react-hooks/error-boundaries",
+  "react-hooks/purity",
+  "react-hooks/set-state-in-render",
+  "react-hooks/unsupported-syntax",
+  "react-hooks/config",
+  "react-hooks/gating",
+];
+
+/**
+ * Non-JSX files (.ts/.js/.mjs/.cjs) cannot contain JSX. Skip React, jsx-a11y,
+ * and React Compiler Babel passes when a non-JSX file has no React import,
+ * `createElement`, or hook identifier (`useXxx`). All `.tsx`/`.jsx` files and
+ * every `.ts` file that references React or hooks run every rule unchanged.
+ */
+function guardNonJsxPluginRules(plugin) {
+  if (!plugin?.rules) return plugin;
+  const wrappedRules = {};
+  for (const [name, rule] of Object.entries(plugin.rules)) {
+    wrappedRules[name] = {
+      ...rule,
+      create(context) {
+        if (
+          !JSX_FILE_PATTERN.test(context.filename) &&
+          !REACT_OR_HOOK_REFERENCE_PATTERN.test(context.sourceCode.text)
+        ) {
+          return {};
+        }
+        return rule.create(context);
+      },
+    };
+  }
+  return { ...plugin, rules: wrappedRules };
+}
+
+const nextVitalsWithFastNonJsx = nextVitals.map((config) => {
+  if (!config.plugins) return config;
+  const nextPlugins = { ...config.plugins };
+  let changed = false;
+  for (const pluginName of ["react", "react-hooks", "jsx-a11y"]) {
+    if (nextPlugins[pluginName]) {
+      nextPlugins[pluginName] = guardNonJsxPluginRules(nextPlugins[pluginName]);
+      changed = true;
+    }
+  }
+  return changed ? { ...config, plugins: nextPlugins } : config;
+});
+
 const eslintConfig = defineConfig([
-  ...nextVitals,
+  ...nextVitalsWithFastNonJsx,
   ...nextTs,
   {
+    // Test suites are never compiled by React Compiler; skip its Babel pass on
+    // test/spec files while keeping rules-of-hooks and exhaustive-deps enabled.
+    files: ["**/*.{test,spec}.{ts,tsx}"],
+    rules: Object.fromEntries(reactCompilerHookRules.map((rule) => [rule, "off"])),
+  },
+  {
     files: ["**/*.{ts,tsx}"],
-    languageOptions: {
-      parserOptions: {
-        projectService: true,
-      },
-    },
     plugins: {
       "wallie-supabase": wallieSupabasePlugin,
     },
@@ -115,6 +177,8 @@ const eslintConfig = defineConfig([
     "coverage/**",
     ".codex/**",
     "test/eslint-fixtures/**",
+    // Auto-generated pure TypeScript types verified by `pnpm db:types:check`.
+    "src/lib/supabase/database.types.ts",
   ]),
 ]);
 

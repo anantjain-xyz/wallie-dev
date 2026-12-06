@@ -14,12 +14,14 @@ describe("AGENT_PROVIDER_SELECT_OPTIONS", () => {
       "claude-code",
       "cursor",
       "opencode",
+      "pi",
     ]);
     expect(AGENT_PROVIDER_SELECT_OPTIONS.map((option) => option.label)).toEqual([
       "Codex",
       "Claude Code",
       "Cursor",
       "OpenCode",
+      "Pi",
     ]);
     expect(AGENT_PROVIDER_SELECT_OPTIONS.map((option) => option.label)).not.toContain(
       "Not configured",
