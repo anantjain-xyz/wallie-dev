@@ -1184,7 +1184,7 @@ describe("ShellHeader", () => {
       );
       fireEvent.click(screen.getByRole("button", { name: `Workspace navigation: ${label}` }));
       const drawer = await screen.findByRole("dialog", { name: "Workspace pages" });
-      expect(within(drawer).getByRole("link", { name: "Sessions" })).toHaveAttribute(
+      expect(await within(drawer).findByRole("link", { name: "Sessions" })).toHaveAttribute(
         "href",
         "/w/acme-corp/sessions?factory=all",
       );
@@ -1278,7 +1278,7 @@ describe("ShellHeader", () => {
     fireEvent.click(screen.getByRole("button", { name: "Workspace navigation: Factory" }));
     const drawer = within(await screen.findByRole("dialog", { name: "Workspace pages" }));
 
-    expect(drawer.getByText("Acme Corp")).toBeInTheDocument();
+    expect(await drawer.findByText("Acme Corp")).toBeInTheDocument();
     const factoryPages = drawer.getByRole("button", { name: "Factory pages" });
     expect(factoryPages).toHaveAttribute("aria-expanded", "true");
     expect(drawer.getByRole("button", { name: /^Building blocks/u })).toHaveAttribute(
@@ -1333,7 +1333,7 @@ describe("ShellHeader", () => {
     mountShell();
     fireEvent.click(screen.getByRole("button", { name: "Workspace navigation: Settings" }));
     const drawer = within(await screen.findByRole("dialog", { name: "Workspace pages" }));
-    expect(drawer.getByRole("button", { name: "Settings pages" })).toHaveAttribute(
+    expect(await drawer.findByRole("button", { name: "Settings pages" })).toHaveAttribute(
       "aria-expanded",
       "true",
     );
@@ -1351,7 +1351,7 @@ describe("ShellHeader", () => {
     mountShell();
     fireEvent.click(screen.getByRole("button", { name: "Workspace navigation: Inbox" }));
     const drawer = await screen.findByRole("dialog", { name: "Workspace pages" });
-    expect(within(drawer).getByRole("link", { name: "Sessions" })).toHaveAttribute(
+    expect(await within(drawer).findByRole("link", { name: "Sessions" })).toHaveAttribute(
       "href",
       "/w/acme-corp?factory=all",
     );
@@ -1489,7 +1489,7 @@ describe("ShellHeader", () => {
     fireEvent.click(drawerTrigger);
 
     const drawer = await screen.findByRole("dialog", { name: "Workspace pages" });
-    const compactSessionsLink = within(drawer).getByRole("link", { name: "Sessions" });
+    const compactSessionsLink = await within(drawer).findByRole("link", { name: "Sessions" });
     expect(compactSessionsLink.getAttribute("href")).toBe("/w/acme-corp/sessions?factory=all");
 
     fireEvent.pointerEnter(compactSessionsLink, { pointerType: "touch" });

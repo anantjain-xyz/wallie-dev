@@ -54,7 +54,6 @@ import {
 import {
   NavigationMenuIcon,
   type ShellNavItem,
-  WorkspaceDrawerNavigation,
   WorkspaceSidebar,
 } from "@/components/app-shell/workspace-sidebar";
 import {
@@ -87,6 +86,13 @@ const LazyWorkspaceSubNavigation = dynamic(
       />
     ),
   },
+);
+
+const preloadDrawerNavigation = () => import("@/components/app-shell/workspace-drawer-navigation");
+
+const LazyWorkspaceDrawerNavigation = dynamic(
+  () => preloadDrawerNavigation().then((mod) => mod.WorkspaceDrawerNavigation),
+  { loading: () => <div aria-hidden="true" className="flex-1" /> },
 );
 
 const LazyWorkspaceViewTabs = dynamic(
@@ -576,6 +582,8 @@ export function ShellHeader({
                   <button
                     type="button"
                     aria-label={`Workspace navigation: ${activeItem?.label ?? "Pages"}`}
+                    onFocus={() => void preloadDrawerNavigation()}
+                    onPointerDown={() => void preloadDrawerNavigation()}
                     className={cn(
                       "ui-shell-nav-link size-11 justify-center px-2",
                       wideContent ? "xl:hidden" : "lg:hidden",
@@ -597,7 +605,7 @@ export function ShellHeader({
                   title="Workspace pages"
                   variant="navigation"
                 >
-                  <WorkspaceDrawerNavigation
+                  <LazyWorkspaceDrawerNavigation
                     factoryLabel={factoryLabel}
                     getLinkProps={(item) => navLinkProps(item, true)}
                     items={sidebar}
