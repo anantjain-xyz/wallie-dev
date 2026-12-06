@@ -178,11 +178,13 @@ describe("Settings server shell", () => {
     );
     const reader = stream.getReader();
     try {
+      // React holds the rest of the shell until the pending data settles, so only
+      // the first chunk is readable here, and it may end mid-character.
       const chunk = await reader.read();
-      const html = new TextDecoder().decode(chunk.value);
+      const html = new TextDecoder().decode(chunk.value, { stream: true });
       expect(html).toContain('id="members"');
       expect(html).toContain(">Members<");
-      expect(html.replaceAll(/<!--.*?-->/g, "")).toContain("Loading active members…");
+      expect(html.replaceAll(/<!--.*?-->/g, "")).toContain("Loading active members");
     } finally {
       setup.resolve(await settingsCategory("workspace").props.setupData);
       try {
