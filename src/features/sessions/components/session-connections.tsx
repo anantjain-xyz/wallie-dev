@@ -97,6 +97,35 @@ export function SessionConnections({
   );
 }
 
+/**
+ * Non-interactive PR marker for dense rows whose whole surface already opens
+ * the session. Links stay in `SessionConnections` and on the detail page.
+ */
+export function SessionPullRequestIndicator({
+  className,
+  pullRequests,
+}: {
+  className?: string;
+  pullRequests: SessionConnectionPullRequest[];
+}) {
+  const linkedPullRequests = pullRequests.filter(isLinkedPullRequest);
+  const [first] = linkedPullRequests;
+  if (!first) return null;
+  const extra = linkedPullRequests.length - 1;
+
+  return (
+    <span className={cn("inline-flex max-w-full min-w-0 items-center gap-1", className)}>
+      <span className="h-3 w-3 shrink-0 text-current">
+        <GithubGlyph />
+      </span>
+      <span className="min-w-0 truncate">
+        {pullRequestLabel(first, 0, linkedPullRequests.length)}
+        {extra > 0 ? ` +${extra}` : null}
+      </span>
+    </span>
+  );
+}
+
 type ConnectionBadgeProps = {
   compact: boolean;
   href?: string;

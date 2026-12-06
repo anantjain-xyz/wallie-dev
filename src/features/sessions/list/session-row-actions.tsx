@@ -50,6 +50,8 @@ type SessionRowIslandProps = {
   connections: ReactNode;
   detailHref: string;
   factoryName?: string;
+  /** Server-rendered, non-interactive PR marker for the compact meta line. */
+  pullRequestIndicator?: ReactNode;
   readOnly?: boolean;
   repositoryLabel: string | null;
   scope: SessionFilterKey;
@@ -74,6 +76,7 @@ export function SessionRowIsland({
   connections,
   detailHref,
   factoryName,
+  pullRequestIndicator,
   readOnly = false,
   repositoryLabel,
   scope,
@@ -119,6 +122,7 @@ export function SessionRowIsland({
         ? "Not running"
         : undefined;
   const isArchived = Boolean(archivedAt);
+  const visibleStatusLabel = statusLabel ?? resolveStatusDefinition(displayStatus).label;
   const hiddenFromCurrentScope =
     (scope !== "archived" && archivePending === "archive") ||
     (scope === "all" && isArchived && session.archivedAt === null) ||
@@ -482,7 +486,9 @@ export function SessionRowIsland({
           </form>
         ) : (
           <div className="sessions-ledger-session-summary min-w-0">
-            <span className="font-mono type-annotation text-muted">#{session.number}</span>
+            <span className="sessions-ledger-session-number font-mono type-annotation text-muted">
+              #{session.number}
+            </span>
             <Tooltip content={displayTitle}>
               <span className="sessions-ledger-session-title-clip">
                 <SessionDetailLink
@@ -496,8 +502,11 @@ export function SessionRowIsland({
                 </SessionDetailLink>
               </span>
             </Tooltip>
+            <span aria-hidden="true" className="sessions-ledger-title-age">
+              {updated}
+            </span>
             {factoryName ? (
-              <span className="col-start-2 min-w-0 break-words text-xs text-muted">
+              <span className="sessions-ledger-factory col-start-2 min-w-0 break-words text-xs text-muted">
                 {factoryName}
               </span>
             ) : null}
@@ -506,15 +515,21 @@ export function SessionRowIsland({
             ) : null}
             {connections ? <div className="sessions-ledger-connections">{connections}</div> : null}
             <div aria-hidden="true" className="sessions-ledger-title-flow">
-              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-                <span className="text-foreground [overflow-wrap:anywhere]">{stageName}</span>
-                <span className="font-semibold">
-                  {statusLabel ?? resolveStatusDefinition(displayStatus).label}
+              <span className="font-mono">#{session.number}</span>
+              <span className="sessions-ledger-title-flow-shrink text-foreground">{stageName}</span>
+              {displayStatus === "awaiting_review" ? (
+                <Status compact label={statusLabel} value={displayStatus} />
+              ) : (
+                <span className="font-medium">{visibleStatusLabel}</span>
+              )}
+              {factoryName ? (
+                <span className="sessions-ledger-title-flow-shrink">{factoryName}</span>
+              ) : null}
+              {isArchived ? <Status compact value="archived" /> : null}
+              {pullRequestIndicator ? (
+                <span className="sessions-ledger-title-flow-pr font-mono">
+                  {pullRequestIndicator}
                 </span>
-              </div>
-              <span className="sessions-ledger-title-flow-updated">Updated {updated}</span>
-              {repositoryLabel ? (
-                <span className="sessions-ledger-title-flow-repository">{repositoryLabel}</span>
               ) : null}
             </div>
           </div>

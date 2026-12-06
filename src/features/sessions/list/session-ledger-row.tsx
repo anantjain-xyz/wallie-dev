@@ -1,6 +1,9 @@
 import { TimeDisplay } from "@/components/shared/time-display";
 import { DAY_MS, timestampMs } from "@/components/shared/time-format";
-import { SessionConnections } from "@/features/sessions/components/session-connections";
+import {
+  SessionConnections,
+  SessionPullRequestIndicator,
+} from "@/features/sessions/components/session-connections";
 import { SessionLedgerDate } from "@/features/sessions/list/session-ledger-date";
 import { SessionRowIsland } from "@/features/sessions/list/session-row-actions";
 import type { SessionFilterKey, SessionListItem } from "@/features/sessions/types";
@@ -56,6 +59,11 @@ export function SessionLedgerRow({
       }
       detailHref={detailHref}
       factoryName={factoryName}
+      pullRequestIndicator={
+        session.pullRequests.some((pullRequest) => pullRequest.pullRequestUrl) ? (
+          <SessionPullRequestIndicator pullRequests={session.pullRequests} />
+        ) : null
+      }
       readOnly={readOnly}
       repositoryLabel={repositoryLabel}
       scope={scope}
