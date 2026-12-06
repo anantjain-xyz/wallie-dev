@@ -327,7 +327,7 @@
   }
 
   .ui-shell-actions {
-    @apply flex basis-full items-center gap-2 border-t border-border px-1 py-0.5 sm:ms-auto sm:basis-auto sm:shrink-0 sm:border-t-0 sm:px-0;
+    @apply ms-auto flex shrink-0 items-center gap-1 py-0.5 sm:gap-2;
   }
 
   .ui-shell-scope-value {

@@ -567,7 +567,7 @@ export function ShellHeader({
           ref={headerRef}
         >
           <div className="ui-shell-header-inset">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-0.5 sm:min-h-12 sm:flex-nowrap sm:gap-x-1">
+            <div className="flex min-h-[calc(3.25rem-1px)] min-w-0 flex-nowrap items-center gap-x-0.5 sm:min-h-12 sm:gap-x-1">
               <Dialog
                 open={drawerOpen}
                 onOpenChange={(open) => setDrawerLocation(open ? locationKey : null)}
@@ -649,6 +649,7 @@ export function ShellHeader({
                   describedBy={shouldResumeSetup ? setupReasonId : undefined}
                   disabledReason={createDisabledReason}
                   factoryId={creationFactoryId}
+                  iconOnlyOnPhone
                   onOpen={() => setUserCreateOwner({ key: composerKey, location: locationKey })}
                   pathname={pathname}
                   ref={createTriggerRef}
@@ -656,8 +657,8 @@ export function ShellHeader({
                   workspaceId={workspace.id}
                 />
                 <div className="ml-auto flex items-center gap-1 [&_.ui-icon-button]:border-transparent [&_.ui-icon-button:not(:hover)]:bg-transparent">
-                  <ThemeToggle />
-                  <AccountMenu avatarUrl={viewerAvatarUrl} email={viewerEmail} />
+                  <ThemeToggle className="max-sm:hidden" />
+                  <AccountMenu avatarUrl={viewerAvatarUrl} email={viewerEmail} phoneThemeItem />
                 </div>
               </div>
             </div>
