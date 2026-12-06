@@ -6,6 +6,7 @@ import { useMemo } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  useRegisterShortcuts,
   useWorkspaceShortcuts,
   WorkspaceShortcutsProvider,
 } from "@/components/app-shell/workspace-shortcuts-context";
@@ -51,6 +52,30 @@ function Harness({ onInbox, onNewSession }: { onInbox: () => void; onNewSession:
       <input aria-label="Prompt" data-testid="prompt" />
       <Toggle />
     </WorkspaceShortcutsProvider>
+  );
+}
+
+function PageShortcutHarness({ onPage }: { onPage: () => void }) {
+  const { setPageShortcutsSuspended } = useWorkspaceShortcuts();
+  const shortcuts = useMemo<RegisteredShortcut[]>(
+    () => [
+      {
+        ariaKeyShortcuts: "[",
+        id: "page-shortcut",
+        keys: ["["],
+        label: "Page action",
+        onTrigger: onPage,
+        section: "page",
+        sequence: ["["],
+      },
+    ],
+    [onPage],
+  );
+  useRegisterShortcuts("page-shortcut", shortcuts);
+  return (
+    <button onClick={() => setPageShortcutsSuspended(true)} type="button">
+      suspend
+    </button>
   );
 }
 
@@ -152,5 +177,23 @@ describe("WorkspaceShortcutsProvider", () => {
     expect(screen.getByRole("button", { name: "disabled" })).toBeInTheDocument();
 
     setItem.mockRestore();
+    fireEvent.click(screen.getByRole("button", { name: "disabled" }));
+  });
+
+  it("suspends page-scoped shortcuts while the shell replaces its children", async () => {
+    const onPage = vi.fn();
+    render(
+      <WorkspaceShortcutsProvider>
+        <PageShortcutHarness onPage={onPage} />
+      </WorkspaceShortcutsProvider>,
+    );
+    await waitForRuntime();
+
+    fireEvent.keyDown(document.body, { key: "[" });
+    expect(onPage).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "suspend" }));
+    fireEvent.keyDown(document.body, { key: "[" });
+    expect(onPage).toHaveBeenCalledTimes(1);
   });
 });
