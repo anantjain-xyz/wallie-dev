@@ -1884,14 +1884,21 @@ async function publishArtifact(input: {
   if (publication !== "adopted") return "idle";
   throwIfAborted(input.signal);
 
-  // The checkpoint, artifact, run and job are already durably committed. The
-  // session stays in progress until canonical PR synchronization settles, so
-  // drive that durable outbox immediately instead of waiting for maintenance.
+  // The checkpoint, artifact, run and job are already durably committed. Record
+  // the progress and completion entries before driving PR synchronization so an
+  // abort during that durable outbox work cannot drop either history entry.
   await persistRunMessage(admin, runId, session.workspace_id, {
     kind: "worker_progress",
     messageMd: "Code checkpoint saved. Creating or updating the pull request…",
     signal: AbortSignal.timeout(5_000),
   }).catch(() => undefined);
+  await persistRunMessage(admin, runId, session.workspace_id, {
+    kind: "worker_completion",
+    messageMd: `${stage.name} run completed`,
+  });
+
+  // The session stays in progress until canonical PR synchronization settles,
+  // so drive that durable outbox immediately instead of waiting for maintenance.
   try {
     const prSignal = input.signal
       ? AbortSignal.any([input.signal, AbortSignal.timeout(60_000)])
@@ -1907,14 +1914,6 @@ async function publishArtifact(input: {
     // failed GitHub call must never fail the already-adopted agent attempt.
     await wakeWorker().catch(() => undefined);
   }
-  throwIfAborted(input.signal);
-
-  // Publication already made this run successful. Append its final history
-  // without requiring active execution or refreshing its activity timestamp.
-  await persistRunMessage(admin, runId, session.workspace_id, {
-    kind: "worker_completion",
-    messageMd: `${stage.name} run completed`,
-  });
 
   return "published";
 }

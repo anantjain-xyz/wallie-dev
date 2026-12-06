@@ -194,12 +194,21 @@ export async function drainCanonicalPullRequests(
   const result = { processed: 0, failed: 0 };
   // A batch drain enforces the bounded fallback even for rows in backoff.
   if (!options.sessionId) {
+    // The sweep is best-effort and must never delay the claim loop behind a
+    // stalled RPC. Bound it with its own deadline even when no caller signal
+    // is supplied.
+    const sweep = new AbortController();
+    const sweepTimeout = setTimeout(() => sweep.abort(), options.timeoutMs ?? 90_000);
     try {
       await admin
         .rpc("release_expired_pending_pr_reviews")
-        .abortSignal(options.signal ?? new AbortController().signal);
+        .abortSignal(
+          options.signal ? AbortSignal.any([sweep.signal, options.signal]) : sweep.signal,
+        );
     } catch {
       // The sweep is best-effort; a failure must not block the drain batch.
+    } finally {
+      clearTimeout(sweepTimeout);
     }
   }
   for (let index = 0; index < (options.limit ?? 3); index++) {

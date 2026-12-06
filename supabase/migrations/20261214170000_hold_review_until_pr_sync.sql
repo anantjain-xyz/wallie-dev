@@ -277,7 +277,7 @@ create or replace function public.publish_session_job_with_source(
   p_deadline_at timestamptz default null
 ) returns boolean language plpgsql security invoker set search_path='' as $$
 declare pinned public.session_job_git_inputs%rowtype; d public.session_source_deliveries%rowtype;
-  accepted_artifact uuid; proof public.session_checkpoint_publications%rowtype; defer_review boolean;
+  accepted_artifact uuid; proof public.session_checkpoint_publications%rowtype;
 begin
   if not exists(select 1 from public.session_source_deliveries where run_id=p_run_id
     and job_id=p_job_id and attempt_count=p_attempt_count) then
@@ -313,10 +313,12 @@ begin
     pinned.repository_full_name,pinned.initial_base_sha,pinned.input_sha,d.head_sha,
     case when pinned.input_sha=d.head_sha then 'no-code' else 'code' end,accepted_artifact,
     case when pinned.input_sha<>d.head_sha then proof.retained_ref end,d.checkpoint_path,d.bundle_sha256);
-  -- Defense in depth: ensure a deferred session always carries a pending gate so
-  -- the maintenance release can never leave it stuck in `in_progress`.
-  defer_review := internal.should_defer_review_for_pr_sync(pinned.session_id,p_run_id,p_job_id);
-  if defer_review then
+  -- Defense in depth: ensure a session that publication kept in progress always
+  -- carries a pending gate. Do not recompute the release-control decision here;
+  -- it can be toggled between the publication decision and this check, and the
+  -- release sweep must still be able to find the gate when the control is off.
+  if exists (select 1 from public.sessions where id=pinned.session_id
+    and phase_status='in_progress' and current_artifact_id=accepted_artifact) then
     perform internal.ensure_session_pending_review(pinned.session_id,p_run_id,accepted_artifact);
   end if;
   if p_deadline_at is not null and clock_timestamp()>=p_deadline_at then
@@ -347,9 +349,12 @@ begin
   returning status into resulting_status;
   select phase_status,current_artifact_id into session_phase,session_artifact
   from public.sessions where id=new.session_id;
+  -- The session is still in progress only because publication deliberately
+  -- deferred review. Gate on that observed state (not a fresh release-control
+  -- read) so toggling continuity mid-transaction can never strand the session
+  -- without a marker the bounded release sweep can find.
   defer := resulting_status='pending' and session_phase='in_progress'
-    and session_artifact=checkpoint.artifact_id
-    and internal.should_defer_review_for_pr_sync(new.session_id,checkpoint.run_id,checkpoint.job_id);
+    and session_artifact=checkpoint.artifact_id;
   update public.session_pr_sync sync set
     pending_review_artifact_id=case when defer then checkpoint.artifact_id else null end,
     pending_review_run_id=case when defer then checkpoint.run_id else null end,
@@ -469,7 +474,9 @@ begin
   update public.session_pr_sync set status=case when p_is_conflict then 'conflict' else 'error' end,last_error_code=p_error_code,
     next_attempt_at=clock_timestamp()+make_interval(secs=>least(300,5*power(2,least(operation.attempt_count,6)))::integer),
     updated_at=clock_timestamp() where session_id=operation.session_id;
-  if terminal then perform internal.promote_session_pending_review(operation.session_id); end if;
+  if terminal and operation.target_generation = sync.target_generation then
+    perform internal.promote_session_pending_review(operation.session_id);
+  end if;
   return true;
 end;
 $$;
@@ -711,7 +718,15 @@ begin
   loop
     perform 1 from public.sessions where id = candidate.session_id for no key update skip locked;
     if not found then continue; end if;
-    perform 1 from public.session_pr_sync where session_id = candidate.session_id for update skip locked;
+    -- Recheck the expiry after locking: a newer run may have replaced the
+    -- expired gate while we waited, and that fresh gate must keep its full
+    -- fallback window.
+    perform 1 from public.session_pr_sync sync
+      where sync.session_id = candidate.session_id
+        and sync.pending_review_artifact_id is not null
+        and (not (select control.enabled from internal.git_continuity_release_control control where control.singleton)
+          or sync.pending_review_since <= clock_timestamp() - interval '5 minutes')
+      for update skip locked;
     if not found then continue; end if;
     perform internal.promote_session_pending_review(candidate.session_id);
     released := released + 1;

@@ -182,7 +182,6 @@ async function main() {
       setInterval(() => {
         timerTasks.run("stall sweep", async () => {
           await drainCheckpointPublications(admin);
-          await drainCanonicalPullRequests(admin);
           const result = await sweepStalledRuns(admin, config.defaultStallTimeoutMs);
           if (result.stalledRunIds.length > 0) {
             console.log("[worker] stall sweep results", {
@@ -192,6 +191,27 @@ async function main() {
           }
         });
       }, config.stallSweepIntervalMs),
+    );
+
+    // Canonical PR retries need a faster cadence than the full reconciliation
+    // sweep, but they must never hold up stall recovery. Run them as a separate
+    // single-flight task so a slow GitHub call cannot delay another tick.
+    let drainingPullRequests = false;
+    maintenanceTimers.push(
+      setInterval(
+        () => {
+          if (drainingPullRequests) return;
+          drainingPullRequests = true;
+          timerTasks.run("canonical PR retry", async () => {
+            try {
+              await drainCanonicalPullRequests(admin);
+            } finally {
+              drainingPullRequests = false;
+            }
+          });
+        },
+        Math.min(config.reconcileIntervalMs, 15_000),
+      ),
     );
 
     // --- Reconciliation interval ---

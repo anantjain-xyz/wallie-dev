@@ -149,6 +149,7 @@ it.each([
       eq: () => query,
       order: () => query,
       limit: () => query,
+      lte: () => query,
       in: vi.fn(() => query),
       then(resolve: (value: { data: never[]; count: number; error: null }) => unknown) {
         return Promise.resolve({ data: [], count: 0, error: null }).then(resolve);

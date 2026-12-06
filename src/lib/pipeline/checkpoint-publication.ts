@@ -53,16 +53,16 @@ export async function publishSessionCheckpoint(input: {
     runId: input.runId,
     limit: 1,
     signal: input.signal,
+    // The processor drives canonical PR synchronization immediately after
+    // adoption. Keep that work off the awaited path so a caller abort during
+    // PR publication cannot prevent this read of the already-committed receipt.
+    prDrain: "detach",
   });
-  input.signal?.throwIfAborted();
   const controller = new AbortController();
-  const signal = input.signal
-    ? AbortSignal.any([controller.signal, input.signal])
-    : controller.signal;
+  const signal = controller.signal;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const aborted = new Promise<never>((_, reject) => {
     signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-    if (signal.aborted) reject(signal.reason);
     timer = setTimeout(
       () => controller.abort(new Error("Publication receipt read timed out.")),
       5_000,
@@ -208,6 +208,7 @@ export async function drainCheckpointPublications(
     limit?: number;
     timeoutMs?: number;
     signal?: AbortSignal;
+    prDrain?: "await" | "detach";
   } = {},
 ) {
   const result = { adopted: 0, failed: 0 };
@@ -272,13 +273,16 @@ export async function drainCheckpointPublications(
       const adopted = publication as CheckpointPublication | null;
       if (adopted) {
         // Crash-recovered adoptions must publish the canonical PR immediately
-        // instead of waiting for the next maintenance tick.
-        await drainCanonicalPullRequests(admin, {
+        // instead of waiting for the next maintenance tick. Callers that need
+        // the receipt read unblocked can detach this durable outbox work.
+        const drain = drainCanonicalPullRequests(admin, {
           sessionId: adopted.session_id,
           limit: 1,
           timeoutMs: 60_000,
           signal: options.signal,
         }).catch(() => undefined);
+        if (options.prDrain === "detach") void drain;
+        else await drain;
       }
     } catch (error) {
       result.failed++;
