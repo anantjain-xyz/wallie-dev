@@ -107,7 +107,7 @@ function TrendsFigure({ trend, dayHref }: { trend: ScoreTrend; dayHref: (day: st
       </figure>
       <div
         aria-label="Scrollable scorer trend table"
-        className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-accent"
+        className="relative overflow-x-auto focus-visible:outline-2 focus-visible:outline-accent"
         role="region"
         tabIndex={0}
       >
