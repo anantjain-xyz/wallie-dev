@@ -156,6 +156,24 @@ describe("PiRunner", () => {
     expect(events).toEqual([{ type: "error", message: "401: invalid key [REDACTED]" }]);
   });
 
+  it("reports no usage when a measured turn is followed by a failed response", async () => {
+    const sandbox = new FakeSandbox();
+    sandbox.scriptExec("bash", [
+      assistant([{ type: "text", text: "Checking." }], "toolUse", usage(100, 20, 0, 0.01)),
+      assistant([], "error", usage(0, 0), { errorMessage: "529 overloaded" }),
+      line({ type: "agent_settled", aborted: false }),
+    ]);
+    const runner = new PiRunner({ credential: { secret: "zen-key" } });
+
+    const events = await collect(runner.start({ sessionId: "s6", prompt: "Go", sandbox }));
+
+    // The failed turn's consumption is unknown, so partial totals must not read as measured.
+    expect(events).toEqual([
+      { type: "progress", text: "Checking." },
+      { type: "error", message: "529 overloaded" },
+    ]);
+  });
+
   it("does not publish text cut off at the output token limit and keeps its usage", async () => {
     const sandbox = new FakeSandbox();
     sandbox.scriptExec("bash", [

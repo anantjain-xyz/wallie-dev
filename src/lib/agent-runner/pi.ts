@@ -33,7 +33,7 @@ export type PiAssistantMessage = {
   text: string;
   stopReason: string;
   errorMessage?: string;
-  usage?: { inputTokens: number; outputTokens: number; costUsd?: number } | "invalid";
+  usage: { inputTokens: number; outputTokens: number; costUsd?: number } | "invalid";
 };
 
 export type ParsedPiLine = {
@@ -161,7 +161,7 @@ export class PiRunner implements AgentRunner {
         lastAssistant = parsed.assistant;
         const messageUsage = parsed.assistant.usage;
         if (messageUsage === "invalid") usageInvalid = true;
-        else if (messageUsage) {
+        else {
           hasUsage = true;
           usage.inputTokens += messageUsage.inputTokens;
           usage.outputTokens += messageUsage.outputTokens;
@@ -345,20 +345,23 @@ function parseMessageEnd(message: unknown, secrets: Array<string | undefined>): 
       ? redactSecrets(message.errorMessage, secrets)
       : undefined;
   const stopReason = typeof message.stopReason === "string" ? message.stopReason : "";
-  const usage = message.usage === undefined ? undefined : parseUsage(message.usage);
-  // A failed request reports zero placeholders, which say nothing about what it consumed.
-  const placeholderUsage =
+  const parsed = parseUsage(message.usage);
+  // A failed request reports zero placeholders, which say nothing about what it
+  // consumed. A response without real usage makes the whole attempt's usage unknown.
+  const usage =
+    parsed !== "invalid" &&
     (stopReason === "error" || stopReason === "aborted") &&
-    usage !== "invalid" &&
-    usage?.inputTokens === 0 &&
-    usage.outputTokens === 0;
+    parsed.inputTokens === 0 &&
+    parsed.outputTokens === 0
+      ? "invalid"
+      : parsed;
   return {
     events: text.trim() ? [{ type: "progress", text }] : [],
     assistant: {
       text,
       stopReason,
       ...(errorMessage ? { errorMessage } : {}),
-      ...(usage && !placeholderUsage ? { usage } : {}),
+      usage,
     },
   };
 }
