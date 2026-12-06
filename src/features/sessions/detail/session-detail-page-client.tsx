@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import {
   type FocusEvent,
   type ReactNode,
@@ -23,7 +24,6 @@ import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confi
 import { Tooltip } from "@/components/ui/tooltip";
 import {
   SessionExecutionProvider,
-  SessionStageStatus,
   useStageExecution,
 } from "@/features/sessions/detail/execution-summary";
 import { useOptionalToast } from "@/components/ui/toast";
@@ -62,7 +62,6 @@ import { SESSION_CONTEXT_ID, SessionInspector } from "./session-inspector";
 import { ArchivedRetentionActions } from "./archived-retention-actions";
 import { useApprovalReview } from "./use-approval-review";
 import { useReviewEvidence } from "./use-review-evidence";
-import { SessionStageFeedback } from "./session-stage-feedback";
 import { SessionStageWorkspace } from "./session-stage-workspace";
 import { SESSION_REVIEW_DECISION_ID, SessionReviewHandoff } from "./session-review-handoff";
 import { SessionSpecificationControl, useSessionSpecification } from "./session-specification";
@@ -124,6 +123,11 @@ import { finishInteraction, startInteraction } from "@/lib/telemetry/interaction
 import { cn } from "@/lib/utils";
 
 import { newerStageExecution, parseStageExecution, type StageExecution } from "./stage-execution";
+
+// Only run-focused stages show it; review pages don't ship it.
+const SessionStageStatus = dynamic(() =>
+  import("./session-stage-status").then(({ SessionStageStatus }) => SessionStageStatus),
+);
 
 type FeedbackReceipt = {
   feedbackBatchId: string;
@@ -1867,21 +1871,16 @@ function SessionDetailContent({
             !session.archivedAt &&
             (session.phaseStatus === "in_progress" || session.phaseStatus === "rejected") ? (
               <SessionStageStatus
+                feedback={{
+                  initialNow: renderNow,
+                  refreshKey: `${session.rejectionCount ?? ""}:${session.currentArtifactId ?? ""}`,
+                  stageSlug: session.currentStageSlug,
+                }}
                 phaseStatus={session.phaseStatus}
                 sessionId={session.id}
                 stageId={session.currentStageId}
                 stageName={currentStageName}
-              >
-                {session.phaseStatus === "rejected" ? (
-                  <SessionStageFeedback
-                    initialNow={renderNow}
-                    refreshKey={`${session.rejectionCount ?? ""}:${session.currentArtifactId ?? ""}`}
-                    sessionId={session.id}
-                    stageName={currentStageName}
-                    stageSlug={session.currentStageSlug}
-                  />
-                ) : null}
-              </SessionStageStatus>
+              />
             ) : undefined
           }
           reviewHeader={handoff.title ? <SessionReviewHandoff {...handoff} /> : undefined}

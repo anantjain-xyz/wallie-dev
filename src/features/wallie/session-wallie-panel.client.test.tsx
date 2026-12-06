@@ -3,10 +3,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  SessionExecutionProvider,
-  SessionExecutionSummary,
-} from "@/features/sessions/detail/execution-summary";
+import { SessionExecutionProvider } from "@/features/sessions/detail/execution-summary";
+import { SessionExecutionSummary } from "@/features/sessions/detail/session-execution-summary";
 import {
   SessionActivityPresentationProvider,
   type SessionActivityPresentation,

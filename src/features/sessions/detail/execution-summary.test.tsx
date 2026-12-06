@@ -4,12 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   executionStateLabel,
   SessionExecutionProvider,
-  SessionExecutionSummary,
-  SessionStageStatus,
   usePublishExecution,
   usePublishExecutionUnavailable,
   useStageExecution,
 } from "./execution-summary";
+import { SessionExecutionSummary } from "./session-execution-summary";
+import { SessionStageStatus } from "./session-stage-status";
 import type { WallieRun } from "@/features/wallie/types";
 
 const now = "2026-09-04T12:00:00Z";
@@ -333,20 +333,34 @@ describe("stage status", () => {
     expect(region.textContent).not.toMatch(/Elapsed|Live connection|Reconnecting/);
   });
 
-  it("says changes were requested and shows the feedback it is given", () => {
-    render(
+  it("says changes were requested and quotes the latest feedback", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({ latestFeedback: { createdAt: now, text: "Add a test.", version: 1 } }),
+      ),
+    );
+    const feedback = { initialNow: now, refreshKey: "1", stageSlug: "custom" };
+    const view = render(
       <SessionExecutionProvider>
         <Publisher value={{ ...run, status: "success", isActive: false }} />
-        <SessionStageStatus {...statusProps} phaseStatus="rejected">
-          <blockquote>Add a test.</blockquote>
-        </SessionStageStatus>
+        <SessionStageStatus {...statusProps} feedback={feedback} phaseStatus="rejected" />
       </SessionExecutionProvider>,
     );
+    expect(await screen.findByText("Add a test.")).toBeTruthy();
     const region = screen.getByRole("region", { name: "Stage status" });
     expect(within(region).getByRole("status").textContent).toBe("Custom stage · Changes requested");
     expect(region.textContent).toContain("Check the latest run and feedback for the next step.");
     expect(region.textContent).not.toContain("No action needed");
-    expect(within(region).getByText("Add a test.")).toBeTruthy();
+    // Feedback belongs to a rejected stage only.
+    view.rerender(
+      <SessionExecutionProvider>
+        <Publisher />
+        <SessionStageStatus {...statusProps} feedback={feedback} phaseStatus="in_progress" />
+      </SessionExecutionProvider>,
+    );
+    expect(screen.queryByText("Add a test.")).toBeNull();
+    vi.unstubAllGlobals();
   });
 
   it("does not claim nothing is needed for a stalled or failed run", () => {
