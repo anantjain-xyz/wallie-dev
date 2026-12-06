@@ -5,7 +5,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ArtifactPanel } from "@/features/sessions/detail/artifact-panel";
+import {
+  ArtifactPanel,
+  leadingHeadingRepeatsTitle,
+} from "@/features/sessions/detail/artifact-panel";
 import type { SessionArtifactSummary } from "@/features/sessions/types";
 
 const mockedNavigation = vi.hoisted(() => ({
@@ -1803,5 +1806,68 @@ describe("ArtifactPanel", () => {
         tone: "danger",
       }),
     );
+  });
+});
+
+describe("phone artifact toolbar", () => {
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn());
+    mockedNavigation.searchParams = new URLSearchParams();
+    window.history.replaceState(null, "", mockedNavigation.pathname);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("moves Markdown and Evidence behind one overflow control below sm", () => {
+    const current = { ...latestArtifact, id: "latest-artifact" };
+    renderPanel({
+      currentArtifactId: current.id,
+      initialFormattedArtifactKey: `${SESSION_ID}:build:id:${current.id}`,
+      latestArtifact: current,
+      preferFullArtifact: true,
+    });
+
+    const more = screen.getByRole("button", { name: "More artifact tools" });
+    expect(more.parentElement?.className).toContain("sm:hidden");
+    expect(screen.getByRole("tab", { name: "Markdown" }).className).toContain("max-sm:hidden");
+    expect(screen.getByRole("tab", { name: "Rendered" }).className).not.toContain("max-sm:hidden");
+    expect(screen.getByRole("button", { name: "Evidence", expanded: false }).className).toContain(
+      "max-sm:hidden",
+    );
+  });
+
+  it("keeps the selected Markdown tab visible on phones", () => {
+    renderPanel();
+    const markdown = screen.getByRole("tab", { name: "Markdown" });
+    fireEvent.click(markdown);
+    expect(markdown.getAttribute("aria-selected")).toBe("true");
+    expect(markdown.className).not.toContain("max-sm:hidden");
+  });
+
+  it("marks a leading H1 that repeats the session title for phones to skip", () => {
+    const { container, unmount } = renderPanel({ sessionTitle: "  latest " });
+    expect(container.querySelector("[data-artifact-title-repeat]")).not.toBeNull();
+    unmount();
+    const other = renderPanel({ sessionTitle: "Another session" });
+    expect(other.container.querySelector("[data-artifact-title-repeat]")).toBeNull();
+  });
+});
+
+describe("leadingHeadingRepeatsTitle", () => {
+  it.each([
+    ["# Add SSO login\n\n## Problem", "Add SSO login", true],
+    ["\n\n#   Add  SSO login  ##\n", "add sso login", true],
+    ["Add SSO login\n===\n\nBody", "Add SSO login", true],
+    ["## Add SSO login", "Add SSO login", false],
+    ["Intro\n\n# Add SSO login", "Add SSO login", false],
+    ["# Add SSO login via Google", "Add SSO login", false],
+    ["    # Add SSO login", "Add SSO login", false],
+    ["# Add SSO login", "", false],
+    ["# Add SSO login", undefined, false],
+  ])("%j vs %j -> %s", (markdown, title, expected) => {
+    expect(leadingHeadingRepeatsTitle(markdown, title)).toBe(expected);
   });
 });

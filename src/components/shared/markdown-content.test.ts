@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -247,5 +250,25 @@ describe("renderConversationMarkdown", () => {
     expect(html).toContain('href="https://example.com/notes"');
     expect(html).not.toContain("<img");
     expect(html).not.toContain("tracker.example");
+  });
+});
+
+describe("artifact table styles", () => {
+  const stylesheet = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
+
+  it("lets wide tables scroll instead of collapsing inline code to a character per line", () => {
+    expect(stylesheet).toMatch(/\.artifact-table-scroll :is\(th, td\) \{\s*min-width: 7rem;/);
+    expect(stylesheet).toMatch(
+      /\.artifact-table-scroll \.artifact-inline-code \{\s*overflow-wrap: normal;\s*white-space: nowrap;/,
+    );
+    // Prose and code blocks outside tables keep wrapping and local scrolling.
+    expect(stylesheet).toMatch(/\.artifact-inline-code \{[^}]*overflow-wrap: anywhere;/);
+    expect(stylesheet).toMatch(/\.artifact-pre \{[^}]*overflow-x: auto;/);
+  });
+
+  it("fades only the scrolled-away edge, driven by the table's own scroll position", () => {
+    expect(stylesheet).toContain("animation-timeline: scroll(self inline);");
+    expect(stylesheet).toContain("@keyframes artifact-table-scroll-fade");
+    expect(stylesheet).toMatch(/@property --artifact-table-fade-end \{[^}]*initial-value: 0px;/);
   });
 });

@@ -19,8 +19,15 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useChangeMotion } from "@/components/ui/use-change-motion";
 import { CheckIcon } from "@/components/shared/icons/check-icon";
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
+import { MoreIcon } from "@/components/shared/icons/more-icon";
 import { Spinner } from "@/components/shared/spinner";
 import { TimeDisplay } from "@/components/shared/time-display";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useOptionalToast } from "@/components/ui/toast";
 import type {
   SessionArtifactBody,
@@ -81,6 +88,8 @@ type ArtifactPanelProps = {
   onDisplayedArtifactChange?: (artifact: DisplayedArtifactIdentity | null) => void;
   onRefreshSession?: () => void;
   sessionId: string;
+  /** Lets phones skip an artifact's leading H1 when it only repeats the page title. */
+  sessionTitle?: string;
   stageSlug: string;
 };
 
@@ -311,6 +320,7 @@ function ArtifactPanelStage({
   retainBriefFor,
   seenRejectionCountByStage,
   sessionId,
+  sessionTitle,
   specification = false,
   stageSlug,
   versionNamedAbove = false,
@@ -340,6 +350,8 @@ function ArtifactPanelStage({
   const [dismissedEvidenceHash, setDismissedEvidenceHash] = useState<string | null>(null);
   const evidenceId = useId();
   const evidenceDisclosure = useRef<HTMLButtonElement>(null);
+  const moreToolsTrigger = useRef<HTMLButtonElement>(null);
+  const moreToolsFocus = useRef<"raw" | "evidence" | null>(null);
   const evidenceRegion = useRef<HTMLDivElement>(null);
   const focusEvidenceOnOpen = useRef(false);
   const hash = useBrowserEvidenceHash();
@@ -1177,13 +1189,19 @@ function ArtifactPanelStage({
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
-    const currentIndex = tabs.indexOf(toolbarTab);
+    // Phones move secondary views into the overflow menu; skip tabs CSS hides.
+    const reachableTabs = tabs.filter((tab) => {
+      const node = tabRefs.current.get(tab);
+      return tab === toolbarTab || !node || getComputedStyle(node).display !== "none";
+    });
+    const currentIndex = reachableTabs.indexOf(toolbarTab);
     let nextIndex = currentIndex;
-    if (event.key === "ArrowRight") nextIndex = Math.min(tabs.length - 1, currentIndex + 1);
+    if (event.key === "ArrowRight")
+      nextIndex = Math.min(reachableTabs.length - 1, currentIndex + 1);
     if (event.key === "ArrowLeft") nextIndex = Math.max(0, currentIndex - 1);
     if (event.key === "Home") nextIndex = 0;
-    if (event.key === "End") nextIndex = tabs.length - 1;
-    const nextTab = tabs[nextIndex] ?? "rendered";
+    if (event.key === "End") nextIndex = reachableTabs.length - 1;
+    const nextTab = reachableTabs[nextIndex] ?? "rendered";
     selectTab(nextTab);
     tabRefs.current.get(nextTab)?.focus();
   }
@@ -1242,6 +1260,9 @@ function ArtifactPanelStage({
     versions: "Versions",
   };
   const hasComments = visibleBody?.id && typeof visibleBody.payload === "string";
+  // Below `sm` these secondary controls leave the toolbar row for an overflow menu.
+  const showRawInMenu = tabs.includes("raw") && toolbarTab !== "raw";
+  const showEvidenceInMenu = activeTab !== "versions" && Boolean(visibleBody?.id);
   const revisionReview =
     activeTab === "brief" || activeTab === "compare" ? (
       visibleBody?.id ? (
@@ -1271,18 +1292,19 @@ function ArtifactPanelStage({
       ) : null}
       <div
         aria-label={specification ? "Specification tools" : "Artifact tools"}
-        className="-mx-2 mb-4 flex flex-wrap items-center border-b border-border px-1 pb-1.5 sm:mx-0 sm:gap-x-2 sm:px-0"
+        className="-mx-2 mb-4 flex flex-wrap items-center gap-x-1 border-b border-border px-1 pb-1.5 sm:mx-0 sm:gap-x-2 sm:px-0"
         role="group"
       >
         <div
           aria-label={specification ? "Specification views" : "Artifact views"}
-          className="flex min-w-0 flex-wrap items-center"
+          className="flex min-w-0 flex-wrap items-center gap-x-1 sm:gap-x-0"
           role="tablist"
         >
           {tabs.map((tab) => (
             <TabButton
               key={tab}
               active={toolbarTab === tab}
+              className={tab === "raw" && toolbarTab !== "raw" ? "max-sm:hidden" : undefined}
               controls={`artifact-${tab}-panel`}
               label={tabLabels[tab]}
               shortLabel={
@@ -1324,7 +1346,7 @@ function ArtifactPanelStage({
             aria-controls={evidenceId}
             onClick={toggleEvidence}
             ref={evidenceDisclosure}
-            className="inline-flex min-h-11 min-w-11 items-center gap-1 rounded-[4px] px-1.5 text-xs text-muted hover:text-foreground hover:underline focus-visible:outline-accent sm:min-h-8 sm:px-2"
+            className="inline-flex min-h-11 min-w-11 items-center gap-1 rounded-[4px] px-1.5 text-xs text-muted hover:text-foreground hover:underline focus-visible:outline-accent max-sm:hidden sm:min-h-8 sm:px-2"
           >
             Evidence
             <ChevronDownIcon
@@ -1332,6 +1354,60 @@ function ArtifactPanelStage({
               className={cn("hidden size-3.5 sm:block", evidenceOpen && "rotate-180")}
             />
           </button>
+        ) : null}
+        {showRawInMenu || showEvidenceInMenu ? (
+          <div className="ml-auto sm:hidden">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  aria-label={specification ? "More specification tools" : "More artifact tools"}
+                  className="ui-icon-button size-11"
+                  ref={moreToolsTrigger}
+                  type="button"
+                >
+                  <MoreIcon aria-hidden="true" className="size-4" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                label={specification ? "More specification tools" : "More artifact tools"}
+                onCloseAutoFocus={(event) => {
+                  const target = moreToolsFocus.current;
+                  moreToolsFocus.current = null;
+                  if (target === "raw") {
+                    event.preventDefault();
+                    tabRefs.current.get("raw")?.focus();
+                  } else if (target === "evidence" && evidenceRegion.current?.hidden === false) {
+                    event.preventDefault();
+                    evidenceRegion.current.focus({ preventScroll: true });
+                  }
+                }}
+              >
+                {showRawInMenu ? (
+                  <DropdownMenuItem
+                    className="min-h-11"
+                    onSelect={() => {
+                      moreToolsFocus.current = "raw";
+                      selectTab("raw");
+                    }}
+                  >
+                    View {tabLabels.raw}
+                  </DropdownMenuItem>
+                ) : null}
+                {showEvidenceInMenu ? (
+                  <DropdownMenuItem
+                    className="min-h-11"
+                    onSelect={() => {
+                      moreToolsFocus.current = evidenceOpen ? null : "evidence";
+                      toggleEvidence();
+                    }}
+                  >
+                    {evidenceOpen ? "Hide evidence" : "Show evidence"}
+                  </DropdownMenuItem>
+                ) : null}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         ) : null}
       </div>
       {activeTab === "versions" ? (
@@ -1480,6 +1556,7 @@ function ArtifactPanelStage({
                 }
               }}
               sessionId={sessionId}
+              sessionTitle={sessionTitle}
               historical={persistStageInUrl || !viewingIsLatest}
               commentControlHost={commentControlHost}
               openComments={openComments}
@@ -1508,7 +1585,11 @@ function ArtifactPanelStage({
             )
               return;
             toggleEvidence();
-            evidenceDisclosure.current?.focus();
+            const disclosure = evidenceDisclosure.current;
+            (disclosure && getComputedStyle(disclosure).display !== "none"
+              ? disclosure
+              : moreToolsTrigger.current
+            )?.focus();
           }}
           ref={evidenceRegion}
           role="region"
@@ -1537,6 +1618,7 @@ function ArtifactPanelStage({
 
 type TabButtonProps = {
   active: boolean;
+  className?: string;
   controls: string;
   label: string;
   shortLabel?: string;
@@ -1548,6 +1630,7 @@ type TabButtonProps = {
 
 function TabButton({
   active,
+  className,
   controls,
   label,
   shortLabel,
@@ -1567,6 +1650,7 @@ function TabButton({
         active
           ? "rounded-b-none text-foreground shadow-[inset_0_-2px_var(--accent)]"
           : "text-muted hover:bg-control-hover hover:text-foreground",
+        className,
       )}
       id={tabId}
       onClick={onClick}
@@ -1588,6 +1672,7 @@ function ArtifactBodyView({
   initialFormattedArtifactKey,
   onCopyResult,
   sessionId,
+  sessionTitle,
   historical,
   commentControlHost,
   openComments,
@@ -1601,6 +1686,7 @@ function ArtifactBodyView({
   initialFormattedArtifactKey: string | null;
   onCopyResult: (result: "success" | "failure") => void;
   sessionId: string;
+  sessionTitle?: string;
   historical: boolean;
   commentControlHost: HTMLDivElement | null;
   openComments: boolean;
@@ -1660,7 +1746,13 @@ function ArtifactBodyView({
     );
 
   return (
-    <div>
+    <div
+      data-artifact-title-repeat={
+        isMarkdown && !showRaw && leadingHeadingRepeatsTitle(formatted, sessionTitle)
+          ? ""
+          : undefined
+      }
+    >
       {showRaw && isMarkdown ? (
         <div className="mb-2 flex justify-end">
           <button
@@ -1706,6 +1798,27 @@ function ArtifactBodyView({
       )}
     </div>
   );
+}
+
+/**
+ * True when Markdown opens with an H1 that only repeats the session title, which
+ * the page header already shows. Phones hide that heading to reach content sooner.
+ */
+export function leadingHeadingRepeatsTitle(markdown: string, title: string | undefined): boolean {
+  const normalize = (value: string) => value.replace(/\s+/g, " ").trim().toLowerCase();
+  const expected = title ? normalize(title) : "";
+  if (!expected) return false;
+  const lines = markdown.replace(/^\uFEFF/, "").split(/\r?\n/);
+  const first = lines.findIndex((line) => line.trim() !== "");
+  if (first < 0) return false;
+  const line = lines[first]!;
+  const atx = /^ {0,3}#[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(line);
+  if (atx) return normalize(atx[1]!) === expected;
+  // Setext H1: a text line underlined with "=".
+  if (/^ {0,3}=+[ \t]*$/.test(lines[first + 1] ?? "") && !/^ {4}/.test(line)) {
+    return normalize(line) === expected;
+  }
+  return false;
 }
 
 function EmptyHint({ text }: { text: string }) {
