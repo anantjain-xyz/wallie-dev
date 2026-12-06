@@ -124,6 +124,60 @@ describe("StatTile", () => {
     expect(screen.getByText("1")).toHaveClass("text-[26px]");
   });
 
+  it("keeps two columns on phones, with the hero across both", () => {
+    render(
+      <StatTiles label="Outcomes">
+        <StatTile hero label="Merged PRs" value="46" />
+        <StatTile label="Reverted" value="1" />
+      </StatTiles>,
+    );
+    const list = screen.getByRole("list", { name: "Outcomes" });
+    expect(list).toHaveClass("grid-cols-2", "sm:grid-cols-[repeat(auto-fit,minmax(170px,1fr))]");
+    const [hero, plain] = within(list).getAllByRole("listitem");
+    expect(hero).toHaveClass("max-sm:col-span-2");
+    expect(plain).not.toHaveClass("max-sm:col-span-2");
+    expect(screen.getByText("46")).toHaveClass("max-sm:text-[28px]");
+    expect(screen.getByText("1")).toHaveClass("max-sm:text-[22px]");
+    expect(screen.getByText("Reverted")).toHaveClass("max-sm:line-clamp-2");
+  });
+
+  it("says Unavailable at body size on phones", () => {
+    render(
+      <StatTiles>
+        <StatTile label="Cost" note="Not reported." value={null} />
+      </StatTiles>,
+    );
+    expect(screen.getByText("Unavailable")).toHaveClass("text-[26px]", "max-sm:text-[15px]");
+  });
+
+  it("states a shared comparison once on phones and hides it on each delta there", () => {
+    render(
+      <StatTiles comparison="vs previous 21 days" label="Outcomes">
+        <StatTile
+          delta={{ direction: "up", sentiment: "good", text: "12", versus: "vs previous 21 days" }}
+          label="Merged PRs"
+          value="64"
+        />
+      </StatTiles>,
+    );
+    const caption = screen.getByText("vs previous 21 days", { selector: "p" });
+    expect(caption).toHaveClass("sm:hidden");
+    expect(screen.getByRole("list", { name: "Outcomes" })).toHaveAttribute("data-comparison");
+    expect(screen.getByText("vs previous 21 days", { selector: "li span" })).toHaveClass(
+      "max-sm:group-data-[comparison]/tiles:hidden",
+    );
+  });
+
+  it("draws no comparison caption unless asked", () => {
+    const { container } = render(
+      <StatTiles label="Outcomes">
+        <StatTile label="Merged PRs" value="64" />
+      </StatTiles>,
+    );
+    expect(container.querySelector("p")).toBeNull();
+    expect(screen.getByRole("list", { name: "Outcomes" })).not.toHaveAttribute("data-comparison");
+  });
+
   it("renders a meter with its accessible value", () => {
     render(
       <StatTiles>

@@ -177,11 +177,28 @@ async function main() {
       }, config.reconcileIntervalMs),
     );
 
+    // Canonical PR retries need a faster cadence than the full reconciliation
+    // sweep, but they must never hold up stall recovery. Run them as a separate
+    // single-flight task so a slow GitHub call cannot delay another tick.
+    let drainingPullRequests = false;
+    const triggerCanonicalPrDrain = () => {
+      if (drainingPullRequests) return;
+      drainingPullRequests = true;
+      timerTasks.run("canonical PR retry", async () => {
+        try {
+          await drainCanonicalPullRequests(admin);
+        } finally {
+          drainingPullRequests = false;
+        }
+      });
+    };
+
     // --- Stall detection interval ---
     maintenanceTimers.push(
       setInterval(() => {
         timerTasks.run("stall sweep", async () => {
-          await drainCheckpointPublications(admin);
+          const published = await drainCheckpointPublications(admin, { prDrain: "skip" });
+          if (published.adopted > 0) triggerCanonicalPrDrain();
           const result = await sweepStalledRuns(admin, config.defaultStallTimeoutMs);
           if (result.stalledRunIds.length > 0) {
             console.log("[worker] stall sweep results", {
@@ -191,6 +208,10 @@ async function main() {
           }
         });
       }, config.stallSweepIntervalMs),
+    );
+
+    maintenanceTimers.push(
+      setInterval(triggerCanonicalPrDrain, Math.min(config.reconcileIntervalMs, 15_000)),
     );
 
     // --- Reconciliation interval ---
@@ -244,7 +265,7 @@ async function main() {
           await reconcileLinearLinkedOutcomes(admin);
         });
         timerTasks.run("reconciliation", async () => {
-          await drainCheckpointPublications(admin);
+          await drainCheckpointPublications(admin, { prDrain: "skip" });
           await drainCanonicalPullRequests(admin);
           await reconcileGitHubPrVerification(admin);
           // Best-effort readiness drain: a failed evaluation leaves the prior

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { mintSandboxRepositoryToken } from "@/features/github/sandbox-token";
 import { loadPinnedFactoryExecution } from "@/lib/factory-definitions/runtime-definition";
 import { publishSessionCheckpoint } from "@/lib/pipeline/checkpoint-publication";
+import { drainCanonicalPullRequests } from "@/lib/pipeline/canonical-pr-publisher";
 import {
   ExecutionBudgetExhaustedError,
   loadSessionExecutionBudget,
@@ -763,7 +764,7 @@ async function runStartedJoin(
     },
   });
   if (!prepared) throw new Error("The joined publication lost its exact attempt.");
-  await publishSessionCheckpoint({
+  const published = await publishSessionCheckpoint({
     admin,
     workspaceId: claim.workspaceId,
     runId: claim.runId,
@@ -774,6 +775,19 @@ async function runStartedJoin(
     deadlineAt,
     signal,
   });
+  if (published === "adopted") {
+    try {
+      const prSignal = AbortSignal.any([signal, AbortSignal.timeout(60_000)]);
+      await drainCanonicalPullRequests(admin, {
+        sessionId: claim.parentSessionId,
+        limit: 1,
+        timeoutMs: 60_000,
+        signal: prSignal,
+      });
+    } catch {
+      // PR synchronization is durable and retried by maintenance.
+    }
+  }
 }
 
 async function finishRepositoryValidation(

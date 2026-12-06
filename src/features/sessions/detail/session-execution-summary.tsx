@@ -40,9 +40,11 @@ export function SessionExecutionSummary({
         ? "Check the latest run and feedback for the next step."
         : run?.status === "queued"
           ? "The worker has not started this run yet."
-          : run?.isActive && snapshot?.activity
-            ? snapshot.activity
-            : "Follow the latest run for execution details and recovery actions.";
+          : run?.status === "success"
+            ? "Code checkpoint saved. Wallie is pushing the branch and creating the pull request."
+            : run?.isActive && snapshot?.activity
+              ? snapshot.activity
+              : "Follow the latest run for execution details and recovery actions.";
   return (
     <section
       ref={motionRef}

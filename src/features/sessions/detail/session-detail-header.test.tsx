@@ -73,4 +73,42 @@ describe("SessionDetailHeader", () => {
 
     expect(renderToStaticMarkup(header())).toContain('href="/w/acme/sessions"');
   });
+
+  it("keeps the breadcrumb name while the phone header shows an icon-only back link", () => {
+    render(header());
+
+    const link = screen.getByRole("link", { name: "Sessions" });
+    expect(link.querySelector(".max-sm\\:sr-only")?.textContent).toBe("Sessions");
+    expect(link.className).toContain("max-sm:min-w-11");
+    expect(screen.getByRole("navigation", { name: "Breadcrumb" }).textContent).toContain("#7");
+  });
+
+  it("puts the session number, status and meta action on one phone-only meta line", () => {
+    render(
+      header({
+        factoryName: "Default factory",
+        metaAction: createElement("a", { href: "#session-context" }, "Session context"),
+        status: "Plan · Awaiting review",
+      }),
+    );
+
+    const meta = screen.getByText("Plan · Awaiting review").closest("p")!;
+    expect(meta.textContent).toBe("#7 · Plan · Awaiting review · Default factory");
+    expect(meta.className).toContain("truncate");
+    const line = meta.parentElement!;
+    expect(line.className).toContain("sm:hidden");
+    expect(line.querySelector('a[href="#session-context"]')?.textContent).toBe("Session context");
+  });
+
+  it("shares the title row with the back link and actions only below sm", () => {
+    render(header({ actions: createElement("button", { type: "button" }, "Archive") }));
+
+    const title = screen.getByText("Session title");
+    expect(title.className).toContain("col-start-2");
+    expect(title.className).toContain("sm:col-span-2");
+    expect(title.className).toContain("sm:row-start-2");
+    expect(screen.getByRole("button", { name: "Archive" }).parentElement?.className).toContain(
+      "col-start-3",
+    );
+  });
 });

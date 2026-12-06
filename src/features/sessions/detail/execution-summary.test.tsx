@@ -90,7 +90,7 @@ describe("execution summary", () => {
         { ...snapshot, run: { ...run, status: "success", isActive: false } },
         "stage",
       ),
-    ).toBe("Waiting for the stage to update");
+    ).toBe("Publishing pull request…");
     expect(
       executionStateLabel(
         "in_progress",
@@ -380,5 +380,29 @@ describe("stage status", () => {
     );
     expect(screen.getByRole("status").textContent).toBe("Custom stage · Run status unavailable");
     expect(screen.queryByText(/No action needed/)).toBeNull();
+  });
+
+  it("explains pull request publication while an in-progress stage waits on PR sync", () => {
+    render(
+      <SessionExecutionProvider>
+        <Publisher value={{ ...run, status: "success", isActive: false }} />
+        <SessionExecutionSummary {...props} phaseStatus="in_progress" />
+        <SessionStageStatus {...statusProps} phaseStatus="in_progress" />
+      </SessionExecutionProvider>,
+    );
+    const summary = screen.getByRole("region", { name: "Current execution" });
+    expect(within(summary).getByRole("status").textContent).toBe(
+      "Custom stage · Publishing pull request…",
+    );
+    expect(summary.textContent).toContain(
+      "Code checkpoint saved. Wallie is pushing the branch and creating the pull request.",
+    );
+    const stageStatus = screen.getByRole("region", { name: "Stage status" });
+    expect(within(stageStatus).getByRole("status").textContent).toBe(
+      "Custom stage · Publishing pull request…",
+    );
+    expect(stageStatus.textContent).toContain(
+      "Code checkpoint saved. Wallie is pushing the branch and creating the pull request.",
+    );
   });
 });
