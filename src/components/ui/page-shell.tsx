@@ -25,12 +25,12 @@ export function PageContainer({ children, className }: PageContainerProps) {
 export const PAGE_HEADER_TITLE_CLASS = "type-page-title break-words";
 
 /**
- * Below sm the header is one wrapping flex row: the title grows from a 10rem
+ * Below sm the header is one wrapping flex row: the title grows from an 8rem
  * basis so a primary action sits beside it while it fits, and an actions slot
  * with nothing visible on phones adds no row. Eyebrow and description take
  * full rows, the description after the actions.
  */
-const PHONE_TITLE_ITEM_CLASS = "max-sm:min-w-0 max-sm:flex-[1_1_10rem]";
+const PHONE_TITLE_ITEM_CLASS = "max-sm:min-w-0 max-sm:flex-[1_1_8rem]";
 const PHONE_FULL_ROW_CLASS = "max-sm:basis-full";
 
 type PageHeaderProps = {

@@ -60,7 +60,7 @@ describe("PageHeader", () => {
       expect.arrayContaining(["max-sm:contents", "sm:space-y-2"]),
     );
     expect(classesOf(heading)).toEqual(
-      expect.arrayContaining(["type-page-title", "max-sm:flex-[1_1_10rem]", "max-sm:min-w-0"]),
+      expect.arrayContaining(["type-page-title", "max-sm:flex-[1_1_8rem]", "max-sm:min-w-0"]),
     );
     expect(classesOf(description)).toEqual(
       expect.arrayContaining([
@@ -91,7 +91,7 @@ describe("PageHeader", () => {
     const heading = screen.getByRole("heading", { level: 1, name: "Sessions" });
     expect(classesOf(heading)).toEqual([]);
     expect(classesOf(heading.parentElement)).toEqual(
-      expect.arrayContaining(["max-sm:flex-[1_1_10rem]", "max-sm:min-w-0"]),
+      expect.arrayContaining(["max-sm:flex-[1_1_8rem]", "max-sm:min-w-0"]),
     );
   });
 
