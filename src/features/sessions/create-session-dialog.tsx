@@ -1367,7 +1367,14 @@ function CreateSessionDialogBody({
         variant="sheet"
         onCloseAutoFocus={onCloseAutoFocus}
         onEscapeKeyDown={(event) => {
-          if (document.getElementById(factoryFieldId)?.getAttribute("aria-expanded") === "true") {
+          // An open select (factory, repository, workflow, routing) handles its own Escape; on
+          // phones it is a sheet over this one, so Escape must close only that sheet.
+          if (
+            document.getElementById(factoryFieldId)?.getAttribute("aria-expanded") === "true" ||
+            document.querySelector(
+              '[role="dialog"] [aria-haspopup="listbox"][aria-expanded="true"]',
+            )
+          ) {
             event.preventDefault();
           }
         }}
@@ -1972,7 +1979,7 @@ function CreateSessionDialogBody({
                       stageCount: stageOptions.length,
                     })
               }
-              className="ui-button-primary min-h-11 max-sm:min-h-12 sm:min-h-9"
+              className="ui-button-primary min-h-11 max-sm:h-12 sm:min-h-9"
             >
               <ActionButtonLabel
                 idle={unconfirmed ? "Retry original request" : "Start session"}

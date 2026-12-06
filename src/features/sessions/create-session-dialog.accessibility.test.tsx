@@ -1738,6 +1738,25 @@ describe("CreateSessionDialog accessibility", () => {
     },
   );
 
+  it("closes only an open repository select on Escape, not the New session sheet", async () => {
+    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue(
+      draftOptionsWithRepositoryChoice(),
+    );
+    const user = userEvent.setup();
+    render(<DraftHarness />);
+
+    const repository = await screen.findByRole("combobox", { name: "Repository" });
+    await user.click(repository);
+    expect(await screen.findByRole("listbox")).toBeVisible();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "New session" })).toBeVisible();
+    expect(repository).toHaveFocus();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "New session" })).not.toBeInTheDocument();
+  });
+
   it("tabs through the expanded form and footer actions in both directions without leaving the dialog", async () => {
     clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue(
       draftOptionsWithRepositoryChoice(),
