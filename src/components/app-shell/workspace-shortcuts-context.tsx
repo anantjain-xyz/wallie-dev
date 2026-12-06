@@ -27,11 +27,17 @@ const SHORTCUTS_ENABLED_STORAGE_KEY = "wallie:shortcuts-enabled:v1";
 
 const enabledListeners = new Set<() => void>();
 
+// Keeps the toggle working when storage is unavailable (private mode, blocked
+// storage, quota errors). Only used as the source of truth after a failed write.
+let memoryEnabled: boolean | null = null;
+let memoryOnly = false;
+
 function readStoredEnabled() {
+  if (memoryOnly && memoryEnabled !== null) return memoryEnabled;
   try {
     return window.localStorage.getItem(SHORTCUTS_ENABLED_STORAGE_KEY) !== "0";
   } catch {
-    return true;
+    return memoryEnabled ?? true;
   }
 }
 
@@ -43,10 +49,13 @@ function subscribeEnabled(listener: () => void) {
 }
 
 function writeStoredEnabled(enabled: boolean) {
+  memoryEnabled = enabled;
   try {
     window.localStorage.setItem(SHORTCUTS_ENABLED_STORAGE_KEY, enabled ? "1" : "0");
+    memoryOnly = false;
   } catch {
-    // The in-memory toggle should still work when storage is blocked.
+    // Fall back to the in-memory snapshot when storage is blocked.
+    memoryOnly = true;
   }
   for (const listener of enabledListeners) listener();
 }
@@ -122,6 +131,7 @@ export type WorkspaceShortcutsContextValue = {
   resetPending: () => void;
   enabled: boolean;
   setEnabled: (enabled: boolean) => void;
+  setPageShortcutsSuspended: (suspended: boolean) => void;
   dialogOpen: boolean;
   pendingPrefix: string | null;
   shortcuts: readonly RegisteredShortcut[];
@@ -176,6 +186,7 @@ export function WorkspaceShortcutsProvider({
   const [shortcuts, setShortcuts] = useState<readonly RegisteredShortcut[]>([]);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [pendingPrefix, setPendingPrefix] = useState<string | null>(null);
+  const [pageShortcutsSuspended, setPageShortcutsSuspended] = useState(false);
   const [resetToken, setResetToken] = useState(0);
   const enabled = useSyncExternalStore(subscribeEnabled, readStoredEnabled, () => true);
   const storedShellShortcuts = useSyncExternalStore(
@@ -187,6 +198,8 @@ export function WorkspaceShortcutsProvider({
   const publish = useCallback(() => {
     setShortcuts(Array.from(registryRef.current.values()).flat());
   }, []);
+
+  const getShortcuts = useCallback(() => Array.from(registryRef.current.values()).flat(), []);
 
   const register = useCallback(
     (sourceId: string, next: readonly RegisteredShortcut[]) => {
@@ -213,6 +226,7 @@ export function WorkspaceShortcutsProvider({
     (next: readonly RegisteredShortcut[]) => register("shell", next),
     [register],
   );
+  const unregisterShell = useCallback(() => unregister("shell"), [unregister]);
 
   const openDialog = useCallback(() => {
     setResetToken((token) => token + 1);
@@ -226,12 +240,12 @@ export function WorkspaceShortcutsProvider({
 
   useEffect(() => {
     providedLatest.current = providedShortcuts ?? [];
-    if (providedShortcuts) register("shell", providedShortcuts);
+    if (providedShortcuts) register("provided", providedShortcuts);
   }, [providedShortcuts, register]);
 
   useEffect(() => {
-    register("shell", providedLatest.current);
-    return () => unregister("shell");
+    register("provided", providedLatest.current);
+    return () => unregister("provided");
   }, [register, unregister]);
 
   const value = useMemo<WorkspaceShortcutsContextValue>(
@@ -244,6 +258,7 @@ export function WorkspaceShortcutsProvider({
       register,
       resetPending,
       setEnabled,
+      setPageShortcutsSuspended,
       shortcuts,
       unregister,
     }),
@@ -267,10 +282,13 @@ export function WorkspaceShortcutsProvider({
       <LazyWorkspaceShortcutsRuntime
         dialogOpen={dialogOpen}
         enabled={enabled}
+        getShortcuts={getShortcuts}
         onDialogOpenChange={setDialogOpen}
         onEnabledChange={setEnabled}
         onPendingChange={setPendingPrefix}
         onRegisterShell={registerShell}
+        onUnregisterShell={unregisterShell}
+        pageShortcutsSuspended={pageShortcutsSuspended}
         pathname={pathname}
         pendingPrefix={pendingPrefix}
         resetToken={resetToken}

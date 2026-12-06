@@ -53,8 +53,10 @@ import {
 } from "@/components/app-shell/workspace-scope-context";
 import {
   type ShellShortcutSource,
+  useOptionalWorkspaceShortcuts,
   useWorkspaceShellShortcuts,
 } from "@/components/app-shell/workspace-shortcuts-context";
+import { runWorkspaceGuardedNavigation } from "@/components/app-shell/workspace-navigation-guard";
 import {
   NavigationMenuIcon,
   type ShellNavItem,
@@ -169,6 +171,7 @@ export function ShellHeader({
   const returnParam = returnValues?.length === 1 ? returnValues[0] : null;
   const router = useRouter();
   const { startNavigation } = useOptionalRouteProgress();
+  const shortcutsContext = useOptionalWorkspaceShortcuts();
   const shouldResumeSetup = shouldShowOnboardingResumeCta(onboarding);
   const onboardingHref = workspaceOnboardingPath(workspace.slug);
   const setupLabel = canManageFactoryDefinition
@@ -559,12 +562,22 @@ export function ShellHeader({
   const navigateToHref = useCallback(
     (href: string) => {
       if (href === locationKey) return;
-      visibleCreationPreview?.dismiss();
-      startNavigation(href);
-      router.push(href);
+      const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      runWorkspaceGuardedNavigation(() => {
+        visibleCreationPreview?.dismiss();
+        startNavigation(href);
+        router.push(href);
+      }, trigger);
     },
     [locationKey, router, startNavigation, visibleCreationPreview],
   );
+
+  const setPageShortcutsSuspended = shortcutsContext?.setPageShortcutsSuspended;
+  useEffect(() => {
+    if (!setPageShortcutsSuspended) return;
+    setPageShortcutsSuspended(Boolean(visibleCreationPreview));
+    return () => setPageShortcutsSuspended(false);
+  }, [setPageShortcutsSuspended, visibleCreationPreview]);
 
   const shellShortcutSource = useMemo<ShellShortcutSource>(() => {
     const activeScope = globalScope ? remembered : scoped;

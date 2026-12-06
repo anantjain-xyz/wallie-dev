@@ -11,6 +11,7 @@ import {
 } from "react";
 
 import { PlusIcon } from "@/components/shared/icons/plus-icon";
+import { useOptionalWorkspaceShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import {
@@ -202,16 +203,19 @@ export function NewSessionButton({
   workspaceId: string;
 }) {
   const preloads = useRef<Set<string> | null>(null);
+  const shortcuts = useOptionalWorkspaceShortcuts();
+  const shortcutEnabled = shortcuts?.enabled ?? true;
   function preload() {
     if (disabledReason) return;
     preloads.current ??= new Set();
     preloadCreateSessionDialogOnce(preloads.current, { userId, workspaceId, factoryId });
   }
+  const showShortcut = Boolean(appearance) && !disabledReason && shortcutEnabled;
 
   return (
     <button
       aria-describedby={describedBy}
-      aria-keyshortcuts={appearance && !disabledReason ? "c" : undefined}
+      aria-keyshortcuts={showShortcut ? "c" : undefined}
       aria-label="New session"
       className={cn(
         appearance === "quiet" ? "ui-button" : "ui-button-primary",
@@ -232,7 +236,7 @@ export function NewSessionButton({
     >
       <PlusIcon className="h-3.5 w-3.5" />
       <span className={appearance ? undefined : "hidden lg:inline"}>New session</span>
-      {appearance && !disabledReason ? (
+      {showShortcut ? (
         <ShortcutHint
           className="ms-0.5"
           keys={["C"]}

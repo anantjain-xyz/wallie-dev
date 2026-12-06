@@ -209,7 +209,8 @@ export function SessionReviewBar({
     () => sessionSubmitShortcutHint(navigator.platform),
     () => null,
   );
-  const requestChangesEnabled = !(phaseActionBusy || artifactUnverified || exactReviewClosed);
+  const requestChangesEnabled =
+    mode.kind === "reviewable" && !(phaseActionBusy || artifactUnverified || exactReviewClosed);
   const openRequestChanges = useCallback(() => {
     const previous = rejectionArtifactRef.current;
     if (

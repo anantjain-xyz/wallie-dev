@@ -6,6 +6,7 @@ import type { ComponentProps, ReactNode, Ref } from "react";
 import { WorkspaceNavigation } from "@/components/app-shell/navigation-motion";
 import { useOptionalWorkspaceShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
 import type { WorkspaceDestination } from "@/components/app-shell/workspace-location";
+import { shortcutSequenceDescription } from "@/components/app-shell/workspace-shortcuts";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -24,10 +25,6 @@ const DESTINATION_SHORTCUTS: Record<WorkspaceDestination, readonly string[]> = {
   factory: ["G", "F"],
   settings: ["G", ","],
 };
-
-function destinationSequence(id: WorkspaceDestination) {
-  return DESTINATION_SHORTCUTS[id].map((key) => key.toLowerCase());
-}
 
 const navIconPaths = {
   sessions: "M5 4h8M5 8h8m-8 4h8M2.5 4h.1m-.1 4h.1m-.1 4h.1",
@@ -85,7 +82,7 @@ export function WorkspaceNavLinks({
           <Link
             {...getLinkProps(item)}
             aria-current={item.active ? "page" : undefined}
-            aria-keyshortcuts={destinationSequence(item.id).join(" ")}
+            aria-description={shortcutSequenceDescription(keys)}
             className={cn(
               "ui-shell-nav-link w-full min-w-0 gap-2.5",
               item.active && "ui-shell-nav-link-active font-semibold",

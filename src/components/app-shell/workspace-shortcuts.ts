@@ -8,8 +8,12 @@ export type RegisteredShortcut = {
   keys: readonly string[];
   /** Normalized matcher sequence, e.g. ["g", "i"] or ["/"]. */
   sequence: readonly string[];
-  /** WAI-ARIA `aria-keyshortcuts` value, e.g. "g i". */
-  ariaKeyShortcuts: string;
+  /**
+   * WAI-ARIA `aria-keyshortcuts` value. Only set for single-key shortcuts:
+   * `aria-keyshortcuts` has no ordered multi-key form, so chords expose their
+   * sequence through accessible description text instead.
+   */
+  ariaKeyShortcuts?: string;
   enabled?: boolean;
   /** Omitted for reference-only entries (for example ⌘↵ inside a form). */
   onTrigger?: () => void;
@@ -18,7 +22,16 @@ export type RegisteredShortcut = {
 export const SHORTCUT_CHORD_TIMEOUT_MS = 1_000;
 
 export function shortcutAriaKeyShortcuts(sequence: readonly string[]) {
-  return sequence.join(" ");
+  return sequence.length === 1 ? sequence[0] : undefined;
+}
+
+/**
+ * Human-readable description for multi-key chords, e.g. "Shortcut: G then I".
+ * Used as accessible description text because `aria-keyshortcuts` cannot
+ * express an ordered sequence.
+ */
+export function shortcutSequenceDescription(keys: readonly string[]) {
+  return keys.length > 1 ? `Shortcut: ${keys.join(" then ")}` : undefined;
 }
 
 export function normalizeShortcutKey(event: Pick<KeyboardEvent, "key">) {
@@ -45,12 +58,33 @@ export function shouldIgnoreShortcutEvent(
 const EDITABLE_ROLE_SELECTOR =
   '[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"],[role="textbox"],[role="combobox"],[role="searchbox"]';
 
+/**
+ * Inputs that do not accept free text. They can keep shortcuts live so the
+ * shortcuts dialog's own checkbox can toggle `?` closed while focused.
+ */
+const NON_TEXT_INPUT_TYPES = new Set([
+  "button",
+  "checkbox",
+  "color",
+  "file",
+  "hidden",
+  "image",
+  "radio",
+  "range",
+  "reset",
+  "submit",
+]);
+
 export function isEditableShortcutTarget(target: EventTarget | null) {
   if (!target || typeof target !== "object") return false;
   const element = target as HTMLElement;
   if (typeof element.closest !== "function") return false;
   const tag = element.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (tag === "INPUT") {
+    const type = (element as HTMLInputElement).type?.toLowerCase() || "text";
+    if (!NON_TEXT_INPUT_TYPES.has(type)) return true;
+  }
+  if (tag === "TEXTAREA" || tag === "SELECT") return true;
   if (element.isContentEditable) return true;
   return Boolean(element.closest(EDITABLE_ROLE_SELECTOR));
 }

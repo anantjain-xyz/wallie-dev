@@ -11,29 +11,36 @@ const toneClasses: Record<ShortcutHintTone, string> = {
 };
 
 /**
- * Decorative keycap badges. The visible glyphs are always `aria-hidden`; callers
- * expose the binding semantically with `aria-keyshortcuts` on the control.
+ * Decorative keycap badges. By default the visible glyphs are `aria-hidden`;
+ * controls expose the binding semantically with `aria-keyshortcuts`. Pass
+ * `accessible` for informational presentations (the shortcuts dialog and the
+ * chord indicator) where the keys themselves are the content.
  */
 export function ShortcutHint({
+  accessible = false,
   alwaysVisible = false,
   className,
   keys,
+  label,
   tone = "on-control",
 }: {
+  accessible?: boolean;
   alwaysVisible?: boolean;
   className?: string;
   keys: readonly string[];
+  label?: string;
   tone?: ShortcutHintTone;
 }) {
   return (
     <span
-      aria-hidden="true"
+      aria-hidden={accessible ? undefined : true}
       className={cn(
         "inline-flex shrink-0 items-center gap-0.5",
         !alwaysVisible && "hidden sm:inline-flex pointer-coarse:hidden",
         className,
       )}
     >
+      {accessible ? <span className="sr-only">{label ?? keys.join(" then ")}</span> : null}
       {keys.map((key, index) => (
         <kbd
           aria-hidden="true"

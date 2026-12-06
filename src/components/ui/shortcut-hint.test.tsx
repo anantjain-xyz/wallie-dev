@@ -31,4 +31,11 @@ describe("ShortcutHint", () => {
       "bg-control-muted",
     );
   });
+
+  it("exposes the binding as accessible text in informational mode", () => {
+    const html = renderToStaticMarkup(<ShortcutHint accessible keys={["G", "I"]} />);
+    expect(html).not.toMatch(/^<span aria-hidden="true"/u);
+    expect(html).toContain("G then I");
+    expect(html).toContain("sr-only");
+  });
 });

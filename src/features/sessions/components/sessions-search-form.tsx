@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState, type Ref } from "react";
+import { useCallback, useMemo, useRef, useState, type Ref } from "react";
 
 import { useRegisterShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
 import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
@@ -11,6 +11,16 @@ import {
 } from "@/components/ui/filter-controls";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { cn } from "@/lib/utils";
+
+function assignInputRef(ref: Ref<HTMLInputElement>, node: HTMLInputElement | null) {
+  if (typeof ref === "function") {
+    ref(node);
+    return;
+  }
+  if (ref) {
+    (ref as { current: HTMLInputElement | null }).current = node;
+  }
+}
 
 export function useSessionsSearchDraft(appliedQuery: string) {
   const [search, setSearch] = useState({
@@ -63,14 +73,21 @@ export function SessionsSearchForm({
   showClear: boolean;
 }) {
   const [focused, setFocused] = useState(false);
+  const localInputRef = useRef<HTMLInputElement | null>(null);
   const value = draft.trim();
   const disabled = pending || value === appliedQuery.trim();
   const showHint = !focused && draft.length === 0;
   const buttonClass = cn("ui-button shrink-0 px-2.5 md:px-3", FILTER_CONTROL_CLASS);
+  const setInputRef = useCallback(
+    (node: HTMLInputElement | null) => {
+      localInputRef.current = node;
+      assignInputRef(inputRef, node);
+    },
+    [inputRef],
+  );
   const focusSearch = useCallback(() => {
-    const element = typeof inputRef === "function" ? null : inputRef?.current;
-    element?.focus();
-  }, [inputRef]);
+    localInputRef.current?.focus();
+  }, []);
   const searchShortcuts = useMemo<RegisteredShortcut[]>(
     () => [
       {
@@ -113,7 +130,7 @@ export function SessionsSearchForm({
           onChange={(event) => onDraftChange(event.target.value)}
           onFocus={() => setFocused(true)}
           placeholder={placeholder}
-          ref={inputRef}
+          ref={setInputRef}
           trailing={
             showHint ? (
               <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2">

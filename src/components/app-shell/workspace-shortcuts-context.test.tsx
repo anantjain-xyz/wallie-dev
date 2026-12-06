@@ -127,4 +127,30 @@ describe("WorkspaceShortcutsProvider", () => {
     fireEvent.keyDown(document.body, { key: "c" });
     expect(onNewSession).toHaveBeenCalledTimes(1);
   });
+
+  it("dispatches the latest callback even when shortcut metadata is unchanged", async () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const { rerender } = render(<Harness onInbox={vi.fn()} onNewSession={first} />);
+    await waitForRuntime();
+
+    rerender(<Harness onInbox={vi.fn()} onNewSession={second} />);
+    fireEvent.keyDown(document.body, { key: "c" });
+
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the in-memory toggle when storage writes fail", async () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("storage blocked");
+    });
+    render(<Harness onInbox={vi.fn()} onNewSession={vi.fn()} />);
+    await waitForRuntime();
+
+    fireEvent.click(screen.getByRole("button", { name: "enabled" }));
+    expect(screen.getByRole("button", { name: "disabled" })).toBeInTheDocument();
+
+    setItem.mockRestore();
+  });
 });

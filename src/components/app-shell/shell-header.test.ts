@@ -1746,10 +1746,31 @@ describe("ShellHeader keyboard shortcuts", () => {
     expect(within(dialog).getByText("New session")).toBeVisible();
     expect(within(dialog).getByText("Inbox")).toBeVisible();
 
-    fireEvent.keyDown(document.body, { key: "?" });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "?" });
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull(),
     );
+  });
+
+  it("restores focus to the element that opened the shortcuts dialog", async () => {
+    mountShell();
+    await screen.findByRole("link", { name: "Inbox" });
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+
+    const trigger = screen.getByRole("button", { name: "Shortcuts" });
+    trigger.focus();
+    fireEvent.click(trigger);
+    await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).getByRole("button", {
+        name: "Close",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull(),
+    );
+    expect(trigger).toHaveFocus();
   });
 
   it("does not fire shortcuts while typing", async () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
@@ -16,7 +16,7 @@ function ShortcutRows({ shortcuts }: { shortcuts: readonly RegisteredShortcut[] 
         <div className="flex items-center justify-between gap-4 py-1.5" key={shortcut.id}>
           <dt className="min-w-0 text-sm text-foreground">{shortcut.label}</dt>
           <dd className="shrink-0">
-            <ShortcutHint alwaysVisible keys={shortcut.keys} tone="dialog" />
+            <ShortcutHint accessible alwaysVisible keys={shortcut.keys} tone="dialog" />
           </dd>
         </div>
       ))}
@@ -57,6 +57,14 @@ export function KeyboardShortcutsDialog({
     subscribeToNothing,
     () => sessionSubmitShortcutHint(navigator.platform),
     () => null,
+  );
+  // The dialog opens from state rather than a DialogTrigger, so Radix has no
+  // trigger to restore focus to. Remember the element that was focused before
+  // the dialog mounted and restore it on close.
+  const [previouslyFocused] = useState<HTMLElement | null>(() =>
+    typeof document !== "undefined" && document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null,
   );
 
   const page = shortcuts.filter((shortcut) => shortcut.section === "page");
@@ -104,6 +112,11 @@ export function KeyboardShortcutsDialog({
       <DialogContent
         bodyClassName="max-h-[min(70svh,32rem)] space-y-4 overflow-y-auto overscroll-contain"
         data-wallie-shortcuts-dialog=""
+        onCloseAutoFocus={(event) => {
+          if (!previouslyFocused?.isConnected) return;
+          event.preventDefault();
+          previouslyFocused.focus({ preventScroll: true });
+        }}
         title="Keyboard shortcuts"
       >
         <ShortcutSection shortcuts={page} title="On this page" />

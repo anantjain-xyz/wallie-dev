@@ -12,6 +12,7 @@ import {
   isShortcutEnabled,
   normalizeShortcutKey,
   shouldIgnoreShortcutEvent,
+  shortcutAriaKeyShortcuts,
   WorkspaceShortcutMatcher,
   type RegisteredShortcut,
 } from "@/components/app-shell/workspace-shortcuts";
@@ -44,7 +45,12 @@ function ShortcutChordIndicator({
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {options.map((shortcut) => (
           <span className="inline-flex items-center gap-1" key={shortcut.id}>
-            <ShortcutHint alwaysVisible keys={[shortcut.keys[1] ?? shortcut.sequence[1]]} />
+            <ShortcutHint
+              accessible
+              alwaysVisible
+              keys={[shortcut.keys[1] ?? shortcut.sequence[1]]}
+              label={`Shortcut: ${shortcut.keys.join(" then ")}`}
+            />
             <span>{shortcut.label}</span>
           </span>
         ))}
@@ -67,15 +73,18 @@ function buildShellShortcuts(source: ShellShortcutSource): RegisteredShortcut[] 
     label: string,
     keys: readonly string[],
     href: string | undefined,
-  ): RegisteredShortcut => ({
-    ariaKeyShortcuts: keys.map((key) => key.toLowerCase()).join(" "),
-    id,
-    keys,
-    label,
-    onTrigger: href ? () => source.onNavigate(href) : undefined,
-    section: "navigation",
-    sequence: keys.map((key) => key.toLowerCase()),
-  });
+  ): RegisteredShortcut => {
+    const sequence = keys.map((key) => key.toLowerCase());
+    return {
+      ariaKeyShortcuts: shortcutAriaKeyShortcuts(sequence),
+      id,
+      keys,
+      label,
+      onTrigger: href ? () => source.onNavigate(href) : undefined,
+      section: "navigation",
+      sequence,
+    };
+  };
   const shortcuts: RegisteredShortcut[] = [
     {
       ariaKeyShortcuts: "c",
@@ -133,10 +142,13 @@ function buildShellShortcuts(source: ShellShortcutSource): RegisteredShortcut[] 
 export function WorkspaceShortcutsRuntime({
   dialogOpen,
   enabled,
+  getShortcuts,
   onDialogOpenChange,
   onEnabledChange,
   onPendingChange,
   onRegisterShell,
+  onUnregisterShell,
+  pageShortcutsSuspended,
   pathname,
   pendingPrefix,
   resetToken,
@@ -145,10 +157,13 @@ export function WorkspaceShortcutsRuntime({
 }: {
   dialogOpen: boolean;
   enabled: boolean;
+  getShortcuts: () => readonly RegisteredShortcut[];
   onDialogOpenChange: (open: boolean) => void;
   onEnabledChange: (enabled: boolean) => void;
   onPendingChange: (pending: string | null) => void;
   onRegisterShell: (shortcuts: readonly RegisteredShortcut[]) => void;
+  onUnregisterShell: () => void;
+  pageShortcutsSuspended: boolean;
   pathname?: string;
   pendingPrefix: string | null;
   resetToken: number;
@@ -158,8 +173,10 @@ export function WorkspaceShortcutsRuntime({
   const latest = useRef({
     dialogOpen,
     enabled,
+    getShortcuts,
     onDialogOpenChange,
     onPendingChange,
+    pageShortcutsSuspended,
     pathname,
     shortcuts,
   });
@@ -167,8 +184,10 @@ export function WorkspaceShortcutsRuntime({
     latest.current = {
       dialogOpen,
       enabled,
+      getShortcuts,
       onDialogOpenChange,
       onPendingChange,
+      pageShortcutsSuspended,
       pathname,
       shortcuts,
     };
@@ -178,8 +197,20 @@ export function WorkspaceShortcutsRuntime({
     [shellShortcuts],
   );
   useEffect(() => {
-    if (builtShellShortcuts) onRegisterShell(builtShellShortcuts);
-  }, [builtShellShortcuts, onRegisterShell]);
+    if (builtShellShortcuts) {
+      onRegisterShell(builtShellShortcuts);
+    } else {
+      onUnregisterShell();
+    }
+  }, [builtShellShortcuts, onRegisterShell, onUnregisterShell]);
+
+  const visibleShortcuts = useMemo(
+    () =>
+      pageShortcutsSuspended
+        ? shortcuts.filter((shortcut) => shortcut.section !== "page")
+        : shortcuts,
+    [pageShortcutsSuspended, shortcuts],
+  );
 
   const matcherRef = useRef<WorkspaceShortcutMatcher | null>(null);
   useEffect(() => {
@@ -232,7 +263,11 @@ export function WorkspaceShortcutsRuntime({
         return;
       }
 
-      const result = matcherRef.current?.dispatch(key, latest.current.shortcuts);
+      const registered = latest.current.getShortcuts();
+      const dispatchable = latest.current.pageShortcutsSuspended
+        ? registered.filter((shortcut) => shortcut.section !== "page")
+        : registered;
+      const result = matcherRef.current?.dispatch(key, dispatchable);
       if (result === "pending") {
         event.preventDefault();
         return;
@@ -250,14 +285,14 @@ export function WorkspaceShortcutsRuntime({
   return (
     <>
       <span data-shortcuts-runtime="" hidden />
-      <ShortcutChordIndicator pendingPrefix={pendingPrefix} shortcuts={shortcuts} />
+      <ShortcutChordIndicator pendingPrefix={pendingPrefix} shortcuts={visibleShortcuts} />
       {dialogOpen ? (
         <KeyboardShortcutsDialog
           enabled={enabled}
           onEnabledChange={onEnabledChange}
           onOpenChange={onDialogOpenChange}
           open={dialogOpen}
-          shortcuts={shortcuts}
+          shortcuts={visibleShortcuts}
         />
       ) : null}
     </>

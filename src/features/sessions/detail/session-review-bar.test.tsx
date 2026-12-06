@@ -806,4 +806,13 @@ describe("SessionReviewBar keyboard shortcut", () => {
     fireEvent.keyDown(document.body, { key: "r" });
     expect(await screen.findByRole("dialog")).toBeVisible();
   });
+
+  it("does not open Request changes with R when review controls are closed", async () => {
+    renderWithShortcuts({ mode: { kind: "completed", reason: "Session complete" } });
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+
+    fireEvent.keyDown(document.body, { key: "r" });
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
 });

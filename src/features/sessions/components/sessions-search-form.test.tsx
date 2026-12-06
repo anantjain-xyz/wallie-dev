@@ -53,4 +53,34 @@ describe("SessionsSearchForm shortcut", () => {
     render(<Harness draft="c?g" />);
     expect(screen.queryByText("/")).toBeNull();
   });
+
+  it("focuses the search input on / when the caller passes a callback ref", async () => {
+    const ref: { current: HTMLInputElement | null } = { current: null };
+    render(
+      <WorkspaceShortcutsProvider>
+        <SessionsSearchForm
+          accessibleLabel="Search sessions"
+          appliedQuery=""
+          description="Search by title."
+          draft=""
+          inputId="sessions-search-callback"
+          inputRef={(element) => {
+            ref.current = element;
+          }}
+          onClear={() => undefined}
+          onDraftChange={() => undefined}
+          onSearch={() => undefined}
+          pending={false}
+          placeholder="Search sessions…"
+          showClear={false}
+        />
+      </WorkspaceShortcutsProvider>,
+    );
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+
+    fireEvent.keyDown(document.body, { key: "/" });
+
+    expect(ref.current).not.toBeNull();
+    expect(ref.current).toHaveFocus();
+  });
 });

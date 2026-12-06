@@ -1,9 +1,18 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { WorkspaceScopeContext } from "@/components/app-shell/workspace-scope-context";
+import { registerWorkspaceNavigationGuard } from "@/components/app-shell/workspace-navigation-guard";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 import { FactorySelector } from "@/features/factories/factory-selector";
@@ -81,14 +90,16 @@ export function AutomationDraftNavigation({ children }: { children: ReactNode })
     }
   }
 
-  function guard(continueNavigation: () => void, trigger: HTMLElement | null) {
+  const guard = useCallback((continueNavigation: () => void, trigger: HTMLElement | null) => {
     if (!dirtyRef.current) {
       continueNavigation();
       return;
     }
     restoreFocus.current = trigger;
     setDestination({ navigate: continueNavigation });
-  }
+  }, []);
+
+  useEffect(() => registerWorkspaceNavigationGuard(guard), [guard]);
 
   useEffect(() => {
     if (!dirty) return;

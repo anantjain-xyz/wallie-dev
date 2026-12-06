@@ -7,6 +7,8 @@ import {
   isEditableShortcutTarget,
   normalizeShortcutKey,
   shouldIgnoreShortcutEvent,
+  shortcutAriaKeyShortcuts,
+  shortcutSequenceDescription,
   WorkspaceShortcutMatcher,
   type RegisteredShortcut,
 } from "@/components/app-shell/workspace-shortcuts";
@@ -84,6 +86,32 @@ describe("shortcut guards", () => {
 
     expect(isEditableShortcutTarget(document.createElement("button"))).toBe(false);
     expect(isEditableShortcutTarget(null)).toBe(false);
+  });
+
+  it("allows shortcuts from non-text inputs such as the shortcuts checkbox", () => {
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    expect(isEditableShortcutTarget(checkbox)).toBe(false);
+
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    expect(isEditableShortcutTarget(radio)).toBe(false);
+
+    const text = document.createElement("input");
+    text.type = "text";
+    expect(isEditableShortcutTarget(text)).toBe(true);
+
+    const search = document.createElement("input");
+    search.type = "search";
+    expect(isEditableShortcutTarget(search)).toBe(true);
+  });
+
+  it("only publishes aria-keyshortcuts for single-key bindings", () => {
+    expect(shortcutAriaKeyShortcuts(["c"])).toBe("c");
+    expect(shortcutAriaKeyShortcuts(["/"])).toBe("/");
+    expect(shortcutAriaKeyShortcuts(["g", "i"])).toBeUndefined();
+    expect(shortcutSequenceDescription(["G", "I"])).toBe("Shortcut: G then I");
+    expect(shortcutSequenceDescription(["C"])).toBeUndefined();
   });
 
   it("detects blocking overlays and can exempt the shortcuts dialog", () => {
