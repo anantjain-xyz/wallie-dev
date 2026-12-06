@@ -10,6 +10,7 @@ import type { FactorySelectionOption } from "@/features/factories/factory-select
 import {
   parseSettingsCategory,
   SETTINGS_CATEGORY_LINKS,
+  type SettingsCategory,
 } from "@/features/settings/settings-categories";
 import { parseSessionBrowseReturn } from "@/lib/sessions/browse-return";
 
@@ -25,6 +26,8 @@ export type NavigationLink = {
   active: boolean;
   href: string;
   label: string;
+  /** Set on the drawer's Settings pages, so they can consult the Settings leave guard. */
+  settingsCategory?: SettingsCategory;
 };
 
 export type NavigationGroup = {
@@ -159,6 +162,7 @@ export function getGroupedWorkspaceNavigation({
           active: id === currentSettingsCategory,
           href: `${settingsHref}?${new URLSearchParams({ category: id })}`,
           label,
+          settingsCategory: id,
         })),
       },
     ],

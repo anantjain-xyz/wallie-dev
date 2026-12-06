@@ -6,6 +6,7 @@ import { useId, useState } from "react";
 import type {
   DrawerSections,
   NavigationGroup,
+  NavigationLink,
 } from "@/components/app-shell/grouped-workspace-navigation";
 import type { WorkspaceDestination } from "@/components/app-shell/workspace-location";
 import {
@@ -16,6 +17,8 @@ import {
   WorkspaceUtilityLinks,
 } from "@/components/app-shell/workspace-sidebar";
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
+import { DEFAULT_SETTINGS_CATEGORY } from "@/features/settings/settings-categories";
+import { allowSettingsCategoryLeave } from "@/features/settings/settings-leave-guard";
 import { cn } from "@/lib/utils";
 
 // Loaded on demand by the shell header: only the open drawer needs it.
@@ -41,11 +44,19 @@ function DrawerPageLink({
   indent: "page" | "group-page";
   item: ShellNavItem;
   label: string;
-  page: { active: boolean; href: string };
+  page: NavigationLink;
 }) {
+  const { settingsCategory } = page;
   return (
     <Link
       {...getLinkProps({ ...item, active: page.active, href: page.href })}
+      onNavigate={
+        settingsCategory
+          ? (event) => {
+              if (!allowSettingsCategoryLeave(settingsCategory)) event.preventDefault();
+            }
+          : undefined
+      }
       aria-current={page.active ? "page" : undefined}
       className={cn(
         "ui-shell-nav-link min-h-11 w-full min-w-0",
@@ -187,6 +198,14 @@ export function WorkspaceDrawerNavigation({
             const link = (
               <Link
                 {...getLinkProps(item)}
+                onNavigate={
+                  item.id === "settings"
+                    ? (event) => {
+                        if (!allowSettingsCategoryLeave(DEFAULT_SETTINGS_CATEGORY))
+                          event.preventDefault();
+                      }
+                    : undefined
+                }
                 aria-current={item.active ? "page" : undefined}
                 className={cn(
                   "ui-shell-nav-link min-h-11 w-full min-w-0 gap-2.5",
