@@ -517,6 +517,7 @@ export function ColumnChart(props: ColumnChartProps) {
       defaultView={props.defaultView}
       description={props.description}
       legend={autoLegend(series, props.legend, () => "square")}
+      dataKey={JSON.stringify([categories, series.map((item) => item.values)])}
       markCount={categories.length}
       table={categoryTable(props, format, stacked && series.length > 1)}
       title={props.title}
@@ -679,6 +680,7 @@ export function LineChart(props: CategoryProps) {
       defaultView={props.defaultView}
       description={props.description}
       legend={autoLegend(series, props.legend, (item) => (item.dashed ? "dashed" : "line"))}
+      dataKey={JSON.stringify([categories, series.map((item) => item.values)])}
       markCount={categories.length}
       table={categoryTable(props, format, false)}
       title={props.title}
@@ -880,6 +882,7 @@ export function ScatterChart(props: ScatterChartProps) {
       defaultView={props.defaultView}
       description={props.description}
       legend={props.legend ? <Legend items={props.legend} label="Series" /> : null}
+      dataKey={JSON.stringify(points.map((point) => [point.label, point.x, point.y]))}
       markCount={points.length}
       table={table}
       title={props.title}

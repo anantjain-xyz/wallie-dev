@@ -269,6 +269,29 @@ describe("ColumnChart", () => {
     expect(screen.queryByRole("group", { name: "Values in Runs" })).not.toBeInTheDocument();
   });
 
+  it("drops a reading when the plotted data changes", () => {
+    const chart = (values: number[]) => (
+      <ColumnChart categories={categories} series={[{ name: "Runs", values }]} title="Runs" />
+    );
+    const { container, rerender } = render(chart([1, 2, 3]));
+    const readout = screen.getByRole("group", { name: "Values in Runs" });
+    fireEvent.pointerDown(container.querySelectorAll("[data-tip]")[1]!.querySelector("rect")!, {
+      pointerType: "touch",
+    });
+    expect(readout).toHaveTextContent("2 Jan Runs 2");
+
+    rerender(chart([1, 2, 3]));
+    expect(readout).toHaveTextContent("2 Jan Runs 2");
+
+    rerender(chart([5, 6, 7]));
+    expect(readout).toHaveTextContent("Tap for exact values");
+    expect(container.querySelector("[data-selected]")).toBeNull();
+    fireEvent.pointerDown(container.querySelectorAll("[data-tip]")[1]!.querySelector("rect")!, {
+      pointerType: "touch",
+    });
+    expect(readout).toHaveTextContent("2 Jan Runs 6");
+  });
+
   it("keeps the hover tooltip for a mouse", () => {
     const { container } = render(
       <ColumnChart

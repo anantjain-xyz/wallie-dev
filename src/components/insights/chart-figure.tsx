@@ -1,6 +1,14 @@
 "use client";
 
-import { Fragment, useId, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 
 import { ArrowLeftIcon } from "@/components/shared/icons/arrow-left-icon";
 import { ArrowRightIcon } from "@/components/shared/icons/arrow-right-icon";
@@ -62,6 +70,7 @@ function isTouch(event: PointerEvent<HTMLElement>) {
 export function ChartFigure({
   chart,
   className,
+  dataKey,
   defaultView = "chart",
   description,
   legend,
@@ -76,6 +85,8 @@ export function ChartFigure({
   legend?: ReactNode;
   /** How many marks carry `data-tip`; the phone read-out is drawn when there are any. */
   markCount: number;
+  /** Identifies the plotted data; a new value drops a selection made on the old data. */
+  dataKey: string;
   table: ReactNode;
   title: string;
 }) {
@@ -85,6 +96,18 @@ export function ChartFigure({
   const figureRef = useRef<HTMLElement>(null);
   const chartRef = useRef<HTMLDivElement>(null);
   const selectedRef = useRef<Element | null>(null);
+  const [readingKey, setReadingKey] = useState(dataKey);
+  // New data (another period or scorer) reuses the marks, so an old reading would
+  // contradict the plot: drop it during render, and its highlight after commit.
+  if (readingKey !== dataKey) {
+    setReadingKey(dataKey);
+    setReading(null);
+    setTip(null);
+  }
+  useEffect(() => {
+    selectedRef.current?.removeAttribute("data-selected");
+    selectedRef.current = null;
+  }, [dataKey]);
   const titleId = useId();
   const tableId = useId();
   const showTable = view === "table";
