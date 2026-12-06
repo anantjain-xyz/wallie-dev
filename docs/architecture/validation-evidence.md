@@ -300,7 +300,10 @@ an accepted checkpoint.
 Logs and reports leave the ephemeral sandbox before teardown. They are stored
 as private, workspace-scoped objects with immutable metadata and a digest of
 the persisted, redacted bytes. Logs are limited to 64 KiB, reports to 1 MiB each,
-and total captured assets to 4 MiB. Path containment, regular-file checks, and
+and total captured assets to 4 MiB. When a command's combined stdout and stderr
+exceeds 64 KiB, the truncated log is discarded rather than persisting a boundary
+that could split a secret, while the command's observed exit status, clean-checkout
+check, and declared reports still determine its result. Path containment, regular-file checks, and
 UTF-8 text validation prevent reports from following a symlink outside their
 fresh output directory or uploading arbitrary binary data.
 

@@ -171,7 +171,11 @@ function makeDetailData(): SessionReviewData {
   };
 }
 
-function makeListData(summary: SessionSummary, scope: "all" | "archived"): SessionListPageData {
+function makeListData(
+  summary: SessionSummary,
+  scope: "all" | "archived",
+  latestRunStatus: SessionListPageData["sessions"][number]["latestRunStatus"] = null,
+): SessionListPageData {
   return {
     hasAnySession: true,
     hasMore: false,
@@ -179,7 +183,7 @@ function makeListData(summary: SessionSummary, scope: "all" | "archived"): Sessi
     onboarding: null,
     queryState: { cursor: null, query: "", scope, sort: "updated", stageSlug: null },
     scopeFacets: { active: 1, all: 1, archived: 0 },
-    sessions: [{ ...summary, latestRunStatus: null }],
+    sessions: [{ ...summary, latestRunStatus }],
     stageFacets: [{ count: 1, name: "Plan", position: 0, slug: "plan" }],
     totalCount: 1,
     workspace: { id: "workspace-1", name: "Acme", slug: "acme" },
@@ -598,6 +602,31 @@ describe("optimistic session interactions", () => {
     await screen.findByText("Session #1 is not archived.");
     expect(screen.getByRole("link", { name: /Open session #1/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  it("shows Not running when archiving an active session whose archive response parks it", async () => {
+    mocked.fetch.mockResolvedValue(
+      Response.json({
+        archivedAt: null,
+        id: session.id,
+        phaseStatus: "rejected",
+        updatedAt: "2026-07-17T13:00:00.000Z",
+      }),
+    );
+    render(listView(makeListData({ ...session, phaseStatus: "in_progress" }, "all", "running")));
+    expect(document.querySelectorAll('.ui-status[data-status="in_progress"]')).toHaveLength(1);
+
+    fireEvent.keyDown(screen.getByRole("button", { name: "Actions for session #1" }), {
+      key: "ArrowDown",
+    });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Archive session" }));
+    fireEvent.click(screen.getByRole("button", { name: "Archive session" }));
+
+    await screen.findByText("Session #1 is not archived.");
+    const stopped = document.querySelectorAll('.ui-status[data-status="rejected"]');
+    expect(stopped).toHaveLength(1);
+    expect(stopped[0]!.textContent).toBe("Not running");
+    expect(document.querySelectorAll('.ui-status[data-status="in_progress"]')).toHaveLength(0);
   });
 
   it("keeps the detail session active when the archive response is already active", async () => {
