@@ -48,19 +48,7 @@ export function SessionImageAttachments({
   }
 
   return (
-    <div
-      aria-label="Attachments"
-      className="border-t border-border"
-      onDragOver={(event) => {
-        event.preventDefault();
-      }}
-      onDrop={(event) => {
-        event.preventDefault();
-        if (disabled || atLimit) return;
-        acceptFiles(event.dataTransfer.files);
-      }}
-      role="group"
-    >
+    <div aria-label="Attachments" className="border-t border-border" role="group">
       {images.length > 0 ? (
         <ul className="space-y-2 px-2 pt-2" aria-live="polite">
           {images.map((image) => (

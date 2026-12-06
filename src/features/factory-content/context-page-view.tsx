@@ -256,6 +256,7 @@ function ContextSourceList({
                 Back to first page
               </Link>
             }
+            illustration="page-end"
             title="No more sources"
           />
         </ContentSection>
@@ -270,6 +271,7 @@ function ContextSourceList({
         {canAdd ? (
           <EmptyState
             description="Add a Markdown or text file from a repository this factory can read."
+            illustration="blueprint"
             title="No context sources yet"
           >
             <div className="scroll-mt-24 p-4 sm:p-5" id="add-context-source" tabIndex={-1}>
@@ -303,6 +305,7 @@ function ContextSourceList({
                 : "This factory can’t read any repository yet. In Access, check that an execution grant lists the repository under Read-only repositories. Ask a workspace owner or admin to fix the GitHub connection if needed."
             }
             id="add-context-source"
+            illustration="blueprint"
             title="No context sources yet"
           />
         )}
@@ -694,10 +697,13 @@ function ContextSourceSteps({
               })}
             </ul>
           ) : (
-            <div className="space-y-1 p-4 sm:p-5">
-              <p className="font-medium text-foreground">No saved revisions</p>
-              <p className="type-secondary text-muted">Sync the source to save the first one.</p>
-            </div>
+            <EmptyState
+              density="compact"
+              description="Sync the source to save the first one."
+              illustration="memory-notes"
+              surface="embedded"
+              title="No saved revisions"
+            />
           )}
           {data.nextRevision && (
             <div className="px-4 py-3 sm:px-5">

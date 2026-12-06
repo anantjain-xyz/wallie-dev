@@ -323,6 +323,7 @@ async function ScorersPage({
           <EmptyState
             action={newScorer}
             description="A scorer grades a sample of finished runs against a rubric you write. Create one, pin its revision in a release, then review its results here."
+            illustration="blueprint"
             title="No scorers in this factory yet."
           >
             {canEdit ? (
@@ -425,8 +426,18 @@ async function ScorersPage({
                 );
               })
             ) : (
-              <li className="type-secondary px-4 py-5 text-muted sm:px-5">
-                {after.data ? "No scorers on this page." : "No scorers match this search."}
+              <li>
+                <EmptyState
+                  density="compact"
+                  description={
+                    after.data
+                      ? "You’ve reached the end of the scorer list."
+                      : "Try a broader search or clear the filters to see every scorer."
+                  }
+                  illustration={after.data ? "page-end" : "search-empty"}
+                  surface="embedded"
+                  title={after.data ? "No scorers on this page." : "No scorers match this search."}
+                />
               </li>
             )}
           </ListSheet>

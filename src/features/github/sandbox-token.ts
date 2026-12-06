@@ -32,7 +32,7 @@ export async function mintSandboxRepositoryToken(input: {
   const { App } = await import("@octokit/app");
   input.signal?.throwIfAborted();
   const app = new App(resolveGitHubAppConfig());
-  const { data } = await app.octokit.request(
+  const { data, status } = await app.octokit.request(
     "POST /app/installations/{installation_id}/access_tokens",
     {
       installation_id: input.installationId,
@@ -45,8 +45,14 @@ export async function mintSandboxRepositoryToken(input: {
           : input.purpose === "pull-request-read"
             ? { contents: "read", pull_requests: "read" }
             : { contents: "read" },
-      ...(input.signal ? { request: { signal: input.signal, redirect: "error" } } : {}),
+      // workerd throws on `redirect: "error"` before sending anything. Take the
+      // redirect response unfollowed instead and refuse it below.
+      ...(input.signal ? { request: { signal: input.signal, redirect: "manual" } } : {}),
     },
   );
+  // Octokit treats an unfollowed redirect as success and parses its body, so
+  // a 3xx must never supply the token.
+  if (status >= 300 || typeof data.token !== "string" || !data.token)
+    throw new Error("GitHub did not issue a sandbox repository token.");
   return data.token;
 }

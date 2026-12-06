@@ -108,9 +108,11 @@ export function useSessionCreationDestination(
         if (controller.signal.aborted) return;
         setState((current) => ({
           ...current,
-          // Keep optimistic or previously loaded factories during a failed refresh.
+          // Keep usable optimistic or previously loaded factories during a failed
+          // refresh. An empty list cannot support creation, so surface the failure
+          // there to keep the retry action reachable.
           error:
-            current.factories === null
+            current.factories === null || current.factories.length === 0
               ? error instanceof Error
                 ? error.message
                 : "Couldn’t load factories."
@@ -131,6 +133,7 @@ export function useSessionCreationDestination(
       ? scope.factory
       : factories?.find(({ id }) => id.toLowerCase() === selectedId);
   const error = state.settledTrigger === refreshTrigger ? state.error : null;
+  const factoriesSupportCreation = factories !== null && factories.length > 0;
 
   return {
     catalogReady: !editable || factories !== null,
@@ -140,7 +143,7 @@ export function useSessionCreationDestination(
       }
     },
     editable,
-    error: factories === null ? error : null,
+    error: factoriesSupportCreation ? null : error,
     factories,
     factory,
     isLoading: editable && factories === null && !error,

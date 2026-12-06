@@ -134,6 +134,42 @@ describe("sandbox repository tokens", () => {
     );
   });
 
+  it("asks for redirects unfollowed, in the only refusal mode workerd accepts", async () => {
+    const { signal } = new AbortController();
+    await mintSandboxRepositoryToken({
+      installationId: 123,
+      repositoryFullName: "acme/app",
+      repositoryId: 777,
+      purpose: "execution",
+      signal,
+    });
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      "POST /app/installations/{installation_id}/access_tokens",
+      {
+        installation_id: 123,
+        repository_ids: [777],
+        permissions: { contents: "write", pull_requests: "write" },
+        request: { signal, redirect: "manual" },
+      },
+    );
+  });
+
+  it.each([
+    ["an unfollowed redirect", { status: 302, data: { token: "redirected-token" } }],
+    ["a response without a token", { status: 201, data: {} }],
+    ["an empty token", { status: 201, data: { token: "" } }],
+  ])("refuses %s instead of returning a token", async (_, response) => {
+    request.mockResolvedValue(response);
+    await expect(
+      mintSandboxRepositoryToken({
+        installationId: 123,
+        repositoryFullName: "acme/app",
+        purpose: "execution",
+        signal: new AbortController().signal,
+      }),
+    ).rejects.toThrow("GitHub did not issue a sandbox repository token.");
+  });
+
   it.each([0, -1, NaN, Infinity, 1.5])(
     "rejects numeric repository identity %j without issuing a token",
     async (repositoryId) => {

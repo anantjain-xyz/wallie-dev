@@ -450,6 +450,7 @@ Fill in the required values. Integration variables can be left blank until you c
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Yes      | Supabase anon / publishable key                                                                                                                            |
 | `SUPABASE_SECRET_KEY`                  | Yes      | Supabase service role key                                                                                                                                  |
 | `WALLIE_ENCRYPTION_KEY`                | Yes      | Hex (64+ chars) or base64 (43+ chars) secret used for AES-256-GCM at-rest encryption                                                                       |
+| `WALLIE_HCAPTCHA_SITE_KEY`             | No       | hCaptcha site key for the sign-in CAPTCHA. Leave unset locally; see the self-hosting guide before enabling it.                                             |
 | `GITHUB_APP_ID`                        | GitHub   | GitHub App "General" -> "App ID"                                                                                                                           |
 | `GITHUB_APP_CLIENT_ID`                 | GitHub   | GitHub App Client ID for installation ownership authorization                                                                                              |
 | `GITHUB_APP_CLIENT_SECRET`             | GitHub   | GitHub App client secret (server only)                                                                                                                     |
@@ -464,7 +465,7 @@ Fill in the required values. Integration variables can be left blank until you c
 | `WALLIE_TIMING_LOGS`                   | No       | Set to `1` in a canary to emit server-loader timing logs.                                                                                                  |
 | `WALLIE_TIMING_LOG_PATH`               | No       | Optional JSONL file for those records. A write failure does not fail the request.                                                                          |
 | `WORKER_MAX_CONCURRENT_JOBS`           | No       | Maximum jobs one worker process runs concurrently (default `10`); per-workspace limits still apply.                                                        |
-| `WORKER_JOB_TIMEOUT_MS`                | No       | Hard deadline per claimed attempt, including setup and cleanup (default `1800000`; positive integer up to 30 minutes).                                     |
+| `WORKER_JOB_TIMEOUT_MS`                | No       | Hard deadline per claimed attempt, including setup and cleanup (default `1800000`; positive integer up to 24 hours, within every connected sandbox plan).  |
 
 Generate `WALLIE_ENCRYPTION_KEY` with e.g. `openssl rand -hex 32`.
 

@@ -1,6 +1,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import {
+  EmptyStateIllustrationGraphic,
+  type EmptyStateIllustration,
+} from "@/components/ui/empty-state-illustrations";
 import { cn } from "@/lib/utils";
 
 /**
@@ -154,12 +158,15 @@ export function SectionPanel({
 export function ListSheet({
   children,
   className,
+  empty,
   footer,
   header,
   label,
 }: {
-  children: ReactNode;
+  children?: ReactNode;
   className?: string;
+  /** Rendered in place of the row list when the sheet has no rows. */
+  empty?: ReactNode;
   footer?: ReactNode;
   header?: ReactNode;
   label?: string;
@@ -168,7 +175,7 @@ export function ListSheet({
   return (
     <Sheet aria-label={label} className={cn("ui-sheet min-w-0 divide-y divide-border", className)}>
       {header ? <div className="px-4 py-4 sm:px-5">{header}</div> : null}
-      <ul className="divide-y divide-border">{children}</ul>
+      {empty ? empty : <ul className="divide-y divide-border">{children}</ul>}
       {footer ? (
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
           {footer}
@@ -249,34 +256,82 @@ export function ListRow({
 }
 
 /**
- * The empty state, as its own sheet: replace the section's list with it. One
- * line naming what is missing, one sentence, and the one primary button in
- * `action`. `children` follow below a rule in the same sheet (a preset list,
- * a first form); give them their own padding (`p-4 sm:p-5` or rows).
+ * The empty state, as its own sheet by default: replace the section's list with
+ * it. A centered illustration, one line naming what is missing, one sentence,
+ * and the one primary button in `action`. `surface="embedded"` drops its own
+ * sheet chrome so it can sit inside an existing card, table, or `ListSheet`.
+ * `children` follow below a rule in the same sheet (a preset list, a first
+ * form); give them their own padding (`p-4 sm:p-5` or rows).
  */
 export function EmptyState({
   action,
   children,
   className,
+  density = "default",
   description,
+  headingAs = "p",
   id,
+  illustration,
+  status = false,
+  surface = "sheet",
   title,
 }: {
   action?: ReactNode;
   children?: ReactNode;
   className?: string;
+  /** `compact` tightens spacing and shrinks the graphic for nested sections. */
+  density?: "default" | "compact";
   description?: ReactNode;
+  /** Semantic element for the title. Defaults to a paragraph. */
+  headingAs?: "h2" | "h3" | "p";
   id?: string;
+  /** A named illustration preset, or a custom node to render above the title. */
+  illustration?: EmptyStateIllustration | ReactNode;
+  /** Announces the title text as a live status (e.g. before/after a refresh). */
+  status?: boolean;
+  /** `sheet` draws its own bordered surface; `embedded` sits inside one. */
+  surface?: "sheet" | "embedded";
   title: ReactNode;
 }) {
+  const TitleTag = headingAs;
+  const compact = density === "compact";
+  const graphic =
+    typeof illustration === "string" ? (
+      <EmptyStateIllustrationGraphic
+        name={illustration as EmptyStateIllustration}
+        size={compact ? "compact" : "default"}
+      />
+    ) : (
+      illustration
+    );
+
   return (
-    <div className={cn("ui-sheet min-w-0 divide-y divide-border", className)} id={id}>
-      <div className="space-y-3 p-4 sm:p-5">
-        <p className="font-medium text-foreground">{title}</p>
+    <div
+      className={cn("min-w-0 divide-y divide-border", surface === "sheet" && "ui-sheet", className)}
+      id={id}
+    >
+      <div
+        className={cn(
+          "flex flex-col items-center text-center",
+          compact ? "px-4 py-7 sm:px-6 sm:py-8" : "px-6 py-10 sm:px-8 sm:py-12",
+        )}
+      >
+        {graphic ? <div className="mb-3.5 flex items-center justify-center">{graphic}</div> : null}
+        <TitleTag
+          className={cn(
+            "text-foreground",
+            compact ? "text-sm font-semibold" : "text-[15px] font-semibold",
+          )}
+          role={status ? "status" : undefined}
+        >
+          {title}
+        </TitleTag>
         {description ? (
-          <p className="type-secondary max-w-[65ch] text-muted">{description}</p>
+          <p className="type-secondary mt-1.5 max-w-[46ch] text-muted">{description}</p>
         ) : null}
-        {action ? <div className="flex flex-wrap items-center gap-2">{action}</div> : null}
+        {action ? (
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">{action}</div>
+        ) : null}
       </div>
       {children}
     </div>

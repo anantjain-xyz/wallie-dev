@@ -25,6 +25,10 @@ import {
   NewSessionButton,
 } from "@/components/app-shell/new-session-action";
 import {
+  type SessionsViewPreference,
+  useRememberedSessionsView,
+} from "@/components/app-shell/sessions-view-preference";
+import {
   readSessionLaunchActivation,
   resolveSessionReturnTo,
   sessionLaunchHref,
@@ -181,6 +185,12 @@ export function ShellHeader({
   const pipelineHref = workspaceBasePath(workspace.slug);
   const sessionsHref = workspaceSessionsPath(workspace.slug);
   const location = matchWorkspaceLocation(pathname, workspace.slug);
+  const activeSessionsView: SessionsViewPreference | null =
+    location?.route === "board"
+      ? "board"
+      : location?.route === "sessions" && !location.detail && searchParams?.get("create") !== "1"
+        ? "list"
+        : null;
   const factoryRequest = readFactoryRequest(searchParams);
   const scopeLocationKey = workspaceScopeLocationKey(
     pathname,
@@ -219,11 +229,13 @@ export function ShellHeader({
     viewerId,
     workspaceId: workspace.id,
   });
+  const preferredSessionsView = useRememberedSessionsView(activeSessionsView);
   const { activeItem, groups, sidebar, tabs } = getGroupedWorkspaceNavigation({
     canManageDefinition: canManageFactoryDefinition,
     factories: currentFactories,
     pathname,
     preferRememberedScope: globalScope,
+    preferredSessionsView,
     returnTo: returnParam,
     scope: globalScope ? remembered : scoped,
     workspaceSlug: workspace.slug,

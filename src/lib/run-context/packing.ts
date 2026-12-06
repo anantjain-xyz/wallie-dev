@@ -40,6 +40,19 @@ export class RunContextRequiredInputTooLargeError extends Error {
   }
 }
 
+export class RunContextArtifactTooLargeError extends Error {
+  constructor(
+    stageName: string,
+    readonly artifactUtf8Bytes: number,
+    readonly availableUtf8Bytes: number,
+  ) {
+    super(
+      `${stageName} produced a ${artifactUtf8Bytes.toLocaleString("en")}-byte artifact, but later attempts can carry only ${availableUtf8Bytes.toLocaleString("en")} more bytes of required context. No artifact was created.`,
+    );
+    this.name = "RunContextArtifactTooLargeError";
+  }
+}
+
 export function packRunContext(input: {
   requiredInputs: readonly { key: string; body: string }[];
   retrieval: Awaited<ReturnType<typeof retrieveFactoryContextDocuments>>;

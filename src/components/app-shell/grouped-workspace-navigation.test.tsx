@@ -278,4 +278,58 @@ describe("grouped workspace navigation", () => {
     });
     expect(tabs.every(({ href }) => href.endsWith(`?factory=${request}`))).toBe(true);
   });
+
+  it.each([
+    ["Inbox", "/w/tandem/inbox"],
+    ["Insights", "/w/tandem/analytics"],
+    ["Factory", "/w/tandem/factory"],
+    ["Settings", "/w/tandem/settings"],
+    ["a session detail page", "/w/tandem/sessions/112"],
+  ])("routes Sessions to Board from %s when the preference is board", (_label, pathname) => {
+    const { sidebar } = nav({ pathname, preferredSessionsView: "board" });
+    expect(sidebar.find(({ id }) => id === "sessions")?.href).toBe("/w/tandem?factory=mobile");
+  });
+
+  it.each([
+    ["Inbox", "/w/tandem/inbox"],
+    ["Insights", "/w/tandem/analytics"],
+    ["Factory", "/w/tandem/factory"],
+    ["Settings", "/w/tandem/settings"],
+    ["a session detail page", "/w/tandem/sessions/112"],
+  ])("routes Sessions to List from %s when the preference is list", (_label, pathname) => {
+    const { sidebar } = nav({ pathname, preferredSessionsView: "list" });
+    expect(sidebar.find(({ id }) => id === "sessions")?.href).toBe(
+      "/w/tandem/sessions?factory=mobile",
+    );
+  });
+
+  it("defaults the Sessions entry to List when no preference is provided", () => {
+    const { sidebar } = nav({ pathname: "/w/tandem/inbox" });
+    expect(sidebar.find(({ id }) => id === "sessions")?.href).toBe(
+      "/w/tandem/sessions?factory=mobile",
+    );
+  });
+
+  it("keeps the current browse route regardless of the remembered preference", () => {
+    expect(
+      nav({ pathname: "/w/tandem", preferredSessionsView: "list" }).sidebar.find(
+        ({ id }) => id === "sessions",
+      )?.href,
+    ).toBe("/w/tandem?factory=mobile");
+    expect(
+      nav({ pathname: "/w/tandem/sessions", preferredSessionsView: "board" }).sidebar.find(
+        ({ id }) => id === "sessions",
+      )?.href,
+    ).toBe("/w/tandem/sessions?factory=mobile");
+  });
+
+  it("honors the preference for an Inbox-origin session review", () => {
+    const { activeItem, sidebar } = nav({
+      pathname: "/w/tandem/sessions/112",
+      preferredSessionsView: "board",
+      returnTo: "/w/tandem/inbox?factory=all",
+    });
+    expect(activeItem?.id).toBe("inbox");
+    expect(sidebar.find(({ id }) => id === "sessions")?.href).toBe("/w/tandem?factory=mobile");
+  });
 });

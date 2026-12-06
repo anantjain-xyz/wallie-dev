@@ -7,7 +7,13 @@ import { renderMarkdown } from "@/components/shared/markdown-content.server";
 import { TimeDisplay } from "@/components/shared/time-display";
 import { BackLink } from "@/components/ui/back-link";
 import { MetadataItem, MetadataList, PageContainer, PageHeader } from "@/components/ui/page-shell";
-import { ContentSection, ListGroup, ListRow, ListSheet } from "@/components/ui/page-sections";
+import {
+  ContentSection,
+  EmptyState,
+  ListGroup,
+  ListRow,
+  ListSheet,
+} from "@/components/ui/page-sections";
 import { Status } from "@/components/ui/status";
 import {
   MemoryEditScope,
@@ -209,20 +215,19 @@ function libraryLine(item: MemoryListItem, list: MemoryList) {
 
 function FirstRunSheet({ readLimit, runsPath }: { readLimit: number; runsPath: string }) {
   return (
-    <section
-      aria-labelledby="memory-empty-heading"
-      className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5"
+    <EmptyState
+      action={
+        <Link className="ui-button ui-button-primary" href={runsPath}>
+          Browse runs
+        </Link>
+      }
+      description="Agents can propose a note when a run teaches them something worth keeping. New sessions read a note only after you approve it."
+      headingAs="h2"
+      id="memory-empty-heading"
+      illustration="memory-notes"
+      title="No notes yet"
     >
-      <div className="space-y-2">
-        <h2 className="font-medium text-foreground" id="memory-empty-heading">
-          No notes yet
-        </h2>
-        <p className="type-secondary max-w-[65ch] text-muted">
-          Agents can propose a note when a run teaches them something worth keeping. New sessions
-          read a note only after you approve it.
-        </p>
-      </div>
-      <ol className="type-secondary max-w-[65ch] space-y-2 text-muted">
+      <ol className="type-secondary max-w-[65ch] space-y-2 p-4 text-muted sm:p-5">
         {[
           <>
             Open a finished run that shows{" "}
@@ -242,10 +247,7 @@ function FirstRunSheet({ readLimit, runsPath }: { readLimit: number; runsPath: s
           </li>
         ))}
       </ol>
-      <Link className="ui-button ui-button-primary" href={runsPath}>
-        Browse runs
-      </Link>
-    </section>
+    </EmptyState>
   );
 }
 
@@ -812,9 +814,12 @@ export function MemoryPageView({
                   ))}
                 </ListSheet>
               ) : (
-                <p className="ui-sheet type-secondary min-w-0 px-4 py-4 text-muted sm:px-5">
-                  Nothing to review.
-                </p>
+                <EmptyState
+                  density="compact"
+                  description="Approved and rejected proposals will show up here for a final look."
+                  illustration="memory-notes"
+                  title="Nothing to review."
+                />
               )}
             </ContentSection>
             <ContentSection
@@ -901,26 +906,39 @@ export function MemoryPageView({
                     ) : null}
                   </>
                 ) : (
-                  <li className="space-y-2 px-4 py-4 sm:px-5">
-                    <p className="font-medium text-foreground">
-                      {query.after
-                        ? "No more notes"
-                        : query.q
-                          ? "No matching notes"
-                          : "No notes in the library yet"}
-                    </p>
-                    {query.after ? (
-                      <Link
-                        className="ui-button"
-                        href={workspaceMemoryPath(workspaceSlug, { ...factoryQuery, q: query.q })}
-                      >
-                        Back to first page
-                      </Link>
-                    ) : query.q ? null : (
-                      <p className="type-secondary text-muted">
-                        Approved and rejected notes appear here.
-                      </p>
-                    )}
+                  <li>
+                    <EmptyState
+                      action={
+                        query.after ? (
+                          <Link
+                            className="ui-button"
+                            href={workspaceMemoryPath(workspaceSlug, {
+                              ...factoryQuery,
+                              q: query.q,
+                            })}
+                          >
+                            Back to first page
+                          </Link>
+                        ) : undefined
+                      }
+                      density="compact"
+                      description={
+                        query.q || query.after
+                          ? undefined
+                          : "Approved and rejected notes appear here."
+                      }
+                      illustration={
+                        query.after ? "page-end" : query.q ? "search-empty" : "memory-notes"
+                      }
+                      surface="embedded"
+                      title={
+                        query.after
+                          ? "No more notes"
+                          : query.q
+                            ? "No matching notes"
+                            : "No notes in the library yet"
+                      }
+                    />
                   </li>
                 )}
               </ListSheet>

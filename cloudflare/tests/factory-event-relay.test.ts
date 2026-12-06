@@ -9,21 +9,46 @@ const config = {
   WALLIE_FACTORY_EVENT_DISPATCH_RELAY_SECRET: secret,
 };
 
-afterEach(() => vi.restoreAllMocks());
+/** Build a real Request, as the runtime's fetch does, so workerd validates its options. */
+function stubRelay(response: () => Response) {
+  const requests: Request[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      requests.push(new Request(input, init));
+      return response();
+    }),
+  );
+  return requests;
+}
+
+afterEach(() => vi.unstubAllGlobals());
 
 it("uses the fixed authenticated Node operation from Workerd without sending data", async () => {
-  const send = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+  const requests = stubRelay(() => new Response(null, { status: 204 }));
   await requestFactoryEventDispatch(config);
-  expect(send).toHaveBeenCalledExactlyOnceWith(url, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${secret}` },
-    redirect: "error",
-    signal: expect.any(AbortSignal),
-  });
+  expect(requests).toHaveLength(1);
+  const [request] = requests;
+  expect(request?.url).toBe(url);
+  expect(request?.method).toBe("POST");
+  expect(request?.headers.get("Authorization")).toBe(`Bearer ${secret}`);
+  expect(request?.redirect).toBe("manual");
+  expect(request?.signal).toBeInstanceOf(AbortSignal);
+  expect(request?.body).toBeNull();
+});
+
+it("refuses a redirected relay without following it", async () => {
+  const requests = stubRelay(
+    () => new Response(null, { status: 307, headers: { Location: "https://wallie.example/" } }),
+  );
+  await expect(requestFactoryEventDispatch(config)).rejects.toThrow(
+    "The event dispatch relay could not complete.",
+  );
+  expect(requests).toHaveLength(1);
 });
 
 it("fails closed for an unconfigured, wrong-path or unavailable relay", async () => {
-  const send = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 503 }));
+  const requests = stubRelay(() => new Response(null, { status: 503 }));
   await requestFactoryEventDispatch({});
   await expect(
     requestFactoryEventDispatch({
@@ -34,9 +59,9 @@ it("fails closed for an unconfigured, wrong-path or unavailable relay", async ()
   await expect(
     requestFactoryEventDispatch({ WALLIE_FACTORY_EVENT_DISPATCH_RELAY_URL: url }),
   ).rejects.toThrow("The event dispatch relay is unavailable.");
-  expect(send).not.toHaveBeenCalled();
+  expect(requests).toHaveLength(0);
   await expect(requestFactoryEventDispatch(config)).rejects.toThrow(
     "The event dispatch relay could not complete.",
   );
-  expect(send).toHaveBeenCalledOnce();
+  expect(requests).toHaveLength(1);
 });

@@ -13,6 +13,7 @@ import {
   preloadCreateSessionDialogOnce,
 } from "@/components/app-shell/new-session-action";
 import { prefetchShellNavHrefOnIntent, ShellHeader } from "@/components/app-shell/shell-header";
+import { SESSIONS_VIEW_STORAGE_KEY } from "@/components/app-shell/sessions-view-preference";
 import {
   matchWorkspaceLocation,
   readFactoryRequest,
@@ -1223,6 +1224,121 @@ describe("ShellHeader", () => {
       );
     },
   );
+
+  it("sticks the Sessions nav to Board after visiting Board, across destinations", async () => {
+    mocked.pathname = "/w/acme-corp";
+    mocked.searchParams = new URLSearchParams("factory=all");
+    const view = mountShell();
+    await waitFor(() =>
+      expect(window.localStorage.getItem(SESSIONS_VIEW_STORAGE_KEY)).toBe("board"),
+    );
+
+    mocked.pathname = "/w/acme-corp/inbox";
+    view.rerender(shellElement());
+    expect(screen.getByRole("link", { name: "Sessions" })).toHaveAttribute(
+      "href",
+      "/w/acme-corp?factory=all",
+    );
+
+    mocked.pathname = "/w/acme-corp/analytics";
+    view.rerender(shellElement());
+    expect(screen.getByRole("link", { name: "Sessions" })).toHaveAttribute(
+      "href",
+      "/w/acme-corp?factory=all",
+    );
+
+    mocked.pathname = "/w/acme-corp/factory";
+    view.rerender(shellElement());
+    expect(screen.getByRole("link", { name: "Sessions" })).toHaveAttribute(
+      "href",
+      "/w/acme-corp?factory=all",
+    );
+
+    mocked.pathname = "/w/acme-corp/settings";
+    mocked.searchParams = new URLSearchParams();
+    view.rerender(shellElement());
+    expect(screen.getByRole("link", { name: "Sessions" })).toHaveAttribute(
+      "href",
+      "/w/acme-corp?lastFactory=all",
+    );
+  });
+
+  it("sticks the Sessions nav to List after visiting List", async () => {
+    mocked.pathname = "/w/acme-corp/sessions";
+    mocked.searchParams = new URLSearchParams("factory=all");
+    const view = mountShell();
+    await waitFor(() =>
+      expect(window.localStorage.getItem(SESSIONS_VIEW_STORAGE_KEY)).toBe("list"),
+    );
+
+    mocked.pathname = "/w/acme-corp/inbox";
+    view.rerender(shellElement());
+    expect(screen.getByRole("link", { name: "Sessions" })).toHaveAttribute(
+      "href",
+      "/w/acme-corp/sessions?factory=all",
+    );
+  });
+
+  it("does not overwrite a stored Board preference from a detail or create launch URL", async () => {
+    window.localStorage.setItem(SESSIONS_VIEW_STORAGE_KEY, "board");
+    mocked.pathname = "/w/acme-corp/sessions/42";
+    mocked.searchParams = new URLSearchParams();
+    const view = render(shellElement({}, "Detail", { resourceFactoryId: creationFactory.id }));
+    await waitFor(() =>
+      expect(window.localStorage.getItem(SESSIONS_VIEW_STORAGE_KEY)).toBe("board"),
+    );
+    expect(screen.getByRole("link", { name: "Sessions" })).toHaveAttribute(
+      "href",
+      "/w/acme-corp?factory=factory-1",
+    );
+
+    mocked.pathname = "/w/acme-corp/sessions";
+    mocked.searchParams = new URLSearchParams({ factory: creationFactory.id, create: "1" });
+    view.rerender(shellElement());
+    await waitFor(() =>
+      expect(window.localStorage.getItem(SESSIONS_VIEW_STORAGE_KEY)).toBe("board"),
+    );
+  });
+
+  it("uses the remembered Board target in the mobile drawer", async () => {
+    window.localStorage.setItem(SESSIONS_VIEW_STORAGE_KEY, "board");
+    mocked.pathname = "/w/acme-corp/inbox";
+    mocked.searchParams = new URLSearchParams("factory=all");
+    mountShell();
+    fireEvent.click(screen.getByRole("button", { name: "Workspace navigation: Inbox" }));
+    const drawer = await screen.findByRole("dialog", { name: "Workspace pages" });
+    expect(within(drawer).getByRole("link", { name: "Sessions" })).toHaveAttribute(
+      "href",
+      "/w/acme-corp?factory=all",
+    );
+  });
+
+  it("updates the Sessions link in place on a cross-tab storage event", async () => {
+    mocked.pathname = "/w/acme-corp/inbox";
+    mocked.searchParams = new URLSearchParams("factory=all");
+    mountShell();
+    expect(screen.getByRole("link", { name: "Sessions" })).toHaveAttribute(
+      "href",
+      "/w/acme-corp/sessions?factory=all",
+    );
+
+    act(() => {
+      window.localStorage.setItem(SESSIONS_VIEW_STORAGE_KEY, "board");
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: SESSIONS_VIEW_STORAGE_KEY,
+          newValue: "board",
+        }),
+      );
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole("link", { name: "Sessions" })).toHaveAttribute(
+        "href",
+        "/w/acme-corp?factory=all",
+      ),
+    );
+  });
 
   it("shows Insights views as a tab row above the page, with no second sidebar, on detail pages", async () => {
     mocked.pathname = "/w/acme-corp/failure-groups/cohort-1";

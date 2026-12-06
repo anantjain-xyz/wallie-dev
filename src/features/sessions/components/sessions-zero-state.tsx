@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { PlusIcon } from "@/components/shared/icons/plus-icon";
+import { EmptyState } from "@/components/ui/page-sections";
 import {
   shouldShowOnboardingResumeCta,
   type OnboardingResumeState,
@@ -33,26 +34,9 @@ export function SessionsZeroState({
   const hasArchivedSessions = variant === "archived";
 
   return (
-    <div
-      className={cn(
-        "ui-sheet flex flex-col items-center border-dashed px-6 py-16 text-center",
-        className,
-      )}
-    >
-      <p className="text-[14px] font-semibold text-foreground">
-        {hasArchivedSessions ? "No unarchived sessions" : "No sessions yet"}
-      </p>
-      <p className="mt-2 max-w-sm text-[13px] leading-5 text-muted">
-        {hasArchivedSessions
-          ? shouldResumeSetup
-            ? "All sessions are archived. Finish setup to start a session."
-            : "All sessions are archived."
-          : shouldResumeSetup
-            ? "Set up this workspace to start sessions."
-            : "Start from a prompt."}
-      </p>
-      <div className="mt-5">
-        {shouldResumeSetup ? (
+    <EmptyState
+      action={
+        shouldResumeSetup ? (
           <Link className="ui-button-primary min-h-9" href={workspaceOnboardingPath(workspaceSlug)}>
             Resume setup
           </Link>
@@ -64,8 +48,22 @@ export function SessionsZeroState({
             <PlusIcon className="h-3.5 w-3.5" />
             New session
           </Link>
-        )}
-      </div>
-    </div>
+        )
+      }
+      className={cn("border-dashed", className)}
+      description={
+        hasArchivedSessions
+          ? shouldResumeSetup
+            ? "Everything’s neatly archived. Finish setup to start a session."
+            : "Everything’s neatly archived. Nothing left to review here."
+          : shouldResumeSetup
+            ? "Set up this workspace to start sessions."
+            : "Start from a prompt. Wallie will take it stage by stage."
+      }
+      illustration="sessions-idle"
+      title={
+        hasArchivedSessions ? "Everything’s neatly archived" : "No sessions yet—ready to build?"
+      }
+    />
   );
 }

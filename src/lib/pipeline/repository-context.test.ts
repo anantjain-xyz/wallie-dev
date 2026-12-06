@@ -126,7 +126,7 @@ describe("factory repository context", () => {
       });
       expect(fetchHead).toHaveBeenCalledWith(
         `https://api.github.com/repositories/123/commits/${mode === "replay" ? sha : "HEAD"}`,
-        expect.objectContaining({ redirect: "error" }),
+        expect.objectContaining({ redirect: "manual" }),
       );
       expect(fetchHead).toHaveBeenCalledOnce();
     },
@@ -173,7 +173,7 @@ describe("factory repository context", () => {
       ).rejects.toThrow("frozen factory read-context repository commit is unavailable");
       expect(fetchCommit).toHaveBeenCalledExactlyOnceWith(
         `https://api.github.com/repositories/123/commits/${sha}`,
-        expect.objectContaining({ redirect: "error" }),
+        expect.objectContaining({ redirect: "manual" }),
       );
       expect(exec).not.toHaveBeenCalled();
     },

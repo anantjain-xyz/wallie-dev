@@ -116,6 +116,33 @@ describe("useSessionCreationDestination", () => {
     expect(result.current.isLoading).toBe(false);
   });
 
+  it("exposes a retryable failure when the retained list is empty", async () => {
+    clientMocks.loadSessionCreationFactoriesFromClient.mockRejectedValueOnce(
+      new Error("Network down"),
+    );
+    const { result } = renderDestination({ initialFactories: [] });
+
+    expect(result.current.factories).toEqual([]);
+    await waitFor(() => expect(result.current.error).toBe("Network down"));
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.catalogReady).toBe(true);
+
+    clientMocks.loadSessionCreationFactoriesFromClient.mockResolvedValueOnce([central]);
+    act(() => result.current.reload());
+
+    await waitFor(() => expect(result.current.factories).toEqual([central]));
+    expect(result.current.error).toBeNull();
+  });
+
+  it("keeps the no-access state when the refresh succeeds with an empty list", async () => {
+    clientMocks.loadSessionCreationFactoriesFromClient.mockResolvedValue([]);
+    const { result } = renderDestination({ initialFactories: [] });
+
+    expect(result.current.factories).toEqual([]);
+    await waitFor(() => expect(result.current.isRefreshing).toBe(false));
+    expect(result.current.error).toBeNull();
+  });
+
   it("surfaces a blocking error and retries only when no factory data exists", async () => {
     clientMocks.loadSessionCreationFactoriesFromClient.mockRejectedValueOnce(
       new Error("Network down"),

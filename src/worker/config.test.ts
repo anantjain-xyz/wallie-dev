@@ -27,7 +27,10 @@ describe("worker/config", () => {
   it("validates an explicit attempt deadline", () => {
     process.env.WORKER_JOB_TIMEOUT_MS = "120000";
     expect(parseWorkerConfig().jobTimeoutMs).toBe(120000);
-    for (const value of ["0", "-1", "1.5", "abc", "1800001"]) {
+    // The ceiling is the longest lifetime every sandbox provider offers.
+    process.env.WORKER_JOB_TIMEOUT_MS = "86400000";
+    expect(parseWorkerConfig().jobTimeoutMs).toBe(86_400_000);
+    for (const value of ["0", "-1", "1.5", "abc", "86400001"]) {
       process.env.WORKER_JOB_TIMEOUT_MS = value;
       expect(() => parseWorkerConfig()).toThrow();
     }

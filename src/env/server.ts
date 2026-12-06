@@ -8,6 +8,7 @@ import {
   supabasePublicEnvSchema,
   type ClientEnv,
 } from "@/env/client";
+import { authCaptchaEnvSchema } from "@/env/auth-captcha";
 import { deployEnvSchema } from "@/env/deploy";
 import { workerControlEnvSchema } from "@/env/worker";
 import { factoryEventDispatchRelayEnvSchema, workerWakeEnvSchema } from "@/env/cloudflare";
@@ -86,6 +87,7 @@ export const serverEnvSchema = z.object({
   ...deployEnvSchema.shape,
   ...workerControlEnvSchema.shape,
   ...titleGenerationEnvSchema.shape,
+  ...authCaptchaEnvSchema.shape,
   GITHUB_APP_ID: optionalEnvStringSchema,
   GITHUB_APP_CLIENT_ID: optionalEnvStringSchema,
   GITHUB_APP_CLIENT_SECRET: optionalEnvStringSchema,
@@ -147,6 +149,7 @@ export function parseServerEnv(input: EnvInput = process.env): ServerEnv {
     WALLIE_ORDERED_RUN_CAPTURE_ENABLED: input.WALLIE_ORDERED_RUN_CAPTURE_ENABLED,
     OPENROUTER_API_KEY: input.OPENROUTER_API_KEY,
     WALLIE_TITLE_MODEL: input.WALLIE_TITLE_MODEL,
+    WALLIE_HCAPTCHA_SITE_KEY: input.WALLIE_HCAPTCHA_SITE_KEY,
     GITHUB_APP_ID: input.GITHUB_APP_ID,
     GITHUB_APP_CLIENT_ID: input.GITHUB_APP_CLIENT_ID,
     GITHUB_APP_CLIENT_SECRET: input.GITHUB_APP_CLIENT_SECRET,

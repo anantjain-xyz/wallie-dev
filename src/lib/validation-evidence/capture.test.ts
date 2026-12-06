@@ -5,11 +5,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { AttemptHandoffError } from "@/lib/pipeline/attempt-handoff";
+import {
+  AttemptHandoffError,
+  VALIDATION_COMMAND_TAIL_MS,
+  ValidationDiagnosticError,
+} from "@/lib/pipeline/attempt-handoff";
 import type { SandboxHandle } from "@/lib/sandbox/types";
 import { shellQuote } from "@/lib/sandbox/command";
 import { captureValidationEvidence, redactValidationText } from "./capture";
-import { validationPlanSchema } from "./contracts";
+import { MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS, validationPlanSchema } from "./contracts";
 import {
   pinValidationPlan,
   prepareValidationPlan,
@@ -528,7 +532,7 @@ describe("trusted validation capture", { timeout: 20_000 }, () => {
       plan,
       commitSha: sha,
       signal: phase.signal,
-      handoff: { timings, deadlineMs: Date.now() + 20_000 },
+      handoff: { timings, deadlineMs: Date.now() + 60_000 },
     });
     const outcome = expect(operation).rejects.toBe(reason);
     let pid: number | undefined;
@@ -555,6 +559,71 @@ describe("trusted validation capture", { timeout: 20_000 }, () => {
       phase.abort(reason);
       if (pid) spawnSync("kill", ["-KILL", String(pid)], { stdio: "ignore" });
     }
+  });
+
+  it("separates a command's own timeout from the end of the validation runway", async () => {
+    const { sandbox, plan, sha } = await fixture([
+      { ...command("slow", "sleep 10"), timeoutSeconds: 1 },
+    ]);
+    const timings = vi.fn().mockResolvedValue(undefined);
+    await expect(
+      captureValidationEvidence({
+        sandbox,
+        plan,
+        commitSha: sha,
+        handoff: { timings, deadlineMs: Date.now() + 10 * 60_000 },
+      }),
+    ).rejects.toMatchObject({ code: "validation_timeout" });
+    expect(timings).toHaveBeenLastCalledWith("command", 1, { outcome: "timeout" }, undefined);
+
+    // The declared cap is five minutes, but only two seconds of runway remain.
+    const clipped = await fixture([
+      { ...command("first", "true"), timeoutSeconds: 300 },
+      { ...command("slow", "sleep 30"), timeoutSeconds: 300 },
+    ]);
+    timings.mockClear();
+    const started = performance.now();
+    await expect(
+      captureValidationEvidence({
+        sandbox: clipped.sandbox,
+        plan: clipped.plan,
+        commitSha: clipped.sha,
+        handoff: { timings, deadlineMs: Date.now() + VALIDATION_COMMAND_TAIL_MS + 3_000 },
+      }),
+    ).rejects.toMatchObject({ code: "insufficient_runway" });
+    expect(performance.now() - started).toBeLessThan(10_000);
+    expect(timings.mock.calls.map(([, ordinal, entry]) => [ordinal, entry])).toEqual([
+      [1, { budgetMs: 300_000 }],
+      [1, { outcome: "completed" }],
+      [2, { budgetMs: 300_000 }],
+      [2, { outcome: "insufficient_runway" }],
+    ]);
+  });
+
+  it("reports insufficient runway without starting a command that launches after the cutoff", async () => {
+    const scratch = await mkdtemp(join(tmpdir(), "wallie-evidence-late-"));
+    directories.push(scratch);
+    const marker = join(scratch, "started");
+    const { sandbox, plan, sha } = await fixture([
+      { ...command("late", `touch ${shellQuote(marker)}`), timeoutSeconds: 300 },
+    ]);
+    const slowLaunch: typeof sandbox = {
+      ...sandbox,
+      exec: async (cmd, args, opts) => {
+        if (args[2]?.startsWith("{")) await new Promise((resolve) => setTimeout(resolve, 2_500));
+        return sandbox.exec(cmd, args, opts);
+      },
+    };
+    const timings = vi.fn().mockResolvedValue(undefined);
+    await expect(
+      captureValidationEvidence({
+        sandbox: slowLaunch,
+        plan,
+        commitSha: sha,
+        handoff: { timings, deadlineMs: Date.now() + VALIDATION_COMMAND_TAIL_MS + 2_000 },
+      }),
+    ).rejects.toMatchObject({ code: "insufficient_runway" });
+    expect(await readFile(marker, "utf8").catch(() => null)).toBeNull();
   });
 
   it("invalidates earlier success when a later command edits tracked source", async () => {
@@ -653,6 +722,116 @@ describe("evidence contracts and redaction", () => {
     expect(
       validationPlanSchema.safeParse({ version: 1, commands: [], assertions: "passed" }).success,
     ).toBe(false);
+  });
+
+  it("accepts command timeouts up to 86400 seconds and rejects values outside 1–86400", () => {
+    expect(
+      validationPlanSchema.safeParse({
+        version: 1,
+        commands: [
+          { ...command("tests", "pnpm test"), timeoutSeconds: 340 },
+          {
+            ...command("long", "pnpm check"),
+            timeoutSeconds: MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS,
+          },
+        ],
+      }).success,
+    ).toBe(true);
+    expect(
+      validationPlanSchema.safeParse({
+        version: 1,
+        commands: [{ ...command("zero", "true"), timeoutSeconds: 0 }],
+      }).success,
+    ).toBe(false);
+    expect(
+      validationPlanSchema.safeParse({
+        version: 1,
+        commands: [
+          {
+            ...command("over", "true"),
+            timeoutSeconds: MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS + 1,
+          },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("attaches secret-free schema and RPC diagnostics when plan reading or pinning fails", async () => {
+    const { sandbox, sha } = await fixture();
+    const runId = randomUUID();
+    const path = validationPlanPath(runId);
+    directories.push(path);
+
+    await writeFile(
+      path,
+      JSON.stringify({
+        version: 1,
+        commands: [
+          command("tests", "pnpm test"),
+          {
+            ...command("check-fast", "pnpm check:fast"),
+            timeoutSeconds: MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS + 1,
+          },
+        ],
+      }),
+    );
+    await expect(readValidationPlan({ sandbox, runId, secrets: [] })).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ValidationDiagnosticError &&
+        error.message === "Validation plan is invalid." &&
+        error.diagnostic.stage === "plan" &&
+        error.diagnostic.failure === "invalid_schema" &&
+        error.diagnostic.path === "commands.1.timeoutSeconds" &&
+        error.diagnostic.issue === "too_big",
+    );
+
+    await writeFile(
+      path,
+      JSON.stringify({
+        version: 1,
+        commands: [],
+        ghp_secret_field_never_echoed: true,
+      }),
+    );
+    await expect(readValidationPlan({ sandbox, runId, secrets: [] })).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ValidationDiagnosticError &&
+        error.diagnostic.stage === "plan" &&
+        error.diagnostic.failure === "invalid_schema" &&
+        error.diagnostic.issue === "unrecognized_keys" &&
+        !JSON.stringify(error.diagnostic).includes("ghp_secret_field_never_echoed"),
+    );
+
+    await writeFile(path, "{invalid json");
+    await expect(readValidationPlan({ sandbox, runId, secrets: [] })).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ValidationDiagnosticError &&
+        error.diagnostic.stage === "plan" &&
+        error.diagnostic.failure === "invalid_json",
+    );
+
+    await writeFile(path, JSON.stringify({ version: 1, commands: [command("tests", "true")] }));
+    const rpc = vi.fn(async () => ({
+      data: null,
+      error: { code: "23514", message: "raw postgres detail with secret-value" },
+    }));
+    await expect(
+      pinValidationPlan({
+        admin: { rpc } as never,
+        sandbox,
+        runId,
+        commitSha: sha,
+        secrets: ["secret-value"],
+      }),
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ValidationDiagnosticError &&
+        error.message === "Validation plan could not be saved." &&
+        error.diagnostic.stage === "plan" &&
+        error.diagnostic.failure === "pin_rpc_failed" &&
+        error.diagnostic.errorCode === "23514" &&
+        !JSON.stringify(error.diagnostic).includes("secret-value"),
+    );
   });
 
   it("redacts secret encodings and common credential forms", () => {

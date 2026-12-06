@@ -111,8 +111,8 @@ describe("Sessions ledger server render", () => {
         }),
       ),
     );
-    expect(archivedOnlyDefault).toContain("No unarchived sessions");
-    expect(archivedOnlyDefault).not.toContain("No sessions yet");
+    expect(archivedOnlyDefault).toContain("Everything’s neatly archived");
+    expect(archivedOnlyDefault).not.toContain("No sessions yet—ready to build?");
     expect(archivedOnlyDefault).not.toContain("No matching sessions");
 
     const one = renderToStaticMarkup(
@@ -257,7 +257,7 @@ describe("Sessions ledger server render", () => {
       }),
       { factoryQuery: "factory-9" },
     );
-    expect(pagedOut).toContain("No sessions on this page");
+    expect(pagedOut).toContain("End of the ledger");
     expect(pagedOut).toContain("Back to first page");
     expect(pagedOut).toContain("q=deploy");
     expect(pagedOut).toContain("scope=archived");
@@ -302,7 +302,7 @@ describe("Sessions ledger server render", () => {
     );
 
     const noSessionsSingle = renderPage(emptyData(), { factoryQuery: "factory-9" });
-    expect(noSessionsSingle).toContain("No sessions in this factory yet");
+    expect(noSessionsSingle).toContain("This factory is quiet so far");
     expect(noSessionsSingle).toContain("View sessions across factories");
     expect(noSessionsSingle).toContain('href="/w/acme/sessions?factory=all"');
     expect(noSessionsSingle).not.toContain("New session");
@@ -319,7 +319,7 @@ describe("Sessions ledger server render", () => {
       }),
       { factoryQuery: "factory-9" },
     );
-    expect(archivedSlice).toContain("No archived sessions");
+    expect(archivedSlice).toContain("Nothing in the archive yet");
     expect(archivedSlice).toContain("View all sessions");
     expect(archivedSlice).toContain("scope=all");
     expect(archivedSlice).toContain("factory=factory-9");
@@ -332,9 +332,9 @@ describe("Sessions ledger server render", () => {
       }),
       { factoryQuery: "factory-9" },
     );
-    expect(allSliceEmpty).toContain("No sessions in this factory yet");
+    expect(allSliceEmpty).toContain("This factory is quiet so far");
     expect(allSliceEmpty).toContain("View sessions across factories");
-    expect(allSliceEmpty).not.toContain("No unarchived sessions");
+    expect(allSliceEmpty).not.toContain("Everything’s neatly archived");
     expect(allSliceEmpty).not.toContain("New session");
   });
 

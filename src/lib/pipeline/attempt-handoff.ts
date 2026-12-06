@@ -7,11 +7,17 @@ import { WorkerAttemptDeadlineError } from "./worker-attempt-deadline";
 const VALIDATION_RESERVE_MS = 10 * 60_000;
 const FINALIZATION_RESERVE_MS = 2 * 60_000;
 export const VALIDATION_IO_MS = 15_000;
+/**
+ * Bounded harness work that must still follow a validation command inside the
+ * validation window: its identity probe, the final probe and one timing write.
+ */
+export const VALIDATION_COMMAND_TAIL_MS = 2 * VALIDATION_IO_MS + 2_000;
 
 const failureMessages = {
   attempt_timeout: "Wallie attempt exceeded its deadline.",
   agent_timeout: "Agent exceeded its handoff deadline; time was reserved for Wallie.",
-  insufficient_runway: "The frozen validation plan cannot fit before the finalization reserve.",
+  insufficient_runway:
+    "Validation ran out of time: a check in the frozen plan could not finish before the finalization reserve.",
   validation_timeout: "Wallie validation exceeded its deadline.",
   finalization_timeout: "Wallie finalization exceeded the attempt deadline.",
   validation_incomplete: "Wallie could not complete validation on the exact checkpoint.",
@@ -20,9 +26,77 @@ const failureMessages = {
   timing_unavailable: "Wallie could not record timing for the owned attempt.",
 };
 
+export type ValidationIncompleteStage =
+  | "plan"
+  | "admit"
+  | "commands"
+  | "browser"
+  | "final_checkpoint"
+  | "persist"
+  | "handoff";
+
+/**
+ * Secret-free description of why validation could not complete on the exact
+ * checkpoint: fixed stage/failure tokens, allowlisted schema field paths, Zod
+ * issue codes, SQLSTATE/PostgREST codes, or error class names. Never raw text.
+ */
+export type ValidationIncompleteDiagnostic = {
+  stage: ValidationIncompleteStage;
+  failure: string;
+  path?: string;
+  issue?: string;
+  errorCode?: string;
+  errorName?: string;
+};
+
+const SAFE_DIAGNOSTIC_TOKEN = /^[a-z][a-z0-9_]{0,63}$/;
+const SAFE_DIAGNOSTIC_PATH =
+  /^(?:[a-zA-Z][a-zA-Z0-9_]{0,31}|\d{1,3})(?:\.(?:[a-zA-Z][a-zA-Z0-9_]{0,31}|\d{1,3})){0,11}$/;
+const SAFE_DATABASE_ERROR_CODE = /^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/;
+const SAFE_ERROR_CLASS_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+
+export function safeDiagnosticErrorName(error: unknown): string | undefined {
+  if (!(error instanceof Error)) return undefined;
+  return SAFE_ERROR_CLASS_NAME.test(error.name) ? error.name : undefined;
+}
+
+export function safeDatabaseErrorCode(error: unknown): string | undefined {
+  if (!error || typeof error !== "object" || !("code" in error)) return undefined;
+  const { code } = error as { code?: unknown };
+  return typeof code === "string" && SAFE_DATABASE_ERROR_CODE.test(code) ? code : undefined;
+}
+
+function formatValidationDiagnostic(diagnostic: ValidationIncompleteDiagnostic): string {
+  const fields = [`stage=${diagnostic.stage}`];
+  if (SAFE_DIAGNOSTIC_TOKEN.test(diagnostic.failure)) fields.push(`failure=${diagnostic.failure}`);
+  if (diagnostic.path && SAFE_DIAGNOSTIC_PATH.test(diagnostic.path))
+    fields.push(`path=${diagnostic.path}`);
+  if (diagnostic.issue && SAFE_DIAGNOSTIC_TOKEN.test(diagnostic.issue))
+    fields.push(`issue=${diagnostic.issue}`);
+  if (diagnostic.errorCode && SAFE_DATABASE_ERROR_CODE.test(diagnostic.errorCode))
+    fields.push(`code=${diagnostic.errorCode}`);
+  if (diagnostic.errorName && SAFE_ERROR_CLASS_NAME.test(diagnostic.errorName))
+    fields.push(`error=${diagnostic.errorName}`);
+  return ` Diagnostic: ${fields.join(" ")}.`;
+}
+
+/** Plain error carrying a secret-free validation diagnostic without changing non-handoff semantics. */
+export class ValidationDiagnosticError extends Error {
+  constructor(
+    message: string,
+    readonly diagnostic: ValidationIncompleteDiagnostic,
+  ) {
+    super(message);
+    this.name = "ValidationDiagnosticError";
+  }
+}
+
 export class AttemptHandoffError extends Error {
-  constructor(readonly code: keyof typeof failureMessages) {
-    super(failureMessages[code]);
+  constructor(
+    readonly code: keyof typeof failureMessages,
+    readonly diagnostic?: ValidationIncompleteDiagnostic,
+  ) {
+    super(failureMessages[code] + (diagnostic ? formatValidationDiagnostic(diagnostic) : ""));
     this.name = "AttemptHandoffError";
   }
 }
@@ -37,6 +111,11 @@ export function reserveAttemptHandoff(deadlineMs: number, validates: boolean, no
     agentDeadlineMs: deadlineMs - reserveMs,
     validationDeadlineMs: deadlineMs - finalizationMs,
   };
+}
+
+/** Time a validation command may still run when it starts at `now`. */
+export function validationCommandRunwayMs(validationDeadlineMs: number, now = Date.now()) {
+  return validationDeadlineMs - VALIDATION_COMMAND_TAIL_MS - now;
 }
 
 export function handoffSignal(deadlineMs: number, parent: AbortSignal | undefined, error: Error) {
@@ -79,12 +158,29 @@ export async function untilAbort<T>(work: () => PromiseLike<T>, signal?: AbortSi
   }
 }
 
-export async function* observeAgent<T>(stream: AsyncIterable<T>, signal: AbortSignal) {
+/** How an iterator abandoned at abort finished: its interrupted read, then its `return()`. */
+export type AbandonedAgentStop = {
+  read: PromiseSettledResult<unknown>;
+  closed: PromiseSettledResult<unknown>;
+};
+
+/**
+ * `onAbandoned` receives how an iterator abandoned at abort finished closing.
+ * A fulfilled `closed` is the runner's own acknowledgment that it stopped. A
+ * rejected one means it could not confirm that, and a runner cut off mid-read
+ * reports a failed cleanup through `read` instead.
+ */
+export async function* observeAgent<T>(
+  stream: AsyncIterable<T>,
+  signal: AbortSignal,
+  onAbandoned?: (stop: Promise<AbandonedAgentStop>) => void,
+) {
   const iterator = stream[Symbol.asyncIterator]();
   let drained = false;
+  let reading: Promise<IteratorResult<T>> | undefined;
   try {
     for (;;) {
-      const item = await untilAbort(() => iterator.next(), signal);
+      const item = await untilAbort(() => (reading = iterator.next()), signal);
       if (item.done) {
         drained = true;
         return;
@@ -93,8 +189,14 @@ export async function* observeAgent<T>(stream: AsyncIterable<T>, signal: AbortSi
     }
   } finally {
     if (!drained && iterator.return) {
-      if (signal.aborted) void iterator.return().catch(() => undefined);
-      else await untilAbort(() => iterator.return!(), signal);
+      if (signal.aborted) {
+        // Settling both keeps a failed close from becoming an unhandled rejection.
+        const stop = Promise.allSettled([reading, iterator.return()]).then(([read, closed]) => ({
+          read,
+          closed,
+        }));
+        onAbandoned?.(stop);
+      } else await untilAbort(() => iterator.return!(), signal);
     }
   }
 }

@@ -105,7 +105,7 @@ it("posts a tagged reply under the exact fixed HTTPS endpoint and verified bot",
   expect(request(fetcher, 0).method).toBe("POST");
   const send = request(fetcher, 1);
   expect(send.url).toBe("https://slack.com/api/chat.postMessage");
-  expect(send.redirect).toBe("error");
+  expect(send.redirect).toBe("manual");
   expect(send.headers.get("authorization")).toBe("Bearer xoxb-synthetic-credential");
   expect(await send.json()).toEqual({
     channel: channelId,

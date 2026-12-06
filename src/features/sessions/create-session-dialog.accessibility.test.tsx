@@ -156,6 +156,18 @@ describe("factory session composer", () => {
       },
     });
     expect(clientMocks.uploadSessionAttachmentFromClient).not.toHaveBeenCalled();
+    const composer = prompt.closest(".ui-composer") as HTMLElement;
+    fireEvent.dragEnter(composer, { dataTransfer: { files: [], types: ["Files"] } });
+    expect(composer).not.toHaveAttribute("data-drag-active");
+    expect(
+      fireEvent.drop(prompt, {
+        dataTransfer: {
+          files: [new File(["proof"], "drop.png", { type: "image/png" })],
+          types: ["Files"],
+        },
+      }),
+    ).toBe(false);
+    expect(clientMocks.uploadSessionAttachmentFromClient).not.toHaveBeenCalled();
     expect(clientMocks.loadSessionRepositoryOptionsFromClient).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", linkLinearIssue)).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Add images")).not.toBeInTheDocument();
@@ -676,6 +688,55 @@ describe("factory session composer", () => {
       workspaceId,
     });
   });
+
+  it("keeps a pinned destination on its fixed factory when optimistic factories are supplied", async () => {
+    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue(benchOptions);
+    render(
+      <OverlayProvider>
+        <CreateSessionDialog
+          creationScope={{ kind: "pinned", factory: bench }}
+          initialFactories={[bench, central]}
+          onClose={vi.fn()}
+          open
+          userId="user-1"
+          workspaceId={workspaceId}
+          workspaceSlug="acme"
+        />
+      </OverlayProvider>,
+    );
+    expect(await screen.findByText(stage.name)).toBeVisible();
+    expect(screen.getByText("Factory").parentElement).toHaveTextContent(bench.name);
+    expect(screen.queryByRole("combobox", { name: "Factory" })).not.toBeInTheDocument();
+    expect(clientMocks.loadSessionCreationFactoriesFromClient).not.toHaveBeenCalled();
+  });
+
+  it("keeps reloading reachable when an empty shell seed fails to refresh", async () => {
+    clientMocks.loadSessionCreationFactoriesFromClient
+      .mockRejectedValueOnce(new Error("Network down"))
+      .mockResolvedValueOnce([bench, central]);
+    render(
+      <OverlayProvider>
+        <CreateSessionDialog
+          creationScope={{ kind: "all" }}
+          initialFactories={[]}
+          onClose={vi.fn()}
+          open
+          userId="user-1"
+          workspaceId={workspaceId}
+          workspaceSlug="acme"
+        />
+      </OverlayProvider>,
+    );
+
+    expect(screen.queryByText("Loading factories…")).not.toBeInTheDocument();
+    expect(await screen.findByText("Couldn’t load factories.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Reload factories" }));
+
+    expect(await screen.findByRole("combobox", { name: "Factory" })).toHaveTextContent(
+      "Choose a factory",
+    );
+    expect(screen.queryByText("Couldn’t load factories.")).not.toBeInTheDocument();
+  });
 });
 
 const pinnedScope = {
@@ -1066,7 +1127,7 @@ describe("CreateSessionDialog accessibility", () => {
     );
   });
 
-  it("accepts prompt images from clipboard paste and drag-and-drop", async () => {
+  it("accepts prompt images from clipboard paste and drop on the prompt box", async () => {
     const workspaceId = "00000000-0000-4000-8000-000000000001";
     clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue({
       ...scopedOptionFields,
@@ -1112,7 +1173,9 @@ describe("CreateSessionDialog accessibility", () => {
     const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     const pasted = new File([bytes], "pasted.png", { type: "image/png" });
     const dropped = new File([bytes], "dropped.png", { type: "image/png" });
-    fireEvent.paste(await screen.findByLabelText("Prompt"), {
+    const prompt = await screen.findByLabelText("Prompt");
+    const composer = prompt.closest(".ui-composer") as HTMLElement;
+    fireEvent.paste(prompt, {
       clipboardData: {
         items: [
           {
@@ -1123,9 +1186,15 @@ describe("CreateSessionDialog accessibility", () => {
         ],
       },
     });
-    fireEvent.drop(screen.getByRole("group", { name: "Attachments" }), {
-      dataTransfer: { files: [dropped] },
-    });
+
+    fireEvent.dragEnter(composer, { dataTransfer: { files: [], types: ["Files"] } });
+    fireEvent.dragOver(composer, { dataTransfer: { files: [], types: ["Files"] } });
+    expect(composer).toHaveAttribute("data-drag-active", "true");
+    expect(screen.getByText("Drop images to attach")).toBeInTheDocument();
+
+    fireEvent.drop(prompt, { dataTransfer: { files: [dropped], types: ["Files"] } });
+    expect(composer).not.toHaveAttribute("data-drag-active");
+    expect(screen.queryByText("Drop images to attach")).not.toBeInTheDocument();
 
     await waitFor(() =>
       expect(clientMocks.uploadSessionAttachmentFromClient).toHaveBeenCalledTimes(2),
@@ -1138,6 +1207,251 @@ describe("CreateSessionDialog accessibility", () => {
       file: dropped,
       workspaceId,
     });
+  });
+
+  it("uploads images dropped on the attachments strip exactly once", async () => {
+    const workspaceId = "00000000-0000-4000-8000-000000000001";
+    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue({
+      ...scopedOptionFields,
+      defaultGithubRepositoryId: null,
+      pipelineId: "00000000-0000-4000-8000-000000000010",
+      repositoryOptions: [],
+      stageOptions: [
+        {
+          description: "Plan the work",
+          id: "00000000-0000-4000-8000-000000000011",
+          name: "Plan",
+          position: 1,
+        },
+      ],
+    });
+    clientMocks.uploadSessionAttachmentFromClient.mockResolvedValueOnce({
+      contentType: "image/png",
+      fileName: "dropped.png",
+      id: "00000000-0000-4000-8000-000000000021",
+      sizeBytes: 8,
+    });
+
+    render(
+      <OverlayProvider>
+        <CreateSessionDialog
+          creationScope={pinnedScope}
+          onClose={vi.fn()}
+          open
+          userId="00000000-0000-4000-8000-000000000002"
+          workspaceId={workspaceId}
+          workspaceSlug="acme"
+        />
+      </OverlayProvider>,
+    );
+
+    const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const dropped = new File([bytes], "dropped.png", { type: "image/png" });
+    await screen.findByLabelText("Prompt");
+    fireEvent.drop(screen.getByRole("group", { name: "Attachments" }), {
+      dataTransfer: { files: [dropped], types: ["Files"] },
+    });
+
+    await waitFor(() =>
+      expect(clientMocks.uploadSessionAttachmentFromClient).toHaveBeenCalledTimes(1),
+    );
+    expect(clientMocks.uploadSessionAttachmentFromClient).toHaveBeenCalledWith({
+      file: dropped,
+      workspaceId,
+    });
+  });
+
+  it("keeps native text drag-and-drop inside the prompt", async () => {
+    const workspaceId = "00000000-0000-4000-8000-000000000001";
+    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue({
+      ...scopedOptionFields,
+      defaultGithubRepositoryId: null,
+      pipelineId: "00000000-0000-4000-8000-000000000010",
+      repositoryOptions: [],
+      stageOptions: [
+        {
+          description: "Plan the work",
+          id: "00000000-0000-4000-8000-000000000011",
+          name: "Plan",
+          position: 1,
+        },
+      ],
+    });
+
+    render(
+      <OverlayProvider>
+        <CreateSessionDialog
+          creationScope={pinnedScope}
+          onClose={vi.fn()}
+          open
+          userId="00000000-0000-4000-8000-000000000002"
+          workspaceId={workspaceId}
+          workspaceSlug="acme"
+        />
+      </OverlayProvider>,
+    );
+
+    const prompt = await screen.findByLabelText("Prompt");
+    const composer = prompt.closest(".ui-composer") as HTMLElement;
+    const textDrag = { dataTransfer: { files: [], types: ["text/plain"] } };
+
+    expect(fireEvent.dragOver(prompt, textDrag)).toBe(true);
+    expect(fireEvent.drop(prompt, textDrag)).toBe(true);
+    expect(composer).not.toHaveAttribute("data-drag-active");
+    expect(screen.queryByText("Drop images to attach")).not.toBeInTheDocument();
+    expect(clientMocks.uploadSessionAttachmentFromClient).not.toHaveBeenCalled();
+  });
+
+  it("rejects invalid and oversized images dropped on the prompt box", async () => {
+    const workspaceId = "00000000-0000-4000-8000-000000000001";
+    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue({
+      ...scopedOptionFields,
+      defaultGithubRepositoryId: null,
+      pipelineId: "00000000-0000-4000-8000-000000000010",
+      repositoryOptions: [],
+      stageOptions: [
+        {
+          description: "Plan the work",
+          id: "00000000-0000-4000-8000-000000000011",
+          name: "Plan",
+          position: 1,
+        },
+      ],
+    });
+
+    render(
+      <OverlayProvider>
+        <CreateSessionDialog
+          creationScope={pinnedScope}
+          onClose={vi.fn()}
+          open
+          userId="00000000-0000-4000-8000-000000000002"
+          workspaceId={workspaceId}
+          workspaceSlug="acme"
+        />
+      </OverlayProvider>,
+    );
+
+    const prompt = await screen.findByLabelText("Prompt");
+    const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const invalid = new File([bytes], "notes.txt", { type: "text/plain" });
+    const oversized = new File([bytes], "huge.png", { type: "image/png" });
+    Object.defineProperty(oversized, "size", { value: 4 * 1024 * 1024 + 1 });
+
+    fireEvent.drop(prompt, { dataTransfer: { files: [invalid, oversized], types: ["Files"] } });
+
+    expect(await screen.findByText("Use PNG, JPEG, or WebP images up to 4 MB each.")).toBeVisible();
+    expect(clientMocks.uploadSessionAttachmentFromClient).not.toHaveBeenCalled();
+  });
+
+  it("does not start a sixth upload or highlight once the image limit is reached", async () => {
+    const workspaceId = "00000000-0000-4000-8000-000000000001";
+    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue({
+      ...scopedOptionFields,
+      defaultGithubRepositoryId: null,
+      pipelineId: "00000000-0000-4000-8000-000000000010",
+      repositoryOptions: [],
+      stageOptions: [
+        {
+          description: "Plan the work",
+          id: "00000000-0000-4000-8000-000000000011",
+          name: "Plan",
+          position: 1,
+        },
+      ],
+    });
+    for (let index = 0; index < 5; index += 1) {
+      clientMocks.uploadSessionAttachmentFromClient.mockResolvedValueOnce({
+        contentType: "image/png",
+        fileName: `image-${index}.png`,
+        id: `00000000-0000-4000-8000-00000000003${index}`,
+        sizeBytes: 8,
+      });
+    }
+
+    render(
+      <OverlayProvider>
+        <CreateSessionDialog
+          creationScope={pinnedScope}
+          onClose={vi.fn()}
+          open
+          userId="00000000-0000-4000-8000-000000000002"
+          workspaceId={workspaceId}
+          workspaceSlug="acme"
+        />
+      </OverlayProvider>,
+    );
+
+    const prompt = await screen.findByLabelText("Prompt");
+    const composer = prompt.closest(".ui-composer") as HTMLElement;
+    const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const files = Array.from(
+      { length: 5 },
+      (_, index) => new File([bytes], `image-${index}.png`, { type: "image/png" }),
+    );
+    fireEvent.drop(prompt, { dataTransfer: { files, types: ["Files"] } });
+    await waitFor(() =>
+      expect(clientMocks.uploadSessionAttachmentFromClient).toHaveBeenCalledTimes(5),
+    );
+    expect(await screen.findByText("5-image limit reached")).toBeVisible();
+
+    fireEvent.dragEnter(composer, { dataTransfer: { files: [], types: ["Files"] } });
+    expect(composer).not.toHaveAttribute("data-drag-active");
+
+    const sixth = new File([bytes], "sixth.png", { type: "image/png" });
+    fireEvent.drop(prompt, { dataTransfer: { files: [sixth], types: ["Files"] } });
+    expect(clientMocks.uploadSessionAttachmentFromClient).toHaveBeenCalledTimes(5);
+  });
+
+  it("blocks new image drops while a session submission is in flight", async () => {
+    const user = userEvent.setup();
+    const workspaceId = "00000000-0000-4000-8000-000000000001";
+    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue({
+      ...scopedOptionFields,
+      defaultGithubRepositoryId: null,
+      pipelineId: "00000000-0000-4000-8000-000000000010",
+      repositoryOptions: [],
+      stageOptions: [
+        {
+          description: "Plan the work",
+          id: "00000000-0000-4000-8000-000000000011",
+          name: "Plan",
+          position: 1,
+        },
+      ],
+    });
+    clientMocks.createSessionFromClient.mockReturnValue(new Promise(() => undefined));
+
+    render(
+      <OverlayProvider>
+        <CreateSessionDialog
+          creationScope={pinnedScope}
+          onClose={vi.fn()}
+          open
+          userId="00000000-0000-4000-8000-000000000002"
+          workspaceId={workspaceId}
+          workspaceSlug="acme"
+        />
+      </OverlayProvider>,
+    );
+
+    const prompt = await screen.findByLabelText("Prompt");
+    const composer = prompt.closest(".ui-composer") as HTMLElement;
+    await user.type(prompt, "Submit this session");
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    await waitFor(() => expect(prompt).toBeDisabled());
+
+    fireEvent.dragEnter(composer, { dataTransfer: { files: [], types: ["Files"] } });
+    expect(composer).not.toHaveAttribute("data-drag-active");
+    const dropped = new File(
+      [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
+      "dropped.png",
+      { type: "image/png" },
+    );
+    expect(fireEvent.drop(prompt, { dataTransfer: { files: [dropped], types: ["Files"] } })).toBe(
+      false,
+    );
+    expect(clientMocks.uploadSessionAttachmentFromClient).not.toHaveBeenCalled();
   });
 
   it("clears a Linear URL error when the URL is corrected", async () => {

@@ -11,7 +11,7 @@ import {
 
 export const DEFAULT_RUN_CONTEXT_LIMITS = {
   maxUtf8Bytes: 128 * 1024,
-  maxEstimatedTokens: 32_768,
+  maxEstimatedTokens: 128 * 1024,
 };
 
 const nonnegativeSafeInteger = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);

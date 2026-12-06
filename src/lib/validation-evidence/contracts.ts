@@ -3,6 +3,8 @@ import { z } from "zod";
 import { browserVerificationPlanSchema } from "./browser-contract";
 
 export const VALIDATION_EVIDENCE_BUCKET = "session-validation-evidence";
+/** Matches the 24-hour attempt and phase-timing ceiling; execution still clips to the live runway. */
+export const MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS = 86_400;
 
 const evidenceKey = z
   .string()
@@ -33,7 +35,7 @@ const commands = z
       .object({
         key: evidenceKey,
         command: z.string().min(1).max(4096),
-        timeoutSeconds: z.number().int().min(1).max(300),
+        timeoutSeconds: z.number().int().min(1).max(MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS),
         reports: z.array(reportSchema).max(10).default([]),
       })
       .strict(),

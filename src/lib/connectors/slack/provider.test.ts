@@ -163,7 +163,7 @@ describe("Slack installation proof", () => {
     const exchange = requestAt(fetcher, 0);
     expect(exchange.url).toBe("https://slack.com/api/oauth.v2.access");
     expect(exchange.method).toBe("POST");
-    expect(exchange.redirect).toBe("error");
+    expect(exchange.redirect).toBe("manual");
     expect(Object.fromEntries(await exchange.formData())).toEqual({
       client_id: clientId,
       client_secret: clientSecret,
@@ -173,7 +173,7 @@ describe("Slack installation proof", () => {
     const verify = requestAt(fetcher, 1);
     expect(verify.url).toBe("https://slack.com/api/auth.test");
     expect(verify.headers.get("Authorization")).toBe(`Bearer ${botAccessToken}`);
-    expect(verify.redirect).toBe("error");
+    expect(verify.redirect).toBe("manual");
     expect(fetcher.mock.calls[0]?.[1]?.signal).toBe(fetcher.mock.calls[1]?.[1]?.signal);
   });
 
@@ -219,7 +219,7 @@ describe("Slack installation proof", () => {
         message,
       });
       expect(fetcher).toHaveBeenCalledTimes(1);
-      expect(requestAt(fetcher, 0).redirect).toBe("error");
+      expect(requestAt(fetcher, 0).redirect).toBe("manual");
     }
   });
 });
@@ -435,7 +435,7 @@ describe("Slack human identity proof", () => {
     const userinfo = requestAt(fetcher, 2);
     expect(userinfo.url).toBe("https://slack.com/api/openid.connect.userInfo");
     expect(userinfo.headers.get("Authorization")).toBe(`Bearer ${identityAccessToken}`);
-    expect(fetcher.mock.calls.every(([, init]) => init?.redirect === "error")).toBe(true);
+    expect(fetcher.mock.calls.every(([, init]) => init?.redirect === "manual")).toBe(true);
   });
 
   it.each([
