@@ -52,6 +52,7 @@ import {
   DEFAULT_AGENT_EFFORT,
   DEFAULT_AGENT_RUNNER_CONFIG,
   DEFAULT_OPENCODE_MODEL,
+  DEFAULT_PI_MODEL,
   loadWorkspaceAgentConfig,
 } from "@/lib/agent-runner";
 import {
@@ -91,7 +92,7 @@ import type { AgentRunner, AgentRunUsage } from "@/lib/agent-runner/types";
 import { getClaudeCodeCredentialForSession } from "@/lib/claude-code/tokens";
 import { createCodexChatGptAuthStore, getCodexCredentialForSession } from "@/lib/codex/tokens";
 import { getCursorCredentialForSession, markCursorReconnectRequired } from "@/lib/cursor/tokens";
-import { getOpenCodeAuthForSession } from "@/lib/opencode/tokens";
+import { getOpenCodeAuthForSession, getPiCredentialForSession } from "@/lib/opencode/tokens";
 import { resolveSandboxImplementation, stopSandboxById } from "@/lib/sandbox";
 import { redactSecrets } from "@/lib/sandbox/command";
 import { formatVercelSandboxError, isVercelSandboxApiError } from "@/lib/vercel-sandbox/errors";
@@ -2095,6 +2096,21 @@ function createSessionAgentRunner(input: {
                   input.session,
                   input.model ?? DEFAULT_OPENCODE_MODEL,
                 ),
+          model: input.model,
+        },
+      });
+    case "pi":
+      return createAgentRunner("pi", {
+        pi: {
+          loadCredential: loadScopedCredential
+            ? async () => ({ secret: await loadScopedCredential() })
+            : () =>
+                getPiCredentialForSession(
+                  input.admin,
+                  input.session,
+                  input.model ?? DEFAULT_PI_MODEL,
+                ),
+          effort: input.effort,
           model: input.model,
         },
       });

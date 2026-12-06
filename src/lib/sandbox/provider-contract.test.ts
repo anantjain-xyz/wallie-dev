@@ -94,6 +94,7 @@ describe("sandbox provider contract verifier", () => {
         codex: ["codexExternalSandbox"],
         cursor: [],
         opencode: [],
+        pi: [],
       });
     },
   );

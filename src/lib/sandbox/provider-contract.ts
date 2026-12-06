@@ -88,6 +88,7 @@ const REQUIRED_AGENT_CAPABILITY_PROBES = {
   codex: ["codexExternalSandbox"],
   cursor: [],
   opencode: [],
+  pi: [],
 } as const satisfies Record<AgentProvider, readonly SandboxCapabilityName[]>;
 
 const DEFAULT_DEADLINES = {

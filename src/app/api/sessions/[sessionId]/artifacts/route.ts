@@ -247,7 +247,7 @@ export async function GET(request: Request, context: RouteContext) {
     await Promise.all([
       supabase
         .from("session_artifact_feedback")
-        .select("target_version")
+        .select("created_at, feedback_text, target_version")
         .eq("session_id", parsedParams.data.sessionId)
         .eq("stage_id", selectedStage.id),
       supabase
@@ -268,7 +268,14 @@ export async function GET(request: Request, context: RouteContext) {
 
   const rejectedVersions = new Set((feedbackRows ?? []).map((row) => row.target_version));
   const authorsByVersion = mapAuthorsByFinishedAt(artifactRows ?? [], runRows ?? []);
-
+  // The newest request for changes on this stage: highest version, then newest entry.
+  const [latestFeedback] = (feedbackRows ?? [])
+    .filter((row) => row.feedback_text?.trim())
+    .sort(
+      (left, right) =>
+        right.target_version - left.target_version ||
+        Date.parse(right.created_at) - Date.parse(left.created_at),
+    );
   return NextResponse.json({
     artifacts: (artifactRows ?? []).map((row) => ({
       attempt: row.version,
@@ -279,5 +286,12 @@ export async function GET(request: Request, context: RouteContext) {
       stageSlug: selectedStage.slug,
       version: row.version,
     })),
+    latestFeedback: latestFeedback
+      ? {
+          createdAt: latestFeedback.created_at,
+          text: latestFeedback.feedback_text,
+          version: latestFeedback.target_version,
+        }
+      : null,
   });
 }

@@ -31,6 +31,16 @@ import { useToast } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
 
 const themes = ["light", "dark"] as const;
+const sheetStatuses = [
+  "Queued",
+  "In progress",
+  "Awaiting review",
+  "Changes requested",
+  "Approved",
+  "Failed",
+  "Cancelled",
+  "Archived",
+] as const;
 
 export function UiPrimitivesShowcase() {
   const { announce } = useLiveRegion();
@@ -184,6 +194,49 @@ export function UiPrimitivesShowcase() {
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>
+          </ShowcaseCard>
+
+          <ShowcaseCard
+            description="Below 640px a dialog docks to the bottom with a sticky footer."
+            title="Bottom sheet"
+          >
+            <Dialog>
+              <DialogTrigger asChild>
+                <button className="ui-button" type="button">
+                  Filter sessions
+                </button>
+              </DialogTrigger>
+              <DialogContent
+                description="Show sessions that match every selected filter."
+                title="Filter sessions"
+                variant="sheet"
+              >
+                <fieldset className="space-y-1">
+                  <legend className="type-label">Status</legend>
+                  {sheetStatuses.map((status) => (
+                    <label
+                      className="flex min-h-11 items-center gap-3 text-sm text-foreground"
+                      key={status}
+                    >
+                      <input defaultChecked={status === "Awaiting review"} type="checkbox" />
+                      {status}
+                    </label>
+                  ))}
+                </fieldset>
+                <DialogFooter>
+                  <DialogClose asChild>
+                    <button className="ui-button" type="button">
+                      Clear filters
+                    </button>
+                  </DialogClose>
+                  <DialogClose asChild>
+                    <button className="ui-button-primary" type="button">
+                      Show sessions
+                    </button>
+                  </DialogClose>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
           </ShowcaseCard>
 
           <ShowcaseCard

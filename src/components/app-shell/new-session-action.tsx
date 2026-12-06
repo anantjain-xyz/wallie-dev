@@ -184,6 +184,7 @@ export function NewSessionButton({
   describedBy,
   disabledReason,
   factoryId,
+  iconOnlyOnPhone = false,
   onOpen,
   pathname,
   ref,
@@ -194,6 +195,8 @@ export function NewSessionButton({
   describedBy?: string;
   disabledReason?: string;
   factoryId?: string;
+  /** Below `sm`, show only the plus in a 44px square; `aria-label` keeps the name. */
+  iconOnlyOnPhone?: boolean;
   onOpen: () => void;
   pathname: string;
   ref?: Ref<HTMLButtonElement>;
@@ -216,6 +219,7 @@ export function NewSessionButton({
         appearance
           ? "min-h-11 shrink-0 gap-2 whitespace-nowrap font-semibold md:min-h-9 [@media(pointer:coarse)]:min-h-11"
           : "inline-flex size-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap px-0 lg:size-auto lg:min-h-9 lg:px-3",
+        appearance && iconOnlyOnPhone && "max-sm:size-11 max-sm:justify-center max-sm:px-0",
       )}
       disabled={Boolean(disabledReason)}
       onClick={() => {
@@ -229,7 +233,13 @@ export function NewSessionButton({
       type="button"
     >
       <PlusIcon className="h-3.5 w-3.5" />
-      <span className={appearance ? undefined : "hidden lg:inline"}>New session</span>
+      <span
+        className={
+          appearance ? (iconOnlyOnPhone ? "max-sm:hidden" : undefined) : "hidden lg:inline"
+        }
+      >
+        New session
+      </span>
     </button>
   );
 }

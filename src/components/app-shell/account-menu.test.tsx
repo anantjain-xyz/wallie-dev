@@ -131,6 +131,40 @@ describe("AccountMenu", () => {
     expect(trigger).toHaveTextContent("O");
   });
 
+  it("offers the theme switch after sign-out only when the phone header asks for it", async () => {
+    const user = userEvent.setup();
+    document.documentElement.dataset.theme = "light";
+    const { rerender } = render(
+      <OverlayProvider>
+        <AccountMenu email="owner@example.com" />
+      </OverlayProvider>,
+    );
+    const trigger = screen.getByRole("button", { name: "Account: owner@example.com" });
+
+    await user.click(trigger);
+    await screen.findByRole("menu", { name: "Account" });
+    expect(screen.queryByRole("menuitem", { name: /Switch to/ })).toBeNull();
+    await user.keyboard("{Escape}");
+
+    rerender(
+      <OverlayProvider>
+        <AccountMenu email="owner@example.com" phoneThemeItem />
+      </OverlayProvider>,
+    );
+    await user.click(trigger);
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Sign out everywhere",
+      "Switch to dark mode",
+    ]);
+    expect(items[0]).toHaveFocus();
+    expect(items[1]).toHaveClass("sm:hidden");
+
+    await user.click(items[1]!);
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    delete document.documentElement.dataset.theme;
+  });
+
   it("starts sign-out before the menu can unmount its form", async () => {
     const requestSubmit = vi
       .spyOn(HTMLFormElement.prototype, "requestSubmit")

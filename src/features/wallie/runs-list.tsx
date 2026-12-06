@@ -12,7 +12,11 @@ import type { WorkspaceRunCatalogItem } from "@/features/wallie/run-catalog";
 import type { RunsListData } from "@/features/wallie/runs-list-data";
 import { RunsListFilters, RunsListRefresh } from "@/features/wallie/runs-list-filters";
 import { LiveRunDuration } from "@/features/wallie/run-live-duration";
-import { RunsInFlightSection, RunsListVerdict } from "@/features/wallie/runs-list-in-flight";
+import {
+  RunsInFlightCounts,
+  RunsInFlightSection,
+  RunsListVerdict,
+} from "@/features/wallie/runs-list-in-flight";
 import {
   RUN_PROVIDER_LABELS,
   isRunActive,
@@ -27,16 +31,19 @@ import {
 import { workspaceSessionsPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
-// Below md the table stacks: each row becomes a two-column card with inline labels.
+// Below md each row becomes two lines: what ran and when; then #n, stage and attempt, status and
+// duration; plus one cause line when there is one. The run and status cells dissolve
+// (`display: contents`) so their parts sit on the row grid, and the whole row opens the run.
 const TABLE_CLASS =
   "w-full border-collapse text-[13px] max-md:block max-md:[&_tbody]:block max-md:[&_thead]:sr-only";
 const ROW_CLASS =
-  "border-b border-border last:border-b-0 align-top hover:bg-control-hover focus-within:bg-control-hover max-md:grid max-md:grid-cols-2 max-md:gap-x-4 max-md:gap-y-2 max-md:px-4 max-md:py-3";
+  "border-b border-border last:border-b-0 align-top hover:bg-control-hover focus-within:bg-control-hover max-md:relative max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto_auto] max-md:items-center max-md:gap-x-3 max-md:gap-y-0.5 max-md:px-4 max-md:py-2.5";
 const CELL_CLASS = "min-w-0 px-3 py-3 max-md:p-0 [overflow-wrap:anywhere]";
 // `overflow-wrap: anywhere` lets auto table layout shrink a column to one character, so the wide
 // title column would squeeze short figures into mid-number breaks. Figures keep their own width.
 const NUMERIC_CELL_CLASS = cn(CELL_CLASS, "tabular-nums md:whitespace-nowrap md:text-right");
-const MOBILE_LABEL_CLASS = "type-annotation block text-muted md:sr-only";
+// Phone rows drop the inline labels too; the figures keep their names for assistive tech.
+const MOBILE_LABEL_CLASS = "sr-only";
 
 export function RunsList({
   data,
@@ -71,7 +78,12 @@ export function RunsList({
         actions={factorySelector}
         actionsRightOnDesktop
         className="mb-4 sm:mb-5"
-        description="Every agent attempt, one row each. See what is in flight now, then open a run for its timeline, budget and transcript."
+        description={
+          <span className="max-md:hidden">
+            Every agent attempt, one row each. See what is in flight now, then open a run for its
+            timeline, budget and transcript.
+          </span>
+        }
         title="Runs"
       />
       <RunsListFilters
@@ -137,19 +149,28 @@ export function RunsList({
           title="No runs on the board yet"
         />
       ) : (
-        <div className="space-y-8">
+        <div className="space-y-4 md:space-y-8">
           {data.inFlight?.kind === "ready" ? (
             <RunsListVerdict inFlight={data.inFlight} now={initialNow} />
           ) : null}
           {data.inFlight ? (
-            <RunsInFlightSection
-              factoryNames={data.factoryNames}
-              inFlight={data.inFlight}
-              scope={scope}
-            />
+            <>
+              <RunsInFlightSection
+                className="max-md:hidden"
+                factoryNames={data.factoryNames}
+                inFlight={data.inFlight}
+                scope={scope}
+              />
+              <RunsInFlightCounts className="md:hidden" inFlight={data.inFlight} scope={scope} />
+            </>
           ) : null}
           <ContentSection
-            description="One row per attempt, newest first. Open a run to see its timeline, budget and transcript."
+            description={
+              <span className="max-md:hidden">
+                One row per attempt, newest first. Open a run to see its timeline, budget and
+                transcript.
+              </span>
+            }
             headingId="runs-table-heading"
             id="runs-table"
             title={query.cursor ? "Older runs" : "All runs"}
@@ -299,39 +320,49 @@ function RunListRow({
   const duration = runDurationLabel(run, initialNow);
   return (
     <tr className={ROW_CLASS}>
-      <td className={cn(CELL_CLASS, "ps-4 max-md:col-span-2 sm:ps-5")}>
+      <td className={cn(CELL_CLASS, "ps-4 max-md:contents sm:ps-5")}>
+        {/* Unlayered coarse-pointer CSS gives labelled links 44px; the stretched row is the target. */}
         <Link
           aria-label={`${run.sessionTitle} — ${run.stageName ?? "Session"}, ${attemptLabel?.toLowerCase() ?? `created ${formatUtcTimestamp(run.createdAt)}`}`}
-          className="type-body rounded-sm font-semibold text-foreground hover:text-accent"
+          className="type-body rounded-sm font-semibold text-foreground hover:text-accent max-md:col-span-2 max-md:row-start-1 max-md:block max-md:min-h-0! max-md:min-w-0! max-md:truncate max-md:after:absolute max-md:after:inset-0"
           href={href}
           prefetch={false}
         >
           {run.sessionTitle}
         </Link>
-        <div className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-1 text-xs text-muted">
+        <div className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-1 text-xs text-muted max-md:col-start-1 max-md:row-start-2 max-md:mt-0 max-md:flex-nowrap">
           <span className="inline-flex min-w-0 max-w-full items-baseline gap-x-1 whitespace-nowrap">
+            {/* On a phone the whole row opens the run; its session is one tap further. */}
             <Link
               aria-label={`Session #${run.sessionNumber}`}
-              className="shrink-0 rounded-sm hover:text-foreground"
+              className="shrink-0 rounded-sm hover:text-foreground max-md:hidden"
               href={run.sessionRunHref}
             >
               #{run.sessionNumber}
             </Link>
+            <span aria-hidden="true" className="shrink-0 font-mono md:hidden">
+              #{run.sessionNumber}
+            </span>
             <span aria-hidden="true" className="shrink-0">
               ·
             </span>
-            <span className="min-w-0 truncate">{run.stageName ?? "Session run"}</span>
+            {/* On a narrow phone row the stage keeps its name; the attempt gives way first. */}
+            <span className="min-w-0 truncate max-md:max-w-[50%] max-md:shrink-0">
+              {run.stageName ?? "Session run"}
+            </span>
             {attemptLabel ? (
               <>
                 <span aria-hidden="true" className="shrink-0">
                   ·
                 </span>
-                <span className="shrink-0">{attemptLabel}</span>
+                <span className="shrink-0 max-md:min-w-0 max-md:shrink max-md:truncate">
+                  {attemptLabel}
+                </span>
               </>
             ) : null}
           </span>
           {factoryName ? (
-            <span className="inline-flex min-w-0 max-w-full items-baseline gap-x-1">
+            <span className="inline-flex min-w-0 max-w-full items-baseline gap-x-1 max-md:hidden">
               <span aria-hidden="true" className="shrink-0">
                 ·
               </span>
@@ -340,11 +371,17 @@ function RunListRow({
           ) : null}
         </div>
       </td>
-      <td className={cn(CELL_CLASS, "max-md:col-span-2")}>
-        <Status compact label={runStatusLabel(run)} value={agentRunStatusValue(run.status)} />
+      <td className={cn(CELL_CLASS, "max-md:contents")}>
+        <Status
+          className="max-md:col-start-2 max-md:row-start-2 max-md:justify-self-end"
+          compact
+          label={runStatusLabel(run)}
+          value={agentRunStatusValue(run.status)}
+        />
         {hasDetail ? (
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-xs text-muted max-md:col-span-3 max-md:row-start-3 max-md:mt-0 max-md:truncate">
             {detail.cause ? <span className="text-foreground">{detail.cause}</span> : null}
+            {detail.causeText ? <span className="md:hidden">: {detail.causeText}</span> : null}
             {detail.cause && (detail.action || detail.superseded) ? <span>{" · "}</span> : null}
             {detail.action ? (
               <span className="font-medium text-warning">
@@ -361,12 +398,19 @@ function RunListRow({
           </p>
         ) : null}
       </td>
-      <td className={CELL_CLASS}>
+      <td className={cn(CELL_CLASS, "max-md:hidden")}>
         <span className={MOBILE_LABEL_CLASS}>Harness</span>
         <span>{RUN_PROVIDER_LABELS[run.modelProvider] ?? run.modelProvider}</span>
         <span className="block text-xs text-muted">{run.modelName}</span>
       </td>
-      <td className={NUMERIC_CELL_CLASS}>
+      <td
+        className={cn(
+          NUMERIC_CELL_CLASS,
+          "max-md:col-start-3 max-md:row-start-2 max-md:text-right max-md:font-mono max-md:text-xs max-md:text-muted",
+          // A queued row already says so in its status; "not started" stays a desktop cell.
+          !run.startedAt && "max-md:hidden",
+        )}
+      >
         <span className={MOBILE_LABEL_CLASS}>Duration</span>
         <span className={cn(!run.startedAt || duration === "unavailable" ? "text-muted" : "")}>
           {run.startedAt && !run.finishedAt && isRunActive(run.status) ? (
@@ -376,20 +420,30 @@ function RunListRow({
           )}
         </span>
       </td>
-      <td className={NUMERIC_CELL_CLASS}>
+      <td className={cn(NUMERIC_CELL_CLASS, "max-md:hidden")}>
         <span className={MOBILE_LABEL_CLASS}>Cost</span>
         <span className={cost.known ? undefined : "text-muted"}>{cost.value}</span>
         {cost.note ? <span className="block text-xs text-muted">{cost.note}</span> : null}
       </td>
-      <td className={cn(NUMERIC_CELL_CLASS, "pe-4 sm:pe-5")}>
+      <td
+        className={cn(
+          NUMERIC_CELL_CLASS,
+          "pe-4 max-md:col-start-3 max-md:row-start-1 max-md:text-right sm:pe-5",
+        )}
+      >
         <span className={MOBILE_LABEL_CLASS}>Started</span>
+        {/* A phone row keeps only the age; the absolute start is on the run page. */}
         {run.startedAt ? (
-          <span>{startedLabel(run.startedAt, initialNow)}</span>
+          <span className="max-md:hidden">{startedLabel(run.startedAt, initialNow)}</span>
         ) : (
-          <span className="text-muted">not started</span>
+          <span className="text-muted max-md:hidden">not started</span>
         )}
         <span className="block text-xs text-muted">
-          {run.startedAt ? null : run.status === "queued" ? "queued " : "created "}
+          {run.startedAt ? null : (
+            <span className="max-md:hidden">
+              {run.status === "queued" ? "queued " : "created "}
+            </span>
+          )}
           <TimeDisplay
             initialNow={initialNow}
             value={run.startedAt ?? run.createdAt}

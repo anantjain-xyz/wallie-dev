@@ -17,12 +17,14 @@ export {
   DEFAULT_CODEX_MODEL,
   DEFAULT_CURSOR_MODEL,
   DEFAULT_OPENCODE_MODEL,
+  DEFAULT_PI_MODEL,
   DEFAULT_CODEX_REASONING_EFFORT,
 } from "./types";
 export { ClaudeCodeRunner } from "./claude-code";
 export { CodexRunner } from "./codex";
 export { CursorRunner } from "./cursor";
 export { OpenCodeRunner } from "./opencode";
+export { PiRunner } from "./pi";
 export { loadWorkspaceAgentConfig, type ResolvedWorkspaceAgentConfig } from "./workspace-config";
 
 import type { AgentRunner } from "./types";
@@ -35,6 +37,7 @@ import { ClaudeCodeRunner, type ClaudeCodeRunnerOptions } from "./claude-code";
 import { CodexRunner, type CodexRunnerOptions } from "./codex";
 import { CursorRunner, type CursorRunnerOptions } from "./cursor";
 import { OpenCodeRunner, type OpenCodeRunnerOptions } from "./opencode";
+import { PiRunner, type PiRunnerOptions } from "./pi";
 
 export interface CreateAgentRunnerOptions {
   /** Required when provider resolves to "claude-code". */
@@ -45,6 +48,8 @@ export interface CreateAgentRunnerOptions {
   cursor?: CursorRunnerOptions;
   /** Required when provider resolves to "opencode". */
   openCode?: OpenCodeRunnerOptions;
+  /** Required when provider resolves to "pi". */
+  pi?: PiRunnerOptions;
 }
 
 type AgentProviderName = AgentProvider | "claude_code";
@@ -91,6 +96,11 @@ export function createAgentRunner(
         );
       }
       return new OpenCodeRunner(opts.openCode);
+    case "pi":
+      if (!opts.pi) {
+        throw new Error("pi provider requires Pi credentials (pass opts.pi to createAgentRunner).");
+      }
+      return new PiRunner(opts.pi);
     default:
       throw new Error(
         `Unknown agent provider: "${provider}". Supported: ${AGENT_PROVIDERS.join(", ")}`,

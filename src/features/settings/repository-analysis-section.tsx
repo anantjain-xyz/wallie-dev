@@ -387,7 +387,18 @@ export function RepositoryAnalysisSection({
   }
 
   return (
-    <Section anchorId="repository" heading="h3" title="Repositories">
+    <Section
+      anchorId="repository"
+      disclosure={{
+        attention: hasUnsavedProfile ? "Unsaved changes" : undefined,
+        open: hasUnsavedProfile || Boolean(profileError),
+        summary: selectableRepositories.length
+          ? `${selectableRepositories.length} ${selectableRepositories.length === 1 ? "repository" : "repositories"}`
+          : "No repositories yet",
+      }}
+      heading="h3"
+      title="Repositories"
+    >
       <div className="space-y-5">
         {profileError ? (
           <p
