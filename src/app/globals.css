@@ -792,6 +792,90 @@
     @apply absolute right-3 top-3;
   }
 
+  /* Bottom-sheet presentation: `DialogContent variant="sheet"` and every alert dialog.
+     Below `sm` the dialog docks to the bottom of the visual viewport (above the keyboard),
+     full width, with a grab handle, a fixed title row, a scrollable body and a sticky,
+     stacked footer. At `sm` and up these classes are inert and the centred dialog is
+     unchanged. Chrome matches the inline review comments sheet. */
+  .ui-dialog-sheet-handle {
+    display: none;
+  }
+
+  @media (width < 40rem) {
+    .ui-dialog-sheet {
+      top: auto;
+      right: 0;
+      bottom: var(--wallie-visual-viewport-bottom-offset);
+      left: 0;
+      display: flex;
+      flex-direction: column;
+      max-height: calc(var(--wallie-visual-viewport-height) - var(--overlay-gutter-block-start));
+      margin: 0;
+      overflow: hidden;
+      transform: none;
+      border-width: 1px 0 0;
+      border-radius: var(--overlay-radius) var(--overlay-radius) 0 0;
+      padding: 0 var(--overlay-gutter-inline) var(--overlay-gutter-block-end);
+      animation-name: wallie-sheet-enter;
+    }
+
+    .ui-dialog-sheet-handle {
+      display: flex;
+      height: 20px;
+      flex-shrink: 0;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .ui-dialog-sheet-handle::before {
+      width: 36px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--border-strong);
+      content: "";
+    }
+
+    /* The header stays put, but is capped at 45% of the sheet: an unusually long title or description scrolls
+       inside it instead of pushing the body and its actions out of reach. */
+    .ui-dialog-sheet-header {
+      flex-shrink: 0;
+      max-height: calc(
+        (var(--wallie-visual-viewport-height) - var(--overlay-gutter-block-start)) * 0.45
+      );
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding-block: 10px 12px;
+    }
+
+    .ui-dialog-sheet-close {
+      top: 20px;
+      right: max(4px, env(safe-area-inset-right));
+      width: 44px;
+      height: 44px;
+    }
+
+    /* Only the body scrolls; it bleeds into the gutters so focus rings are not clipped. */
+    .ui-dialog-sheet-body {
+      min-height: 0;
+      flex: 1 1 auto;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      margin-inline: calc(var(--overlay-gutter-inline) * -1);
+      padding: 4px var(--overlay-gutter-inline) 0;
+    }
+
+    /* Stacked full-width actions, primary (last child) nearest the thumb, Cancel below it. */
+    .ui-dialog-sheet-footer {
+      position: sticky;
+      bottom: 0;
+      flex-direction: column-reverse;
+      align-items: stretch;
+      margin-inline: calc(var(--overlay-gutter-inline) * -1);
+      background: var(--surface-overlay);
+      padding: 12px var(--overlay-gutter-inline) 0;
+    }
+  }
+
   .ui-menu-content,
   .ui-select-content {
     z-index: var(--z-overlay-content);
@@ -1899,6 +1983,12 @@
   from {
     opacity: 0;
     transform: translate(-50%, 8px) scale(0.98);
+  }
+}
+
+@keyframes wallie-sheet-enter {
+  from {
+    transform: translateY(100%);
   }
 }
 
