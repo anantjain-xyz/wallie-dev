@@ -106,9 +106,16 @@ export function SessionRowIsland({
 
   const displayTitle = resolveOptimisticTitle(session, titleOverride);
   const { archivedAt, phaseStatus } = resolveOptimisticArchive(session, archiveOverride);
+  // Archiving an active session parks phaseStatus at rejected before the refresh
+  // settles latestRunStatus to canceled. Ignore the stale active run during that
+  // window so the pill keeps showing "Not running" instead of "In progress".
+  const staleActiveRunAfterArchive =
+    archiveOverride?.authoritativeUpdatedAt === session.updatedAt &&
+    session.phaseStatus === "in_progress" &&
+    phaseStatus === "rejected";
   const displayStatus = sessionDisplayStatus({
     phaseStatus,
-    latestRunStatus: session.latestRunStatus,
+    latestRunStatus: staleActiveRunAfterArchive ? null : session.latestRunStatus,
   });
   const statusLabel =
     displayStatus === "canceled"

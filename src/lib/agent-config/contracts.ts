@@ -19,6 +19,7 @@ export const AGENT_PROVIDERS = [
   "claude-code",
   "cursor",
   "opencode",
+  "pi",
 ] as const satisfies readonly AgentProvider[];
 
 export type { AgentProvider };
@@ -28,6 +29,7 @@ export const RECOMMENDED_AGENT_MODELS = {
   "claude-code": "claude-opus-4-8[1m]",
   cursor: "auto",
   opencode: "opencode/gpt-5.6-sol",
+  pi: "opencode/gpt-5.6-sol",
 } as const satisfies Record<AgentProvider, string>;
 
 export const AGENT_EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
@@ -42,6 +44,7 @@ const AGENT_PROVIDER_ALIASES: Record<string, AgentProvider> = {
   codex: "codex",
   cursor: "cursor",
   opencode: "opencode",
+  pi: "pi",
 };
 
 export function normalizeAgentProviderName(provider: string | undefined): AgentProvider | null {
@@ -50,7 +53,7 @@ export function normalizeAgentProviderName(provider: string | undefined): AgentP
 }
 
 export function agentProviderSupportsEffort(provider: AgentProvider): boolean {
-  return provider === "codex" || provider === "claude-code";
+  return provider === "codex" || provider === "claude-code" || provider === "pi";
 }
 
 export const AGENT_CONFIG_LIMITS = {
@@ -137,7 +140,7 @@ const CURSOR_MODEL_PREFIXES = [
   "o3",
   "o4",
 ] as const;
-const AGENT_MODEL_FAMILY_HINT = `${CLAUDE_MODEL_PREFIX}, ${CODEX_MODEL_PREFIXES.join(", ")}, composer-, auto, or a lowercase <provider-id>/<model-id> for OpenCode`;
+const AGENT_MODEL_FAMILY_HINT = `${CLAUDE_MODEL_PREFIX}, ${CODEX_MODEL_PREFIXES.join(", ")}, composer-, auto, or a lowercase <provider-id>/<model-id> for OpenCode or Pi`;
 const CLAUDE_EXTENDED_CONTEXT_SUFFIX = "[1m]";
 const AGENT_MODEL_BODY_PATTERN = /^[a-z0-9](?:[a-z0-9._-]{0,98}[a-z0-9])?$/;
 
@@ -223,7 +226,7 @@ const agentModelSchema = z
   .max(100, "Model must be 100 characters or fewer.")
   .refine(
     (model) => modelHasSupportedSyntax(model),
-    "Model may only contain lowercase letters, numbers, dots, dashes, underscores, an OpenCode provider-id/model-id slash with an optional ~ alias marker, and an optional Claude [1m] suffix.",
+    "Model may only contain lowercase letters, numbers, dots, dashes, underscores, an OpenCode or Pi provider-id/model-id slash with an optional ~ alias marker, and an optional Claude [1m] suffix.",
   )
   .refine(
     (model) => modelMatchesAnyProvider(model),
@@ -372,10 +375,10 @@ export function modelMatchesProvider(provider: AgentProvider, model: string): bo
   const trimmed = model.trim();
   if (!trimmed) return false;
   if (!modelHasSupportedSyntax(trimmed)) return false;
-  // Slashed provider/model references are an OpenCode concept — Codex and
-  // Claude Code take bare model ids, so a slashed id must never pair with
+  // Slashed provider/model references are an OpenCode and Pi concept — Codex
+  // and Claude Code take bare model ids, so a slashed id must never pair with
   // them even when its first segment starts with a family prefix.
-  if (provider !== "opencode" && trimmed.includes("/")) return false;
+  if (provider !== "opencode" && provider !== "pi" && trimmed.includes("/")) return false;
   switch (provider) {
     case "claude-code":
       return trimmed.startsWith(CLAUDE_MODEL_PREFIX);
@@ -387,6 +390,7 @@ export function modelMatchesProvider(provider: AgentProvider, model: string): bo
     case "cursor":
       return !modelHasExtendedContextSuffix(trimmed) && AGENT_MODEL_BODY_PATTERN.test(trimmed);
     case "opencode":
+    case "pi":
       return parseOpenCodeModelId(trimmed) !== null;
   }
 }

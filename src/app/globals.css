@@ -272,6 +272,8 @@
   body {
     min-height: 100vh;
     min-height: 100svh;
+    /* Room for a phone `PinnedBar` fixed to the bottom of the viewport. */
+    padding-block-end: var(--wallie-pinned-bar-height, 0px);
     max-width: 100%;
     background: var(--surface-canvas);
     color: var(--foreground);
@@ -449,6 +451,12 @@
     letter-spacing: -0.025em;
     line-height: 2.25rem;
     text-wrap: balance;
+
+    /* Phones: keep the title on one row with its primary action. */
+    @media (width < 40rem) {
+      font-size: 1.375rem;
+      line-height: 1.75rem;
+    }
   }
 
   .type-section-title {
@@ -784,6 +792,90 @@
     @apply absolute right-3 top-3;
   }
 
+  /* Bottom-sheet presentation: `DialogContent variant="sheet"` and every alert dialog.
+     Below `sm` the dialog docks to the bottom of the visual viewport (above the keyboard),
+     full width, with a grab handle, a fixed title row, a scrollable body and a sticky,
+     stacked footer. At `sm` and up these classes are inert and the centred dialog is
+     unchanged. Chrome matches the inline review comments sheet. */
+  .ui-dialog-sheet-handle {
+    display: none;
+  }
+
+  @media (width < 40rem) {
+    .ui-dialog-sheet {
+      top: auto;
+      right: 0;
+      bottom: var(--wallie-visual-viewport-bottom-offset);
+      left: 0;
+      display: flex;
+      flex-direction: column;
+      max-height: calc(var(--wallie-visual-viewport-height) - var(--overlay-gutter-block-start));
+      margin: 0;
+      overflow: hidden;
+      transform: none;
+      border-width: 1px 0 0;
+      border-radius: var(--overlay-radius) var(--overlay-radius) 0 0;
+      padding: 0 var(--overlay-gutter-inline) var(--overlay-gutter-block-end);
+      animation-name: wallie-sheet-enter;
+    }
+
+    .ui-dialog-sheet-handle {
+      display: flex;
+      height: 20px;
+      flex-shrink: 0;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .ui-dialog-sheet-handle::before {
+      width: 36px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--border-strong);
+      content: "";
+    }
+
+    /* The header stays put, but is capped at 45% of the sheet: an unusually long title or description scrolls
+       inside it instead of pushing the body and its actions out of reach. */
+    .ui-dialog-sheet-header {
+      flex-shrink: 0;
+      max-height: calc(
+        (var(--wallie-visual-viewport-height) - var(--overlay-gutter-block-start)) * 0.45
+      );
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding-block: 10px 12px;
+    }
+
+    .ui-dialog-sheet-close {
+      top: 20px;
+      right: max(4px, env(safe-area-inset-right));
+      width: 44px;
+      height: 44px;
+    }
+
+    /* Only the body scrolls; it bleeds into the gutters so focus rings are not clipped. */
+    .ui-dialog-sheet-body {
+      min-height: 0;
+      flex: 1 1 auto;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      margin-inline: calc(var(--overlay-gutter-inline) * -1);
+      padding: 4px var(--overlay-gutter-inline) 0;
+    }
+
+    /* Stacked full-width actions, primary (last child) nearest the thumb, Cancel below it. */
+    .ui-dialog-sheet-footer {
+      position: sticky;
+      bottom: 0;
+      flex-direction: column-reverse;
+      align-items: stretch;
+      margin-inline: calc(var(--overlay-gutter-inline) * -1);
+      background: var(--surface-overlay);
+      padding: 12px var(--overlay-gutter-inline) 0;
+    }
+  }
+
   .ui-menu-content,
   .ui-select-content {
     z-index: var(--z-overlay-content);
@@ -1055,6 +1147,54 @@
     @apply flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 border-b border-border pb-3;
   }
 
+  /*
+   * Collapsible settings sections (`Section` with `disclosure`). Below `sm` each
+   * section is a summary row (title, current value, chevron) that opens to its
+   * form; the section's own heading moves into the row, so the header keeps
+   * only its tagline and actions. From `sm` up, where `::details-content` is
+   * supported, the row is hidden and the content always shows, exactly like a
+   * plain section. Browsers without it keep the rows at every width.
+   */
+  .settings-disclosure > summary {
+    list-style: none;
+  }
+
+  .settings-disclosure > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .settings-disclosure-summary {
+    @apply flex min-h-14 cursor-pointer touch-manipulation items-center gap-3 border-b border-border py-2.5 hover:bg-control-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent;
+  }
+
+  .settings-disclosure-header {
+    @apply border-b-0 pt-3 pb-0;
+  }
+
+  .settings-disclosure-heading {
+    @apply sr-only;
+  }
+
+  @media (min-width: 640px) {
+    @supports selector(::details-content) {
+      .settings-disclosure::details-content {
+        content-visibility: visible;
+      }
+
+      .settings-disclosure > .settings-disclosure-summary {
+        display: none;
+      }
+
+      .settings-disclosure-header {
+        @apply border-b pt-0 pb-3;
+      }
+
+      .settings-disclosure-heading {
+        @apply not-sr-only;
+      }
+    }
+  }
+
   .ui-tab {
     @apply inline-flex cursor-pointer items-center rounded-[6px] border border-transparent px-2.5 py-1 text-xs font-medium text-muted transition-[color,background-color,border-color,box-shadow,transform] duration-150;
   }
@@ -1300,6 +1440,25 @@
   :root {
     /* Single-row mobile chrome matches the desktop header height budget. */
     --shell-scroll-padding: calc(3rem + env(safe-area-inset-top));
+  }
+}
+
+/*
+ * Collapsed settings rows sit flush as one list on phones; an open row keeps a
+ * gap below its form. Unlayered so it wins over the `space-y-*` utilities.
+ */
+@media (max-width: 639.98px) {
+  .settings-disclosure-section {
+    margin-block: 0;
+  }
+
+  /* Rows with and without a current value share one height (the coarse-pointer rule sets 44px). */
+  .settings-disclosure-summary {
+    min-height: 3.5rem;
+  }
+
+  .settings-disclosure-section:has(> .settings-disclosure[open]) {
+    margin-block-end: 1.5rem;
   }
 }
 
@@ -1838,6 +1997,12 @@
   from {
     opacity: 0;
     transform: translate(-50%, 8px) scale(0.98);
+  }
+}
+
+@keyframes wallie-sheet-enter {
+  from {
+    transform: translateY(100%);
   }
 }
 
