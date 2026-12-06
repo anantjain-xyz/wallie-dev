@@ -22,6 +22,7 @@ import {
   workspaceScopePreferenceKey,
 } from "@/components/app-shell/workspace-location";
 import { WorkspaceShortcutsProvider } from "@/components/app-shell/workspace-shortcuts-context";
+import { registerWorkspaceNavigationGuard } from "@/components/app-shell/workspace-navigation-guard";
 import { WorkspaceScopeHandoff } from "@/components/app-shell/workspace-scope-context";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
@@ -1786,5 +1787,27 @@ describe("ShellHeader keyboard shortcuts", () => {
 
     expect(mocked.push).not.toHaveBeenCalled();
     input.remove();
+  });
+
+  it("routes shortcut navigation through the registered unsaved-edit guard", async () => {
+    mountShell();
+    await screen.findByRole("link", { name: "Inbox" });
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+
+    let pending: (() => void) | null = null;
+    const unregister = registerWorkspaceNavigationGuard((navigate) => {
+      pending = navigate;
+    });
+    try {
+      fireEvent.keyDown(document.body, { key: "g" });
+      fireEvent.keyDown(document.body, { key: "i" });
+
+      expect(mocked.push).not.toHaveBeenCalled();
+      expect(pending).not.toBeNull();
+      pending?.();
+      expect(mocked.push).toHaveBeenCalledWith("/w/acme-corp/inbox?factory=factory-1");
+    } finally {
+      unregister();
+    }
   });
 });
