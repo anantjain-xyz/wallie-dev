@@ -540,6 +540,10 @@ describe("Runs list", () => {
       />,
     );
     expect(screen.getByText("Execution limit")).toBeTruthy();
+    // The phone row's one cause line adds the allowlisted sentence, never the raw payload.
+    const causeLine = screen.getByText(/execution budget was exhausted/);
+    expect(causeLine).toHaveClass("md:hidden");
+    expect(causeLine.parentElement).toHaveClass("max-md:truncate", "max-md:col-span-3");
     expect(screen.getByText(/Retry scheduled/).querySelector("time")?.dateTime).toBe(retryAt);
     expect(screen.queryByText(/private details/)).toBeNull();
   });
@@ -625,6 +629,71 @@ describe("Runs list", () => {
     // The run link leads the row; its status and one follow-up sit in the next cell together.
     const failed = screen.getByText("Run error").closest("td");
     expect(failed?.textContent).toMatch(/^Failed.*Run error/);
+  });
+
+  it("collapses each row to two phone lines that open the run from anywhere on the row", () => {
+    const queued: WorkspaceRunCatalogItem = {
+      ...run,
+      id: "d0000000-0000-4000-8000-000000000031",
+      status: "queued",
+      stageOrdinal: 1,
+      startedAt: null,
+      finishedAt: null,
+    };
+    render(
+      <RunsList
+        initialNow={now}
+        data={{
+          workspaceId: WORKSPACE_ID,
+          workspaceSlug: "acme",
+          query: {},
+          factoryNames: { [run.factoryId]: "Release lab" },
+          state: { kind: "ready", page: { runs: [run, queued], nextCursor: null } },
+        }}
+      />,
+    );
+    expect(screen.getByText("Every agent attempt, one row each.", { exact: false })).toHaveClass(
+      "max-md:hidden",
+    );
+    expect(screen.getByText("One row per attempt, newest first.", { exact: false })).toHaveClass(
+      "max-md:hidden",
+    );
+    const title = screen.getByRole("link", {
+      name: "Improve sign-in reliability — Build, attempt 2",
+    });
+    const row = title.closest("tr")!;
+    expect(row).toHaveClass("max-md:relative", "max-md:grid");
+    // The title stretches over the row and sits on the first line beside the age.
+    expect(title).toHaveClass("max-md:after:absolute", "max-md:after:inset-0", "max-md:truncate");
+    expect(title.closest("td")).toHaveClass("max-md:contents");
+    // The session link would sit under the row's link, so a phone shows the number as text.
+    const sessionLink = within(row).getByRole("link", { name: "Session #42" });
+    expect(sessionLink).toHaveClass("max-md:hidden");
+    expect(sessionLink.nextElementSibling).toHaveClass("md:hidden");
+    expect(sessionLink.nextElementSibling).toHaveTextContent("#42");
+    expect(within(row).getByText("Release lab").parentElement).toHaveClass("max-md:hidden");
+    // Harness, model and cost are run-page facts on a phone; duration and age stay.
+    const cells = within(row).getAllByRole("cell");
+    expect(cells.map((cell) => cell.className.includes("max-md:hidden"))).toEqual([
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+    ]);
+    expect(within(row).getByText("3m 00s").closest("td")).toHaveClass("max-md:row-start-2");
+    // A queued row says "queued" once: its status. Duration and the absolute start step aside.
+    const queuedRow = screen
+      .getByRole("link", { name: "Improve sign-in reliability — Build, attempt 1" })
+      .closest("tr")!;
+    const queuedCells = within(queuedRow).getAllByRole("cell");
+    expect(queuedCells[3]).toHaveClass("max-md:hidden");
+    expect(within(queuedCells[3]!).getByText("not started")).toBeTruthy();
+    expect(within(queuedCells[5]!).getByText("not started")).toHaveClass("max-md:hidden");
+    expect(within(queuedCells[5]!).getByText("queued", { exact: false })).toHaveClass(
+      "max-md:hidden",
+    );
   });
 
   it("shows a useful first-run empty state and a sessions return", () => {
@@ -762,6 +831,7 @@ describe("Runs list state", () => {
     };
     expect(runCatalogRowDetail(superseded)).toMatchObject({
       cause: "Run error",
+      causeText: "Wallie recorded an execution error but could not classify its cause.",
       action: null,
       superseded: true,
     });
@@ -776,11 +846,13 @@ describe("Runs list state", () => {
       }),
     ).toMatchObject({
       cause: null,
+      causeText: null,
       action: "Source recovery needed",
       superseded: false,
     });
     expect(runCatalogRowDetail(run)).toEqual({
       cause: null,
+      causeText: null,
       action: null,
       retryAt: null,
       superseded: false,
@@ -968,6 +1040,23 @@ describe("Runs in flight", () => {
     expect(timeline.getByRole("link", { name: "Quiet migration" })).toBeVisible();
     expect(timeline.getByText("40m, quiet 20m")).toBeVisible();
     expect(timeline.getByText("Queued 3m")).toBeVisible();
+    // Below md the quiet verdict stays, without its supporting sentence; the timeline does not.
+    const verdict = screen
+      .getByRole("heading", {
+        name: "1 running run has saved no activity for longer than the 15m stall limit.",
+      })
+      .closest("section")!;
+    expect(verdict).not.toHaveClass("max-md:hidden");
+    expect(within(verdict).getByText(/Quiet alone does not confirm/)).toHaveClass("max-md:hidden");
+    expect(screen.getByRole("region", { name: "In flight now" })).toHaveClass("max-md:hidden");
+    // The phone keeps the counts, each opening its status filter in the same scope.
+    const counts = screen.getByText("In flight:").parentElement!;
+    expect(counts).toHaveClass("md:hidden");
+    const phoneRunning = within(counts).getByRole("link", { name: "3 running" });
+    expect(
+      Object.fromEntries(new URL(phoneRunning.getAttribute("href")!, "http://x").searchParams),
+    ).toEqual({ provider: "codex", status: "running", factory: FACTORY_ID });
+    expect(within(counts).getByRole("link", { name: "1+ queued" })).toBeTruthy();
   });
 
   it("says nothing is quiet, or that the summary failed, without inventing counts", () => {
@@ -983,9 +1072,12 @@ describe("Runs in flight", () => {
         }}
       />,
     );
-    expect(
-      screen.getByRole("heading", { name: "1 running and 0 queued; none has gone quiet." }),
-    ).toBeVisible();
+    const calm = screen.getByRole("heading", {
+      name: "1 running and 0 queued; none has gone quiet.",
+    });
+    expect(calm).toBeVisible();
+    // Only a quiet run earns a verdict on a phone.
+    expect(calm.closest("section")).toHaveClass("max-md:hidden");
     view.unmount();
     // A running read that hit its limit cannot rule out a quiet run it did not load.
     const partial = render(
@@ -1045,6 +1137,7 @@ describe("Runs in flight", () => {
       />,
     );
     expect(screen.getByRole("alert")).toHaveTextContent("In-flight runs couldn’t load.");
+    expect(screen.getByText(/In-flight counts couldn’t load/)).toHaveClass("md:hidden");
     expect(screen.queryByRole("list", { name: "In flight now" })).toBeNull();
     expect(screen.getByRole("table", { name: "Runs" })).toBeVisible();
   });
