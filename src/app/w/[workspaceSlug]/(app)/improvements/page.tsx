@@ -205,6 +205,8 @@ async function ImprovementsPage({
         ) : null}
 
         <ContentSection
+          // With no proposals at all the header only restates the empty state; phones skip it.
+          className={empty ? "max-sm:[&>header]:hidden" : undefined}
           description="Each proposal moves through five steps: evidence, change, qualification, adoption and outcome. Open one to see where it stands."
           headingId="all-proposals-title"
           id="all-proposals"
