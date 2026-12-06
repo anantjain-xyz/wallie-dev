@@ -5,7 +5,11 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { RecoverySource } from "@/features/wallie/realtime-recovery";
-import type { FactoryInbox, FactoryInboxKind } from "@/lib/factories/inbox-schema";
+import type {
+  FactoryInbox,
+  FactoryInboxItem,
+  FactoryInboxKind,
+} from "@/lib/factories/inbox-schema";
 import { FactoryInboxPage, FactoryInboxUnavailable, groupInboxItems } from "./inbox-page";
 
 const recovery = vi.hoisted(() => ({
@@ -144,13 +148,18 @@ describe("FactoryInboxPage", () => {
   });
 
   it("groups the newest-first page by waiting time without reordering it", () => {
-    const at = (iso: string, sessionNumber: number, extra: Partial<typeof review> = {}) => ({
-      ...review,
-      ...extra,
-      sessionId: `66666666-6666-4666-8666-${String(sessionNumber).padStart(12, "0")}`,
-      sessionNumber,
-      occurredAt: iso,
-    });
+    const at = (
+      iso: string,
+      sessionNumber: number,
+      extra: Partial<FactoryInboxItem> = {},
+    ): FactoryInboxItem =>
+      ({
+        ...review,
+        ...extra,
+        sessionId: `66666666-6666-4666-8666-${String(sessionNumber).padStart(12, "0")}`,
+        sessionNumber,
+        occurredAt: iso,
+      }) as FactoryInboxItem;
     const groups = groupInboxItems(
       [
         at("2026-11-19T07:00:00.000Z", 1),

@@ -380,7 +380,7 @@ export function FactoryInboxPage({
                     ) : (
                       // "All" is enough beside the counts on a phone; the name stays "All items".
                       <span>
-                        All<span className="max-sm:sr-only"> items</span>
+                        All <span className="max-sm:sr-only">items</span>
                       </span>
                     )}{" "}
                     <span className="text-xs tabular-nums text-muted">
@@ -731,7 +731,7 @@ function InboxRow({
             · <TimeDisplay initialNow={initialNow} value={item.occurredAt} variant="relative" />
           </span>
           {allFactories ? (
-            <span className="min-w-0 shrink-[4] truncate max-[359px]:hidden">
+            <span className="min-w-0 shrink-[100] truncate max-[359px]:hidden">
               · {item.factoryName}
             </span>
           ) : null}
