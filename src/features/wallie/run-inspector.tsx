@@ -51,6 +51,7 @@ import type {
 } from "@/features/wallie/run-inspector-data";
 import { RunRoutingDecisionInspection } from "@/features/wallie/run-inspector-routing";
 import { RunContextInspection } from "@/features/wallie/run-context-inspection";
+import { PhoneFold } from "@/features/wallie/run-inspector-fold";
 import { LiveRunDuration } from "@/features/wallie/run-live-duration";
 import { RunsListRefresh } from "@/features/wallie/runs-list-filters";
 import {
@@ -138,23 +139,45 @@ export function RunInspector({
   const showRanWith = routingDecision?.kind !== "recorded" || !run.startedAt;
   const success = run.status === "success";
   const showNextSteps = Boolean(cause || recovery);
+  // A failed or canceled attempt answers "why did it stop" before what it used.
+  const nextStepsFirst = Boolean(cause);
+  const nextStepsNav: OnThisPageItem[] = showNextSteps
+    ? [{ id: "next-steps", label: cause ? "Why it stopped, what next" : "What to do next" }]
+    : [];
   const nav: OnThisPageItem[] = [
+    ...(nextStepsFirst ? nextStepsNav : []),
     { id: "what-happened", label: "What happened" },
     ...(budget ? [{ id: "budget", label: "Budget" }] : []),
     ...(success && evaluations ? [{ id: "scorer-evaluations", label: "Scorer evaluations" }] : []),
-    ...(showNextSteps
-      ? [{ id: "next-steps", label: cause ? "Why it stopped, what next" : "What to do next" }]
-      : []),
+    ...(nextStepsFirst ? [] : nextStepsNav),
     { id: "run-transcript", label: "Transcript" },
     { id: "recorded-configuration", label: "Recorded configuration" },
   ];
+  const nextSteps = showNextSteps ? (
+    <RunNextSteps
+      archivedFactory={archivedFactory}
+      budget={budget}
+      cause={cause}
+      newerRunHref={newerRunHref}
+      now={initialNow}
+      recovery={recovery}
+      run={run}
+      workspaceSlug={workspaceSlug}
+    />
+  ) : null;
+  const usage = usageTiles(run, transcriptCoverage, initialNow);
 
   return (
     <PageContainer className={cn("pt-5 sm:pt-10", PAGE_WIDTH_WITH_NAV)}>
       <PageHeader
         actions={benchmarkCapture}
         actionsRightOnDesktop
-        className="mb-4"
+        className={cn(
+          "mb-4 max-sm:gap-y-2",
+          // On phones the actions share the back link's row instead of taking one of their own.
+          benchmarkCapture &&
+            "max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:[&>:nth-child(2)]:col-span-2 max-sm:[&>:nth-child(3)]:col-start-2 max-sm:[&>:nth-child(3)]:row-start-1",
+        )}
         description={
           <>
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -166,11 +189,16 @@ export function RunInspector({
                   `Attempt ${run.stageOrdinal}`
                 )}
               </span>
-              <span>
-                · Session #{run.sessionNumber} ·{" "}
+              <span className="max-sm:basis-full">
+                <span className="max-sm:hidden">· </span>Session #{run.sessionNumber} ·{" "}
                 {run.startedAt ? `started ${formatUtcDateTime(run.startedAt)}` : "not started"}
               </span>
-              <Status compact label={runStatusLabel(run)} value={agentRunStatusValue(run.status)} />
+              <Status
+                className="max-sm:order-first"
+                compact
+                label={runStatusLabel(run)}
+                value={agentRunStatusValue(run.status)}
+              />
               {showRanWith ? <span className={TAG_CLASS}>{ranWith}</span> : null}
             </span>
             {archivedFactory ? (
@@ -189,13 +217,24 @@ export function RunInspector({
           </BackLink>
         }
         eyebrowAsPlain
-        title={<h1 className="type-display [overflow-wrap:anywhere]">{run.sessionTitle}</h1>}
+        title={
+          <h1 className="type-display [overflow-wrap:anywhere] max-sm:text-[22px] max-sm:leading-7">
+            {run.sessionTitle}
+          </h1>
+        }
         titleAsChild
       />
       <RunCaptureState run={run} />
 
-      <SectionNavLayout nav={<OnThisPage groups={[{ label: "On this page", items: nav }]} />}>
-        <div className="space-y-8">
+      <SectionNavLayout
+        nav={
+          // Below sm the section folds name themselves, so the anchor strip is not needed.
+          <div className="max-sm:hidden">
+            <OnThisPage groups={[{ label: "On this page", items: nav }]} />
+          </div>
+        }
+      >
+        <div className="space-y-8 max-sm:space-y-4">
           <RunVerdict
             archivedFactory={archivedFactory}
             artifact={artifact}
@@ -203,28 +242,31 @@ export function RunInspector({
             recovery={recovery}
             run={run}
           />
-          <RunWhatHappened coverage={transcriptCoverage} now={initialNow} run={run} />
-          {budget ? <RunBudget budget={budget} run={run} workspaceSlug={workspaceSlug} /> : null}
-          {success ? evaluations : null}
-          {showNextSteps ? (
-            <RunNextSteps
-              archivedFactory={archivedFactory}
-              budget={budget}
-              cause={cause}
-              newerRunHref={newerRunHref}
-              now={initialNow}
-              recovery={recovery}
-              run={run}
-              workspaceSlug={workspaceSlug}
-            />
+          {nextStepsFirst ? nextSteps : null}
+          <RunUsageStrip tiles={usage} />
+          <PhoneFold summary={whatHappenedSummary(run)} title="What happened">
+            <RunWhatHappened now={initialNow} run={run} tiles={usage} />
+          </PhoneFold>
+          {budget ? (
+            <PhoneFold summary={budgetSummary(budget)} title="Budget">
+              <RunBudget budget={budget} run={run} workspaceSlug={workspaceSlug} />
+            </PhoneFold>
           ) : null}
+          {success ? evaluations : null}
+          {nextStepsFirst ? null : nextSteps}
 
           <section
             aria-label="Transcript and evidence"
             className={cn("ui-sheet", styles.recordBody)}
           >
             <div id="run-transcript" className={styles.anchor} tabIndex={-1}>
-              {transcript}
+              <PhoneFold
+                bodyClassName={styles.recordCard}
+                summary={transcriptSummary(run, transcriptCoverage)}
+                title="Transcript"
+              >
+                {transcript}
+              </PhoneFold>
             </div>
             <section
               aria-labelledby="run-evidence-heading"
@@ -232,31 +274,47 @@ export function RunInspector({
               id="run-evidence"
               tabIndex={-1}
             >
-              <h2 className="type-section-title mb-1" id="run-evidence-heading">
-                Evidence
-              </h2>
-              <ArtifactEvidenceInspector
-                source={{
-                  kind: "run",
-                  workspaceId,
-                  runId: run.id,
-                  sessionId: run.sessionId,
-                  artifactId: artifact.kind === "available" ? artifact.id : null,
-                }}
-              />
+              <PhoneFold
+                bodyClassName={cn(styles.recordCard, "max-sm:p-4")}
+                summary="Artifacts, screenshots, recordings"
+                title="Evidence"
+              >
+                <h2 className="type-section-title mb-1" id="run-evidence-heading">
+                  Evidence
+                </h2>
+                <ArtifactEvidenceInspector
+                  source={{
+                    kind: "run",
+                    workspaceId,
+                    runId: run.id,
+                    sessionId: run.sessionId,
+                    artifactId: artifact.kind === "available" ? artifact.id : null,
+                  }}
+                />
+              </PhoneFold>
             </section>
           </section>
 
-          <RecordedConfiguration
-            executionProfile={executionProfile}
-            executionProfileAttempt={executionProfileAttempt}
-            frozenContext={frozenContext}
-            mcp={mcp}
-            names={names}
-            routingDecision={routingDecision}
-            skills={skills}
-            workflow={Boolean(workflowInspection)}
-          />
+          <PhoneFold
+            summary={configurationSummary({
+              executionProfile,
+              frozenContext,
+              routingDecision,
+              skills,
+            })}
+            title="Recorded configuration"
+          >
+            <RecordedConfiguration
+              executionProfile={executionProfile}
+              executionProfileAttempt={executionProfileAttempt}
+              frozenContext={frozenContext}
+              mcp={mcp}
+              names={names}
+              routingDecision={routingDecision}
+              skills={skills}
+              workflow={Boolean(workflowInspection)}
+            />
+          </PhoneFold>
 
           {routingDecision?.kind === "recorded" ? (
             <RunRoutingDecisionInspection
@@ -497,7 +555,8 @@ function RunCaptureState({ run }: { run: WorkspaceRunCatalogItem }) {
   return (
     <Freshness
       action={<RunsListRefresh variant="link" />}
-      className="mb-6 border-b border-border pb-3"
+      // On phones the text wraps beside Refresh instead of pushing it onto a line of its own.
+      className="mb-6 border-b border-border pb-3 max-sm:mb-4 max-sm:flex-nowrap max-sm:pb-2"
       tone={warn ? "warn" : "good"}
     >
       {[usage, capture].filter(Boolean).join(" ")}
@@ -608,15 +667,14 @@ function RunVerdict({
   );
 }
 
-function RunWhatHappened({
-  run,
-  coverage,
-  now,
-}: {
-  run: WorkspaceRunCatalogItem;
-  coverage: RunTranscriptCoverage | null;
-  now: string;
-}) {
+type UsageTile = { label: string; note?: ReactNode; value: string | null };
+
+/** The four numbers this attempt used, shared by the desktop tiles and the phone strip. */
+function usageTiles(
+  run: WorkspaceRunCatalogItem,
+  coverage: RunTranscriptCoverage | null,
+  now: string,
+): UsageTile[] {
   const active = isRunActive(run.status);
   const queued = run.status === "queued";
   const harness = RUN_PROVIDER_LABELS[run.modelProvider] ?? run.modelProvider;
@@ -626,6 +684,103 @@ function RunWhatHappened({
     inputTokens !== null && outputTokens !== null && tokenProvenance !== "unavailable";
   const cost = runCatalogCostCell(run);
   const notReported = active ? "Not reported yet." : null;
+  return [
+    {
+      label: "Duration",
+      note:
+        run.startedAt && !run.finishedAt && active ? (
+          <>
+            As of page load. Running for{" "}
+            <LiveRunDuration initialNow={now} startedAt={run.startedAt} style="precise" /> since{" "}
+            {formatUtcDateTime(run.startedAt)}.
+          </>
+        ) : run.startedAt ? (
+          `${formatUtcDateTime(run.startedAt)} to ${
+            run.finishedAt
+              ? formatUtcDay(run.finishedAt) === formatUtcDay(run.startedAt)
+                ? `${formatUtcTime(run.finishedAt)} UTC`
+                : formatUtcDateTime(run.finishedAt)
+              : active
+                ? "now"
+                : "not recorded"
+          }`
+        ) : (
+          `Queued ${formatUtcDateTime(run.createdAt)}`
+        ),
+      value: run.startedAt ? duration : "Not started",
+    },
+    {
+      label: "Tokens",
+      note: tokensKnown
+        ? `${inputTokens.toLocaleString("en-US")} in · ${outputTokens.toLocaleString("en-US")} out · ${tokenProvenance}${finalized ? "" : " · Not final"}`
+        : (notReported ?? (queued ? undefined : `${harness} did not report tokens for this run.`)),
+      value: tokensKnown
+        ? formatCompact(inputTokens + outputTokens)
+        : queued
+          ? "Not started"
+          : null,
+    },
+    {
+      label: "Cost",
+      note: cost.known
+        ? `${run.usage.costProvenance}${finalized ? "" : " · Not final"}`
+        : (notReported ??
+          (queued ? undefined : `${harness} did not report cost for this run. This is not $0.`)),
+      value: cost.known ? cost.value : queued ? "Not started" : null,
+    },
+    {
+      label: "Tool calls",
+      note: coverage
+        ? `${formatCount(coverage.toolResults)} ${plural(coverage.toolResults, "result")}${
+            coverage.unresolvedToolCalls
+              ? ` · ${formatCount(coverage.unresolvedToolCalls)} never returned`
+              : ""
+          }`
+        : active || queued
+          ? "Counted when transcript capture ends. Refresh to update."
+          : "No tool counts were recorded when this page loaded.",
+      value: coverage ? formatCount(coverage.toolCalls) : queued ? "Not started" : null,
+    },
+  ];
+}
+
+/**
+ * Phones only: the four usage numbers in one strip, so they sit above the fold.
+ * Unknown amounts say "Unavailable", never zero; their notes are in What happened.
+ */
+function RunUsageStrip({ tiles }: { tiles: readonly UsageTile[] }) {
+  return (
+    <div aria-label="Attempt summary" className="sm:hidden" role="group">
+      <dl className="ui-sheet grid grid-cols-2 gap-px overflow-hidden bg-border min-[380px]:grid-cols-4">
+        {tiles.map((tile) => (
+          <div className="min-w-0 bg-sheet px-2.5 py-2" key={tile.label}>
+            <dt className="type-label text-muted">{tile.label}</dt>
+            <dd
+              className={cn(
+                "mt-0.5 truncate",
+                tile.value === null
+                  ? "text-xs leading-5 text-muted"
+                  : "font-mono text-[13px] font-medium leading-5 tabular-nums text-foreground",
+              )}
+            >
+              {tile.value ?? "Unavailable"}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+function RunWhatHappened({
+  run,
+  tiles,
+  now,
+}: {
+  run: WorkspaceRunCatalogItem;
+  tiles: readonly UsageTile[];
+  now: string;
+}) {
   return (
     <ContentSection
       description="This attempt from queue to end, on one time axis."
@@ -634,80 +789,75 @@ function RunWhatHappened({
       title="What happened"
     >
       <div className="ui-sheet">
-        <StatTiles label="What this attempt used">
-          <StatTile
-            label="Duration"
-            note={
-              run.startedAt && !run.finishedAt && active ? (
-                <>
-                  As of page load. Running for{" "}
-                  <LiveRunDuration initialNow={now} startedAt={run.startedAt} style="precise" />{" "}
-                  since {formatUtcDateTime(run.startedAt)}.
-                </>
-              ) : run.startedAt ? (
-                `${formatUtcDateTime(run.startedAt)} to ${
-                  run.finishedAt
-                    ? formatUtcDay(run.finishedAt) === formatUtcDay(run.startedAt)
-                      ? `${formatUtcTime(run.finishedAt)} UTC`
-                      : formatUtcDateTime(run.finishedAt)
-                    : active
-                      ? "now"
-                      : "not recorded"
-                }`
-              ) : (
-                `Queued ${formatUtcDateTime(run.createdAt)}`
-              )
-            }
-            value={run.startedAt ? duration : "Not started"}
-          />
-          <StatTile
-            label="Tokens"
-            note={
-              tokensKnown
-                ? `${inputTokens.toLocaleString("en-US")} in · ${outputTokens.toLocaleString("en-US")} out · ${tokenProvenance}${finalized ? "" : " · Not final"}`
-                : (notReported ??
-                  (queued ? undefined : `${harness} did not report tokens for this run.`))
-            }
-            value={
-              tokensKnown
-                ? formatCompact(inputTokens + outputTokens)
-                : queued
-                  ? "Not started"
-                  : null
-            }
-          />
-          <StatTile
-            label="Cost"
-            note={
-              cost.known
-                ? `${run.usage.costProvenance}${finalized ? "" : " · Not final"}`
-                : (notReported ??
-                  (queued
-                    ? undefined
-                    : `${harness} did not report cost for this run. This is not $0.`))
-            }
-            value={cost.known ? cost.value : queued ? "Not started" : null}
-          />
-          <StatTile
-            label="Tool calls"
-            note={
-              coverage
-                ? `${formatCount(coverage.toolResults)} ${plural(coverage.toolResults, "result")}${
-                    coverage.unresolvedToolCalls
-                      ? ` · ${formatCount(coverage.unresolvedToolCalls)} never returned`
-                      : ""
-                  }`
-                : active || queued
-                  ? "Counted when transcript capture ends. Refresh to update."
-                  : "No tool counts were recorded when this page loaded."
-            }
-            value={coverage ? formatCount(coverage.toolCalls) : queued ? "Not started" : null}
-          />
-        </StatTiles>
+        <div className="max-sm:hidden">
+          <StatTiles label="What this attempt used">
+            {tiles.map((tile) => (
+              <StatTile key={tile.label} label={tile.label} note={tile.note} value={tile.value} />
+            ))}
+          </StatTiles>
+        </div>
+        {/* Phones show the numbers in the strip above; here they get their explanations. */}
+        <dl className="divide-y divide-border sm:hidden">
+          {tiles.map((tile) =>
+            tile.note ? (
+              <div className="space-y-0.5 px-4 py-3" key={tile.label}>
+                <dt className="type-label text-foreground">{tile.label}</dt>
+                <dd className="text-xs leading-4 text-muted">{tile.note}</dd>
+              </div>
+            ) : null,
+          )}
+        </dl>
         <RunTimeline now={now} run={run} />
       </div>
     </ContentSection>
   );
+}
+
+function whatHappenedSummary(run: WorkspaceRunCatalogItem) {
+  return run.startedAt ? `Started ${formatUtcDateTime(run.startedAt)}` : "Not started";
+}
+
+function budgetSummary(budget: RunInspectorBudget) {
+  if (budget.kind !== "recorded")
+    return budget.kind === "unrecorded" ? "No budget pinned" : "Couldn’t load";
+  return budget.exhaustionCode ? "A limit was reached" : "Session limits";
+}
+
+function transcriptSummary(run: WorkspaceRunCatalogItem, coverage: RunTranscriptCoverage | null) {
+  const { transcript } = run;
+  const capture = transcript.expiredAt
+    ? "Expired"
+    : transcript.captureInterrupted
+      ? "Capture interrupted"
+      : transcript.captureEnded
+        ? "Capture ended"
+        : isRunActive(run.status)
+          ? "Updates live"
+          : run.status === "queued"
+            ? "Not started"
+            : transcript.hasEvents
+              ? "Capture incomplete"
+              : "Not recorded";
+  return coverage
+    ? `${formatCount(coverage.toolCalls)} ${plural(coverage.toolCalls, "tool call")} · ${capture.toLowerCase()}`
+    : capture;
+}
+
+function configurationSummary({
+  executionProfile,
+  frozenContext,
+  routingDecision,
+  skills,
+}: {
+  executionProfile?: RunInspectorExecutionProfile;
+  frozenContext?: RunInspectorContext;
+  routingDecision?: RunInspectorRoutingDecision;
+  skills: RunInspectorSkills;
+}) {
+  const kinds = [executionProfile?.kind, routingDecision?.kind, frozenContext?.kind, skills.kind];
+  const known = kinds.filter((kind) => kind !== undefined);
+  const recorded = known.filter((kind) => kind === "recorded").length;
+  return recorded === 0 ? "Not recorded" : `${recorded} of ${known.length} recorded`;
 }
 
 function RunTimeline({ run, now }: { run: WorkspaceRunCatalogItem; now: string }) {
@@ -787,7 +937,8 @@ function RunTimeline({ run, now }: { run: WorkspaceRunCatalogItem; now: string }
   ];
   return (
     <>
-      <div className="space-y-3 border-t border-border px-4 py-4 sm:px-5">
+      {/* Phones drop the chart: its times are in the notes above, and its tick labels collide. */}
+      <div className="space-y-3 border-t border-border px-4 py-4 max-sm:hidden sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <h3 className="type-label text-foreground">
             Timeline of this attempt, {formatUtcDateTime(run.createdAt)}
