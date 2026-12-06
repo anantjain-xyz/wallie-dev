@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { RecoverySource } from "@/features/wallie/realtime-recovery";
 import type { FactoryInbox, FactoryInboxKind } from "@/lib/factories/inbox-schema";
-import { FactoryInboxPage, FactoryInboxUnavailable } from "./inbox-page";
+import { FactoryInboxPage, FactoryInboxUnavailable, groupInboxItems } from "./inbox-page";
 
 const recovery = vi.hoisted(() => ({
   register: vi.fn<(source: RecoverySource) => () => void>(() => () => {}),
@@ -132,14 +132,120 @@ describe("FactoryInboxPage", () => {
   it("reads the decision and blocker before the exact work link", () => {
     renderInbox({ items: [review], counts: { review: 1, clarification: 0 }, nextCursor: null });
     const target = screen.getByRole("link", { name: "Payment integration" });
+    const row = within(target.closest("li")!);
     for (const label of ["Awaiting review", "Open blocking request"]) {
-      const status = screen.getByText(label, { exact: true });
+      const status = row.getByText(label, { exact: true });
       expect(status).toBeVisible();
       expect(
         status.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
     }
     expect(screen.queryByRole("button", { name: "Open blocking request" })).not.toBeInTheDocument();
+  });
+
+  it("groups the newest-first page by waiting time without reordering it", () => {
+    const at = (iso: string, sessionNumber: number, extra: Partial<typeof review> = {}) => ({
+      ...review,
+      ...extra,
+      sessionId: `66666666-6666-4666-8666-${String(sessionNumber).padStart(12, "0")}`,
+      sessionNumber,
+      occurredAt: iso,
+    });
+    const groups = groupInboxItems(
+      [
+        at("2026-11-19T07:00:00.000Z", 1),
+        at("2026-11-18T08:00:01.000Z", 2, { hasBlockingFeedback: false }),
+        at("2026-11-18T08:00:00.000Z", 3),
+        at("2026-11-10T08:00:00.000Z", 4, { kind: "clarification", clarificationId }),
+      ],
+      happenedAt,
+    );
+    expect(groups.map(({ age, items }) => [age, items.map((item) => item.sessionNumber)])).toEqual([
+      ["recent", [1, 2]],
+      ["older", [3, 4]],
+    ]);
+    expect(groups.map(({ kind, allBlocking }) => [kind, allBlocking])).toEqual([
+      ["review", false],
+      [null, true],
+    ]);
+  });
+
+  it("moves a status shared by the group into its header and offers one review action", () => {
+    renderInbox(
+      {
+        items: [
+          review,
+          {
+            ...review,
+            title: "Retry webhooks",
+            sessionId: "77777777-7777-4777-8777-777777777777",
+            sessionNumber: 23,
+            hasBlockingFeedback: false,
+            occurredAt: "2026-11-17T08:00:00.000Z",
+          },
+          {
+            ...review,
+            title: "Confirm the rollout",
+            sessionId: "99999999-9999-4999-8999-999999999999",
+            sessionNumber: 24,
+            kind: "clarification",
+            clarificationId,
+            occurredAt: "2026-11-16T08:00:00.000Z",
+          },
+        ],
+        counts: { review: 2, clarification: 1 },
+        nextCursor: null,
+      },
+      happenedAt,
+    );
+    const [recent, older] = screen
+      .getAllByRole("listitem")
+      .filter((item) => item.classList.contains("sm:hidden"));
+    expect(recent).toHaveTextContent("Awaiting reviewOpen blocking requestlast 24 hours1");
+    // Mixed kinds keep the status on each row; Answer vs Review says what is needed.
+    expect(older).toHaveTextContent(/^Waiting over a day2$/);
+
+    const row = (title: string) => screen.getByRole("link", { name: title }).closest("li")!;
+    const first = row("Payment integration");
+    expect(first.firstElementChild).toHaveClass("max-sm:sr-only");
+    expect(first).toHaveTextContent("#22Verify · Version 3");
+    expect(first).not.toHaveTextContent("Blocking ·");
+    expect(within(first).getByText("Review")).toHaveAttribute("aria-hidden", "true");
+    expect(first.querySelectorAll("a")).toHaveLength(1);
+    expect(row("Retry webhooks")).not.toHaveTextContent("Blocking ·");
+    expect(row("Confirm the rollout")).toHaveTextContent("Blocking ·#24");
+    expect(within(row("Confirm the rollout")).getByText("Answer")).toBeInTheDocument();
+  });
+
+  it.each([false, true])(
+    "names the factory on phone rows only across factories (All: %s)",
+    (allFactories) => {
+      renderInbox(
+        { items: [review], counts: { review: 1, clarification: 0 }, nextCursor: null },
+        happenedAt,
+        { allFactories },
+      );
+      const phoneMeta = screen
+        .getByRole("link", { name: review.title })
+        .closest("li")!
+        .querySelector("p.sm\\:hidden");
+      expect(phoneMeta).toHaveTextContent(
+        allFactories ? "#22Payments · Verify · Version 3" : /^#22Verify · Version 3/,
+      );
+    },
+  );
+
+  it("refreshes from the phone icon button in the title row", () => {
+    renderInbox({ items: [review], counts: { review: 1, clarification: 0 }, nextCursor: null });
+    const icon = screen.getByRole("button", { name: "Refresh Inbox" });
+    expect(icon).toHaveClass("sm:hidden");
+    expect(icon.closest("div")).toContainElement(screen.getByRole("heading", { name: "Inbox" }));
+    expect(screen.getByRole("button", { name: "Refresh" })).toHaveClass("max-sm:hidden");
+    fireEvent.click(icon);
+    expect(recovery.retry).toHaveBeenCalledOnce();
+    expect(icon).toBeDisabled();
+    expect(icon).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("status")).toHaveTextContent("Refreshing Inbox…");
   });
 
   it.each([false, true])(
