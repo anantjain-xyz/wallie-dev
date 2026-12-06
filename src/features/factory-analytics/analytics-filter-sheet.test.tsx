@@ -149,6 +149,34 @@ it("resets to the default 30 days with the default comparison and every environm
   });
 });
 
+it("previews the default comparison after Reset clears an applied Off", () => {
+  const { dialog } = renderSheet({
+    comparing: false,
+    core: { compare: "off" },
+    days: 30,
+    preset: "30d",
+    rangeLabel: "6 Nov to 5 Dec 2026, UTC",
+  });
+  const previous = within(dialog).getByRole("button", { name: "Previous 30 days" });
+  expect(previous).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Reset" }));
+  expect(previous).toHaveAttribute("aria-pressed", "true");
+});
+
+it("keeps Off selected when the applied default comparison has no earlier period", () => {
+  const { dialog } = renderSheet({
+    comparing: false,
+    core: {},
+    days: 30,
+    preset: "30d",
+    rangeLabel: "6 Nov to 5 Dec 2026, UTC",
+  });
+  expect(within(dialog).getByRole("button", { name: "Previous 30 days" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+});
+
 it("turns custom dates into the exclusive end and rejects an inverted range", () => {
   const { dialog, onApply } = renderSheet();
   fireEvent.change(within(dialog).getByLabelText("First day"), {

@@ -83,8 +83,11 @@ function SheetBody({
   const periodDays = chosen ? chosen.days : custom.ok ? custom.days : days;
   const samePeriod =
     period === preset && (period !== "custom" || (first === appliedFirst && last === appliedLast));
-  // An omitted comparison compares whenever the earlier period fits.
-  const shownCompare = compare ?? (samePeriod && !comparing ? "off" : "previous");
+  // An omitted comparison compares whenever the earlier period fits. The applied
+  // report only says whether it fits when its own comparison was omitted too: an
+  // explicit "off" that Reset has just cleared must preview the default.
+  const earlierPeriodMissing = samePeriod && core.compare === undefined && !comparing;
+  const shownCompare = compare ?? (earlierPeriodMissing ? "off" : "previous");
   const periodRange = chosen ? chosen.rangeLabel : period === preset ? rangeLabel : null;
 
   function apply() {
