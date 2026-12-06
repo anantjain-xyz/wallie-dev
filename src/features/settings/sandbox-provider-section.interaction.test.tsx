@@ -356,7 +356,10 @@ describe("SandboxProviderSection saves", () => {
       text: "Couldn’t save the Daytona connection. Check the connection details and try again.",
     });
     expect(onSettingsChange).not.toHaveBeenCalled();
-    expect(onDraftStateChange).toHaveBeenLastCalledWith({ dirty: true, pending: false });
+    // The draft state is reported from an effect, which can run after the button re-enables.
+    await waitFor(() =>
+      expect(onDraftStateChange).toHaveBeenLastCalledWith({ dirty: true, pending: false }),
+    );
     for (const [input, value] of fields) {
       expect(input).toBeEnabled();
       expect(input).toHaveValue(value);
