@@ -234,7 +234,7 @@ function AnalyticsHeader({
         className={cn(
           "mb-5",
           compactOnPhone &&
-            "max-sm:mb-4 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:[&_h1]:sr-only max-sm:[&>div:first-child>p]:hidden",
+            "max-sm:mb-4 max-sm:justify-end max-sm:[&_h1]:sr-only max-sm:[&>div:first-child>p]:hidden",
         )}
         description={description}
         title={title}
