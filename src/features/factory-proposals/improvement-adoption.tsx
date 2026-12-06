@@ -265,7 +265,7 @@ export function ImprovementAdoption(props: AdoptionSectionProps) {
       title="Adoption"
     >
       <div className="ui-sheet min-w-0">
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full min-w-[560px] text-left text-[13px] leading-5">
             <caption className="sr-only">Adoption requirements</caption>
             <thead>

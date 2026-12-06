@@ -480,7 +480,8 @@
     inset-inline-start: 0;
     z-index: var(--z-overlay-content);
     display: flex;
-    width: min(20rem, 100vw);
+    /* Leave a strip of backdrop to tap closed, even on the narrowest phones. */
+    width: min(20rem, calc(100vw - 3.5rem));
     max-width: 100vw;
     flex-direction: column;
     overflow: hidden;
@@ -2017,6 +2018,20 @@
   :where(button[aria-label], a[aria-label]) {
     min-width: 44px;
     min-height: 44px;
+  }
+}
+
+/* iOS Safari zooms the page when a focused field's text is under 16px. Text
+   entry stays at least 16px on touch and phone widths, overriding the compact
+   sizes features set on fields; desktop keeps them. Fields that already render
+   larger (the 20-22px title and code inputs) keep their size. */
+@media (pointer: coarse), (max-width: 767px) {
+  :where(
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+    select,
+    textarea
+  ):not([class*="text-[2"], [class*="text-lg"], [class*="text-xl"], [class*="text-2xl"]) {
+    font-size: 16px;
   }
 }
 
