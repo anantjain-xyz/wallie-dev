@@ -130,6 +130,52 @@ describe("factory session composer", () => {
       .mockResolvedValue([bench, central]);
   });
 
+  it("restores the submitted factory with a draft the server rejects in the background", async () => {
+    const user = userEvent.setup();
+    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue(benchOptions);
+    clientMocks.createSessionFromClient.mockRejectedValueOnce(
+      Object.assign(new Error("Choose another repository"), { creationRejected: true }),
+    );
+    function Harness() {
+      const [open, setOpen] = useState(true);
+      const [preview, setPreview] = useState<SessionCreationPreview | null>(null);
+      return (
+        <OverlayProvider>
+          <main>{preview?.content ?? <h1>Workspace</h1>}</main>
+          <CreateSessionDialog
+            creationScope={{ kind: "all" }}
+            onClose={() => setOpen(false)}
+            onPreviewChange={setPreview}
+            onReopen={() => setOpen(true)}
+            open={open}
+            userId="user-1"
+            workspaceId={workspaceId}
+            workspaceSlug="acme"
+          />
+        </OverlayProvider>
+      );
+    }
+    render(<Harness />);
+
+    await user.click(await screen.findByRole("combobox", { name: "Factory" }));
+    await user.click(screen.getByRole("option", { name: bench.name }));
+    await user.type(screen.getByLabelText("Prompt"), "Measure fixture changes");
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+
+    await screen.findByText("Choose another repository");
+    expect(screen.getByRole("combobox", { name: "Factory" })).toHaveTextContent(bench.name);
+    expect(screen.getByLabelText("Prompt")).toHaveValue("Measure fixture changes");
+    clientMocks.createSessionFromClient.mockResolvedValueOnce({
+      canonicalUrl: "/w/acme/sessions/42",
+      number: 42,
+    });
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    await waitFor(() => expect(clientMocks.createSessionFromClient).toHaveBeenCalledTimes(2));
+    expect(clientMocks.createSessionFromClient).toHaveBeenLastCalledWith(
+      expect.objectContaining({ factoryId: bench.id, githubRepositoryId: repo.id }),
+    );
+  });
+
   it("waits for a deliberate All choice before fetching options, validating files, or starting", async () => {
     const user = userEvent.setup();
     clientMocks.loadSessionCreationFactoriesFromClient.mockResolvedValue([bench, central]);
@@ -2711,6 +2757,42 @@ describe("optimistic session creation", () => {
     expect(await screen.findByRole("button", { name: "Open session" })).toBeVisible();
     expect(heading).not.toBeVisible();
     expect(clientMocks.deletePendingSessionAttachmentFromClient).not.toHaveBeenCalled();
+  });
+
+  it("uploads replacement images after an attachment conflict in the background", async () => {
+    prepareDraftOptions();
+    clientMocks.createSessionFromClient.mockRejectedValueOnce(
+      Object.assign(new Error("Images expired"), { code: "session_attachments_changed" }),
+    );
+    const user = userEvent.setup();
+    render(<OptimisticDraftHarness />);
+    await fillImageDraft(user);
+    clientMocks.uploadSessionAttachmentFromClient.mockResolvedValueOnce({
+      id: "replacement-attachment",
+      contentType: "image/png",
+      fileName: "draft.png",
+      sizeBytes: 8,
+    });
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    await screen.findByText(/Refreshing changed or expired images/);
+    await waitFor(() =>
+      expect(clientMocks.uploadSessionAttachmentFromClient).toHaveBeenCalledTimes(2),
+    );
+    await screen.findByText(/8 B · Ready/);
+    expect(clientMocks.deletePendingSessionAttachmentFromClient).toHaveBeenCalledWith({
+      attachmentId: "attachment-1",
+      workspaceId: "workspace-1",
+    });
+    clientMocks.createSessionFromClient.mockResolvedValueOnce({
+      canonicalUrl: "/w/acme/sessions/42",
+      number: 42,
+    });
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    await waitFor(() =>
+      expect(clientMocks.createSessionFromClient).toHaveBeenLastCalledWith(
+        expect.objectContaining({ attachmentIds: ["replacement-attachment"] }),
+      ),
+    );
   });
 
   it("restores an editable draft after rejection and starts a fresh request after correction", async () => {

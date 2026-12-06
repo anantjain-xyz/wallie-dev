@@ -455,12 +455,13 @@ function ScopedCreateSessionDialog({ onDraftReset, ...props }: CreateSessionDial
       const isActive = active?.attemptId === attempt.id;
       const code = error instanceof Error && "code" in error ? error.code : undefined;
       const requestAlreadyCreated = code === "session_request_conflict";
+      const attachmentsChanged = code === "session_attachments_changed";
       const knownRejection =
         error instanceof Error && "creationRejected" in error && error.creationRejected === true;
       const rejected =
         requestAlreadyCreated ||
         code === "session_options_changed" ||
-        code === "session_attachments_changed" ||
+        attachmentsChanged ||
         (!attempt.replay && knownRejection);
       const optionsChanged = isSessionOptionsChangedError(error);
       const routingDenied =
@@ -479,17 +480,28 @@ function ScopedCreateSessionDialog({ onDraftReset, ...props }: CreateSessionDial
         ? "A session was already created for that request. Check Sessions before starting another."
         : code === "session_options_changed"
           ? "Session options changed. Review the refreshed options, then start again."
-          : rejected
-            ? error instanceof Error
-              ? error.message
-              : "Couldn’t start the session."
-            : knownRejection && error instanceof Error
-              ? `Couldn’t check the original request. A session may already exist. Your draft is still here. ${error.message}`
-              : "A session may already exist. Your draft is still here. Retry the original request.";
+          : attachmentsChanged
+            ? "Refreshing changed or expired images. Start the session once they’re ready."
+            : rejected
+              ? error instanceof Error
+                ? error.message
+                : "Couldn’t start the session."
+              : knownRejection && error instanceof Error
+                ? `Couldn’t check the original request. A session may already exist. Your draft is still here. ${error.message}`
+                : "A session may already exist. Your draft is still here. Retry the original request.";
       const draft: RecoverableSessionDraft = {
         ...attempt.draft,
         canDiscardAttachments: rejected && !requestAlreadyCreated,
         errorMessage,
+        // The server refused these attachment IDs, so the restored draft must upload
+        // replacements even if the browser still considers the images fresh.
+        imageDrafts: attachmentsChanged
+          ? attempt.draft.imageDrafts.map((image) =>
+              image.status === "ready"
+                ? { ...image, refreshAfter: undefined, status: "local" }
+                : image,
+            )
+          : attempt.draft.imageDrafts,
         invalidateOverride: optionsChanged || routingDenied,
         launchTarget: attempt.launchTarget,
         reloadWorkflows: optionsChanged && Boolean(attempt.input.workflowSelection),
@@ -726,6 +738,8 @@ function CreateSessionDialogBody({
     workspaceId,
     creationContextKey,
     initialFactories,
+    // A restored draft goes back to the factory it was submitted to, not the page's.
+    initialDraft?.launchTarget.factoryId,
   );
   const targetFactoryId = destination.factory?.id.toLowerCase();
   const targetFactoryName = destination.catalogReady ? destination.factory?.name : undefined;
