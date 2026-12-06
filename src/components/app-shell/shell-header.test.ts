@@ -1794,17 +1794,17 @@ describe("ShellHeader keyboard shortcuts", () => {
     await screen.findByRole("link", { name: "Inbox" });
     await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
 
-    let pending: (() => void) | null = null;
+    const pending: { run: (() => void) | null } = { run: null };
     const unregister = registerWorkspaceNavigationGuard((navigate) => {
-      pending = navigate;
+      pending.run = navigate;
     });
     try {
       fireEvent.keyDown(document.body, { key: "g" });
       fireEvent.keyDown(document.body, { key: "i" });
 
       expect(mocked.push).not.toHaveBeenCalled();
-      expect(pending).not.toBeNull();
-      pending?.();
+      expect(pending.run).not.toBeNull();
+      pending.run?.();
       expect(mocked.push).toHaveBeenCalledWith("/w/acme-corp/inbox?factory=factory-1");
     } finally {
       unregister();
