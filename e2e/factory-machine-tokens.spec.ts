@@ -7,6 +7,7 @@ import type { readFactoryAuditPage } from "@/lib/factories/audit";
 import type { Database } from "@/lib/supabase/database.types";
 
 import { signInViaMagicLink } from "./helpers/auth";
+import { switchThemeOnPhone } from "./helpers/theme";
 
 function localOrigin(value: string | undefined) {
   const url = new URL(value ?? "");
@@ -230,7 +231,7 @@ test("Governance shows a scoped machine token once and keeps only revocable meta
     await expect(listed).not.toContainText("wallie_mt_");
     await expect(listed.getByText(/Never used/)).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
+    await switchThemeOnPhone(page, "dark");
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
     ).toBeLessThanOrEqual(1);

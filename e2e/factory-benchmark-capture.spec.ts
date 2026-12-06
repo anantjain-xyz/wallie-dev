@@ -6,6 +6,7 @@ import type { Database } from "@/lib/supabase/database.types";
 import { signInViaMagicLink } from "./helpers/auth";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
 import { selectDropdownOption } from "./helpers/select";
+import { switchThemeOnPhone } from "./helpers/theme";
 
 async function capture(page: Page, info: TestInfo, name: string) {
   await page.evaluate(() => document.fonts.ready);
@@ -88,7 +89,7 @@ test("a factory operator captures a historical run with explicit missing replay 
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await page.reload();
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Switch to dark mode" }).click();
+    await switchThemeOnPhone(page, "dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await openCapture.click();
     await selectDropdownOption(suite, { label: suiteName });

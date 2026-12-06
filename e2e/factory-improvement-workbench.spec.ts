@@ -13,6 +13,7 @@ import {
 import { signInViaMagicLink } from "./helpers/auth";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
 import { selectWorkspaceFactory, workspaceFactoryPicker } from "./helpers/select";
+import { switchThemeOnPhone } from "./helpers/theme";
 
 const sourceSchema = z.object({
   cohortId: z.uuid(),
@@ -281,7 +282,7 @@ test("reviews exact proposal revisions and preserves discussion after dismissal"
     await page.goto(firstPath, { waitUntil: "domcontentloaded" });
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Switch to dark mode" }).click();
+    await switchThemeOnPhone(page, "dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     const drawerTrigger = page.getByRole("button", { name: "Workspace navigation: Insights" });
     await drawerTrigger.press("Enter");

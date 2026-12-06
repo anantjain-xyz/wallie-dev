@@ -43,6 +43,7 @@ import {
   readQualificationMutationResponse,
   requireQualificationProofDirectory,
 } from "./helpers/factory-improvement-loop-qualification";
+import { switchThemeOnPhone } from "./helpers/theme";
 
 type Manifest = FactoryImprovementLoopManifest;
 const qualificationSubmitTimeout = 20_000;
@@ -808,7 +809,7 @@ liveTest.describe("Live reviewed qualification", () => {
     expect(adoptedPin).toMatchObject(adoption.adopted);
     progress = await store.save({ ...progress, adopted: adoptedPin });
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Switch to dark mode" }).click();
+    await switchThemeOnPhone(page, "dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     const outcomes = page.locator("#outcomes:visible");
     const rollbackRequest = {
