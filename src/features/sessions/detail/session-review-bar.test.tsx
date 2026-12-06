@@ -417,6 +417,36 @@ describe("SessionReviewBar", () => {
     expect(screen.queryByText("Session complete")).toBeNull();
   });
 
+  it("presents Request changes as a phone bottom sheet with a 16px note and one footer row", async () => {
+    renderBar();
+    fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
+    const dialog = await screen.findByRole("dialog", { name: /Request changes/ });
+    expect(dialog).toHaveClass("ui-dialog-sheet");
+    const note = within(dialog).getByLabelText("Feedback for Wallie");
+    expect(note.className).toContain("max-sm:text-base");
+    expect(note.className).toContain("max-sm:[field-sizing:content]");
+    const footer = within(dialog).getByRole("button", { name: "Queue rerun" }).parentElement;
+    expect(footer).toHaveClass("ui-dialog-sheet-footer", "max-sm:flex-row");
+    // The sheet's own close button replaces the footer Close on phones.
+    expect(within(dialog).getByRole("button", { name: "Close" })).toHaveClass("max-sm:hidden");
+    expect(within(dialog).getByRole("button", { name: "Close dialog" })).toBeVisible();
+  });
+
+  it("keeps the note when the sheet is dismissed and reopened", async () => {
+    renderBar();
+    const trigger = screen.getByRole("button", { name: "Request changes" });
+    fireEvent.click(trigger);
+    fireEvent.change(await screen.findByLabelText("Feedback for Wallie"), {
+      target: { value: "Tighten the rollout plan." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Close dialog" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(trigger);
+    expect(await screen.findByLabelText("Feedback for Wallie")).toHaveValue(
+      "Tighten the rollout plan.",
+    );
+  });
+
   it("restores focus to Request changes when the dialog closes", async () => {
     renderBar();
     const trigger = screen.getByRole("button", { name: "Request changes" });

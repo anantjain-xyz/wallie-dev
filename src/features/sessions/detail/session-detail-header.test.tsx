@@ -8,7 +8,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { SESSIONS_VIEW_STORAGE_KEY } from "@/components/app-shell/sessions-view-preference";
-import { SessionDetailHeader } from "@/features/sessions/detail/session-detail-header";
+import {
+  SessionDetailHeader,
+  sessionMetaStatus,
+} from "@/features/sessions/detail/session-detail-header";
 
 function header(props: Partial<Parameters<typeof SessionDetailHeader>[0]> = {}) {
   return createElement(SessionDetailHeader, {
@@ -110,5 +113,11 @@ describe("SessionDetailHeader", () => {
     expect(screen.getByRole("button", { name: "Archive" }).parentElement?.className).toContain(
       "col-start-3",
     );
+  });
+
+  it("drops the state from the meta line when the status block below repeats it", () => {
+    expect(sessionMetaStatus("Land", "Changes requested", "Changes requested")).toBe("Land");
+    expect(sessionMetaStatus("Land", "Changes requested", null)).toBe("Land · Changes requested");
+    expect(sessionMetaStatus("Build", "Queued", "Changes requested")).toBe("Build · Queued");
   });
 });

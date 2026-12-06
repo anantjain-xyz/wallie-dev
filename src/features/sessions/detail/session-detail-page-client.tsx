@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import {
+  type ComponentProps,
   type FocusEvent,
   type ReactNode,
   useCallback,
@@ -56,7 +57,7 @@ import {
 import { RecoveryDeferredError } from "@/features/wallie/realtime-recovery";
 import { resolveReviewMode } from "@/features/sessions/detail/review-mode";
 import { SessionActivityArchivedAtProvider } from "@/features/sessions/detail/session-activity-client";
-import { SessionDetailHeader } from "./session-detail-header";
+import { SessionDetailHeader, sessionMetaStatus } from "./session-detail-header";
 import { SESSION_CONTEXT_ID, SessionInspector } from "./session-inspector";
 import { ArchivedRetentionActions } from "./archived-retention-actions";
 import { useApprovalReview } from "./use-approval-review";
@@ -126,6 +127,11 @@ import { finishInteraction, startInteraction } from "@/lib/telemetry/interaction
 import { cn } from "@/lib/utils";
 
 import { newerStageExecution, parseStageExecution, type StageExecution } from "./stage-execution";
+
+// Opened from the phone header's Details control; loaded on first open.
+const SessionDetailsSheet = dynamic(() =>
+  import("./session-details-sheet").then(({ SessionDetailsSheet }) => SessionDetailsSheet),
+);
 
 // Only run-focused stages show it; review pages don't ship it.
 const SessionStageStatus = dynamic(() =>
@@ -1729,11 +1735,17 @@ function SessionDetailContent({
   const currentTimelineEntry = stageTimeline.find(
     (entry) => entry.stage.id === session.currentStageId,
   );
+  const showsStageStatus =
+    stageFocus === "run" &&
+    !session.archivedAt &&
+    (session.phaseStatus === "in_progress" || session.phaseStatus === "rejected");
   const headerStatus = currentTimelineEntry
-    ? `${currentTimelineEntry.stage.name} · ${stageTimelineDisplayLabel(
-        currentTimelineEntry,
-        Boolean(session.archivedAt),
-      )}`
+    ? sessionMetaStatus(
+        currentTimelineEntry.stage.name,
+        stageTimelineDisplayLabel(currentTimelineEntry, Boolean(session.archivedAt)),
+        // The stage status block leads with "<stage> · Changes requested" for a rejected stage.
+        showsStageStatus && session.phaseStatus === "rejected" ? "Changes requested" : null,
+      )
     : undefined;
   const readOnlyReason = sessionReviewReadOnlyReason(session);
   const artifactViewer = artifactAvailable ? (
@@ -1831,7 +1843,14 @@ function SessionDetailContent({
           actions={session.archivedAt ? null : archiveActions}
           browseReturn={browseReturn}
           factoryName={initialData.factoryName}
-          metaAction={<SessionContextLink className="sm:hidden" />}
+          metaAction={
+            <SessionDetailsControl
+              creatorDisplayName={creatorDisplayName}
+              initialNow={renderNow}
+              repository={repository}
+              session={session}
+            />
+          }
           sessionNumber={session.number}
           status={headerStatus}
           workspaceSlug={initialData.workspaceSlug}
@@ -1880,8 +1899,7 @@ function SessionDetailContent({
           }
           artifact={artifactViewer}
           status={
-            !session.archivedAt &&
-            (session.phaseStatus === "in_progress" || session.phaseStatus === "rejected") ? (
+            showsStageStatus ? (
               <SessionStageStatus
                 feedback={{
                   initialNow: renderNow,
@@ -2012,6 +2030,43 @@ function SessionDetailContent({
         />
       </PageContainer>
     </div>
+  );
+}
+
+/** Phone-only header control that opens the session metadata as a bottom sheet. */
+function SessionDetailsControl(
+  props: Omit<
+    ComponentProps<typeof SessionDetailsSheet>,
+    "onOpenChange" | "open" | "restoreFocusRef"
+  >,
+) {
+  const [open, setOpen] = useState(false);
+  const [requested, setRequested] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        className="inline-flex min-h-11 shrink-0 items-center rounded-[4px] px-1 text-xs font-medium text-muted hover:text-foreground focus-visible:outline-accent sm:hidden"
+        onClick={() => {
+          setRequested(true);
+          setOpen(true);
+        }}
+      >
+        Details
+      </button>
+      {requested ? (
+        <SessionDetailsSheet
+          {...props}
+          onOpenChange={setOpen}
+          open={open}
+          restoreFocusRef={triggerRef}
+        />
+      ) : null}
+    </>
   );
 }
 

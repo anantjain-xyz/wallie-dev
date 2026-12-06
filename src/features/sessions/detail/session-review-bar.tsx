@@ -19,7 +19,7 @@ import {
 } from "@/components/app-shell/workspace-shortcuts-context";
 import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
-import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { useApprovalReview, type ApprovalReviewDelivery } from "./use-approval-review";
 import type { BlockingReviewTarget } from "./blocking-review-target";
@@ -31,11 +31,7 @@ import type {
   ReviewCursor,
   ReviewThreadListPayload,
 } from "@/features/sessions/review/types";
-import {
-  isSessionSubmitShortcut,
-  SESSION_SUBMIT_KEY_SHORTCUTS,
-  sessionSubmitShortcutHint,
-} from "@/features/sessions/session-submit-shortcut";
+import { sessionSubmitShortcutHint } from "@/features/sessions/session-submit-shortcut";
 import { cn } from "@/lib/utils";
 import reviewLayout from "./session-review-layout.module.css";
 
@@ -60,6 +56,11 @@ function reserveDecisionSpace(node: HTMLElement | null) {
 const THREAD_MAX = 20;
 const subscribeToNothing = () => () => undefined;
 
+// The Request changes form only appears after a tap; load it then.
+const SessionFeedbackSheet = dynamic(() =>
+  import("./session-feedback-sheet").then((module) => module.SessionFeedbackSheet),
+);
+
 const BlockingArtifactReviewPanel = dynamic(() =>
   import("@/features/sessions/review/review-panel").then((module) => module.ArtifactReviewPanel),
 );
@@ -71,20 +72,10 @@ export type SessionFeedbackSubmission = {
   selectedThreadIds: string[];
 };
 export type SessionFeedbackActionOutcome = "accepted" | "rejected" | "unconfirmed";
-type FeedbackReviewSnapshot = ReviewThreadListPayload & {
+export type FeedbackReviewSnapshot = ReviewThreadListPayload & {
   reviewRevision: number;
   submittedThreadRevisions: Record<string, number>;
 };
-
-function threadQuote(thread: ArtifactReviewThread) {
-  const anchor = thread.anchor;
-  return anchor &&
-    typeof anchor === "object" &&
-    !Array.isArray(anchor) &&
-    typeof anchor.quote === "string"
-    ? anchor.quote
-    : "Artifact text";
-}
 
 function reviewDeliveryState(
   delivery: ApprovalReviewDelivery | null | undefined,
@@ -138,6 +129,8 @@ export function SessionReviewBar({
   stageName = "this stage",
 }: SessionReviewBarProps) {
   const [dialogOpen, setDialogOpen] = useState(false);
+  // Keeps the lazily loaded form mounted after its first open so it can animate out.
+  const [feedbackSheetRequested, setFeedbackSheetRequested] = useState(false);
   const [blockingTarget, setBlockingTarget] = useState<BlockingReviewTarget | null>(null);
   const blockerTriggerRef = useRef<HTMLButtonElement | null>(null);
   const refreshTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -157,11 +150,8 @@ export function SessionReviewBar({
   const [preview, setPreview] = useState<{ key: string; text: string } | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const previewSequence = useRef(0);
-  const feedbackFieldId = useId();
   const approveDescriptionId = useId();
   const decisionHeadingId = useId();
-  const feedbackErrorId = useId();
-  const feedbackCountId = useId();
   const feedbackRef = useRef<HTMLTextAreaElement | null>(null);
   const feedbackTitleRef = useRef<HTMLSpanElement | null>(null);
   const rejectInFlightRef = useRef(false);
@@ -254,6 +244,7 @@ export function SessionReviewBar({
     setFeedbackError(null);
     rejectionArtifactRef.current = reviewArtifact ? { ...reviewArtifact } : null;
     rejectionStageRef.current = stageName;
+    setFeedbackSheetRequested(true);
     setDialogOpen(true);
   }, [feedbackDraft, reviewArtifact, stageName]);
   const reviewShortcuts = useMemo<RegisteredShortcut[]>(
@@ -764,289 +755,75 @@ export function SessionReviewBar({
           if (!open) setFeedbackError(null);
         }}
       >
-        <DialogContent
-          className="overscroll-contain"
-          description={`Queues another ${rejectionStageRef.current} attempt with your feedback.`}
-          dismissible={!phaseActionBusy}
-          onKeyDown={(event) => {
-            if (!isSessionSubmitShortcut(event)) return;
-            event.preventDefault();
-            void submitReject();
-          }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            requestAnimationFrame(() => {
+        {dialogOpen || feedbackSheetRequested ? (
+          <SessionFeedbackSheet
+            artifactChanged={artifactChanged}
+            commentsChanged={commentsChanged}
+            displayedError={displayedError}
+            exactReviewClosed={exactReviewClosed}
+            exactReviewRevision={exactReviewRevision}
+            feedbackDraft={feedbackDraft}
+            feedbackMax={FEEDBACK_MAX}
+            feedbackRef={feedbackRef}
+            feedbackTitleRef={feedbackTitleRef}
+            feedbackVersion={feedbackVersion}
+            onClose={() => setDialogOpen(false)}
+            onDraftChange={(value) => {
+              setFeedbackDraft(value);
+              if (feedbackError) setFeedbackError(null);
+            }}
+            onLoadMore={(cursor) => void loadReview(cursor)}
+            onPreview={() => void previewFeedback()}
+            onReloadComments={() => {
+              setFeedbackError(null);
+              void loadReview(null, commentsChanged && exactReviewRevision === undefined);
+            }}
+            onRestoreFocus={() => {
               const trigger = requestChangesTriggerRef.current;
               (trigger && !trigger.disabled
                 ? trigger
                 : document.getElementById("session-run-activity")
               )?.focus({ preventScroll: true });
-            });
-          }}
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            feedbackTitleRef.current?.focus();
-          }}
-          title={
-            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span ref={feedbackTitleRef} tabIndex={-1}>
-                Request changes
-              </span>
-              {feedbackVersion ? (
-                <span
-                  aria-hidden="true"
-                  className="rounded-sm bg-control-muted px-1.5 py-0.5 text-xs font-medium [overflow-wrap:anywhere]"
-                >
-                  {feedbackVersion}
-                </span>
-              ) : null}
-            </span>
-          }
-        >
-          {feedbackVersion ? <p className="sr-only">{feedbackVersion}</p> : null}
-          {artifactChanged || reviewUnavailable ? (
-            <p className="mb-4 text-sm text-danger" role="alert">
-              {artifactChanged
-                ? "The artifact changed. Close this dialog and review the latest version. Your draft is still here."
-                : "This review is no longer available. Draft kept."}
-            </p>
-          ) : null}
-          {selectionNotice ? (
-            <p className="mb-3 text-xs text-muted" role="status">
-              {selectionNotice}
-            </p>
-          ) : null}
-          <label className="block text-xs font-semibold text-foreground" htmlFor={feedbackFieldId}>
-            Feedback for Wallie
-          </label>
-          <textarea
-            ref={feedbackRef}
-            id={feedbackFieldId}
-            autoComplete="off"
-            name="feedback"
-            value={feedbackDraft}
-            aria-invalid={Boolean(displayedError)}
-            aria-describedby={displayedError ? feedbackErrorId : feedbackCountId}
-            onChange={(event) => {
-              setFeedbackDraft(event.target.value);
-              if (feedbackError) setFeedbackError(null);
             }}
-            className="ui-textarea mt-2 min-h-24"
-            disabled={phaseActionBusy}
-          />
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <p id={feedbackCountId} className="text-xs text-muted">
-              {Array.from(feedbackDraft.trim()).length}/{FEEDBACK_MAX}
-              {sessionId ? " · Optional if you include a thread." : ""}
-            </p>
-            {displayedError ? (
-              <p id={feedbackErrorId} className="text-xs text-danger" role="alert">
-                {displayedError}
-              </p>
-            ) : null}
-          </div>
-          {sessionId ? (
-            <fieldset
-              className="mt-4 min-w-0 space-y-2 border-t border-border pt-2"
-              disabled={phaseActionBusy || artifactChanged || reviewUnavailable}
-            >
-              <legend className="pr-2 text-xs font-semibold text-foreground">
-                Inline comments
-              </legend>
-              {reviewLoading ? (
-                <p className="text-xs text-muted" role="status">
-                  {reviewSnapshot ? "Checking for updates…" : "Loading inline comments…"}
-                </p>
-              ) : null}
-              {commentsChanged ? (
-                <p className="text-xs text-danger" role="alert">
-                  {exactReviewRevision !== undefined
-                    ? "This review link is out of date. Open the current review to continue. Your note is still here."
-                    : "Review changed. Check the updated comments before sending. Note kept."}
-                </p>
-              ) : null}
-              {reviewError ? (
-                <p className="text-xs text-danger" role="alert">
-                  {reviewError}
-                </p>
-              ) : null}
-              {reviewSnapshot?.threads.length === 0 ? (
-                <p className="text-xs text-muted">No inline comments on this artifact yet.</p>
-              ) : null}
-              <div className="max-h-52 space-y-2 overflow-auto">
-                {reviewSnapshot?.threads.map((thread) => {
-                  const quote = threadQuote(thread);
-                  const sentRevision = reviewSnapshot.submittedThreadRevisions?.[thread.id];
-                  return (
-                    <label
-                      key={thread.id}
-                      className="flex min-h-11 cursor-pointer items-start gap-3 rounded-[4px] border border-border p-3"
-                    >
-                      <input
-                        type="checkbox"
-                        className="mt-0.5 size-4 shrink-0 accent-accent"
-                        checked={selectedThreadIds.includes(thread.id)}
-                        disabled={
-                          reviewLoading ||
-                          commentsChanged ||
-                          Boolean(reviewError) ||
-                          thread.status !== "open"
-                        }
-                        aria-label={`Include thread: ${Array.from(quote).slice(0, 120).join("")}`}
-                        onChange={(event) => {
-                          if (event.target.checked && selectedThreadIds.length >= THREAD_MAX) {
-                            setFeedbackError(`Select at most ${THREAD_MAX} threads per revision.`);
-                            return;
-                          }
-                          const ids = event.target.checked
-                            ? [...selectedThreadsRef.current, thread.id]
-                            : selectedThreadsRef.current.filter((id) => id !== thread.id);
-                          selectedThreadsRef.current = ids;
-                          setSelectedThreadIds(ids);
-                          setFeedbackError(null);
-                        }}
-                      />
-                      <span className="min-w-0 flex-1 text-xs">
-                        <span className="block font-medium text-foreground">
-                          {thread.kind === "blocking" ? "Blocking request" : "Discussion"} ·{" "}
-                          {thread.status}
-                        </span>
-                        <span className="mt-1 line-clamp-2 block whitespace-pre-wrap break-words text-muted">
-                          {quote}
-                        </span>
-                        <span className="mt-1 block text-muted">
-                          Original version {thread.artifact_version} · {thread.author_label}
-                          {thread.artifact_id !== rejectionArtifactRef.current?.artifactId
-                            ? " · Carried forward"
-                            : ""}
-                          {reviewSnapshot.mappings?.[thread.id]?.status === "outdated"
-                            ? " · Outdated selection"
-                            : ""}
-                        </span>
-                        <span className="mt-1 block text-muted">
-                          {sentRevision === undefined
-                            ? "Not submitted"
-                            : sentRevision < thread.revision
-                              ? "Unsent changes"
-                              : "Submitted"}
-                        </span>
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-              <div className="flex flex-wrap items-center gap-3">
-                {reviewSnapshot?.nextCursor ? (
-                  <button
-                    type="button"
-                    className="ui-button min-h-11"
-                    disabled={reviewLoading || commentsChanged || Boolean(reviewError)}
-                    onClick={() => void loadReview(reviewSnapshot.nextCursor)}
-                  >
-                    Load more threads
-                  </button>
-                ) : null}
-                {reviewError || (commentsChanged && exactReviewRevision === undefined) ? (
-                  <button
-                    type="button"
-                    className="ui-button min-h-11"
-                    disabled={reviewLoading}
-                    onClick={() => {
-                      setFeedbackError(null);
-                      void loadReview(null, commentsChanged && exactReviewRevision === undefined);
-                    }}
-                  >
-                    {reviewError ? "Reload comments" : "Review updated comments"}
-                  </button>
-                ) : null}
-                {selectedThreadIds.length ? (
-                  <p className="text-xs text-muted" role="status">
-                    {selectedThreadIds.length} selected, including their current replies.
-                    {selectedThreadIds.length >= THREAD_MAX
-                      ? ` · Limit of ${THREAD_MAX} reached`
-                      : ""}
-                  </p>
-                ) : null}
-              </div>
-            </fieldset>
-          ) : null}
-          <DialogFooter className="flex-wrap">
-            {sessionId ? (
-              <button
-                type="button"
-                className="ui-button"
-                disabled={
-                  phaseActionBusy ||
-                  exactReviewClosed ||
-                  previewLoading ||
-                  reviewLoading ||
-                  commentsChanged ||
-                  artifactChanged ||
-                  reviewUnavailable ||
-                  Boolean(reviewError) ||
-                  reviewSnapshot === null
-                }
-                onClick={() => void previewFeedback()}
-              >
-                {previewLoading ? "Loading preview…" : "Preview feedback"}
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="ui-button"
-              disabled={phaseActionBusy}
-              onClick={() => setDialogOpen(false)}
-            >
-              Close
-            </button>
-            <button
-              type="button"
-              aria-keyshortcuts={SESSION_SUBMIT_KEY_SHORTCUTS}
-              className="ui-button-primary"
-              disabled={
-                phaseActionBusy ||
-                exactReviewClosed ||
-                artifactChanged ||
-                reviewUnavailable ||
-                (Boolean(sessionId) &&
-                  (reviewLoading ||
-                    commentsChanged ||
-                    Boolean(reviewError) ||
-                    reviewSnapshot === null))
+            onSubmit={() => void submitReject()}
+            onToggleThread={(threadId, checked) => {
+              if (checked && selectedThreadIds.length >= THREAD_MAX) {
+                setFeedbackError(`Select at most ${THREAD_MAX} threads per revision.`);
+                return;
               }
-              onClick={() => void submitReject()}
-            >
-              <ActionButtonLabel
-                idle={replaysUnconfirmed ? "Retry same submission" : "Queue rerun"}
-                pending={phaseActionPending === "reject"}
-                pendingLabel="Queueing…"
-              />
-              {submitShortcutHint ? (
-                <ShortcutHint className="ms-2" keys={[submitShortcutHint]} tone="on-primary" />
-              ) : null}
-            </button>
-          </DialogFooter>
-          {preview?.key === previewKey &&
-          !commentsChanged &&
-          !reviewError &&
-          !artifactChanged &&
-          !reviewUnavailable ? (
-            <section
-              aria-label="Feedback preview"
-              className="mt-3 min-w-0 border-t border-border pt-3"
-            >
-              <p className="text-xs text-muted">
-                If the review changes, reload comments before queueing the rerun.
-              </p>
-              <pre
-                tabIndex={0}
-                className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words text-xs [overflow-wrap:anywhere]"
-              >
-                {preview.text}
-              </pre>
-            </section>
-          ) : null}
-        </DialogContent>
+              const ids = checked
+                ? [...selectedThreadsRef.current, threadId]
+                : selectedThreadsRef.current.filter((id) => id !== threadId);
+              selectedThreadsRef.current = ids;
+              setSelectedThreadIds(ids);
+              setFeedbackError(null);
+            }}
+            phaseActionBusy={phaseActionBusy}
+            phaseActionPending={phaseActionPending}
+            previewLoading={previewLoading}
+            previewText={
+              preview?.key === previewKey &&
+              !commentsChanged &&
+              !reviewError &&
+              !artifactChanged &&
+              !reviewUnavailable
+                ? preview.text
+                : null
+            }
+            rejectionArtifactId={rejectionArtifactRef.current?.artifactId}
+            replaysUnconfirmed={replaysUnconfirmed}
+            reviewError={reviewError}
+            reviewLoading={reviewLoading}
+            reviewSnapshot={reviewSnapshot}
+            reviewUnavailable={reviewUnavailable}
+            selectedThreadIds={selectedThreadIds}
+            selectionNotice={selectionNotice}
+            sessionId={sessionId}
+            stageName={rejectionStageRef.current}
+            submitShortcutHint={submitShortcutHint}
+            threadMax={THREAD_MAX}
+          />
+        ) : null}
       </Dialog>
     </>
   );

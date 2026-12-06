@@ -8,6 +8,18 @@ import { workspaceBasePath, workspaceSessionsPath } from "@/lib/routes";
 import type { parseSessionBrowseReturn } from "@/lib/sessions/browse-return";
 
 /**
+ * Status for the phone meta line. The stage name always shows; the state is dropped when the
+ * stage status block directly below already leads with the same words.
+ */
+export function sessionMetaStatus(
+  stageName: string,
+  label: string,
+  statusBlockHeading?: string | null,
+) {
+  return statusBlockHeading === label ? stageName : `${stageName} · ${label}`;
+}
+
+/**
  * Desktop keeps the breadcrumb row above a full-width title. Below `sm` the
  * same markup collapses into a compact header: an icon-only back link, the
  * title and the actions share one row, and a meta line carries the session
