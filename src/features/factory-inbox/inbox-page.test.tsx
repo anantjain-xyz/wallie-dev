@@ -229,9 +229,9 @@ describe("FactoryInboxPage", () => {
         .getByRole("link", { name: review.title })
         .closest("li")!
         .querySelector("p.sm\\:hidden");
-      expect(phoneMeta).toHaveTextContent(
-        allFactories ? "#22Payments · Verify · Version 3" : /^#22Verify · Version 3/,
-      );
+      expect(phoneMeta).toHaveTextContent(/^#22Verify · Version 3· \S+ ago/);
+      if (allFactories) expect(phoneMeta).toHaveTextContent(/ago· Payments$/);
+      else expect(phoneMeta).not.toHaveTextContent("Payments");
     },
   );
 

@@ -330,11 +330,11 @@ export function FactoryInboxPage({
         className="mb-2 items-center max-sm:gap-y-0 sm:mb-6"
         title={
           <div className="flex items-center justify-between gap-3">
-            <h1 className={PAGE_HEADER_TITLE_CLASS}>Inbox</h1>
+            <h1 className={`${PAGE_HEADER_TITLE_CLASS} min-w-0 flex-1`}>Inbox</h1>
             <button
               aria-busy={pending}
               aria-label="Refresh Inbox"
-              className="ui-icon-button -mr-2.5 text-muted sm:hidden"
+              className="ui-icon-button text-muted sm:hidden"
               disabled={refreshDisabled}
               onClick={refresh}
               type="button"
@@ -369,13 +369,20 @@ export function FactoryInboxPage({
                 return (
                   <Link
                     aria-current={kind === option ? "page" : undefined}
-                    className="ui-button min-h-11 gap-1.5 border-transparent bg-transparent px-3 text-[13px] aria-[current=page]:border-border-control aria-[current=page]:bg-control-muted aria-[current=page]:font-semibold max-sm:shrink-0 max-sm:rounded-full sm:min-h-9 sm:gap-2 sm:px-2.5 sm:text-sm"
+                    className="ui-button min-h-11 gap-1.5 border-transparent bg-transparent px-2.5 text-[13px] aria-[current=page]:border-border-control aria-[current=page]:bg-control-muted aria-[current=page]:font-semibold max-sm:shrink-0 max-sm:rounded-full sm:min-h-9 sm:gap-2 sm:px-2.5 sm:text-sm"
                     href={workspaceInboxPath(workspaceSlug, { ...scope, kind: option })}
                     key={label}
                     prefetch={false}
                     scroll={false}
                   >
-                    {label}{" "}
+                    {option ? (
+                      label
+                    ) : (
+                      // "All" is enough beside the counts on a phone; the name stays "All items".
+                      <span>
+                        All<span className="max-sm:sr-only"> items</span>
+                      </span>
+                    )}{" "}
                     <span className="text-xs tabular-nums text-muted">
                       {count.toLocaleString("en-US")}
                     </span>
@@ -709,19 +716,22 @@ function InboxRow({
         <p className="mt-1 text-xs leading-[18px] text-muted [overflow-wrap:anywhere] max-sm:hidden">
           {item.factoryName} · {item.stageName} · Version {item.artifactVersion}
         </p>
-        <p
-          aria-hidden="true"
-          className="mt-0.5 flex min-w-0 items-baseline gap-1.5 text-[13px] leading-5 whitespace-nowrap text-muted sm:hidden"
-        >
+        <p className="mt-0.5 flex min-w-0 items-baseline gap-1.5 text-[13px] leading-5 whitespace-nowrap text-muted sm:hidden">
           {item.hasBlockingFeedback && !group.allBlocking ? (
-            <span className="shrink-0 font-semibold text-danger">Blocking ·</span>
+            <span aria-hidden="true" className="shrink-0 font-semibold text-danger">
+              Blocking ·
+            </span>
           ) : null}
           <span className="shrink-0 font-mono text-xs">#{item.sessionNumber}</span>
-          <span className="min-w-0 truncate tabular-nums">
-            {allFactories ? `${item.factoryName} · ` : null}
-            {item.stageName} · Version {item.artifactVersion} ·{" "}
-            <TimeDisplay initialNow={initialNow} value={item.occurredAt} variant="relative" />
+          <span className="min-w-0 truncate">
+            {item.stageName} · Version {item.artifactVersion}
           </span>
+          <span className="shrink-0 tabular-nums">
+            · <TimeDisplay initialNow={initialNow} value={item.occurredAt} variant="relative" />
+          </span>
+          {allFactories ? (
+            <span className="min-w-0 shrink-[4] truncate">· {item.factoryName}</span>
+          ) : null}
         </p>
       </div>
       <p className="min-w-0 text-xs leading-[18px] text-muted [overflow-wrap:anywhere] max-sm:hidden md:self-center md:text-right">
