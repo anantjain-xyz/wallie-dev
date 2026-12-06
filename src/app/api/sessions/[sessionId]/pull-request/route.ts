@@ -20,6 +20,7 @@ type SyncSummary = Pick<
   | "observed_head_sha"
   | "observed_pr_head_sha"
   | "last_error_code"
+  | "pending_review_artifact_id"
 >;
 type EpochSummary = Pick<
   Tables<"session_pr_epochs">,
@@ -79,7 +80,7 @@ export async function GET(_request: Request, { params }: Params) {
   const { data: sync, error } = await supabase
     .from("session_pr_sync")
     .select(
-      "session_id, current_epoch_id, desired_checkpoint_run_id, target_generation, status, observed_head_sha, observed_pr_head_sha, last_error_code",
+      "session_id, current_epoch_id, desired_checkpoint_run_id, target_generation, status, observed_head_sha, observed_pr_head_sha, last_error_code, pending_review_artifact_id",
     )
     .eq("session_id", session.id)
     .eq("workspace_id", session.workspace_id)
