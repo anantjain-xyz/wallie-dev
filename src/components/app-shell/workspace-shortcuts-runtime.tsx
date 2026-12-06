@@ -1,11 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { KeyboardShortcutsDialog } from "@/components/app-shell/keyboard-shortcuts-dialog";
 import { OVERLAY_ROOT_ID } from "@/components/ui/portal-root";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
-import type { ShellShortcutSource } from "@/components/app-shell/workspace-shortcuts-context";
+import type {
+  ShellShortcutSource,
+  WorkspaceShortcutsStore,
+} from "@/components/app-shell/workspace-shortcuts-context";
 import {
   hasOpenBlockingOverlay,
   isEditableShortcutTarget,
@@ -16,6 +19,26 @@ import {
   WorkspaceShortcutMatcher,
   type RegisteredShortcut,
 } from "@/components/app-shell/workspace-shortcuts";
+
+function shortcutSignature(shortcuts: readonly RegisteredShortcut[]) {
+  return JSON.stringify(
+    shortcuts.map((shortcut) => [
+      shortcut.id,
+      shortcut.section,
+      shortcut.label,
+      shortcut.keys,
+      shortcut.sequence,
+      shortcut.ariaKeyShortcuts,
+      shortcut.enabled !== false,
+    ]),
+  );
+}
+
+function updateStoreDialogOpen(store: WorkspaceShortcutsStore, open: boolean) {
+  store.dialogOpen = open;
+  if (open) store.resetToken += 1;
+  return store.resetToken;
+}
 
 function ShortcutChordIndicator({
   pendingPrefix,
@@ -140,69 +163,89 @@ function buildShellShortcuts(source: ShellShortcutSource): RegisteredShortcut[] 
 }
 
 export function WorkspaceShortcutsRuntime({
-  dialogOpen,
   enabled,
-  getShortcuts,
-  onDialogOpenChange,
   onEnabledChange,
-  onPendingChange,
-  onRegisterShell,
-  onUnregisterShell,
-  pageShortcutsSuspended,
   pathname,
-  pendingPrefix,
-  resetToken,
   shellShortcuts,
-  shortcuts,
+  store,
 }: {
-  dialogOpen: boolean;
   enabled: boolean;
-  getShortcuts: () => readonly RegisteredShortcut[];
-  onDialogOpenChange: (open: boolean) => void;
   onEnabledChange: (enabled: boolean) => void;
-  onPendingChange: (pending: string | null) => void;
-  onRegisterShell: (shortcuts: readonly RegisteredShortcut[]) => void;
-  onUnregisterShell: () => void;
-  pageShortcutsSuspended: boolean;
   pathname?: string;
-  pendingPrefix: string | null;
-  resetToken: number;
   shellShortcuts?: ShellShortcutSource;
-  shortcuts: readonly RegisteredShortcut[];
+  store: WorkspaceShortcutsStore;
 }) {
+  const [shortcuts, setShortcuts] = useState<readonly RegisteredShortcut[]>([]);
+  const [dialogOpen, setDialogOpen] = useState(store.dialogOpen);
+  const [pageShortcutsSuspended, setPageShortcutsSuspended] = useState(store.suspended);
+  const [pendingPrefix, setPendingPrefix] = useState<string | null>(null);
+  const [resetToken, setResetToken] = useState(store.resetToken);
+  const signatureRef = useRef("");
+  const shellCacheRef = useRef<{
+    built: readonly RegisteredShortcut[];
+    source: ShellShortcutSource | undefined;
+  }>({ built: [], source: undefined });
+
+  const resolveShortcuts = useCallback(() => {
+    const activeShell = shellShortcuts ?? store.shell;
+    if (shellCacheRef.current.source !== activeShell) {
+      shellCacheRef.current = {
+        built: activeShell ? buildShellShortcuts(activeShell) : [],
+        source: activeShell,
+      };
+    }
+    const registered = Array.from(store.entries.values()).flat();
+    return shellCacheRef.current.built.length > 0
+      ? [...registered, ...shellCacheRef.current.built]
+      : registered;
+  }, [shellShortcuts, store]);
+
+  const handleDialogOpenChange = useCallback(
+    (open: boolean) => {
+      const nextResetToken = updateStoreDialogOpen(store, open);
+      setDialogOpen(open);
+      setResetToken(nextResetToken);
+    },
+    [store],
+  );
+
+  useEffect(() => {
+    const sync = () => {
+      const next = resolveShortcuts();
+      const signature = shortcutSignature(next);
+      if (signatureRef.current !== signature) {
+        signatureRef.current = signature;
+        setShortcuts(next);
+      }
+      setDialogOpen(store.dialogOpen);
+      setPageShortcutsSuspended(store.suspended);
+      setResetToken(store.resetToken);
+    };
+    sync();
+    store.listeners.add(sync);
+    return () => {
+      store.listeners.delete(sync);
+    };
+  }, [resolveShortcuts, store]);
+
   const latest = useRef({
     dialogOpen,
     enabled,
-    getShortcuts,
-    onDialogOpenChange,
-    onPendingChange,
-    pageShortcutsSuspended,
+    handleDialogOpenChange,
     pathname,
-    shortcuts,
+    resolveShortcuts,
+    store,
   });
   useEffect(() => {
     latest.current = {
       dialogOpen,
       enabled,
-      getShortcuts,
-      onDialogOpenChange,
-      onPendingChange,
-      pageShortcutsSuspended,
+      handleDialogOpenChange,
       pathname,
-      shortcuts,
+      resolveShortcuts,
+      store,
     };
   });
-  const builtShellShortcuts = useMemo(
-    () => (shellShortcuts ? buildShellShortcuts(shellShortcuts) : null),
-    [shellShortcuts],
-  );
-  useEffect(() => {
-    if (builtShellShortcuts) {
-      onRegisterShell(builtShellShortcuts);
-    } else {
-      onUnregisterShell();
-    }
-  }, [builtShellShortcuts, onRegisterShell, onUnregisterShell]);
 
   const visibleShortcuts = useMemo(
     () =>
@@ -215,7 +258,7 @@ export function WorkspaceShortcutsRuntime({
   const matcherRef = useRef<WorkspaceShortcutMatcher | null>(null);
   useEffect(() => {
     matcherRef.current = new WorkspaceShortcutMatcher({
-      onPendingChange: (pending) => latest.current.onPendingChange(pending),
+      onPendingChange: setPendingPrefix,
     });
     return () => {
       matcherRef.current?.reset();
@@ -250,7 +293,7 @@ export function WorkspaceShortcutsRuntime({
         if (hasOpenBlockingOverlay(overlayRoot, { allowShortcutsDialog: true })) return;
         event.preventDefault();
         matcherRef.current?.reset();
-        latest.current.onDialogOpenChange(!latest.current.dialogOpen);
+        latest.current.handleDialogOpenChange(!latest.current.dialogOpen);
         return;
       }
 
@@ -263,8 +306,8 @@ export function WorkspaceShortcutsRuntime({
         return;
       }
 
-      const registered = latest.current.getShortcuts();
-      const dispatchable = latest.current.pageShortcutsSuspended
+      const registered = latest.current.resolveShortcuts();
+      const dispatchable = latest.current.store.suspended
         ? registered.filter((shortcut) => shortcut.section !== "page")
         : registered;
       const result = matcherRef.current?.dispatch(key, dispatchable);
@@ -290,7 +333,7 @@ export function WorkspaceShortcutsRuntime({
         <KeyboardShortcutsDialog
           enabled={enabled}
           onEnabledChange={onEnabledChange}
-          onOpenChange={onDialogOpenChange}
+          onOpenChange={handleDialogOpenChange}
           open={dialogOpen}
           shortcuts={visibleShortcuts}
         />

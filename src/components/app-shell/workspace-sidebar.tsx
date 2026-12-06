@@ -6,8 +6,7 @@ import type { ComponentProps, ReactNode, Ref } from "react";
 import { WorkspaceNavigation } from "@/components/app-shell/navigation-motion";
 import { useOptionalWorkspaceShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
 import type { WorkspaceDestination } from "@/components/app-shell/workspace-location";
-import { shortcutSequenceDescription } from "@/components/app-shell/workspace-shortcut-description";
-import { ShortcutHint } from "@/components/ui/shortcut-hint";
+import { ShortcutHint, shortcutSequenceDescription } from "@/components/ui/shortcut-hint";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 

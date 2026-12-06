@@ -1,5 +1,10 @@
 import { cn } from "@/lib/utils";
 
+/** Human-readable description for ordered multi-key chords (e.g. "Shortcut: G then I"). */
+export function shortcutSequenceDescription(keys: readonly string[]) {
+  return keys.length > 1 ? `Shortcut: ${keys.join(" then ")}` : undefined;
+}
+
 export type ShortcutHintTone = "on-primary" | "on-control" | "on-tooltip" | "dialog";
 
 const toneClasses: Record<ShortcutHintTone, string> = {

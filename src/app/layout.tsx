@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, Inter } from "next/font/google";
 import { connection } from "next/server";
 
-import { WorkspaceShortcutsRoot } from "@/components/app-shell/workspace-shortcuts-root";
+import { WorkspaceShortcutsRoot } from "@/components/app-shell/workspace-shortcuts-context";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { ProductionTelemetry } from "@/components/telemetry/production-telemetry";
 import { isVercelTelemetryEnabled } from "@/env/deploy";
