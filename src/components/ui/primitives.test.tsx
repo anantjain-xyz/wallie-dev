@@ -658,6 +658,26 @@ describe("accessible overlay primitives", () => {
     expect(undo).toHaveBeenCalledTimes(1);
   });
 
+  it("calls onDismiss when a toast is closed", async () => {
+    const user = userEvent.setup();
+    const onDismiss = vi.fn();
+
+    function BackgroundNotice() {
+      const { pushToast } = useToast();
+      return (
+        <button onClick={() => pushToast({ onDismiss, title: "Background result" })} type="button">
+          Show result
+        </button>
+      );
+    }
+
+    renderWithOverlays(<BackgroundNotice />);
+    await user.click(screen.getByRole("button", { name: "Show result" }));
+    await screen.findByText("Background result");
+    await user.click(screen.getByRole("button", { name: "Dismiss notification" }));
+    await waitFor(() => expect(onDismiss).toHaveBeenCalledTimes(1));
+  });
+
   it("announces the actual toast action when no alternate text is supplied", async () => {
     function SessionNotice() {
       const { pushToast } = useToast();

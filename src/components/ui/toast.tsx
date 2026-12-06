@@ -19,6 +19,7 @@ export type ToastInput = {
   };
   description?: ReactNode;
   duration?: number;
+  onDismiss?: () => void;
   priority?: ToastPriority;
   title: ReactNode;
   tone?: ToastTone;
@@ -83,6 +84,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                     onOpenChange={(open) => {
                       if (!open) {
                         setToasts((current) => current.filter((item) => item.id !== toast.id));
+                        toast.onDismiss?.();
                       }
                     }}
                     type={toast.priority === "assertive" ? "foreground" : "background"}

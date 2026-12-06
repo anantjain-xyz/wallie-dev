@@ -40,6 +40,8 @@ export function useSessionCreationDestination(
   workspaceId: string,
   contextKey?: string,
   initialFactories?: readonly SessionCreationFactory[],
+  /** Factory a restored draft was submitted to; seeds the choice on mount only. */
+  initialChoice?: string,
 ) {
   const editable = scope.kind !== "pinned";
   const seedId = scope.kind === "factory" ? scope.factory.id.toLowerCase() : undefined;
@@ -69,7 +71,7 @@ export function useSessionCreationDestination(
       initialSignature,
     }));
   }
-  const [choice, setChoice] = useState<string>();
+  const [choice, setChoice] = useState(() => initialChoice?.toLowerCase());
   const [revision, setRevision] = useState(0);
   const [previous, setPrevious] = useState({ choiceContext, loading });
   if (previous.choiceContext !== choiceContext || previous.loading !== loading) {

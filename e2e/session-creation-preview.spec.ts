@@ -240,7 +240,9 @@ test("a newer workflow launch keeps its publication and return while an earlier 
     await expect(dialog.getByText(newer.label, { exact: true })).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeEnabled();
     const submit = dialog.getByRole("button", { name: "Start session", exact: true });
-    await expect(submit).toBeDisabled();
+    // The newer launch is usable immediately even while the earlier request runs.
+    await dialog.getByLabel("Prompt", { exact: true }).fill("Prepare the newer release");
+    await expect(submit).toBeEnabled();
     await expect(preview).toBeHidden();
     responseGate.release();
     await expect(submit).toBeEnabled();
@@ -255,6 +257,70 @@ test("a newer workflow launch keeps its publication and return while an earlier 
     await expect(page).toHaveURL(canonicalUrl);
   } finally {
     responseGate.release();
+  }
+});
+
+test("starts a second session while the first is still creating", async ({ page }) => {
+  const sessions = `${workspacePath}/sessions`;
+  const factoryId = await authorizedSessionFactoryId(page);
+  const firstGate = deferred();
+  const secondGate = deferred();
+  const requests: Array<{ factoryId?: string; requestId?: string; promptMd?: string }> = [];
+  await page.route("**/api/sessions", async (route) => {
+    requests.push(route.request().postDataJSON());
+    if (requests.length === 1) {
+      await firstGate.promise;
+      await route.fulfill({
+        status: 201,
+        json: { canonicalUrl: `${sessions}/1`, number: 1 },
+      });
+      return;
+    }
+    await secondGate.promise;
+    await route.fulfill({ status: 201, json: { canonicalUrl: `${sessions}/2`, number: 2 } });
+  });
+
+  try {
+    await page.goto(sessions);
+    await page.getByRole("button", { name: "New session", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "New session", exact: true });
+    await dialog.getByLabel("Prompt", { exact: true }).fill("First request");
+    await dialog.getByRole("button", { name: "Start session", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "First request", exact: true }),
+    ).toBeVisible();
+
+    // New session stays available while the first request is still pending.
+    await page.getByRole("button", { name: "New session", exact: true }).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel("Prompt", { exact: true })).toHaveValue("");
+    await dialog.getByLabel("Prompt", { exact: true }).fill("Second request");
+    const submit = dialog.getByRole("button", { name: "Start session", exact: true });
+    await expect(submit).toBeEnabled();
+    await submit.click();
+
+    expect(requests).toHaveLength(2);
+    expect(requests[0]?.requestId).toEqual(expect.any(String));
+    expect(requests[1]?.requestId).not.toBe(requests[0]?.requestId);
+    expect(requests[1]?.promptMd).toBe("Second request");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Second request", exact: true }),
+    ).toBeVisible();
+
+    // The first request settles into a toast without hijacking the second preview.
+    firstGate.release();
+    await expect(page.getByText("Session #1 created.", { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(sessions);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Second request", exact: true }),
+    ).toBeVisible();
+
+    secondGate.release();
+    await expect(page).toHaveURL(`${sessions}/2`);
+    expect(requests[0]?.factoryId).toBe(factoryId);
+  } finally {
+    firstGate.release();
+    secondGate.release();
   }
 });
 
@@ -304,17 +370,17 @@ test("retry returns to the original launch when only the workflow return address
 
     await page.evaluate((href) => window.history.pushState(null, "", href), later);
     await expect(page).toHaveURL(later);
-    const retry = dialog.getByRole("button", { name: "Retry original request", exact: true });
-    await expect(retry).toBeDisabled();
+    // The later launch opens a clean composer instead of blocking behind the
+    // earlier uncertain request.
+    await expect(dialog.getByLabel("Prompt", { exact: true })).toHaveValue("");
     expect(requests).toHaveLength(1);
-    const recovery = dialog.getByRole("button", { name: "Open original draft", exact: true });
-    await expect(recovery).toBeInViewport();
-    await expect(dialog.getByText(/Retry to check the original request/)).toHaveCount(0);
-    await expect(dialog.getByRole("button", { name: "Link Linear issue" })).toBeVisible();
-    await expect(dialog.locator('[aria-describedby~="create-session-error"]')).toHaveCount(0);
-    await recovery.press("Enter");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+
+    await page.getByRole("button", { name: "Open draft", exact: true }).press("Enter");
     await expect(page).toHaveURL(original);
     await expect(dialog.getByText(workflow.label, { exact: true })).toBeVisible();
+    const retry = dialog.getByRole("button", { name: "Retry original request", exact: true });
     await expect(retry).toBeEnabled();
     await retry.click();
     await expect(page).toHaveURL(canonicalUrl);
