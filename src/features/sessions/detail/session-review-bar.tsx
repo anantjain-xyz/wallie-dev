@@ -31,6 +31,23 @@ import { cn } from "@/lib/utils";
 import reviewLayout from "./session-review-layout.module.css";
 
 const FEEDBACK_MAX = 4_000;
+/** Read by the review layout to keep page content clear of the phone-pinned bar. */
+export const DECISION_BLOCK_SIZE_PROPERTY = "--session-decision-block-size";
+
+/** Publish the decision bar's rendered height while it is mounted. */
+function reserveDecisionSpace(node: HTMLElement | null) {
+  if (!node || typeof ResizeObserver === "undefined") return;
+  const root = document.documentElement;
+  const observer = new ResizeObserver(([entry]) => {
+    const size = entry?.borderBoxSize?.[0]?.blockSize ?? node.getBoundingClientRect().height;
+    root.style.setProperty(DECISION_BLOCK_SIZE_PROPERTY, `${Math.ceil(size)}px`);
+  });
+  observer.observe(node);
+  return () => {
+    observer.disconnect();
+    root.style.removeProperty(DECISION_BLOCK_SIZE_PROPERTY);
+  };
+}
 const THREAD_MAX = 20;
 
 const BlockingArtifactReviewPanel = dynamic(() =>
@@ -498,6 +515,7 @@ export function SessionReviewBar({
       <section
         aria-labelledby={decisionHeadingId}
         id={mode.kind === "reviewable" ? SESSION_REVIEW_DECISION_ID : undefined}
+        ref={reserveDecisionSpace}
         tabIndex={-1}
         inert={dialogOpen || Boolean(blockingTarget)}
         className={cn(

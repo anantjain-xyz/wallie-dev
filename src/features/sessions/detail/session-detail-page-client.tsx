@@ -1752,6 +1752,7 @@ function SessionDetailContent({
           : undefined
       }
       sessionId={session.id}
+      sessionTitle={session.title}
       specification={selectedStageIsSpecification}
       stageSlug={selectedStageSlug}
       versionNamedAbove={artifactNamedAbove && reviewVersion !== undefined}
@@ -1782,7 +1783,7 @@ function SessionDetailContent({
       if (document.activeElement !== target) return;
       const style = getComputedStyle(bar);
       if (
-        style.position !== "sticky" ||
+        (style.position !== "sticky" && style.position !== "fixed") ||
         style.insetBlockEnd === "auto" ||
         style.visibility !== "visible"
       )

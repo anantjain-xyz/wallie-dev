@@ -548,6 +548,45 @@
     overscroll-behavior-inline: contain;
   }
 
+  /* Wide tables scroll inside their region instead of squeezing columns to a
+     character or two; long inline code stays on one line within a cell. */
+  .artifact-table-scroll :is(th, td) {
+    min-width: 7rem;
+  }
+
+  .artifact-table-scroll .artifact-inline-code {
+    overflow-wrap: normal;
+    white-space: nowrap;
+  }
+
+  /* Fade the edge that has more columns beyond it. Inactive (no fade) when the
+     table fits, and absent where scroll-driven animations are unsupported. */
+  @supports (animation-timeline: scroll()) {
+    .artifact-table-scroll {
+      animation: artifact-table-scroll-fade linear both;
+      animation-timeline: scroll(self inline);
+      mask-image: linear-gradient(
+        to right,
+        transparent,
+        #000 var(--artifact-table-fade-start),
+        #000 calc(100% - var(--artifact-table-fade-end)),
+        transparent
+      );
+    }
+  }
+
+  /* Phones: the page header already names the session; skip a leading H1
+     that only repeats it so the artifact's own content starts sooner. */
+  @media (width < 40rem) {
+    [data-artifact-title-repeat] .artifact-content > .artifact-heading-1:first-child {
+      display: none;
+    }
+
+    [data-artifact-title-repeat] .artifact-content > .artifact-heading-1:first-child + * {
+      margin-top: 0;
+    }
+  }
+
   .artifact-heading-1:first-child,
   .artifact-heading-2:first-child,
   .artifact-heading-3:first-child,
@@ -2084,6 +2123,30 @@
 
 .ui-session-creation-enter {
   animation: wallie-session-creation-enter 180ms var(--overlay-motion-easing);
+}
+
+@property --artifact-table-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --artifact-table-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes artifact-table-scroll-fade {
+  from {
+    --artifact-table-fade-start: 0px;
+    --artifact-table-fade-end: 2rem;
+  }
+
+  to {
+    --artifact-table-fade-start: 2rem;
+    --artifact-table-fade-end: 0px;
+  }
 }
 
 @keyframes wallie-session-creation-enter {

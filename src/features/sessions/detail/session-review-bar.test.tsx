@@ -2,12 +2,17 @@
 
 import "@testing-library/jest-dom/vitest";
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createElement } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { OverlayProvider } from "@/components/ui/overlay-provider";
-import { SessionReviewBar } from "@/features/sessions/detail/session-review-bar";
+import {
+  DECISION_BLOCK_SIZE_PROPERTY,
+  SessionReviewBar,
+} from "@/features/sessions/detail/session-review-bar";
 import type { ApprovalReview } from "@/features/sessions/detail/use-approval-review";
 
 const approvalState = vi.hoisted(() => ({
@@ -758,4 +763,57 @@ it("keeps approval disabled when review evidence is unavailable", () => {
   expect(screen.getByText("Could not confirm blocking requests.")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Reload comments" }));
   expect(approvalState.refresh).toHaveBeenCalled();
+});
+
+describe("phone-pinned decision layout", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    document.documentElement.style.removeProperty(DECISION_BLOCK_SIZE_PROPERTY);
+  });
+
+  it("publishes the bar height while mounted so the page can reserve it", () => {
+    let report: ResizeObserverCallback = () => undefined;
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          report = callback;
+        }
+        observe() {}
+        disconnect = disconnect;
+      },
+    );
+    const { unmount } = renderBar();
+    act(() =>
+      report(
+        [
+          {
+            borderBoxSize: [{ blockSize: 92.4, inlineSize: 390 }],
+          } as unknown as ResizeObserverEntry,
+        ],
+        {} as ResizeObserver,
+      ),
+    );
+    const root = document.documentElement.style;
+    expect(root.getPropertyValue(DECISION_BLOCK_SIZE_PROPERTY)).toBe("93px");
+    unmount();
+    expect(disconnect).toHaveBeenCalled();
+    expect(root.getPropertyValue(DECISION_BLOCK_SIZE_PROPERTY)).toBe("");
+  });
+
+  it("pins below sm, stays under the shell header, and reserves its space", () => {
+    const css = readFileSync(
+      join(process.cwd(), "src/features/sessions/detail/session-review-layout.module.css"),
+      "utf8",
+    );
+    const phone = css.slice(css.indexOf("@media (width < 40rem) and (height >= 28rem)"));
+    expect(phone).toMatch(/> \.decision \{\s*position: fixed;/);
+    expect(phone).toContain(`padding-block-end: var(${DECISION_BLOCK_SIZE_PROPERTY}, 7.5rem);`);
+    expect(css).not.toMatch(/z-index: 20/);
+    expect(css).toMatch(
+      /inset-block-end: var\(--wallie-visual-viewport-bottom-offset\);\s*\/\*[^*]*\*\/\s*z-index: 10;/,
+    );
+  });
 });
