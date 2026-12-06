@@ -1,4 +1,5 @@
 import type { SessionPhaseStatus } from "@/features/sessions/types";
+import { isWallieRunActiveStatus } from "@/features/wallie/utils";
 import type { Enums } from "@/lib/supabase/database.types";
 
 export type SessionDisplayStatus = SessionPhaseStatus | "failed" | "canceled";
@@ -14,6 +15,9 @@ export function sessionDisplayStatus({
   phaseStatus: SessionPhaseStatus;
 }): SessionDisplayStatus {
   if (latestRunStatus === "error") return "failed";
-  if (phaseStatus === "rejected" && latestRunStatus === "canceled") return "canceled";
+  if (phaseStatus === "rejected") {
+    if (latestRunStatus === "canceled") return "canceled";
+    if (latestRunStatus && isWallieRunActiveStatus(latestRunStatus)) return "in_progress";
+  }
   return phaseStatus;
 }

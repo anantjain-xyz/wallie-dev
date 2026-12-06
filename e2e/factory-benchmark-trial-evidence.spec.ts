@@ -5,6 +5,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { benchmarkComparisonSchema } from "@/lib/factory-benchmarks/comparison-contracts";
 import { checked, seedBenchmarkResults } from "./helpers/factory-benchmark-results";
 import { signInViaMagicLink } from "./helpers/auth";
+import { switchThemeOnPhone } from "./helpers/theme";
 
 const mediaBucket = "session-validation-evidence";
 const inputHtml = '<main data-testid="invoice"><h1>Invoice pending</h1></main>';
@@ -353,7 +354,7 @@ test("a benchmark trial shares exact private evidence and rechecks access at del
     await expect(screenshots).toHaveAttribute("aria-expanded", "true");
     await outputEvidence.getByRole("button", { name: "View screenshot" }).press("Enter");
     await expect(image).toBeVisible();
-    await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
+    await switchThemeOnPhone(page, "dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await capture(page, info, "benchmark-trial-evidence-mobile");
     expect(requestsToProductionEvidence).toEqual([]);

@@ -2,6 +2,7 @@
 
 import { useRef } from "react";
 
+import { useThemeToggle } from "@/components/app-shell/theme-toggle";
 import { LogoutIcon } from "@/components/shared/icons/logout-icon";
 import {
   DropdownMenu,
@@ -19,6 +20,8 @@ type AccountMenuProps = {
   avatarUrl?: string | null;
   email: string | null;
   mobileHeader?: boolean;
+  /** Phones only: the app header drops its theme button below `sm`, so the menu carries it. */
+  phoneThemeItem?: boolean;
 };
 
 /** Leave a visible gap below the sticky header. */
@@ -26,7 +29,12 @@ export const ACCOUNT_MENU_SIDE_OFFSET = 20;
 /** Same gap on mobile now that workspace nav shares the single header row. */
 export const ACCOUNT_MENU_MOBILE_SIDE_OFFSET = ACCOUNT_MENU_SIDE_OFFSET;
 
-export function AccountMenu({ avatarUrl = null, email, mobileHeader = false }: AccountMenuProps) {
+export function AccountMenu({
+  avatarUrl = null,
+  email,
+  mobileHeader = false,
+  phoneThemeItem = false,
+}: AccountMenuProps) {
   const signOutFormRef = useRef<HTMLFormElement>(null);
   const triggerLabel = email ? `Account: ${email}` : "Account";
 
@@ -66,7 +74,26 @@ export function AccountMenu({ avatarUrl = null, email, mobileHeader = false }: A
             </button>
           </DropdownMenuItem>
         </form>
+        {phoneThemeItem ? <PhoneThemeItem /> : null}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/*
+ * Rendered after sign-out so the menu's first-item focus never lands on an
+ * item that `sm:hidden` removes on wider screens.
+ */
+function PhoneThemeItem() {
+  const { Icon, label, toggle } = useThemeToggle();
+
+  return (
+    <>
+      <DropdownMenuSeparator className="sm:hidden" />
+      <DropdownMenuItem className="sm:hidden" onSelect={toggle}>
+        <Icon className="h-3.5 w-3.5" />
+        {label}
+      </DropdownMenuItem>
+    </>
   );
 }
