@@ -62,7 +62,10 @@ import {
 } from "@/components/app-shell/workspace-switcher";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { RouteProgressNoticeSlot, useOptionalRouteProgress } from "@/components/ui/route-progress";
-import type { FactorySelectionOption } from "@/features/factories/factory-selection";
+import {
+  activeFactoryOptions,
+  type FactorySelectionOption,
+} from "@/features/factories/factory-selection";
 import {
   shouldShowOnboardingResumeCta,
   type OnboardingResumeState,
@@ -200,6 +203,15 @@ export function ShellHeader({
   );
   const { snapshot, publish } = useWorkspaceScopeSnapshot(viewerId, workspace.id, scopeLocationKey);
   const currentFactories = snapshot?.factories ?? factories;
+  const optimisticCreationFactories = useMemo(
+    () =>
+      activeFactoryOptions(currentFactories)
+        .map(({ id, name }) => ({ id, name }))
+        .sort(
+          (left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id),
+        ),
+    [currentFactories],
+  );
   const scopeChoices =
     location && snapshot ? workspaceScopeOptions(location, currentFactories) : [];
   const visibleFactoryCount =
@@ -716,6 +728,7 @@ export function ShellHeader({
           key={composerKey}
           creationContextKey={scopeLocationKey}
           creationScope={mountedComposer.scope}
+          initialFactories={optimisticCreationFactories}
           launchKey={launchKey}
           open={createOpen}
           onClose={handleCreateClose}
