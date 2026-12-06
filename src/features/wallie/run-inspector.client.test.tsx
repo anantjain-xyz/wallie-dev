@@ -14,6 +14,7 @@ import type {
   RunInspectorRoutingDecision,
   RunInspectorSkills,
 } from "@/features/wallie/run-inspector-data";
+import { TranscriptList, TranscriptRow } from "@/features/wallie/run-transcript-row";
 import { parseRunFailure } from "@/lib/pipeline/run-failure";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
@@ -186,6 +187,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function usageTiles() {
+  return within(screen.getByRole("list", { name: "What this attempt used" }));
+}
+
 function routingPanel() {
   const panel = screen.getByRole("heading", { name: "Routing decision" }).closest("section");
   if (!panel) throw new Error("Missing routing decision section.");
@@ -193,6 +198,98 @@ function routingPanel() {
 }
 
 describe("RunInspector", () => {
+  it("leads a failed attempt with why it stopped, before what it used", () => {
+    show({
+      status: "error",
+      failure: parseRunFailure('{"version":1,"code":"agent_exit","category":"agent_exit"}'),
+    });
+    const why = screen.getByRole("heading", { name: "Why it stopped, and what to do next" });
+    const whatHappened = screen.getByRole("heading", { name: "What happened" });
+    expect(
+      why.compareDocumentPosition(whatHappened) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      within(screen.getByRole("navigation", { name: "On this page" }))
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual([
+      "Why it stopped, what next",
+      "What happened",
+      "Transcript",
+      "Recorded configuration",
+    ]);
+  });
+
+  it("keeps non-failure guidance after what the attempt used", () => {
+    show({ recovery: { ...recovery, metadataAvailable: false } });
+    const whatHappened = screen.getByRole("heading", { name: "What happened" });
+    const next = screen.getByRole("heading", { name: "What to do next", level: 2 });
+    expect(
+      whatHappened.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("summarizes usage in one phone strip without turning unknown amounts into zero", () => {
+    show({}, { kind: "none" }, undefined, undefined, undefined, false, {
+      budget: { kind: "unrecorded" },
+    });
+    const strip = screen.getByRole("group", { name: "Attempt summary" });
+    expect(strip.className).toContain("sm:hidden");
+    const cells = within(strip)
+      .getAllByRole("term")
+      .map((term) => [term.textContent, term.nextElementSibling?.textContent]);
+    expect(cells).toEqual([
+      ["Duration", "0s"],
+      ["Tokens", "Unavailable"],
+      ["Cost", "Unavailable"],
+      ["Tool calls", "Unavailable"],
+    ]);
+    expect(within(strip).queryByText("$0.00")).toBeNull();
+  });
+
+  it("folds the detail sections behind closed phone disclosures with one-line summaries", () => {
+    const { container } = show(
+      { transcript: { ...run.transcript, captureEnded: true } },
+      { kind: "none" },
+      undefined,
+      undefined,
+      undefined,
+      false,
+      { budget: { kind: "unrecorded" } },
+    );
+    const folds = [...container.querySelectorAll("details")];
+    expect(folds.every((fold) => !fold.open)).toBe(true);
+    expect(folds.map((fold) => fold.querySelector("summary")?.textContent)).toEqual([
+      "What happened Started 14 Nov, 20:00 UTC",
+      "Budget No budget pinned",
+      "Transcript Capture ended",
+      "Evidence Artifacts, screenshots, recordings",
+      "Recorded configuration Not recorded",
+    ]);
+    expect(screen.getByText("Exact attempt activity").closest("details")).toBe(folds[2]);
+    // The section headings stay in the outline; the fold only adds the phone summary row.
+    expect(screen.getByRole("heading", { name: "Where the session’s budget went" })).toBeTruthy();
+  });
+
+  it("lets long tool output scroll inside its own block on phones", () => {
+    render(
+      <TranscriptList label="Run activity">
+        <TranscriptRow
+          code
+          createdAt={now}
+          label="Tool call · Bash"
+          output
+          text={"pnpm test ".repeat(20)}
+        />
+        <TranscriptRow createdAt={now} label="Progress" text="Plan approved." />
+      </TranscriptList>,
+    );
+    const [tool, prose] = screen.getAllByRole("listitem").map((item) => item.querySelector("p")!);
+    expect(tool?.className).toContain("max-sm:whitespace-pre");
+    expect(tool?.className).toContain("max-sm:overflow-auto");
+    expect(prose?.className).not.toContain("max-sm:whitespace-pre");
+  });
+
   it("keeps the exact session and stopped run history without suggesting an archived retry", () => {
     show({ status: "error" }, undefined, undefined, undefined, undefined, false, {
       archivedFactory: true,
@@ -457,7 +554,9 @@ describe("RunInspector", () => {
       }),
     ).toBeTruthy();
     expect(
-      within(screen.getByText("Cost", { exact: true }).closest("li")!).getByText("Unavailable"),
+      within(usageTiles().getByText("Cost", { exact: true }).closest("li")!).getByText(
+        "Unavailable",
+      ),
     ).toBeTruthy();
     expect(screen.queryByText("$0.00")).toBeNull();
   });
@@ -616,8 +715,8 @@ describe("RunInspector", () => {
         finalized: false,
       },
     });
-    expect(screen.getByText("100 in · 50 out · estimated · Not final")).toBeTruthy();
-    const cost = within(screen.getByText("Cost", { exact: true }).closest("li")!);
+    expect(usageTiles().getByText("100 in · 50 out · estimated · Not final")).toBeTruthy();
+    const cost = within(usageTiles().getByText("Cost", { exact: true }).closest("li")!);
     expect(cost.getByText("$0.00")).toBeTruthy();
     expect(cost.getByText("estimated · Not final")).toBeTruthy();
     expect(cost.queryByText("Unavailable")).toBeNull();

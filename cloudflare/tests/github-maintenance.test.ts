@@ -149,6 +149,7 @@ it.each([
       eq: () => query,
       order: () => query,
       limit: () => query,
+      lte: () => query,
       in: vi.fn(() => query),
       then(resolve: (value: { data: never[]; count: number; error: null }) => unknown) {
         return Promise.resolve({ data: [], count: 0, error: null }).then(resolve);
@@ -533,3 +534,118 @@ it.each([
     }
   },
 );
+
+it("skips canonical PR queries, draining, and 2-second re-arms in auth-only mode", async () => {
+  const bindings = env as unknown as Env;
+  const queriedTables: string[] = [];
+  const makeTable = (rows: unknown[]) => {
+    const query = {
+      select: () => query,
+      eq: () => query,
+      order: () => query,
+      limit: () => query,
+      lte: () => query,
+      in: () => query,
+      then(resolve: (value: { data: unknown[]; count: number; error: null }) => unknown) {
+        return Promise.resolve({ data: rows, count: rows.length, error: null }).then(resolve);
+      },
+    };
+    return query;
+  };
+  const rpc = vi.fn().mockResolvedValue({ data: null, error: null });
+  const admin = {
+    from: vi.fn((table: string) => {
+      queriedTables.push(table);
+      return makeTable(table === "session_pr_sync" ? [{ session_id: "sess-1" }] : []);
+    }),
+    rpc,
+  };
+  vi.mocked(createSupabaseAdminClient).mockReturnValue(admin as never);
+  vi.mocked(drainCanonicalPullRequests).mockResolvedValue({ processed: 0, failed: 0 });
+
+  const stub = bindings.DISPATCHER.getByName(`auth-only-${crypto.randomUUID()}`);
+  const before = Date.now();
+  const nextAlarm = await runInDurableObject(stub, async (_instance, state) => {
+    const dispatcher = new Dispatcher(state, {
+      ...bindings,
+      WALLIE_WORKER_DISPATCH_ENABLED: "false",
+      WALLIE_WORKER_AUTH_ENABLED: "true",
+    });
+    await dispatcher.alarm();
+    const alarm = await state.storage.getAlarm();
+    await state.storage.deleteAlarm();
+    return alarm;
+  });
+
+  expect(queriedTables).not.toContain("session_pr_sync");
+  expect(drainCanonicalPullRequests).not.toHaveBeenCalled();
+  expect(nextAlarm).not.toBeNull();
+  expect(nextAlarm!).toBeGreaterThanOrEqual(before + 30_000);
+});
+
+it("runs due canonical PR drains without blocking activeDispatch and deduplicates concurrent ticks", async () => {
+  const bindings = env as unknown as Env;
+  const makeTable = (rows: unknown[]) => {
+    const query = {
+      select: () => query,
+      eq: () => query,
+      order: () => query,
+      limit: () => query,
+      lte: () => query,
+      in: () => query,
+      then(resolve: (value: { data: unknown[]; count: number; error: null }) => unknown) {
+        return Promise.resolve({ data: rows, count: rows.length, error: null }).then(resolve);
+      },
+    };
+    return query;
+  };
+  const rpc = vi.fn().mockResolvedValue({ data: null, error: null });
+  const admin = {
+    from: vi.fn((table: string) =>
+      makeTable(table === "session_pr_sync" ? [{ session_id: "sess-1" }] : []),
+    ),
+    rpc,
+  };
+  vi.mocked(createSupabaseAdminClient).mockReturnValue(admin as never);
+
+  let releasePrDrain!: (value: { processed: number; failed: number }) => void;
+  const pendingPrDrain = new Promise<{ processed: number; failed: number }>((resolve) => {
+    releasePrDrain = resolve;
+  });
+  vi.mocked(drainCanonicalPullRequests).mockReturnValue(pendingPrDrain);
+
+  const stub = bindings.DISPATCHER.getByName(`pr-drain-${crypto.randomUUID()}`);
+  const result = await runInDurableObject(stub, async (_instance, state) => {
+    const waitUntil = vi.spyOn(state, "waitUntil");
+    const maintenance = {
+      get: vi.fn(async () => ({ status: async () => ({ status: "running" }) })),
+      create: vi.fn(async () => ({ id: "maintenance-stub" })),
+    };
+    const dispatcher = new Dispatcher(state, {
+      ...bindings,
+      MAINTENANCE: maintenance as unknown as Env["MAINTENANCE"],
+      WALLIE_WORKER_DISPATCH_ENABLED: "true",
+      WALLIE_WORKER_AUTH_ENABLED: "false",
+    });
+    const before = Date.now();
+    await dispatcher.alarm();
+    const firstAlarm = await state.storage.getAlarm();
+    // Second alarm must complete while the first PR drain is still pending and
+    // must not spawn a duplicate canonical PR drain.
+    await dispatcher.alarm();
+    releasePrDrain({ processed: 1, failed: 0 });
+    await pendingPrDrain;
+    await Promise.resolve();
+    await state.storage.deleteAlarm();
+    return {
+      before,
+      firstAlarm,
+      waitUntilCalls: waitUntil.mock.calls.length,
+    };
+  });
+
+  expect(drainCanonicalPullRequests).toHaveBeenCalledExactlyOnceWith(admin, { limit: 3 });
+  expect(result.waitUntilCalls).toBe(1);
+  expect(result.firstAlarm).not.toBeNull();
+  expect(result.firstAlarm!).toBeLessThanOrEqual(result.before + 5_000);
+});

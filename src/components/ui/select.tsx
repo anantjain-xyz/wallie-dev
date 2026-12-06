@@ -20,7 +20,11 @@ import {
 
 import { CheckIcon } from "@/components/shared/icons/check-icon";
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
-import { scrollSelectOptionIntoView, SelectPopup } from "@/components/ui/select-popup";
+import {
+  scrollSelectOptionIntoView,
+  SELECT_SHEET_BACKDROP_SELECTOR,
+  SelectPopup,
+} from "@/components/ui/select-popup";
 import { cn } from "@/lib/utils";
 
 export type SelectOption = {
@@ -315,6 +319,8 @@ export function Select({
       if (!(target instanceof Node)) return;
       if (trigger?.contains(target)) return;
       if (document.getElementById(listboxId)?.contains(target)) return;
+      // The phone sheet's backdrop dismisses on click, so the tap cannot reach the page below.
+      if (target instanceof Element && target.closest(SELECT_SHEET_BACKDROP_SELECTOR)) return;
       close();
     }
 
@@ -577,13 +583,19 @@ export function SelectContent({
   children,
   className,
   container,
+  presentation = "sheet",
 }: {
   align?: "start" | "end";
   children: ReactNode;
   className?: string;
   container?: HTMLElement | null;
+  /**
+   * `sheet` (default): below `sm` the listbox docks to the bottom of the screen titled with the
+   * field's label, so it never covers the field it belongs to. `popover`: always anchored.
+   */
+  presentation?: "popover" | "sheet";
 }) {
-  const { highlightedValue, listboxId, open, optionId, trigger } = useSelectContext();
+  const { highlightedValue, listboxId, open, optionId, setOpen, trigger } = useSelectContext();
   const listboxRef = useRef<HTMLDivElement | null>(null);
 
   useLayoutEffect(() => {
@@ -603,6 +615,16 @@ export function SelectContent({
   const listboxAriaLabel =
     triggerAriaLabel ??
     (!listboxAriaLabelledBy ? fallbackLabelEl?.textContent?.trim() || undefined : undefined);
+  // The first labelling element is the field label; later ids usually name the current value.
+  const sheetTitle =
+    open && presentation === "sheet"
+      ? (listboxAriaLabel ??
+        (listboxAriaLabelledBy
+          ? document
+              .getElementById(listboxAriaLabelledBy.split(/\s+/)[0] ?? "")
+              ?.textContent?.trim()
+          : undefined))
+      : undefined;
 
   return (
     <SelectPopup
@@ -616,6 +638,11 @@ export function SelectContent({
       open={open}
       ref={listboxRef}
       role="listbox"
+      sheet={
+        presentation === "sheet"
+          ? { onDismiss: () => setOpen(false), title: sheetTitle }
+          : undefined
+      }
       tabIndex={-1}
     >
       {children}
@@ -689,6 +716,7 @@ export function SelectItem({
       )}
       data-disabled={disabled ? "" : undefined}
       data-highlighted={highlighted ? "" : undefined}
+      data-indicator={endIndicator ? "end" : undefined}
       data-selected={selected ? "" : undefined}
       data-value={value}
       id={context.optionId(value)}
@@ -703,7 +731,10 @@ export function SelectItem({
       tabIndex={highlighted ? 0 : -1}
     >
       {!endIndicator && selected ? (
-        <span aria-hidden="true" className={cn("absolute left-2.5", wrap && "top-2.5")}>
+        <span
+          aria-hidden="true"
+          className={cn("ui-select-item-check absolute left-2.5", wrap && "top-2.5")}
+        >
           <CheckIcon />
         </span>
       ) : null}

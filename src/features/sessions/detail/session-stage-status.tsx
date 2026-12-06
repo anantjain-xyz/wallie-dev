@@ -29,13 +29,16 @@ export function SessionStageStatus({
       ? "Run status unavailable"
       : executionStateLabel(phaseStatus, snapshot, stageId);
   const working = Boolean(run?.isActive && !snapshot?.stalled);
-  const description = working
-    ? run?.status === "queued"
-      ? "No action needed. The worker hasn’t started this run yet."
-      : `No action needed. The ${stageName} artifact will appear here when the run finishes.`
-    : label === "Changes requested"
-      ? "Check the latest run and feedback for the next step."
-      : "Follow the latest run for execution details and recovery actions.";
+  const description =
+    label === "Publishing pull request…"
+      ? "Code checkpoint saved. Wallie is pushing the branch and creating the pull request."
+      : working
+        ? run?.status === "queued"
+          ? "No action needed. The worker hasn’t started this run yet."
+          : `No action needed. The ${stageName} artifact will appear here when the run finishes.`
+        : label === "Changes requested"
+          ? "Check the latest run and feedback for the next step."
+          : "Follow the latest run for execution details and recovery actions.";
   return (
     <section
       aria-label="Stage status"
