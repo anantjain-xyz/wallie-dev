@@ -148,6 +148,55 @@ export function executionStateLabel(
   return "Run in progress";
 }
 
+/**
+ * Lead a run-focused stage with what is happening and whether anyone needs to act.
+ * Run timing, transport state and recovery controls stay on the run card below.
+ */
+export function SessionStageStatus({
+  children,
+  phaseStatus,
+  sessionId,
+  stageId,
+  stageName,
+}: {
+  /** Extra context under the status, e.g. the reviewer's latest feedback. */
+  children?: ReactNode;
+  phaseStatus: SessionPhaseStatus;
+  sessionId: string;
+  stageId: string;
+  stageName: string;
+}) {
+  const published = useContext(SnapshotContext);
+  const unavailable = published !== null && "unavailable" in published;
+  const snapshot =
+    published && "sessionId" in published && published.sessionId === sessionId ? published : null;
+  const run = snapshot?.run?.stageId === stageId ? snapshot.run : null;
+  const label =
+    unavailable && phaseStatus === "in_progress"
+      ? "Run status unavailable"
+      : executionStateLabel(phaseStatus, snapshot, stageId);
+  const working = Boolean(run?.isActive && !snapshot?.stalled);
+  const description = working
+    ? run?.status === "queued"
+      ? "No action needed. The worker hasn’t started this run yet."
+      : `No action needed. The ${stageName} artifact will appear here when the run finishes.`
+    : label === "Changes requested"
+      ? "Check the latest run and feedback for the next step."
+      : "Follow the latest run for execution details and recovery actions.";
+  return (
+    <section
+      aria-label="Stage status"
+      className="min-w-0 rounded-[6px] border border-border bg-sheet px-4 py-3"
+    >
+      <p className="text-base font-semibold text-foreground" role="status">
+        {stageName} · {label}
+      </p>
+      <p className="mt-1 type-body text-muted">{description}</p>
+      {children}
+    </section>
+  );
+}
+
 export function SessionExecutionSummary({
   sessionId,
   stageId,

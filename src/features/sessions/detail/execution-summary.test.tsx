@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   executionStateLabel,
   SessionExecutionProvider,
   SessionExecutionSummary,
+  SessionStageStatus,
   usePublishExecution,
   usePublishExecutionUnavailable,
   useStageExecution,
@@ -297,4 +298,73 @@ it("shares execution with the timeline without regressing to delayed history or 
     </SessionExecutionProvider>,
   );
   expect(screen.getByRole("status").textContent).toBe("queued");
+});
+
+describe("stage status", () => {
+  const statusProps = {
+    sessionId: "session",
+    stageId: "stage",
+    stageName: "Custom stage",
+  };
+
+  it("leads an active run with an explicit no-action state", () => {
+    const view = render(
+      <SessionExecutionProvider>
+        <Publisher />
+        <SessionStageStatus {...statusProps} phaseStatus="in_progress" />
+      </SessionExecutionProvider>,
+    );
+    const region = screen.getByRole("region", { name: "Stage status" });
+    expect(within(region).getByRole("status").textContent).toBe("Custom stage · Queued");
+    expect(region.textContent).toContain(
+      "No action needed. The worker hasn’t started this run yet.",
+    );
+    view.rerender(
+      <SessionExecutionProvider>
+        <Publisher value={{ ...run, status: "running" }} />
+        <SessionStageStatus {...statusProps} phaseStatus="in_progress" />
+      </SessionExecutionProvider>,
+    );
+    expect(within(region).getByRole("status").textContent).toBe("Custom stage · Run in progress");
+    expect(region.textContent).toContain(
+      "No action needed. The Custom stage artifact will appear here when the run finishes.",
+    );
+    // Transport state and timing stay on the run card.
+    expect(region.textContent).not.toMatch(/Elapsed|Live connection|Reconnecting/);
+  });
+
+  it("says changes were requested and shows the feedback it is given", () => {
+    render(
+      <SessionExecutionProvider>
+        <Publisher value={{ ...run, status: "success", isActive: false }} />
+        <SessionStageStatus {...statusProps} phaseStatus="rejected">
+          <blockquote>Add a test.</blockquote>
+        </SessionStageStatus>
+      </SessionExecutionProvider>,
+    );
+    const region = screen.getByRole("region", { name: "Stage status" });
+    expect(within(region).getByRole("status").textContent).toBe("Custom stage · Changes requested");
+    expect(region.textContent).toContain("Check the latest run and feedback for the next step.");
+    expect(region.textContent).not.toContain("No action needed");
+    expect(within(region).getByText("Add a test.")).toBeTruthy();
+  });
+
+  it("does not claim nothing is needed for a stalled or failed run", () => {
+    const view = render(
+      <SessionExecutionProvider>
+        <Publisher value={{ ...run, status: "error", isActive: false }} />
+        <SessionStageStatus {...statusProps} phaseStatus="rejected" />
+      </SessionExecutionProvider>,
+    );
+    expect(screen.getByRole("status").textContent).toBe("Custom stage · Run failed");
+    expect(screen.queryByText(/No action needed/)).toBeNull();
+    view.rerender(
+      <SessionExecutionProvider>
+        <Unavailable />
+        <SessionStageStatus {...statusProps} phaseStatus="in_progress" />
+      </SessionExecutionProvider>,
+    );
+    expect(screen.getByRole("status").textContent).toBe("Custom stage · Run status unavailable");
+    expect(screen.queryByText(/No action needed/)).toBeNull();
+  });
 });

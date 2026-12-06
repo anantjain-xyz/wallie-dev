@@ -23,6 +23,7 @@ import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confi
 import { Tooltip } from "@/components/ui/tooltip";
 import {
   SessionExecutionProvider,
+  SessionStageStatus,
   useStageExecution,
 } from "@/features/sessions/detail/execution-summary";
 import { useOptionalToast } from "@/components/ui/toast";
@@ -61,6 +62,7 @@ import { SESSION_CONTEXT_ID, SessionInspector } from "./session-inspector";
 import { ArchivedRetentionActions } from "./archived-retention-actions";
 import { useApprovalReview } from "./use-approval-review";
 import { useReviewEvidence } from "./use-review-evidence";
+import { SessionStageFeedback } from "./session-stage-feedback";
 import { SessionStageWorkspace } from "./session-stage-workspace";
 import { SESSION_REVIEW_DECISION_ID, SessionReviewHandoff } from "./session-review-handoff";
 import { SessionSpecificationControl, useSessionSpecification } from "./session-specification";
@@ -1861,6 +1863,27 @@ function SessionDetailContent({
               : "No output was recorded for this stage."
           }
           artifact={artifactViewer}
+          status={
+            !session.archivedAt &&
+            (session.phaseStatus === "in_progress" || session.phaseStatus === "rejected") ? (
+              <SessionStageStatus
+                phaseStatus={session.phaseStatus}
+                sessionId={session.id}
+                stageId={session.currentStageId}
+                stageName={currentStageName}
+              >
+                {session.phaseStatus === "rejected" ? (
+                  <SessionStageFeedback
+                    initialNow={renderNow}
+                    refreshKey={`${session.rejectionCount ?? ""}:${session.currentArtifactId ?? ""}`}
+                    sessionId={session.id}
+                    stageName={currentStageName}
+                    stageSlug={session.currentStageSlug}
+                  />
+                ) : null}
+              </SessionStageStatus>
+            ) : undefined
+          }
           reviewHeader={handoff.title ? <SessionReviewHandoff {...handoff} /> : undefined}
           context={
             <SessionInspector
