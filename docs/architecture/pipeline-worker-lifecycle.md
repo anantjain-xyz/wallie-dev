@@ -474,3 +474,7 @@ When adding or changing a transition:
 5. Test the success path and at least one stale, concurrent, canceled, and
    archived path as applicable.
 6. Update this document if the durable contract changes.
+
+## Review promotion after canonical PR synchronization
+
+A successful code-producing attempt now has two committed phases. Checkpoint adoption durably records the artifact, checkpoint, successful run and completed job while leaving the session `in_progress` with a `session_pr_sync` pending-review gate. `publishArtifact()` immediately calls `drainCanonicalPullRequests({ sessionId, limit: 1 })` after adoption, so the canonical branch and PR are created without waiting for the 60-second maintenance tick. The worker's 30-second stall sweep and the Cloudflare dispatcher's due-PR check both drain the outbox sooner on retry. When synchronization settles, `finish_session_pr_sync` promotes the session to `awaiting_review` in the same transaction that records the PR. A 5-minute/5-attempt bounded fallback, plus `release_expired_pending_pr_reviews` during batch drains, guarantees a GitHub outage cannot strand a session in progress.

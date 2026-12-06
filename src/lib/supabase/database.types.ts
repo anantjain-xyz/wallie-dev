@@ -8090,6 +8090,9 @@ export type Database = {
           observed_fence_sha: string | null
           observed_head_sha: string | null
           observed_pr_head_sha: string | null
+          pending_review_artifact_id: string | null
+          pending_review_run_id: string | null
+          pending_review_since: string | null
           session_id: string
           status: string
           target_generation: number
@@ -8104,6 +8107,9 @@ export type Database = {
           observed_fence_sha?: string | null
           observed_head_sha?: string | null
           observed_pr_head_sha?: string | null
+          pending_review_artifact_id?: string | null
+          pending_review_run_id?: string | null
+          pending_review_since?: string | null
           session_id: string
           status: string
           target_generation?: number
@@ -8118,6 +8124,9 @@ export type Database = {
           observed_fence_sha?: string | null
           observed_head_sha?: string | null
           observed_pr_head_sha?: string | null
+          pending_review_artifact_id?: string | null
+          pending_review_run_id?: string | null
+          pending_review_since?: string | null
           session_id?: string
           status?: string
           target_generation?: number
@@ -17170,6 +17179,10 @@ export type Database = {
       release_factory_command_admission: {
         Args: { p_admission_id: string; p_lease_id: string }
         Returns: boolean
+      }
+      release_expired_pending_pr_reviews: {
+        Args: never
+        Returns: number
       }
       release_run_export: {
         Args: { p_export_id: string; p_lease_token: string }

@@ -9,6 +9,7 @@ import {
 } from "./publication-diagnostics";
 import { readSourceDeliveryBundle, resolveSourceDeliveryRepository } from "./source-delivery";
 import { restoreAndPushSourceInSandbox } from "./source-delivery-sandbox";
+import { drainCanonicalPullRequests } from "./canonical-pr-publisher";
 
 type AdminClient = SupabaseClient<Database>;
 export type CheckpointPublication = Tables<"session_checkpoint_publications">;
@@ -268,6 +269,17 @@ export async function drainCheckpointPublications(
       })();
       if (!(await Promise.race([work, aborted]))) break;
       result.adopted++;
+      const adopted = publication as CheckpointPublication | null;
+      if (adopted) {
+        // Crash-recovered adoptions must publish the canonical PR immediately
+        // instead of waiting for the next maintenance tick.
+        await drainCanonicalPullRequests(admin, {
+          sessionId: adopted.session_id,
+          limit: 1,
+          timeoutMs: 60_000,
+          signal: options.signal,
+        }).catch(() => undefined);
+      }
     } catch (error) {
       result.failed++;
       const current = publication as CheckpointPublication | null;

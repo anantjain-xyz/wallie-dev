@@ -89,7 +89,7 @@ describe("execution summary", () => {
         { ...snapshot, run: { ...run, status: "success", isActive: false } },
         "stage",
       ),
-    ).toBe("Waiting for the stage to update");
+    ).toBe("Publishing pull request…");
     expect(
       executionStateLabel(
         "in_progress",

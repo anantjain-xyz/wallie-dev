@@ -152,6 +152,7 @@ import {
   publishSessionCheckpoint,
   CheckpointPublicationPendingError,
 } from "./checkpoint-publication";
+import { drainCanonicalPullRequests } from "./canonical-pr-publisher";
 import {
   prepareSourceDelivery,
   SourcePreservationError,
@@ -1883,9 +1884,33 @@ async function publishArtifact(input: {
   if (publication !== "adopted") return "idle";
   throwIfAborted(input.signal);
 
+  // The checkpoint, artifact, run and job are already durably committed. The
+  // session stays in progress until canonical PR synchronization settles, so
+  // drive that durable outbox immediately instead of waiting for maintenance.
+  await persistRunMessage(admin, runId, session.workspace_id, {
+    kind: "worker_progress",
+    messageMd: "Code checkpoint saved. Creating or updating the pull request…",
+    signal: AbortSignal.timeout(5_000),
+  }).catch(() => undefined);
+  try {
+    const prSignal = input.signal
+      ? AbortSignal.any([input.signal, AbortSignal.timeout(60_000)])
+      : AbortSignal.timeout(60_000);
+    await drainCanonicalPullRequests(admin, {
+      sessionId: session.id,
+      limit: 1,
+      timeoutMs: 60_000,
+      signal: prSignal,
+    });
+  } catch {
+    // PR synchronization is durable and retried by maintenance. A deferred or
+    // failed GitHub call must never fail the already-adopted agent attempt.
+    await wakeWorker().catch(() => undefined);
+  }
+  throwIfAborted(input.signal);
+
   // Publication already made this run successful. Append its final history
   // without requiring active execution or refreshing its activity timestamp.
-  throwIfAborted(input.signal);
   await persistRunMessage(admin, runId, session.workspace_id, {
     kind: "worker_completion",
     messageMd: `${stage.name} run completed`,

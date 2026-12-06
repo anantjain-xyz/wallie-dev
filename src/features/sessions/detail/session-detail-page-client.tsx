@@ -336,6 +336,10 @@ function SessionDetailContent({
   const currentRun = useStageExecution(session.id, latestRun);
   const stoppableRunId =
     currentRun && currentRun.stageId === session.currentStageId ? currentRun.id : null;
+  const publishingPullRequest =
+    session.phaseStatus === "in_progress" &&
+    currentRun?.stageId === session.currentStageId &&
+    currentRun.status === "success";
   const stopIntent = useRef<{ sessionId: string; expectedRunId: string; requestId: string } | null>(
     null,
   );
@@ -1748,6 +1752,7 @@ function SessionDetailContent({
     />
   ) : null;
   const stopControl = exactTarget ? null : !session.archivedAt &&
+    !publishingPullRequest &&
     (session.phaseStatus === "in_progress" || stopPending) &&
     phaseActionPending === null ? (
     <button

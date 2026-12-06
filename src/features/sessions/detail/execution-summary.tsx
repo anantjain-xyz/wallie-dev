@@ -142,6 +142,9 @@ export function executionStateLabel(
   if (!snapshot) return "Loading run status…";
   if (!run) return "Waiting for a run";
   if (run.status === "queued") return "Queued";
+  // The agent run is durably complete; the worker is publishing the canonical
+  // branch and pull request before the session becomes reviewable.
+  if (run.status === "success") return "Publishing pull request…";
   if (!run.isActive) return "Waiting for the stage to update";
   if (snapshot.stalled) return "No recent activity";
   if (run.status === "started") return "Starting the run";
@@ -185,9 +188,11 @@ export function SessionExecutionSummary({
         ? "Check the latest run and feedback for the next step."
         : run?.status === "queued"
           ? "The worker has not started this run yet."
-          : run?.isActive && snapshot?.activity
-            ? snapshot.activity
-            : "Follow the latest run for execution details and recovery actions.";
+          : run?.status === "success"
+            ? "Code checkpoint saved. Wallie is pushing the branch and creating the pull request."
+            : run?.isActive && snapshot?.activity
+              ? snapshot.activity
+              : "Follow the latest run for execution details and recovery actions.";
   return (
     <section
       ref={motionRef}

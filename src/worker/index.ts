@@ -182,6 +182,7 @@ async function main() {
       setInterval(() => {
         timerTasks.run("stall sweep", async () => {
           await drainCheckpointPublications(admin);
+          await drainCanonicalPullRequests(admin);
           const result = await sweepStalledRuns(admin, config.defaultStallTimeoutMs);
           if (result.stalledRunIds.length > 0) {
             console.log("[worker] stall sweep results", {

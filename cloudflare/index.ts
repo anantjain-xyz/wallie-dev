@@ -151,9 +151,23 @@ export class Dispatcher extends DurableObject<Env> {
       .select("id")
       .in("status", ["starting", "processing", "prompted"])
       .limit(1);
+    // Pending canonical PR work should settle in seconds, not wait for the next
+    // 60-second maintenance tick. Run the durable outbox now and re-arm soon.
+    const duePrSync = await admin
+      .from("session_pr_sync")
+      .select("session_id")
+      .in("status", ["pending", "error"])
+      .lte("next_attempt_at", new Date().toISOString())
+      .limit(1);
+    if (duePrSync.data?.length) {
+      await drainCanonicalPullRequests(admin, { limit: 3 }).catch(() => {
+        console.warn("[cloudflare-dispatch] canonical PR drain deferred");
+      });
+    }
     if (
       (config.WALLIE_WORKER_DISPATCH_ENABLED === "true" && active.data?.length) ||
-      auth.data?.length
+      auth.data?.length ||
+      duePrSync.data?.length
     )
       await this.ctx.storage.setAlarm(Date.now() + 2000);
   }
