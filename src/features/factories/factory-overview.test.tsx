@@ -466,4 +466,65 @@ describe("FactoryOverviewView", () => {
     expect(markup).not.toContain("/w/tandem/settings/factory-definition");
     expect(headings(markup, 2)).toEqual(["Live release", "Building blocks"]);
   });
+
+  it("collapses each group to one summary line on phones and leads with what needs attention", () => {
+    const markup = render(publishedData);
+    const summaries = [...markup.matchAll(/<summary[^>]*>(.*?)<\/summary>/gu)].map(([, inner]) =>
+      (inner ?? "").replace(/<[^>]+>/gu, "|").replace(/\|+/gu, "|"),
+    );
+
+    expect(summaries).toEqual([
+      "|Release details|Plan → Build → Verify · acme/core-app|",
+      "|Execution|1 workflow can’t start sessions · 3 custom workflows · 1 published automation|",
+      "|Building blocks|1 memory note awaiting review · 2 agents · 3 context sources · 2 approved notes · 2 scorers|",
+      "|Environment|Release #4 live · 1 execution grant|",
+    ]);
+    // Desktop hides the summaries and writes every group out.
+    expect(markup).toContain("supports-[selector(::details-content)]:sm:hidden");
+    expect(markup).toContain("sm:details-content:[content-visibility:visible]");
+    expect(markup).not.toMatch(/<details[^>]* open/u);
+  });
+
+  it("puts the factory status and the current step first on phones while unpublished", () => {
+    const markup = render(unpublishedData);
+
+    expect(markup).toContain(
+      "Sessions can’t start until this factory publishes its first runtime release.",
+    );
+    expect(markup).toMatch(/>Core App<\/p>/u);
+    expect(markup).toContain("Step 1 of 3");
+    expect(markup).toContain("Everything further down is optional and can wait.");
+    expect(markup.match(/aria-current="step"/gu)).toHaveLength(1);
+    // Later steps are one line on phones, with why they cannot start yet.
+    expect(markup).toContain(">Needs a saved draft</p>");
+    expect(markup).toContain(">Needs a published release</p>");
+    expect(markup).toContain("1 custom workflow · sessions start manually");
+    expect(markup).toContain("No draft saved · no execution grants");
+
+    const drafted = render({ ...unpublishedData, hasDraft: true });
+    expect(drafted).toContain("Step 2 of 3");
+    expect(drafted).not.toContain(">Needs a saved draft</p>");
+    expect(drafted).toContain("Draft saved, not published");
+  });
+
+  it("summarizes groups without access in its own words, not the row copy", () => {
+    const readerFactory: FactorySelectionOption = { ...activeFactory, canManage: false };
+    const managedFactory: FactorySelectionOption = {
+      ...activeFactory,
+      id: "11111111-2222-4333-8444-555555555555",
+      canManage: true,
+    };
+    const markup = renderToStaticMarkup(
+      <FactoryOverviewView
+        canManageDefinition={false}
+        data={publishedData}
+        factories={[readerFactory, managedFactory]}
+        factory={readerFactory}
+        workspaceSlug="tandem"
+      />,
+    );
+
+    // Execution: both rows need manager access, so the summary says it once.
+    expect(markup).toContain(">Needs manager access</span>");
+  });
 });
