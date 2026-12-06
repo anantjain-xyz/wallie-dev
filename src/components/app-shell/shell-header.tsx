@@ -52,6 +52,12 @@ import {
   WorkspaceScopeContext,
 } from "@/components/app-shell/workspace-scope-context";
 import {
+  type ShellShortcutSource,
+  useOptionalWorkspaceShortcuts,
+  useWorkspaceShellShortcuts,
+} from "@/components/app-shell/workspace-shortcuts-context";
+import { runWorkspaceGuardedNavigation } from "@/components/app-shell/workspace-navigation-guard";
+import {
   NavigationMenuIcon,
   type ShellNavItem,
   WorkspaceSidebar,
@@ -72,7 +78,11 @@ import {
 } from "@/features/onboarding/resume";
 import type { WorkspaceSummary } from "@/lib/auth";
 import { workspaceBasePath, workspaceOnboardingPath, workspaceSessionsPath } from "@/lib/routes";
-import { isUnmodifiedPrimaryClick } from "@/lib/telemetry/interaction-rum";
+import {
+  interactionRouteTemplateForPath,
+  isUnmodifiedPrimaryClick,
+  startInteraction,
+} from "@/lib/telemetry/interaction-rum";
 import { cn } from "@/lib/utils";
 import type { SessionCreationPreview } from "@/features/sessions/pending-session-creation";
 import type { SessionCreationScope } from "@/features/sessions/create-session-dialog";
@@ -169,6 +179,7 @@ export function ShellHeader({
   const returnParam = returnValues?.length === 1 ? returnValues[0] : null;
   const router = useRouter();
   const { startNavigation } = useOptionalRouteProgress();
+  const shortcutsContext = useOptionalWorkspaceShortcuts();
   const shouldResumeSetup = shouldShowOnboardingResumeCta(onboarding);
   const onboardingHref = workspaceOnboardingPath(workspace.slug);
   const setupLabel = canManageFactoryDefinition
@@ -217,7 +228,7 @@ export function ShellHeader({
   const visibleFactoryCount =
     location?.route === "automations" ? scopeChoices.length : currentFactories.length;
   const manageFactoriesHref = scopeChoices.length ? snapshot?.manageFactoriesHref : undefined;
-  const scoped = snapshot?.scope ?? { kind: "global" };
+  const scoped = useMemo(() => snapshot?.scope ?? { kind: "global" as const }, [snapshot?.scope]);
   const factoryLabel = workspaceFactoryScopeLabel(
     scoped,
     visibleFactoryCount,
@@ -559,6 +570,61 @@ export function ShellHeader({
     globalScope ? remembered : scoped,
     globalScope,
   );
+
+  const openNewSession = useCallback(() => {
+    if (createDisabledReason) return;
+    startInteraction("open_create_dialog", interactionRouteTemplateForPath(pathname));
+    setUserCreateOwner({ key: composerKey, location: locationKey });
+  }, [composerKey, createDisabledReason, locationKey, pathname]);
+
+  const navigateToHref = useCallback(
+    (href: string) => {
+      if (href === locationKey) return;
+      const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      runWorkspaceGuardedNavigation(() => {
+        visibleCreationPreview?.dismiss();
+        startNavigation(href);
+        router.push(href);
+      }, trigger);
+    },
+    [locationKey, router, startNavigation, visibleCreationPreview],
+  );
+
+  const setPageShortcutsSuspended = shortcutsContext?.setPageShortcutsSuspended;
+  useEffect(() => {
+    if (!setPageShortcutsSuspended) return;
+    setPageShortcutsSuspended(Boolean(visibleCreationPreview));
+    return () => setPageShortcutsSuspended(false);
+  }, [setPageShortcutsSuspended, visibleCreationPreview]);
+
+  const shellShortcutSource = useMemo<ShellShortcutSource>(() => {
+    const activeScope = globalScope ? remembered : scoped;
+    return {
+      createDisabledReason,
+      destinations: sidebar.map(({ href, id, label }) => ({ href, id, label })),
+      hrefs: {
+        board: scopedPipelineHref,
+        list: workspaceScopeHref("sessions", workspace.slug, activeScope, globalScope),
+        runs: workspaceScopeHref("runs", workspace.slug, activeScope, globalScope),
+      },
+      onNavigate: navigateToHref,
+      onNewSession: openNewSession,
+      tabs: tabs.map(({ active, href, label }) => ({ active, href, label })),
+    };
+  }, [
+    createDisabledReason,
+    globalScope,
+    navigateToHref,
+    openNewSession,
+    remembered,
+    scoped,
+    scopedPipelineHref,
+    sidebar,
+    tabs,
+    workspace.slug,
+  ]);
+  useWorkspaceShellShortcuts(shellShortcutSource);
+
   const mainBody = (
     <>
       {isArchivedScope ? (

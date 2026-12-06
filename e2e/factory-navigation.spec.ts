@@ -608,18 +608,20 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     await expect(runs.getByText(/Restricted/u)).toHaveCount(0);
 
     await page.setViewportSize({ width: 320, height: 844 });
-    const runStatus = page
-      .getByRole("group", { name: "Run filters", exact: true })
-      .getByRole("combobox", { name: /^Status / });
-    await runStatus.press("Enter");
-    await runStatus.press("End");
-    await runStatus.press("Enter");
+    // Below `sm` the filters live in a bottom sheet behind one "Filters" button.
+    await page.getByRole("button", { name: /^Filters, 0 applied$/u }).click();
+    const filterSheet = page.getByRole("dialog", { name: "Filters", exact: true });
+    const statusGroup = filterSheet.getByRole("group", { name: "Status", exact: true });
+    // The radio is visually hidden; its chip (the label text) takes the tap.
+    await statusGroup.getByText("Canceled", { exact: true }).click();
+    await expect(statusGroup.getByRole("radio", { name: "Canceled", exact: true })).toBeChecked();
     await expect(page).toHaveURL((url) => url.searchParams.get("status") === "canceled");
-    await expect(runStatus).toBeFocused();
+    await filterSheet.getByRole("button", { name: "Show runs", exact: true }).click();
+    await expect(filterSheet).toBeHidden();
     await expect(page.getByRole("heading", { name: "No runs match these filters" })).toBeVisible();
     await page
-      .getByRole("group", { name: "Run filters", exact: true })
-      .getByRole("link", { name: "Clear filters", exact: true })
+      .getByRole("group", { name: "Applied run filters", exact: true })
+      .getByRole("link", { name: "Clear all", exact: true })
       .press("Enter");
     await expect(page).toHaveURL(`${runsPath}?factory=all`);
     await expect(runRows).toHaveCount(2);

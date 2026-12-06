@@ -28,6 +28,11 @@ import {
 } from "@/features/sessions/components/session-detail-link";
 import { sessionInlineStatusClass } from "@/features/sessions/components/sessions-workbench";
 import {
+  SessionRowActionsSheet,
+  isPhoneViewport,
+  type SessionRowSheetAction,
+} from "@/features/sessions/list/session-row-actions-sheet";
+import {
   resolveOptimisticArchive,
   resolveOptimisticTitle,
   shouldApplyArchiveResult,
@@ -103,6 +108,9 @@ export function SessionRowIsland({
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [archiveDialogOpen, setArchiveDialogOpen] = useState(false);
   const [archiveDialogRequested, setArchiveDialogRequested] = useState(false);
+  const [actionsSheetOpen, setActionsSheetOpen] = useState(false);
+  const [actionsSheetRequested, setActionsSheetRequested] = useState(false);
+  const sheetActionRef = useRef<SessionRowSheetAction | null>(null);
   const editInputRef = useRef<HTMLInputElement | null>(null);
   const latestSessionRef = useRef(session);
   latestSessionRef.current = session;
@@ -419,6 +427,44 @@ export function SessionRowIsland({
     }
   }
 
+  function requestArchiveOrUnarchive() {
+    setArchiveError(null);
+    if (isArchived) {
+      void unarchive();
+    } else {
+      setArchiveDialogRequested(true);
+      setArchiveDialogOpen(true);
+    }
+  }
+
+  function openActionsSheet() {
+    sheetActionRef.current = null;
+    setActionsSheetRequested(true);
+    setActionsSheetOpen(true);
+  }
+
+  // Below `sm` the row trigger opens a bottom action sheet instead of the dropdown. The
+  // viewport is read at event time, so the server-rendered trigger is the same everywhere.
+  function isPhoneTriggerEvent(event: React.SyntheticEvent) {
+    const trigger = actionsTriggerRef.current;
+    return Boolean(trigger?.contains(event.target as Node) && isPhoneViewport());
+  }
+
+  function handleSheetClosed() {
+    const action = sheetActionRef.current;
+    sheetActionRef.current = null;
+    if (action === "rename") {
+      startEditing();
+      return;
+    }
+    if (action === "archive" || action === "unarchive") {
+      requestArchiveOrUnarchive();
+      if (action === "archive") return;
+    }
+    const trigger = actionsTriggerRef.current;
+    if (trigger?.isConnected) trigger.focus();
+  }
+
   function handleEditSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void saveTitle();
@@ -596,7 +642,26 @@ export function SessionRowIsland({
         <span className="block type-annotation text-muted">{updated}</span>
       </div>
 
-      <div className="sessions-ledger-cell sessions-ledger-cell-actions" role="cell">
+      <div
+        className="sessions-ledger-cell sessions-ledger-cell-actions"
+        role="cell"
+        // Capture runs before the dropdown trigger's own handlers; preventing default
+        // there keeps the dropdown closed while the phone sheet opens.
+        onClickCapture={(event) => {
+          if (!isPhoneTriggerEvent(event)) return;
+          event.preventDefault();
+          openActionsSheet();
+        }}
+        onKeyDownCapture={(event) => {
+          if (!["Enter", " ", "ArrowDown"].includes(event.key)) return;
+          if (!isPhoneTriggerEvent(event)) return;
+          event.preventDefault();
+          openActionsSheet();
+        }}
+        onPointerDownCapture={(event) => {
+          if (isPhoneTriggerEvent(event)) event.preventDefault();
+        }}
+      >
         {!isEditing && !readOnly ? (
           <>
             <ActionMenu
@@ -613,22 +678,25 @@ export function SessionRowIsland({
                 <PencilIcon className="h-3.5 w-3.5" />
                 Rename
               </DropdownMenuItem>
-              <DropdownMenuItem
-                className="text-danger"
-                onSelect={() => {
-                  setArchiveError(null);
-                  if (isArchived) {
-                    void unarchive();
-                  } else {
-                    setArchiveDialogRequested(true);
-                    setArchiveDialogOpen(true);
-                  }
-                }}
-              >
+              <DropdownMenuItem className="text-danger" onSelect={requestArchiveOrUnarchive}>
                 <ArchiveIcon className="h-3.5 w-3.5" />
                 {isArchived ? "Unarchive" : "Archive"} session
               </DropdownMenuItem>
             </ActionMenu>
+            {actionsSheetRequested ? (
+              <SessionRowActionsSheet
+                isArchived={isArchived}
+                onClosed={handleSheetClosed}
+                onOpenChange={setActionsSheetOpen}
+                onSelect={(action) => {
+                  sheetActionRef.current = action;
+                  setActionsSheetOpen(false);
+                }}
+                open={actionsSheetOpen}
+                sessionNumber={session.number}
+                title={displayTitle}
+              />
+            ) : null}
             {archiveDialogRequested || archiveDialogOpen || archivePending === "archive" ? (
               <DestructiveConfirmationDialog
                 actionLabel="Archive session"

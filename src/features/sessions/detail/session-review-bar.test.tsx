@@ -8,6 +8,7 @@ import { createElement } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { WorkspaceShortcutsProvider } from "@/components/app-shell/workspace-shortcuts-context";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import {
   DECISION_BLOCK_SIZE_PROPERTY,
@@ -763,6 +764,62 @@ it("keeps approval disabled when review evidence is unavailable", () => {
   expect(screen.getByText("Could not confirm blocking requests.")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Reload comments" }));
   expect(approvalState.refresh).toHaveBeenCalled();
+});
+
+describe("SessionReviewBar keyboard shortcut", () => {
+  afterEach(() => {
+    approvalState.value = { reviewRevision: 7, blockingCount: 0 };
+    approvalState.error = null;
+    cleanup();
+  });
+
+  function renderWithShortcuts(overrides: Partial<Parameters<typeof SessionReviewBar>[0]> = {}) {
+    return render(
+      createElement(
+        WorkspaceShortcutsProvider,
+        null,
+        createElement(
+          OverlayProvider,
+          null,
+          createElement(SessionReviewBar, {
+            approveLabel: "Approve & advance",
+            mode: { canApprove: true, kind: "reviewable" },
+            onApprove: vi.fn(),
+            onReject: vi.fn().mockResolvedValue("accepted"),
+            reviewArtifact,
+            phaseActionPending: null,
+            ...overrides,
+          }),
+        ),
+      ),
+    );
+  }
+
+  it("exposes the R binding and a decorative keycap on Request changes", () => {
+    renderWithShortcuts();
+    const requestChanges = screen.getByRole("button", { name: "Request changes" });
+    expect(requestChanges).toHaveAttribute("aria-keyshortcuts", "r");
+    expect(within(requestChanges).getByText("R")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("opens Request changes when R is pressed", async () => {
+    renderWithShortcuts();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Request changes" })).toBeEnabled(),
+    );
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+    fireEvent.keyDown(document.body, { key: "r" });
+    expect(await screen.findByRole("dialog")).toBeVisible();
+  });
+
+  it("does not open Request changes with R when review controls are closed", async () => {
+    renderWithShortcuts({ mode: { kind: "completed", reason: "Session complete" } });
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+
+    fireEvent.keyDown(document.body, { key: "r" });
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
 });
 
 describe("phone-pinned decision layout", () => {

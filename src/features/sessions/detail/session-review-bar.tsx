@@ -6,13 +6,21 @@ import {
   useEffectEvent,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import dynamic from "next/dynamic";
 
+import {
+  useOptionalWorkspaceShortcuts,
+  useRegisterShortcuts,
+} from "@/components/app-shell/workspace-shortcuts-context";
+import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { useApprovalReview, type ApprovalReviewDelivery } from "./use-approval-review";
 import type { BlockingReviewTarget } from "./blocking-review-target";
 import { formatDeliveryBlocker, readinessStateLabel } from "./review-evidence-presentation";
@@ -26,6 +34,7 @@ import type {
 import {
   isSessionSubmitShortcut,
   SESSION_SUBMIT_KEY_SHORTCUTS,
+  sessionSubmitShortcutHint,
 } from "@/features/sessions/session-submit-shortcut";
 import { cn } from "@/lib/utils";
 import reviewLayout from "./session-review-layout.module.css";
@@ -49,6 +58,7 @@ function reserveDecisionSpace(node: HTMLElement | null) {
   };
 }
 const THREAD_MAX = 20;
+const subscribeToNothing = () => () => undefined;
 
 const BlockingArtifactReviewPanel = dynamic(() =>
   import("@/features/sessions/review/review-panel").then((module) => module.ArtifactReviewPanel),
@@ -214,6 +224,54 @@ export function SessionReviewBar({
     (replaysUnconfirmed && !reviewUnavailable && !exactReviewClosed
       ? "Rerun not confirmed. Your draft is still here. Retry the same submission."
       : null);
+  const submitShortcutHint = useSyncExternalStore(
+    subscribeToNothing,
+    () => sessionSubmitShortcutHint(navigator.platform),
+    () => null,
+  );
+  const shortcutsEnabled = useOptionalWorkspaceShortcuts()?.enabled ?? true;
+  const requestChangesEnabled =
+    mode.kind === "reviewable" && !(phaseActionBusy || artifactUnverified || exactReviewClosed);
+  const showRequestChangesShortcut = requestChangesEnabled && shortcutsEnabled;
+  const openRequestChanges = useCallback(() => {
+    const previous = rejectionArtifactRef.current;
+    if (
+      previous?.artifactId !== reviewArtifact?.artifactId ||
+      previous?.stageId !== reviewArtifact?.stageId ||
+      previous?.version !== reviewArtifact?.version
+    ) {
+      reviewSnapshotRef.current = null;
+      selectedThreadsRef.current = [];
+      setReviewSnapshot(null);
+      setSelectedThreadIds([]);
+      setReviewChanged(false);
+      setSelectionNotice(
+        feedbackDraft
+          ? "Draft kept from the earlier artifact. Check it against this version before sending."
+          : null,
+      );
+    }
+    setFeedbackError(null);
+    rejectionArtifactRef.current = reviewArtifact ? { ...reviewArtifact } : null;
+    rejectionStageRef.current = stageName;
+    setDialogOpen(true);
+  }, [feedbackDraft, reviewArtifact, stageName]);
+  const reviewShortcuts = useMemo<RegisteredShortcut[]>(
+    () => [
+      {
+        ariaKeyShortcuts: "r",
+        enabled: requestChangesEnabled,
+        id: "request-changes",
+        keys: ["R"],
+        label: "Request changes",
+        onTrigger: openRequestChanges,
+        section: "page",
+        sequence: ["r"],
+      },
+    ],
+    [openRequestChanges, requestChangesEnabled],
+  );
+  useRegisterShortcuts("session-review-bar", reviewShortcuts);
 
   async function previewFeedback() {
     const artifact = rejectionArtifactRef.current;
@@ -630,33 +688,15 @@ export function SessionReviewBar({
             <button
               ref={requestChangesTriggerRef}
               type="button"
+              aria-keyshortcuts={showRequestChangesShortcut ? "r" : undefined}
               className="ui-button min-h-11 min-w-0 whitespace-normal focus-visible:outline-accent sm:min-h-9"
               disabled={phaseActionBusy || artifactUnverified || exactReviewClosed}
-              onClick={() => {
-                const previous = rejectionArtifactRef.current;
-                if (
-                  previous?.artifactId !== reviewArtifact?.artifactId ||
-                  previous?.stageId !== reviewArtifact?.stageId ||
-                  previous?.version !== reviewArtifact?.version
-                ) {
-                  reviewSnapshotRef.current = null;
-                  selectedThreadsRef.current = [];
-                  setReviewSnapshot(null);
-                  setSelectedThreadIds([]);
-                  setReviewChanged(false);
-                  setSelectionNotice(
-                    feedbackDraft
-                      ? "Draft kept from the earlier artifact. Check it against this version before sending."
-                      : null,
-                  );
-                }
-                setFeedbackError(null);
-                rejectionArtifactRef.current = reviewArtifact ? { ...reviewArtifact } : null;
-                rejectionStageRef.current = stageName;
-                setDialogOpen(true);
-              }}
+              onClick={openRequestChanges}
             >
               Request changes
+              {showRequestChangesShortcut ? (
+                <ShortcutHint className="ms-1.5" keys={["R"]} tone="on-control" />
+              ) : null}
             </button>
             {mode.kind === "reviewable" && mode.canApprove ? (
               <button
@@ -981,6 +1021,9 @@ export function SessionReviewBar({
                 pending={phaseActionPending === "reject"}
                 pendingLabel="Queueing…"
               />
+              {submitShortcutHint ? (
+                <ShortcutHint className="ms-2" keys={[submitShortcutHint]} tone="on-primary" />
+              ) : null}
             </button>
           </DialogFooter>
           {preview?.key === previewKey &&

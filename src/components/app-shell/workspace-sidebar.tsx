@@ -4,7 +4,10 @@ import Link from "next/link";
 import type { ComponentProps, ReactNode, Ref } from "react";
 
 import { WorkspaceNavigation } from "@/components/app-shell/navigation-motion";
+import { useOptionalWorkspaceShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
 import type { WorkspaceDestination } from "@/components/app-shell/workspace-location";
+import { ShortcutHint, shortcutSequenceDescription } from "@/components/ui/shortcut-hint";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 export type ShellNavItem = {
@@ -12,6 +15,14 @@ export type ShellNavItem = {
   href: string;
   id: WorkspaceDestination;
   label: string;
+};
+
+const DESTINATION_SHORTCUTS: Record<WorkspaceDestination, readonly string[]> = {
+  inbox: ["G", "I"],
+  sessions: ["G", "S"],
+  insights: ["G", "N"],
+  factory: ["G", "F"],
+  settings: ["G", ","],
 };
 
 export const navIconPaths = {
@@ -62,16 +73,17 @@ export function WorkspaceNavLinks({
   items,
   mobile = false,
 }: WorkspaceNavLinksProps & { mobile?: boolean }) {
+  const shortcutsEnabled = useOptionalWorkspaceShortcuts()?.enabled ?? true;
+
   return (
     <ul className="flex flex-1 flex-col gap-1">
-      {items.map((item) => (
-        <li
-          className={cn(item.id === "settings" && "mt-auto border-t border-border pt-2")}
-          key={item.id}
-        >
+      {items.map((item) => {
+        const keys = DESTINATION_SHORTCUTS[item.id];
+        const link = (
           <Link
             {...getLinkProps(item)}
             aria-current={item.active ? "page" : undefined}
+            aria-description={shortcutsEnabled ? shortcutSequenceDescription(keys) : undefined}
             className={cn(
               "ui-shell-nav-link w-full min-w-0 gap-2.5",
               item.active && "ui-shell-nav-link-active font-semibold",
@@ -83,15 +95,57 @@ export function WorkspaceNavLinks({
             </NavigationIcon>
             {item.label}
           </Link>
-        </li>
-      ))}
+        );
+
+        return (
+          <li
+            className={cn(item.id === "settings" && "mt-auto border-t border-border pt-2")}
+            key={item.id}
+          >
+            {mobile ? (
+              link
+            ) : (
+              <Tooltip
+                content={
+                  <span className="flex items-center gap-2">
+                    {item.label}
+                    <ShortcutHint alwaysVisible keys={keys} tone="on-tooltip" />
+                  </span>
+                }
+                disabled={!shortcutsEnabled}
+              >
+                {link}
+              </Tooltip>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
 export function WorkspaceUtilityLinks({ mobile = false }: { mobile?: boolean }) {
+  const shortcuts = useOptionalWorkspaceShortcuts();
+
   return (
-    <div className="mt-1 border-t border-border pt-2">
+    <div className="mt-1 flex flex-col gap-1 border-t border-border pt-2">
+      <button
+        aria-keyshortcuts="?"
+        className={cn(
+          "ui-shell-nav-link w-full min-w-0 justify-between gap-2 text-muted",
+          mobile && "min-h-11",
+        )}
+        onClick={() => shortcuts?.openDialog()}
+        type="button"
+      >
+        <span className="flex min-w-0 items-center gap-2.5">
+          <NavigationIcon>
+            <path d="M2 4.5h12v7H2zM4.5 7h.1m2 0h.1m2 0h.1m2 0h.1M4.5 9.5h7" />
+          </NavigationIcon>
+          <span className="truncate">Shortcuts</span>
+        </span>
+        <ShortcutHint keys={["?"]} tone="on-control" />
+      </button>
       <Link
         aria-label="API docs (opens in a new tab)"
         className={cn(

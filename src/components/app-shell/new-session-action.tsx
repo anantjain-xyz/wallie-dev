@@ -11,7 +11,9 @@ import {
 } from "react";
 
 import { PlusIcon } from "@/components/shared/icons/plus-icon";
+import { useOptionalWorkspaceShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import {
   finishInteraction,
   interactionRouteTemplateForPath,
@@ -204,15 +206,19 @@ export function NewSessionButton({
   workspaceId: string;
 }) {
   const preloads = useRef<Set<string> | null>(null);
+  const shortcuts = useOptionalWorkspaceShortcuts();
+  const shortcutEnabled = shortcuts?.enabled ?? true;
   function preload() {
     if (disabledReason) return;
     preloads.current ??= new Set();
     preloadCreateSessionDialogOnce(preloads.current, { userId, workspaceId, factoryId });
   }
+  const showShortcut = Boolean(appearance) && !disabledReason && shortcutEnabled;
 
   return (
     <button
       aria-describedby={describedBy}
+      aria-keyshortcuts={showShortcut ? "c" : undefined}
       aria-label="New session"
       className={cn(
         appearance === "quiet" ? "ui-button" : "ui-button-primary",
@@ -240,6 +246,13 @@ export function NewSessionButton({
       >
         New session
       </span>
+      {showShortcut ? (
+        <ShortcutHint
+          className="ms-0.5"
+          keys={["C"]}
+          tone={appearance === "quiet" ? "on-control" : "on-primary"}
+        />
+      ) : null}
     </button>
   );
 }

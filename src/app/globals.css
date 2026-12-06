@@ -2,6 +2,83 @@
 
 /* Landscape phones and short windows need document scrolling even at tablet widths. */
 @custom-variant pipeline-wide (@media (min-width: 48rem) and (min-height: 32rem));
+/* The exact complement of pipeline-wide: the one-stage-at-a-time Board. */
+@custom-variant pipeline-narrow (@media not all and (min-width: 48rem) and (min-height: 32rem));
+
+/* Narrow Board lanes and cards (below pipeline-wide): one edge-to-edge lane without its header
+   (the stage strip names it) and two-line cards. Selectors instead of utilities keep the board
+   document under its byte budget, and being unlayered they override the desktop utilities. The
+   PR / Linear links can't get a 44px target in the meta line, so taps go to the card; the links
+   stay keyboard-reachable here and on the session page. */
+@media not all and (min-width: 48rem) and (min-height: 32rem) {
+  .pipeline-board > section {
+    border-inline-width: 0;
+    border-top-width: 0;
+    border-radius: 0;
+  }
+  .pipeline-board > section > header {
+    display: none;
+  }
+  .pipeline-board article {
+    padding-inline: 1rem;
+  }
+  .pipeline-board article > h3 span {
+    display: block;
+    overflow: hidden;
+    overflow-wrap: normal;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pipeline-board article > div,
+  .pipeline-board article > div > div:first-child {
+    flex-wrap: nowrap;
+    align-items: center;
+    column-gap: 0.5rem;
+  }
+  .pipeline-board article > div {
+    margin-top: 0.125rem;
+  }
+  .pipeline-board article .ui-status {
+    flex-shrink: 0;
+  }
+  .pipeline-board article .ui-status > span {
+    white-space: nowrap;
+  }
+  .pipeline-board article .ui-status[data-status="awaiting_review"] {
+    align-items: center;
+    border-width: 1px;
+    background-color: var(--color-accent-soft);
+    color: var(--color-accent);
+    font-weight: 600;
+    padding-block: 0;
+    padding-inline: 0.5rem;
+  }
+  .pipeline-board article .ui-status[data-status="awaiting_review"] > svg {
+    top: 0;
+  }
+  .pipeline-board article > div > div > p {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pipeline-board article > div > div > p a {
+    pointer-events: none;
+    text-decoration-line: none;
+  }
+  .pipeline-board article > div > div:last-child {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  /* Visually drop the "Updated" prefix; screen readers still hear it. */
+  .pipeline-board article > div > div:last-child > p:has(> time) {
+    display: flex;
+    font-size: 0;
+  }
+  .pipeline-board article > div > div:last-child > p > time {
+    font-size: 11px;
+  }
+}
 
 /* Codex-style two-second sweep: a soft ten-character band travels across the
    text, with room outside each end. CSS keeps timers out of React renders. */
@@ -752,6 +829,11 @@
 
   .ui-button-danger:active:not(:disabled) {
     background: color-mix(in srgb, var(--danger-soft) 90%, var(--danger));
+  }
+
+  /* Decorative keycap badges used by keyboard shortcut hints. */
+  .ui-kbd {
+    border: 1px solid transparent;
   }
 
   .ui-dropdown {
@@ -1549,6 +1631,11 @@
 
   .ui-status-progress-value {
     background: Highlight;
+  }
+
+  /* Fills and borders flatten in forced colors; keep keycaps legible. */
+  .ui-kbd {
+    border: 1px solid currentColor;
   }
 
   /* Fills are discarded in forced colors, so selected navigation and chips
