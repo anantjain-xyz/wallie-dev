@@ -827,8 +827,15 @@
       content: "";
     }
 
+    /* The header stays put, but is capped at 45% of the sheet: an unusually long title or description scrolls
+       inside it instead of pushing the body and its actions out of reach. */
     .ui-dialog-sheet-header {
       flex-shrink: 0;
+      max-height: calc(
+        (var(--wallie-visual-viewport-height) - var(--overlay-gutter-block-start)) * 0.45
+      );
+      overflow-y: auto;
+      overscroll-behavior: contain;
       padding-block: 10px 12px;
     }
 

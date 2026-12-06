@@ -245,4 +245,10 @@ describe("sheet stylesheet contract", () => {
       /\.ui-dialog-sheet-footer \{[^}]*position: sticky;[^}]*column-reverse/,
     );
   });
+
+  it("caps the fixed header so a long description cannot push the actions out of view", () => {
+    expect(sheetBlock).toMatch(
+      /\.ui-dialog-sheet-header \{[^}]*max-height: calc\([^}]*\* 0\.45\s*\);[^}]*overflow-y: auto;/,
+    );
+  });
 });
