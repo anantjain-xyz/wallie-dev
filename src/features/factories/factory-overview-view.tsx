@@ -398,7 +398,7 @@ export function FactoryOverviewView({
         actions={factorySelector}
         actionsRightOnDesktop
         // Phones name the factory in the status card below instead.
-        className="max-sm:mb-5 max-sm:[&>div>p]:hidden"
+        className="max-sm:[&>div>p]:hidden"
         description={`What is live in ${factory.name}, what is set up, and what to do next.`}
         title="Overview"
       />
