@@ -113,6 +113,8 @@ export function runCatalogRowDetail(run: WorkspaceRunCatalogItem) {
       : null;
   return {
     cause,
+    /** The allowlisted cause sentence for the category, for the phone row's one cause line. */
+    causeText: cause ? (run.failure?.cause ?? null) : null,
     action,
     retryAt:
       action === "Retry scheduled" && run.recovery?.queue.state === "retry_scheduled"

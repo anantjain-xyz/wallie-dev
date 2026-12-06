@@ -176,7 +176,7 @@ describe("OpenCodeRunner", () => {
         wallie1: { type: "local", enabled: true, command: ["node", bridgePath, descriptorPath] },
       },
       share: "disabled",
-      permission: { external_directory: { "/tmp/*": "allow" } },
+      permission: { external_directory: "allow" },
     });
     expect(JSON.parse((await sandbox.readFile(authPath)) ?? "")).toEqual({
       second: { type: "api", key: modelKey },
@@ -891,14 +891,143 @@ describe("OpenCodeRunner", () => {
       OPENCODE_DISABLE_PROJECT_CONFIG: "1",
       OPENCODE_CONFIG_CONTENT: "{}",
     });
-    // `opencode run` rejects every permission ask, so Wallie's run-scoped
-    // files under /tmp (e.g. the validation plan) must be allowed up front.
+    // `opencode run` rejects every permission ask, so external directories
+    // must be allowed up front inside the sandbox boundary.
     expect(
       JSON.parse(
         (await sandbox.readFile(harnessPath(sandbox, "config/opencode/opencode.json"))) ?? "",
       ),
-    ).toEqual({ mcp: {}, permission: { external_directory: { "/tmp/*": "allow" } } });
+    ).toEqual({ mcp: {}, permission: { external_directory: "allow" } });
     expect(JSON.stringify(call.opts)).not.toContain(credential.secret);
+  });
+
+  it("emits an explicit error when OpenCode exits 0 after auto-rejecting a tool permission", async () => {
+    const sandbox = new FakeSandbox();
+    sandbox.scriptExec("bash", [
+      {
+        data:
+          `${JSON.stringify({
+            type: "step_start",
+            sessionID: "ses_perm_reject",
+            part: { messageID: "m1" },
+          })}\n` +
+          `${JSON.stringify({
+            type: "tool_use",
+            sessionID: "ses_perm_reject",
+            part: {
+              id: "call-perm",
+              tool: "bash",
+              state: {
+                status: "error",
+                input: { command: "cat /etc/profile.d/*" },
+                error: "The user rejected permission to use this specific tool call.",
+              },
+            },
+          })}\n` +
+          JSON.stringify({
+            type: "step_finish",
+            sessionID: "ses_perm_reject",
+            part: {
+              messageID: "m1",
+              reason: "tool-calls",
+              cost: 0.001,
+              tokens: { input: 100, output: 12 },
+            },
+          }),
+        stream: "stdout",
+      },
+    ]);
+
+    const events = await collectOpenCode(new OpenCodeRunner({ credential }), {
+      prompt: "Implement it",
+      sandbox,
+      sessionId: "s",
+    });
+
+    expect(events).toEqual([
+      {
+        type: "tool_use",
+        tool: "bash",
+        callId: "call-perm",
+        input: '{"command":"cat /etc/profile.d/*"}',
+      },
+      {
+        type: "tool_result",
+        tool: "bash",
+        callId: "call-perm",
+        output: "The user rejected permission to use this specific tool call.",
+        status: "error",
+      },
+      {
+        type: "completion",
+        taskComplete: false,
+        summary: "OpenCode session ended unsuccessfully",
+        usage: {
+          inputTokens: 100,
+          outputTokens: 12,
+          provenance: "measured",
+          costUsd: 0.001,
+          costProvenance: "measured",
+        },
+      },
+      {
+        type: "error",
+        message:
+          'OpenCode aborted after auto-rejecting a permission request for "bash" in non-interactive mode.',
+      },
+    ]);
+  });
+
+  it("still completes normally if OpenCode recovers after a rejected tool permission", async () => {
+    const sandbox = new FakeSandbox();
+    sandbox.scriptExec("bash", [
+      {
+        data:
+          `${JSON.stringify({
+            type: "tool_use",
+            sessionID: "ses_perm_recover",
+            part: {
+              id: "call-perm",
+              tool: "bash",
+              state: {
+                status: "error",
+                input: { command: "cat /etc/profile.d/*" },
+                error: "The user rejected permission to use this specific tool call.",
+              },
+            },
+          })}\n` +
+          `${JSON.stringify({
+            type: "step_start",
+            sessionID: "ses_perm_recover",
+            part: { messageID: "m2" },
+          })}\n` +
+          `${JSON.stringify({
+            type: "text",
+            sessionID: "ses_perm_recover",
+            part: { id: "t1", messageID: "m2", text: "Completed deliverable." },
+          })}\n` +
+          JSON.stringify({
+            type: "step_finish",
+            sessionID: "ses_perm_recover",
+            part: { messageID: "m2", reason: "stop", tokens: { input: 20, output: 5 } },
+          }),
+        stream: "stdout",
+      },
+    ]);
+
+    const events = await collectOpenCode(new OpenCodeRunner({ credential }), {
+      prompt: "Implement it",
+      sandbox,
+      sessionId: "s",
+    });
+
+    expect(events.at(-1)).toEqual({
+      type: "completion",
+      taskComplete: true,
+      summary: "OpenCode session: ses_perm_recover",
+      finalOutput: "Completed deliverable.",
+      usage: { inputTokens: 20, outputTokens: 5, provenance: "measured" },
+    });
   });
 
   it("includes cache reads and writes in normalized input usage", async () => {

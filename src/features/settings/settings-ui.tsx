@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 
+import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
+import { Status } from "@/components/ui/status";
 import type { WorkspaceUsageData } from "@/features/settings/data";
+import { SettingsDisclosure } from "@/features/settings/settings-disclosure";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { cn } from "@/lib/utils";
 
@@ -13,11 +16,26 @@ export const dateFormatter = new Intl.DateTimeFormat(undefined, {
 export const interactiveLinkClass =
   "font-semibold text-foreground transition-colors duration-150 hover:text-accent focus-visible:rounded-[4px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30";
 
+/**
+ * Makes a settings `Section` collapse to a summary row below `sm`; from `sm` up
+ * it renders exactly like a plain section. Use it for the leaf sections of a
+ * long settings category, not for group headings that contain other sections.
+ */
+export type SectionDisclosure = {
+  /** The current value or state shown in the collapsed row ("Connected", "2 repositories"). */
+  summary?: ReactNode;
+  /** A short call to attention shown as a pill in the row ("Unsaved changes"). */
+  attention?: string;
+  /** Opens the section on phones, e.g. while it has errors or unsaved edits. */
+  open?: boolean;
+};
+
 export function Section({
   actions,
   anchorId,
   children,
   className,
+  disclosure,
   heading: Heading = "h2",
   statusBadge,
   tagline,
@@ -27,35 +45,77 @@ export function Section({
   anchorId?: string;
   children: ReactNode;
   className?: string;
+  disclosure?: SectionDisclosure;
   heading?: "h2" | "h3";
   statusBadge?: ReactNode;
   tagline?: ReactNode;
   title: string;
 }) {
-  return (
-    <section className={cn("min-w-0 scroll-mt-4", className)} id={anchorId}>
-      <header className="settings-section-header mb-4">
-        <div className="min-w-0 space-y-1">
-          <Heading
-            className={cn(
-              "text-pretty break-words focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-              Heading === "h2" ? "type-section-title" : "type-body font-semibold text-foreground",
-            )}
-            data-settings-heading={anchorId ? "" : undefined}
-            tabIndex={anchorId ? -1 : undefined}
-          >
-            {title}
-          </Heading>
-          {tagline ? <p className="type-secondary break-words text-muted">{tagline}</p> : null}
+  const header = (
+    <header
+      className={cn("settings-section-header mb-4", disclosure && "settings-disclosure-header")}
+    >
+      <div className="min-w-0 space-y-1">
+        <Heading
+          className={cn(
+            "text-pretty break-words focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+            Heading === "h2" ? "type-section-title" : "type-body font-semibold text-foreground",
+            disclosure && "settings-disclosure-heading",
+          )}
+          data-settings-heading={anchorId ? "" : undefined}
+          tabIndex={anchorId ? -1 : undefined}
+        >
+          {title}
+        </Heading>
+        {tagline ? <p className="type-secondary break-words text-muted">{tagline}</p> : null}
+      </div>
+      {statusBadge || actions ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {statusBadge}
+          {actions}
         </div>
-        {statusBadge || actions ? (
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {statusBadge}
-            {actions}
-          </div>
-        ) : null}
-      </header>
-      {children}
+      ) : null}
+    </header>
+  );
+
+  if (!disclosure) {
+    return (
+      <section className={cn("min-w-0 scroll-mt-4", className)} id={anchorId}>
+        {header}
+        {children}
+      </section>
+    );
+  }
+
+  return (
+    <section
+      className={cn("settings-disclosure-section min-w-0 scroll-mt-4", className)}
+      id={anchorId}
+    >
+      <SettingsDisclosure
+        open={disclosure.open}
+        summary={
+          <summary className="settings-disclosure-summary">
+            <span className="min-w-0 flex-1">
+              <span className="type-body block break-words font-semibold text-foreground">
+                {title}
+              </span>
+              {disclosure.summary ? (
+                <span className="type-secondary block truncate text-muted">
+                  {disclosure.summary}
+                </span>
+              ) : null}
+            </span>
+            {disclosure.attention ? (
+              <Status compact label={disclosure.attention} value="needs_attention" />
+            ) : null}
+            <ChevronDownIcon className="shrink-0 text-muted transition-transform duration-150 group-open/disclosure:rotate-180 motion-reduce:transition-none" />
+          </summary>
+        }
+      >
+        {header}
+        {children}
+      </SettingsDisclosure>
     </section>
   );
 }

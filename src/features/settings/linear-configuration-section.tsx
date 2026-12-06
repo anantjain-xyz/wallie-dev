@@ -40,6 +40,7 @@ export function LinearConfigurationSection({
   return (
     <Section
       anchorId="linear"
+      disclosure={{ summary: linearSecret ? "API key saved" : "No API key saved" }}
       heading="h3"
       tagline={
         <>
