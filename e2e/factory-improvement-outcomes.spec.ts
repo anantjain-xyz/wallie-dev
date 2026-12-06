@@ -13,6 +13,7 @@ import {
   improvementBrowserFixtureSchema,
   runImprovementBrowserFixture,
 } from "./helpers/factory-improvement-fixture";
+import { switchThemeOnPhone } from "./helpers/theme";
 
 const id = (slot: number) => `62300000-0000-4000-9000-${String(slot).padStart(12, "0")}`;
 const pinSchema = z.object({
@@ -192,7 +193,7 @@ test("compares exact admitted revisions and restores the baseline through Settin
     }
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Switch to dark mode" }).click();
+    await switchThemeOnPhone(page, "dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await rollback.press("Enter");
     await expect(page).toHaveURL(new URL(rollbackTarget, baseURL).href);

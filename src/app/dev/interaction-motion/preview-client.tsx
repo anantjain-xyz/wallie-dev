@@ -12,9 +12,9 @@ import { resolveReviewMode } from "@/features/sessions/detail/review-mode";
 import { StageTimeline, type StageTimelineEntry } from "@/features/sessions/detail/stage-timeline";
 import {
   SessionExecutionProvider,
-  SessionExecutionSummary,
   usePublishExecution,
 } from "@/features/sessions/detail/execution-summary";
+import { SessionExecutionSummary } from "@/features/sessions/detail/session-execution-summary";
 import type { SessionPhaseStatus } from "@/features/sessions/types";
 
 const stages = [

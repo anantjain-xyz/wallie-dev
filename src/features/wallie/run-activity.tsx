@@ -46,14 +46,18 @@ const SessionRunTranscript = dynamic(
   },
 );
 
-function formatStageRunLabel(run: WallieRun) {
-  if (run.stageName) return `${run.stageName} run`;
+export function formatRunStageName(run: Pick<WallieRun, "stageName" | "stageSlug">) {
+  if (run.stageName) return run.stageName;
   const stage = run.stageSlug
     ?.split(/[-_\s]+/g)
     .filter(Boolean)
     .map((word) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`)
     .join(" ");
-  return `${stage || "Session"} run`;
+  return stage || "Session";
+}
+
+function formatStageRunLabel(run: WallieRun) {
+  return `${formatRunStageName(run)} run`;
 }
 
 function formatUsageTokens(value: number): string {
@@ -98,6 +102,8 @@ export type WallieRunCardProps = {
   branchName: string | null;
   cancelLocked: boolean;
   cancelControl?: ReactNode;
+  /** A row inside its stage's group: the group names the stage, so the row doesn't. */
+  compact?: boolean;
   connectionState: WallieRealtimeConnectionState;
   isExpanded: boolean;
   isPrimary?: boolean;
@@ -127,6 +133,7 @@ export const WallieRunCard = memo(function WallieRunCard({
   branchName,
   cancelLocked,
   cancelControl,
+  compact = false,
   connectionState,
   isExpanded,
   isPrimary = false,
@@ -203,6 +210,9 @@ export const WallieRunCard = memo(function WallieRunCard({
       <ShimmerText active={working && !stalled && !disconnected}>{operation}</ShimmerText>
     </span>
   );
+  const canStop = isPrimary && cancelControl !== undefined ? Boolean(cancelControl) : run.canCancel;
+  // While a run is working nothing needs the reader, so Stop sits after the activity.
+  const controlsAfterActivity = prominent && run.isActive;
   const controls = (
     <div className="flex shrink-0 flex-wrap items-center gap-2">
       {isPrimary && cancelControl !== undefined ? (
@@ -256,9 +266,10 @@ export const WallieRunCard = memo(function WallieRunCard({
         )
       ) : (
         <>
-          {status} <span className="text-muted">{formatStageRunLabel(run)}</span>{" "}
+          {status} {compact ? null : <span className="text-muted">{formatStageRunLabel(run)}</span>}{" "}
           <span className="text-muted">Attempt {run.attemptCount}</span>{" "}
           <TimeDisplay
+            absoluteStyle="short"
             className="text-xs tabular-nums text-muted"
             initialNow={renderNow}
             value={run.createdAt}
@@ -359,7 +370,7 @@ export const WallieRunCard = memo(function WallieRunCard({
                 ) : null}
               </div>
             </div>
-            {controls}
+            {controlsAfterActivity ? null : controls}
           </div>
           {usage ? <p className="mt-2 text-xs leading-5 text-muted">{usage}</p> : null}
           {!isExpanded && run.isActive ? (
@@ -437,14 +448,16 @@ export const WallieRunCard = memo(function WallieRunCard({
       {stalled ? (
         <p className={cn("mt-2 text-sm text-warning", !prominent && "pl-6")} role="status">
           This run may be stalled.
-          {!cancelLocked &&
-          (isPrimary && cancelControl !== undefined ? Boolean(cancelControl) : run.canCancel)
-            ? " Stop it before retrying."
-            : ""}
+          {!cancelLocked && canStop ? " Stop it before retrying." : ""}
         </p>
       ) : null}
 
-      {prominent ? <div className="mt-3">{toggle}</div> : null}
+      {prominent ? (
+        <div className="mt-3 flex min-w-0 flex-wrap items-center justify-between gap-3">
+          {toggle}
+          {controlsAfterActivity && canStop ? controls : null}
+        </div>
+      ) : null}
       <div id={runDetailsId} hidden={!isExpanded}>
         {isExpanded ? (
           <div
