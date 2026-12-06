@@ -94,40 +94,40 @@ test.describe("sessions ledger 50-row fixture", () => {
       name: /Open session #1: Delete the superseded Settings client architecture/,
     });
     await expect(longTitle).toBeVisible();
-    await expect(longTitle).toHaveCSS("-webkit-line-clamp", "2");
-    await expect(longTitle.locator("xpath=../..")).toHaveCSS("align-items", "start");
+    await expect(longTitle).toHaveCSS("-webkit-line-clamp", "none");
+    await expect(longTitle).toHaveCSS("white-space", "nowrap");
+    await expect(longTitle.locator("xpath=../..")).toHaveCSS("align-items", "baseline");
 
-    const mobileTitleMetrics = await longTitle.evaluate((element) => {
-      const style = getComputedStyle(element);
-      return {
-        clientHeight: element.parentElement!.clientHeight,
-        lineHeight: Number.parseFloat(style.lineHeight),
-        scrollHeight: element.scrollHeight,
-      };
-    });
-    expect(mobileTitleMetrics.clientHeight).toBeLessThanOrEqual(mobileTitleMetrics.lineHeight * 2);
-    expect(mobileTitleMetrics.clientHeight).toBeGreaterThan(mobileTitleMetrics.lineHeight * 2 - 2);
-    expect(mobileTitleMetrics.scrollHeight).toBeGreaterThan(mobileTitleMetrics.clientHeight);
-
-    const mobileRepoMetrics = await page
+    // Two-line row: one-line title with ellipsis, then #number / stage / status.
+    const mobileRowMetrics = await page
       .locator(".session-list-row")
       .first()
       .evaluate((row) => {
-        const repo = row.querySelector<HTMLElement>(".sessions-ledger-title-flow-repository");
-        if (!repo) return null;
+        const title = row.querySelector<HTMLElement>(".sessions-ledger-session-title")!;
+        const flow = row.querySelector<HTMLElement>(".sessions-ledger-title-flow")!;
         return {
-          clientWidth: repo.clientWidth,
-          repoRight: repo.getBoundingClientRect().right,
-          rowRight: row.getBoundingClientRect().right,
-          scrollWidth: repo.scrollWidth,
+          flowText: flow.textContent,
+          hasRepositoryLine: !!row.querySelector(".sessions-ledger-title-flow-repository"),
+          lineHeight: Number.parseFloat(getComputedStyle(title).lineHeight),
+          rowHeight: row.getBoundingClientRect().height,
+          titleClientHeight: title.clientHeight,
+          titleClientWidth: title.clientWidth,
+          titleScrollWidth: title.scrollWidth,
           viewportOverflow:
             document.documentElement.scrollWidth - document.documentElement.clientWidth,
         };
       });
-    expect(mobileRepoMetrics).not.toBeNull();
-    expect(mobileRepoMetrics!.scrollWidth).toBeGreaterThan(mobileRepoMetrics!.clientWidth);
-    expect(mobileRepoMetrics!.repoRight).toBeLessThanOrEqual(mobileRepoMetrics!.rowRight + 1);
-    expect(mobileRepoMetrics!.viewportOverflow).toBeLessThanOrEqual(1);
+    expect(mobileRowMetrics.titleClientHeight).toBeLessThanOrEqual(mobileRowMetrics.lineHeight + 1);
+    expect(mobileRowMetrics.titleScrollWidth).toBeGreaterThan(mobileRowMetrics.titleClientWidth);
+    expect(mobileRowMetrics.rowHeight).toBeLessThanOrEqual(64);
+    expect(mobileRowMetrics.flowText).toContain("#1");
+    expect(mobileRowMetrics.hasRepositoryLine).toBe(false);
+    expect(mobileRowMetrics.viewportOverflow).toBeLessThanOrEqual(1);
+
+    // Awaiting review keeps its Status pill (icon + label) on the phone row.
+    await expect(
+      page.locator(".session-list-row").nth(2).locator(".sessions-ledger-title-flow-review"),
+    ).toHaveText("Awaiting review");
 
     const title = page.getByRole("link", {
       name: "Open session #25: Seeded ledger session 25",
