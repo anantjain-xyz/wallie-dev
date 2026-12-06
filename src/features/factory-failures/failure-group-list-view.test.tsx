@@ -56,6 +56,11 @@ function view(props: Partial<FailureGroupListViewProps> & { next?: string | null
   );
 }
 
+function phoneRows(html: string) {
+  const start = html.indexOf('<ul class="sm:hidden"');
+  return html.slice(start, html.indexOf("</ul>", start));
+}
+
 it("answers with the largest ready group and totals a complete list", () => {
   const html = view();
   expect(html).toContain(
@@ -94,4 +99,61 @@ it("marks groups with a proposal waiting on later pages too", () => {
   const later = view({ firstPage: false, pages: { first: "/first" } });
   expect(later).toContain("Review proposal");
   expect(later).not.toContain("Proposals to review");
+});
+
+it("lists groups as two-line rows on phones and keeps the table from sm", () => {
+  const html = view();
+  // The table stays as it is from sm; below sm it gives way to a list.
+  expect(html).toContain('class="relative overflow-x-auto max-sm:hidden"');
+  expect(html).toContain('<ul class="sm:hidden" role="list">');
+  const rows = phoneRows(html);
+  expect(rows.match(/<li /g)).toHaveLength(3);
+  // Name and failed runs first, then context and status, read in that order.
+  expect(rows).toMatch(
+    /check-1<\/span><span class="sr-only"> · <\/span><span[^>]*>40<span class="sr-only"> failed runs<\/span>/,
+  );
+  expect(rows).toContain("Builder · Build tasks");
+  expect(rows).toContain("Ready to investigate");
+  // An inconclusive group says why, and keeps agent and task class for screen readers.
+  expect(rows).toContain(
+    '1 more session with evidence needed</span><span class="sr-only"> · Builder · Build tasks</span>',
+  );
+  expect(rows).toContain("Proposal to review");
+  expect(rows).not.toContain("<table");
+  expect(rows).not.toContain("Investigate");
+});
+
+it("keeps the verdict to its headline and action on phones", () => {
+  const html = view();
+  expect(html).toContain("max-sm:[&amp;&gt;p]:hidden");
+  expect(html).toContain('class="ui-button-primary max-sm:w-full"');
+  // Size tiles and next steps wait for wider screens.
+  expect(html).toMatch(/<section aria-labelledby="failure-groups-size" class="[^"]*max-sm:hidden/);
+  expect(html).toMatch(/<section aria-labelledby="failure-groups-next" class="[^"]*max-sm:hidden/);
+  expect(html).not.toMatch(
+    /<section aria-labelledby="failure-groups-table" class="[^"]*max-sm:hidden/,
+  );
+});
+
+it("shows the evidence context for closed groups on phones", () => {
+  const html = view({
+    disposition: "dismissed",
+    overview: summarizeFailureGroupList(
+      {
+        cohorts: [
+          group(2, {
+            qualification: "inconclusive",
+            qualification_reasons: ["insufficient_support"],
+            review: { revision: 1, disposition: "dismissed", label: null, can_review: true },
+          }),
+        ],
+        next_cohort_id: null,
+      },
+      {},
+    ),
+  });
+  const rows = phoneRows(html);
+  expect(rows).toContain("Dismissed");
+  expect(rows).toContain("Builder · Build tasks");
+  expect(rows).not.toContain("more session with evidence needed");
 });

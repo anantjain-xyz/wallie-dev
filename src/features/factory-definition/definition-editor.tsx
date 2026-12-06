@@ -192,6 +192,8 @@ function credentialScopeFrom(
     grantVersion: definition.executionGrant.version,
     agentId: definition.implementationAgent.agentId,
   };
+  // Pi runs only with personal credentials, so it has no service binding scope.
+  if (provider === "pi") return null;
   if (provider !== "opencode") return { ...scope, provider };
   const parsed = parseOpenCodeModelId(model);
   return parsed ? { ...scope, provider, openCodeProviderId: parsed.providerId } : null;

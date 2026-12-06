@@ -23,7 +23,13 @@ async function main() {
     throw new Error("cpuCount must be a positive whole number.");
   }
 
-  const built = await Template.build(Template().fromBaseImage(), name, {
+  const template = Template()
+    .fromBaseImage()
+    .runCmd("npm install -g n && n 22 && hash -r && corepack enable pnpm && command -v pnpm", {
+      user: "root",
+    });
+
+  const built = await Template.build(template, name, {
     apiKey: process.env.E2B_API_KEY,
     cpuCount,
     memoryMB,

@@ -2,7 +2,10 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { Delta, type DeltaProps } from "@/components/insights/stat-tiles";
+import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import { cn } from "@/lib/utils";
+
+import { DisclosureHashReveal } from "./analytics-disclosure-reveal";
 
 import type { AnalyticsLabels } from "./analytics-labels";
 import type { Periods } from "./analytics-model";
@@ -124,6 +127,60 @@ export function SheetNote({ children, action }: { children: ReactNode; action?: 
       {action ? <div className="flex flex-wrap gap-2">{action}</div> : null}
     </div>
   );
+}
+
+/*
+ * Phones get a native disclosure; from sm up the summary row is hidden and
+ * the content always shows, so wide screens render the section as before.
+ * Browsers without ::details-content keep the working disclosure on every
+ * width instead of hiding a closed section.
+ */
+const disclosureClass = cn(
+  "group/disclosure min-w-0",
+  // The summary row carries the title on phones; the heading stays for assistive tech.
+  "max-sm:[&>section>header_h2]:sr-only max-sm:[&>section]:scroll-mt-14",
+  "sm:supports-[selector(::details-content)]:details-content:[content-visibility:visible]",
+);
+
+const disclosureSummaryClass =
+  "flex min-h-13 cursor-pointer list-none items-center gap-3 rounded-sm py-1 [&::-webkit-details-marker]:hidden sm:supports-[selector(::details-content)]:hidden";
+
+/**
+ * A section that collapses to its title and a one-line summary on phones.
+ * `defaultOpen` sections start open on every width.
+ */
+export function SectionDisclosure({
+  children,
+  defaultOpen = false,
+  summary,
+  title,
+}: {
+  children: ReactNode;
+  defaultOpen?: boolean;
+  /** One line that stands in for the section while it is closed. */
+  summary: ReactNode;
+  title: string;
+}) {
+  return (
+    <details className={disclosureClass} open={defaultOpen || undefined}>
+      <summary className={disclosureSummaryClass}>
+        <span className="min-w-0 flex-1">
+          <span className="type-section-title block">{title}</span>
+          <span className="type-secondary block truncate text-muted group-open/disclosure:hidden">
+            {summary}
+          </span>
+        </span>
+        <ChevronDownIcon className="size-4 shrink-0 text-muted transition-transform group-open/disclosure:rotate-180 motion-reduce:transition-none" />
+      </summary>
+      <DisclosureHashReveal />
+      {children}
+    </details>
+  );
+}
+
+/** A tile's note as a summary line: no closing full stop. */
+export function summaryNote(note: string | undefined, fallback: string) {
+  return (note ?? fallback).replace(/\.$/, "");
 }
 
 export type AnalyticsSectionProps = {
