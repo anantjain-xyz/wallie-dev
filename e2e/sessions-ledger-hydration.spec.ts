@@ -126,10 +126,7 @@ test.describe("sessions ledger 50-row fixture", () => {
 
     // Awaiting review keeps its Status pill (icon + label) on the phone row.
     await expect(
-      page
-        .locator(".session-list-row")
-        .nth(2)
-        .locator('.sessions-ledger-title-flow [data-status="awaiting_review"]'),
+      page.locator(".session-list-row").nth(2).locator(".sessions-ledger-title-flow-review"),
     ).toHaveText("Awaiting review");
 
     const title = page.getByRole("link", {

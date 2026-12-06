@@ -225,8 +225,11 @@ describe("Sessions ledger server render", () => {
 
     // Awaiting review uses the real Status pill (icon + tone + text) on phones.
     expect(flows[0]).toContain('<span class="font-mono">#1</span>');
-    expect(flows[0]).toContain('data-status="awaiting_review"');
-    expect(flows[0]).toContain(">Awaiting review<");
+    expect(flows[0]).toContain(
+      '<span class="sessions-ledger-title-flow-review">Awaiting review</span>',
+    );
+    // The repeated per-row copy stays small (document byte budgets).
+    expect(flows[0]).not.toContain("ui-status");
     // The PR marker is text, not a link; links stay in the desktop connections cell.
     expect(flows[0]).toContain("sessions-ledger-title-flow-pr");
     expect(flows[0]).toContain("PR #12");

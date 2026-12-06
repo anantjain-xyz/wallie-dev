@@ -1675,6 +1675,31 @@
     overflow: hidden;
   }
 
+  /* Same tone and glyph as the attention-tone Status pill. */
+  .sessions-ledger-title-flow-review {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding-inline: 0.5rem;
+    border: 1px solid var(--accent);
+    border-radius: 9999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.125rem;
+  }
+
+  .sessions-ledger-title-flow-review::before {
+    content: "";
+    flex: none;
+    width: 0.875rem;
+    height: 0.875rem;
+    background-color: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-linecap='round'%3E%3Cpath d='M8 2.25 13.75 8 8 13.75 2.25 8 8 2.25Z'/%3E%3Cpath d='M8 5.25v3.5M8 11h.01'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+
   .sessions-ledger-title-flow .ui-status {
     padding-block: 0;
     line-height: 1.125rem;

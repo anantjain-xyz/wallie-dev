@@ -527,7 +527,9 @@ export function SessionRowIsland({
               {isArchived ? <Status aria-label={undefined} compact value="archived" /> : null}
               <span className="sessions-ledger-title-flow-shrink text-foreground">{stageName}</span>
               {displayStatus === "awaiting_review" ? (
-                <Status aria-label={undefined} compact label={statusLabel} value={displayStatus} />
+                // CSS-drawn copy of the Status pill: this aria-hidden line is
+                // repeated on every row, so keep its markup small.
+                <span className="sessions-ledger-title-flow-review">{visibleStatusLabel}</span>
               ) : (
                 <span className="font-medium">{visibleStatusLabel}</span>
               )}
