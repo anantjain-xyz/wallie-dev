@@ -1372,18 +1372,23 @@ describe("SessionDetailPageClient", () => {
     expect(headerMatch?.[2]).toMatch(/sm:col-span-2[^"]*sm:row-start-2/);
   });
 
-  it("shows the session number, current stage status and context link on the phone meta line", () => {
+  it("shows the session number, current stage status and a Details sheet control on the phone meta line", () => {
     const html = renderDetail();
     const document = new DOMParser().parseFromString(html, "text/html");
     const meta = document.querySelector("header p.truncate");
     expect(meta?.textContent).toBe("#7 · Product · Awaiting review");
+    const details = document.querySelector('header button[aria-haspopup="dialog"]');
+    expect(details?.textContent).toBe("Details");
+    expect(details?.getAttribute("aria-expanded")).toBe("false");
+    expect(details?.className).toContain("sm:hidden");
+    expect(details?.className).toContain("min-h-11");
+    // The sheet body is loaded on first open, not rendered up front.
+    expect(html).not.toContain("No pull request linked");
     const links = [...document.querySelectorAll('a[href="#session-context"]')];
-    expect(links.map((link) => link.textContent)).toEqual(["Session context", "Session context"]);
-    expect(links[0]?.className).toContain("sm:hidden");
-    expect(links[0]?.closest("header")).not.toBeNull();
-    expect(links[1]?.className).toContain("max-sm:hidden");
+    expect(links.map((link) => link.textContent)).toEqual(["Session context"]);
+    expect(links[0]?.className).toContain("max-sm:hidden");
     expect(
-      links[1]?.parentElement?.querySelector('nav[aria-label="Pipeline stages"]'),
+      links[0]?.parentElement?.querySelector('nav[aria-label="Pipeline stages"]'),
     ).not.toBeNull();
   });
 
