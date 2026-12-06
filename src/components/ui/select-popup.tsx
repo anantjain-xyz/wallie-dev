@@ -61,18 +61,30 @@ export function scrollSelectOptionIntoView(listbox: HTMLElement, option: HTMLEle
   const top =
     option.getBoundingClientRect().top - listbox.getBoundingClientRect().top + listbox.scrollTop;
   const bottom = top + option.offsetHeight;
-  if (top < listbox.scrollTop) listbox.scrollTop = top;
+  // A phone sheet pins its title row over the top of the list (`scroll-padding-top`).
+  const pinnedTop = Number.parseFloat(getComputedStyle(listbox).scrollPaddingTop) || 0;
+  if (top - pinnedTop < listbox.scrollTop) listbox.scrollTop = Math.max(0, top - pinnedTop);
   else if (bottom > listbox.scrollTop + listbox.clientHeight)
     listbox.scrollTop = bottom - listbox.clientHeight;
 }
 
+/** Marks the phone-sheet backdrop so outside-press handlers can leave dismissal to its click. */
+export const SELECT_SHEET_BACKDROP_SELECTOR = "[data-select-sheet-backdrop]";
+
+export type SelectPopupSheet = {
+  onDismiss: () => void;
+  title?: string;
+};
+
 export function SelectPopup({
   align = "start",
   anchor,
+  children,
   className,
   container: containerOverride,
   open,
   ref,
+  sheet,
   ...props
 }: Omit<ComponentPropsWithoutRef<"div">, "style"> & {
   align?: "start" | "end";
@@ -80,6 +92,12 @@ export function SelectPopup({
   container?: HTMLElement | null;
   open: boolean;
   ref: RefObject<HTMLDivElement | null>;
+  /**
+   * Below `sm` the popup docks to the bottom of the visual viewport as a sheet: backdrop, grab
+   * handle and `title` row (both decorative; the popup keeps its own accessible name), 48px rows.
+   * At `sm` and up, and inside a centred dialog, it stays the anchored popover.
+   */
+  sheet?: SelectPopupSheet;
 }) {
   const overlayContainer = useOverlayContainer();
   const modalContainer = useModalOverlayContainer();
@@ -195,12 +213,29 @@ export function SelectPopup({
   if (!open || !anchor || !container) return null;
 
   return createPortal(
-    <div
-      {...props}
-      className={cn("ui-select-content p-1", className)}
-      ref={ref}
-      style={position}
-    />,
+    <>
+      {sheet ? (
+        <div
+          aria-hidden="true"
+          className="ui-popup-sheet-backdrop"
+          data-select-sheet-backdrop=""
+          onClick={sheet.onDismiss}
+        />
+      ) : null}
+      <div
+        {...props}
+        className={cn("ui-select-content p-1", sheet && "ui-select-sheet", className)}
+        ref={ref}
+        style={position}
+      >
+        {sheet ? (
+          <div aria-hidden="true" className="ui-popup-sheet-header">
+            <span className="ui-popup-sheet-title">{sheet.title}</span>
+          </div>
+        ) : null}
+        {children}
+      </div>
+    </>,
     container,
   );
 }

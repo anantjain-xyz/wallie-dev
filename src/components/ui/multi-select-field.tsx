@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import { cn } from "@/lib/utils";
@@ -24,6 +24,15 @@ type MultiSelectFieldProps = {
   values: readonly string[];
 };
 
+/**
+ * Below `sm` the expanded options present as a bottom sheet (CSS only: `ui-multi-select-options`
+ * is `position: fixed` there), so focus moves into it and Escape, the backdrop, or Done close it.
+ * Elsewhere, including inside a centred dialog, it stays the inline disclosure.
+ */
+function presentsAsSheet(options: HTMLElement | null) {
+  return options ? getComputedStyle(options).position === "fixed" : false;
+}
+
 export function MultiSelectField({
   description,
   disabled = false,
@@ -37,18 +46,43 @@ export function MultiSelectField({
   values,
 }: MultiSelectFieldProps) {
   const [isExpanded, setIsExpanded] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const optionsRef = useRef<HTMLDivElement>(null);
   const labelId = `${id}-label`;
   const summaryId = `${id}-summary`;
   const descriptionId = `${id}-description`;
   const errorId = `${id}-error`;
   const optionsId = `${id}-options`;
   const describedBy = error ? `${descriptionId} ${errorId}` : descriptionId;
+  const selectedCount = options.filter((option) => values.includes(option.value)).length;
 
   function toggleValue(value: string) {
     onValuesChange(
       values.includes(value) ? values.filter((item) => item !== value) : [...values, value],
     );
   }
+
+  function collapse({ restoreFocus }: { restoreFocus: boolean }) {
+    setIsExpanded(false);
+    if (restoreFocus) triggerRef.current?.focus();
+  }
+
+  useEffect(() => {
+    if (!isExpanded || !presentsAsSheet(optionsRef.current)) return;
+    optionsRef.current?.querySelector<HTMLElement>("input:not(:disabled)")?.focus();
+
+    // Window capture runs before a surrounding dialog's document-level Escape handler.
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setIsExpanded(false);
+      triggerRef.current?.focus();
+    }
+
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [isExpanded]);
 
   return (
     <fieldset
@@ -68,6 +102,7 @@ export function MultiSelectField({
         className={cn("ui-select-trigger w-full", error && "border-danger")}
         id={id}
         onClick={() => setIsExpanded((value) => !value)}
+        ref={triggerRef}
         type="button"
       >
         <span className="min-w-0 truncate" id={summaryId}>
@@ -78,10 +113,35 @@ export function MultiSelectField({
         />
       </button>
       <div
-        className="max-h-48 overflow-y-auto rounded-[6px] border border-border bg-background p-2"
+        aria-hidden="true"
+        className="ui-popup-sheet-backdrop ui-multi-select-backdrop"
+        hidden={!isExpanded}
+        onClick={() => collapse({ restoreFocus: true })}
+      />
+      <div
+        className="ui-multi-select-options max-h-48 overflow-y-auto rounded-[6px] border border-border bg-background p-2"
         hidden={!isExpanded}
         id={optionsId}
+        onBlur={(event) => {
+          const next = event.relatedTarget;
+          if (
+            next instanceof Node &&
+            !event.currentTarget.contains(next) &&
+            presentsAsSheet(event.currentTarget)
+          ) {
+            setIsExpanded(false);
+          }
+        }}
+        ref={optionsRef}
       >
+        <div aria-hidden="true" className="ui-popup-sheet-header">
+          <span className="ui-popup-sheet-title">
+            {label}
+            <span className="ui-multi-select-sheet-count">
+              {selectedCount} of {options.length} selected
+            </span>
+          </span>
+        </div>
         {options.length === 0 ? (
           <p className="text-xs text-muted">{emptyMessage}</p>
         ) : (
@@ -108,6 +168,15 @@ export function MultiSelectField({
             })}
           </ul>
         )}
+        <div className="ui-multi-select-sheet-footer">
+          <button
+            className="ui-button-primary w-full"
+            onClick={() => collapse({ restoreFocus: true })}
+            type="button"
+          >
+            Done
+          </button>
+        </div>
       </div>
       <p className="type-annotation text-muted" id={descriptionId}>
         {description}
