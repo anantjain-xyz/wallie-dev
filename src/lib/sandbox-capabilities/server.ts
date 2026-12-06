@@ -361,7 +361,7 @@ export async function completeSandboxCapabilityCheck(input: {
         await getCodexCredentialForUser(input.admin, input.userId);
       } else if (provider === "cursor") {
         await getCursorCredentialForUser(input.admin, input.userId);
-      } else if (provider === "opencode") {
+      } else if (provider === "opencode" || provider === "pi") {
         await getOpenCodeAuthForUser(input.admin, input.userId, model);
       } else {
         await getClaudeCodeCredentialForUser(input.admin, input.userId);

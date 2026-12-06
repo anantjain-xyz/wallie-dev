@@ -801,7 +801,7 @@ function openCodeErrorMessage(error: unknown): string | undefined {
 
 type ToolCapture = { truncated: boolean };
 
-function serializeToolInput(
+export function serializeToolInput(
   input: unknown,
   secrets: Array<string | undefined>,
 ): Pick<Extract<AgentEvent, { type: "tool_use" }>, "input" | "captureTruncated"> {
