@@ -110,6 +110,63 @@ test.describe("keyboard shortcuts", () => {
   });
 });
 
+test.describe("keyboard shortcuts scroll containers", () => {
+  for (const [label, viewport] of [
+    ["standard desktop", { height: 800, width: 1280 }],
+    ["short viewport", { height: 560, width: 1280 }],
+  ] as const) {
+    test(`hides both scrollbars while the body scrolls on a ${label}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await signIn(page, sessionsPath);
+      await expect(page.locator("#main-content")).toBeVisible();
+
+      await page.keyboard.press("Shift+Slash");
+      const dialog = page.locator("[data-wallie-shortcuts-dialog]");
+      await expect(dialog).toBeVisible();
+
+      const outer = await dialog.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return {
+          clientHeight: element.clientHeight,
+          overflowY: style.overflowY,
+          scrollHeight: element.scrollHeight,
+        };
+      });
+      expect(outer.overflowY).toBe("hidden");
+      expect(outer.scrollHeight).toBeLessThanOrEqual(outer.clientHeight + 1);
+
+      const body = dialog.locator(".overflow-y-auto");
+      await expect(body).toBeVisible();
+      const metrics = await body.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return {
+          clientWidth: element.clientWidth,
+          overflowX: style.overflowX,
+          overflowY: style.overflowY,
+          scrollWidth: element.scrollWidth,
+          scrollbarWidth: style.scrollbarWidth,
+        };
+      });
+      expect(metrics.overflowX).toBe("hidden");
+      expect(metrics.overflowY).toBe("auto");
+      expect(metrics.scrollbarWidth).toBe("none");
+      expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1);
+
+      await body.evaluate((element) => {
+        element.scrollTop = 0;
+      });
+      await body.hover();
+      await page.mouse.wheel(0, 400);
+      await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+
+      const close = dialog.getByRole("button", { name: "Close", exact: true });
+      await expect(close).toBeVisible();
+      await close.click();
+      await expect(dialog).toBeHidden();
+    });
+  }
+});
+
 test.describe("keyboard shortcuts on mobile", () => {
   test.use({ viewport: { height: 844, width: 390 } });
 
