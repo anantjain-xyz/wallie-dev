@@ -1573,7 +1573,10 @@ describe("ShellHeader", () => {
     trigger.focus();
     fireEvent.keyDown(trigger, { key: "Enter" });
     const menu = await screen.findByRole("menu", { name: "Switch workspace" });
-    expect(within(menu).getByText("Workspaces")).toBeInTheDocument();
+    expect(within(menu).getByText("Workspaces")).toHaveClass("max-sm:hidden");
+    // Below `sm` the switcher docks as a bottom sheet titled by its label.
+    expect(menu).toHaveClass("ui-menu-sheet");
+    expect(menu.querySelector(".ui-popup-sheet-title")).toHaveTextContent("Switch workspace");
     const current = within(menu).getByRole("menuitem", {
       name: "Acme Corp acme-corp · Current workspace",
     });

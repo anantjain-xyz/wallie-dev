@@ -6,10 +6,15 @@ import {
   useMemo,
   useOptimistic,
   useRef,
+  useState,
   useTransition,
   type KeyboardEvent,
 } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
+
+import { SlidersIcon } from "@/components/shared/icons/sliders-icon";
+import { XIcon } from "@/components/shared/icons/x-icon";
 
 import {
   FilterSelectTrigger,
@@ -34,6 +39,7 @@ import {
   readSessionListPreferences,
   writeSessionListPreferences,
 } from "@/features/sessions/list/sessions-list-preferences";
+import type { SessionsFilterDraft } from "@/features/sessions/list/sessions-filter-sheet";
 import {
   SESSION_LIST_DEFAULT_FILTERS,
   SESSION_LIST_STATUS_OPTIONS,
@@ -57,6 +63,12 @@ export type SessionsCommandBarProps = {
   stageFacets: readonly SessionStageFacet[];
   workspaceSlug: string;
 };
+
+// Interaction-gated: the phone filter sheet loads on the first Filters tap.
+const SessionsFilterSheet = dynamic(
+  () => import("./sessions-filter-sheet").then((module) => module.SessionsFilterSheet),
+  { ssr: false },
+);
 
 const SCOPE_OPTIONS: { key: SessionFilterKey; label: string }[] = [
   { key: "active", label: "Not archived" },
@@ -84,6 +96,12 @@ function hasActiveFilters(queryState: SessionListQueryState) {
   return queryState.query.trim().length > 0 || !areDefaultSessionListFilters(queryState);
 }
 
+type ActiveFilterChip = {
+  key: keyof SessionsFilterDraft;
+  label: string;
+  reset: Partial<SessionListQueryState>;
+};
+
 export function SessionsCommandBar({
   factoryQuery,
   queryState,
@@ -98,7 +116,10 @@ export function SessionsCommandBar({
   const [optimisticQuery, setOptimisticQuery] = useOptimistic(queryState);
   const latestQueryRef = useRef(queryState);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const filtersButtonRef = useRef<HTMLButtonElement | null>(null);
   const { search, setSearch } = useSessionsSearchDraft(queryState.query);
+  const [sheet, setSheet] = useState({ open: false, opens: 0 });
+  const sheetId = useId();
 
   const basePath = workspaceSessionsPath(workspaceSlug);
   const clearEnabled = !areDefaultSessionListFilters(optimisticQuery);
@@ -243,11 +264,55 @@ export function SessionsCommandBar({
     SESSION_LIST_SORT_OPTIONS.find((option) => option.key === optimisticQuery.sort)?.label ??
     "Recently updated";
 
+  const activeFilterChips: ActiveFilterChip[] = [];
+  if (optimisticQuery.scope !== SESSION_LIST_DEFAULT_FILTERS.scope) {
+    activeFilterChips.push({
+      key: "scope",
+      label: SCOPE_OPTIONS.find((option) => option.key === optimisticQuery.scope)?.label ?? "",
+      reset: { scope: SESSION_LIST_DEFAULT_FILTERS.scope },
+    });
+  }
+  if (optimisticQuery.stageSlug) {
+    activeFilterChips.push({
+      key: "stageSlug",
+      label: stageValueLabel,
+      reset: { stageSlug: null },
+    });
+  }
+  if (optimisticQuery.status) {
+    activeFilterChips.push({
+      key: "status",
+      label: STATUS_LABELS[optimisticQuery.status] ?? optimisticQuery.status,
+      reset: { status: undefined },
+    });
+  }
+  if (optimisticQuery.sort !== SESSION_LIST_DEFAULT_FILTERS.sort) {
+    activeFilterChips.push({
+      key: "sort",
+      label: sortValueLabel,
+      reset: { sort: SESSION_LIST_DEFAULT_FILTERS.sort },
+    });
+  }
+  const activeFilterCount = activeFilterChips.length;
+
+  function handleSheetApply(draft: SessionsFilterDraft) {
+    const current = latestQueryRef.current;
+    if (
+      draft.scope === current.scope &&
+      draft.sort === current.sort &&
+      draft.stageSlug === current.stageSlug &&
+      draft.status === current.status
+    ) {
+      return;
+    }
+    updateQueryState({ ...draft, status: draft.status });
+  }
+
   return (
     <CommandBar aria-label="Sessions filters" className="mb-3 block border-0 py-1 sm:mb-4 sm:py-2">
       <div
         aria-label="Session scope"
-        className="mb-1.5 flex flex-wrap gap-1"
+        className="mb-1.5 flex flex-wrap gap-1 max-sm:hidden"
         onKeyDown={handleScopeKeyDown}
         role="radiogroup"
       >
@@ -281,11 +346,16 @@ export function SessionsCommandBar({
 
       <div
         aria-busy={isPending}
-        className={cn(FILTER_BAR_CLASS, "items-stretch gap-1.5 border-0 py-1.5 sm:items-end")}
+        className={cn(
+          FILTER_BAR_CLASS,
+          "items-stretch gap-1.5 border-0 py-1.5 max-sm:flex-nowrap max-sm:py-0 sm:items-end",
+        )}
       >
         <SessionsSearchForm
           accessibleLabel="Search sessions by title, prompt, session number, or Linear issue key"
           appliedQuery={queryState.query}
+          className="max-sm:basis-0"
+          compactOnPhone
           description="For example: session #42 or Linear issue OP-517."
           draft={search.draft}
           inputId="sessions-search"
@@ -298,7 +368,29 @@ export function SessionsCommandBar({
           showClear={Boolean(search.draft || optimisticQuery.query)}
         />
 
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <button
+          aria-controls={sheet.open ? sheetId : undefined}
+          aria-expanded={sheet.open}
+          aria-haspopup="dialog"
+          aria-label={activeFilterCount > 0 ? `Filters, ${activeFilterCount} active` : "Filters"}
+          className="ui-button h-11 shrink-0 gap-1.5 px-3 text-base sm:hidden"
+          onClick={() => setSheet(({ opens }) => ({ open: true, opens: opens + 1 }))}
+          ref={filtersButtonRef}
+          type="button"
+        >
+          <SlidersIcon />
+          <span aria-hidden="true">Filters</span>
+          {activeFilterCount > 0 ? (
+            <span
+              aria-hidden="true"
+              className="type-annotation inline-flex min-w-5 items-center justify-center rounded-full bg-[var(--primary)] px-1.5 font-semibold tabular-nums text-white"
+            >
+              {activeFilterCount}
+            </span>
+          ) : null}
+        </button>
+
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 max-sm:hidden">
           <Select
             value={optimisticQuery.stageSlug ?? "__all__"}
             onValueChange={(nextValue) =>
@@ -394,12 +486,39 @@ export function SessionsCommandBar({
           ) : null}
         </div>
       </div>
+      {activeFilterCount > 0 ? (
+        <div
+          aria-label="Active filters"
+          className="mt-2 flex gap-1.5 overflow-x-auto [scrollbar-width:none] sm:hidden"
+          role="group"
+        >
+          {activeFilterChips.map((chip) => (
+            <button
+              aria-label={`Remove filter: ${chip.label}`}
+              className="ui-filter-chip ui-filter-chip-active shrink-0 whitespace-nowrap px-2.5"
+              key={chip.key}
+              onClick={() => updateQueryState(chip.reset)}
+              type="button"
+            >
+              <span>{chip.label}</span>
+              <XIcon className="h-3.5 w-3.5" />
+            </button>
+          ))}
+          <button
+            className="ui-filter-chip shrink-0 whitespace-nowrap border-transparent bg-transparent px-2.5"
+            onClick={() => updateQueryState({ ...SESSION_LIST_DEFAULT_FILTERS, status: undefined })}
+            type="button"
+          >
+            Clear all
+          </button>
+        </div>
+      ) : null}
       <div
         role="status"
         aria-label="Sessions search status"
         aria-live="polite"
         aria-atomic="true"
-        className="mt-1 min-h-4 text-xs text-muted [overflow-wrap:anywhere]"
+        className="mt-1 min-h-4 text-xs text-muted [overflow-wrap:anywhere] max-sm:min-h-0"
       >
         {isPending ? <span>{search.submitted !== null ? "Searching…" : "Updating…"} </span> : null}
         {searchUnapplied ? (
@@ -409,6 +528,31 @@ export function SessionsCommandBar({
         ) : null}
         {!isPending ? <span>{appliedSearchSummary}</span> : null}
       </div>
+      {sheet.opens > 0 ? (
+        <SessionsFilterSheet
+          aggregate={aggregate}
+          id={sheetId}
+          initial={{
+            scope: optimisticQuery.scope,
+            sort: optimisticQuery.sort,
+            stageSlug: optimisticQuery.stageSlug,
+            status: optimisticQuery.status,
+          }}
+          key={sheet.opens}
+          onApply={handleSheetApply}
+          onOpenChange={(open) => setSheet((current) => ({ ...current, open }))}
+          open={sheet.open}
+          returnFocusRef={filtersButtonRef}
+          scopeFacets={scopeFacets}
+          scopeOptions={SCOPE_OPTIONS}
+          stages={stageGroups.order.map((stage) => ({
+            count: stageGroups.counts.get(stage.slug) ?? 0,
+            label: aggregate ? stage.slug : stage.name,
+            slug: stage.slug,
+          }))}
+          statusLabels={STATUS_LABELS}
+        />
+      ) : null}
     </CommandBar>
   );
 }

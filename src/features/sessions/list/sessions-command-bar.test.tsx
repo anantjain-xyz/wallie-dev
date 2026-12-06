@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -589,5 +589,131 @@ describe("SessionsCommandBar sticky filters", () => {
       "Results for “auth”",
     );
     expect(mocked.push).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("SessionsCommandBar phone filters", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    setListUrl();
+    document.cookie = `${sessionListPreferencesCookieName("acme")}=; Path=/w/acme; Max-Age=0`;
+    mocked.pending = false;
+    mocked.push.mockReset();
+  });
+
+  afterEach(() => {
+    cleanup();
+    setListUrl();
+  });
+
+  it("hides the inline controls below sm behind one Filters button", () => {
+    renderCommandBar();
+
+    expect(screen.getByRole("radiogroup", { name: "Session scope" })).toHaveClass("max-sm:hidden");
+    expect(screen.getByRole("combobox", { name: "Filter by status" }).parentElement).toHaveClass(
+      "max-sm:hidden",
+    );
+    const filters = screen.getByRole("button", { name: "Filters" });
+    expect(filters).toHaveClass("sm:hidden");
+    expect(filters).toHaveAttribute("aria-haspopup", "dialog");
+    expect(filters).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: "Search" })).toHaveClass("max-sm:hidden");
+    expect(screen.queryByRole("group", { name: "Active filters" })).not.toBeInTheDocument();
+  });
+
+  it("counts active non-default filters and lists them as removable chips", async () => {
+    const user = userEvent.setup();
+    setListUrl("q=auth&stage=build&status=failed&sort=number");
+    renderCommandBar({
+      ...defaultQueryState,
+      query: "auth",
+      sort: "number",
+      stageSlug: "build",
+      status: "failed",
+    });
+
+    expect(screen.getByRole("button", { name: "Filters, 3 active" })).toBeInTheDocument();
+    const chips = screen.getByRole("group", { name: "Active filters" });
+    expect(
+      within(chips)
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label") ?? button.textContent),
+    ).toEqual([
+      "Remove filter: Build",
+      "Remove filter: Failed",
+      "Remove filter: Session number",
+      "Clear all",
+    ]);
+
+    await user.click(within(chips).getByRole("button", { name: "Remove filter: Build" }));
+    expect(mocked.push).toHaveBeenLastCalledWith(
+      "/w/acme/sessions?q=auth&sort=number&status=failed",
+      { scroll: false },
+    );
+
+    await user.click(within(chips).getByRole("button", { name: "Clear all" }));
+    expect(mocked.push).toHaveBeenLastCalledWith("/w/acme/sessions?q=auth", { scroll: false });
+  });
+
+  it("edits filters as a draft in the sheet and applies them in one navigation", async () => {
+    const user = userEvent.setup();
+    setListUrl("q=auth");
+    renderCommandBar({ ...defaultQueryState, query: "auth" });
+
+    const filters = screen.getByRole("button", { name: "Filters" });
+    await user.click(filters);
+    const sheet = await screen.findByRole("dialog", { name: "Filters and sort" });
+    expect(filters).toHaveAttribute("aria-expanded", "true");
+    expect(filters).toHaveAttribute("aria-controls", sheet.id);
+
+    const show = within(sheet).getByRole("group", { name: "Show" });
+    expect(within(show).getByRole("radio", { name: "Not archived 3" })).toBeChecked();
+    await user.click(within(show).getByRole("radio", { name: "Archived 2" }));
+    await user.click(
+      within(within(sheet).getByRole("group", { name: "Stage" })).getByRole("radio", {
+        name: "Plan 2",
+      }),
+    );
+    await user.click(
+      within(within(sheet).getByRole("group", { name: "Status" })).getByRole("radio", {
+        name: "Awaiting review",
+      }),
+    );
+    expect(mocked.push).not.toHaveBeenCalled();
+
+    await user.click(within(sheet).getByRole("button", { name: "Show results" }));
+    expect(mocked.push).toHaveBeenCalledTimes(1);
+    expect(mocked.push).toHaveBeenLastCalledWith(
+      "/w/acme/sessions?stage=plan&q=auth&scope=archived&status=awaiting_review",
+      { scroll: false },
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(filters).toHaveFocus();
+  });
+
+  it("resets the draft with Clear all and skips navigation when nothing changed", async () => {
+    const user = userEvent.setup();
+    setListUrl("stage=build");
+    const { rerenderQueryState } = renderCommandBar({ ...defaultQueryState, stageSlug: "build" });
+
+    await user.click(screen.getByRole("button", { name: "Filters, 1 active" }));
+    const sheet = await screen.findByRole("dialog", { name: "Filters and sort" });
+    await user.click(within(sheet).getByRole("button", { name: "Clear all" }));
+    expect(
+      within(within(sheet).getByRole("group", { name: "Stage" })).getByRole("radio", {
+        name: "All stages",
+      }),
+    ).toBeChecked();
+    await user.click(within(sheet).getByRole("button", { name: "Show results" }));
+    expect(mocked.push).toHaveBeenLastCalledWith("/w/acme/sessions", { scroll: false });
+
+    mocked.push.mockReset();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    setListUrl();
+    rerenderQueryState(defaultQueryState);
+    await user.click(screen.getByRole("button", { name: /^Filters/ }));
+    const reopened = await screen.findByRole("dialog", { name: "Filters and sort" });
+    await user.click(within(reopened).getByRole("button", { name: "Show results" }));
+    expect(mocked.push).not.toHaveBeenCalled();
   });
 });
