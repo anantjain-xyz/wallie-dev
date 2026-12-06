@@ -117,7 +117,8 @@ for (const viewport of viewports) {
           ["OP-7", "https://linear.app/issue/OP-7"],
           ["PR #1005", "https://github.com/example/repo/pull/1005"],
         ] as const) {
-          const link = page.getByRole("link", { name, exact: true });
+          // Role locators skip hidden elements; the compact layout hides these links.
+          const link = page.getByRole("link", { name, exact: true, includeHidden: compactRows });
           await expect(link).toHaveAttribute("href", href);
           if (compactRows) {
             await expect(link).toBeHidden();
