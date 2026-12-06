@@ -268,5 +268,7 @@ function resolveAgentCliInstall(provider: CreateSessionSandboxInput["agentProvid
       return 'curl -fsS https://cursor.com/install | bash && if [ -x "$HOME/.local/bin/cursor-agent" ]; then ln -sf "$HOME/.local/bin/cursor-agent" /usr/local/bin/cursor-agent 2>/dev/null || true; fi';
     case "opencode":
       return "npm install -g opencode-ai@1";
+    case "pi":
+      return "npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1";
   }
 }

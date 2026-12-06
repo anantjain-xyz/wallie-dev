@@ -187,7 +187,7 @@ describe("parseAgentConfigValue — agent_provider", () => {
   it("rejects unknown providers", () => {
     expect(parseAgentConfigValue("agent_provider", "lol")).toEqual({
       ok: false,
-      error: "Provider must be one of: codex, claude-code, cursor, opencode.",
+      error: "Provider must be one of: codex, claude-code, cursor, opencode, pi.",
     });
   });
 });
@@ -203,6 +203,7 @@ describe("provider-specific recommended defaults", () => {
       "claude-code": "claude-opus-4-8[1m]",
       cursor: "auto",
       opencode: "opencode/gpt-5.6-sol",
+      pi: "opencode/gpt-5.6-sol",
     });
   });
 
@@ -244,6 +245,7 @@ describe("agentProviderSupportsEffort", () => {
     expect(agentProviderSupportsEffort("claude-code")).toBe(true);
     expect(agentProviderSupportsEffort("cursor")).toBe(false);
     expect(agentProviderSupportsEffort("opencode")).toBe(false);
+    expect(agentProviderSupportsEffort("pi")).toBe(true);
   });
 });
 
@@ -414,6 +416,8 @@ describe("modelMatchesProvider", () => {
     expect(modelMatchesProvider("opencode", "gpt-5.6-sol")).toBe(false);
     expect(modelMatchesProvider("opencode", "OpenCode/gpt-5.6-sol")).toBe(false);
     expect(modelMatchesProvider("opencode", "opencode-go/glm-5.3/")).toBe(false);
+    expect(modelMatchesProvider("pi", "anthropic/claude-opus-4-8")).toBe(true);
+    expect(modelMatchesProvider("pi", "claude-opus-4-8")).toBe(false);
     expect(modelMatchesProvider("claude-code", "anthropic/claude-sonnet-4-5")).toBe(false);
   });
 });

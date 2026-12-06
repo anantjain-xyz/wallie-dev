@@ -206,6 +206,7 @@ describe("AgentConfigSection provider options and copy", () => {
       "Claude Code",
       "Cursor",
       "OpenCode",
+      "Pi",
     ]);
     expect(screen.queryByRole("option", { name: "Not configured" })).not.toBeInTheDocument();
   });

@@ -12,6 +12,7 @@ const labels = {
   "claude-code": "Claude Code",
   cursor: "Cursor",
   opencode: "OpenCode",
+  pi: "Pi",
 } satisfies Record<AgentProvider, string>;
 
 export async function PersonalProviderAccess({
