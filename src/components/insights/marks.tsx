@@ -363,17 +363,20 @@ export function RankedBars({
                   ) : null}
                 </span>
               </td>
-              <td className="whitespace-nowrap py-1 text-right align-middle tabular-nums">
+              {/* Phones may wrap the share and note under the value instead of widening the row. */}
+              <td className="whitespace-nowrap py-1 text-right align-middle tabular-nums max-sm:whitespace-normal">
                 <span className={cn("font-semibold", !available && "font-normal text-muted")}>
                   {formatValue(row.value, format)}
                 </span>
                 {isAvailable(row.share) ? (
-                  <small className="ml-1 text-xs font-normal text-muted">
+                  <small className="ml-1 whitespace-nowrap text-xs font-normal text-muted">
                     {formatValue(row.share, "pct")}
                   </small>
                 ) : null}
                 {row.note ? (
-                  <small className="ml-1.5 text-xs font-normal text-muted">{row.note}</small>
+                  <small className="ml-1.5 whitespace-nowrap text-xs font-normal text-muted">
+                    {row.note}
+                  </small>
                 ) : null}
                 {row.previous !== undefined ? (
                   <span className="sr-only">

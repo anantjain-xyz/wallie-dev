@@ -241,7 +241,7 @@ export function InsightsKitShowcase() {
           number={2}
           title="Where it goes wrong"
         >
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <div className="ui-sheet space-y-4 px-5 py-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h3 className="text-sm font-semibold">Failed runs by stage</h3>
@@ -340,7 +340,7 @@ export function InsightsKitShowcase() {
           number={3}
           title="Compare and decide"
         >
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <div className="ui-sheet px-5 py-4">
               <ScatterChart
                 description="Up and to the left is better"
