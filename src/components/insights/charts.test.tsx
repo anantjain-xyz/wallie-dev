@@ -162,6 +162,22 @@ describe("ColumnChart", () => {
     expect(container.querySelector(".ui-viz-reference text")).toHaveTextContent("Limit 5");
   });
 
+  it("turns a marker label past the middle leftwards on phones only", () => {
+    const { container } = render(
+      <ColumnChart
+        categories={["a", "b", "c", "d"]}
+        markers={[{ index: 2, label: "Release #4" }]}
+        series={[{ name: "Runs", values: [1, 2, 3, 4] }]}
+        title="Runs"
+      />,
+    );
+    const [desktop, phone] = [...container.querySelectorAll(".ui-viz-marker text")];
+    expect(desktop).toHaveAttribute("text-anchor", "start");
+    expect(desktop).toHaveClass("max-sm:hidden");
+    expect(phone).toHaveAttribute("text-anchor", "end");
+    expect(phone!.parentElement).toHaveClass("sm:hidden");
+  });
+
   it("puts tooltip rows on each category", () => {
     const { container } = render(
       <ColumnChart

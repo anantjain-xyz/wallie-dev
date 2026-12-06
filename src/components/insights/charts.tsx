@@ -208,19 +208,33 @@ function Markers({
       {markers.map((marker) => {
         const x = position(marker.index);
         const end = x > 0.8;
+        // Phone plots are narrow: past the middle, the label reads leftwards.
+        const phoneEnd = x > 0.5;
+        const label = (anchorEnd: boolean, className: string) => (
+          <text
+            className={cn("ui-viz-label", className)}
+            dx={anchorEnd ? -6 : 6}
+            textAnchor={anchorEnd ? "end" : "start"}
+            x={pct(x)}
+            y="4"
+          >
+            {marker.label}
+          </text>
+        );
         return (
           <g className="ui-viz-marker" key={`${marker.index}-${marker.label}`}>
             <line x1={pct(x)} x2={pct(x)} y1="0" y2={height} />
             <circle cx={pct(x)} cy="0" r="3" />
-            <text
-              className="ui-viz-label"
-              dx={end ? -6 : 6}
-              textAnchor={end ? "end" : "start"}
-              x={pct(x)}
-              y="4"
-            >
-              {marker.label}
-            </text>
+            {end === phoneEnd ? (
+              label(end, "")
+            ) : (
+              <>
+                {label(end, "max-sm:hidden")}
+                <g aria-hidden="true" className="sm:hidden">
+                  {label(phoneEnd, "")}
+                </g>
+              </>
+            )}
           </g>
         );
       })}
