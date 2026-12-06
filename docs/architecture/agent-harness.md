@@ -1,7 +1,7 @@
 # Agent Harness
 
 Wallie's agent harness turns a workspace-configured stage into one sandboxed
-Codex, Claude Code, Cursor, or OpenCode execution and one reviewable markdown artifact. This
+Codex, Claude Code, Cursor, OpenCode, or Pi execution and one reviewable markdown artifact. This
 document owns the prompt, credential, repository, event, and output contracts
 around that execution.
 
@@ -131,12 +131,13 @@ completion event from every runner before it publishes reviewable output.
 
 ## Runner and credential contract
 
-| Runner      | Credential path                                                                                 | Process behavior                                                                                            |
-| ----------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Codex       | OpenAI API credential or per-user ChatGPT/Codex credential                                      | Runs inside the external sandbox with the configured model and streams normalized events                    |
-| Claude Code | Per-user Anthropic API credential                                                               | Runs with permission bypass inside the external sandbox and streams normalized events                       |
-| Cursor      | Expiring per-user API key minted by Cursor browser sign-in                                      | Runs Cursor CLI inside the external sandbox and streams normalized events                                   |
-| OpenCode    | Per-user OpenCode Zen API key, plus optional per-provider keys keyed by the model’s provider id | Runs OpenCode CLI with isolated XDG auth (`auth.json` entries by provider id) and streams normalized events |
+| Runner      | Credential path                                                                                    | Process behavior                                                                                                                                                                      |
+| ----------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Codex       | OpenAI API credential or per-user ChatGPT/Codex credential                                         | Runs inside the external sandbox with the configured model and streams normalized events                                                                                              |
+| Claude Code | Per-user Anthropic API credential                                                                  | Runs with permission bypass inside the external sandbox and streams normalized events                                                                                                 |
+| Cursor      | Expiring per-user API key minted by Cursor browser sign-in                                         | Runs Cursor CLI inside the external sandbox and streams normalized events                                                                                                             |
+| OpenCode    | Per-user OpenCode Zen API key, plus optional per-provider keys keyed by the model’s provider id    | Runs OpenCode CLI with isolated XDG auth (`auth.json` entries by provider id) and streams normalized events                                                                           |
+| Pi          | The same saved keys as OpenCode: the Zen key for `opencode/` models, else the model’s provider key | Runs `pi --mode json` with a private `--agent-dir` holding only `auth.json` (key escaped as a literal), project trust off, MCP off, and repository `.agents/skills` loaded explicitly |
 
 Human runs use the session creator's credentials. Grant-backed runs resolve the approved
 provider key from their [factory secret binding](factory-secret-bindings.md). ChatGPT
@@ -186,7 +187,8 @@ MCP configuration.
   clipping and marks shortened fields with `truncated`. Codex captures command
   and MCP tool items. Claude Code captures assistant tool calls and user tool
   results. Cursor captures identified tool calls and outcomes from its headless
-  stream. OpenCode captures tool state and output from JSON snapshots. The
+  stream. OpenCode captures tool state and output from JSON snapshots. Pi
+  captures tool execution start/end pairs and each assistant `message_end`. The
   adapters record gaps for unsupported content and missing pairs. Provider
   identifiers stay in memory.
 - Codex turn usage remains an accounting event. The final-message file is the
@@ -199,6 +201,8 @@ MCP configuration.
   events for the exact attempt. Cursor reports that usage and some call
   identities are unavailable. OpenCode reports that call starts and child
   session events may be missing and that completion comes from the final step.
+  Pi reports that completion comes from its last assistant message: JSON mode
+  exits 0 after a provider error, so only a final `stop` response publishes.
   Cancellation can leave an open call and no end marker. A transport failure
   can close capture as interrupted while the attempt still owns the run.
   See [Codex exec JSONL](https://github.com/openai/codex/blob/main/codex-rs/exec/src/event_processor_with_jsonl_output.rs),
@@ -284,6 +288,7 @@ to replay admission, execution, and revocation with a disposable database.
 | Claude Code | Vercel Sandbox, E2B, Daytona | Scoped Streamable HTTP through stdio |
 | OpenCode    | Vercel Sandbox, E2B, Daytona | Scoped Streamable HTTP through stdio |
 | Cursor      | Vercel Sandbox, E2B, Daytona | Empty manifest only                  |
+| Pi          | Vercel Sandbox, E2B, Daytona | Empty manifest only                  |
 
 Each combination requires the pinned repository and current sandbox connection
 capability receipt. A scoped service credential also requires the exact

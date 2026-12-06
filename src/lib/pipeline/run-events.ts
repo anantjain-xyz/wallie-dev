@@ -33,6 +33,7 @@ const ADAPTER_LIMITATIONS: Record<CaptureAdapter, readonly CaptureLimitation[]> 
     "child_session_events_unavailable",
     "terminal_inferred_from_final_step",
   ],
+  pi: ["terminal_inferred_from_final_step"],
 };
 
 type AdapterCoverage = {

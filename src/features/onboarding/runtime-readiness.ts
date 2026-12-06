@@ -214,7 +214,9 @@ export function buildRuntimeReadiness(input: {
         step: "runtime",
       });
       break;
-    case "opencode": {
+    // Pi uses the same provider-keyed API keys that OpenCode saves.
+    case "opencode":
+    case "pi": {
       const parsedModel = parseOpenCodeModelId(model);
       const providerId = parsedModel?.providerId ?? OPENCODE_ZEN_PROVIDER_ID;
       const isZen = providerId === OPENCODE_ZEN_PROVIDER_ID;

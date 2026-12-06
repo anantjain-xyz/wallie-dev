@@ -326,6 +326,17 @@ describe("pipeline filter helpers", () => {
     expect(pipelineDashboardCardStatus(failed)).toBe("failed");
     expect(formatLaneStateSummary([failed])).toBe("1 failed");
   });
+
+  it("treats a rejected session with an active rerun as in progress", () => {
+    const retrying = card(4, BUILD_STAGE_ID, {
+      latestRunId: "run-5",
+      latestRunStatus: "queued",
+      phaseStatus: "rejected",
+    });
+
+    expect(pipelineDashboardCardStatus(retrying)).toBe("in_progress");
+    expect(formatLaneStateSummary([retrying])).toBe("1 in progress");
+  });
 });
 
 describe("PipelinePageClient", () => {
@@ -1049,7 +1060,7 @@ describe("PipelinePageClient", () => {
     const supabase = installSupabaseMock();
     const failedCard = card(4, BUILD_STAGE_ID, {
       latestRunId: "run-4",
-      latestRunStatus: "running",
+      latestRunStatus: "queued",
       phaseStatus: "rejected",
       title: "Broken build",
     });
@@ -1057,7 +1068,9 @@ describe("PipelinePageClient", () => {
     await waitFor(() => expect(supabase.getAgentRunsHandler()).toBeDefined());
 
     const article = screen.getByRole("article");
-    expect(within(article).getByText("Changes requested")).toBeTruthy();
+    expect(within(article).getByText("In progress")).toBeTruthy();
+    expect(within(article).queryByText("Changes requested")).toBeNull();
+    expect(screen.getByText("1 in progress")).toBeTruthy();
     act(() => {
       supabase.getAgentRunsHandler()?.({
         eventType: "UPDATE",
@@ -1066,8 +1079,47 @@ describe("PipelinePageClient", () => {
     });
 
     expect(within(article).getByText("Failed")).toBeTruthy();
+    expect(within(article).queryByText("In progress")).toBeNull();
     expect(within(article).queryByText("Changes requested")).toBeNull();
     expect(screen.getByText("1 failed")).toBeTruthy();
+  });
+
+  it("shows a retried failed run as In progress instead of Changes requested", async () => {
+    const supabase = installSupabaseMock();
+    const failedCard = card(4, BUILD_STAGE_ID, {
+      latestRunId: "run-4",
+      latestRunStatus: "error",
+      phaseStatus: "rejected",
+      title: "Broken build",
+    });
+    render(<PipelinePageClient initialData={initialData([], [failedCard])} />);
+    await waitFor(() => expect(supabase.getAgentRunsHandler()).toBeDefined());
+
+    const article = screen.getByRole("article");
+    expect(within(article).getByText("Failed")).toBeTruthy();
+    expect(screen.getByText("1 failed")).toBeTruthy();
+
+    act(() => {
+      supabase.getAgentRunsHandler()?.({
+        eventType: "INSERT",
+        new: { id: "run-5", session_id: failedCard.id, status: "queued" },
+      });
+    });
+
+    expect(within(article).getByText("In progress")).toBeTruthy();
+    expect(within(article).queryByText("Changes requested")).toBeNull();
+    expect(within(article).queryByText("Failed")).toBeNull();
+    expect(screen.getByText("1 in progress")).toBeTruthy();
+
+    act(() => {
+      supabase.getAgentRunsHandler()?.({
+        eventType: "UPDATE",
+        new: { id: "run-5", session_id: failedCard.id, status: "running" },
+      });
+    });
+
+    expect(within(article).getByText("In progress")).toBeTruthy();
+    expect(within(article).queryByText("Changes requested")).toBeNull();
   });
 
   it("exposes Linear and pull-request destinations as interactive references", () => {

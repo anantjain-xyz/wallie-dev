@@ -34,7 +34,7 @@ export const runTranscriptQuerySchema = z
 
 const count = z.number().int().nonnegative().safe();
 const coverageSchema = z.object({
-  adapter: z.enum(["codex", "claude-code", "cursor", "opencode"]),
+  adapter: z.enum(["codex", "claude-code", "cursor", "opencode", "pi"]),
   limitations: z
     .array(
       z.enum([

@@ -107,6 +107,12 @@ function renderSection({
       <Harness />
     </OverlayProvider>,
   );
+  // From `sm` up the Settings section always shows its form; jsdom has no media queries, so
+  // open it (the onboarding variant has no disclosure).
+  const disclosure = document.querySelector<HTMLDetailsElement>(
+    "details[data-settings-disclosure]",
+  );
+  if (disclosure) disclosure.open = true;
 
   return { onDraftStateChange, onSettingsChange, setFlashMessage };
 }

@@ -414,6 +414,35 @@ describe("ShellHeader", () => {
     expect(mocked.replace).not.toHaveBeenCalled();
   });
 
+  it("seeds the New session dialog with sorted active factories while revalidating", async () => {
+    const pending = Promise.withResolvers<FactorySelectionOption[]>();
+    clientMocks.loadSessionCreationFactoriesFromClient.mockReturnValue(pending.promise);
+    const reversed = [
+      { id: "other-factory", name: "Mobile", isDefault: false, status: "active" },
+      { ...creationFactory, isDefault: true, status: "active", canManage: true },
+      { id: "archived-factory", name: "Archived", isDefault: false, status: "archived" },
+    ] satisfies FactorySelectionOption[];
+    mocked.pathname = "/w/acme-corp/sessions";
+    mocked.searchParams = new URLSearchParams("factory=all");
+    mountShell({ factories: reversed, viewerId: "optimistic-shell" });
+
+    const trigger = screen.getByRole("button", { name: "New session" });
+    fireEvent.focus(trigger);
+    fireEvent.click(trigger);
+    await screen.findByLabelText("Prompt");
+    const dialog = screen.getByRole("dialog", { name: "New session" });
+    const picker = within(dialog).getByRole("combobox", { name: "Factory" });
+    expect(within(dialog).queryByText("Loading factories…")).not.toBeInTheDocument();
+    expect(picker).toHaveTextContent("Choose a factory");
+
+    fireEvent.click(picker);
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      creationFactory.name,
+      "Mobile",
+    ]);
+    await act(async () => pending.resolve(reversed));
+  });
+
   it("keeps Runtime & Releases current on the page and both existing setup bookmarks", async () => {
     mocked.pathname = "/w/acme-corp/settings/factory-definition";
     mocked.searchParams = new URLSearchParams("factory=factory-1");

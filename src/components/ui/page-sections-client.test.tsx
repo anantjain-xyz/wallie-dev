@@ -113,4 +113,40 @@ describe("PinnedBar", () => {
     unmount();
     expect(document.documentElement.style.scrollPaddingBlockStart).toBe("");
   });
+
+  it("pins to the bottom on phones and pads the page by its height", () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const realGetComputedStyle = window.getComputedStyle;
+    vi.spyOn(window, "getComputedStyle").mockImplementation(
+      (element, pseudo) =>
+        ({ ...realGetComputedStyle(element, pseudo), position: "fixed" }) as CSSStyleDeclaration,
+    );
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      height: 72.4,
+    } as DOMRect);
+    const root = document.documentElement;
+    const { unmount } = render(
+      <PinnedBar>
+        <p>Status</p>
+      </PinnedBar>,
+    );
+    expect(screen.getByText("Status").parentElement).toHaveClass(
+      "max-md:fixed",
+      "max-md:bottom-0",
+      "max-md:pb-[max(0.5rem,env(safe-area-inset-bottom))]",
+    );
+    expect(root.style.getPropertyValue("--wallie-pinned-bar-height")).toBe("73px");
+    expect(root.style.scrollPaddingBlockEnd).toBe("89px");
+    expect(root.style.scrollPaddingBlockStart).toBe("");
+    unmount();
+    expect(root.style.getPropertyValue("--wallie-pinned-bar-height")).toBe("");
+    expect(root.style.scrollPaddingBlockEnd).toBe("");
+    vi.restoreAllMocks();
+  });
 });
