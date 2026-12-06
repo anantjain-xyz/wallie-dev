@@ -19,6 +19,7 @@ export function TranscriptRow({
   code = false,
   createdAt,
   label,
+  output = false,
   sequence,
   text,
   truncated = false,
@@ -27,6 +28,11 @@ export function TranscriptRow({
   code?: boolean;
   createdAt: string;
   label: string;
+  /**
+   * Tool input or output: on phones its long lines scroll inside a bounded block
+   * instead of wrapping into a column of fragments.
+   */
+  output?: boolean;
   sequence?: number;
   text?: string;
   truncated?: boolean;
@@ -47,7 +53,13 @@ export function TranscriptRow({
         {truncated ? <span className="type-annotation text-warning">Shortened</span> : null}
       </div>
       {text ? (
-        <p className="type-body mt-1 max-w-[70ch] whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
+        <p
+          className={cn(
+            "type-body mt-1 max-w-[70ch] whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]",
+            output &&
+              "max-sm:max-h-60 max-sm:overflow-auto max-sm:rounded-[6px] max-sm:bg-control-hover max-sm:p-2 max-sm:font-mono max-sm:text-[13px] max-sm:leading-5 max-sm:whitespace-pre max-sm:[overflow-wrap:normal]",
+          )}
+        >
           {code ? (
             <code className="type-code" translate="no">
               {text}

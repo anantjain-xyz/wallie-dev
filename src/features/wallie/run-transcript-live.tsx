@@ -504,6 +504,7 @@ function TranscriptLine({ entry }: { entry: RunTranscriptEntry }) {
       code={entry.kind === "tool_call"}
       createdAt={entry.createdAt}
       label={label}
+      output={entry.kind === "tool_call" || entry.kind === "tool_result"}
       sequence={entry.sequence}
       text={text}
       truncated={entry.truncated}
