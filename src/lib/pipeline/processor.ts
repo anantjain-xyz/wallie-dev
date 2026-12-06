@@ -1852,6 +1852,28 @@ async function runStage(input: {
     },
   );
   if (completeError) throw completeError;
+  if (completed) {
+    // The checkpoint, artifact, run, completion history, and job are already
+    // durably committed and the coding sandbox is stopped. Drive canonical PR
+    // synchronization now so the session becomes reviewable without waiting for
+    // maintenance; an abort or GitHub error must never fail the completed run.
+    try {
+      const prSignal = signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(60_000)])
+        : AbortSignal.timeout(60_000);
+      const prResult = await drainCanonicalPullRequests(admin, {
+        sessionId: session.id,
+        limit: 1,
+        timeoutMs: 60_000,
+        signal: prSignal,
+      });
+      if (prResult.failed > 0 || prSignal.aborted) {
+        await wakeWorker().catch(() => undefined);
+      }
+    } catch {
+      await wakeWorker().catch(() => undefined);
+    }
+  }
   return { jobId: job.id, processed: true, result: completed ? "success" : "idle", runId };
 }
 
@@ -1885,7 +1907,7 @@ async function publishArtifact(input: {
   throwIfAborted(input.signal);
 
   // The checkpoint, artifact, run and job are already durably committed. Record
-  // the progress and completion entries before driving PR synchronization so an
+  // the progress and completion entries before PR synchronization runs so an
   // abort during that durable outbox work cannot drop either history entry.
   await persistRunMessage(admin, runId, session.workspace_id, {
     kind: "worker_progress",
@@ -1896,24 +1918,6 @@ async function publishArtifact(input: {
     kind: "worker_completion",
     messageMd: `${stage.name} run completed`,
   });
-
-  // The session stays in progress until canonical PR synchronization settles,
-  // so drive that durable outbox immediately instead of waiting for maintenance.
-  try {
-    const prSignal = input.signal
-      ? AbortSignal.any([input.signal, AbortSignal.timeout(60_000)])
-      : AbortSignal.timeout(60_000);
-    await drainCanonicalPullRequests(admin, {
-      sessionId: session.id,
-      limit: 1,
-      timeoutMs: 60_000,
-      signal: prSignal,
-    });
-  } catch {
-    // PR synchronization is durable and retried by maintenance. A deferred or
-    // failed GitHub call must never fail the already-adopted agent attempt.
-    await wakeWorker().catch(() => undefined);
-  }
 
   return "published";
 }

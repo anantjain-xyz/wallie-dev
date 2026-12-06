@@ -53,10 +53,10 @@ export async function publishSessionCheckpoint(input: {
     runId: input.runId,
     limit: 1,
     signal: input.signal,
-    // The processor drives canonical PR synchronization immediately after
-    // adoption. Keep that work off the awaited path so a caller abort during
-    // PR publication cannot prevent this read of the already-committed receipt.
-    prDrain: "detach",
+    // Callers drive canonical PR synchronization after reading this committed
+    // receipt. Skipping PR drain here prevents an abort during PR work from
+    // hiding adoption and avoids a duplicate concurrent PR claim.
+    prDrain: "skip",
   });
   const controller = new AbortController();
   const signal = controller.signal;
@@ -68,6 +68,7 @@ export async function publishSessionCheckpoint(input: {
       5_000,
     );
   });
+  let status: string | undefined;
   try {
     const { data, error: readError } = await Promise.race([
       input.admin
@@ -82,17 +83,16 @@ export async function publishSessionCheckpoint(input: {
       aborted,
     ]);
     if (readError) throw new CheckpointPublicationPendingError();
-    return data?.status === "adopted"
-      ? "adopted"
-      : data?.status === "stale" || !data
-        ? "stale"
-        : "pending";
+    status = data?.status;
   } catch {
     throw new CheckpointPublicationPendingError();
   } finally {
     clearTimeout(timer);
     controller.abort();
   }
+  if (status === "adopted") return "adopted";
+  input.signal?.throwIfAborted();
+  return status === "stale" || !status ? "stale" : "pending";
 }
 
 async function assertPublicationClaim(
@@ -208,7 +208,7 @@ export async function drainCheckpointPublications(
     limit?: number;
     timeoutMs?: number;
     signal?: AbortSignal;
-    prDrain?: "await" | "detach";
+    prDrain?: "await" | "skip";
   } = {},
 ) {
   const result = { adopted: 0, failed: 0 };
@@ -271,18 +271,15 @@ export async function drainCheckpointPublications(
       if (!(await Promise.race([work, aborted]))) break;
       result.adopted++;
       const adopted = publication as CheckpointPublication | null;
-      if (adopted) {
-        // Crash-recovered adoptions must publish the canonical PR immediately
-        // instead of waiting for the next maintenance tick. Callers that need
-        // the receipt read unblocked can detach this durable outbox work.
-        const drain = drainCanonicalPullRequests(admin, {
+      if (adopted && options.prDrain !== "skip") {
+        // Crash-recovered adoptions publish the canonical PR immediately unless
+        // the caller owns canonical PR drainage separately.
+        await drainCanonicalPullRequests(admin, {
           sessionId: adopted.session_id,
           limit: 1,
           timeoutMs: 60_000,
           signal: options.signal,
         }).catch(() => undefined);
-        if (options.prDrain === "detach") void drain;
-        else await drain;
       }
     } catch (error) {
       result.failed++;

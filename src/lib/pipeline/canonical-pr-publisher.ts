@@ -193,18 +193,26 @@ export async function drainCanonicalPullRequests(
 ) {
   const result = { processed: 0, failed: 0 };
   // A batch drain enforces the bounded fallback even for rows in backoff.
-  if (!options.sessionId) {
+  if (!options.sessionId && !options.signal?.aborted) {
     // The sweep is best-effort and must never delay the claim loop behind a
     // stalled RPC. Bound it with its own deadline even when no caller signal
-    // is supplied.
+    // is supplied, and race the abort signal in case the transport ignores it.
     const sweep = new AbortController();
+    const sweepSignal = options.signal
+      ? AbortSignal.any([sweep.signal, options.signal])
+      : sweep.signal;
     const sweepTimeout = setTimeout(() => sweep.abort(), options.timeoutMs ?? 90_000);
+    const sweepAborted = new Promise<never>((_, reject) => {
+      const abort = () =>
+        reject(sweepSignal.reason ?? new Error("Pending PR review sweep timed out."));
+      sweepSignal.addEventListener("abort", abort, { once: true });
+      if (sweepSignal.aborted) abort();
+    });
     try {
-      await admin
-        .rpc("release_expired_pending_pr_reviews")
-        .abortSignal(
-          options.signal ? AbortSignal.any([sweep.signal, options.signal]) : sweep.signal,
-        );
+      await Promise.race([
+        admin.rpc("release_expired_pending_pr_reviews").abortSignal(sweepSignal),
+        sweepAborted,
+      ]);
     } catch {
       // The sweep is best-effort; a failure must not block the drain batch.
     } finally {

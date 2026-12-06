@@ -130,7 +130,7 @@ grant execute on function internal.promote_session_pending_review(uuid) to servi
 -- message when canonical PR synchronization must settle first.
 create or replace function internal.publish_session_job_attempt_without_conversation(
   p_job_id uuid, p_attempt_count integer, p_run_id uuid, p_expected_artifact_version integer,
-  p_artifact_json text, p_deadline_at timestamptz
+  p_artifact_json text, p_deadline_at timestamptz default null
 ) returns boolean language plpgsql security invoker set search_path = '' as $$
 declare s public.sessions%rowtype; j public.agent_jobs%rowtype; r public.agent_runs%rowtype;
   next_version integer; published_artifact_id uuid; defer_review boolean;
@@ -728,8 +728,9 @@ begin
           or sync.pending_review_since <= clock_timestamp() - interval '5 minutes')
       for update skip locked;
     if not found then continue; end if;
-    perform internal.promote_session_pending_review(candidate.session_id);
-    released := released + 1;
+    if internal.promote_session_pending_review(candidate.session_id) then
+      released := released + 1;
+    end if;
   end loop;
   return released;
 end;

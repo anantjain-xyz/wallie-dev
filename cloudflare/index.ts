@@ -166,7 +166,7 @@ export class Dispatcher extends DurableObject<Env> {
             .lte("next_attempt_at", new Date().toISOString())
             .limit(1)
         : undefined;
-    if (duePrSync?.data?.length) void this.drainPendingPullRequests(admin);
+    if (duePrSync?.data?.length) this.drainPendingPullRequests(admin);
     if (
       (config.WALLIE_WORKER_DISPATCH_ENABLED === "true" && active.data?.length) ||
       auth.data?.length ||
@@ -177,14 +177,18 @@ export class Dispatcher extends DurableObject<Env> {
 
   private drainPendingPullRequests(admin: ReturnType<typeof createSupabaseAdminClient>) {
     if (this.activePrDrain) return this.activePrDrain;
-    const drain = drainCanonicalPullRequests(admin, { limit: 3 })
-      .catch(() => {
-        console.warn("[cloudflare-dispatch] canonical PR drain deferred");
-      })
+    const drain: Promise<void> = drainCanonicalPullRequests(admin, { limit: 3 })
+      .then(
+        () => undefined,
+        () => {
+          console.warn("[cloudflare-dispatch] canonical PR drain deferred");
+        },
+      )
       .finally(() => {
         this.activePrDrain = undefined;
       });
     this.activePrDrain = drain;
+    this.ctx.waitUntil(drain);
     return drain;
   }
 
