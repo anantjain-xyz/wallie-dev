@@ -26,7 +26,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useLiveRegion } from "@/components/ui/live-region";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+import { MultiSelectField } from "@/components/ui/multi-select-field";
+import {
+  Select,
+  SelectContent,
+  SelectField,
+  SelectItem,
+  SelectTrigger,
+} from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
 
@@ -41,6 +48,20 @@ const sheetStatuses = [
   "Cancelled",
   "Archived",
 ] as const;
+const repositoryOptions = [
+  "acme-corp/api-service",
+  "acme-corp/webapp",
+  "acme-corp/mobile",
+  "acme-corp/infrastructure",
+  "acme-corp/docs",
+].map((value) => ({ label: value, value }));
+const stageOptions = [
+  { description: "Write the plan", label: "Plan", value: "plan" },
+  { description: "Implement it", label: "Build", value: "build" },
+  { description: "Check the change", label: "Review", value: "review" },
+  { description: "Merge and deploy", label: "Land", value: "land" },
+];
+const moveTargets = ["Plan", "Build", "Review", "Land", "Backlog", "Done"] as const;
 
 export function UiPrimitivesShowcase() {
   const { announce } = useLiveRegion();
@@ -48,6 +69,8 @@ export function UiPrimitivesShowcase() {
   const [theme, setTheme] = useState<(typeof themes)[number]>("light");
   const [reducedMotion, setReducedMotion] = useState(false);
   const [selection, setSelection] = useState("build");
+  const [repository, setRepository] = useState("acme-corp/webapp");
+  const [stages, setStages] = useState<string[]>(stageOptions.map((stage) => stage.value));
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -271,6 +294,53 @@ export function UiPrimitivesShowcase() {
                 <SelectItem value="land">Land</SelectItem>
               </SelectContent>
             </Select>
+          </ShowcaseCard>
+
+          <ShowcaseCard
+            description="Below 640px fields pick from a bottom sheet titled with their label."
+            title="Select field"
+          >
+            <div className="space-y-4">
+              <SelectField
+                label="Repository"
+                onValueChange={setRepository}
+                options={repositoryOptions}
+                value={repository}
+              />
+              <MultiSelectField
+                description="Uncheck stages to skip them."
+                emptyMessage="This pipeline has no stages."
+                error={stages.length === 0 ? "Select at least one stage." : undefined}
+                id="showcase-stages"
+                label="Stages"
+                onValuesChange={setStages}
+                options={stageOptions}
+                summary={
+                  stages.length === stageOptions.length
+                    ? `All ${stageOptions.length} stages`
+                    : `${stages.length} of ${stageOptions.length} stages`
+                }
+                values={stages}
+              />
+            </div>
+          </ShowcaseCard>
+
+          <ShowcaseCard
+            description="Longer menus opt into the bottom sheet below 640px."
+            title="Menu sheet"
+          >
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button className="ui-button" type="button">
+                  Move session
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent label="Move session to" presentation="sheet">
+                {moveTargets.map((target) => (
+                  <DropdownMenuItem key={target}>{target}</DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </ShowcaseCard>
 
           <ShowcaseCard
