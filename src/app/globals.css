@@ -5,6 +5,30 @@
 /* The exact complement of pipeline-wide: the one-stage-at-a-time Board. */
 @custom-variant pipeline-narrow (@media not all and (min-width: 48rem) and (min-height: 32rem));
 
+/* Inline session status (sessionInlineStatusClass): one class instead of six arbitrary variants,
+   because it repeats on every Board, List and Inbox row and those documents have byte budgets. */
+@utility session-inline-status {
+  & > span {
+    white-space: normal;
+  }
+  & > svg {
+    position: relative;
+    top: calc(var(--spacing) * 0.5);
+  }
+  &[data-tone="attention"] > svg {
+    color: var(--color-accent);
+  }
+  &[data-tone="danger"] > svg {
+    color: var(--color-danger);
+  }
+  &[data-tone="success"] > svg {
+    color: var(--color-success);
+  }
+  &[data-tone="warning"] > svg {
+    color: var(--color-warning);
+  }
+}
+
 /* Narrow Board lanes and cards (below pipeline-wide): one edge-to-edge lane without its header
    (the stage strip names it) and two-line cards. Selectors instead of utilities keep the board
    document under its byte budget, and being unlayered they override the desktop utilities. The
