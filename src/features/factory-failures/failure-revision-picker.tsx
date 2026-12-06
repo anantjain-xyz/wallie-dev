@@ -89,7 +89,10 @@ export function FailureRevisionPicker({
         {pending ? "Loading older revisions…" : loaded.length ? "Older revisions added." : ""}
       </span>
       {failed ? (
-        <span className="type-secondary basis-full text-muted" role="alert">
+        <span
+          className="type-secondary col-span-full basis-full text-muted max-sm:w-0 max-sm:min-w-full"
+          role="alert"
+        >
           Couldn’t load older revisions. Open the list and try again.
         </span>
       ) : null}

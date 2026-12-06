@@ -197,4 +197,43 @@ describe("prepareSessionSandbox", () => {
       }),
     ).rejects.toThrow("stdout: Node version is unsupported");
   });
+
+  it.each(["e2b", "daytona", "vercel"] as const)(
+    "enables pnpm through Corepack when missing on %s sandboxes",
+    async (provider) => {
+      const exec = vi.fn<SandboxHandle["exec"]>(async () => ({
+        exitCode: Promise.resolve(0),
+        kill: vi.fn(),
+        logs: async function* () {},
+        output: async () => ({ stderr: "", stdout: "" }),
+      }));
+      const handle = {
+        exec,
+        id: "sandbox-1",
+        readFile: vi.fn(),
+        repoPath: "/home/user/wallie/repo",
+        stop: vi.fn(),
+        writeFile: vi.fn(),
+      } satisfies SandboxHandle;
+
+      await prepareSessionSandbox({
+        handle,
+        provider,
+        repoAlreadyCloned: true,
+        request: {
+          agentProvider: "opencode",
+          baseBranch: "main",
+          branch: "wallie/test",
+          installationToken: "gh-secret",
+          repoFullName: "acme/app",
+          sessionId: "session-1",
+        },
+      });
+
+      const setupScript = exec.mock.calls[0]?.[1]?.[1] ?? "";
+      expect(setupScript).toContain("command -v pnpm >/dev/null 2>&1");
+      expect(setupScript).toContain('"$corepack_bin" enable pnpm');
+      expect(setupScript).toContain('sudo env PATH="$PATH" "$corepack_bin" enable pnpm');
+    },
+  );
 });

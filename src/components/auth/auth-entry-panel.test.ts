@@ -40,7 +40,7 @@ describe("AuthEntryPanel", () => {
     expect(html).toContain('aria-describedby="email-delivery"');
     expect(html).toContain('autoComplete="email"');
     expect(html).toContain('inputMode="email"');
-    expect(html).toContain('class="grid gap-3"');
+    expect(html).toContain('class="grid gap-4"');
     expect(html).toContain("ui-button-primary min-h-11 w-full");
     expect(html).toContain("Back to Wallie");
   });
@@ -140,6 +140,24 @@ describe("AuthEntryPanel", () => {
     expect(
       renderPanel({ canUseEmailCode: true, captchaSiteKey: "site-key", statusCode: "check_email" }),
     ).not.toContain('name="captchaToken"');
+  });
+
+  it("renders the hCaptcha notice once beneath the card on the email step", () => {
+    const html = renderPanel({ captchaSiteKey: "site-key" });
+
+    expect(countMatches(html, "Protected by hCaptcha.")).toBe(1);
+    expect(html.indexOf("Protected by hCaptcha.")).toBeGreaterThan(html.indexOf("</form>"));
+    expect(html).toContain('href="https://www.hcaptcha.com/privacy"');
+    expect(html).toContain('href="https://www.hcaptcha.com/terms"');
+    expect(html).toContain('target="_blank"');
+    expect(html).toContain('rel="noopener noreferrer"');
+  });
+
+  it("omits the hCaptcha notice without a site key or on the code step", () => {
+    expect(renderPanel()).not.toContain("Protected by hCaptcha.");
+    expect(
+      renderPanel({ canUseEmailCode: true, captchaSiteKey: "site-key", statusCode: "check_email" }),
+    ).not.toContain("Protected by hCaptcha.");
   });
 
   it("offers the same address again after a failed security check", () => {

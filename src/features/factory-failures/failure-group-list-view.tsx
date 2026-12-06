@@ -61,6 +61,9 @@ function hasPendingProposal(cohort: FailureCohortSummary, pending: PendingPropos
   return !cohort.partition && (pending?.byCohort.get(cohort.id) ?? 0) > 0;
 }
 
+/** Below sm the verdict keeps its headline and action; the detail sentence waits for wider screens. */
+const verdictPhoneClass = "max-sm:[&>p]:hidden";
+
 function ListVerdict({
   overview,
   agentNames,
@@ -73,10 +76,15 @@ function ListVerdict({
     return (
       <Verdict
         action={
-          <Link className="ui-button-primary" href={groupHref(largestReady.id)} prefetch={false}>
+          <Link
+            className="ui-button-primary max-sm:w-full"
+            href={groupHref(largestReady.id)}
+            prefetch={false}
+          >
             Open {title}
           </Link>
         }
+        className={verdictPhoneClass}
         detail={`It has ${pluralize(largestReady.failure_count, "failed run")} from ${
           agentNames.get(largestReady.agent_id) ?? "an agent whose name is unavailable"
         }, ${pluralize(largestReady.support_count, "session")} with evidence and ${failureGroupConfigurations(
@@ -99,10 +107,15 @@ function ListVerdict({
   return (
     <Verdict
       action={
-        <Link className="ui-button-primary" href={groupHref(largest.id)} prefetch={false}>
+        <Link
+          className="ui-button-primary max-sm:w-full"
+          href={groupHref(largest.id)}
+          prefetch={false}
+        >
           Open {title}
         </Link>
       }
+      className={verdictPhoneClass}
       detail={`A group is ready once enough sessions have evidence and every run used one configuration. The largest open group, ${title}, has ${pluralize(
         largest.failure_count,
         "failed run",
@@ -117,6 +130,13 @@ function ListVerdict({
   );
 }
 
+/*
+ * Below sm the page goes from the verdict straight to the groups. The size
+ * tiles and next steps repeat what the verdict, the row statuses and the
+ * list foot already say, so they wait for wider screens.
+ */
+const phoneHiddenClass = "max-sm:hidden";
+
 function HowMuchIsFailing({
   overview,
   pending,
@@ -127,6 +147,7 @@ function HowMuchIsFailing({
   const open = overview.groups.filter(isOpenFailureGroup);
   return (
     <ContentSection
+      className={phoneHiddenClass}
       description="All time, for the groups that match the filters."
       headingId="failure-groups-size"
       id="size"
@@ -217,6 +238,7 @@ function WhatToDoNext({
   ).length;
   return (
     <ContentSection
+      className={phoneHiddenClass}
       description="Largest ready group first. Each one needs a decision: request a diagnosis, split it or dismiss it."
       headingId="failure-groups-next"
       id="next"
@@ -326,6 +348,67 @@ function GroupRow({
   );
 }
 
+/**
+ * One group as a two-line row on phones, in place of the table: name and
+ * failed runs, then context (or, for an inconclusive group, why) and status.
+ * The whole row is the link; its name reads in the same order.
+ */
+function GroupPhoneRow({
+  cohort,
+  agentNames,
+  pending,
+  groupHref,
+}: {
+  cohort: FailureCohortSummary;
+  agentNames: ReadonlyMap<string, string>;
+  pending: PendingProposals | null;
+  groupHref: (cohortId: string) => string;
+}) {
+  const title = failureGroupTitle(cohort);
+  const context = `${agentNames.get(cohort.agent_id) ?? "Agent unavailable"} · ${taskText(cohort)}`;
+  const proposal = hasPendingProposal(cohort, pending);
+  const reasons =
+    isOpenFailureGroup(cohort) && !proposal && cohort.qualification !== "qualified"
+      ? failureGroupReasons(cohort)
+      : [];
+  return (
+    <li className="border-b border-border last:border-b-0">
+      <Link
+        className="flex min-h-[72px] flex-col justify-center gap-1 px-4 py-2.5 transition-colors hover:bg-control-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+        href={groupHref(cohort.id)}
+        prefetch={false}
+      >
+        <span className="flex items-baseline gap-3">
+          <span
+            className={cn(
+              "type-body line-clamp-2 min-w-0 flex-1 font-semibold text-foreground [overflow-wrap:anywhere]",
+              titleIsCode(cohort) && "font-mono",
+            )}
+          >
+            {title}
+          </span>
+          <span className="sr-only"> · </span>
+          <span className="type-body flex-none font-semibold tabular-nums text-foreground">
+            {formatCount(cohort.failure_count)}
+            <span className="sr-only"> failed runs</span>
+          </span>
+        </span>
+        <span className="type-secondary flex items-center gap-3 text-muted">
+          <span className="sr-only"> · </span>
+          <span className="min-w-0 flex-1 truncate">
+            {reasons.length ? reasons.join(" · ") : context}
+          </span>
+          {reasons.length ? <span className="sr-only"> · {context}</span> : null}
+          <span className="sr-only"> · </span>
+          <span className="flex-none">
+            <FailureGroupStatus cohort={cohort} proposalToReview={proposal} />
+          </span>
+        </span>
+      </Link>
+    </li>
+  );
+}
+
 function GroupTable({
   overview,
   agentNames,
@@ -346,7 +429,25 @@ function GroupTable({
       title={tableTitles[disposition ?? "all"]}
     >
       <section aria-label="Failure groups" className="ui-sheet">
-        <div className="relative overflow-x-auto">
+        <div
+          aria-hidden="true"
+          className={cn(failureHeadRowClass, "flex justify-between px-4 py-2.5 sm:hidden")}
+        >
+          <span>Group</span>
+          <span>Failed runs</span>
+        </div>
+        <ul className="sm:hidden" role="list">
+          {overview.groups.map((cohort) => (
+            <GroupPhoneRow
+              agentNames={agentNames}
+              cohort={cohort}
+              groupHref={groupHref}
+              key={cohort.id}
+              pending={pending}
+            />
+          ))}
+        </ul>
+        <div className="relative overflow-x-auto max-sm:hidden">
           <table className={failureTableClass}>
             <thead>
               <tr className={failureHeadRowClass}>

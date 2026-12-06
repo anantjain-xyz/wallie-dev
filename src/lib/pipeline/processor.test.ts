@@ -5893,7 +5893,7 @@ describe("processPipelineJob (generic stage runner)", () => {
       '{"version":1,"commands":[]}',
       "rendered prompt",
       ...(testCase.provider === "opencode"
-        ? ['{"mcp":{},"permission":{"external_directory":{"/tmp/*":"allow"}}}\n']
+        ? ['{"mcp":{},"permission":{"external_directory":"allow"}}\n']
         : []),
     ]);
     expect(

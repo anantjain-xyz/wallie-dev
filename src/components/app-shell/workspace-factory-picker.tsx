@@ -87,7 +87,11 @@ export function WorkspaceFactoryPicker({
       />
     );
   return (
-    <div className="flex min-w-0 items-center gap-0.5 sm:max-w-60" data-shell-factory="">
+    // On the one-row phone header the factory label gives up width before the workspace name.
+    <div
+      className="flex min-w-0 items-center gap-0.5 max-sm:shrink-[2] sm:max-w-60"
+      data-shell-factory=""
+    >
       <span aria-hidden="true" className="select-none px-0.5 text-sm font-light text-border-strong">
         /
       </span>

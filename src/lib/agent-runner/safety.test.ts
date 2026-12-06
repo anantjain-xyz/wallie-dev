@@ -9,12 +9,13 @@ import { ClaudeCodeRunner } from "./claude-code";
 import { CodexRunner } from "./codex";
 import { CursorRunner } from "./cursor";
 import { OpenCodeRunner } from "./opencode";
+import { PiRunner } from "./pi";
 import { AgentOutputSafety } from "./safety";
 import type { AgentEvent, AgentRunner } from "./types";
 
 const providerSecret = "synthetic-provider-credential";
 const githubSecret = "synthetic-github-token";
-const providers = ["codex", "claude-code", "cursor", "opencode"] as const;
+const providers = ["codex", "claude-code", "cursor", "opencode", "pi"] as const;
 
 function runnerFor(provider: AgentProvider, secret = providerSecret): AgentRunner {
   switch (provider) {
@@ -35,6 +36,8 @@ function runnerFor(provider: AgentProvider, secret = providerSecret): AgentRunne
       });
     case "opencode":
       return new OpenCodeRunner({ loadAuth: async () => ({ credential: { secret } }) });
+    case "pi":
+      return new PiRunner({ loadCredential: async () => ({ secret }) });
   }
 }
 
@@ -47,6 +50,11 @@ function textLine(provider: AgentProvider, text: string): string {
       return JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text }] } });
     case "opencode":
       return JSON.stringify({ type: "text", part: { text } });
+    case "pi":
+      return JSON.stringify({
+        type: "message_end",
+        message: { role: "assistant", content: [{ type: "text", text }], stopReason: "stop" },
+      });
   }
 }
 

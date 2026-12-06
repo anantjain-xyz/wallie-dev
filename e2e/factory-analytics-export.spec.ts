@@ -4,6 +4,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
 import { signInViaMagicLink } from "./helpers/auth";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
+import { switchThemeOnPhone } from "./helpers/theme";
 
 async function capture(page: Page, info: TestInfo, name: string) {
   await page.evaluate(async () => {
@@ -114,7 +115,7 @@ test("Analytics downloads both formats from the same authorized frozen cohort", 
     expect((await page.request.get(sibling)).status()).toBe(404);
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Switch to dark mode" }).click();
+    await switchThemeOnPhone(page, "dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await capture(page, info, "02-analytics-export-mobile.png");
   } finally {
