@@ -110,7 +110,8 @@ export function KeyboardShortcutsDialog({
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent
-        bodyClassName="max-h-[min(70svh,32rem)] space-y-4 overflow-y-auto overscroll-contain"
+        bodyClassName="-mx-1 min-h-0 max-h-[min(70svh,32rem)] space-y-4 overflow-x-hidden overflow-y-auto overscroll-contain px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex flex-col overflow-hidden"
         data-wallie-shortcuts-dialog=""
         onCloseAutoFocus={(event) => {
           if (!previouslyFocused?.isConnected) return;
