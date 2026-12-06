@@ -2121,6 +2121,213 @@
   }
 }
 
+/* Select, multi-select and menu sheets on phones. Below `sm` the shared `Select` listbox, an
+   expanded `MultiSelectField` and `DropdownMenuContent presentation="sheet"` dock to the bottom of
+   the visual viewport with the dialog sheet's chrome: backdrop, grab handle, title row, 48px rows,
+   safe-area padding. Unlayered so it wins over the coarse-pointer 44px floor, caller width
+   utilities and the popovers' inline placement (hence `!important` on the inset). A centred
+   dialog's transform makes it the containing block of anything fixed inside it, so there a sheet
+   could not reach the screen edge: inside one these stay anchored popovers. Inside a
+   `variant="sheet"` dialog they stack over the dialog sheet. */
+.ui-popup-sheet-backdrop,
+.ui-popup-sheet-header,
+.ui-multi-select-sheet-footer {
+  display: none;
+}
+
+@media (width < 40rem) {
+  .ui-popup-sheet-backdrop:not([hidden]):not(.ui-dialog-content:not(.ui-dialog-sheet) *) {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-overlay-backdrop);
+    display: block;
+    background: var(--overlay-backdrop);
+    touch-action: none;
+    animation: wallie-overlay-fade-in var(--overlay-motion-duration) var(--overlay-motion-easing);
+  }
+
+  :is(.ui-select-sheet, .ui-multi-select-options):not(.ui-dialog-content:not(.ui-dialog-sheet) *) {
+    position: fixed !important;
+    inset: auto 0 var(--wallie-visual-viewport-bottom-offset) !important;
+    z-index: var(--z-overlay-content);
+  }
+
+  /* Radix positions the menu's wrapper; dock the wrapper instead of the menu itself. */
+  [data-radix-popper-content-wrapper]:has(> .ui-menu-sheet) {
+    inset: auto 0 var(--wallie-visual-viewport-bottom-offset) !important;
+    min-width: 0 !important;
+    transform: none !important;
+  }
+
+  :is(.ui-select-sheet, .ui-menu-sheet, .ui-multi-select-options:not([hidden])):not(
+    .ui-dialog-content:not(.ui-dialog-sheet) *
+  ) {
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    max-height: calc(var(--wallie-visual-viewport-height) * 0.7);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-top: 3.5rem;
+    margin: 0;
+    border: 0 solid var(--border);
+    border-top-width: 1px;
+    border-radius: var(--overlay-radius) var(--overlay-radius) 0 0;
+    background: var(--surface-overlay);
+    padding: 0 0 env(safe-area-inset-bottom);
+    color: var(--foreground);
+    box-shadow: var(--shadow-elevated);
+    animation: wallie-sheet-enter var(--overlay-motion-duration) var(--overlay-motion-easing);
+  }
+
+  :is(.ui-select-sheet, .ui-menu-sheet, .ui-multi-select-options):not(
+      .ui-dialog-content:not(.ui-dialog-sheet) *
+    )
+    > .ui-popup-sheet-header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    height: 3.5rem;
+    flex-direction: column;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-overlay);
+    padding-inline: 16px;
+  }
+
+  .ui-popup-sheet-header::before {
+    width: 36px;
+    height: 4px;
+    flex-shrink: 0;
+    align-self: center;
+    margin-block: 8px;
+    border-radius: 999px;
+    background: var(--border-strong);
+    content: "";
+  }
+
+  .ui-popup-sheet-title {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.5rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ui-multi-select-sheet-count {
+    margin-left: 8px;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 400;
+  }
+
+  :is(.ui-select-sheet, .ui-menu-sheet):not(.ui-dialog-content:not(.ui-dialog-sheet) *)
+    :is(.ui-select-item, .ui-menu-item) {
+    min-height: 48px;
+    gap: 12px;
+    border-bottom: 1px solid var(--border);
+    border-radius: 0;
+    padding: 12px 16px;
+    font-size: 0.9375rem;
+    line-height: 1.375rem;
+  }
+
+  /* The selected check moves to the end of the row, clear of the label. */
+  .ui-select-sheet:not(.ui-dialog-content:not(.ui-dialog-sheet) *)
+    .ui-select-item:not([data-indicator="end"]) {
+    padding-right: 52px;
+  }
+
+  .ui-select-sheet:not(.ui-dialog-content:not(.ui-dialog-sheet) *) .ui-select-item-check {
+    inset: auto 16px auto auto;
+    color: var(--accent);
+  }
+
+  .ui-select-sheet:not(.ui-dialog-content:not(.ui-dialog-sheet) *) .ui-select-item-check svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  /* Rows are already divided. */
+  .ui-menu-sheet [role="separator"] {
+    display: none;
+  }
+
+  /* Multi-select rows: 48px, label first, a 22px check box at the end. Applies to the sheet and
+     to the inline list a centred dialog keeps, which also stops scrolling inside its own box. */
+  .ui-multi-select-options:not([hidden]) {
+    max-height: none;
+    padding: 0;
+  }
+
+  .ui-multi-select-options li {
+    min-height: 48px;
+    gap: 12px;
+    margin: 0;
+    border-bottom: 1px solid var(--border);
+    padding-inline: 12px;
+    font-size: 0.9375rem;
+    line-height: 1.375rem;
+  }
+
+  .ui-multi-select-options li:last-child {
+    border-bottom: 0;
+  }
+
+  .ui-multi-select-options li > input[type="checkbox"] {
+    order: 1;
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+
+  .ui-multi-select-options li > label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    align-self: stretch;
+    column-gap: 0.25em;
+    padding-block: 12px;
+  }
+
+  .ui-multi-select-options > p {
+    padding: 12px;
+  }
+
+  .ui-multi-select-options:not(.ui-dialog-content:not(.ui-dialog-sheet) *) li {
+    padding-inline: 16px;
+  }
+
+  .ui-multi-select-options:not(.ui-dialog-content:not(.ui-dialog-sheet) *) li:last-child {
+    border-bottom: 1px solid var(--border);
+  }
+
+  .ui-multi-select-options:not(.ui-dialog-content:not(.ui-dialog-sheet) *) > p {
+    padding-inline: 16px;
+  }
+
+  .ui-multi-select-options:not([hidden]):not(.ui-dialog-content:not(.ui-dialog-sheet) *) {
+    padding-bottom: 0;
+  }
+
+  .ui-multi-select-options:not(.ui-dialog-content:not(.ui-dialog-sheet) *)
+    > .ui-multi-select-sheet-footer:not([hidden]) {
+    position: sticky;
+    bottom: 0;
+    display: block;
+    background: var(--surface-overlay);
+    padding: 12px 16px max(12px, env(safe-area-inset-bottom));
+  }
+
+  .ui-multi-select-sheet-footer > .ui-button-primary {
+    min-height: 48px;
+  }
+}
+
 /* iOS Safari zooms the page when a focused field's text is under 16px. Text
    entry stays at least 16px on touch and phone widths, overriding the compact
    sizes features set on fields; desktop keeps them. Fields that already render
