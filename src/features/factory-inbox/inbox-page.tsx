@@ -724,13 +724,16 @@ function InboxRow({
           ) : null}
           <span className="shrink-0 font-mono text-xs">#{item.sessionNumber}</span>
           <span className="min-w-0 truncate">
-            {item.stageName} · Version {item.artifactVersion}
+            {item.stageName} · <span aria-hidden="true">v{item.artifactVersion}</span>
+            <span className="sr-only">Version {item.artifactVersion}</span>
           </span>
           <span className="shrink-0 tabular-nums">
             · <TimeDisplay initialNow={initialNow} value={item.occurredAt} variant="relative" />
           </span>
           {allFactories ? (
-            <span className="min-w-0 shrink-[4] truncate">· {item.factoryName}</span>
+            <span className="min-w-0 shrink-[4] truncate max-[359px]:hidden">
+              · {item.factoryName}
+            </span>
           ) : null}
         </p>
       </div>

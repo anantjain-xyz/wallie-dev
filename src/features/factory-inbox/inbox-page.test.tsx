@@ -208,7 +208,7 @@ describe("FactoryInboxPage", () => {
     const row = (title: string) => screen.getByRole("link", { name: title }).closest("li")!;
     const first = row("Payment integration");
     expect(first.firstElementChild).toHaveClass("max-sm:sr-only");
-    expect(first).toHaveTextContent("#22Verify · Version 3");
+    expect(first).toHaveTextContent("#22Verify · v3Version 3");
     expect(first).not.toHaveTextContent("Blocking ·");
     expect(within(first).getByText("Review")).toHaveAttribute("aria-hidden", "true");
     expect(first.querySelectorAll("a")).toHaveLength(1);
@@ -229,7 +229,7 @@ describe("FactoryInboxPage", () => {
         .getByRole("link", { name: review.title })
         .closest("li")!
         .querySelector("p.sm\\:hidden");
-      expect(phoneMeta).toHaveTextContent(/^#22Verify · Version 3· \S+ ago/);
+      expect(phoneMeta).toHaveTextContent(/^#22Verify · v3Version 3· \S+ ago/);
       if (allFactories) expect(phoneMeta).toHaveTextContent(/ago· Payments$/);
       else expect(phoneMeta).not.toHaveTextContent("Payments");
     },
