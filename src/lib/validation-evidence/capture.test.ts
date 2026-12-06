@@ -684,13 +684,58 @@ describe("trusted validation capture", { timeout: 20_000 }, () => {
     expect(captured.assets.filter((asset) => asset.required)).toHaveLength(1);
   });
 
-  it("distinguishes optional assets and rejects oversized output", async () => {
+  it("does not leak GIT_NO_REPLACE_OBJECTS into validation commands while keeping probes immune", async () => {
+    const checkReplacement = `
+      if (process.env.GIT_NO_REPLACE_OBJECTS) process.exit(2);
+      const { spawnSync } = require('node:child_process');
+      const out = spawnSync('git', ['show', 'HEAD:source.txt'], { encoding: 'utf8' });
+      if (out.status !== 0 || out.stdout !== 'replacement') process.exit(3);
+      process.stdout.write(out.stdout);
+    `;
+    const { sandbox, plan, sha, directory, git } = await fixture([
+      command("unit", `node -e ${shellQuote(checkReplacement)}`),
+    ]);
+    const originalTree = git("rev-parse", `${sha}^{tree}`);
+    await writeFile(join(directory, "source.txt"), "replacement");
+    git("add", "source.txt");
+    git(
+      "-c",
+      "user.name=Fixture",
+      "-c",
+      "user.email=fixture@example.test",
+      "commit",
+      "-qm",
+      "Replacement object",
+    );
+    const replacement = git("rev-parse", "HEAD");
+    git("checkout", "--detach", sha);
+    git("replace", sha, replacement);
+    expect(git("show", "HEAD:source.txt")).toBe("replacement");
+    const captured = await captureValidationEvidence({ sandbox, plan, commitSha: sha });
+    expect(captured.treeSha).toBe(originalTree);
+    expect(captured.records[0]).toMatchObject({
+      status: "passed",
+      exitCode: 0,
+      commitSha: sha,
+      treeSha: originalTree,
+      finalCommitSha: sha,
+      finalTreeSha: originalTree,
+    });
+    expect(captured.assets[0].bytes.toString()).toBe("replacement");
+  });
+
+  it("discards oversized logs without leaking secrets or turning completed commands into errors", async () => {
     const secret = "synthetic-credential-123456789";
     const { sandbox, plan, sha } = await fixture([
       command("optional", "true", [{ ...report, required: false }]),
       command(
-        "excess",
-        `node -e 'process.stdout.write("x".repeat(65530) + "${secret}" + "x".repeat(10000))'`,
+        "excess-pass",
+        `node -e 'process.stdout.write("x".repeat(65530) + "${secret}" + "x".repeat(10000)); require("node:fs").writeFileSync(process.env.WALLIE_EVIDENCE_DIR + "/results.txt", "ok")'`,
+        [report],
+      ),
+      command(
+        "excess-fail",
+        `node -e 'process.stdout.write("x".repeat(65530) + "${secret}" + "x".repeat(10000)); process.exit(3)'`,
       ),
     ]);
     const captured = await captureValidationEvidence({
@@ -699,8 +744,16 @@ describe("trusted validation capture", { timeout: 20_000 }, () => {
       commitSha: sha,
       secrets: [secret],
     });
-    expect(captured.records.map((record) => record.status)).toEqual(["passed", "error"]);
-    expect(captured.assets.find((asset) => asset.key === "excess/log")).toBeUndefined();
+    expect(captured.records.map((record) => [record.key, record.status, record.exitCode])).toEqual([
+      ["optional", "passed", 0],
+      ["excess-pass", "passed", 0],
+      ["excess-fail", "failed", 3],
+    ]);
+    expect(captured.assets.find((asset) => asset.key === "excess-pass/log")).toBeUndefined();
+    expect(captured.assets.find((asset) => asset.key === "excess-fail/log")).toBeUndefined();
+    expect(
+      captured.assets.find((asset) => asset.key === "excess-pass/results")?.bytes.toString(),
+    ).toBe("ok");
     expect(JSON.stringify(captured)).not.toContain(secret.slice(0, 6));
   });
 });
