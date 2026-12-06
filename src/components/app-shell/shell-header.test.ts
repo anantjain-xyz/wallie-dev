@@ -752,20 +752,21 @@ describe("ShellHeader", () => {
     },
   );
 
-  it.each(["resume the preview", "resume after Back", "start after completion"] as const)(
-    "keeps a launch for its pending draft only when choosing to %s",
+  it.each(["resume the preview", "resume after Back"] as const)(
+    "opens a fresh composer while a launch request stays in flight (%s)",
     async (action) => {
       const header = { viewerId: `launch-${action}` };
-      const canonicalUrl = "/w/acme-corp/sessions/42";
-      const pending = Promise.withResolvers<{ canonicalUrl: string; number: number }>();
       const rejected = Object.assign(new Error("Repository unavailable"), {
         creationRejected: true,
       });
       const draft = "Prepare the release checklist";
-      clientMocks.createSessionFromClient
-        .mockReset()
-        .mockReturnValueOnce(pending.promise)
-        .mockRejectedValueOnce(rejected);
+      let pendingReject!: (error: Error) => void;
+      clientMocks.createSessionFromClient.mockReset().mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            pendingReject = reject;
+          }),
+      );
       mockWorkflowSessionOptions();
       mocked.pathname = "/w/acme-corp/sessions";
       mocked.searchParams = new URLSearchParams({
@@ -789,33 +790,75 @@ describe("ShellHeader", () => {
       const back = screen.getByRole("button", { name: /Back to workspace/ });
       if (action !== "resume the preview") fireEvent.click(back);
 
-      if (action === "start after completion") {
-        await act(async () => pending.resolve({ canonicalUrl, number: 42 }));
-        expect(mocked.push).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByRole("button", { name: "New session" }));
-        expect(await screen.findByLabelText("Prompt")).toHaveValue("");
-        expect(await screen.findByRole("combobox", { name: "Workflow" })).toHaveTextContent(
-          "Default pipeline",
-        );
-        return;
-      }
-
+      // New session stays usable: it opens a clean composer rather than forcing
+      // the user back onto the earlier request's preview.
       fireEvent.click(screen.getByRole("button", { name: "New session" }));
-      expect(screen.getByRole("region", { name: "Creating session" })).toBeVisible();
-      await act(async () => pending.reject(rejected));
-      expect(await screen.findByText(releaseWorkflow.label)).toBeVisible();
-      expect(screen.getByLabelText("Prompt")).toHaveValue(draft);
-      const retry = screen.getByRole("button", { name: "Start session" });
+      const dialog = await screen.findByRole("dialog", { name: "New session" });
+      expect(within(dialog).getByLabelText("Prompt")).toHaveValue("");
+      expect(screen.queryByRole("region", { name: "Creating session" })).toBeNull();
+
+      // Closing the fresh dialog leaves the earlier request running in the background.
+      fireEvent.keyDown(dialog, { key: "Escape" });
+      expect(screen.queryByRole("dialog", { name: "New session" })).toBeNull();
+      await act(async () => pendingReject(rejected));
+      fireEvent.click(await screen.findByRole("button", { name: "Open draft" }));
+      const recoveryQuery = new URLSearchParams({
+        factory: creationFactory.id,
+        create: "1",
+        returnTo: workflowOrigin,
+        workflowActivation: releaseWorkflow.activationId,
+      });
+      expect(mocked.push.mock.lastCall?.[0]).toBe(`${mocked.pathname}?${recoveryQuery}`);
+      mocked.searchParams = recoveryQuery;
+      view.rerender(shellElement(header));
+      const recovered = await screen.findByRole("dialog", { name: "New session" });
+      expect(await within(recovered).findByText(releaseWorkflow.label)).toBeVisible();
+      expect(within(recovered).getByLabelText("Prompt")).toHaveValue(draft);
+      const retry = within(recovered).getByRole("button", { name: "Start session" });
       await waitFor(() => expect(retry).toBeEnabled());
+      clientMocks.createSessionFromClient.mockResolvedValueOnce({
+        canonicalUrl: "/w/acme-corp/sessions/42",
+        number: 42,
+      });
       await act(async () => fireEvent.click(retry));
       const [resubmitted] = clientMocks.createSessionFromClient.mock.calls[1];
       expect(resubmitted.workflowSelection).toEqual(original.workflowSelection);
-      fireEvent.keyDown(screen.getByRole("dialog", { name: "New session" }), {
-        key: "Escape",
-      });
-      expect(mocked.replace).toHaveBeenLastCalledWith(workflowOrigin, { scroll: true });
+      expect(mocked.push).toHaveBeenLastCalledWith("/w/acme-corp/sessions/42");
     },
   );
+
+  it("opens a fresh composer after the earlier launch completes in the background", async () => {
+    const header = { viewerId: "launch-start-after-completion" };
+    const canonicalUrl = "/w/acme-corp/sessions/42";
+    const pending = Promise.withResolvers<{ canonicalUrl: string; number: number }>();
+    clientMocks.createSessionFromClient.mockReset().mockReturnValueOnce(pending.promise);
+    mockWorkflowSessionOptions();
+    mocked.pathname = "/w/acme-corp/sessions";
+    mocked.searchParams = new URLSearchParams({
+      factory: creationFactory.id,
+      create: "1",
+      returnTo: workflowOrigin,
+      workflowActivation: releaseWorkflow.activationId,
+    });
+    const view = mountShell(header);
+    fireEvent.change(await screen.findByLabelText("Prompt"), {
+      target: { value: "Prepare the release checklist" },
+    });
+    const submit = screen.getByRole("button", { name: "Start session" });
+    await waitFor(() => expect(submit).toBeEnabled());
+    fireEvent.click(submit);
+    mocked.searchParams = new URLSearchParams({ factory: creationFactory.id });
+    view.rerender(shellElement(header));
+    fireEvent.click(screen.getByRole("button", { name: /Back to workspace/ }));
+    await act(async () => pending.resolve({ canonicalUrl, number: 42 }));
+    expect(mocked.push).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "New session" }));
+    expect(await screen.findByLabelText("Prompt")).toHaveValue("");
+    expect(await screen.findByText("Session #42 created.")).toBeVisible();
+    expect(await screen.findByRole("combobox", { name: "Workflow" })).toHaveTextContent(
+      "Default pipeline",
+    );
+  });
 
   it.each(["viewer", "workspace"] as const)(
     "does not carry a saved workflow launch across a change of %s at the same URL",
@@ -869,7 +912,7 @@ describe("ShellHeader", () => {
     },
   );
 
-  it("blocks retry from a different return for the same publication and restores the exact draft", async () => {
+  it("restores the exact failed launch draft from its recovery toast", async () => {
     const header = { viewerId: "same-publication-different-return" };
     const sessions = "/w/acme-corp/sessions";
     const canonicalUrl = `${sessions}/42`;
@@ -901,18 +944,21 @@ describe("ShellHeader", () => {
     await act(async () => pending.reject(new TypeError("Failed to fetch")));
     expect(await screen.findByRole("button", { name: "Open draft" })).toBeVisible();
 
+    // A newer launch for the same publication opens a clean composer instead of
+    // blocking behind the earlier uncertain request.
     mocked.searchParams = new URLSearchParams(originalQuery);
     mocked.searchParams.set("returnTo", nextOrigin);
     view.rerender(shellElement(header));
-    const next = screen.getByRole("dialog", { name: "New session" });
-    const blockedRetry = within(next).getByRole("button", { name: "Retry original request" });
-    expect(blockedRetry).toBeDisabled();
-    fireEvent.submit(blockedRetry.closest("form")!);
-    expect(clientMocks.createSessionFromClient).toHaveBeenCalledOnce();
-    expect(mocked.push).not.toHaveBeenCalled();
+    const next = await screen.findByRole("dialog", { name: "New session" });
+    expect(within(next).getByLabelText("Prompt")).toHaveValue("");
+    expect(
+      within(next).queryByText(/An earlier request may already have created a session/),
+    ).toBeNull();
+    fireEvent.keyDown(next, { key: "Escape" });
 
-    fireEvent.click(within(next).getByRole("button", { name: "Open original draft" }));
-    expect(mocked.push).toHaveBeenCalledExactlyOnceWith(`${sessions}?${originalQuery}`);
+    // Recovering restores the original draft, launch, and exact request.
+    fireEvent.click(await screen.findByRole("button", { name: "Open draft" }));
+    expect(mocked.push.mock.lastCall?.[0]).toBe(`${sessions}?${originalQuery}`);
     mocked.searchParams = originalQuery;
     view.rerender(shellElement(header));
     const retry = screen.getByRole("button", { name: "Retry original request" });
@@ -922,16 +968,10 @@ describe("ShellHeader", () => {
     expect(clientMocks.createSessionFromClient).toHaveBeenNthCalledWith(2, original);
   });
 
-  it.each([
-    { outcome: "success", close: "Escape" },
-    { outcome: "rejected", close: "Escape" },
-    { outcome: "unconfirmed", close: "Escape" },
-    { outcome: "success", close: "Discard draft" },
-    { outcome: "rejected", close: "Discard draft" },
-  ] as const)(
-    "keeps the newer workflow launch open after $outcome, until $close",
-    async ({ outcome, close }) => {
-      const header = { viewerId: `overlapping-launches-${outcome}-${close}` };
+  it.each(["success", "rejected", "unconfirmed"] as const)(
+    "keeps an earlier request running behind a newer workflow launch as %s",
+    async (outcome) => {
+      const header = { viewerId: `overlapping-launches-${outcome}` };
       const sessions = "/w/acme-corp/sessions";
       const canonicalUrl = "/w/acme-corp/sessions/42";
       const pending = Promise.withResolvers<{ canonicalUrl: string; number: number }>();
@@ -972,10 +1012,18 @@ describe("ShellHeader", () => {
         workflowActivation: nextWorkflow.activationId,
       });
       view.rerender(shellElement(header));
-      const nextDialog = screen.getByRole("dialog", { name: "New session" });
+      const nextDialog = await screen.findByRole("dialog", { name: "New session" });
       expect(screen.queryByRole("region", { name: "Creating session" })).toBeNull();
       expect(within(nextDialog).getByRole("button", { name: "Close" })).toBeEnabled();
       expect(mocked.replace).toHaveBeenCalledTimes(1);
+      expect(await within(nextDialog).findByText(nextWorkflow.label)).toBeVisible();
+
+      // The newer launch is immediately usable while the earlier request settles.
+      const newerSubmit = within(nextDialog).getByRole("button", { name: "Start session" });
+      fireEvent.change(within(nextDialog).getByLabelText("Prompt"), {
+        target: { value: "Open the newer release" },
+      });
+      await waitFor(() => expect(newerSubmit).toBeEnabled());
 
       await act(async () => {
         if (outcome === "success") pending.resolve({ canonicalUrl, number: 42 });
@@ -986,45 +1034,36 @@ describe("ShellHeader", () => {
         else pending.reject(new TypeError("Failed to fetch"));
       });
       expect(nextDialog).toBeVisible();
-      if (outcome !== "unconfirmed") {
-        expect(await within(nextDialog).findByText(nextWorkflow.label)).toBeVisible();
-      } else {
-        expect(
-          within(nextDialog).getByRole("button", { name: "Retry original request" }),
-        ).toBeDisabled();
-      }
+      expect(newerSubmit).toBeEnabled();
       expect(mocked.push).not.toHaveBeenCalled();
       expect(mocked.replace).toHaveBeenCalledTimes(1);
       const resultTitle =
         outcome === "success" ? "Session #42 created." : "Check your session request";
+      // The earlier result is queued until the dialog closes.
       expect(screen.queryByText(resultTitle)).toBeNull();
-      if (close === "Escape") fireEvent.keyDown(nextDialog, { key: "Escape" });
-      else fireEvent.click(within(nextDialog).getByRole("button", { name: close }));
+
+      fireEvent.keyDown(nextDialog, { key: "Escape" });
       expect(mocked.replace).toHaveBeenLastCalledWith(nextOrigin, { scroll: true });
       expect(screen.queryByRole("dialog", { name: "New session" })).toBeNull();
-      if (close === "Discard draft" && outcome === "rejected") {
-        expect(screen.queryByText(resultTitle)).toBeNull();
-        return;
-      }
       expect(await screen.findByText(resultTitle)).toBeVisible();
       if (outcome === "success") {
         fireEvent.click(await screen.findByRole("button", { name: "Open session" }));
         expect(mocked.push).toHaveBeenCalledExactlyOnceWith(canonicalUrl);
-      } else {
-        fireEvent.click(await screen.findByRole("button", { name: "Open draft" }));
-        expect(mocked.push).toHaveBeenCalledExactlyOnceWith(`${sessions}?${originalQuery}`);
-        mocked.searchParams = originalQuery;
-        view.rerender(shellElement(header));
-        const recovered = screen.getByRole("dialog", { name: "New session" });
-        expect(await within(recovered).findByText(releaseWorkflow.label)).toBeVisible();
-        expect(within(recovered).getByLabelText("Prompt")).toHaveValue(original.promptMd);
-        if (outcome === "unconfirmed") {
-          const retry = within(recovered).getByRole("button", { name: "Retry original request" });
-          await waitFor(() => expect(retry).toBeEnabled());
-          clientMocks.createSessionFromClient.mockResolvedValueOnce({ canonicalUrl, number: 42 });
-          await act(async () => fireEvent.click(retry));
-          expect(clientMocks.createSessionFromClient).toHaveBeenNthCalledWith(2, original);
-        }
+        return;
+      }
+      fireEvent.click(await screen.findByRole("button", { name: "Open draft" }));
+      expect(mocked.push).toHaveBeenCalledExactlyOnceWith(`${sessions}?${originalQuery}`);
+      mocked.searchParams = originalQuery;
+      view.rerender(shellElement(header));
+      const recovered = await screen.findByRole("dialog", { name: "New session" });
+      expect(await within(recovered).findByText(releaseWorkflow.label)).toBeVisible();
+      expect(within(recovered).getByLabelText("Prompt")).toHaveValue(original.promptMd);
+      if (outcome === "unconfirmed") {
+        const retry = within(recovered).getByRole("button", { name: "Retry original request" });
+        await waitFor(() => expect(retry).toBeEnabled());
+        clientMocks.createSessionFromClient.mockResolvedValueOnce({ canonicalUrl, number: 42 });
+        await act(async () => fireEvent.click(retry));
+        expect(clientMocks.createSessionFromClient).toHaveBeenNthCalledWith(2, original);
       }
     },
   );

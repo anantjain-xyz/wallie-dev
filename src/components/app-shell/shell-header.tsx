@@ -70,7 +70,10 @@ import { workspaceBasePath, workspaceOnboardingPath, workspaceSessionsPath } fro
 import { isUnmodifiedPrimaryClick } from "@/lib/telemetry/interaction-rum";
 import { cn } from "@/lib/utils";
 import type { SessionCreationPreview } from "@/features/sessions/pending-session-creation";
-import type { SessionCreationScope } from "@/features/sessions/create-session-dialog";
+import type {
+  SessionCreationLaunchTarget,
+  SessionCreationScope,
+} from "@/features/sessions/create-session-dialog";
 
 const preloadSubNavigation = () => import("@/components/app-shell/workspace-subnavigation");
 
@@ -284,9 +287,11 @@ export function ShellHeader({
     : undefined;
   const composerKey = `${viewerId}:${workspace.id}`;
   const committedLocation = useRef(locationKey);
-  const [userCreateOwner, setUserCreateOwner] = useState<{ key: string; location: string } | null>(
-    null,
-  );
+  const [userCreateOwner, setUserCreateOwner] = useState<{
+    key: string;
+    location: string;
+    cleanLocation?: string;
+  } | null>(null);
   const [recoverableLaunch, setRecoverableLaunch] = useState<{
     composerKey: string;
     location: string;
@@ -330,7 +335,8 @@ export function ShellHeader({
   const [dismissedCreateUrlKey, setDismissedCreateUrlKey] = useState<string | null>(null);
   if (!createFromUrl && dismissedCreateUrlKey) setDismissedCreateUrlKey(null);
   const ownsOpenDialog =
-    userCreateOwner?.key === composerKey && userCreateOwner.location === locationKey;
+    userCreateOwner?.key === composerKey &&
+    (userCreateOwner.location === locationKey || userCreateOwner.cleanLocation === locationKey);
   if (userCreateOwner !== null && (!ownsOpenDialog || !creationScope)) {
     setUserCreateOwner(null);
   }
@@ -353,7 +359,11 @@ export function ShellHeader({
   } | null>(null);
   const visibleCreationPreview =
     creationPreview?.locationKey === previewLocationKey ? creationPreview.preview : null;
-  if (creationPreview && !visibleCreationPreview) setCreationPreview(null);
+  useEffect(() => {
+    if (!creationPreview || visibleCreationPreview) return;
+    creationPreview.preview.dismiss();
+    setCreationPreview(null);
+  }, [creationPreview, visibleCreationPreview]);
   const handleCreationPreview = useCallback(
     (preview: SessionCreationPreview | null) => {
       setCreationPreview(
@@ -363,37 +373,23 @@ export function ShellHeader({
     [previewLocationKey],
   );
   const handleCreateReopen = useCallback(
-    (submittedFactoryId?: string) => {
-      if (!submittedFactoryId) {
+    (target?: SessionCreationLaunchTarget) => {
+      if (!target) {
         setUserCreateOwner({ key: composerKey, location: committedLocation.current });
         return;
       }
       const href = sessionLaunchHref(
         workspace.slug,
-        submittedFactoryId,
-        returnTo ?? undefined,
-        workflowLaunchActivationId ?? undefined,
+        target.factoryId,
+        target.returnTo ?? undefined,
+        target.workflowLaunchActivationId ?? undefined,
       );
-      const recoveryKey = JSON.stringify([
-        composerKey,
-        sessionsHref,
-        submittedFactoryId,
-        launchKey,
-      ]);
-      setDismissedCreateUrlKey((dismissed) => (dismissed === recoveryKey ? null : dismissed));
+      setRecoverableLaunch(null);
+      setDismissedCreateUrlKey(null);
       startNavigation(href);
       router.push(href);
     },
-    [
-      composerKey,
-      launchKey,
-      returnTo,
-      router,
-      sessionsHref,
-      startNavigation,
-      workflowLaunchActivationId,
-      workspace.slug,
-    ],
+    [composerKey, router, startNavigation, workspace.slug],
   );
   const [mountedComposer, setMountedComposer] = useState<{
     key: string;
@@ -637,7 +633,16 @@ export function ShellHeader({
                   describedBy={shouldResumeSetup ? setupReasonId : undefined}
                   disabledReason={createDisabledReason}
                   factoryId={creationFactoryId}
-                  onOpen={() => setUserCreateOwner({ key: composerKey, location: locationKey })}
+                  onOpen={() => {
+                    clearRecoverableLaunch();
+                    setUserCreateOwner({
+                      key: composerKey,
+                      location: locationKey,
+                      ...(launchFromUrl
+                        ? { cleanLocation: withoutSessionLaunch(pathname, search) }
+                        : {}),
+                    });
+                  }}
                   pathname={pathname}
                   ref={createTriggerRef}
                   userId={viewerId}
@@ -716,6 +721,7 @@ export function ShellHeader({
           onDraftReset={clearRecoverableLaunch}
           onPreviewChange={handleCreationPreview}
           onReopen={handleCreateReopen}
+          returnTo={returnTo}
           userId={viewerId}
           workspaceId={workspace.id}
           workspaceSlug={workspace.slug}

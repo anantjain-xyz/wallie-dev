@@ -91,6 +91,13 @@ const intakeOptionsSchema = z
 const defaultWorkflowOption = { label: "Default pipeline", value: "" };
 const factoryFieldId = "session-factory";
 
+/** Where a recoverable draft was launched from, captured at submission time. */
+export type SessionCreationLaunchTarget = {
+  factoryId: string;
+  returnTo?: string | null;
+  workflowLaunchActivationId?: string | null;
+};
+
 type CreateSessionDialogProps = {
   creationContextKey?: string;
   creationScope: SessionCreationScope;
@@ -99,8 +106,9 @@ type CreateSessionDialogProps = {
   onCloseAutoFocus?: () => void;
   onDraftReset?: () => void;
   onPreviewChange?: (preview: SessionCreationPreview | null) => void;
-  onReopen?: (submittedFactoryId?: string) => void;
+  onReopen?: (target?: SessionCreationLaunchTarget) => void;
   open: boolean;
+  returnTo?: string | null;
   userId: string;
   workspaceId: string;
   workspaceSlug: string;
@@ -109,19 +117,91 @@ type CreateSessionDialogProps = {
 
 type OverrideTarget = RoutingOverrideOptions["targets"][number];
 
-type SessionCreationAttempt = {
+type ReplayableSessionAttempt = {
   input: CreateSessionInput & { factoryId: string };
   launchKey?: string;
-  recoverDraft: () => void;
+  launchTarget: SessionCreationLaunchTarget;
   scopeKey: string;
   snapshot: PendingSessionSnapshot;
   workflowLabel: string;
 };
 
+type SessionCreationAttempt = ReplayableSessionAttempt & {
+  recoverDraft: () => void;
+};
+
+/** Serialized composer state carried with an attempt so it can be restored later. */
+export type RecoverableSessionDraft = {
+  canDiscardAttachments: boolean;
+  errorMessage: string | null;
+  excludedStageIds: string[];
+  githubRepositoryId: string;
+  imageDrafts: SessionImageDraft[];
+  invalidateOverride: boolean;
+  launchTarget: SessionCreationLaunchTarget;
+  linearDraftUrl: string;
+  linearFieldOpen: boolean;
+  manualDraftSpecification: boolean;
+  manualOverrideChoice: { scope: string; target: string } | null;
+  manualWorkflowActivationId: string;
+  overrideReason: string;
+  prompt: string;
+  reloadWorkflows: boolean;
+  setupHref?: string;
+  unconfirmedAttempt: ReplayableSessionAttempt | null;
+};
+
+type SessionCreationSubmission = {
+  draft: RecoverableSessionDraft;
+  input: CreateSessionInput & { factoryId: string };
+  launchKey?: string;
+  launchTarget: SessionCreationLaunchTarget;
+  replay: boolean;
+  scopeKey: string;
+  snapshot: PendingSessionSnapshot;
+  workflowLabel: string;
+};
+
+type ManagedCreationAttempt = ReplayableSessionAttempt & {
+  draft: RecoverableSessionDraft;
+  id: string;
+  number?: number;
+  canonicalUrl?: string;
+  replay: boolean;
+  status: "pending" | "committed" | "failed";
+};
+
+type ActiveCreationPreview = {
+  attempt: ManagedCreationAttempt;
+  attemptId: string;
+  status: "pending" | "committed";
+};
+
+type FailedCreationAttempt = {
+  draft: RecoverableSessionDraft;
+  toastId: number | null;
+};
+
 type SessionCreationNotice = {
+  attemptId?: string;
   kind: "created" | "recovery";
   toast: ToastInput;
 };
+
+function revokeAttemptPreviewUrls(attempt: ManagedCreationAttempt) {
+  for (const image of attempt.draft.imageDrafts) {
+    URL.revokeObjectURL(image.previewUrl);
+  }
+}
+
+function canonicalPathname(canonicalUrl: string | undefined) {
+  if (!canonicalUrl) return null;
+  try {
+    return new URL(canonicalUrl, "https://wallie.invalid").pathname;
+  } catch {
+    return null;
+  }
+}
 
 function routingTargetKey({ ruleId, target, stageId }: OverrideTarget, stageScoped: boolean) {
   return stageScoped ? `${stageId}:${ruleId}:${target}` : `${ruleId}:${target}`;
@@ -201,63 +281,366 @@ export function CreateSessionDialog(props: CreateSessionDialogProps) {
 
 function ScopedCreateSessionDialog({ onDraftReset, ...props }: CreateSessionDialogProps) {
   const [revision, setRevision] = useState(0);
+  const [initialDraft, setInitialDraft] = useState<RecoverableSessionDraft | null>(null);
   const { dismissToast, pushToast } = useOptionalToast();
-  const recoveryToastRef = useRef<number | null>(null);
-  const deferredNoticeRef = useRef<SessionCreationNotice | null>(null);
-  const deferNotice = props.open && Boolean(props.onPreviewChange);
-  const deferNoticeRef = useRef(deferNotice);
-  useLayoutEffect(() => {
-    deferNoticeRef.current = deferNotice;
-  }, [deferNotice]);
+  const router = useRouter();
+  const pathname = usePathname();
+  const { startNavigation } = useOptionalRouteProgress();
 
-  const dismissRecoveryToast = useCallback(() => {
-    if (recoveryToastRef.current !== null) {
-      dismissToast(recoveryToastRef.current);
-      recoveryToastRef.current = null;
-    }
-  }, [dismissToast]);
-  const clearRecoveryToast = useCallback(() => {
-    if (deferredNoticeRef.current?.kind === "recovery") deferredNoticeRef.current = null;
-    dismissRecoveryToast();
-  }, [dismissRecoveryToast]);
+  const openRef = useRef(props.open);
+  const disposedRef = useRef(false);
+  const inFlightRef = useRef(new Map<string, ManagedCreationAttempt>());
+  const activePreviewRef = useRef<ActiveCreationPreview | null>(null);
+  const failedRef = useRef(new Map<string, FailedCreationAttempt>());
+  const deferredNoticesRef = useRef<SessionCreationNotice[]>([]);
+  const wasOpenRef = useRef(props.open);
+
+  useLayoutEffect(() => {
+    openRef.current = props.open;
+  }, [props.open]);
+
   const publishNotice = useCallback(
-    ({ kind, toast }: SessionCreationNotice) => {
-      const id = pushToast(toast);
-      if (kind === "recovery") recoveryToastRef.current = id;
+    (notice: SessionCreationNotice) => {
+      const id = pushToast(notice.toast);
+      if (notice.kind === "recovery" && notice.attemptId) {
+        const entry = failedRef.current.get(notice.attemptId);
+        if (entry && entry.toastId === null) entry.toastId = id;
+      }
     },
     [pushToast],
   );
   const notifyResult = useCallback(
-    (kind: SessionCreationNotice["kind"], toast: ToastInput) => {
-      const notice = { kind, toast };
-      if (deferNoticeRef.current) deferredNoticeRef.current = notice;
-      else publishNotice(notice);
+    (notice: SessionCreationNotice) => {
+      if (openRef.current) {
+        deferredNoticesRef.current.push(notice);
+        return;
+      }
+      publishNotice(notice);
     },
     [publishNotice],
   );
+
   useEffect(() => {
-    if (props.open) {
-      dismissRecoveryToast();
-      return;
+    if (props.open) return;
+    const notices = deferredNoticesRef.current;
+    if (notices.length === 0) return;
+    deferredNoticesRef.current = [];
+    for (const notice of notices) publishNotice(notice);
+  }, [props.open, publishNotice]);
+
+  const createdNotice = useCallback(
+    (attempt: ManagedCreationAttempt): ToastInput => {
+      const canonicalUrl = attempt.canonicalUrl ?? "";
+      return {
+        title: `Session #${attempt.number ?? 0} created.`,
+        ...(attempt.snapshot.factoryName
+          ? { description: `Factory: ${attempt.snapshot.factoryName}` }
+          : {}),
+        tone: "success",
+        action: {
+          label: "Open session",
+          altText: "Open the newly created session",
+          onClick: () => {
+            if (activePreviewRef.current) {
+              activePreviewRef.current = null;
+              props.onPreviewChange?.(null);
+            }
+            startNavigation(canonicalUrl);
+            router.push(canonicalUrl);
+          },
+        },
+      };
+    },
+    [props, router, startNavigation],
+  );
+
+  const detachActivePreview = useCallback(
+    ({ cancelCommittedNavigation = true }: { cancelCommittedNavigation?: boolean } = {}) => {
+      const active = activePreviewRef.current;
+      if (!active) return;
+      activePreviewRef.current = null;
+      props.onPreviewChange?.(null);
+      if (active.status === "committed") {
+        if (cancelCommittedNavigation) {
+          router.replace(`${window.location.pathname}${window.location.search}`);
+        }
+        notifyResult({ kind: "created", toast: createdNotice(active.attempt) });
+        revokeAttemptPreviewUrls(active.attempt);
+      }
+    },
+    [createdNotice, notifyResult, props, router],
+  );
+
+  const restoreDraft = useCallback(
+    (draft: RecoverableSessionDraft, target?: SessionCreationLaunchTarget) => {
+      setInitialDraft(draft);
+      setRevision((current) => current + 1);
+      props.onReopen?.(target);
+    },
+    [props],
+  );
+
+  const discardFailedAttempt = useCallback(
+    (attemptId: string) => {
+      const entry = failedRef.current.get(attemptId);
+      if (!entry) return;
+      failedRef.current.delete(attemptId);
+      if (entry.toastId !== null) dismissToast(entry.toastId);
+      for (const image of entry.draft.imageDrafts) URL.revokeObjectURL(image.previewUrl);
+      if (!entry.draft.canDiscardAttachments) return;
+      for (const image of entry.draft.imageDrafts) {
+        if (!image.attachmentId) continue;
+        void deletePendingSessionAttachmentFromClient({
+          attachmentId: image.attachmentId,
+          workspaceId: props.workspaceId,
+        }).catch(() => undefined);
+      }
+    },
+    [dismissToast, props.workspaceId],
+  );
+
+  const recoverFailedAttempt = useCallback(
+    (attemptId: string) => {
+      const entry = failedRef.current.get(attemptId);
+      if (!entry) return;
+      failedRef.current.delete(attemptId);
+      if (entry.toastId !== null) dismissToast(entry.toastId);
+      detachActivePreview({ cancelCommittedNavigation: true });
+      restoreDraft(entry.draft, entry.draft.launchTarget);
+    },
+    [detachActivePreview, dismissToast, restoreDraft],
+  );
+
+  const showPendingPreview = useCallback(
+    (attempt: ManagedCreationAttempt) => {
+      if (!props.onPreviewChange) return;
+      props.onPreviewChange({
+        content: (
+          <PendingSessionCreation
+            snapshot={attempt.snapshot}
+            replay={attempt.replay}
+            onDismiss={() => detachActivePreview({ cancelCommittedNavigation: true })}
+          />
+        ),
+        dismiss: () => detachActivePreview({ cancelCommittedNavigation: true }),
+      });
+    },
+    [detachActivePreview, props],
+  );
+
+  const handleFailure = useCallback(
+    (attempt: ManagedCreationAttempt, error: unknown) => {
+      const active = activePreviewRef.current;
+      const isActive = active?.attemptId === attempt.id;
+      const code = error instanceof Error && "code" in error ? error.code : undefined;
+      const requestAlreadyCreated = code === "session_request_conflict";
+      const knownRejection =
+        error instanceof Error && "creationRejected" in error && error.creationRejected === true;
+      const rejected =
+        requestAlreadyCreated ||
+        code === "session_options_changed" ||
+        code === "session_attachments_changed" ||
+        (!attempt.replay && knownRejection);
+      const optionsChanged = isSessionOptionsChangedError(error);
+      const routingDenied =
+        Boolean(attempt.input.routingOverride) &&
+        error instanceof Error &&
+        "status" in error &&
+        error.status === 403;
+      if (optionsChanged || routingDenied) {
+        invalidateSessionRepositoryCache(props.workspaceId, attempt.input.factoryId);
+      }
+      const setupHref =
+        error instanceof Error && "setupHref" in error && typeof error.setupHref === "string"
+          ? error.setupHref
+          : undefined;
+      const errorMessage = requestAlreadyCreated
+        ? "A session was already created for that request. Check Sessions before starting another."
+        : code === "session_options_changed"
+          ? "Session options changed. Review the refreshed options, then start again."
+          : rejected
+            ? error instanceof Error
+              ? error.message
+              : "Couldn’t start the session."
+            : knownRejection && error instanceof Error
+              ? `Couldn’t check the original request. A session may already exist. Your draft is still here. ${error.message}`
+              : "A session may already exist. Your draft is still here. Retry the original request.";
+      const draft: RecoverableSessionDraft = {
+        ...attempt.draft,
+        canDiscardAttachments: rejected && !requestAlreadyCreated,
+        errorMessage,
+        invalidateOverride: optionsChanged || routingDenied,
+        launchTarget: attempt.launchTarget,
+        reloadWorkflows: optionsChanged && Boolean(attempt.input.workflowSelection),
+        setupHref,
+        unconfirmedAttempt: rejected
+          ? null
+          : {
+              input: attempt.input,
+              launchKey: attempt.launchKey,
+              launchTarget: attempt.launchTarget,
+              scopeKey: attempt.scopeKey,
+              snapshot: attempt.snapshot,
+              workflowLabel: attempt.workflowLabel,
+            },
+      };
+      inFlightRef.current.delete(attempt.id);
+      if (isActive) {
+        activePreviewRef.current = null;
+        props.onPreviewChange?.(null);
+        restoreDraft(draft);
+        return;
+      }
+      failedRef.current.set(attempt.id, { draft, toastId: null });
+      const description = attempt.snapshot.factoryName
+        ? `${attempt.snapshot.title} · ${attempt.snapshot.factoryName}`
+        : attempt.snapshot.title;
+      notifyResult({
+        attemptId: attempt.id,
+        kind: "recovery",
+        toast: {
+          title: requestAlreadyCreated
+            ? "A session was already created for that request."
+            : "Check your session request",
+          description,
+          tone: "danger",
+          duration: Infinity,
+          action: {
+            label: "Open draft",
+            altText: "Recover the session creation draft",
+            onClick: () => recoverFailedAttempt(attempt.id),
+          },
+          onDismiss: () => discardFailedAttempt(attempt.id),
+        },
+      });
+    },
+    [discardFailedAttempt, notifyResult, props, recoverFailedAttempt, restoreDraft],
+  );
+
+  const runAttempt = useCallback(
+    async (attempt: ManagedCreationAttempt) => {
+      try {
+        const result = await createSessionFromClient(attempt.input);
+        if (disposedRef.current) return;
+        inFlightRef.current.delete(attempt.id);
+        const active = activePreviewRef.current;
+        if (active?.attemptId === attempt.id) {
+          active.status = "committed";
+          active.attempt.status = "committed";
+          active.attempt.canonicalUrl = result.canonicalUrl;
+          active.attempt.number = result.number;
+          startNavigation(result.canonicalUrl);
+          router.push(result.canonicalUrl);
+          return;
+        }
+        attempt.status = "committed";
+        attempt.canonicalUrl = result.canonicalUrl;
+        attempt.number = result.number;
+        notifyResult({ kind: "created", toast: createdNotice(attempt) });
+        revokeAttemptPreviewUrls(attempt);
+      } catch (error) {
+        if (disposedRef.current) return;
+        handleFailure(attempt, error);
+      }
+    },
+    [createdNotice, handleFailure, notifyResult, router, startNavigation],
+  );
+
+  const submitInBackground = useCallback(
+    (submission: SessionCreationSubmission) => {
+      const attempt: ManagedCreationAttempt = {
+        draft: submission.draft,
+        id: submission.input.requestId ?? crypto.randomUUID(),
+        input: submission.input,
+        launchKey: submission.launchKey,
+        launchTarget: submission.launchTarget,
+        replay: submission.replay,
+        scopeKey: submission.scopeKey,
+        snapshot: submission.snapshot,
+        status: "pending",
+        workflowLabel: submission.workflowLabel,
+      };
+      inFlightRef.current.set(attempt.id, attempt);
+      detachActivePreview({ cancelCommittedNavigation: true });
+      activePreviewRef.current = { attempt, attemptId: attempt.id, status: "pending" };
+      showPendingPreview(attempt);
+      props.onClose("preview");
+      setInitialDraft(null);
+      setRevision((current) => current + 1);
+      void runAttempt(attempt);
+    },
+    [detachActivePreview, props, runAttempt, showPendingPreview],
+  );
+
+  useEffect(() => {
+    const failed = failedRef.current;
+    const inFlight = inFlightRef.current;
+    disposedRef.current = false;
+    return () => {
+      disposedRef.current = true;
+      for (const entry of failed.values()) {
+        if (entry.toastId !== null) dismissToast(entry.toastId);
+        for (const image of entry.draft.imageDrafts) URL.revokeObjectURL(image.previewUrl);
+      }
+      failed.clear();
+      for (const attempt of inFlight.values()) {
+        revokeAttemptPreviewUrls(attempt);
+      }
+      inFlight.clear();
+      const active = activePreviewRef.current;
+      if (active) revokeAttemptPreviewUrls(active.attempt);
+      activePreviewRef.current = null;
+      deferredNoticesRef.current = [];
+    };
+  }, [dismissToast]);
+
+  useEffect(() => {
+    const wasOpen = wasOpenRef.current;
+    wasOpenRef.current = props.open;
+    if (props.open && !wasOpen) {
+      detachActivePreview({ cancelCommittedNavigation: true });
     }
-    const notice = deferredNoticeRef.current;
-    if (!notice) return;
-    deferredNoticeRef.current = null;
-    publishNotice(notice);
-  }, [dismissRecoveryToast, props.open, publishNotice]);
-  useEffect(() => dismissRecoveryToast, [dismissRecoveryToast]);
+  }, [props.open, detachActivePreview]);
+
+  useEffect(() => {
+    const dismissForNavigation = () => {
+      const active = activePreviewRef.current;
+      if (!active || active.status !== "pending") return;
+      activePreviewRef.current = null;
+      props.onPreviewChange?.(null);
+    };
+    window.addEventListener(ROUTE_NAVIGATION_STARTED_EVENT, dismissForNavigation);
+    window.addEventListener("popstate", dismissForNavigation);
+    return () => {
+      window.removeEventListener(ROUTE_NAVIGATION_STARTED_EVENT, dismissForNavigation);
+      window.removeEventListener("popstate", dismissForNavigation);
+    };
+  }, [props]);
+
+  useEffect(() => {
+    const active = activePreviewRef.current;
+    if (!active || active.status !== "committed") return;
+    const committedPath = canonicalPathname(active.attempt.canonicalUrl);
+    if (!committedPath || committedPath !== pathname) return;
+    activePreviewRef.current = null;
+    props.onPreviewChange?.(null);
+    revokeAttemptPreviewUrls(active.attempt);
+  }, [pathname, props]);
 
   const reset = useCallback(() => {
-    clearRecoveryToast();
+    setInitialDraft(null);
     onDraftReset?.();
     setRevision((current) => current + 1);
-  }, [clearRecoveryToast, onDraftReset]);
+  }, [onDraftReset]);
+
   return (
     <CreateSessionDialogBody
       {...props}
-      clearRecoveryToast={clearRecoveryToast}
+      clearRecoveryToast={() => undefined}
+      initialDraft={initialDraft}
       key={revision}
-      notifyResult={notifyResult}
+      notifyResult={(kind, toast) => publishNotice({ kind, toast })}
+      onSubmitInBackground={props.onPreviewChange ? submitInBackground : undefined}
       onReset={reset}
     />
   );
@@ -267,20 +650,25 @@ function CreateSessionDialogBody({
   clearRecoveryToast,
   creationContextKey,
   creationScope,
+  initialDraft = null,
   launchKey,
   notifyResult,
   onClose,
   onCloseAutoFocus,
+  onSubmitInBackground,
   onPreviewChange,
   onReopen,
   onReset,
   open,
+  returnTo,
   userId,
   workspaceId,
   workflowLaunchActivationId,
 }: CreateSessionDialogProps & {
   clearRecoveryToast: () => void;
+  initialDraft?: RecoverableSessionDraft | null;
   notifyResult: (kind: SessionCreationNotice["kind"], toast: ToastInput) => void;
+  onSubmitInBackground?: (submission: SessionCreationSubmission) => void;
   onReset: () => void;
 }) {
   const router = useRouter();
@@ -292,12 +680,23 @@ function CreateSessionDialogBody({
   const linearRef = useRef<HTMLInputElement>(null);
   const linkLinearRef = useRef<HTMLButtonElement>(null);
   const submitInFlightRef = useRef(false);
+  const draftSubmittedRef = useRef(false);
   const sessionCommittedRef = useRef(false);
   const disposedRef = useRef(false);
-  const imageDraftsRef = useRef<SessionImageDraft[]>([]);
-  const attemptRef = useRef<SessionCreationAttempt | null>(null);
+  const transferredAttachmentIdsRef = useRef(new Set<string>());
+  const transferredPreviewUrlsRef = useRef(new Set<string>());
+  const imageDraftsRef = useRef<SessionImageDraft[]>(initialDraft?.imageDrafts ?? []);
+  const restoredAttempt = initialDraft?.unconfirmedAttempt
+    ? {
+        ...initialDraft.unconfirmedAttempt,
+        recoverDraft: () => onReopen?.(initialDraft.unconfirmedAttempt!.launchTarget),
+      }
+    : null;
+  const attemptRef = useRef<SessionCreationAttempt | null>(restoredAttempt);
   const previewVisibleRef = useRef(false);
-  const [unconfirmedAttempt, setUnconfirmedAttempt] = useState<SessionCreationAttempt | null>(null);
+  const [unconfirmedAttempt, setUnconfirmedAttempt] = useState<SessionCreationAttempt | null>(
+    restoredAttempt,
+  );
   const unconfirmed = unconfirmedAttempt !== null;
   const destination = useSessionCreationDestination(
     creationScope,
@@ -336,13 +735,6 @@ function CreateSessionDialogBody({
     if (sessionCommittedRef.current) {
       onPreviewChange?.(null);
       onReset();
-    } else if (
-      attemptRef.current?.scopeKey === scopeKey &&
-      isSubmitting &&
-      onPreviewChange &&
-      (!destination.editable || previewVisibleRef.current)
-    ) {
-      showPendingPreview(attemptRef.current.snapshot, unconfirmed);
     } else if (!attemptRef.current && scopeOptionsReady) {
       refreshExpiredImages();
     }
@@ -386,10 +778,14 @@ function CreateSessionDialogBody({
     }
   }, [open, destination.catalogIsCurrent, targetFactoryId, userId, workspaceId]);
 
-  const [prompt, setPrompt] = useState("");
-  const [manualDraftSpecification, setDraftSpecification] = useState(false);
+  const [prompt, setPrompt] = useState(initialDraft?.prompt ?? "");
+  const [manualDraftSpecification, setDraftSpecification] = useState(
+    initialDraft?.manualDraftSpecification ?? false,
+  );
   const draftSpecification = !workflowLaunchRequested && manualDraftSpecification;
-  const [manualWorkflowActivationId, setWorkflowActivationId] = useState("");
+  const [manualWorkflowActivationId, setWorkflowActivationId] = useState(
+    initialDraft?.manualWorkflowActivationId ?? "",
+  );
   const workflowActivationId = unconfirmedAttempt
     ? (unconfirmedAttempt.input.workflowSelection?.activationId ?? "")
     : workflowLaunchRequested
@@ -406,38 +802,65 @@ function CreateSessionDialogBody({
     setWorkflowCatalogOpen(open);
     setWorkflowCatalog(null);
   }
-  const [imageDrafts, setImageDrafts] = useState<SessionImageDraft[]>([]);
+  const [imageDrafts, setImageDrafts] = useState<SessionImageDraft[]>(
+    initialDraft?.imageDrafts ?? [],
+  );
   const [attachmentMessage, setAttachmentMessage] = useState<string | null>(null);
-  const [linearDraftUrl, setLinearUrl] = useState("");
-  const [linearFieldOpen, setLinearFieldOpen] = useState(false);
-  const [githubRepositoryId, setGithubRepositoryId] = useState("");
-  const [excludedStageIds, setExcludedStageIds] = useState<string[]>([]);
+  const [linearDraftUrl, setLinearUrl] = useState(initialDraft?.linearDraftUrl ?? "");
+  const [linearFieldOpen, setLinearFieldOpen] = useState(initialDraft?.linearFieldOpen ?? false);
+  const [githubRepositoryId, setGithubRepositoryId] = useState(
+    initialDraft?.githubRepositoryId ?? "",
+  );
+  const [excludedStageIds, setExcludedStageIds] = useState<string[]>(
+    initialDraft?.excludedStageIds ?? [],
+  );
   const [manualOverrideChoice, setOverrideChoice] = useState<{
     scope: string;
     target: string;
-  } | null>(null);
+  } | null>(initialDraft?.manualOverrideChoice ?? null);
   const overrideChoice = workflowLaunchRequested ? null : manualOverrideChoice;
-  const [overrideReason, setOverrideReason] = useState("");
+  const [overrideReason, setOverrideReason] = useState(initialDraft?.overrideReason ?? "");
   const [linearError, setLinearError] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [setupHref, setSetupHref] = useState<string>();
+  const [errorMessage, setErrorMessage] = useState<string | null>(
+    initialDraft?.errorMessage ?? null,
+  );
+  const [setupHref, setSetupHref] = useState<string | undefined>(initialDraft?.setupHref);
   const [submittingScopeKey, setSubmittingScopeKey] = useState<string | null>(null);
   const isSubmitting = submittingScopeKey !== null;
   const isSubmittingHere = submittingScopeKey === scopeKey;
   const [fieldsFactoryId, setFieldsFactoryId] = useState(targetFactoryId);
   if (fieldsFactoryId !== targetFactoryId) {
     setFieldsFactoryId(targetFactoryId);
-    setGithubRepositoryId("");
-    setExcludedStageIds([]);
-    setWorkflowActivationId("");
-    setWorkflowCatalog(null);
-    setDraftSpecification(false);
-    setOverrideChoice(null);
-    setOverrideReason("");
-    setLinearError(null);
-    setErrorMessage(null);
-    setSetupHref(undefined);
+    const restoringLaunch =
+      initialDraft !== null && targetFactoryId === initialDraft.launchTarget.factoryId;
+    if (fieldsFactoryId !== undefined && !restoringLaunch) {
+      setGithubRepositoryId("");
+      setExcludedStageIds([]);
+      setWorkflowActivationId("");
+      setWorkflowCatalog(null);
+      setDraftSpecification(false);
+      setOverrideChoice(null);
+      setOverrideReason("");
+      setLinearError(null);
+      setErrorMessage(null);
+      setSetupHref(undefined);
+    }
   }
+  const restoreAdjustmentsRef = useRef({
+    invalidate: initialDraft?.invalidateOverride ?? false,
+    reload: initialDraft?.reloadWorkflows ?? false,
+  });
+  useEffect(() => {
+    const { invalidate, reload } = restoreAdjustmentsRef.current;
+    if (invalidate) {
+      setOverrideChoice((current) => (current ? { ...current, scope: "" } : null));
+    }
+    if (reload) {
+      setWorkflowCatalog(null);
+      setWorkflowOptionsRevision((revision) => revision + 1);
+    }
+  }, []);
+
   const repositoryCacheKey =
     targetFactoryId && destination.catalogIsCurrent
       ? { userId, workspaceId, factoryId: targetFactoryId }
@@ -525,12 +948,21 @@ function CreateSessionDialogBody({
   );
 
   useEffect(() => {
+    const transferredAttachmentIds = transferredAttachmentIdsRef.current;
+    const transferredPreviewUrls = transferredPreviewUrlsRef.current;
     disposedRef.current = false;
     return () => {
       disposedRef.current = true;
       for (const image of imageDraftsRef.current) {
-        URL.revokeObjectURL(image.previewUrl);
-        if (!sessionCommittedRef.current && !attemptRef.current && image.attachmentId) {
+        if (!transferredPreviewUrls.has(image.previewUrl)) {
+          URL.revokeObjectURL(image.previewUrl);
+        }
+        if (
+          !sessionCommittedRef.current &&
+          !attemptRef.current &&
+          image.attachmentId &&
+          !transferredAttachmentIds.has(image.attachmentId)
+        ) {
           void deletePendingSessionAttachmentFromClient({
             attachmentId: image.attachmentId,
             workspaceId,
@@ -827,6 +1259,7 @@ function CreateSessionDialogBody({
 
     if (
       submitInFlightRef.current ||
+      draftSubmittedRef.current ||
       !destination.catalogIsCurrent ||
       launchConflictsWithRetry ||
       factoryConflictsWithRetry
@@ -837,7 +1270,23 @@ function CreateSessionDialogBody({
     // A lost response may have committed and bound the images. Replay the exact
     // request before refreshing options or uploads that were valid at submission.
     if (unconfirmed && attemptRef.current) {
-      await submitAttempt({ ...attemptRef.current, scopeKey }, true);
+      const replayAttempt = attemptRef.current;
+      if (onSubmitInBackground) {
+        const draft = captureDraftState(replayAttempt.launchTarget);
+        transferDraftOwnership(draft);
+        onSubmitInBackground({
+          draft,
+          input: replayAttempt.input,
+          launchKey: replayAttempt.launchKey,
+          launchTarget: replayAttempt.launchTarget,
+          replay: true,
+          scopeKey: replayAttempt.scopeKey,
+          snapshot: replayAttempt.snapshot,
+          workflowLabel: replayAttempt.workflowLabel,
+        });
+        return;
+      }
+      await submitAttempt({ ...replayAttempt, scopeKey }, true);
       return;
     }
 
@@ -912,9 +1361,17 @@ function CreateSessionDialogBody({
       return;
     }
 
+    const launchTarget: SessionCreationLaunchTarget = {
+      factoryId: targetFactoryId,
+      returnTo: returnTo ?? null,
+      workflowLaunchActivationId: workflowLaunchRequested
+        ? (workflowLaunchActivationId ?? null)
+        : null,
+    };
     const attempt: SessionCreationAttempt = {
       launchKey,
-      recoverDraft: () => onReopen?.(targetFactoryId),
+      launchTarget,
+      recoverDraft: () => onReopen?.(launchTarget),
       scopeKey,
       workflowLabel: workflow?.label ?? defaultWorkflowOption.label,
       input: {
@@ -967,7 +1424,61 @@ function CreateSessionDialogBody({
           deriveSessionTitleFromPrompt(prompt),
       },
     };
+    if (onSubmitInBackground) {
+      const draft = captureDraftState(launchTarget);
+      transferDraftOwnership(draft);
+      onSubmitInBackground({
+        draft,
+        input: attempt.input,
+        launchKey: attempt.launchKey,
+        launchTarget: attempt.launchTarget,
+        replay: false,
+        scopeKey: attempt.scopeKey,
+        snapshot: attempt.snapshot,
+        workflowLabel: attempt.workflowLabel,
+      });
+      return;
+    }
     await submitAttempt(attempt);
+  }
+
+  function captureDraftState(launchTarget: SessionCreationLaunchTarget): RecoverableSessionDraft {
+    return {
+      canDiscardAttachments: false,
+      errorMessage,
+      excludedStageIds,
+      githubRepositoryId,
+      imageDrafts: imageDraftsRef.current,
+      invalidateOverride: false,
+      launchTarget,
+      linearDraftUrl,
+      linearFieldOpen,
+      manualDraftSpecification,
+      manualOverrideChoice,
+      manualWorkflowActivationId,
+      overrideReason,
+      prompt,
+      reloadWorkflows: false,
+      setupHref,
+      unconfirmedAttempt: unconfirmedAttempt
+        ? {
+            input: unconfirmedAttempt.input,
+            launchKey: unconfirmedAttempt.launchKey,
+            launchTarget: unconfirmedAttempt.launchTarget,
+            scopeKey: unconfirmedAttempt.scopeKey,
+            snapshot: unconfirmedAttempt.snapshot,
+            workflowLabel: unconfirmedAttempt.workflowLabel,
+          }
+        : null,
+    };
+  }
+
+  function transferDraftOwnership(draft: RecoverableSessionDraft) {
+    for (const image of draft.imageDrafts) {
+      if (image.attachmentId) transferredAttachmentIdsRef.current.add(image.attachmentId);
+      transferredPreviewUrlsRef.current.add(image.previewUrl);
+    }
+    draftSubmittedRef.current = true;
   }
 
   function showPendingPreview(snapshot: PendingSessionSnapshot, replay = false) {
