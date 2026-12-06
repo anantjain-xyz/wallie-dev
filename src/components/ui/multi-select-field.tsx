@@ -25,9 +25,9 @@ type MultiSelectFieldProps = {
 };
 
 /**
- * Below `sm` the expanded options present as a bottom sheet (CSS only: `ui-multi-select-options`
- * is `position: fixed` there), so focus moves into it and Escape, the backdrop, or Done close it.
- * Elsewhere, including inside a centred dialog, it stays the inline disclosure.
+ * Below `sm` the options present as a bottom sheet (CSS only: `ui-multi-select-options` is
+ * `position: fixed` there, even while collapsed), so focus moves into it and Escape, the backdrop,
+ * or Done close it. Elsewhere, including inside a centred dialog, it stays the inline disclosure.
  */
 function presentsAsSheet(options: HTMLElement | null) {
   return options ? getComputedStyle(options).position === "fixed" : false;
@@ -46,6 +46,7 @@ export function MultiSelectField({
   values,
 }: MultiSelectFieldProps) {
   const [isExpanded, setIsExpanded] = useState(false);
+  const [isSheet, setIsSheet] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const optionsRef = useRef<HTMLDivElement>(null);
   const labelId = `${id}-label`;
@@ -68,7 +69,7 @@ export function MultiSelectField({
   }
 
   useEffect(() => {
-    if (!isExpanded || !presentsAsSheet(optionsRef.current)) return;
+    if (!isExpanded || !isSheet) return;
     optionsRef.current?.querySelector<HTMLElement>("input:not(:disabled)")?.focus();
 
     // Window capture runs before a surrounding dialog's document-level Escape handler.
@@ -82,7 +83,7 @@ export function MultiSelectField({
 
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [isExpanded]);
+  }, [isExpanded, isSheet]);
 
   return (
     <fieldset
@@ -101,7 +102,10 @@ export function MultiSelectField({
         aria-labelledby={`${labelId} ${summaryId}`}
         className={cn("ui-select-trigger w-full", error && "border-danger")}
         id={id}
-        onClick={() => setIsExpanded((value) => !value)}
+        onClick={() => {
+          setIsSheet(presentsAsSheet(optionsRef.current));
+          setIsExpanded((value) => !value);
+        }}
         ref={triggerRef}
         type="button"
       >
@@ -124,11 +128,7 @@ export function MultiSelectField({
         id={optionsId}
         onBlur={(event) => {
           const next = event.relatedTarget;
-          if (
-            next instanceof Node &&
-            !event.currentTarget.contains(next) &&
-            presentsAsSheet(event.currentTarget)
-          ) {
+          if (isSheet && next instanceof Node && !event.currentTarget.contains(next)) {
             setIsExpanded(false);
           }
         }}
@@ -168,7 +168,7 @@ export function MultiSelectField({
             })}
           </ul>
         )}
-        <div className="ui-multi-select-sheet-footer">
+        <div className="ui-multi-select-sheet-footer" hidden={!isSheet}>
           <button
             className="ui-button-primary w-full"
             onClick={() => collapse({ restoreFocus: true })}

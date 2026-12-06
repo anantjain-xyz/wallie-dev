@@ -1969,9 +1969,7 @@
     animation: wallie-overlay-fade-in var(--overlay-motion-duration) var(--overlay-motion-easing);
   }
 
-  :is(.ui-select-sheet, .ui-multi-select-options:not([hidden])):not(
-    .ui-dialog-content:not(.ui-dialog-sheet) *
-  ) {
+  :is(.ui-select-sheet, .ui-multi-select-options):not(.ui-dialog-content:not(.ui-dialog-sheet) *) {
     position: fixed !important;
     inset: auto 0 var(--wallie-visual-viewport-bottom-offset) !important;
     z-index: var(--z-overlay-content);
@@ -2140,7 +2138,7 @@
   }
 
   .ui-multi-select-options:not(.ui-dialog-content:not(.ui-dialog-sheet) *)
-    > .ui-multi-select-sheet-footer {
+    > .ui-multi-select-sheet-footer:not([hidden]) {
     position: sticky;
     bottom: 0;
     display: block;
