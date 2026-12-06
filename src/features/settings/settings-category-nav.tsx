@@ -2,7 +2,15 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import { useFactoryManagementLeaveGuard } from "@/features/settings/islands/factory-management-navigation";
@@ -132,6 +140,16 @@ const managerAnchors = new Set([
   "workspace-oauth-connections",
 ]);
 
+// Below `lg` the category list is a native popover opened from the title row, so
+// it still opens without JavaScript. Once hydrated it is placed under its button.
+function hidePicker(picker: HTMLElement | null) {
+  try {
+    picker?.hidePopover?.();
+  } catch {
+    // Older engines throw when the popover is already hidden.
+  }
+}
+
 function settingsCategorySubmenu(category: SettingsCategory, canManage: boolean) {
   const submenu = SETTINGS_CATEGORY_SUBMENUS[category];
   return canManage ? submenu : submenu.filter((item) => !managerAnchors.has(item.id));
@@ -162,6 +180,12 @@ export function SettingsCategoryNav({
   const jumpOpen = openCategory === activeCategory;
   const jumpId = useId();
   const jumpButton = useRef<HTMLButtonElement>(null);
+  const pickerId = useId();
+  const picker = useRef<HTMLUListElement>(null);
+  const pickerButton = useRef<HTMLButtonElement>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerPlacement, setPickerPlacement] = useState<CSSProperties | null>(null);
+  const activeLabel = SETTINGS_CATEGORY_LINKS.find(({ id }) => id === activeCategory)?.label;
   const outline = settingsCategorySubmenu(activeCategory, canManage).filter(({ id }) =>
     mountedSectionIds.includes(id),
   );
@@ -170,6 +194,7 @@ export function SettingsCategoryNav({
     heading?.focus({ preventScroll: true });
     setActiveAnchor(target.id);
     setOpenCategory(null);
+    hidePicker(picker.current);
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
         if (target.isConnected) target.scrollIntoView({ block: "start" });
@@ -285,9 +310,48 @@ export function SettingsCategoryNav({
   return (
     <nav
       aria-label="Settings categories"
-      className="min-w-0 self-start px-1 lg:sticky lg:top-[calc(var(--shell-scroll-padding)+16px)] lg:max-h-[calc(100dvh-var(--shell-scroll-padding)-24px)] lg:overflow-y-auto lg:border-e lg:border-border lg:pb-3 lg:pe-3"
+      className="row-start-1 col-start-2 mb-3 flex min-w-0 items-center self-start border-b border-border px-1 pb-2 max-lg:self-stretch max-lg:ps-3 max-lg:pe-0 sm:mb-6 sm:pb-3 lg:col-start-1 lg:row-start-2 lg:mb-0 lg:block lg:border-b-0 lg:sticky lg:top-[calc(var(--shell-scroll-padding)+16px)] lg:max-h-[calc(100dvh-var(--shell-scroll-padding)-24px)] lg:overflow-y-auto lg:border-e lg:border-border lg:pb-3 lg:pe-3"
     >
-      <ul className="space-y-0.5">
+      <button
+        aria-controls={pickerId}
+        aria-expanded={pickerOpen}
+        aria-label={`Settings category: ${activeLabel}`}
+        className="ui-button min-h-11 min-w-0 gap-1.5 px-2.5 text-sm touch-manipulation lg:hidden"
+        onClick={() => {
+          const button = pickerButton.current;
+          if (!button || pickerOpen) return;
+          const rect = button.getBoundingClientRect();
+          const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+          setPickerPlacement({
+            bottom: "auto",
+            left: "auto",
+            maxHeight: Math.max(160, viewportHeight - rect.bottom - 12),
+            right: Math.max(8, document.documentElement.clientWidth - rect.right),
+            top: rect.bottom + 4,
+          });
+        }}
+        popoverTarget={pickerId}
+        ref={pickerButton}
+        type="button"
+      >
+        <span className="truncate">{activeLabel}</span>
+        <ChevronDownIcon
+          aria-hidden="true"
+          className={cn("shrink-0", pickerOpen && "rotate-180")}
+        />
+      </button>
+      <ul
+        className="space-y-0.5 max-lg:w-[min(16rem,calc(100vw-2rem))] max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:rounded-[10px] max-lg:border max-lg:border-border max-lg:bg-overlay max-lg:p-1 max-lg:text-foreground max-lg:shadow-[var(--shadow-elevated)] lg:static lg:block lg:h-auto lg:w-auto lg:overflow-visible lg:bg-transparent lg:text-inherit"
+        id={pickerId}
+        onToggle={(event) => {
+          const open = event.newState === "open";
+          setPickerOpen(open);
+          if (!open) setPickerPlacement(null);
+        }}
+        popover="auto"
+        ref={picker}
+        style={pickerPlacement ?? undefined}
+      >
         {SETTINGS_CATEGORY_LINKS.map((category) => {
           const isActive = category.id === activeCategory;
           return (
@@ -312,6 +376,7 @@ export function SettingsCategoryNav({
                     event.preventDefault();
                   } else {
                     setOpenCategory(null);
+                    hidePicker(picker.current);
                   }
                 }}
                 onPointerEnter={() => preloadSettingsCategory(category.id)}
@@ -326,6 +391,7 @@ export function SettingsCategoryNav({
                     const button = jumpButton.current;
                     if (event.key !== "Escape" || !jumpOpen || !button?.getClientRects().length)
                       return;
+                    event.preventDefault();
                     event.stopPropagation();
                     setOpenCategory(null);
                     button.focus();
