@@ -71,7 +71,7 @@
     white-space: nowrap;
   }
   /* Visually drop the "Updated" prefix; screen readers still hear it. */
-  .pipeline-board article > div > div:last-child > p:first-child {
+  .pipeline-board article > div > div:last-child > p:has(> time) {
     display: flex;
     font-size: 0;
   }
