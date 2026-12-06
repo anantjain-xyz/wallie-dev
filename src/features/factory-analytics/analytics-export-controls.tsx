@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { formatUtcDateTime, formatUtcRange } from "@/components/insights/format";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
@@ -16,6 +24,55 @@ import {
   factoryAnalyticsExportsPath,
 } from "./analytics-export-contracts";
 
+type ExportCapture = { receipt: AnalyticsExportReceipt; expired: boolean };
+type ExportState = {
+  capture: ExportCapture | null;
+  snapshotUnavailable: boolean;
+  /** The pending request's identity, reused by a retry after an interruption. */
+  requestId: string | null;
+};
+
+const EMPTY_EXPORT_STATE: ExportState = {
+  capture: null,
+  snapshotUnavailable: false,
+  requestId: null,
+};
+const exportStates = new Map<string, ExportState>();
+const exportListeners = new Set<() => void>();
+
+function subscribeExportState(listener: () => void) {
+  exportListeners.add(listener);
+  return () => exportListeners.delete(listener);
+}
+
+/**
+ * Snapshot state shared by every Export control for the same filters: the
+ * phone summary row and the page header each mount one, and an evidence view
+ * shows only the header's, so a receipt or a retry identity must not belong
+ * to one instance.
+ */
+function useSharedExportState(key: string) {
+  const state = useSyncExternalStore(
+    subscribeExportState,
+    () => exportStates.get(key) ?? EMPTY_EXPORT_STATE,
+    () => EMPTY_EXPORT_STATE,
+  );
+  const update = useCallback(
+    (change: (current: ExportState) => Partial<ExportState>) => {
+      const current = exportStates.get(key) ?? EMPTY_EXPORT_STATE;
+      exportStates.set(key, { ...current, ...change(current) });
+      exportListeners.forEach((listener) => listener());
+    },
+    [key],
+  );
+  return [state, update] as const;
+}
+
+/** Test hook: forget every shared snapshot. */
+export function resetAnalyticsExportStateForTests() {
+  exportStates.clear();
+}
+
 export function AnalyticsExportControls({
   workspaceId,
   factoryId,
@@ -25,22 +82,24 @@ export function AnalyticsExportControls({
   factoryId: string;
   filters: AnalyticsExportFilters;
 }) {
-  const [capture, setCapture] = useState<{
-    receipt: AnalyticsExportReceipt;
-    expired: boolean;
-  } | null>(null);
-  const [snapshotUnavailable, setSnapshotUnavailable] = useState(false);
+  const [{ capture, snapshotUnavailable, requestId }, update] = useSharedExportState(
+    JSON.stringify([workspaceId, factoryId, filters]),
+  );
+  const setCapture = (capture: ExportCapture) => update(() => ({ capture }));
+  const setSnapshotUnavailable = (value: boolean) => update(() => ({ snapshotUnavailable: value }));
+  const setRequestId = (value: string | null) => update(() => ({ requestId: value }));
   const [downloading, setDownloading] = useState<AnalyticsExportFormat | null>(null);
   const [message, setMessage] = useState<FlashMessage | null>(null);
-  const requestId = useRef<string | null>(null);
+  // Unique per instance: phones and wider screens each mount their own Export.
+  const headingId = useId();
   const endpoint = factoryAnalyticsExportsPath(workspaceId, factoryId);
   const snapshot = capture?.receipt ?? null;
   const expired = capture?.expired ?? false;
 
   const action = useApiAction({
     call: async () => {
-      const id = requestId.current ?? crypto.randomUUID();
-      requestId.current = id;
+      const id = requestId ?? crypto.randomUUID();
+      setRequestId(id);
       const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -48,14 +107,14 @@ export function AnalyticsExportControls({
       }).catch(() => {
         throw new Error("Connection interrupted. Retry to recover the export request.");
       });
-      if (response.status === 410) requestId.current = null;
+      if (response.status === 410) setRequestId(null);
       return response;
     },
     onSuccess: (payload) => {
       const receipt = analyticsExportReceiptSchema.safeParse(payload);
       if (!receipt.success)
         throw new Error("Could not read the export receipt. Retry the request.");
-      requestId.current = null;
+      setRequestId(null);
       setCapture({
         receipt: receipt.data,
         expired: Date.parse(receipt.data.expiresAt) <= Date.now(),
@@ -70,14 +129,15 @@ export function AnalyticsExportControls({
     if (!snapshot || expired) return;
     const timer = window.setTimeout(
       () => {
-        setCapture((current) =>
-          current && current.receipt === snapshot ? { ...current, expired: true } : current,
-        );
+        update(({ capture: current }) => ({
+          capture:
+            current && current.receipt === snapshot ? { ...current, expired: true } : current,
+        }));
       },
       Math.max(0, Date.parse(snapshot.expiresAt) - Date.now()),
     );
     return () => window.clearTimeout(timer);
-  }, [snapshot, expired]);
+  }, [snapshot, expired, update]);
 
   const download = snapshot ? endpoint + "/" + encodeURIComponent(snapshot.id) : null;
   async function downloadSnapshot(format: AnalyticsExportFormat) {
@@ -127,9 +187,9 @@ export function AnalyticsExportControls({
   }
 
   return (
-    <section aria-labelledby="analytics-export-heading" className="min-w-0 space-y-3">
+    <section aria-labelledby={headingId} className="min-w-0 space-y-3">
       <div className="space-y-1">
-        <h2 className="text-sm font-semibold text-foreground" id="analytics-export-heading">
+        <h2 className="text-sm font-semibold text-foreground" id={headingId}>
           Export analytics
         </h2>
         <p className="type-secondary text-muted">

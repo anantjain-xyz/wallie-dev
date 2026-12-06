@@ -9,6 +9,7 @@ import {
   AnalyticsExportControls,
   AnalyticsExportMenu,
   exportPanelShift,
+  resetAnalyticsExportStateForTests,
 } from "./analytics-export-controls";
 
 const workspaceId = "58200000-0000-4000-8000-000000000001";
@@ -24,12 +25,47 @@ const filters = {
 
 afterEach(() => {
   cleanup();
+  resetAnalyticsExportStateForTests();
   vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
 describe("analytics export controls", () => {
+  it("shares a snapshot and a retry identity between controls for the same filters", async () => {
+    const requests: unknown[] = [];
+    const fetch = vi.fn(async (_path: string, request: RequestInit) => {
+      requests.push(JSON.parse(String(request.body)));
+      if (requests.length === 1) throw new Error("Connection lost after capture");
+      return Response.json({
+        id: exportId,
+        createdAt: "2026-11-19T00:00:00Z",
+        expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      });
+    });
+    vi.stubGlobal("fetch", fetch);
+    const props = { workspaceId, factoryId, filters };
+    // The phone summary row's control starts the request, then goes away
+    // (an evidence view keeps only the header's).
+    const phone = render(<AnalyticsExportControls {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Create snapshot" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Connection interrupted");
+    phone.unmount();
+
+    render(<AnalyticsExportControls {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Create snapshot" }));
+    expect(await screen.findByRole("link", { name: "Download CSV" })).toBeVisible();
+    expect(requests[1]).toEqual(requests[0]);
+
+    // A control mounted later for the same filters shows the same snapshot.
+    render(<AnalyticsExportControls {...props} />);
+    expect(screen.getAllByRole("link", { name: "Download JSON" })).toHaveLength(2);
+    // Other filters start empty.
+    cleanup();
+    render(<AnalyticsExportControls {...props} filters={{ ...filters, compare: undefined }} />);
+    expect(screen.queryByRole("link", { name: "Download CSV" })).toBeNull();
+  });
+
   it("waits for an explicit capture, retains its request ID on retry, and offers both formats for one snapshot", async () => {
     const requests: unknown[] = [];
     const fetch = vi.fn(async (_path: string, request: RequestInit) => {

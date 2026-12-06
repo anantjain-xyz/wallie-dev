@@ -1,30 +1,43 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition, type ReactNode } from "react";
+import { useId, useRef, useState, useTransition, type ReactNode } from "react";
 
 import { FilterBar, SegmentedControl } from "@/components/insights/filter-bar";
 import { FilterSelect } from "@/components/insights/filter-select";
+import { SlidersIcon } from "@/components/shared/icons/sliders-icon";
 import { FILTER_CONTROL_CLASS } from "@/components/ui/filter-controls";
 import { cn } from "@/lib/utils";
 
+import {
+  ALL_ENVIRONMENTS,
+  type AnalyticsFilterChanges,
+  type AnalyticsPreset,
+  analyticsFilterSummary,
+  checkCustomRange,
+  shiftDay,
+} from "./analytics-filter-model";
 import { analyticsFieldsHref, applyAnalyticsFields } from "./analytics-navigation";
 
+export type { AnalyticsPreset } from "./analytics-filter-model";
+
 type Fields = Record<string, string | undefined>;
-export type AnalyticsPreset = { value: string; label: string; href: string };
 
-const ALL_ENVIRONMENTS = "__all__";
-const DAY_MS = 86_400_000;
-
-function shiftDay(day: string, days: number) {
-  return new Date(Date.parse(day) + days * DAY_MS).toISOString().slice(0, 10);
-}
+// Phones only, after a tap: the sheet's code loads on first open.
+const AnalyticsFilterSheet = dynamic(
+  () => import("./analytics-filter-sheet").then((mod) => mod.AnalyticsFilterSheet),
+  { ssr: false },
+);
 
 /**
  * The one filter row: period presets (links), a custom range, comparison and
  * deploy environment. Every change writes the same URL parameters the page has
  * always used (`from`, `to` exclusive, `compare`, `environment`), so saved links
  * and exports keep working.
+ *
+ * Below `sm` the controls give way to one summary row ("Last 30 days · vs
+ * previous period") that opens them in a bottom sheet, with Export beside it.
  */
 export function AnalyticsFilterBar({
   action,
@@ -37,6 +50,7 @@ export function AnalyticsFilterBar({
   environments,
   comparing,
   freshness,
+  exportMenu,
 }: {
   action: string;
   core: Fields;
@@ -50,17 +64,22 @@ export function AnalyticsFilterBar({
   /** Whether this report compares with the previous period (by default or by choice). */
   comparing: boolean;
   freshness?: ReactNode;
+  /** The Export control, shown on the phone summary row (the page header has it from `sm`). */
+  exportMenu?: ReactNode;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [customOpen, setCustomOpen] = useState(false);
   const [rangeError, setRangeError] = useState<string | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetLoaded, setSheetLoaded] = useState(false);
+  const summaryButton = useRef<HTMLButtonElement>(null);
   const formId = useId();
   const environment = core.environment ?? "";
   const missingEnvironment = Boolean(
     environment && environments && !environments.includes(environment),
   );
-  const href = (changes: Parameters<typeof applyAnalyticsFields>[0]) =>
+  const href = (changes: AnalyticsFilterChanges) =>
     analyticsFieldsHref(action, applyAnalyticsFields(changes, core, {}, scorer));
   const go = (next: string) => startTransition(() => router.push(next, { scroll: false }));
 
@@ -112,103 +131,147 @@ export function AnalyticsFilterBar({
       }
       label="Reporting filters"
     >
-      <SegmentedControl
-        items={[
-          ...presets,
-          { value: "custom", label: "Custom", expanded: customOpen, controls: formId },
-        ]}
-        label="Period"
-        onValueChange={(value) => {
-          if (value === "custom") setCustomOpen((open) => !open);
-        }}
-        // The applied period stays selected while the form is open; it changes
-        // only when a range is applied.
-        value={preset}
-      />
-      <span aria-live="polite" className="type-secondary whitespace-nowrap text-muted">
-        {rangeLabel}
-      </span>
-      {customOpen ? (
-        <form
-          aria-label="Custom dates"
-          className="flex flex-wrap items-center gap-2"
-          id={formId}
-          // A new applied range (a preset, say) resets the inputs to it.
-          key={`${core.from ?? ""}/${core.to ?? ""}`}
-          onSubmit={(event) => {
-            event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            const first = form.get("from")?.toString() ?? "";
-            const last = form.get("last")?.toString() ?? "";
-            if (!first || !last || last < first) {
-              setRangeError("Choose a first day on or before the last day.");
-              return;
-            }
-            const to = shiftDay(last, 1);
-            if ((Date.parse(to) - Date.parse(first)) / DAY_MS > 366) {
-              setRangeError("Choose 366 days or fewer.");
-              return;
-            }
-            setRangeError(null);
-            setCustomOpen(false);
-            go(href({ from: first, to }));
+      <div className="flex w-full min-w-0 items-center gap-2 sm:hidden">
+        <button
+          aria-expanded={sheetOpen}
+          aria-haspopup="dialog"
+          className="ui-button min-h-11 min-w-0 flex-1 justify-start gap-2 px-3 py-1.5 text-left text-sm"
+          data-analytics-filter-summary=""
+          onClick={() => {
+            setSheetLoaded(true);
+            setSheetOpen(true);
           }}
+          ref={summaryButton}
+          type="button"
         >
-          <label className="flex items-center gap-1.5 text-xs text-muted">
-            First day
-            <input
-              aria-describedby={rangeError ? `${formId}-error` : undefined}
-              aria-invalid={rangeError ? true : undefined}
-              className={cn("ui-input w-auto py-0", FILTER_CONTROL_CLASS)}
-              defaultValue={core.from}
-              name="from"
-              required
-              type="date"
-            />
-          </label>
-          <label className="flex items-center gap-1.5 text-xs text-muted">
-            Last day
-            <input
-              aria-describedby={rangeError ? `${formId}-error` : undefined}
-              aria-invalid={rangeError ? true : undefined}
-              className={cn("ui-input w-auto py-0", FILTER_CONTROL_CLASS)}
-              defaultValue={core.to ? shiftDay(core.to, -1) : undefined}
-              name="last"
-              required
-              type="date"
-            />
-          </label>
-          <button
-            className={cn("ui-button shrink-0 px-3 py-0", FILTER_CONTROL_CLASS)}
-            disabled={pending}
-            type="submit"
-          >
-            Apply dates
-          </button>
-          {rangeError ? (
-            <span className="text-xs text-danger" id={`${formId}-error`} role="alert">
-              {rangeError}
-            </span>
-          ) : null}
-        </form>
+          <SlidersIcon className="h-4 w-4 shrink-0 text-muted" />
+          <span className="min-w-0">
+            <span className="sr-only">Filters: </span>
+            {analyticsFilterSummary({
+              preset,
+              rangeLabel,
+              days,
+              comparing,
+              environment: environment || undefined,
+            })}
+          </span>
+        </button>
+        {exportMenu}
+      </div>
+      {sheetLoaded ? (
+        <AnalyticsFilterSheet
+          comparing={comparing}
+          core={core}
+          days={days}
+          environmentOptions={environmentOptions}
+          environmentsUnavailable={environments === null}
+          onApply={(changes) => {
+            setSheetOpen(false);
+            go(href(changes));
+          }}
+          onOpenChange={setSheetOpen}
+          open={sheetOpen}
+          preset={preset}
+          presets={presets}
+          rangeLabel={rangeLabel}
+          returnFocus={summaryButton}
+        />
       ) : null}
-      <FilterSelect
-        label="Compare"
-        onValueChange={(value) => go(href({ compare: value }))}
-        options={[
-          { label: `Previous ${days} ${days === 1 ? "day" : "days"}`, value: "previous" },
-          { label: "Off", value: "off" },
-        ]}
-        value={comparing ? "previous" : "off"}
-      />
-      <FilterSelect
-        label="Deploy environment"
-        onValueChange={(value) =>
-          go(href({ environment: value === ALL_ENVIRONMENTS ? undefined : value }))
-        }
-        options={environmentOptions}
-        value={environment || ALL_ENVIRONMENTS}
-      />
+      <div className="contents max-sm:hidden">
+        <SegmentedControl
+          items={[
+            ...presets,
+            { value: "custom", label: "Custom", expanded: customOpen, controls: formId },
+          ]}
+          label="Period"
+          onValueChange={(value) => {
+            if (value === "custom") setCustomOpen((open) => !open);
+          }}
+          // The applied period stays selected while the form is open; it changes
+          // only when a range is applied.
+          value={preset}
+        />
+        <span aria-live="polite" className="type-secondary whitespace-nowrap text-muted">
+          {rangeLabel}
+        </span>
+        {customOpen ? (
+          <form
+            aria-label="Custom dates"
+            className="flex flex-wrap items-center gap-2"
+            id={formId}
+            // A new applied range (a preset, say) resets the inputs to it.
+            key={`${core.from ?? ""}/${core.to ?? ""}`}
+            onSubmit={(event) => {
+              event.preventDefault();
+              const form = new FormData(event.currentTarget);
+              const first = form.get("from")?.toString() ?? "";
+              const last = form.get("last")?.toString() ?? "";
+              const range = checkCustomRange(first, last);
+              if (!range.ok) {
+                setRangeError(range.error);
+                return;
+              }
+              setRangeError(null);
+              setCustomOpen(false);
+              go(href({ from: first, to: shiftDay(last, 1) }));
+            }}
+          >
+            <label className="flex items-center gap-1.5 text-xs text-muted">
+              First day
+              <input
+                aria-describedby={rangeError ? `${formId}-error` : undefined}
+                aria-invalid={rangeError ? true : undefined}
+                className={cn("ui-input w-auto py-0", FILTER_CONTROL_CLASS)}
+                defaultValue={core.from}
+                name="from"
+                required
+                type="date"
+              />
+            </label>
+            <label className="flex items-center gap-1.5 text-xs text-muted">
+              Last day
+              <input
+                aria-describedby={rangeError ? `${formId}-error` : undefined}
+                aria-invalid={rangeError ? true : undefined}
+                className={cn("ui-input w-auto py-0", FILTER_CONTROL_CLASS)}
+                defaultValue={core.to ? shiftDay(core.to, -1) : undefined}
+                name="last"
+                required
+                type="date"
+              />
+            </label>
+            <button
+              className={cn("ui-button shrink-0 px-3 py-0", FILTER_CONTROL_CLASS)}
+              disabled={pending}
+              type="submit"
+            >
+              Apply dates
+            </button>
+            {rangeError ? (
+              <span className="text-xs text-danger" id={`${formId}-error`} role="alert">
+                {rangeError}
+              </span>
+            ) : null}
+          </form>
+        ) : null}
+        <FilterSelect
+          label="Compare"
+          onValueChange={(value) => go(href({ compare: value }))}
+          options={[
+            { label: `Previous ${days} ${days === 1 ? "day" : "days"}`, value: "previous" },
+            { label: "Off", value: "off" },
+          ]}
+          value={comparing ? "previous" : "off"}
+        />
+        <FilterSelect
+          label="Deploy environment"
+          onValueChange={(value) =>
+            go(href({ environment: value === ALL_ENVIRONMENTS ? undefined : value }))
+          }
+          options={environmentOptions}
+          value={environment || ALL_ENVIRONMENTS}
+        />
+      </div>
     </FilterBar>
   );
 }
