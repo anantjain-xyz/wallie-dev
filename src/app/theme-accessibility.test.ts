@@ -178,7 +178,7 @@ describe("shared interaction accessibility tokens", () => {
     expect(stylesheet).toMatch(/\.session-list-row\s*\{[^}]*content-visibility: auto;/u);
     expect(stylesheet).toMatch(/\.run-history-group\s*\{[^}]*content-visibility: auto;/u);
     expect(stylesheet).toContain("contain-intrinsic-size: auto 0 auto 680px;");
-    expect(stylesheet).toContain("contain-intrinsic-size: auto 0 auto 76px;");
+    expect(stylesheet).toContain("contain-intrinsic-size: auto 0 auto 55px;");
     expect(stylesheet).toMatch(/:focus-within,[\s\S]*content-visibility: visible;/u);
     expect(stylesheet).toMatch(
       /\.content-visibility-interacting\s*\{[^}]*content-visibility: visible;/u,
@@ -296,6 +296,17 @@ describe("shared interaction accessibility tokens", () => {
     expect(stylesheet).toContain("grid-template-columns: repeat(3, minmax(2.75rem, 1fr));");
     expect(stylesheet).not.toContain("minmax(44px, 1fr)");
     expect(stylesheet).not.toContain("@container email-code-form (max-width: 283px)");
+  });
+
+  it("keeps text entry at 16px on touch and phone widths so iOS does not zoom on focus", () => {
+    const rule = stylesheet.match(
+      /@media \(pointer: coarse\), \(max-width: 767px\) \{\s*:where\(\s*input:not\(([^)]*)\),\s*select,\s*textarea\s*\):not\(([^)]*)\) \{\s*font-size: 16px;\s*\}/u,
+    );
+    expect(rule).not.toBeNull();
+    expect(rule?.[1]).toContain('[type="checkbox"]');
+    expect(rule?.[1]).toContain('[type="radio"]');
+    // Larger display fields (the 22px code and session title inputs) keep their size.
+    expect(rule?.[2]).toContain('[class*="text-[2"]');
   });
 
   it("keeps overlays inside inline safe areas and focusable scroll regions visible", () => {

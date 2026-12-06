@@ -183,7 +183,7 @@ export async function ImprovementEvidence({
               </div>
             ) : null}
             {claims.length ? (
-              <div className="overflow-x-auto border-t border-border">
+              <div className="relative overflow-x-auto border-t border-border">
                 <table className="w-full min-w-[560px] text-left text-[13px] leading-5">
                   <caption className="sr-only">Likely causes and cited runs</caption>
                   <thead>

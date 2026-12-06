@@ -110,18 +110,30 @@ for (const viewport of viewports) {
         await capture(page, info, "sessions-populated");
         await expectAccessible(page);
 
-        const minimumConnectionHeight = (page.viewportSize()?.width ?? 1440) < 768 ? 44 : 24;
+        // Phone rows keep two lines: connection links move behind the row tap
+        // (detail page) and only a non-link PR marker stays on the meta line.
+        const compactRows = (page.viewportSize()?.width ?? 1440) < 768;
         for (const [name, href] of [
           ["OP-7", "https://linear.app/issue/OP-7"],
           ["PR #1005", "https://github.com/example/repo/pull/1005"],
         ] as const) {
-          const link = page.getByRole("link", { name, exact: true });
-          await expect(link).toBeVisible();
+          // Role locators skip hidden elements; the compact layout hides these links.
+          const link = page.getByRole("link", { name, exact: true, includeHidden: compactRows });
           await expect(link).toHaveAttribute("href", href);
+          if (compactRows) {
+            await expect(link).toBeHidden();
+            continue;
+          }
+          await expect(link).toBeVisible();
           const box = await link.boundingBox();
           expect(box).not.toBeNull();
           expect(box!.width).toBeGreaterThanOrEqual(24);
-          expect(box!.height).toBeGreaterThanOrEqual(minimumConnectionHeight);
+          expect(box!.height).toBeGreaterThanOrEqual(24);
+        }
+        if (compactRows) {
+          await expect(
+            page.locator(".sessions-ledger-title-flow-pr", { hasText: "PR #1005" }),
+          ).toBeVisible();
         }
 
         await search.fill("checkpoints");
@@ -220,7 +232,11 @@ for (const viewport of viewports) {
         ).toBeFocused();
         const categoryNav = page.getByRole("navigation", { name: "Settings categories" });
         const jump = categoryNav.getByRole("button", { name: "Jump to a section" });
-        if (viewport.width < 1024) await jump.click();
+        const picker = categoryNav.getByRole("button", { name: /^Settings category:/u });
+        if (viewport.width < 1024) {
+          await picker.click();
+          await jump.click();
+        }
         await expect(
           categoryNav.getByRole("link", { name: "Agent runtime", exact: true }),
         ).toHaveAttribute("href", "#runtime");
@@ -228,7 +244,10 @@ for (const viewport of viewports) {
           "href",
           /\/settings\?category=workspace$/u,
         );
-        if (viewport.width < 1024) await jump.click();
+        if (viewport.width < 1024) {
+          await jump.click();
+          await picker.click();
+        }
         await expect(page.locator('[role="status"][aria-busy="true"]')).toHaveCount(0);
         await page.evaluate(() => window.scrollTo(0, 0));
         await capture(page, info, "settings-integrations");

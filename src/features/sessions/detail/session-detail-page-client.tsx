@@ -75,7 +75,11 @@ import {
   type SessionReviewArtifact,
 } from "@/features/sessions/detail/session-review-bar";
 import type { DisplayedArtifactIdentity } from "./artifact-panel";
-import { buildStageTimeline, StageTimeline } from "@/features/sessions/detail/stage-timeline";
+import {
+  buildStageTimeline,
+  StageTimeline,
+  stageTimelineDisplayLabel,
+} from "@/features/sessions/detail/stage-timeline";
 import type {
   SessionMutationErrorResponse,
   SessionMutationStage,
@@ -341,6 +345,10 @@ function SessionDetailContent({
   const currentRun = useStageExecution(session.id, latestRun);
   const stoppableRunId =
     currentRun && currentRun.stageId === session.currentStageId ? currentRun.id : null;
+  const publishingPullRequest =
+    session.phaseStatus === "in_progress" &&
+    currentRun?.stageId === session.currentStageId &&
+    currentRun.status === "success";
   const stopIntent = useRef<{ sessionId: string; expectedRunId: string; requestId: string } | null>(
     null,
   );
@@ -1718,6 +1726,15 @@ function SessionDetailContent({
     </div>
   );
 
+  const currentTimelineEntry = stageTimeline.find(
+    (entry) => entry.stage.id === session.currentStageId,
+  );
+  const headerStatus = currentTimelineEntry
+    ? `${currentTimelineEntry.stage.name} · ${stageTimelineDisplayLabel(
+        currentTimelineEntry,
+        Boolean(session.archivedAt),
+      )}`
+    : undefined;
   const readOnlyReason = sessionReviewReadOnlyReason(session);
   const artifactViewer = artifactAvailable ? (
     <ArtifactPanel
@@ -1752,12 +1769,14 @@ function SessionDetailContent({
           : undefined
       }
       sessionId={session.id}
+      sessionTitle={session.title}
       specification={selectedStageIsSpecification}
       stageSlug={selectedStageSlug}
       versionNamedAbove={artifactNamedAbove && reviewVersion !== undefined}
     />
   ) : null;
   const stopControl = exactTarget ? null : !session.archivedAt &&
+    !publishingPullRequest &&
     (session.phaseStatus === "in_progress" || stopPending) &&
     phaseActionPending === null ? (
     <button
@@ -1782,7 +1801,7 @@ function SessionDetailContent({
       if (document.activeElement !== target) return;
       const style = getComputedStyle(bar);
       if (
-        style.position !== "sticky" ||
+        (style.position !== "sticky" && style.position !== "fixed") ||
         style.insetBlockEnd === "auto" ||
         style.visibility !== "visible"
       )
@@ -1812,7 +1831,9 @@ function SessionDetailContent({
           actions={session.archivedAt ? null : archiveActions}
           browseReturn={browseReturn}
           factoryName={initialData.factoryName}
+          metaAction={<SessionContextLink className="sm:hidden" />}
           sessionNumber={session.number}
+          status={headerStatus}
           workspaceSlug={initialData.workspaceSlug}
           title={
             <EditableSessionTitle
@@ -1845,20 +1866,7 @@ function SessionDetailContent({
             selectedStageSlug={selectedStageSlug}
             timeline={stageTimeline}
           />
-          <a
-            className="inline-flex min-h-11 shrink-0 items-center rounded-[4px] text-xs font-medium text-muted hover:text-foreground hover:underline focus-visible:outline-accent"
-            href={`#${SESSION_CONTEXT_ID}`}
-            onClick={(event) => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-              const context = document.getElementById(SESSION_CONTEXT_ID);
-              if (!context) return;
-              event.preventDefault();
-              context.focus({ preventScroll: true });
-              context.scrollIntoView({ block: "start", behavior: "instant" });
-            }}
-          >
-            Session context
-          </a>
+          <SessionContextLink className="max-sm:hidden" />
         </div>
         <SessionStageWorkspace
           stageName={selectedStageName}
@@ -2007,6 +2015,28 @@ function SessionDetailContent({
   );
 }
 
+function SessionContextLink({ className }: { className?: string }) {
+  return (
+    <a
+      className={cn(
+        "inline-flex min-h-11 shrink-0 items-center rounded-[4px] text-xs font-medium text-muted hover:text-foreground hover:underline focus-visible:outline-accent",
+        className,
+      )}
+      href={`#${SESSION_CONTEXT_ID}`}
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const context = document.getElementById(SESSION_CONTEXT_ID);
+        if (!context) return;
+        event.preventDefault();
+        context.focus({ preventScroll: true });
+        context.scrollIntoView({ block: "start", behavior: "instant" });
+      }}
+    >
+      Session context
+    </a>
+  );
+}
+
 function EditableSessionTitle({
   onTitleChanged,
   sessionId,
@@ -2139,11 +2169,11 @@ function EditableSessionTitle({
   }
 
   return (
-    <h1 className={cn(PAGE_HEADER_TITLE_CLASS, "min-w-0")}>
+    <h1 className={cn(PAGE_HEADER_TITLE_CLASS, "min-w-0 max-sm:text-lg max-sm:leading-6")}>
       <button
         type="button"
         aria-busy={isSaving}
-        className="max-w-full cursor-text rounded-[4px] text-left text-inherit outline-none transition-colors hover:text-accent focus-visible:ring-2 focus-visible:ring-accent/40 disabled:cursor-wait disabled:opacity-70"
+        className="max-w-full cursor-text max-sm:line-clamp-2 rounded-[4px] text-left text-inherit outline-none transition-colors hover:text-accent focus-visible:ring-2 focus-visible:ring-accent/40 disabled:cursor-wait disabled:opacity-70"
         disabled={isSaving}
         onClick={startEditing}
       >

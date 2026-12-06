@@ -95,6 +95,7 @@ const dispatcher = (env: Env) => env.DISPATCHER.getByName("production");
 
 export class Dispatcher extends DurableObject<Env> {
   private activeDispatch?: Promise<void>;
+  private activePrDrain?: Promise<void>;
 
   async kick() {
     if (!enabled(this.env)) return;
@@ -151,11 +152,44 @@ export class Dispatcher extends DurableObject<Env> {
       .select("id")
       .in("status", ["starting", "processing", "prompted"])
       .limit(1);
+    // Pending canonical PR work should settle in seconds, not wait for the next
+    // 60-second maintenance tick. Run the durable outbox now and re-arm soon.
+    // Dispatch-only: auth-only mode must not publish PRs while agent work is
+    // intentionally paused. The drain runs as a tracked background task so a
+    // slow GitHub call cannot keep the dispatcher from waking queued jobs.
+    const duePrSync =
+      config.WALLIE_WORKER_DISPATCH_ENABLED === "true"
+        ? await admin
+            .from("session_pr_sync")
+            .select("session_id")
+            .in("status", ["pending", "error"])
+            .lte("next_attempt_at", new Date().toISOString())
+            .limit(1)
+        : undefined;
+    if (duePrSync?.data?.length) this.drainPendingPullRequests(admin);
     if (
       (config.WALLIE_WORKER_DISPATCH_ENABLED === "true" && active.data?.length) ||
-      auth.data?.length
+      auth.data?.length ||
+      duePrSync?.data?.length
     )
       await this.ctx.storage.setAlarm(Date.now() + 2000);
+  }
+
+  private drainPendingPullRequests(admin: ReturnType<typeof createSupabaseAdminClient>) {
+    if (this.activePrDrain) return this.activePrDrain;
+    const drain: Promise<void> = drainCanonicalPullRequests(admin, { limit: 3 })
+      .then(
+        () => undefined,
+        () => {
+          console.warn("[cloudflare-dispatch] canonical PR drain deferred");
+        },
+      )
+      .finally(() => {
+        this.activePrDrain = undefined;
+      });
+    this.activePrDrain = drain;
+    this.ctx.waitUntil(drain);
+    return drain;
   }
 
   private async maintain() {

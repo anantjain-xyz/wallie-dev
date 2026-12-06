@@ -332,4 +332,66 @@ describe("grouped workspace navigation", () => {
     expect(activeItem?.id).toBe("inbox");
     expect(sidebar.find(({ id }) => id === "sessions")?.href).toBe("/w/tandem?factory=mobile");
   });
+  describe("drawer sections", () => {
+    const pages = (sections: ReturnType<typeof nav>["drawer"]) =>
+      Object.fromEntries(
+        Object.entries(sections).map(([id, groups]) => [
+          id,
+          groups.map(({ label, items }) => [label ?? null, items.map((item) => item.label)]),
+        ]),
+      );
+    const current = (sections: ReturnType<typeof nav>["drawer"]) =>
+      Object.values(sections)
+        .flat()
+        .flatMap(({ items }) => items)
+        .filter(({ active }) => active)
+        .map(({ label }) => label);
+
+    it("lists every page under Insights, Factory (grouped), and Settings from any destination", () => {
+      const { drawer } = nav({ pathname: "/w/tandem/inbox" });
+      expect(pages(drawer)).toEqual({
+        insights: [[null, ["Analytics", "Failure groups", "Improvements", "Benchmarks", "Runs"]]],
+        factory: [
+          [null, ["Overview"]],
+          ["Execution", ["Workflows", "Automations"]],
+          ["Building blocks", ["Agents", "Context", "Memory", "Scorers"]],
+          ["Environment", ["Runtime & Releases", "Access"]],
+        ],
+        settings: [[null, ["Integrations", "Workspace", "Usage & retention", "Personal"]]],
+      });
+      expect(current(drawer)).toEqual([]);
+      expect(drawer.settings?.[0].items.map(({ href }) => href)).toEqual([
+        "/w/tandem/settings?category=integrations",
+        "/w/tandem/settings?category=workspace",
+        "/w/tandem/settings?category=advanced",
+        "/w/tandem/settings?category=personal",
+      ]);
+    });
+
+    it("links Factory pages with the same scope as the Factory entry", () => {
+      const { drawer, sidebar } = nav({ pathname: "/w/tandem/analytics" });
+      const overview = drawer.factory?.[0].items[0];
+      expect(overview?.href).toBe(sidebar.find(({ id }) => id === "factory")?.href);
+      expect(
+        drawer.factory
+          ?.flatMap(({ items }) => items)
+          .every(({ href }) => href.endsWith("?factory=mobile")),
+      ).toBe(true);
+      expect(nav({ pathname: "/w/tandem/agents" }).drawer.factory).toEqual(
+        nav({ pathname: "/w/tandem/agents" }).groups,
+      );
+    });
+
+    it.each([
+      ["/w/tandem/agents/agent-1", null, ["Agents"]],
+      ["/w/tandem/runs/run-1", null, ["Runs"]],
+      ["/w/tandem/settings", null, ["Integrations"]],
+      ["/w/tandem/settings", "personal", ["Personal"]],
+      ["/w/tandem/settings", "unknown", ["Integrations"]],
+      ["/w/tandem/settings/factory-definition", "personal", ["Runtime & Releases"]],
+      ["/w/tandem/sessions", "personal", []],
+    ])("marks the current page at %s (category %s)", (pathname, settingsCategory, labels) => {
+      expect(current(nav({ pathname, settingsCategory }).drawer)).toEqual(labels);
+    });
+  });
 });

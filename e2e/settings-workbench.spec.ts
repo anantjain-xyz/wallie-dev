@@ -14,6 +14,7 @@ test.describe("Settings workbench", () => {
       await page.goto("/dev/settings?category=workspace");
 
       const rail = page.getByRole("navigation", { name: "Settings categories" });
+      const picker = rail.getByRole("button", { name: "Settings category: Workspace" });
       const workspace = rail.getByRole("link", { name: "Workspace", exact: true });
       const usage = rail.getByRole("link", { name: "Usage & retention", exact: true });
       const personal = rail.getByRole("link", { name: "Personal", exact: true });
@@ -22,6 +23,10 @@ test.describe("Settings workbench", () => {
       const outline = active.locator("ul");
       await expect(rail).toHaveCount(1);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Workspace");
+      await expect(workspace).toBeHidden();
+      await expect(picker).toHaveAttribute("aria-expanded", "false");
+      await picker.click();
+      await expect(picker).toHaveAttribute("aria-expanded", "true");
       await expect(workspace).toHaveAttribute("aria-current", "page");
       await expect(jump).toHaveAttribute("aria-controls", (await outline.getAttribute("id"))!);
       await expect(jump).toHaveAttribute("aria-expanded", "false");
@@ -62,12 +67,17 @@ test.describe("Settings workbench", () => {
       await expect(page).toHaveURL(/#factories$/);
       await expect(page.getByRole("heading", { name: "Factories", exact: true })).toBeFocused();
       await expect(jump).toHaveAttribute("aria-expanded", "false");
+      await expect(picker).toHaveAttribute("aria-expanded", "false");
 
+      await picker.click();
       await jump.press("Enter");
       await expect(factories).toHaveAttribute("aria-current", "location");
       await factories.press("Escape");
       await expect(jump).toBeFocused();
       await expect(jump).toHaveAttribute("aria-expanded", "false");
+      await page.keyboard.press("Escape");
+      await expect(picker).toHaveAttribute("aria-expanded", "false");
+      await expect(picker).toBeFocused();
     });
   }
 

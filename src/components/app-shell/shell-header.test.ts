@@ -1238,7 +1238,7 @@ describe("ShellHeader", () => {
       );
       fireEvent.click(screen.getByRole("button", { name: `Workspace navigation: ${label}` }));
       const drawer = await screen.findByRole("dialog", { name: "Workspace pages" });
-      expect(within(drawer).getByRole("link", { name: "Sessions" })).toHaveAttribute(
+      expect(await within(drawer).findByRole("link", { name: "Sessions" })).toHaveAttribute(
         "href",
         "/w/acme-corp/sessions?factory=all",
       );
@@ -1325,6 +1325,79 @@ describe("ShellHeader", () => {
     );
   });
 
+  it("expands the current destination in the drawer and reaches every page in place", async () => {
+    mocked.pathname = "/w/acme-corp/agents";
+    mocked.searchParams = new URLSearchParams("factory=factory-1");
+    mountShell({ canManageFactoryDefinition: true });
+    fireEvent.click(screen.getByRole("button", { name: "Workspace navigation: Factory" }));
+    const drawer = within(await screen.findByRole("dialog", { name: "Workspace pages" }));
+
+    expect(await drawer.findByText("Acme Corp")).toBeInTheDocument();
+    const factoryPages = drawer.getByRole("button", { name: "Factory pages" });
+    expect(factoryPages).toHaveAttribute("aria-expanded", "true");
+    expect(drawer.getByRole("button", { name: /^Building blocks/u })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(drawer.getByRole("link", { name: "Agents" })).toHaveAttribute("aria-current", "page");
+    expect(drawer.getByRole("link", { name: "Agents" })).toHaveAttribute(
+      "href",
+      "/w/acme-corp/agents?factory=factory-1",
+    );
+    const environment = drawer.getByRole("button", { name: /^Environment/u });
+    expect(environment).toHaveAttribute("aria-expanded", "false");
+    expect(environment).toHaveTextContent("Runtime & Releases, Access");
+    expect(drawer.queryByRole("link", { name: "Access" })).toBeNull();
+
+    fireEvent.click(environment);
+    expect(environment).toHaveAttribute("aria-expanded", "true");
+    expect(drawer.getByRole("link", { name: "Access" })).toHaveAttribute(
+      "href",
+      "/w/acme-corp/governance?factory=factory-1",
+    );
+    const buildingBlocks = drawer.getByRole("button", { name: /^Building blocks/u });
+    expect(buildingBlocks).toHaveAttribute("aria-expanded", "false");
+    expect(buildingBlocks).toHaveTextContent("Current: Agents");
+
+    const insightsPages = drawer.getByRole("button", { name: "Insights pages" });
+    expect(insightsPages).toHaveAttribute("aria-expanded", "false");
+    expect(drawer.queryByRole("link", { name: "Runs" })).toBeNull();
+    fireEvent.click(insightsPages);
+    expect(insightsPages).toHaveAttribute("aria-expanded", "true");
+    expect(factoryPages).toHaveAttribute("aria-expanded", "false");
+    expect(drawer.getByRole("link", { name: "Runs" })).toHaveAttribute(
+      "href",
+      "/w/acme-corp/runs?factory=factory-1",
+    );
+
+    fireEvent.click(drawer.getByRole("button", { name: "Settings pages" }));
+    expect(drawer.getByRole("link", { name: "Personal" })).toHaveAttribute(
+      "href",
+      "/w/acme-corp/settings?category=personal",
+    );
+    fireEvent.click(drawer.getByRole("link", { name: "Personal" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Workspace pages" })).toBeNull(),
+    );
+  });
+
+  it("marks the current Settings category in the drawer", async () => {
+    mocked.pathname = "/w/acme-corp/settings";
+    mocked.searchParams = new URLSearchParams("category=advanced");
+    mountShell();
+    fireEvent.click(screen.getByRole("button", { name: "Workspace navigation: Settings" }));
+    const drawer = within(await screen.findByRole("dialog", { name: "Workspace pages" }));
+    expect(await drawer.findByRole("button", { name: "Settings pages" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(drawer.getByRole("link", { name: "Usage & retention" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(drawer.getByRole("link", { name: "Integrations" })).not.toHaveAttribute("aria-current");
+  });
+
   it("uses the remembered Board target in the mobile drawer", async () => {
     window.localStorage.setItem(SESSIONS_VIEW_STORAGE_KEY, "board");
     mocked.pathname = "/w/acme-corp/inbox";
@@ -1332,7 +1405,7 @@ describe("ShellHeader", () => {
     mountShell();
     fireEvent.click(screen.getByRole("button", { name: "Workspace navigation: Inbox" }));
     const drawer = await screen.findByRole("dialog", { name: "Workspace pages" });
-    expect(within(drawer).getByRole("link", { name: "Sessions" })).toHaveAttribute(
+    expect(await within(drawer).findByRole("link", { name: "Sessions" })).toHaveAttribute(
       "href",
       "/w/acme-corp?factory=all",
     );
@@ -1470,7 +1543,7 @@ describe("ShellHeader", () => {
     fireEvent.click(drawerTrigger);
 
     const drawer = await screen.findByRole("dialog", { name: "Workspace pages" });
-    const compactSessionsLink = within(drawer).getByRole("link", { name: "Sessions" });
+    const compactSessionsLink = await within(drawer).findByRole("link", { name: "Sessions" });
     expect(compactSessionsLink.getAttribute("href")).toBe("/w/acme-corp/sessions?factory=all");
 
     fireEvent.pointerEnter(compactSessionsLink, { pointerType: "touch" });

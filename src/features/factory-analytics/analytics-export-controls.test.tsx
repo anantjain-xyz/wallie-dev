@@ -5,7 +5,11 @@ import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { AnalyticsExportControls } from "./analytics-export-controls";
+import {
+  AnalyticsExportControls,
+  AnalyticsExportMenu,
+  exportPanelShift,
+} from "./analytics-export-controls";
 
 const workspaceId = "58200000-0000-4000-8000-000000000001";
 const factoryId = "58200000-0000-4000-8000-000000000002";
@@ -155,5 +159,35 @@ describe("analytics export controls", () => {
     expect(screen.getByRole("button", { name: "Create new snapshot" })).toBeVisible();
     expect(screen.queryByRole("link", { name: "Download CSV" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Download JSON" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the export panel inside the viewport wherever the button sits", () => {
+    // Right-anchored under a left-hand button on a 390px phone: pulled back on-screen.
+    expect(exportPanelShift(-273, 85, 390)).toBe(289);
+    // Already inside the margins (desktop): untouched.
+    expect(exportPanelShift(880, 1264, 1280)).toBe(0);
+    // Overflowing the right edge: pulled left, never past the left margin.
+    expect(exportPanelShift(60, 400, 390)).toBe(-26);
+    expect(exportPanelShift(20, 400, 390)).toBe(-4);
+  });
+
+  it("shifts the open panel back on-screen", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const translated = this.style.translate ? Number.parseFloat(this.style.translate) : 0;
+      return { left: -273 + translated, right: 85 + translated } as DOMRect;
+    });
+    vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(390);
+
+    render(
+      <AnalyticsExportMenu factoryId={factoryId} filters={filters} workspaceId={workspaceId} />,
+    );
+    const toggle = screen.getByRole("button", { name: "Export" });
+    const panel = document.getElementById(String(toggle.getAttribute("aria-controls")));
+
+    fireEvent.click(toggle);
+    expect(panel).toBeVisible();
+    expect(panel?.style.translate).toBe("289px 0");
   });
 });

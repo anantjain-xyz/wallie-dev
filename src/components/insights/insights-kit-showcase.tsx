@@ -146,7 +146,7 @@ export function InsightsKitShowcase() {
           title="Outcomes"
         >
           <div className="ui-sheet">
-            <StatTiles label="Outcomes">
+            <StatTiles comparison="vs previous 21 days" label="Outcomes">
               <StatTile
                 delta={
                   throughput ? { ...throughput, versus: "vs previous 21 days (52)" } : undefined
@@ -241,7 +241,7 @@ export function InsightsKitShowcase() {
           number={2}
           title="Where it goes wrong"
         >
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <div className="ui-sheet space-y-4 px-5 py-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h3 className="text-sm font-semibold">Failed runs by stage</h3>
@@ -340,7 +340,7 @@ export function InsightsKitShowcase() {
           number={3}
           title="Compare and decide"
         >
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <div className="ui-sheet px-5 py-4">
               <ScatterChart
                 description="Up and to the left is better"
@@ -408,7 +408,8 @@ export function InsightsKitShowcase() {
           id="table"
           title="Detail table"
         >
-          <div className="ui-sheet overflow-x-auto">
+          {/* Positioned, so screen-reader-only text in the cells scrolls with the table. */}
+          <div className="ui-sheet relative overflow-x-auto">
             <table className="w-full border-collapse text-[13px]">
               <thead>
                 <tr className="type-annotation border-b border-border text-left font-semibold uppercase tracking-[0.06em] text-muted">

@@ -13,6 +13,7 @@ import {
   SettingsCategoryNav,
 } from "@/features/settings/settings-category-nav";
 import type { SettingsCategory } from "@/features/settings/settings-categories";
+import { allowSettingsCategoryLeave } from "@/features/settings/settings-leave-guard";
 import {
   PersonalSettingsNavigation,
   useBlockPersonalSettings,
@@ -62,6 +63,12 @@ afterEach(() => {
   searchParams = new URLSearchParams("category=advanced");
   window.history.replaceState(null, "", "/w/acme/settings?category=advanced");
 });
+
+// jsdom applies the UA rule that hides a closed popover but not the Tailwind
+// `lg:block` that keeps the category list in the desktop rail, so emulate lg.
+const desktopRail = document.createElement("style");
+desktopRail.textContent = "[popover] { display: block !important; }";
+document.head.append(desktopRail);
 
 beforeEach(() => {
   replace.mockClear();
@@ -241,6 +248,26 @@ describe("SettingsCategoryNav hash routing", () => {
     expect(navigate).toHaveBeenCalledWith("/w/acme/settings?category=advanced");
   });
 
+  it("lends its leave guards to navigation outside the page while mounted", () => {
+    const id = "00000000-0000-4000-8000-000000000001";
+    searchParams = new URLSearchParams(`category=workspace&manageFactory=${id}`);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const { unmount } = render(
+      <FactoryManagementNavigation>
+        <FactoryEditorGuard busy={false} dirty />
+        <SettingsCategoryNav activeCategory="workspace" canManage workspaceSlug="acme" />
+      </FactoryManagementNavigation>,
+    );
+    expect(allowSettingsCategoryLeave("advanced")).toBe(false);
+    expect(confirm).toHaveBeenLastCalledWith("Discard unsaved edits to this factory and leave?");
+    confirm.mockReturnValue(true);
+    expect(allowSettingsCategoryLeave("advanced")).toBe(true);
+    unmount();
+    confirm.mockClear();
+    expect(allowSettingsCategoryLeave("advanced")).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
   it("keeps the editor URL when a cross-category hash change is declined", () => {
     const id = "00000000-0000-4000-8000-000000000001";
     searchParams = new URLSearchParams(`category=workspace&manageFactory=${id}`);
@@ -275,6 +302,61 @@ describe("SettingsCategoryNav hash routing", () => {
     expect(nav).toHaveClass("self-start");
     expect(container.querySelector("ul")).not.toHaveClass("grid-cols-3");
     expect(container.querySelector("ul")).not.toHaveClass("overflow-x-auto");
+  });
+
+  it("opens the same category list as a native popover from one title-row button below lg", () => {
+    const { getByRole } = render(
+      <SettingsCategoryNav activeCategory="advanced" canManage workspaceSlug="acme" />,
+    );
+    const nav = getByRole("navigation", { name: "Settings categories" });
+    const picker = within(nav).getByRole("button", {
+      name: "Settings category: Usage & retention",
+    });
+    const list = nav.querySelector("ul")!;
+
+    expect(within(nav).getAllByRole("list")).toHaveLength(1);
+    expect(picker).toHaveClass("lg:hidden", "min-h-11");
+    expect(picker).toHaveAttribute("popovertarget", list.id);
+    expect(picker).toHaveAttribute("aria-controls", list.id);
+    expect(picker).toHaveAttribute("aria-expanded", "false");
+    expect(list).toHaveAttribute("popover", "auto");
+    expect(list).toHaveClass("lg:static", "lg:block");
+    expect(nav).toHaveClass("col-start-2", "row-start-1", "lg:col-start-1", "lg:row-start-2");
+
+    act(() => {
+      list.dispatchEvent(
+        Object.assign(new Event("toggle"), { newState: "open", oldState: "closed" }),
+      );
+    });
+    expect(picker).toHaveAttribute("aria-expanded", "true");
+    act(() => {
+      list.dispatchEvent(
+        Object.assign(new Event("toggle"), { newState: "closed", oldState: "open" }),
+      );
+    });
+    expect(picker).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("closes the category popover when a category link navigates, not when it is blocked", () => {
+    function Editor() {
+      useBlockPersonalSettings(true);
+      return null;
+    }
+    const { getByRole } = render(
+      <PersonalSettingsNavigation>
+        <Editor />
+        <SettingsCategoryNav activeCategory="advanced" canManage workspaceSlug="acme" />
+      </PersonalSettingsNavigation>,
+    );
+    const list = getByRole("navigation", { name: "Settings categories" }).querySelector("ul")!;
+    const hidePopover = vi.fn();
+    Object.assign(list, { hidePopover });
+
+    fireEvent.click(getByRole("link", { name: "Personal" }));
+    expect(hidePopover).not.toHaveBeenCalled();
+    fireEvent.click(getByRole("link", { name: "Workspace" }));
+    expect(hidePopover).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith("/w/acme/settings?category=workspace");
   });
 
   it("keeps links in one desktop submenu that opens on demand on mobile", () => {

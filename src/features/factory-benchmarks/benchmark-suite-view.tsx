@@ -333,7 +333,7 @@ export function SuiteTaskTable({
           Picked by tag: {selectionTags.join(", ")}
         </p>
       ) : null}
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className={tableClass}>
           <caption className="sr-only">Tasks in this revision</caption>
           <thead>
@@ -550,7 +550,7 @@ export function SuiteResultsTable({
   }
   return (
     <div className="ui-sheet">
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className={tableClass}>
           <caption className="sr-only">Comparisons on this suite</caption>
           <thead>

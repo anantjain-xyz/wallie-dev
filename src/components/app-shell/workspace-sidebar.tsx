@@ -25,7 +25,7 @@ const DESTINATION_SHORTCUTS: Record<WorkspaceDestination, readonly string[]> = {
   settings: ["G", ","],
 };
 
-const navIconPaths = {
+export const navIconPaths = {
   sessions: "M5 4h8M5 8h8m-8 4h8M2.5 4h.1m-.1 4h.1m-.1 4h.1",
   inbox: "M2.5 8.5 4.5 3.5h7l2 5v4h-11zM2.5 8.5h3l1 1.5h3l1-1.5h3",
   insights: "M3 3.5v9h10.5M5.5 10l2.3-3 2 1.5 3.2-4",
@@ -33,7 +33,7 @@ const navIconPaths = {
   settings: "M3 4.5h10m-10 7h10M6 3v3m4 4v3",
 } satisfies Record<ShellNavItem["id"], string>;
 
-function NavigationIcon({ children }: { children: ReactNode }) {
+export function NavigationIcon({ children }: { children: ReactNode }) {
   return (
     <svg
       aria-hidden="true"
@@ -58,7 +58,7 @@ export function NavigationMenuIcon() {
   );
 }
 
-type WorkspaceNavLinksProps = {
+export type WorkspaceNavLinksProps = {
   getLinkProps: (
     item: ShellNavItem,
   ) => Pick<

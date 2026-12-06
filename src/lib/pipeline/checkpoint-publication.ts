@@ -9,6 +9,7 @@ import {
 } from "./publication-diagnostics";
 import { readSourceDeliveryBundle, resolveSourceDeliveryRepository } from "./source-delivery";
 import { restoreAndPushSourceInSandbox } from "./source-delivery-sandbox";
+import { drainCanonicalPullRequests } from "./canonical-pr-publisher";
 
 type AdminClient = SupabaseClient<Database>;
 export type CheckpointPublication = Tables<"session_checkpoint_publications">;
@@ -52,21 +53,22 @@ export async function publishSessionCheckpoint(input: {
     runId: input.runId,
     limit: 1,
     signal: input.signal,
+    // Callers drive canonical PR synchronization after reading this committed
+    // receipt. Skipping PR drain here prevents an abort during PR work from
+    // hiding adoption and avoids a duplicate concurrent PR claim.
+    prDrain: "skip",
   });
-  input.signal?.throwIfAborted();
   const controller = new AbortController();
-  const signal = input.signal
-    ? AbortSignal.any([controller.signal, input.signal])
-    : controller.signal;
+  const signal = controller.signal;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const aborted = new Promise<never>((_, reject) => {
     signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-    if (signal.aborted) reject(signal.reason);
     timer = setTimeout(
       () => controller.abort(new Error("Publication receipt read timed out.")),
       5_000,
     );
   });
+  let status: string | undefined;
   try {
     const { data, error: readError } = await Promise.race([
       input.admin
@@ -81,17 +83,16 @@ export async function publishSessionCheckpoint(input: {
       aborted,
     ]);
     if (readError) throw new CheckpointPublicationPendingError();
-    return data?.status === "adopted"
-      ? "adopted"
-      : data?.status === "stale" || !data
-        ? "stale"
-        : "pending";
+    status = data?.status;
   } catch {
     throw new CheckpointPublicationPendingError();
   } finally {
     clearTimeout(timer);
     controller.abort();
   }
+  if (status === "adopted") return "adopted";
+  input.signal?.throwIfAborted();
+  return status === "stale" || !status ? "stale" : "pending";
 }
 
 async function assertPublicationClaim(
@@ -207,6 +208,7 @@ export async function drainCheckpointPublications(
     limit?: number;
     timeoutMs?: number;
     signal?: AbortSignal;
+    prDrain?: "await" | "skip";
   } = {},
 ) {
   const result = { adopted: 0, failed: 0 };
@@ -268,6 +270,17 @@ export async function drainCheckpointPublications(
       })();
       if (!(await Promise.race([work, aborted]))) break;
       result.adopted++;
+      const adopted = publication as CheckpointPublication | null;
+      if (adopted && options.prDrain !== "skip") {
+        // Crash-recovered adoptions publish the canonical PR immediately unless
+        // the caller owns canonical PR drainage separately.
+        await drainCanonicalPullRequests(admin, {
+          sessionId: adopted.session_id,
+          limit: 1,
+          timeoutMs: 60_000,
+          signal: options.signal,
+        }).catch(() => undefined);
+      }
     } catch (error) {
       result.failed++;
       const current = publication as CheckpointPublication | null;

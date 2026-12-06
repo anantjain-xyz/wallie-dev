@@ -403,7 +403,8 @@
     inset-inline-start: 0;
     z-index: var(--z-overlay-content);
     display: flex;
-    width: min(20rem, 100vw);
+    /* Leave a strip of backdrop to tap closed, even on the narrowest phones. */
+    width: min(20rem, calc(100vw - 3.5rem));
     max-width: 100vw;
     flex-direction: column;
     overflow: hidden;
@@ -545,6 +546,45 @@
   .artifact-table-scroll {
     max-width: 100%;
     overscroll-behavior-inline: contain;
+  }
+
+  /* Wide tables scroll inside their region instead of squeezing columns to a
+     character or two; long inline code stays on one line within a cell. */
+  .artifact-table-scroll :is(th, td) {
+    min-width: 7rem;
+  }
+
+  .artifact-table-scroll .artifact-inline-code {
+    overflow-wrap: normal;
+    white-space: nowrap;
+  }
+
+  /* Fade the edge that has more columns beyond it. Inactive (no fade) when the
+     table fits, and absent where scroll-driven animations are unsupported. */
+  @supports (animation-timeline: scroll()) {
+    .artifact-table-scroll {
+      animation: artifact-table-scroll-fade linear both;
+      animation-timeline: scroll(self inline);
+      mask-image: linear-gradient(
+        to right,
+        transparent,
+        #000 var(--artifact-table-fade-start),
+        #000 calc(100% - var(--artifact-table-fade-end)),
+        transparent
+      );
+    }
+  }
+
+  /* Phones: the page header already names the session; skip a leading H1
+     that only repeats it so the artifact's own content starts sooner. */
+  @media (width < 40rem) {
+    [data-artifact-title-repeat] .artifact-content > .artifact-heading-1:first-child {
+      display: none;
+    }
+
+    [data-artifact-title-repeat] .artifact-content > .artifact-heading-1:first-child + * {
+      margin-top: 0;
+    }
   }
 
   .artifact-heading-1:first-child,
@@ -1269,6 +1309,13 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* Axis text stays at the 12px floor on phones; labels thin to fit instead. */
+  @media (width < 40rem) {
+    .ui-viz text {
+      font-size: 12px;
+    }
+  }
+
   .ui-viz .ui-viz-label {
     fill: var(--foreground);
     font-weight: 600;
@@ -1290,12 +1337,25 @@
     stroke-width: 1;
   }
 
-  .ui-viz-col:hover .ui-viz-cross {
+  .ui-viz-col:hover .ui-viz-cross,
+  .ui-viz-col[data-selected] .ui-viz-cross {
     opacity: 1;
   }
 
-  .ui-viz-col:hover .ui-viz-bar {
+  .ui-viz-col:hover .ui-viz-bar,
+  .ui-viz-col[data-selected] .ui-viz-bar {
     opacity: 0.8;
+  }
+
+  /* A column picked by touch (ChartFigure) is tinted. */
+  .ui-viz-col[data-selected] .ui-viz-hit {
+    fill: var(--foreground);
+    fill-opacity: 0.06;
+  }
+
+  /* A point picked by touch is ringed. */
+  [data-tip][data-selected] .ui-viz-dot {
+    stroke: var(--foreground);
   }
 
   .ui-viz-dot {
@@ -1540,7 +1600,7 @@
 
 .session-list-row {
   content-visibility: auto;
-  contain-intrinsic-size: auto 0 auto 76px;
+  contain-intrinsic-size: auto 0 auto 55px;
 }
 
 /* Size the ledger container so cards activate when columns no longer fit —
@@ -1618,7 +1678,8 @@
   overflow-wrap: anywhere;
 }
 
-/* Mobile-only metadata under the title; hidden on the wide table layout. */
+/* Mobile-only age and metadata line; hidden on the wide table layout. */
+.sessions-ledger-title-age,
 .sessions-ledger-title-flow {
   display: none;
 }
@@ -1644,11 +1705,14 @@
     display: none;
   }
 
+  /* Two-line row: title + age, then #number, stage, status and markers. */
   .sessions-ledger-row {
+    position: relative;
     grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
-    gap: 0.375rem;
-    padding: 0.75rem 0.875rem;
+    align-items: center;
+    gap: 0 0.25rem;
+    min-height: 3.4375rem;
+    padding: 0.3125rem 0.25rem 0.3125rem 0.875rem;
   }
 
   .sessions-ledger-cell-session {
@@ -1657,48 +1721,151 @@
     min-width: 0;
   }
 
+  /* Sits above the stretched title link so the menu stays reachable. */
   .sessions-ledger-cell-actions {
+    position: relative;
+    z-index: 1;
     grid-column: 2;
     grid-row: 1;
     justify-content: flex-end;
-    align-self: start;
-    margin-top: -0.15rem;
+    align-self: center;
   }
 
   .sessions-ledger-cell-actions .ui-icon-button {
     min-height: 2.75rem;
     min-width: 2.75rem;
+    border-color: transparent;
+    background-color: transparent;
+  }
+
+  .sessions-ledger-cell-actions .ui-icon-button:hover,
+  .sessions-ledger-cell-actions .ui-icon-button[data-state="open"] {
+    background-color: var(--control-muted);
   }
 
   .sessions-ledger-session-summary {
-    align-items: start;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 0.125rem 0.5rem;
+  }
+
+  .sessions-ledger-session-number,
+  .sessions-ledger-connections {
+    display: none;
+  }
+
+  .sessions-ledger-session-title-clip {
+    grid-column: 1;
+    max-height: none;
+    line-height: 1.375rem;
+  }
+
+  .sessions-ledger-session-title {
+    display: block;
+    -webkit-line-clamp: none;
+    min-width: 0;
+    min-height: 0;
+    overflow-wrap: normal;
+    white-space: nowrap;
+  }
+
+  /* The whole row opens the session; the title stays the one real link. */
+  .sessions-ledger-session-title::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+
+  .sessions-ledger-title-age {
+    display: block;
+    grid-column: 2;
+    color: var(--muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   .sessions-ledger-title-flow {
-    grid-column: 2;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.25rem;
-    min-width: 0;
-    margin-top: 0.15rem;
-    color: var(--muted);
-    font-size: 12px;
-    line-height: 1.4;
-  }
-
-  .sessions-ledger-title-flow-repository {
-    display: block;
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
     min-width: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.25rem;
     white-space: nowrap;
+  }
+
+  .sessions-ledger-title-flow > * {
+    flex: none;
+  }
+
+  .sessions-ledger-title-flow > .font-mono {
+    font-size: 12px;
+  }
+
+  .sessions-ledger-title-flow > .sessions-ledger-title-flow-shrink {
+    flex: 0 1 auto;
+    min-width: 2rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Optional factory context only takes leftover space, so it gives way
+     before stage, status or the archived marker. */
+  .sessions-ledger-title-flow > .sessions-ledger-title-flow-factory {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  /* The PR marker is the first thing to give up space on the meta line. */
+  .sessions-ledger-title-flow > .sessions-ledger-title-flow-pr {
+    display: flex;
+    flex: 0 4 auto;
+    min-width: 2.5rem;
+    margin-left: auto;
+    overflow: hidden;
+  }
+
+  /* Same tone and glyph as the attention-tone Status pill. */
+  .sessions-ledger-title-flow-review {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding-inline: 0.5rem;
+    border: 1px solid var(--accent);
+    border-radius: 9999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.125rem;
+  }
+
+  .sessions-ledger-title-flow-review::before {
+    content: "";
+    flex: none;
+    width: 0.875rem;
+    height: 0.875rem;
+    background-color: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-linecap='round'%3E%3Cpath d='M8 2.25 13.75 8 8 13.75 2.25 8 8 2.25Z'/%3E%3Cpath d='M8 5.25v3.5M8 11h.01'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+
+  .sessions-ledger-title-flow .ui-status {
+    padding-block: 0;
+    line-height: 1.125rem;
   }
 
   /* Real cells remain in the accessibility tree in the compact layout. */
   .sessions-ledger-cell-stage,
   .sessions-ledger-cell-status,
   .sessions-ledger-cell-updated,
-  .sessions-ledger-cell-repository {
+  .sessions-ledger-cell-repository,
+  .sessions-ledger-factory,
+  .sessions-ledger-archived {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1727,6 +1894,17 @@
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
     border-width: 0;
+  }
+}
+
+/* Narrow phones (320px): drop the PR marker so status stays whole. */
+@container sessions-ledger (max-width: 20rem) {
+  .sessions-ledger-title-flow > .sessions-ledger-title-flow-pr {
+    display: none;
+  }
+
+  .sessions-ledger-title-flow > .sessions-ledger-title-flow-shrink {
+    min-width: 0;
   }
 }
 
@@ -1953,6 +2131,20 @@
   }
 }
 
+/* iOS Safari zooms the page when a focused field's text is under 16px. Text
+   entry stays at least 16px on touch and phone widths, overriding the compact
+   sizes features set on fields; desktop keeps them. Fields that already render
+   larger (the 20-22px title and code inputs) keep their size. */
+@media (pointer: coarse), (max-width: 767px) {
+  :where(
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+    select,
+    textarea
+  ):not([class*="text-[2"], [class*="text-lg"], [class*="text-xl"], [class*="text-2xl"]) {
+    font-size: 16px;
+  }
+}
+
 .ui-completion-check {
   stroke-dasharray: 1;
   stroke-dashoffset: 0;
@@ -1961,6 +2153,30 @@
 
 .ui-session-creation-enter {
   animation: wallie-session-creation-enter 180ms var(--overlay-motion-easing);
+}
+
+@property --artifact-table-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --artifact-table-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes artifact-table-scroll-fade {
+  from {
+    --artifact-table-fade-start: 0px;
+    --artifact-table-fade-end: 2rem;
+  }
+
+  to {
+    --artifact-table-fade-start: 2rem;
+    --artifact-table-fade-end: 0px;
+  }
 }
 
 @keyframes wallie-session-creation-enter {

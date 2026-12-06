@@ -122,7 +122,7 @@ export function BenchmarkComparisonTrials({
       <BenchmarkComparisonTrialFocus pageKey={pageKey} />
       <div className="ui-sheet min-w-0">
         {rows.length ? (
-          <div className="min-w-0 overflow-x-auto">
+          <div className="relative min-w-0 overflow-x-auto">
             <table className="type-secondary w-full min-w-[760px] text-left tabular-nums">
               <caption className="sr-only">Frozen trials</caption>
               <thead className="type-annotation text-muted">

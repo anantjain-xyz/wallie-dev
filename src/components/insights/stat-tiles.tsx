@@ -34,6 +34,8 @@ export type DeltaProps = {
   /** Names the comparison: "vs previous 30 days (37)". Required by the design rules. */
   versus?: ReactNode;
   className?: string;
+  /** Extra classes for the comparison text. */
+  versusClassName?: string;
 };
 
 const arrows: Record<DeltaDirection, string> = { down: "↓", flat: "→", up: "↑" };
@@ -49,7 +51,14 @@ const sentimentWords: Record<DeltaSentiment, string> = {
 };
 
 /** A change: arrow, magnitude, whether it is good, and what it compares against. */
-export function Delta({ className, direction, sentiment = "neutral", text, versus }: DeltaProps) {
+export function Delta({
+  className,
+  direction,
+  sentiment = "neutral",
+  text,
+  versus,
+  versusClassName,
+}: DeltaProps) {
   return (
     <span className={cn("inline-flex flex-wrap items-baseline gap-x-2", className)}>
       <span
@@ -68,7 +77,7 @@ export function Delta({ className, direction, sentiment = "neutral", text, versu
         <span className="sr-only">{sentimentWords[sentiment]}</span>
       </span>
       {/* Keeps the comparison a separate word in accessible names. */}{" "}
-      {versus ? <span className="text-xs text-muted">{versus}</span> : null}
+      {versus ? <span className={cn("text-xs text-muted", versusClassName)}>{versus}</span> : null}
     </span>
   );
 }
@@ -216,16 +225,17 @@ function TileBody({
 }: StatTileProps) {
   return (
     <>
-      <span className="type-label flex items-center gap-1.5 text-muted">
+      <span className="type-label flex min-w-0 items-center gap-1.5 text-muted">
         {status ? (
           <i
             aria-hidden="true"
             className={cn("h-2 w-2 shrink-0 rounded-full", statusDots[status])}
           />
         ) : null}
-        <span>{label}</span>{" "}
+        {/* Phones keep a long label to two lines. */}
+        <span className="min-w-0 max-sm:line-clamp-2">{label}</span>{" "}
         {badge ? (
-          <span className="type-annotation rounded-full bg-control-muted px-1.5 font-medium text-muted">
+          <span className="type-annotation shrink-0 rounded-full bg-control-muted px-1.5 font-medium text-muted max-sm:text-xs">
             {badge}
           </span>
         ) : null}
@@ -234,7 +244,10 @@ function TileBody({
         <span
           className={cn(
             "font-semibold tracking-[-0.02em] text-muted",
-            hero ? "text-[48px] leading-[52px]" : "text-[26px] leading-8",
+            // Phones say "Unavailable" at body size, not as a headline number.
+            hero
+              ? "text-[48px] leading-[52px] max-sm:text-[15px] max-sm:leading-[22px]"
+              : "text-[26px] leading-8 max-sm:text-[15px] max-sm:leading-[22px]",
           )}
         >
           Unavailable
@@ -244,8 +257,8 @@ function TileBody({
           className={cn(
             "font-semibold tabular-nums text-foreground",
             hero
-              ? "text-[48px] leading-[52px] tracking-[-0.03em]"
-              : "text-[26px] leading-8 tracking-[-0.02em]",
+              ? "text-[48px] leading-[52px] tracking-[-0.03em] max-sm:text-[28px] max-sm:leading-[34px] max-sm:tracking-[-0.02em]"
+              : "text-[26px] leading-8 tracking-[-0.02em] max-sm:text-[22px] max-sm:leading-7",
           )}
         >
           {value}
@@ -255,7 +268,13 @@ function TileBody({
         </span>
       )}
       {/* Spaces keep label, value, delta and note separate words in accessible names. */}{" "}
-      {delta ? <Delta {...delta} /> : null}{" "}
+      {delta ? (
+        <Delta
+          {...delta}
+          // Phones state a shared comparison once, above the tiles (StatTiles `comparison`).
+          versusClassName={cn("max-sm:group-data-[comparison]/tiles:hidden", delta.versusClassName)}
+        />
+      ) : null}{" "}
       {note ? <span className="text-xs leading-4 text-muted">{note}</span> : null}{" "}
       {meter ? <Meter {...meter} className={cn("mt-1.5", meter.className)} /> : null}
       {spark ? <Sparkline {...spark} className={cn("mt-1.5", spark.className)} /> : null}
@@ -265,11 +284,13 @@ function TileBody({
 
 /** One number in a `StatTiles` row. */
 export function StatTile(props: StatTileProps) {
-  const body = "flex h-full min-w-0 flex-col gap-1 px-5 py-4";
+  const body = "flex h-full min-w-0 flex-col gap-1 px-5 py-4 max-sm:px-3.5 max-sm:py-3";
   return (
     <li
       className={cn(
         "min-w-0 shadow-[-1px_0_0_var(--border),0_1px_0_var(--border)]",
+        // The headline number spans both phone columns.
+        props.hero && "max-sm:col-span-2",
         props.className,
       )}
     >
@@ -289,27 +310,43 @@ export function StatTile(props: StatTileProps) {
 /**
  * A row of stat tiles divided by rules, meant as the top band of a section's
  * sheet (`<div className="ui-sheet"><StatTiles>…</StatTiles>…</div>`). Tiles
- * wrap at 170px; the rules follow the wrap.
+ * wrap at 170px; the rules follow the wrap. Phones always show two columns.
  */
 export function StatTiles({
   children,
   className,
+  comparison,
   label,
 }: {
   children: ReactNode;
   className?: string;
+  /**
+   * The comparison every tile's delta shares: "vs previous 21 days". Phones
+   * state it once above the tiles and drop each delta's `versus` text.
+   */
+  comparison?: ReactNode;
   /** Names the group: "Outcomes, this period". */
   label?: string;
 }) {
-  return (
+  const list = (
     <ul
       aria-label={label}
       className={cn(
-        "grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] overflow-hidden",
+        "group/tiles grid grid-cols-2 overflow-hidden sm:grid-cols-[repeat(auto-fit,minmax(170px,1fr))]",
         className,
       )}
+      data-comparison={comparison ? "" : undefined}
     >
       {children}
     </ul>
+  );
+  if (!comparison) return list;
+  return (
+    <>
+      <p className="border-b border-border px-3.5 py-2 text-xs text-muted sm:hidden">
+        {comparison}
+      </p>
+      {list}
+    </>
   );
 }

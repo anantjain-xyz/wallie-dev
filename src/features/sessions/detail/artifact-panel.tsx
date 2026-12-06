@@ -14,6 +14,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { usePathname, useSearchParams } from "next/navigation";
 
 import { useChangeMotion } from "@/components/ui/use-change-motion";
@@ -81,8 +82,16 @@ type ArtifactPanelProps = {
   onDisplayedArtifactChange?: (artifact: DisplayedArtifactIdentity | null) => void;
   onRefreshSession?: () => void;
   sessionId: string;
+  /** Lets phones skip an artifact's leading H1 when it only repeats the page title. */
+  sessionTitle?: string;
   stageSlug: string;
 };
+
+// Phone-only overflow; keep the menu out of the route's first-load JS.
+const ArtifactToolsMenu = dynamic(
+  () => import("./artifact-tools-menu").then((module) => module.ArtifactToolsMenu),
+  { ssr: false },
+);
 
 const RevisionReviewPanel = dynamic(
   () =>
@@ -311,6 +320,7 @@ function ArtifactPanelStage({
   retainBriefFor,
   seenRejectionCountByStage,
   sessionId,
+  sessionTitle,
   specification = false,
   stageSlug,
   versionNamedAbove = false,
@@ -340,6 +350,7 @@ function ArtifactPanelStage({
   const [dismissedEvidenceHash, setDismissedEvidenceHash] = useState<string | null>(null);
   const evidenceId = useId();
   const evidenceDisclosure = useRef<HTMLButtonElement>(null);
+  const moreToolsTrigger = useRef<HTMLButtonElement>(null);
   const evidenceRegion = useRef<HTMLDivElement>(null);
   const focusEvidenceOnOpen = useRef(false);
   const hash = useBrowserEvidenceHash();
@@ -1184,7 +1195,8 @@ function ArtifactPanelStage({
     if (event.key === "Home") nextIndex = 0;
     if (event.key === "End") nextIndex = tabs.length - 1;
     const nextTab = tabs[nextIndex] ?? "rendered";
-    selectTab(nextTab);
+    // Commit first: a phone-hidden tab becomes visible once selected, so it can take focus.
+    flushSync(() => selectTab(nextTab));
     tabRefs.current.get(nextTab)?.focus();
   }
 
@@ -1242,6 +1254,9 @@ function ArtifactPanelStage({
     versions: "Versions",
   };
   const hasComments = visibleBody?.id && typeof visibleBody.payload === "string";
+  // Below `sm` these secondary controls leave the toolbar row for an overflow menu.
+  const showRawInMenu = tabs.includes("raw") && toolbarTab !== "raw";
+  const showEvidenceInMenu = activeTab !== "versions" && Boolean(visibleBody?.id);
   const revisionReview =
     activeTab === "brief" || activeTab === "compare" ? (
       visibleBody?.id ? (
@@ -1271,18 +1286,19 @@ function ArtifactPanelStage({
       ) : null}
       <div
         aria-label={specification ? "Specification tools" : "Artifact tools"}
-        className="-mx-2 mb-4 flex flex-wrap items-center border-b border-border px-1 pb-1.5 sm:mx-0 sm:gap-x-2 sm:px-0"
+        className="-mx-2 mb-4 flex flex-wrap items-center gap-x-1 border-b border-border px-1 pb-1.5 sm:mx-0 sm:gap-x-2 sm:px-0"
         role="group"
       >
         <div
           aria-label={specification ? "Specification views" : "Artifact views"}
-          className="flex min-w-0 flex-wrap items-center"
+          className="flex min-w-0 flex-wrap items-center gap-x-1 sm:gap-x-0"
           role="tablist"
         >
           {tabs.map((tab) => (
             <TabButton
               key={tab}
               active={toolbarTab === tab}
+              className={tab === "raw" && toolbarTab !== "raw" ? "max-sm:hidden" : undefined}
               controls={`artifact-${tab}-panel`}
               label={tabLabels[tab]}
               shortLabel={
@@ -1324,7 +1340,7 @@ function ArtifactPanelStage({
             aria-controls={evidenceId}
             onClick={toggleEvidence}
             ref={evidenceDisclosure}
-            className="inline-flex min-h-11 min-w-11 items-center gap-1 rounded-[4px] px-1.5 text-xs text-muted hover:text-foreground hover:underline focus-visible:outline-accent sm:min-h-8 sm:px-2"
+            className="inline-flex min-h-11 min-w-11 items-center gap-1 rounded-[4px] px-1.5 text-xs text-muted hover:text-foreground hover:underline focus-visible:outline-accent max-sm:hidden sm:min-h-8 sm:px-2"
           >
             Evidence
             <ChevronDownIcon
@@ -1332,6 +1348,19 @@ function ArtifactPanelStage({
               className={cn("hidden size-3.5 sm:block", evidenceOpen && "rotate-180")}
             />
           </button>
+        ) : null}
+        {showRawInMenu || showEvidenceInMenu ? (
+          <div className="ml-auto sm:hidden">
+            <ArtifactToolsMenu
+              evidence={showEvidenceInMenu ? evidenceOpen : undefined}
+              evidenceRegion={evidenceRegion}
+              onEvidence={toggleEvidence}
+              onRaw={() => selectTab("raw")}
+              raw={showRawInMenu ? tabLabels.raw : undefined}
+              rawTab={() => tabRefs.current.get("raw")}
+              triggerRef={moreToolsTrigger}
+            />
+          </div>
         ) : null}
       </div>
       {activeTab === "versions" ? (
@@ -1480,6 +1509,7 @@ function ArtifactPanelStage({
                 }
               }}
               sessionId={sessionId}
+              sessionTitle={sessionTitle}
               historical={persistStageInUrl || !viewingIsLatest}
               commentControlHost={commentControlHost}
               openComments={openComments}
@@ -1508,7 +1538,11 @@ function ArtifactPanelStage({
             )
               return;
             toggleEvidence();
-            evidenceDisclosure.current?.focus();
+            // The disclosure is CSS-hidden on phones; return to the overflow trigger.
+            (evidenceDisclosure.current?.offsetWidth
+              ? evidenceDisclosure.current
+              : moreToolsTrigger.current
+            )?.focus();
           }}
           ref={evidenceRegion}
           role="region"
@@ -1537,6 +1571,7 @@ function ArtifactPanelStage({
 
 type TabButtonProps = {
   active: boolean;
+  className?: string;
   controls: string;
   label: string;
   shortLabel?: string;
@@ -1548,6 +1583,7 @@ type TabButtonProps = {
 
 function TabButton({
   active,
+  className,
   controls,
   label,
   shortLabel,
@@ -1567,6 +1603,7 @@ function TabButton({
         active
           ? "rounded-b-none text-foreground shadow-[inset_0_-2px_var(--accent)]"
           : "text-muted hover:bg-control-hover hover:text-foreground",
+        className,
       )}
       id={tabId}
       onClick={onClick}
@@ -1588,6 +1625,7 @@ function ArtifactBodyView({
   initialFormattedArtifactKey,
   onCopyResult,
   sessionId,
+  sessionTitle,
   historical,
   commentControlHost,
   openComments,
@@ -1601,6 +1639,7 @@ function ArtifactBodyView({
   initialFormattedArtifactKey: string | null;
   onCopyResult: (result: "success" | "failure") => void;
   sessionId: string;
+  sessionTitle?: string;
   historical: boolean;
   commentControlHost: HTMLDivElement | null;
   openComments: boolean;
@@ -1660,7 +1699,11 @@ function ArtifactBodyView({
     );
 
   return (
-    <div>
+    <div
+      data-artifact-title-repeat={
+        leadingHeadingRepeatsTitle(formatted, sessionTitle) ? "" : undefined
+      }
+    >
       {showRaw && isMarkdown ? (
         <div className="mb-2 flex justify-end">
           <button
@@ -1705,6 +1748,19 @@ function ArtifactBodyView({
         <div ref={motionRef}>{content}</div>
       )}
     </div>
+  );
+}
+
+/**
+ * True when Markdown opens with an H1 that only repeats the session title, which
+ * the page header already shows. Phones hide that heading to reach content sooner.
+ */
+export function leadingHeadingRepeatsTitle(markdown: string, title = ""): boolean {
+  const normalize = (value: string) => value.replace(/\s+/g, " ").trim().toLowerCase();
+  const heading = /^ {0,3}# +(.+?)(?: +#+)? *$/m.exec(markdown);
+  return (
+    Boolean(heading && title.trim() && !markdown.slice(0, heading.index).trim()) &&
+    normalize(heading![1]!) === normalize(title)
   );
 }
 

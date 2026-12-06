@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { CheckIcon } from "@/components/shared/icons/check-icon";
 import type { SessionReviewPipeline, SessionReviewSession } from "@/features/sessions/detail/data";
@@ -167,6 +167,26 @@ export function stageTimelineLabel(entry: StageTimelineEntry): string {
   }
 }
 
+/** The rail's label for an entry, including the archived override for the current stage. */
+export function stageTimelineDisplayLabel(entry: StageTimelineEntry, archived: boolean): string {
+  return archived && entry.phaseStatus !== null && entry.status === "current"
+    ? "Archived"
+    : stageTimelineLabel(entry);
+}
+
+type StageTimelineOverflow = { end: boolean; start: boolean };
+
+export function stageTimelineOverflow(rail: {
+  clientWidth: number;
+  scrollLeft: number;
+  scrollWidth: number;
+}): StageTimelineOverflow {
+  const hidden = rail.scrollWidth - rail.clientWidth;
+  if (hidden <= 1) return { end: false, start: false };
+  const left = Math.abs(rail.scrollLeft);
+  return { end: left < hidden - 1, start: left > 1 };
+}
+
 type StageTimelineProps = {
   archived?: boolean;
   onSelect: (stageSlug: string) => void;
@@ -191,19 +211,48 @@ export function StageTimeline({
     if (rail && selectedButton) centerStageTimelineSelection(rail, selectedButton);
   }, [selectedStageSlug]);
 
+  // Fade the clipped edge(s) on phones so a scrollable rail announces more stages.
+  const [overflow, setOverflow] = useState<StageTimelineOverflow>({ end: false, start: false });
+  useEffect(() => {
+    const rail = railRef.current;
+    if (!rail) return;
+    const update = () => {
+      const next = stageTimelineOverflow(rail);
+      setOverflow((current) =>
+        current.end === next.end && current.start === next.start ? current : next,
+      );
+    };
+    update();
+    rail.addEventListener("scroll", update, { passive: true });
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    observer?.observe(rail);
+    return () => {
+      rail.removeEventListener("scroll", update);
+      observer?.disconnect();
+    };
+  }, [timeline.length]);
+
   return (
-    <nav aria-label="Pipeline stages" className="min-w-0 flex-1 py-0.5">
+    <nav aria-label="Pipeline stages" className="min-w-0 flex-1 py-0.5 max-sm:py-0">
       <ol
-        className="relative flex items-center gap-1 overflow-x-auto py-0.5 focus-visible:outline-accent"
+        className={cn(
+          "relative flex items-center gap-1 overflow-x-auto py-0.5 focus-visible:outline-accent",
+          overflow.start && overflow.end
+            ? "max-sm:[mask-image:linear-gradient(to_right,transparent,#000_2rem,#000_calc(100%-2rem),transparent)]"
+            : overflow.end
+              ? "max-sm:[mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)]"
+              : overflow.start
+                ? "max-sm:[mask-image:linear-gradient(to_left,#000_calc(100%-2rem),transparent)]"
+                : undefined,
+        )}
+        data-overflow-end={overflow.end || undefined}
+        data-overflow-start={overflow.start || undefined}
         ref={railRef}
         tabIndex={selectionDisabled ? 0 : undefined}
       >
         {timeline.map((entry, index) => {
           const isSelected = entry.stage.slug === selectedStageSlug;
-          const label =
-            archived && entry.phaseStatus !== null && entry.status === "current"
-              ? "Archived"
-              : stageTimelineLabel(entry);
+          const label = stageTimelineDisplayLabel(entry, archived);
           const isCurrent = !archived && entry.phaseStatus !== null && entry.status !== "completed";
           return (
             <li key={entry.stage.id} className="flex shrink-0 items-center gap-1.5">
@@ -219,7 +268,7 @@ export function StageTimeline({
                 disabled={selectionDisabled}
                 onClick={() => onSelect(entry.stage.slug)}
                 className={cn(
-                  "flex min-h-11 min-w-11 max-w-52 items-center gap-1.5 rounded-[6px] px-2 py-1 text-left text-xs font-medium leading-tight transition-colors focus-visible:outline-accent focus-visible:outline-offset-[-2px] motion-reduce:transition-none sm:gap-2 sm:px-3",
+                  "flex min-h-11 min-w-11 max-w-52 items-center gap-1.5 rounded-[6px] px-2 py-1 text-left max-sm:px-1.5 text-xs font-medium leading-tight transition-colors focus-visible:outline-accent focus-visible:outline-offset-[-2px] motion-reduce:transition-none sm:gap-2 sm:px-3",
                   isSelected && !archived
                     ? "bg-accent-soft text-accent forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]"
                     : isSelected
@@ -233,7 +282,8 @@ export function StageTimeline({
                 <StageMarker current={isCurrent} entry={entry} index={index} />
                 <span className="min-w-0 [overflow-wrap:anywhere]">
                   <span className="block text-foreground">{entry.stage.name}</span>
-                  <span className="block text-xs font-normal">{label}</span>
+                  {/* Below sm the chip is one line; the header meta line and the marker carry status. */}
+                  <span className="hidden text-xs font-normal sm:block">{label}</span>
                 </span>
               </button>
               {index < timeline.length - 1 ? (
@@ -260,7 +310,7 @@ function StageMarker({
     <span
       aria-hidden="true"
       className={cn(
-        "hidden h-5 w-5 shrink-0 items-center justify-center rounded-full border text-xs sm:flex",
+        "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-xs",
         entry.status === "completed"
           ? "border-success/30 bg-success-soft text-success"
           : entry.status === "failed"

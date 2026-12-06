@@ -1,0 +1,85 @@
+// @vitest-environment jsdom
+
+import "@testing-library/jest-dom/vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { AnchorHTMLAttributes, ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
+import { WorkspaceDrawerNavigation } from "@/components/app-shell/workspace-drawer-navigation";
+import { registerSettingsLeaveGuard } from "@/features/settings/settings-leave-guard";
+
+const navigate = vi.fn();
+
+vi.mock("next/link", () => ({
+  default: ({
+    children,
+    href,
+    onNavigate,
+    ...props
+  }: {
+    children: ReactNode;
+    href: string;
+    onNavigate?: (event: { preventDefault: () => void }) => void;
+  } & AnchorHTMLAttributes<HTMLAnchorElement>) => (
+    <a
+      href={href}
+      {...props}
+      onClick={(event) => {
+        let prevented = false;
+        onNavigate?.({ preventDefault: () => (prevented = true) });
+        if (!prevented) navigate(href);
+        event.preventDefault();
+      }}
+    >
+      {children}
+    </a>
+  ),
+}));
+
+afterEach(() => {
+  cleanup();
+  navigate.mockClear();
+});
+
+function renderDrawer() {
+  const { drawer, sidebar } = getGroupedWorkspaceNavigation({
+    canManageDefinition: false,
+    factories: [],
+    pathname: "/w/acme/settings",
+    scope: { kind: "global" },
+    settingsCategory: "workspace",
+    workspaceSlug: "acme",
+  });
+  render(
+    <WorkspaceDrawerNavigation
+      getLinkProps={({ href }) => ({ href })}
+      items={sidebar}
+      sections={drawer}
+      workspaceName="Acme"
+    />,
+  );
+}
+
+describe("WorkspaceDrawerNavigation", () => {
+  it("asks the Settings leave guard before switching Settings category", () => {
+    const guard = vi.fn(() => false);
+    const unregister = registerSettingsLeaveGuard(guard);
+    try {
+      renderDrawer();
+      fireEvent.click(screen.getByRole("link", { name: "Personal" }));
+      expect(guard).toHaveBeenLastCalledWith("personal");
+      fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+      expect(guard).toHaveBeenLastCalledWith("integrations");
+      fireEvent.click(screen.getByRole("link", { name: "Sessions" }));
+      expect(guard).toHaveBeenCalledTimes(2);
+      expect(navigate.mock.calls).toEqual([["/w/acme/sessions"]]);
+
+      guard.mockReturnValue(true);
+      fireEvent.click(screen.getByRole("link", { name: "Usage & retention" }));
+      expect(navigate).toHaveBeenLastCalledWith("/w/acme/settings?category=advanced");
+    } finally {
+      unregister();
+    }
+  });
+});

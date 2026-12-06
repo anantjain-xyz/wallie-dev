@@ -50,7 +50,12 @@ export function SessionStageWorkspace({
       >
         <div className={showingArtifact ? "min-w-0" : "contents"}>
           {showingArtifact ? (
-            <div className="border-b border-border px-3 py-3 sm:px-5 sm:py-4">
+            <div
+              className={cn(
+                "border-b border-border px-3 py-3 sm:px-5 sm:py-4",
+                styles.reviewHeader,
+              )}
+            >
               {reviewHeader ?? (
                 <h2 className="text-base font-semibold text-foreground">{artifactHeading}</h2>
               )}

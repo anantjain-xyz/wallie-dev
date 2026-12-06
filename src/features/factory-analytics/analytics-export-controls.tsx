@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { formatUtcDateTime, formatUtcRange } from "@/components/insights/format";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
@@ -191,6 +191,25 @@ export function AnalyticsExportControls({
   );
 }
 
+const EXPORT_PANEL_VIEWPORT_MARGIN = 16;
+
+/**
+ * Horizontal offset that keeps the right-anchored panel inside the viewport.
+ * On a phone the Export button can sit at the left of the header, where a
+ * right-anchored panel would open mostly off-screen.
+ */
+export function exportPanelShift(
+  left: number,
+  right: number,
+  viewportWidth: number,
+  margin = EXPORT_PANEL_VIEWPORT_MARGIN,
+): number {
+  if (left < margin) return margin - left;
+  if (right > viewportWidth - margin)
+    return Math.max(margin - left, viewportWidth - margin - right);
+  return 0;
+}
+
 /**
  * The header's one action. The panel stays mounted while closed so a created
  * snapshot and its download links survive closing and reopening it.
@@ -199,6 +218,15 @@ export function AnalyticsExportMenu(props: Parameters<typeof AnalyticsExportCont
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const root = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = panel.current;
+    if (!open || !node) return;
+    node.style.translate = "";
+    const { left, right } = node.getBoundingClientRect();
+    const shift = exportPanelShift(left, right, document.documentElement.clientWidth);
+    if (shift !== 0) node.style.translate = `${shift}px 0`;
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const close = (event: PointerEvent) => {
@@ -231,6 +259,7 @@ export function AnalyticsExportMenu(props: Parameters<typeof AnalyticsExportCont
         className="absolute right-0 z-30 mt-2 w-[min(24rem,calc(100vw-2rem))] rounded-[6px] border border-border bg-sheet p-4 shadow-lg"
         hidden={!open}
         id={panelId}
+        ref={panel}
       >
         <AnalyticsExportControls {...props} />
       </div>

@@ -55,9 +55,18 @@ export function SessionReviewHandoff({
   }
 
   if (!title) return null;
+  // A plain pending review: the decision bar already names the stage and version.
+  const namedByDecision =
+    jumpLabel === "Jump to decision" &&
+    !status &&
+    !detail &&
+    !confirmation &&
+    !onRetry &&
+    !recoveryHref;
   return (
     <section
       aria-labelledby="session-review-handoff-heading"
+      data-named-by-decision={namedByDecision ? "" : undefined}
       className="relative flex min-w-0 items-start gap-2"
     >
       <span ref={markRef} className="mt-0.5 shrink-0 text-accent" hidden={!confirmation}>

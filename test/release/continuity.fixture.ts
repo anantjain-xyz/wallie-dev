@@ -429,15 +429,21 @@ it("preserves reviewed source and one PR across stages, rejection, pause, recove
       assert(result.jobId);
       return result.jobId;
     };
-    const canonical = async () => {
+    const canonical = async ({ expectedProcessed = 1 }: { expectedProcessed?: number } = {}) => {
       const result = await production.drainCanonicalPullRequests(admin, {
         sessionId,
         limit: 1,
         timeoutMs: 20_000,
       });
-      expect(result).toEqual({ processed: 1, failed: 0 });
+      expect(result).toEqual({ processed: expectedProcessed, failed: 0 });
       expect(transport.createCount).toBe(1);
       expect(transport.prs).toHaveLength(1);
+      const sync = await checked(
+        admin.from("session_pr_sync").select("*").eq("session_id", sessionId).single(),
+      );
+      expect(sync.status).toBe("synced");
+      expect(sync.pending_review_artifact_id).toBeNull();
+      expect((await session()).phase_status).toBe("awaiting_review");
       const epoch = await checked(
         admin.from("session_pr_epochs").select("*").eq("session_id", sessionId).single(),
       );
@@ -615,7 +621,7 @@ it("preserves reviewed source and one PR across stages, rejection, pause, recove
       ],
     });
     buildSha = (await checkpoint(buildResult.runId!)).output_sha;
-    expect((await canonical()).id).toBe(firstEpoch.id);
+    expect((await canonical({ expectedProcessed: 0 })).id).toBe(firstEpoch.id);
 
     const reviewedBeforeComments = await session();
     const reviewedArtifact = await checked(
@@ -903,7 +909,7 @@ it("preserves reviewed source and one PR across stages, rejection, pause, recove
     const cursorBeforeLateWorker = await checked(
       admin.from("session_git_heads").select("*").eq("session_id", sessionId).single(),
     );
-    const revisedEpoch = await canonical();
+    const revisedEpoch = await canonical({ expectedProcessed: 0 });
     expect(revisedEpoch.id).toBe(firstEpoch.id);
     const canonicalBeforeLateWorker = await git(
       remote,
@@ -992,6 +998,7 @@ it("preserves reviewed source and one PR across stages, rejection, pause, recove
         "src/revision.ts": "export const revision = 2;\n",
       },
       outputPath,
+      initialPrs: transport.prs,
     };
     const manifestPath = join(root, "restart-manifest.json");
     await writeFile(manifestPath, JSON.stringify(manifest), { mode: 0o600 });
@@ -1020,7 +1027,7 @@ it("preserves reviewed source and one PR across stages, rejection, pause, recove
     expect(restarted.inputSha).toBe(revisedCheckpoint.output_sha);
     expect(restarted.outputSha).toBe(revisedCheckpoint.output_sha);
     expect(restarted.outputKind).toBe("no-code");
-    expect((await canonical()).id).toBe(firstEpoch.id);
+    expect((await canonical({ expectedProcessed: 0 })).id).toBe(firstEpoch.id);
     expect(await git(remote, "show", `${revisedCheckpoint.output_sha}:src/original.ts`)).toBe(
       originalCode.trim(),
     );

@@ -60,9 +60,7 @@ import { runWorkspaceGuardedNavigation } from "@/components/app-shell/workspace-
 import {
   NavigationMenuIcon,
   type ShellNavItem,
-  WorkspaceNavLinks,
   WorkspaceSidebar,
-  WorkspaceUtilityLinks,
 } from "@/components/app-shell/workspace-sidebar";
 import {
   WorkspaceSwitcher,
@@ -101,6 +99,13 @@ const LazyWorkspaceSubNavigation = dynamic(
       />
     ),
   },
+);
+
+const preloadDrawerNavigation = () => import("@/components/app-shell/workspace-drawer-navigation");
+
+const LazyWorkspaceDrawerNavigation = dynamic(
+  () => preloadDrawerNavigation().then((mod) => mod.WorkspaceDrawerNavigation),
+  { loading: () => <div aria-hidden="true" className="flex-1" /> },
 );
 
 const LazyWorkspaceViewTabs = dynamic(
@@ -241,7 +246,7 @@ export function ShellHeader({
     workspaceId: workspace.id,
   });
   const preferredSessionsView = useRememberedSessionsView(activeSessionsView);
-  const { activeItem, groups, sidebar, tabs } = getGroupedWorkspaceNavigation({
+  const { activeItem, drawer, groups, sidebar, tabs } = getGroupedWorkspaceNavigation({
     canManageDefinition: canManageFactoryDefinition,
     factories: currentFactories,
     pathname,
@@ -249,6 +254,7 @@ export function ShellHeader({
     preferredSessionsView,
     returnTo: returnParam,
     scope: globalScope ? remembered : scoped,
+    settingsCategory: searchParams?.get("category"),
     workspaceSlug: workspace.slug,
   });
   const [guardedPickerTarget, setGuardedPickerTarget] = useState<HTMLDivElement | null>(null);
@@ -654,6 +660,8 @@ export function ShellHeader({
                   <button
                     type="button"
                     aria-label={`Workspace navigation: ${activeItem?.label ?? "Pages"}`}
+                    onFocus={() => void preloadDrawerNavigation()}
+                    onPointerDown={() => void preloadDrawerNavigation()}
                     className={cn(
                       "ui-shell-nav-link size-11 justify-center px-2",
                       wideContent ? "xl:hidden" : "lg:hidden",
@@ -675,26 +683,13 @@ export function ShellHeader({
                   title="Workspace pages"
                   variant="navigation"
                 >
-                  <nav aria-label="Workspace navigation" className="flex flex-1 flex-col gap-4">
-                    <dl className="grid min-w-0 grid-cols-2 gap-3 border-y border-border p-2.5">
-                      <div className={factoryLabel ? "min-w-0" : "col-span-full min-w-0"}>
-                        <dt className="type-secondary text-muted">Workspace</dt>
-                        <dd className="ui-shell-scope-value">{workspace.name}</dd>
-                      </div>
-                      {factoryLabel ? (
-                        <div className="min-w-0">
-                          <dt className="type-secondary text-muted">Factory</dt>
-                          <dd className="ui-shell-scope-value">{factoryLabel}</dd>
-                        </div>
-                      ) : null}
-                    </dl>
-                    <WorkspaceNavLinks
-                      getLinkProps={(item) => navLinkProps(item, true)}
-                      items={sidebar}
-                      mobile
-                    />
-                  </nav>
-                  <WorkspaceUtilityLinks mobile />
+                  <LazyWorkspaceDrawerNavigation
+                    factoryLabel={factoryLabel}
+                    getLinkProps={(item) => navLinkProps(item, true)}
+                    items={sidebar}
+                    sections={drawer}
+                    workspaceName={workspace.name}
+                  />
                 </DialogContent>
               </Dialog>
               <WorkspaceSwitcher
