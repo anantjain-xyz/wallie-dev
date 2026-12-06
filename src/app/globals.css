@@ -451,6 +451,12 @@
     letter-spacing: -0.025em;
     line-height: 2.25rem;
     text-wrap: balance;
+
+    /* Phones: keep the title on one row with its primary action. */
+    @media (width < 40rem) {
+      font-size: 1.375rem;
+      line-height: 1.75rem;
+    }
   }
 
   .type-section-title {
