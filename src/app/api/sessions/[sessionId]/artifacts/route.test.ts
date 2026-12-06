@@ -48,7 +48,13 @@ function buildSupabaseMock({
     version: number;
   }>;
   feedbackError?: { message: string } | null;
-  feedbackRows?: Array<{ target_version: number; stage_id?: string; stage_slug?: string }>;
+  feedbackRows?: Array<{
+    created_at?: string;
+    feedback_text?: string;
+    target_version: number;
+    stage_id?: string;
+    stage_slug?: string;
+  }>;
   runError?: { message: string } | null;
   runRows?: Array<{
     stage_id?: string;
@@ -248,10 +254,48 @@ describe("GET /api/sessions/[sessionId]/artifacts", () => {
           version: 1,
         },
       ],
+      latestFeedback: null,
     });
     expect(supabase.selects).toContain("created_at, id, stage_slug, version");
     expect(supabase.selects).toContain("feedback");
     expect(supabase.selects).toContain("runs");
+  });
+
+  it("returns the newest feedback for the highest rejected version", async () => {
+    const supabase = buildSupabaseMock({
+      artifactRows: [
+        {
+          created_at: "2026-06-07T11:00:00.000Z",
+          id: "artifact-2",
+          stage_slug: "build",
+          version: 2,
+        },
+        {
+          created_at: "2026-06-07T10:00:00.000Z",
+          id: "artifact-1",
+          stage_slug: "build",
+          version: 1,
+        },
+      ],
+      feedbackRows: [
+        {
+          created_at: "2026-06-07T12:30:00.000Z",
+          feedback_text: "Older version.",
+          target_version: 1,
+        },
+        { created_at: "2026-06-07T12:00:00.000Z", feedback_text: "First pass.", target_version: 2 },
+        { created_at: "2026-06-07T12:10:00.000Z", feedback_text: "Add a test.", target_version: 2 },
+        { created_at: "2026-06-07T12:20:00.000Z", feedback_text: "   ", target_version: 2 },
+      ],
+    });
+    mocked.createSupabaseServerClient.mockResolvedValue(supabase.client);
+
+    const result = await GET(request("stage=build"), routeContext());
+
+    expect(result.status).toBe(200);
+    await expect(result.json()).resolves.toMatchObject({
+      latestFeedback: { createdAt: "2026-06-07T12:10:00.000Z", text: "Add a test.", version: 2 },
+    });
   });
 
   it("maps authors from post-reset runs only when older successful runs remain", async () => {
@@ -304,6 +348,7 @@ describe("GET /api/sessions/[sessionId]/artifacts", () => {
           version: 1,
         },
       ],
+      latestFeedback: null,
     });
   });
 
@@ -350,6 +395,7 @@ describe("GET /api/sessions/[sessionId]/artifacts", () => {
           version: 1,
         },
       ],
+      latestFeedback: null,
     });
   });
 

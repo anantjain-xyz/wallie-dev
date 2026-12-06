@@ -115,8 +115,11 @@ export function OnThisPage({ groups }: { groups: readonly OnThisPageGroup[] }) {
 
 /**
  * Keeps the status and draft actions in reach on a long page with a draft
- * lifecycle; put a `PinnedStatus` inside. While it is pinned, in-page jumps
- * land below it instead of underneath it.
+ * lifecycle; put a `PinnedStatus` inside. From `md` up it sticks under the
+ * shell header, and while it is pinned, in-page jumps land below it instead of
+ * underneath it. Below `md` it is fixed to the bottom of the viewport, in thumb
+ * reach and clear of the home indicator; the page gets matching bottom padding
+ * (`--wallie-pinned-bar-height`) so nothing is hidden behind it.
  *
  * The shell paints these routes on the sheet surface, so the pinned bar masks
  * with that colour: a small gap above it, a slight overhang that hides the
@@ -130,10 +133,17 @@ export function PinnedBar({ children }: { children: ReactNode }) {
     if (!element || typeof ResizeObserver === "undefined") return;
     const root = document.documentElement;
     const measure = () => {
+      const position = getComputedStyle(element).position;
+      const height = Math.ceil(element.getBoundingClientRect().height);
       root.style.scrollPaddingBlockStart =
-        getComputedStyle(element).position === "sticky"
-          ? `calc(var(--shell-scroll-padding) + ${Math.ceil(element.getBoundingClientRect().height) + 24}px)`
-          : "";
+        position === "sticky" ? `calc(var(--shell-scroll-padding) + ${height + 24}px)` : "";
+      if (position === "fixed") {
+        root.style.setProperty("--wallie-pinned-bar-height", `${height}px`);
+        root.style.scrollPaddingBlockEnd = `${height + 16}px`;
+      } else {
+        root.style.removeProperty("--wallie-pinned-bar-height");
+        root.style.scrollPaddingBlockEnd = "";
+      }
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -143,12 +153,14 @@ export function PinnedBar({ children }: { children: ReactNode }) {
       observer.disconnect();
       window.removeEventListener("resize", measure);
       root.style.scrollPaddingBlockStart = "";
+      root.style.scrollPaddingBlockEnd = "";
+      root.style.removeProperty("--wallie-pinned-bar-height");
     };
   }, []);
 
   return (
     <div
-      className="min-w-0 md:sticky md:top-[var(--shell-scroll-padding)] md:z-10 md:-mx-1 md:bg-sheet md:px-1 md:pt-2 md:after:pointer-events-none md:after:absolute md:after:inset-x-0 md:after:top-full md:after:h-6 md:after:bg-[linear-gradient(to_bottom,var(--surface-sheet),transparent)]"
+      className="min-w-0 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-10 max-md:max-h-[50svh] max-md:overflow-y-auto max-md:overscroll-contain max-md:border-t max-md:border-border max-md:bg-sheet max-md:ps-[max(0.5rem,env(safe-area-inset-left))] max-md:pe-[max(0.5rem,env(safe-area-inset-right))] max-md:pt-2 max-md:pb-[max(0.5rem,env(safe-area-inset-bottom))] max-md:shadow-[0_-4px_12px_rgb(0_0_0/0.06)] max-md:[&>.ui-sheet]:border-0 max-md:[&>.ui-sheet]:px-2 max-md:[&>.ui-sheet]:py-1 max-md:[&>.ui-sheet]:shadow-none md:sticky md:top-[var(--shell-scroll-padding)] md:z-10 md:-mx-1 md:bg-sheet md:px-1 md:pt-2 md:after:pointer-events-none md:after:absolute md:after:inset-x-0 md:after:top-full md:after:h-6 md:after:bg-[linear-gradient(to_bottom,var(--surface-sheet),transparent)]"
       ref={bar}
     >
       {children}

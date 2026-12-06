@@ -7,6 +7,7 @@ import { ContentSection } from "@/components/ui/page-sections";
 import {
   capitalize,
   compareFlow,
+  deliveryTile,
   flowOf,
   flowStaleness,
   flowTotal,
@@ -24,8 +25,10 @@ import {
 import {
   MeasureDetails,
   Panel,
+  SectionDisclosure,
   SheetFoot,
   SheetNote,
+  summaryNote,
   TextLink,
   ValuePairs,
   type AnalyticsSectionProps,
@@ -42,45 +45,58 @@ export function durationScaleMax(values: readonly number[]) {
   return top >= DAY ? Math.ceil(top / DAY) * DAY : Math.ceil(top / HOUR) * HOUR;
 }
 
+/** The closed section's one line: the median time to merge, or why it is missing. */
+export function speedSummary(
+  periods: AnalyticsSectionProps["periods"],
+  query: AnalyticsSectionProps["query"],
+) {
+  const tile = deliveryTile(periods, query, "merge");
+  if (tile.value === null) return summaryNote(tile.note, "Timing unavailable");
+  const median = `To merge, median ${tile.value}`;
+  return tile.badge ? `${median} · ${tile.badge.toLowerCase()}` : median;
+}
+
 /** "Where the time goes": how far sessions got, how long it took, and which phase held the clock. */
 export function AnalyticsSpeed({ periods, query, href, fieldsHref }: AnalyticsSectionProps) {
   const current = flowOf(periods.primary);
   const stale = flowStaleness(current);
   return (
-    <ContentSection
-      actions={
-        current ? (
-          <TextLink href={href({ metric: "merge", period: "primary" })}>
-            View sessions behind these times
-          </TextLink>
-        ) : undefined
-      }
-      description="How many sessions got to merge and deploy, how long it took, and which phase held the clock."
-      headingId="speed-heading"
-      id="speed"
-      title="Where the time goes"
-    >
-      <div className="ui-sheet min-w-0 divide-y divide-border">
-        {!current ? (
-          <SheetNote action={<TextLink href={fieldsHref({})}>Try again</TextLink>}>
-            Timing couldn’t load. Session work and recording continue.
-          </SheetNote>
-        ) : (
-          <>
-            {stale ? (
-              <p className="px-4 py-2.5 text-xs text-muted sm:px-5">
-                {`${stale}: these times are from the last completed update. Data health below has the details.`}
-              </p>
-            ) : null}
-            <div className="grid min-w-0 divide-y divide-border lg:grid-cols-2 lg:divide-x lg:divide-y-0">
-              <SessionsReached current={current} href={href} query={query} />
-              <DeliveryTimes periods={periods} query={query} />
-            </div>
-            <PhaseTime current={current} href={href} periods={periods} query={query} />
-          </>
-        )}
-      </div>
-    </ContentSection>
+    <SectionDisclosure summary={speedSummary(periods, query)} title="Where the time goes">
+      <ContentSection
+        actions={
+          current ? (
+            <TextLink href={href({ metric: "merge", period: "primary" })}>
+              View sessions behind these times
+            </TextLink>
+          ) : undefined
+        }
+        description="How many sessions got to merge and deploy, how long it took, and which phase held the clock."
+        headingId="speed-heading"
+        id="speed"
+        title="Where the time goes"
+      >
+        <div className="ui-sheet min-w-0 divide-y divide-border">
+          {!current ? (
+            <SheetNote action={<TextLink href={fieldsHref({})}>Try again</TextLink>}>
+              Timing couldn’t load. Session work and recording continue.
+            </SheetNote>
+          ) : (
+            <>
+              {stale ? (
+                <p className="px-4 py-2.5 text-xs text-muted sm:px-5">
+                  {`${stale}: these times are from the last completed update. Data health below has the details.`}
+                </p>
+              ) : null}
+              <div className="grid min-w-0 divide-y divide-border lg:grid-cols-2 lg:divide-x lg:divide-y-0">
+                <SessionsReached current={current} href={href} query={query} />
+                <DeliveryTimes periods={periods} query={query} />
+              </div>
+              <PhaseTime current={current} href={href} periods={periods} query={query} />
+            </>
+          )}
+        </div>
+      </ContentSection>
+    </SectionDisclosure>
   );
 }
 

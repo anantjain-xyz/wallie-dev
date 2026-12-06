@@ -102,6 +102,17 @@ describe("concise run activity", () => {
     expect(screen.getByText("Reconnecting to live updates…")).toBeTruthy();
   });
 
+  it("puts Stop after the activity while a run works, not in the heading", () => {
+    const view = render(<WallieRunCard {...cardProps()} />);
+    const heading = screen.getByRole("heading", { name: "Build run" });
+    const stop = screen.getByRole("button", { name: "Stop run" });
+    const toggle = screen.getByRole("button", { name: "View transcript" });
+    expect(heading.parentElement?.parentElement?.parentElement?.contains(stop)).toBe(false);
+    expect(toggle.compareDocumentPosition(stop) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(stop.parentElement?.parentElement).toBe(toggle.parentElement);
+    view.unmount();
+  });
+
   it("copies the exact run ID from technical details without reading it in the log button name", async () => {
     const props = cardProps();
     const id = "55555555-5555-4555-8555-555555555555";

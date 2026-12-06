@@ -56,6 +56,18 @@ const messages = {
       part: { messageID: "final", tokens: { input: 1, output: 2 }, reason: "stop" },
     },
   ],
+  pi: [
+    ...[...progressMessages, finalDeliverable].map((text, index) => ({
+      type: "message_end",
+      message: {
+        role: "assistant",
+        content: [{ type: "text", text }],
+        stopReason: index < progressMessages.length ? "toolUse" : "stop",
+        usage: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 },
+      },
+    })),
+    { type: "agent_settled", aborted: false },
+  ],
 };
 
 describe("all agent/sandbox combinations under workerd", () => {
@@ -132,6 +144,7 @@ describe("all agent/sandbox combinations under workerd", () => {
         model: "anthropic/test-model",
         providerCredentials: { anthropic: { secret: "synthetic-opencode-key" } },
       },
+      pi: { model: "anthropic/test-model", credential: { secret: "synthetic-pi-key" } },
     });
     const events: AgentEvent[] = [];
     try {
@@ -148,7 +161,7 @@ describe("all agent/sandbox combinations under workerd", () => {
     const redactedFinal = finalDeliverable.replaceAll("synthetic-gh-token", "[REDACTED]");
     expect(events.filter((event) => event.type === "progress").map((event) => event.text)).toEqual([
       ...progressMessages.map((text) => text.replaceAll("synthetic-gh-token", "[REDACTED]")),
-      ...(agent === "opencode" ? [redactedFinal] : []),
+      ...(agent === "opencode" || agent === "pi" ? [redactedFinal] : []),
     ]);
     const deliverables = events.filter(
       (event) => event.type === "completion" && event.finalOutput !== undefined,
@@ -162,7 +175,7 @@ describe("all agent/sandbox combinations under workerd", () => {
     ]);
     expect(JSON.stringify(deliverables)).not.toContain("Tests are still running");
     expect(JSON.stringify(deliverables)).not.toContain("Inspecting the implementation");
-    if (agent === "codex" || agent === "opencode") {
+    if (agent === "codex" || agent === "opencode" || agent === "pi") {
       expect(events).toContainEqual(
         expect.objectContaining({
           type: agent === "codex" ? "usage" : "completion",

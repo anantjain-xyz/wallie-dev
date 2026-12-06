@@ -20,6 +20,7 @@ const providerNames: Record<FactoryExecutionProfile["provider"], string> = {
   "claude-code": "Claude Code",
   cursor: "Cursor",
   opencode: "OpenCode",
+  pi: "Pi",
 };
 
 /** Check the credential authority of this pinned profile without loading key material. */

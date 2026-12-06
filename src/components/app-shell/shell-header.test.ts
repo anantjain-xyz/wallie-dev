@@ -269,6 +269,22 @@ describe("ShellHeader", () => {
     expect(screen.queryByRole("combobox", { name: "Factory" })).toBeNull();
   });
 
+  it("keeps the phone header on one row with an icon-only New session and no theme button", () => {
+    mountShell();
+    const header = document.querySelector<HTMLElement>("[data-shell-header]")!;
+    const row = header.querySelector(".ui-shell-header-inset > div")!;
+    expect(row).toHaveClass("flex-nowrap");
+    expect(row).not.toHaveClass("flex-wrap");
+
+    const launch = within(header).getByRole("button", { name: "New session" });
+    expect(launch).toHaveClass("max-sm:size-11", "max-sm:px-0");
+    expect(within(launch).getByText("New session")).toHaveClass("max-sm:hidden");
+
+    expect(
+      within(header).getByRole("button", { name: /^Switch to (dark|light) mode$/ }),
+    ).toHaveClass("max-sm:hidden");
+  });
+
   it("keeps New session available after onboarding is complete", () => {
     mountShell();
     expect(screen.getByRole("button", { name: "New session" })).toBeVisible();
@@ -412,6 +428,35 @@ describe("ShellHeader", () => {
       "Choose a factory",
     );
     expect(mocked.replace).not.toHaveBeenCalled();
+  });
+
+  it("seeds the New session dialog with sorted active factories while revalidating", async () => {
+    const pending = Promise.withResolvers<FactorySelectionOption[]>();
+    clientMocks.loadSessionCreationFactoriesFromClient.mockReturnValue(pending.promise);
+    const reversed = [
+      { id: "other-factory", name: "Mobile", isDefault: false, status: "active" },
+      { ...creationFactory, isDefault: true, status: "active", canManage: true },
+      { id: "archived-factory", name: "Archived", isDefault: false, status: "archived" },
+    ] satisfies FactorySelectionOption[];
+    mocked.pathname = "/w/acme-corp/sessions";
+    mocked.searchParams = new URLSearchParams("factory=all");
+    mountShell({ factories: reversed, viewerId: "optimistic-shell" });
+
+    const trigger = screen.getByRole("button", { name: "New session" });
+    fireEvent.focus(trigger);
+    fireEvent.click(trigger);
+    await screen.findByLabelText("Prompt");
+    const dialog = screen.getByRole("dialog", { name: "New session" });
+    const picker = within(dialog).getByRole("combobox", { name: "Factory" });
+    expect(within(dialog).queryByText("Loading factories…")).not.toBeInTheDocument();
+    expect(picker).toHaveTextContent("Choose a factory");
+
+    fireEvent.click(picker);
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      creationFactory.name,
+      "Mobile",
+    ]);
+    await act(async () => pending.resolve(reversed));
   });
 
   it("keeps Runtime & Releases current on the page and both existing setup bookmarks", async () => {
