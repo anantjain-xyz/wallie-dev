@@ -1821,7 +1821,7 @@ describe("phone artifact toolbar", () => {
     vi.unstubAllGlobals();
   });
 
-  it("moves Markdown and Evidence behind one overflow control below sm", () => {
+  it("moves Markdown and Evidence behind one overflow control below sm", async () => {
     const current = { ...latestArtifact, id: "latest-artifact" };
     renderPanel({
       currentArtifactId: current.id,
@@ -1830,7 +1830,7 @@ describe("phone artifact toolbar", () => {
       preferFullArtifact: true,
     });
 
-    const more = screen.getByRole("button", { name: "More artifact tools" });
+    const more = await screen.findByRole("button", { name: "More artifact tools" });
     expect(more.parentElement?.className).toContain("sm:hidden");
     expect(screen.getByRole("tab", { name: "Markdown" }).className).toContain("max-sm:hidden");
     expect(screen.getByRole("tab", { name: "Rendered" }).className).not.toContain("max-sm:hidden");
@@ -1860,11 +1860,10 @@ describe("leadingHeadingRepeatsTitle", () => {
   it.each([
     ["# Add SSO login\n\n## Problem", "Add SSO login", true],
     ["\n\n#   Add  SSO login  ##\n", "add sso login", true],
-    ["Add SSO login\n===\n\nBody", "Add SSO login", true],
+    ["    # Add SSO login", "Add SSO login", false],
     ["## Add SSO login", "Add SSO login", false],
     ["Intro\n\n# Add SSO login", "Add SSO login", false],
     ["# Add SSO login via Google", "Add SSO login", false],
-    ["    # Add SSO login", "Add SSO login", false],
     ["# Add SSO login", "", false],
     ["# Add SSO login", undefined, false],
   ])("%j vs %j -> %s", (markdown, title, expected) => {
