@@ -518,14 +518,14 @@ export function SessionRowIsland({
               <span className="font-mono">#{session.number}</span>
               <span className="sessions-ledger-title-flow-shrink text-foreground">{stageName}</span>
               {displayStatus === "awaiting_review" ? (
-                <Status compact label={statusLabel} value={displayStatus} />
+                <Status aria-label={undefined} compact label={statusLabel} value={displayStatus} />
               ) : (
                 <span className="font-medium">{visibleStatusLabel}</span>
               )}
               {factoryName ? (
                 <span className="sessions-ledger-title-flow-shrink">{factoryName}</span>
               ) : null}
-              {isArchived ? <Status compact value="archived" /> : null}
+              {isArchived ? <Status aria-label={undefined} compact value="archived" /> : null}
               {pullRequestIndicator ? (
                 <span className="sessions-ledger-title-flow-pr font-mono">
                   {pullRequestIndicator}

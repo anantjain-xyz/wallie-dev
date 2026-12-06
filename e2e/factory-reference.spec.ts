@@ -110,18 +110,29 @@ for (const viewport of viewports) {
         await capture(page, info, "sessions-populated");
         await expectAccessible(page);
 
-        const minimumConnectionHeight = (page.viewportSize()?.width ?? 1440) < 768 ? 44 : 24;
+        // Phone rows keep two lines: connection links move behind the row tap
+        // (detail page) and only a non-link PR marker stays on the meta line.
+        const compactRows = (page.viewportSize()?.width ?? 1440) < 768;
         for (const [name, href] of [
           ["OP-7", "https://linear.app/issue/OP-7"],
           ["PR #1005", "https://github.com/example/repo/pull/1005"],
         ] as const) {
           const link = page.getByRole("link", { name, exact: true });
-          await expect(link).toBeVisible();
           await expect(link).toHaveAttribute("href", href);
+          if (compactRows) {
+            await expect(link).toBeHidden();
+            continue;
+          }
+          await expect(link).toBeVisible();
           const box = await link.boundingBox();
           expect(box).not.toBeNull();
           expect(box!.width).toBeGreaterThanOrEqual(24);
-          expect(box!.height).toBeGreaterThanOrEqual(minimumConnectionHeight);
+          expect(box!.height).toBeGreaterThanOrEqual(24);
+        }
+        if (compactRows) {
+          await expect(
+            page.locator(".sessions-ledger-title-flow-pr", { hasText: "PR #1005" }),
+          ).toBeVisible();
         }
 
         await search.fill("checkpoints");
