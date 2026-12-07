@@ -23,6 +23,10 @@ import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import { Spinner } from "@/components/shared/spinner";
 import { TimeDisplay } from "@/components/shared/time-display";
 import { useOptionalToast } from "@/components/ui/toast";
+import {
+  createHeadingIdFactory,
+  type MarkdownHeading,
+} from "@/components/shared/markdown-headings";
 import type {
   SessionArtifactBody,
   SessionArtifactMetadata,
@@ -80,6 +84,8 @@ type ArtifactPanelProps = {
   onViewingHistoricalChange?: (viewingHistorical: boolean) => void;
   /** Identity of the body actually presented, including cached or lazily loaded output. */
   onDisplayedArtifactChange?: (artifact: DisplayedArtifactIdentity | null) => void;
+  /** Headings of the rendered artifact; cleared when a non-rendered view is shown. */
+  onHeadingsChange?: (headings: readonly MarkdownHeading[]) => void;
   onRefreshSession?: () => void;
   sessionId: string;
   /** Lets phones skip an artifact's leading H1 when it only repeats the page title. */
@@ -311,6 +317,7 @@ function ArtifactPanelStage({
   metadataCache,
   onViewingHistoricalChange,
   onDisplayedArtifactChange,
+  onHeadingsChange,
   onRefreshSession,
   pendingAuthorRefreshByStage,
   persistStageInUrl = false,
@@ -1233,6 +1240,17 @@ function ArtifactPanelStage({
     displayedArtifactVersion,
   ]);
 
+  // Clear any stale outline while the rendered body is loading or a different
+  // tab/artifact is selected; ArtifactBodyView reports the new headings once
+  // the rendered DOM is available.
+  const visibleBodyIsMarkdown = visibleBody ? typeof visibleBody.payload === "string" : false;
+  useLayoutEffect(() => {
+    if (!onHeadingsChange) return;
+    if (activeTab !== "rendered" || !visibleBody || !visibleBodyIsMarkdown) {
+      onHeadingsChange([]);
+    }
+  }, [activeTab, onHeadingsChange, visibleBody, visibleBodyIsMarkdown]);
+
   const bodyMotionRef = useChangeMotion<HTMLDivElement>(
     `${sessionId}:${visibleBody?.stageSlug ?? stageSlug}:${activeTab}:${bodyHasContent ? visibleBody.version : "loading"}`,
   );
@@ -1493,6 +1511,7 @@ function ArtifactPanelStage({
               displayMode={activeTab}
               initialFormattedArtifact={initialFormattedArtifact}
               initialFormattedArtifactKey={initialFormattedArtifactKey}
+              onHeadingsChange={onHeadingsChange}
               onCopyResult={(result) => {
                 if (result === "success") {
                   pushToast({
@@ -1623,6 +1642,7 @@ function ArtifactBodyView({
   displayMode,
   initialFormattedArtifact,
   initialFormattedArtifactKey,
+  onHeadingsChange,
   onCopyResult,
   sessionId,
   sessionTitle,
@@ -1637,6 +1657,7 @@ function ArtifactBodyView({
   displayMode: "rendered" | "raw";
   initialFormattedArtifact: ReactNode | null;
   initialFormattedArtifactKey: string | null;
+  onHeadingsChange?: (headings: readonly MarkdownHeading[]) => void;
   onCopyResult: (result: "success" | "failure") => void;
   sessionId: string;
   sessionTitle?: string;
@@ -1655,6 +1676,7 @@ function ArtifactBodyView({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mounted = useRef(false);
+  const headingsContainerRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -1662,6 +1684,49 @@ function ArtifactBodyView({
       if (copyTimer.current) clearTimeout(copyTimer.current);
     };
   }, []);
+
+  // Sync the outline from the rendered DOM so heading IDs and structure match
+  // exactly what the reader shows, and clear it for non-rendered views.
+  useLayoutEffect(() => {
+    if (!onHeadingsChange) return;
+    if (displayMode !== "rendered" || !isMarkdown) {
+      onHeadingsChange([]);
+      return;
+    }
+    const container = headingsContainerRef.current;
+    if (!container) {
+      onHeadingsChange([]);
+      return;
+    }
+    const nextId = createHeadingIdFactory();
+    const headings: MarkdownHeading[] = [];
+    const elements = container.querySelectorAll<HTMLElement>(
+      ".artifact-content h1, .artifact-content h2, .artifact-content h3, .artifact-content h4",
+    );
+    for (const element of elements) {
+      const level = Number(element.tagName.slice(1));
+      if (level < 1 || level > 4) continue;
+      const text = (element.textContent ?? "").replace(/\s+/gu, " ").trim();
+      if (!text) continue;
+      const id = element.id || nextId(text);
+      element.id = id;
+      headings.push({ id, level: level as MarkdownHeading["level"], text });
+    }
+    onHeadingsChange(headings);
+  }, [
+    artifact.id,
+    artifact.stageSlug,
+    artifact.version,
+    displayMode,
+    isMarkdown,
+    onHeadingsChange,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      onHeadingsChange?.([]);
+    };
+  }, [onHeadingsChange]);
 
   async function handleCopyMarkdown() {
     if (copyPending) return;
@@ -1703,6 +1768,7 @@ function ArtifactBodyView({
       data-artifact-title-repeat={
         leadingHeadingRepeatsTitle(formatted, sessionTitle) ? "" : undefined
       }
+      ref={headingsContainerRef}
     >
       {showRaw && isMarkdown ? (
         <div className="mb-2 flex justify-end">

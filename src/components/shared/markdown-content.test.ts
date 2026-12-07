@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   mayContainEvidenceLinks,
   renderConversationMarkdown,
+  renderMarkdown,
   renderMarkdownToHtml,
 } from "@/components/shared/markdown-content.server";
 
@@ -102,6 +103,68 @@ describe("renderMarkdownToHtml", () => {
     // The URL is preserved as an explicit external anchor the reviewer can choose to open.
     expect(html).toContain('href="https://attacker.example/track.png"');
     expect(html).toContain("alt text");
+  });
+});
+
+describe("artifact heading IDs", () => {
+  it("extracts h1-h4 in document order with namespaced IDs and dedupes repeats", () => {
+    const { headings, html } = renderMarkdown(
+      "# Intro\n\n## Setup\n\n## Setup\n\n### Deep\n\n#### Deeper",
+    );
+
+    expect(headings).toEqual([
+      { id: "artifact-section-intro", level: 1, text: "Intro" },
+      { id: "artifact-section-setup", level: 2, text: "Setup" },
+      { id: "artifact-section-setup-2", level: 2, text: "Setup" },
+      { id: "artifact-section-deep", level: 3, text: "Deep" },
+      { id: "artifact-section-deeper", level: 4, text: "Deeper" },
+    ]);
+    expect(html).toContain('id="artifact-section-intro"');
+    expect(html).toContain('id="artifact-section-setup-2"');
+  });
+
+  it("normalizes inline formatting and non-ASCII heading text", () => {
+    const { headings } = renderMarkdown("## Use `npm test` & café");
+
+    expect(headings).toEqual([
+      { id: "artifact-section-use-npm-test-café", level: 2, text: "Use npm test & café" },
+    ]);
+  });
+
+  it("gives symbol-only headings a deterministic fallback ID", () => {
+    const { headings, html } = renderMarkdown("## !!!\n\n### ???");
+
+    expect(headings.map((heading) => heading.id)).toEqual([
+      "artifact-section",
+      "artifact-section-2",
+    ]);
+    expect(html).toContain('id="artifact-section"');
+    expect(html).toContain('id="artifact-section-2"');
+  });
+
+  it("cannot collide with application landmark IDs", () => {
+    const { headings, html } = renderMarkdown("# session-review-decision");
+
+    expect(headings[0]?.id).toBe("artifact-section-session-review-decision");
+    expect(html).toContain('id="artifact-section-session-review-decision"');
+    expect(html).not.toContain('id="session-review-decision"');
+  });
+
+  it("skips empty headings while preserving source positions", () => {
+    const { headings, html } = renderMarkdown("## Review report", true);
+
+    expect(headings).toEqual([
+      { id: "artifact-section-review-report", level: 2, text: "Review report" },
+    ]);
+    expect(html).toContain('data-review-text-start="3"');
+    expect(html).toContain('data-review-text-end="16"');
+  });
+
+  it("keeps conversation Markdown free of heading IDs", () => {
+    const html = renderConversationMarkdown("# Heading\n\nBody");
+
+    expect(html).not.toContain("artifact-section");
+    expect(html).not.toContain("id=");
   });
 });
 
@@ -270,5 +333,11 @@ describe("artifact table styles", () => {
     expect(stylesheet).toContain("animation-timeline: scroll(self inline);");
     expect(stylesheet).toContain("@keyframes artifact-table-scroll-fade");
     expect(stylesheet).toMatch(/@property --artifact-table-fade-end \{[^}]*initial-value: 0px;/);
+  });
+
+  it("clears the sticky shell header when jumping to a heading", () => {
+    expect(stylesheet).toMatch(
+      /\.artifact-heading-1,\s*\.artifact-heading-2,\s*\.artifact-heading-3,\s*\.artifact-heading-4 \{[^}]*scroll-margin-block-start: calc\(var\(--shell-scroll-padding\) \+ 1rem\);/,
+    );
   });
 });

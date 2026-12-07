@@ -101,6 +101,28 @@ describe("SessionStageWorkspace", () => {
     expect(decisionUnmount).not.toHaveBeenCalled();
   });
 
+  it("shows the table of contents only for the artifact view while keeping the decision mounted", () => {
+    const content = (focus: SessionStageFocus) => (
+      <SessionStageWorkspace
+        activity={<p>Activity</p>}
+        artifact={<p>Artifact body</p>}
+        decision={<button type="button">Stage decision</button>}
+        emptyText="Not started"
+        focus={focus}
+        reviewControls={null}
+        stageName="Build"
+        stageSlug="build"
+        toc={<nav aria-label="Table of contents">Outline</nav>}
+      />
+    );
+    const view = render(content("artifact"));
+    expect(screen.getByRole("navigation", { name: "Table of contents" })).toBeTruthy();
+    const decision = screen.getByRole("button", { name: "Stage decision" });
+    view.rerender(content("run"));
+    expect(screen.queryByRole("navigation", { name: "Table of contents" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Stage decision" })).toBe(decision);
+  });
+
   it("mounts an earlier artifact only when requested, and resets disclosure for another stage", () => {
     const content = (stageSlug: string) => (
       <SessionStageWorkspace

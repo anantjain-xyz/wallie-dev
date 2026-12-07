@@ -123,12 +123,14 @@ export default async function SessionDetailPage({ params, searchParams }: Sessio
           artifactId: latestArtifact.id,
         })
       : undefined;
-  const initialFormattedArtifact =
-    latestArtifact && typeof latestArtifact.payload === "string" ? (
-      <MarkdownContent
-        html={renderMarkdown(latestArtifact.payload, true, evidenceLinks).bodyHtml}
-      />
-    ) : null;
+  const renderedArtifact =
+    latestArtifact && typeof latestArtifact.payload === "string"
+      ? renderMarkdown(latestArtifact.payload, true, evidenceLinks)
+      : null;
+  const initialFormattedArtifact = renderedArtifact ? (
+    <MarkdownContent html={renderedArtifact.bodyHtml} />
+  ) : null;
+  const initialArtifactHeadings = renderedArtifact?.headings ?? [];
 
   return (
     <>
@@ -157,6 +159,7 @@ export default async function SessionDetailPage({ params, searchParams }: Sessio
         initialNow={initialNow}
         initialFormattedArtifact={initialFormattedArtifact}
         initialFormattedArtifactKey={initialFormattedArtifactKey}
+        initialArtifactHeadings={initialArtifactHeadings}
         initialExactReviewTarget={exactReview?.target}
         repository={data.repository}
         workflowInspection={data.workflowInspection ?? undefined}

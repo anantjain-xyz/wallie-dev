@@ -63,6 +63,7 @@ import { ArchivedRetentionActions } from "./archived-retention-actions";
 import { useApprovalReview } from "./use-approval-review";
 import { useReviewEvidence } from "./use-review-evidence";
 import { SessionStageWorkspace } from "./session-stage-workspace";
+import { ArtifactTableOfContents } from "./artifact-table-of-contents";
 import { SESSION_REVIEW_DECISION_ID, SessionReviewHandoff } from "./session-review-handoff";
 import { SessionSpecificationControl, useSessionSpecification } from "./session-specification";
 import { SessionActivityPresentationProvider } from "./session-activity-presentation";
@@ -110,6 +111,7 @@ import {
   type SessionMutationPatch,
 } from "@/features/sessions/optimistic";
 import type { SessionArtifactSummary } from "@/features/sessions/types";
+import type { MarkdownHeading } from "@/components/shared/markdown-headings";
 import reviewLayout from "./session-review-layout.module.css";
 import { sessionReviewReadOnlyReason } from "@/features/sessions/review/comment-access";
 import { publishArtifactFeedbackSubmission } from "@/features/sessions/review/submission-events";
@@ -203,6 +205,7 @@ type SessionDetailPageClientProps = {
   initialExactReviewTarget?: ExactSessionReviewTarget | null;
   initialFormattedArtifact: ReactNode | null;
   initialFormattedArtifactKey: string | null;
+  initialArtifactHeadings?: readonly MarkdownHeading[];
   initialNow?: string;
   repository?: SessionReviewRepository | null;
   workflowInspection?: WorkflowInspectionHeader;
@@ -318,6 +321,7 @@ function SessionDetailContent({
   initialExactReviewTarget: exactTarget,
   initialFormattedArtifact,
   initialFormattedArtifactKey,
+  initialArtifactHeadings,
   initialNow,
   repository = null,
   workflowInspection,
@@ -378,6 +382,9 @@ function SessionDetailContent({
   const [viewingHistoricalArtifact, setViewingHistoricalArtifact] = useState(false);
   const [displayedArtifact, setDisplayedArtifact] = useState<DisplayedArtifactIdentity | null>(
     null,
+  );
+  const [artifactHeadings, setArtifactHeadings] = useState<readonly MarkdownHeading[]>(
+    initialArtifactHeadings ?? [],
   );
   const archiveUndoVersionRef = useRef<ArchiveUndoVersion | null>(null);
   const pullRequestUpdatedAtRef = useRef(new Map<string, string>());
@@ -1766,6 +1773,7 @@ function SessionDetailContent({
       loadLatest={Boolean(exactTarget) || pinnedEvidenceArtifact || shouldLoadLatestArtifact}
       onViewingHistoricalChange={setViewingHistoricalArtifact}
       onDisplayedArtifactChange={setDisplayedArtifact}
+      onHeadingsChange={setArtifactHeadings}
       onRefreshSession={refreshSession}
       persistStageInUrl={!selectedStageIsCurrent}
       preferFullArtifact={selectedStageIsCurrent && !hasFailedRun}
@@ -1787,6 +1795,8 @@ function SessionDetailContent({
       versionNamedAbove={artifactNamedAbove && reviewVersion !== undefined}
     />
   ) : null;
+  const artifactToc =
+    artifactHeadings.length > 0 ? <ArtifactTableOfContents headings={artifactHeadings} /> : null;
   const stopControl = exactTarget ? null : !session.archivedAt &&
     !publishingPullRequest &&
     (session.phaseStatus === "in_progress" || stopPending) &&
@@ -1914,6 +1924,7 @@ function SessionDetailContent({
             ) : undefined
           }
           reviewHeader={handoff.title ? <SessionReviewHandoff {...handoff} /> : undefined}
+          toc={artifactToc}
           context={
             <SessionInspector
               archiveActions={session.archivedAt ? archiveActions : undefined}

@@ -23,6 +23,7 @@ export function SessionStageWorkspace({
   stageName,
   stageSlug,
   status,
+  toc,
 }: {
   activity: ReactNode;
   artifact: ReactNode;
@@ -38,6 +39,8 @@ export function SessionStageWorkspace({
   stageSlug: string;
   /** Leads the stage when its run, not an artifact, is the focus. */
   status?: ReactNode;
+  /** Table of contents for the rendered artifact; shown in the desktop right rail. */
+  toc?: ReactNode;
 }) {
   const showingArtifact = focus === "artifact";
   const artifactHeading = specification ? "Specification" : `${stageName} artifact`;
@@ -72,7 +75,12 @@ export function SessionStageWorkspace({
             </section>
           ) : null}
         </div>
-        {decision}
+        {/* One persistent wrapper so switching focus never changes the parent
+            element type of the decision/right rail (keeps it mounted). */}
+        <div className={showingArtifact ? styles.rail : "contents"}>
+          {decision}
+          {showingArtifact ? toc : null}
+        </div>
         {focus !== "run" && evidence ? (
           <div
             className={

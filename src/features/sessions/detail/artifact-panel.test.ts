@@ -1854,6 +1854,59 @@ describe("phone artifact toolbar", () => {
     const other = renderPanel({ sessionTitle: "Another session" });
     expect(other.container.querySelector("[data-artifact-title-repeat]")).toBeNull();
   });
+
+  it("reports rendered artifact headings and clears them on Markdown", async () => {
+    const onHeadingsChange = vi.fn();
+    renderPanel({
+      onHeadingsChange,
+      initialFormattedArtifact: createElement(
+        "div",
+        { className: "artifact-content" },
+        createElement("h1", { id: "artifact-section-intro" }, "Intro"),
+        createElement("h2", { id: "artifact-section-setup" }, "Setup"),
+      ),
+    });
+
+    await waitFor(() =>
+      expect(onHeadingsChange).toHaveBeenLastCalledWith([
+        { id: "artifact-section-intro", level: 1, text: "Intro" },
+        { id: "artifact-section-setup", level: 2, text: "Setup" },
+      ]),
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Markdown" }));
+    await waitFor(() => expect(onHeadingsChange).toHaveBeenLastCalledWith([]));
+
+    fireEvent.click(screen.getByRole("tab", { name: "Rendered" }));
+    await waitFor(() =>
+      expect(onHeadingsChange).toHaveBeenLastCalledWith([
+        { id: "artifact-section-intro", level: 1, text: "Intro" },
+        { id: "artifact-section-setup", level: 2, text: "Setup" },
+      ]),
+    );
+  });
+
+  it("clears headings when switching to Versions", async () => {
+    const onHeadingsChange = vi.fn();
+    vi.mocked(fetch).mockImplementation(() => response({ artifacts: [] }));
+    renderPanel({
+      onHeadingsChange,
+      initialFormattedArtifact: createElement(
+        "div",
+        { className: "artifact-content" },
+        createElement("h1", { id: "artifact-section-intro" }, "Intro"),
+      ),
+    });
+
+    await waitFor(() =>
+      expect(onHeadingsChange).toHaveBeenLastCalledWith([
+        { id: "artifact-section-intro", level: 1, text: "Intro" },
+      ]),
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Versions" }));
+    await waitFor(() => expect(onHeadingsChange).toHaveBeenLastCalledWith([]));
+  });
 });
 
 describe("leadingHeadingRepeatsTitle", () => {

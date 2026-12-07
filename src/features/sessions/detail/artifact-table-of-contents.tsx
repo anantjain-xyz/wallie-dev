@@ -1,0 +1,196 @@
+"use client";
+
+import { type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
+
+import type { MarkdownHeading } from "@/components/shared/markdown-headings";
+import { allowsMotion } from "@/components/ui/motion";
+import { cn } from "@/lib/utils";
+
+import styles from "./session-review-layout.module.css";
+
+const ACTIVATION_BREATHING_ROOM = 32;
+const DEFAULT_SHELL_SCROLL_PADDING = 48;
+const ACTIVE_LOCK_MS = 900;
+
+function activationOffset(): number {
+  const raw =
+    typeof window === "undefined"
+      ? Number.NaN
+      : Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingBlockStart);
+  const padding = Number.isFinite(raw) ? raw : DEFAULT_SHELL_SCROLL_PADDING;
+  return padding + ACTIVATION_BREATHING_ROOM;
+}
+
+/**
+ * Outline for the rendered artifact. Extracted headings arrive from the
+ * canonical server renderer and are re-synced from the live DOM, so the active
+ * section is tracked without parsing untrusted Markdown in the browser.
+ */
+export function ArtifactTableOfContents({
+  headings,
+  className,
+}: {
+  headings: readonly MarkdownHeading[];
+  className?: string;
+}) {
+  const [activeId, setActiveId] = useState<string | null>(headings[0]?.id ?? null);
+  const containerRef = useRef<HTMLElement | null>(null);
+  const linkRefs = useRef(new Map<string, HTMLAnchorElement>());
+  const lockRef = useRef<{ id: string; until: number } | null>(null);
+  const frameRef = useRef<number | null>(null);
+
+  const minLevel = useMemo(
+    () => headings.reduce((min, heading) => Math.min(min, heading.level), 4),
+    [headings],
+  );
+
+  useEffect(() => {
+    if (headings.length === 0) return;
+    // A new outline starts tracking from scratch.
+    lockRef.current = null;
+
+    const resolveActive = () => {
+      const current = headings;
+      if (current.length === 0) {
+        setActiveId(null);
+        return;
+      }
+
+      const lock = lockRef.current;
+      if (lock && window.performance.now() < lock.until) {
+        setActiveId(lock.id);
+        return;
+      }
+      lockRef.current = null;
+
+      const offset = activationOffset();
+      const atPageBottom =
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+      // Default to the first heading so reading above the first section still
+      // highlights the opening section instead of dropping the highlight.
+      let next = current[0]!.id;
+      for (const heading of current) {
+        const element = document.getElementById(heading.id);
+        if (!element) continue;
+        const top = element.getBoundingClientRect().top;
+        if (top <= offset) next = heading.id;
+        // Short trailing sections never cross the activation line; at the
+        // document bottom the last heading within the viewport is active.
+        if (atPageBottom && top <= window.innerHeight) next = heading.id;
+      }
+      setActiveId(next);
+    };
+
+    const schedule = () => {
+      if (frameRef.current !== null) return;
+      frameRef.current = window.requestAnimationFrame(() => {
+        frameRef.current = null;
+        resolveActive();
+      });
+    };
+
+    const cancelLock = () => {
+      lockRef.current = null;
+    };
+
+    resolveActive();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    window.addEventListener("wheel", cancelLock, { passive: true });
+    window.addEventListener("touchstart", cancelLock, { passive: true });
+
+    const content = document.querySelector(".artifact-content");
+    const observer =
+      content && typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
+    if (content) observer?.observe(content);
+
+    return () => {
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("wheel", cancelLock);
+      window.removeEventListener("touchstart", cancelLock);
+      observer?.disconnect();
+      if (frameRef.current !== null) {
+        window.cancelAnimationFrame(frameRef.current);
+        frameRef.current = null;
+      }
+    };
+  }, [headings]);
+
+  // Keep the active link inside the rail's own scroll viewport without moving
+  // the page (scrollIntoView would fight the reader's window scroll).
+  useEffect(() => {
+    const container = containerRef.current;
+    const link = activeId ? linkRefs.current.get(activeId) : null;
+    if (!container || !link) return;
+    const containerRect = container.getBoundingClientRect();
+    const linkRect = link.getBoundingClientRect();
+    if (linkRect.top < containerRect.top) {
+      container.scrollTop -= containerRect.top - linkRect.top + 8;
+    } else if (linkRect.bottom > containerRect.bottom) {
+      container.scrollTop += linkRect.bottom - containerRect.bottom + 8;
+    }
+  }, [activeId]);
+
+  if (headings.length === 0) return null;
+
+  function handleClick(event: MouseEvent<HTMLAnchorElement>, heading: MarkdownHeading) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    // Keep browser-evidence hash routing intact; only move the viewport.
+    event.preventDefault();
+    // Hold the clicked heading through the smooth scroll instead of letting
+    // intermediate headings steal the highlight.
+    lockRef.current = { id: heading.id, until: event.timeStamp + ACTIVE_LOCK_MS };
+    setActiveId(heading.id);
+    const element = document.getElementById(heading.id);
+    if (!element) return;
+    element.scrollIntoView({
+      block: "start",
+      behavior: allowsMotion() ? "smooth" : "instant",
+    });
+    // Keyboard activation moves focus to the destination; mouse clicks leave
+    // selection inside the artifact untouched.
+    if (event.detail === 0) {
+      element.tabIndex = -1;
+      element.focus({ preventScroll: true });
+    }
+  }
+
+  return (
+    <nav
+      aria-label="Table of contents"
+      className={cn(styles.toc, className)}
+      ref={(node) => {
+        containerRef.current = node;
+      }}
+    >
+      <p className="mb-2 text-xs font-semibold text-foreground">Table of contents</p>
+      <ol className="border-l border-border text-xs">
+        {headings.map((heading) => {
+          const active = heading.id === activeId;
+          const depth = Math.min(Math.max(heading.level - minLevel, 0), 3);
+          return (
+            <li key={heading.id}>
+              <a
+                aria-current={active ? "location" : undefined}
+                className={cn(
+                  "-ml-px block border-l-2 py-1 pe-1 text-muted transition-colors hover:text-foreground focus-visible:outline-accent motion-reduce:transition-none",
+                  active ? "border-accent font-medium text-foreground" : "border-transparent",
+                )}
+                href={`#${heading.id}`}
+                onClick={(event) => handleClick(event, heading)}
+                ref={(node) => {
+                  if (node) linkRefs.current.set(heading.id, node);
+                  else linkRefs.current.delete(heading.id);
+                }}
+                style={{ paddingInlineStart: `${0.75 + depth * 0.75}rem` }}
+              >
+                <span className="line-clamp-2 [overflow-wrap:anywhere]">{heading.text}</span>
+              </a>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
