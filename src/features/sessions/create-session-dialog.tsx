@@ -15,6 +15,7 @@ import { z } from "zod/v4";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
+import { useDictationAvailability } from "@/components/dictation/dictation-availability-context";
 import { ArrowRightIcon } from "@/components/shared/icons/arrow-right-icon";
 import { FactoryIcon } from "@/components/shared/icons/factory-icon";
 import { GitHubIcon } from "@/components/shared/icons/github-icon";
@@ -29,6 +30,9 @@ import {
 import { SelectField } from "@/components/ui/select";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { useOptionalToast, type ToastInput } from "@/components/ui/toast";
+import { DictationButton } from "@/features/dictation/dictation-button";
+import { insertDictatedText } from "@/features/dictation/text-insertion";
+import { useDictationSupported } from "@/features/dictation/use-dictation";
 import {
   createSessionFromClient,
   deletePendingSessionAttachmentFromClient,
@@ -174,6 +178,7 @@ export type RecoverableSessionDraft = {
   launchTarget: SessionCreationLaunchTarget;
   linearDraftUrl: string;
   linearFieldOpen: boolean;
+  manualAutoApprovePlanStage: boolean;
   manualDraftSpecification: boolean;
   manualOverrideChoice: { scope: string; target: string } | null;
   manualWorkflowActivationId: string;
@@ -810,7 +815,11 @@ function CreateSessionDialogBody({
   const [manualDraftSpecification, setDraftSpecification] = useState(
     initialDraft?.manualDraftSpecification ?? false,
   );
+  const [manualAutoApprovePlanStage, setAutoApprovePlanStage] = useState(
+    initialDraft?.manualAutoApprovePlanStage ?? false,
+  );
   const draftSpecification = !workflowLaunchRequested && manualDraftSpecification;
+  const autoApprovePlanStage = !workflowLaunchRequested && manualAutoApprovePlanStage;
   const [manualWorkflowActivationId, setWorkflowActivationId] = useState(
     initialDraft?.manualWorkflowActivationId ?? "",
   );
@@ -833,6 +842,7 @@ function CreateSessionDialogBody({
   const [imageDrafts, setImageDrafts] = useState<SessionImageDraft[]>(
     initialDraft?.imageDrafts ?? [],
   );
+  const [dictationBusy, setDictationBusy] = useState(false);
   const [isPromptDragActive, setIsPromptDragActive] = useState(false);
   const [attachmentMessage, setAttachmentMessage] = useState<string | null>(null);
   const [linearDraftUrl, setLinearUrl] = useState(initialDraft?.linearDraftUrl ?? "");
@@ -869,6 +879,7 @@ function CreateSessionDialogBody({
       setWorkflowActivationId("");
       setWorkflowCatalog(null);
       setDraftSpecification(false);
+      setAutoApprovePlanStage(false);
       setOverrideChoice(null);
       setOverrideReason("");
       setLinearError(null);
@@ -910,8 +921,12 @@ function CreateSessionDialogBody({
     () => sessionSubmitShortcutHint(navigator.platform),
     () => null,
   );
+  const { enabled: dictationEnabled } = useDictationAvailability();
+  const dictationSupported = useDictationSupported();
+  const showDictation = dictationEnabled && dictationSupported;
   const factoryDefinitionDigest = repositorySnapshot.data?.factoryDefinitionDigest;
   const canDraftSpecification = repositorySnapshot.data?.canDraftSpecification === true;
+  const canAutoApprovePlanStage = repositorySnapshot.data?.canAutoApprovePlanStage === true;
   const currentWorkflowCatalog =
     workflowCatalog?.factoryId === targetFactoryId &&
     workflowCatalog?.definitionDigest === factoryDefinitionDigest &&
@@ -970,6 +985,13 @@ function CreateSessionDialogBody({
   const firstSelectedStageName = stageOptions.find(
     (stage) => stage.id === selectedStageIds[0],
   )?.name;
+  const planStageOption = stageOptions.find((stage) => stage.slug === "plan");
+  const planStageSelected = Boolean(
+    planStageOption && selectedStageIds.includes(planStageOption.id),
+  );
+  const canAutoApproveSelectedPlan = canAutoApprovePlanStage && planStageSelected;
+  const autoApprovePlanUnavailable =
+    autoApprovePlanStage && (!canAutoApproveSelectedPlan || !!workflowActivationId);
   const hasBlockingAttachments = imageDrafts.some(
     (image) => image.status !== "ready" && image.status !== "local",
   );
@@ -1287,6 +1309,11 @@ function CreateSessionDialogBody({
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
+    if (dictationBusy) {
+      setErrorMessage("Stop or cancel dictation before starting the session.");
+      return;
+    }
+
     if (
       submitInFlightRef.current ||
       draftSubmittedRef.current ||
@@ -1345,6 +1372,7 @@ function CreateSessionDialogBody({
     }
 
     if (specificationUnavailable) return;
+    if (autoApprovePlanUnavailable) return;
     if (workflowSelectionUnavailable) {
       setErrorMessage(
         workflowLaunchRequested
@@ -1406,6 +1434,7 @@ function CreateSessionDialogBody({
       workflowLabel: workflow?.label ?? defaultWorkflowOption.label,
       input: {
         attachmentIds: imageDrafts.map((image) => image.attachmentId!),
+        ...(autoApprovePlanStage ? { autoApprovePlanStage: true } : {}),
         ...(draftSpecification ? { draftSpecification: true } : {}),
         ...(factoryDefinitionDigest ? { factoryDefinitionDigest } : {}),
         factoryId: targetFactoryId,
@@ -1483,6 +1512,7 @@ function CreateSessionDialogBody({
       launchTarget,
       linearDraftUrl,
       linearFieldOpen,
+      manualAutoApprovePlanStage,
       manualDraftSpecification,
       manualOverrideChoice,
       manualWorkflowActivationId,
@@ -1671,6 +1701,24 @@ function CreateSessionDialogBody({
     }
   }
 
+  function handleDictationTranscript(transcript: string) {
+    const textarea = promptRef.current;
+    const focused = Boolean(textarea && document.activeElement === textarea);
+    const insertion = insertDictatedText({
+      currentValue: textarea?.value ?? prompt,
+      transcript,
+      selectionStart: focused && textarea ? textarea.selectionStart : null,
+      selectionEnd: focused && textarea ? textarea.selectionEnd : null,
+    });
+    setPrompt(insertion.nextValue);
+    requestAnimationFrame(() => {
+      const target = promptRef.current;
+      if (!target) return;
+      target.focus();
+      target.setSelectionRange(insertion.nextCaret, insertion.nextCaret);
+    });
+  }
+
   function handleFormKeyDown(event: React.KeyboardEvent<HTMLFormElement>) {
     if (!isSessionSubmitShortcut(event)) {
       return;
@@ -1696,6 +1744,7 @@ function CreateSessionDialogBody({
     imageDrafts.length ||
     githubRepositoryId ||
     excludedStageIds.length ||
+    manualAutoApprovePlanStage ||
     manualDraftSpecification ||
     manualWorkflowActivationId ||
     manualOverrideChoice,
@@ -1846,6 +1895,7 @@ function CreateSessionDialogBody({
           : null,
         stageOptions.length ? stagesSummary : null,
         draftSpecification ? "Draft a specification" : null,
+        autoApprovePlanStage ? "Auto-approve Plan" : null,
         overrideTarget ? "Routing override" : null,
       ]
         .filter(Boolean)
@@ -2120,31 +2170,43 @@ function CreateSessionDialogBody({
                   placeholder="Describe the work…"
                   ref={promptRef}
                 />
-                {scopeOptionsReady ? (
+                {scopeOptionsReady || showDictation ? (
                   <SessionImageAttachments
                     actions={
-                      linearIssueLinking && !linearFieldVisible ? (
-                        <button
-                          className="ui-composer-action"
-                          disabled={dialogDisabled}
-                          onClick={() => {
-                            setLinearFieldOpen(true);
-                            requestAnimationFrame(() => linearRef.current?.focus());
-                          }}
-                          ref={linkLinearRef}
-                          type="button"
-                        >
-                          <LinearIcon className="size-3.5" />
-                          Link Linear issue
-                        </button>
-                      ) : null
+                      <>
+                        {linearIssueLinking && !linearFieldVisible ? (
+                          <button
+                            className="ui-composer-action"
+                            disabled={dialogDisabled}
+                            onClick={() => {
+                              setLinearFieldOpen(true);
+                              requestAnimationFrame(() => linearRef.current?.focus());
+                            }}
+                            ref={linkLinearRef}
+                            type="button"
+                          >
+                            <LinearIcon className="size-3.5" />
+                            Link Linear issue
+                          </button>
+                        ) : null}
+                      </>
                     }
-                    disabled={dialogDisabled}
+                    disabled={dialogDisabled || !scopeOptionsReady}
                     images={imageDrafts}
                     maxImages={maxSessionAttachments}
                     onFiles={handleImageFiles}
                     onRemove={(clientId) => void handleRemoveImage(clientId)}
                     onRetry={handleRetryImage}
+                    trailingActions={
+                      showDictation ? (
+                        <DictationButton
+                          active={open}
+                          disabled={dialogDisabled}
+                          onBusyChange={setDictationBusy}
+                          onTranscript={handleDictationTranscript}
+                        />
+                      ) : null
+                    }
                   />
                 ) : null}
               </div>
@@ -2234,6 +2296,7 @@ function CreateSessionDialogBody({
                     disabled={
                       isSubmitting ||
                       draftSpecification ||
+                      autoApprovePlanStage ||
                       overrideChoice !== null ||
                       ((!factoryDefinitionDigest ||
                         repositorySnapshot.isStale ||
@@ -2292,6 +2355,11 @@ function CreateSessionDialogBody({
                           {index === 0 && draftSpecification ? (
                             <span className="rounded-[4px] bg-accent-soft px-1.5 type-annotation font-semibold text-accent">
                               Spec
+                            </span>
+                          ) : null}
+                          {stage.slug === "plan" && autoApprovePlanStage ? (
+                            <span className="rounded-[4px] bg-accent-soft px-1.5 type-annotation font-semibold text-accent">
+                              Auto-approve
                             </span>
                           ) : null}
                         </span>
@@ -2364,6 +2432,43 @@ function CreateSessionDialogBody({
                         : overrideChoice
                           ? "Use the routing policy to draft a specification."
                           : `${firstSelectedStageName ?? "The first stage"} writes a specification without changing code and can ask you clarifying questions.${showStageStepper ? "" : " No stage is added."}`}
+                    </span>
+                  </span>
+                </label>
+              ) : null}
+              {!workflowLaunchRequested &&
+              (canAutoApproveSelectedPlan || manualAutoApprovePlanStage) ? (
+                <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1 text-sm text-foreground">
+                  <input
+                    aria-describedby="session-auto-approve-plan-description"
+                    aria-labelledby="session-auto-approve-plan-label"
+                    checked={manualAutoApprovePlanStage}
+                    className="mt-1 size-4 shrink-0 accent-accent"
+                    disabled={
+                      isSubmitting ||
+                      unconfirmed ||
+                      !!workflowActivationId ||
+                      (repositorySnapshot.isStale && !manualAutoApprovePlanStage)
+                    }
+                    onChange={(event) => setAutoApprovePlanStage(event.target.checked)}
+                    type="checkbox"
+                  />
+                  <span>
+                    <span id="session-auto-approve-plan-label">Auto-approve Plan stage</span>
+                    <span
+                      id="session-auto-approve-plan-description"
+                      className={
+                        autoApprovePlanUnavailable
+                          ? "mt-1 block text-xs text-danger"
+                          : "mt-1 block text-xs text-muted"
+                      }
+                      role={autoApprovePlanUnavailable ? "alert" : undefined}
+                    >
+                      {autoApprovePlanUnavailable
+                        ? workflowActivationId
+                          ? "Use the default pipeline to auto-approve the Plan stage."
+                          : "Select the Plan stage or uncheck auto-approval."
+                        : `${planStageOption?.name ?? "Plan"} is approved automatically when it finishes.`}
                     </span>
                   </span>
                 </label>
@@ -2458,12 +2563,14 @@ function CreateSessionDialogBody({
               type="submit"
               aria-keyshortcuts={SESSION_SUBMIT_KEY_SHORTCUTS}
               disabled={
-                unconfirmed
+                dictationBusy ||
+                (unconfirmed
                   ? isSubmitting ||
                     !destination.catalogReady ||
                     launchConflictsWithRetry ||
                     factoryConflictsWithRetry
                   : specificationUnavailable ||
+                    autoApprovePlanUnavailable ||
                     workflowSelectionUnavailable ||
                     overrideBlocksSubmission ||
                     isCreateSessionSubmitDisabled({
@@ -2478,7 +2585,7 @@ function CreateSessionDialogBody({
                       prompt,
                       selectedStageCount: selectedStageIds.length,
                       stageCount: stageOptions.length,
-                    })
+                    }))
               }
               className="ui-button-primary min-h-11 max-sm:h-12 sm:min-h-9"
             >

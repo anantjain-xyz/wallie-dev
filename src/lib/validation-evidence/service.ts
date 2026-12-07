@@ -107,7 +107,6 @@ export async function persistValidationEvidence(input: {
     sizeBytes: number;
     widthPx: number;
     heightPx: number;
-    required: boolean;
   }> = [];
   async function uploadAssets(
     assets: CapturedEvidence["assets"],
@@ -183,7 +182,6 @@ export async function persistValidationEvidence(input: {
         sizeBytes: proof.bytes.length,
         widthPx: proof.width,
         heightPx: proof.height,
-        required: proof.required,
       });
     }
   }

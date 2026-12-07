@@ -14,7 +14,7 @@ test.beforeEach(({ baseURL }) => {
   }
 });
 
-for (const width of [320, 390, 1440]) {
+for (const width of [320, 390, 1024, 1440]) {
   test(`keeps review decisions within reach at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 720 });
     await signIn(page, sessionPath);
@@ -38,7 +38,33 @@ for (const width of [320, 390, 1440]) {
     expect(toolRows).toHaveLength(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 
-    await tools.getByRole("tab", { name: /^(Rendered|Full artifact)$/ }).click();
+    if (width >= 1024) {
+      const [approveBox, requestBox] = await Promise.all([
+        approve.boundingBox(),
+        requestChanges.boundingBox(),
+      ]);
+      expect(approveBox).not.toBeNull();
+      expect(requestBox).not.toBeNull();
+      // Both decisions share one padded row in the desktop rail.
+      expect(approveBox!.y).toBeCloseTo(requestBox!.y, 0);
+      expect(approveBox!.height).toBeCloseTo(requestBox!.height, 0);
+
+      // The label keeps its full `.ui-button` px-3 gutter on both edges.
+      const labelBox = await approve.locator("[data-action-label]").boundingBox();
+      expect(labelBox).not.toBeNull();
+      expect(labelBox!.x - approveBox!.x).toBeGreaterThanOrEqual(12);
+      expect(
+        approveBox!.x + approveBox!.width - (labelBox!.x + labelBox!.width),
+      ).toBeGreaterThanOrEqual(12);
+
+      const keycapBox = await approve.locator("kbd").boundingBox();
+      expect(keycapBox).not.toBeNull();
+      expect(
+        approveBox!.x + approveBox!.width - (keycapBox!.x + keycapBox!.width),
+      ).toBeGreaterThanOrEqual(12);
+    }
+
+    await tools.getByRole("tab", { name: "Rendered", exact: true }).click();
     const reader = page.getByRole("region", { name: "Artifact text" });
     const lastHeading = reader.getByRole("heading").last();
     await lastHeading.evaluate((node) => node.scrollIntoView({ block: "center" }));
@@ -90,8 +116,20 @@ test("waits for the exact approval and keeps review available after a stale resp
   await expect(approve).toBeEnabled();
   await approve.press("Enter");
   try {
-    await expect(decision.getByRole("button", { name: "Approving…" })).toBeDisabled();
+    const pending = decision.getByRole("button", { name: "Approving…" });
+    await expect(pending).toBeDisabled();
     await expect(decision.getByRole("button", { name: "Request changes" })).toBeDisabled();
+    const [pendingBox, pendingLabelBox] = await Promise.all([
+      pending.boundingBox(),
+      pending.locator("[data-action-label]").boundingBox(),
+    ]);
+    expect(pendingBox).not.toBeNull();
+    expect(pendingLabelBox).not.toBeNull();
+    // Pending text reserves its width without spilling into the horizontal padding.
+    expect(pendingLabelBox!.x - pendingBox!.x).toBeGreaterThanOrEqual(12);
+    expect(
+      pendingBox!.x + pendingBox!.width - (pendingLabelBox!.x + pendingLabelBox!.width),
+    ).toBeGreaterThanOrEqual(12);
     expect(await sent.promise).toEqual({
       action: "approve",
       artifactId: expect.any(String),
@@ -180,6 +218,16 @@ test("approves with A, advertises the binding, and respects suppression", async 
   await expect(shortcutsDialog).toBeHidden();
   await expect(approve).not.toHaveAttribute("aria-keyshortcuts");
   await expect(approve.locator("kbd")).toHaveCount(0);
+  const [approveBox, requestBox] = await Promise.all([
+    approve.boundingBox(),
+    decision.getByRole("button", { name: "Request changes" }).boundingBox(),
+  ]);
+  expect(approveBox).not.toBeNull();
+  expect(requestBox).not.toBeNull();
+  expect(approveBox!.y).toBeCloseTo(requestBox!.y, 0);
+  const labelBox = await approve.locator("[data-action-label]").boundingBox();
+  expect(labelBox).not.toBeNull();
+  expect(labelBox!.x - approveBox!.x).toBeGreaterThanOrEqual(12);
   const countBefore = requestCount;
   await review.click();
   await page.keyboard.press("a");

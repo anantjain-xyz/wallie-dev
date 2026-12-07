@@ -6,6 +6,7 @@ import { resolveAppOrigin } from "@/lib/app-url";
 import type { Database, Json, Tables } from "@/lib/supabase/database.types";
 
 import {
+  neutralizeEvidenceLinks,
   renderCanonicalPrBody,
   type BrowserProofLink,
   type CanonicalPrBodyInput,
@@ -115,6 +116,20 @@ export async function loadCanonicalPrBody(
     ) {
       return null;
     }
+    const artifactId = artifactResult.data?.artifact_id ?? null;
+    let artifact: { artifact_json: Json; stage_slug: string } | null = null;
+    if (artifactId) {
+      const { data } = await admin
+        .from("session_artifacts")
+        .select("artifact_json, stage_slug")
+        .eq("id", artifactId)
+        .eq("session_id", operation.session_id)
+        .eq("workspace_id", operation.workspace_id)
+        .abortSignal(signal)
+        .maybeSingle();
+      artifact = data ?? null;
+    }
+    signal.throwIfAborted();
     const evidence = evidenceResult.data;
     const visualProofs: VisualProofLink[] = (proofs.data ?? []).map((proof) => ({
       id: proof.id,
@@ -134,13 +149,18 @@ export async function loadCanonicalPrBody(
       workspaceSlug: workspaceResult.data.slug,
       sessionNumber: sessionResult.data.number,
       sessionTitle: sessionResult.data.title,
-      artifactId: artifactResult.data?.artifact_id ?? null,
+      artifactId,
+      stageSlug: artifact?.stage_slug ?? null,
       stageName: runResult.data?.stage_name ?? null,
       runId: operation.checkpoint_run_id,
       commitSha:
         evidence?.commit_sha === operation.desired_sha
           ? evidence.commit_sha
           : operation.desired_sha,
+      stageOutput:
+        typeof artifact?.artifact_json === "string"
+          ? neutralizeEvidenceLinks(artifact.artifact_json)
+          : null,
       validation: validationSummary(evidence?.records ?? []),
       visualProofs,
       browserProofs,

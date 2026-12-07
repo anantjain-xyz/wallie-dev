@@ -52,6 +52,16 @@ describe("timeAxisTicks", () => {
     }
   });
 
+  it("uses UTC quarter hours for a rolling hour capped at five ticks", () => {
+    for (let offset = 0; offset < 60; offset += 1) {
+      const from = Date.UTC(2026, 11, 7, 17, offset);
+      const ticks = timeAxisTicks(from, from + 60 * minute, 5);
+      expect(ticks).toHaveLength(offset % 15 === 0 ? 5 : 4);
+      expect(ticks.map(({ at }) => Number(at) % (15 * minute))).toEqual(ticks.map(() => 0));
+      expect(Number(ticks[1]?.at) - Number(ticks[0]?.at)).toBe(15 * minute);
+    }
+  });
+
   it("returns nothing for an empty or reversed range", () => {
     expect(timeAxisTicks(start, start)).toEqual([]);
   });
@@ -69,13 +79,58 @@ describe("placeAxisLabels", () => {
     );
     expect(placed.map((tick) => [tick.label, tick.align, tick.minor])).toEqual([
       ["13:06 started", "start", false],
-      ["13:40", "start", true],
+      ["13:40", "center", true],
       ["14:00", "end", true],
     ]);
   });
-});
 
-describe("placeAxisLabels with simultaneous markers", () => {
+  it("prefers alternate ticks on narrow tracks and restores the others as space allows", () => {
+    const ticks = [0, 0.25, 0.5, 0.75, 1].map((position) => ({
+      at: start,
+      label: "13:00",
+      position,
+    }));
+    const placed = placeAxisLabels(ticks, []);
+    expect(placed.map(({ align, hideClass }) => [align, hideClass])).toEqual([
+      ["start", undefined],
+      ["center", "@max-[280px]:hidden"],
+      ["center", "@max-[160px]:hidden"],
+      ["center", "@max-[280px]:hidden"],
+      ["end", undefined],
+    ]);
+  });
+
+  it("keeps visible labels on the track with clearance at every width bucket", () => {
+    const widths = [120, 160, 200, 240, 280, 320, 360, 420, 480, 560, 640];
+    // All quarter-hour offsets plus the reported collision with default ten-minute ticks.
+    const cases = [...Array.from({ length: 60 }, (_, i) => [i, 5] as const), [36, 6] as const];
+    for (const [offset, max] of cases) {
+      const from = Date.UTC(2026, 11, 7, 17, offset);
+      const to = from + 60 * minute;
+      const axis = placeAxisLabels(
+        timeAxisTicks(from, to, max).map((tick) => ({
+          ...tick,
+          position: (Number(tick.at) - from) / (to - from),
+        })),
+        [{ at: to, label: "18:36 now", position: 1 }],
+      );
+      for (const width of widths.flatMap((width) => [width, width + 0.01])) {
+        let rightEdge = -14;
+        for (const tick of axis) {
+          const threshold = Number(tick.hideClass?.match(/\d+/)?.[0] ?? 0);
+          if (width < threshold) continue;
+          const size = tick.label.length * 7;
+          const anchor = tick.position * width;
+          const left =
+            anchor - (tick.align === "end" ? size : tick.align === "center" ? size / 2 : 0);
+          expect(left).toBeGreaterThanOrEqual(rightEdge + 14 - 1e-8);
+          rightEdge = left + size;
+          expect(rightEdge).toBeLessThanOrEqual(width + 1e-8);
+        }
+      }
+    }
+  });
+
   it("puts markers at the same time on separate rows and keeps both", () => {
     const placed = placeAxisLabels(
       [{ at: 0, label: "13:10", position: 0.1 }],
@@ -135,6 +190,7 @@ describe("Timeline", () => {
             href: "/w/acme/sessions/1",
             key: "run",
             label: "Run",
+            sublabel: "#82 · Build · attempt 1 · OpenCode",
             value: "1m",
           },
         ]}
@@ -145,6 +201,9 @@ describe("Timeline", () => {
     expect(link).toHaveAttribute("href", "/w/acme/sessions/1");
     expect(link.className).not.toMatch(/\bunderline\b/);
     expect(link).toHaveClass("hover:text-accent");
+    expect(link).toHaveClass("block", "truncate");
+    expect(link).toHaveAttribute("title", "Run");
+    expect(link.nextElementSibling).toHaveClass("block", "truncate", "text-xs", "text-muted");
   });
 
   it("positions spans as shares of the axis", () => {
@@ -257,8 +316,35 @@ describe("Timeline", () => {
         .getAllByRole("listitem")
         .map((item) => item.textContent),
     ).toEqual(["Release #9, 2 Jan, 13:32 UTC", "Review opened, 2 Jan, 13:32 UTC"]);
-    const labels = container.querySelectorAll<HTMLElement>('[aria-hidden="true"] span.absolute');
+    const labels = container.querySelectorAll<HTMLElement>('[aria-hidden="true"] .type-annotation');
     expect([...labels].map((label) => label.style.top)).toEqual(["0px", "20px"]);
+  });
+
+  it("draws a ruler and applies the same width queries to ticks and their guides", () => {
+    const hour = Date.UTC(2026, 0, 2, 13);
+    const { container } = render(
+      <Timeline
+        end={hour + 60 * minute}
+        label="Runs in flight"
+        lanes={[{ key: "run", label: "Run" }]}
+        markers={[{ at: hour + 60 * minute, label: "14:00 now" }]}
+        start={hour}
+      />,
+    );
+    const marker = screen.getByText("14:00 now");
+    expect(marker).toHaveClass("font-medium", "text-foreground");
+    expect(marker.parentElement?.parentElement).toHaveClass("@container", "border-b");
+    const tick = screen.getByText("13:30");
+    const anchor = tick.parentElement!;
+    expect(anchor).toHaveStyle({ left: "50%" });
+    expect(anchor.lastElementChild).toHaveClass("top-full", "h-1.5", "w-px");
+    expect(tick).toHaveClass("text-muted");
+    const query = [...anchor.classList].find((name) => name.startsWith("@max-"));
+    expect(query).toBeDefined();
+    const guide = container.querySelector(
+      '[aria-hidden="true"].pointer-events-none[style="left: 50%;"]',
+    );
+    expect(guide).toHaveClass(query!);
   });
 
   it("says why when the axis cannot be drawn", () => {

@@ -36,6 +36,7 @@ import {
   expireExactFactoryWorkflowReview,
 } from "@/lib/factory-workflows/exact-review-runtime";
 import { drainCheckpointPublications } from "@/lib/pipeline/checkpoint-publication";
+import { drainAutoApprovedPlanStages } from "@/lib/pipeline/auto-approve-plan";
 import { drainFactoryWorkflowSandboxStops } from "@/lib/factory-workflows/sandbox-stop-drain";
 import { drainCheckpointCleanup } from "@/lib/pipeline/checkpoint-cleanup";
 import { cleanupRunExports, drainRunExports } from "@/lib/run-exports/worker";
@@ -381,6 +382,7 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
       ["exact workflow review repair", () => drainExactFactoryWorkflowReviewRepair(admin)],
       ["expired workflow review", () => expireExactFactoryWorkflowReview(admin)],
       ["canonical PR", () => drainCanonicalPullRequests(admin)],
+      ["plan auto-approval", () => drainAutoApprovedPlanStages(admin)],
       ["GitHub PR verification", () => reconcileGitHubPrVerification(admin)],
       [
         "PR readiness",

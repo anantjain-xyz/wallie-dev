@@ -876,6 +876,65 @@ describe("CreateSessionDialog accessibility", () => {
     },
   );
 
+  it("adds a Plan auto-approval checkbox and submits it", async () => {
+    const user = userEvent.setup();
+    const workspaceId = "00000000-0000-4000-8000-000000000001";
+    const repositoryId = "00000000-0000-4000-8000-000000000022";
+    const planId = "00000000-0000-4000-8000-000000000012";
+    const buildId = "00000000-0000-4000-8000-000000000011";
+    const factoryDefinitionDigest = "d".repeat(64);
+    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue({
+      ...scopedOptionFields,
+      canAutoApprovePlanStage: true,
+      defaultGithubRepositoryId: repositoryId,
+      factoryDefinitionDigest,
+      pipelineId: "00000000-0000-4000-8000-000000000010",
+      repositoryOptions: [{ fullName: "acme/pinned", id: repositoryId }],
+      stageOptions: [
+        { description: "Plan the work", id: planId, name: "Plan", position: 1, slug: "plan" },
+        { description: "Build it", id: buildId, name: "Build", position: 2, slug: "build" },
+      ],
+    });
+    clientMocks.createSessionFromClient.mockResolvedValue({
+      canonicalUrl: "/w/acme/sessions/42",
+      number: 42,
+    });
+
+    render(
+      <OverlayProvider>
+        <CreateSessionDialog
+          creationScope={pinnedScope}
+          onClose={vi.fn()}
+          open
+          userId="user-1"
+          workspaceId={workspaceId}
+          workspaceSlug="acme"
+        />
+      </OverlayProvider>,
+    );
+
+    await user.type(screen.getByLabelText("Prompt"), "Build this with the active factory");
+    const autoApprove = await screen.findByRole("checkbox", {
+      name: "Auto-approve Plan stage",
+    });
+    expect(autoApprove).not.toBeChecked();
+    expect(autoApprove).toHaveAccessibleDescription(
+      "Plan is approved automatically when it finishes.",
+    );
+
+    await user.click(autoApprove);
+    const stages = within(screen.getByRole("list", { name: "Stages" }));
+    expect(stages.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "1PlanAuto-approve",
+      "2Build",
+    ]);
+
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    expect(clientMocks.createSessionFromClient).toHaveBeenCalledWith(
+      expect.objectContaining({ autoApprovePlanStage: true }),
+    );
+  });
+
   it.each([true, false])(
     "submits a chosen writable repository when the configured default is available %s",
     async (defaultAvailable) => {

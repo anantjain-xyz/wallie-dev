@@ -93,13 +93,22 @@ export async function GET(request: Request, { params }: RouteContext) {
     });
     if (!evidence?.length)
       return reviewJson({ evidence: [], assets: [], browserEvidence, visualProofs: [] });
-    const exactEvidence = evidence[0];
-    const visualProofs = (visual.data ?? []).map((proof) => ({
-      ...proof,
-      commitSha: exactEvidence.commit_sha,
-      treeSha: exactEvidence.validation_tree_sha,
-      downloadUrl: `/api/sessions/${session.id}/validation-evidence/visual-proofs/${proof.id}`,
-    }));
+    // Resolve each proof's identity from its own producing run. A session can
+    // retain proofs from several commits, so the newest receipt never describes
+    // an older proof.
+    const evidenceByRun = new Map(evidence.map((receipt) => [receipt.run_id, receipt]));
+    const visualProofs = (visual.data ?? []).flatMap((proof) => {
+      const receipt = evidenceByRun.get(proof.run_id);
+      if (!receipt) return [];
+      return [
+        {
+          ...proof,
+          commitSha: receipt.commit_sha,
+          treeSha: receipt.validation_tree_sha,
+          downloadUrl: `/api/sessions/${session.id}/validation-evidence/visual-proofs/${proof.id}`,
+        },
+      ];
+    });
 
     // Ten receipts with at most 100 manifests each fit within PostgREST's
     // default 1,000-row ceiling, preserving every selected receipt's assets.

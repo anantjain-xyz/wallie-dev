@@ -9,6 +9,7 @@ import { CanonicalRefConflictError, promoteCanonicalRefsWithWorkspace } from "./
 import { loadCanonicalPrBody } from "./canonical-pr-summary";
 import { resolveSourceDeliveryRepository } from "./source-delivery";
 import { withSourceGitSandbox } from "./source-delivery-sandbox";
+import { maybeAutoApprovePlanStage } from "./auto-approve-plan";
 
 type Admin = SupabaseClient<Database>;
 type Operation = Tables<"session_pr_operations">;
@@ -285,6 +286,12 @@ export async function drainCanonicalPullRequests(
       })();
       if (!(await Promise.race([work, aborted]))) break;
       result.processed++;
+      const processedOperation = operation as Operation | null;
+      if (processedOperation) {
+        await maybeAutoApprovePlanStage(admin, processedOperation.session_id).catch(
+          () => undefined,
+        );
+      }
     } catch (error) {
       result.failed++;
       const currentOperation = operation as Operation | null;

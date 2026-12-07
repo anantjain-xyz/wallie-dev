@@ -3,6 +3,8 @@ import { recordRealtimeRecovery, type RecoveryDiagnostic } from "@/lib/telemetry
 
 export const RECOVERY_POLL_MS = 10_000;
 export const RECOVERY_WATCHDOG_MS = 30_000;
+/** Covers the SDK's first rejoin attempts after a join is dropped while a page opens. */
+export const INITIAL_CONNECT_GRACE_MS = 6_000;
 const RETRY_DELAYS = [1_000, 2_000, 5_000, 10_000, 30_000];
 
 /** Busy optimistic mutations defer reconciliation without reporting an outage. */
@@ -25,6 +27,10 @@ type Entry = RecoverySource & {
   cleanup?: () => void;
   subscribed: boolean;
   synced: boolean;
+  /** Has been subscribed and caught up at least once since it registered. */
+  everLive: boolean;
+  /** Until then, an interruption of a source that was never live stays unreported. */
+  quietUntil: number;
   interrupted: boolean;
   refreshFailed: boolean;
   retryAt: number | null;
@@ -61,13 +67,20 @@ export function createRealtimeRecovery(
   const pendingKeys = new Set<string>();
   let pollAt: number | null = null;
   let outageAt: number | null = null;
+  // Whether the current outage was ever published; a silent one is not announced as restored.
+  let outageShown = false;
   let recoveredUntil = 0;
 
   function sourceState(entry: Entry): WallieRealtimeConnectionState {
     if (!online()) return "offline";
     if (entry.refreshFailed) return "failed";
     if (entry.subscribed && entry.synced) return "live";
-    if (entry.interrupted) return entry.synced ? "degraded" : "reconnecting";
+    if (entry.interrupted) {
+      // A first join that drops moments after the page opens is still connecting.
+      // It is retried the same way and reported only if it outlasts the grace.
+      if (!entry.everLive && Date.now() < entry.quietUntil) return "connecting";
+      return entry.synced ? "degraded" : "reconnecting";
+    }
     return "connecting";
   }
 
@@ -96,8 +109,11 @@ export function createRealtimeRecovery(
         duration_ms: Date.now() - outageAt,
       });
       outageAt = null;
-      recoveredUntil = Date.now() + 4_000;
+      if (outageShown) recoveredUntil = Date.now() + 4_000;
+      outageShown = false;
     }
+    if (outageAt !== null && connection !== "connecting" && connection !== "live")
+      outageShown = true;
     if (connection === "live" && recoveredUntil > Date.now()) connection = "recovered";
     const next = { connection, sources };
     if (JSON.stringify(next) !== JSON.stringify(snapshot)) {
@@ -121,6 +137,10 @@ export function createRealtimeRecovery(
     );
     if (pollAt !== null) due.push(pollAt);
     if (recoveredUntil > Date.now()) due.push(recoveredUntil);
+    // Publish an interruption that outlasts the opening grace.
+    for (const entry of entries.values())
+      if (entry.interrupted && !entry.everLive && entry.quietUntil > Date.now())
+        due.push(entry.quietUntil);
     if (!due.length) return;
     timer = setTimeout(
       () => {
@@ -255,6 +275,7 @@ export function createRealtimeRecovery(
               duration_ms: 0,
             });
           if (entry.subscribed) {
+            entry.everLive = true;
             entry.interrupted = false;
             entry.retries = 0;
           }
@@ -300,6 +321,8 @@ export function createRealtimeRecovery(
       // once visible and online, then require a fresh acknowledgement + catch-up.
       for (const entry of entries.values()) {
         interrupt(entry);
+        // Going offline was shown; what follows is a recovery, not the page opening.
+        entry.quietUntil = 0;
         entry.generation++;
         entry.subscribed = false;
         entry.synced = false;
@@ -332,6 +355,8 @@ export function createRealtimeRecovery(
         closed: false,
         subscribed: false,
         synced: false,
+        everLive: false,
+        quietUntil: Date.now() + INITIAL_CONNECT_GRACE_MS,
         interrupted: false,
         refreshFailed: false,
         retryAt: null,

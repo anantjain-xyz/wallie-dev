@@ -45,7 +45,7 @@ const approvalReviewSchema = z
   })
   .strict();
 
-/** Approval is disabled until the reviewer sees an authoritative, bounded summary. */
+/** Approval is disabled until the reviewer has an authoritative, bounded summary of this evidence. */
 export function useApprovalReview(
   sessionId: string | undefined,
   artifactId: string | undefined,
@@ -75,11 +75,15 @@ export function useApprovalReview(
     if (!target.current) return;
     const { key, scope, sessionId } = target.current;
     const request = ++sequence.current;
+    // Rechecking the same evidence (window focus, a realtime reconnect, a thread change) keeps
+    // the confirmed summary until the answer lands, so the decision does not flash back to
+    // "checking". The approval RPC compares the review revision, so a summary that went stale
+    // meanwhile is refused there. New evidence and a failed recheck still withhold it.
     setState((prev) => ({
       key,
       scope,
       confirmedRevision: prev?.scope === scope ? prev.confirmedRevision : null,
-      value: null,
+      value: prev?.key === key ? prev.value : null,
       error: null,
     }));
     try {

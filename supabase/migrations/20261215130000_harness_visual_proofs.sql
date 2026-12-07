@@ -360,3 +360,28 @@ $$;
 revoke all on function public.complete_visual_proof_purges(uuid[])
   from public, anon, authenticated, service_role;
 grant execute on function public.complete_visual_proof_purges(uuid[]) to service_role;
+
+-- Screenshot reports are persisted as visual proof assets, not text report
+-- receipts. Align the frozen-plan receipt guard so a required screenshot never
+-- makes a command receipt disagree with its pinned plan.
+create or replace function internal.guard_validation_plan_receipt()
+returns trigger language plpgsql security invoker set search_path='' as $$
+declare pinned public.session_validation_plans; receipt jsonb; command jsonb; report_keys jsonb;
+begin
+  select * into pinned from public.session_validation_plans where run_id=new.run_id;
+  if not found then return new; end if;
+  for receipt in select * from jsonb_array_elements(new.records) loop
+    select value into command from jsonb_array_elements(pinned.plan->'commands') where value->>'key'=receipt->>'key';
+    select coalesce(jsonb_agg((command->>'key')||'/'||(value->>'key')),'[]'::jsonb) into report_keys
+      from jsonb_array_elements(command->'reports')
+      where value->'required'='true'::jsonb and coalesce(value->>'kind','') <> 'screenshot';
+    if command is null or receipt->>'command' is distinct from command->>'command'
+      or receipt->'reportKeys' is distinct from report_keys
+      or receipt->>'status'='passed' and (new.commit_sha<>pinned.commit_sha or new.validation_tree_sha<>pinned.validation_tree_sha) then
+      raise exception 'Validation receipt does not match its pinned plan.' using errcode='23514';
+    end if;
+  end loop;
+  return new;
+end;
+$$;
+revoke all on function internal.guard_validation_plan_receipt() from public,anon,authenticated,service_role;

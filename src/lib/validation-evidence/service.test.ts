@@ -335,6 +335,14 @@ describe("durable validation evidence", () => {
         }),
       ],
     });
+    const visualManifest = (
+      admin.rpc.mock.calls.find(([name]) => name === "record_session_visual_proofs")?.[1] as {
+        p_visual_proofs: Array<Record<string, unknown>>;
+      }
+    ).p_visual_proofs[0];
+    expect(visualManifest).toBeDefined();
+    expect(Object.keys(visualManifest!)).toHaveLength(9);
+    expect(visualManifest).not.toHaveProperty("required");
   });
 
   it("uploads redacted bytes with immutable workspace identity and hashes the persisted bytes", async () => {

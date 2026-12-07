@@ -1,5 +1,10 @@
 type QueryValue = boolean | number | string | undefined;
 
+/** Session artifact-selection query parameters shared by routes and PR links. */
+export const ARTIFACT_ID_PARAM = "artifactId";
+export const ARTIFACT_VERSION_PARAM = "artifactVersion";
+export const ARTIFACT_STAGE_PARAM = "artifactStage";
+
 function withSearchParams(pathname: string, query?: Record<string, QueryValue>) {
   if (!query) {
     return pathname;

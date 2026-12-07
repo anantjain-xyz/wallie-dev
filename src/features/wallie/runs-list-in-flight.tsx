@@ -3,7 +3,7 @@ import Link from "next/link";
 import { formatCount, formatDurationMs, formatUtcTime } from "@/components/insights/format";
 import { Legend } from "@/components/insights/legend";
 import { StatTile, StatTiles } from "@/components/insights/stat-tiles";
-import { Timeline, type TimelineLane } from "@/components/insights/timeline";
+import { timeAxisTicks, Timeline, type TimelineLane } from "@/components/insights/timeline";
 import { Verdict } from "@/components/insights/verdict";
 import { ContentSection } from "@/components/ui/page-sections";
 import type { WorkspaceRunCatalogItem } from "@/features/wallie/run-catalog";
@@ -285,6 +285,7 @@ function InFlightSheet({
             lanes={lanes}
             markers={[{ at: now, label: `${formatUtcTime(now)} now` }]}
             start={nowMs - WINDOW_MS}
+            ticks={timeAxisTicks(nowMs - WINDOW_MS, nowMs, 5)}
           />
         ) : (
           <p className="type-secondary text-muted">Nothing is running or queued right now.</p>
@@ -329,20 +330,15 @@ function inFlightLane(
     key: run.id,
     label: run.sessionTitle,
     href: runFromListHref(workspaceSlug, run.id, query, factoryQuery),
-    // The sublabel would squeeze the track to nothing beside a phone-width label.
-    sublabel: (
-      <span className="max-sm:hidden">
-        {[
-          `#${run.sessionNumber}`,
-          run.stageName ?? "Session run",
-          run.stageOrdinal === null ? null : `attempt ${run.stageOrdinal}`,
-          harness,
-          factoryNames?.[run.factoryId],
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      </span>
-    ),
+    sublabel: [
+      `#${run.sessionNumber}`,
+      run.stageName ?? "Session run",
+      run.stageOrdinal === null ? null : `attempt ${run.stageOrdinal}`,
+      harness,
+      factoryNames?.[run.factoryId],
+    ]
+      .filter(Boolean)
+      .join(" · "),
     spans,
     value:
       run.status === "queued"

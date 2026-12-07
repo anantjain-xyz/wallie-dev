@@ -64,6 +64,33 @@ it("rejects unavailable or malformed evidence and permits a recovery refresh", a
   expect(result.current.value?.reviewRevision).toBe(5);
 });
 
+it("keeps the confirmed summary while rechecking the same evidence, and withholds it when the recheck fails", async () => {
+  let finishRecheck!: (response: Response) => void;
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ reviewRevision: 4, blockingCount: 0 }))
+      .mockReturnValueOnce(
+        new Promise<Response>((resolve) => {
+          finishRecheck = resolve;
+        }),
+      )
+      .mockRejectedValueOnce(new Error("offline")),
+  );
+  const { result } = renderHook(() => useApprovalReview("session", "artifact"));
+  await waitFor(() => expect(result.current.value?.reviewRevision).toBe(4));
+  act(() => {
+    window.dispatchEvent(new Event("focus"));
+  });
+  expect(result.current.value).toEqual({ reviewRevision: 4, blockingCount: 0 });
+  await act(async () => finishRecheck(Response.json({ reviewRevision: 5, blockingCount: 1 })));
+  expect(result.current.value).toEqual({ reviewRevision: 5, blockingCount: 1 });
+  await act(() => result.current.refresh());
+  expect(result.current.value).toBeNull();
+  expect(result.current.error).toContain("Could not confirm");
+});
+
 it("ignores late evidence from a different artifact and invalidates when review closes", async () => {
   let resolveFirst!: (response: Response) => void;
   const first = new Promise<Response>((resolve) => {
@@ -124,7 +151,7 @@ it("rechecks on each accepted verification change and ignores an older answer", 
   void act(() => {
     void result.current.refresh();
   });
-  expect(result.current.value).toBeNull();
+  expect(result.current.value?.delivery?.state).toBe("ready");
   rerender({ verification: "observation-3" });
   expect(result.current.value).toBeNull();
   await waitFor(() => expect(result.current.value?.delivery?.state).toBe("blocked"));

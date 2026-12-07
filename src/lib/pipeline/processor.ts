@@ -83,11 +83,7 @@ import {
   parseOpenCodeModelId,
   type AgentEffort,
 } from "@/lib/agent-config/contracts";
-import {
-  loadPinnedSessionJobGitInput,
-  pinSessionJobGitInput,
-  resolveQueuedRunConfig,
-} from "@/lib/wallie/service";
+import { loadPinnedSessionJobGitInput, pinSessionJobGitInput } from "@/lib/wallie/service";
 import type { AgentRunner, AgentRunUsage } from "@/lib/agent-runner/types";
 import { getClaudeCodeCredentialForSession } from "@/lib/claude-code/tokens";
 import { createCodexChatGptAuthStore, getCodexCredentialForSession } from "@/lib/codex/tokens";
@@ -105,7 +101,6 @@ import { assertCurrentSandboxCapabilityCheck } from "@/lib/sandbox-capabilities/
 import { loadRequiredWorkspaceSandboxConnection } from "@/lib/sandbox-connections/server";
 import { buildStageBranchName } from "@/lib/pipeline/branch-name";
 import { ACTIVE_AGENT_RUN_STATUSES } from "@/lib/pipeline/cancel";
-import { evaluateSessionPrReadiness } from "@/lib/pipeline/pr-readiness";
 import { trustedPromptValue, untrustedPromptValue } from "@/lib/pipeline/prompt-safety";
 import { loadRunAgentPrompt } from "@/lib/factory-agents/runtime";
 import {
@@ -175,6 +170,12 @@ import {
   remainingTokenBudget,
 } from "./execution-budget";
 
+import { handleApproval, type PipelinePhaseActionResult } from "./approval";
+import { maybeAutoApprovePlanStage } from "./auto-approve-plan";
+
+export { handleApproval };
+export type { PipelinePhaseActionResult };
+
 type AdminClient = SupabaseClient<Database>;
 type SessionRow = Tables<"sessions">;
 const RETRY_CHECKPOINT_LEAD_MS = 60_000;
@@ -207,22 +208,6 @@ class FactoryExecutionProfileUnavailableError extends Error {
     this.name = "FactoryExecutionProfileUnavailableError";
   }
 }
-
-export type PipelinePhaseActionResult = {
-  error?: string;
-  errorCode?: string;
-  feedbackBatchId?: string;
-  revisionRunId?: string;
-  jobId?: string | null;
-  session?: {
-    archivedAt: string | null;
-    currentArtifactVersion: number | null;
-    currentStageId: string;
-    phaseStatus: Tables<"sessions">["phase_status"];
-    rejectionCount: number;
-  };
-  success: boolean;
-};
 
 export async function processPipelineJob(input: {
   admin?: AdminClient;
@@ -1874,6 +1859,11 @@ async function runStage(input: {
     } catch {
       await wakeWorker().catch(() => undefined);
     }
+    try {
+      await maybeAutoApprovePlanStage(admin, session.id);
+    } catch {
+      await wakeWorker().catch(() => undefined);
+    }
   }
   return { jobId: job.id, processed: true, result: completed ? "success" : "idle", runId };
 }
@@ -1953,83 +1943,6 @@ function isSandboxConnectionSetupError(error: unknown): boolean {
       error.name === "SandboxConnectionInvalidError" ||
       error.name === "SandboxCapabilityCheckStaleError")
   );
-}
-
-export async function handleApproval(input: {
-  admin?: AdminClient;
-  approverMemberId: string | null;
-  expectedArtifactId: string;
-  expectedReviewRevision: number;
-  expectedStageId: string;
-  expectedWorkspaceId: string;
-  sessionId: string;
-  version: number;
-}): Promise<PipelinePhaseActionResult> {
-  const admin = input.admin ?? createSupabaseAdminClient();
-  if (!input.approverMemberId) {
-    return { error: "You are not authorized to approve this stage.", success: false };
-  }
-  // Resolve execution configuration before changing review state. The RPC
-  // records approval and commits the next job/run together, or changes nothing.
-  let runConfig: Awaited<ReturnType<typeof resolveQueuedRunConfig>>;
-  try {
-    // Approval queues the following stage, so stamp that stage's runtime.
-    runConfig = await resolveQueuedRunConfig(
-      admin,
-      { id: input.sessionId, workspace_id: input.expectedWorkspaceId },
-      { stage: { afterStageId: input.expectedStageId } },
-    );
-  } catch (error) {
-    return {
-      error: getErrorMessage(error, "Failed to prepare the next stage."),
-      errorCode: "approval_preparation_failed",
-      success: false,
-    };
-  }
-  // Server-owned PR readiness: evaluate and persist a decision bound to the
-  // current canonical identity right before the gated approval RPC. The
-  // client supplies no readiness input; the RPC re-validates currentness under
-  // the session lock. An evaluation failure leaves no new decision, and the
-  // gate below fails closed.
-  try {
-    await evaluateSessionPrReadiness(admin, input.sessionId, { record: true });
-  } catch {
-    // A missing evaluation cannot pass the delivery gate; approval surfaces
-    // the deterministic PT428 conflict instead.
-  }
-  const { data, error } = await admin.rpc("approve_session_stage", {
-    approver_member_id: input.approverMemberId,
-    expected_artifact_id: input.expectedArtifactId,
-    p_expected_review_revision: input.expectedReviewRevision,
-    expected_stage_id: input.expectedStageId,
-    expected_version: input.version,
-    expected_workspace_id: input.expectedWorkspaceId,
-    p_agent_model_provider: runConfig.modelProvider,
-    p_agent_model_name: runConfig.modelName,
-    p_run_type: runConfig.runType,
-    target_session_id: input.sessionId,
-  });
-  if (error) return { error: error.message, errorCode: error.code, success: false };
-  const row = Array.isArray(data) ? data[0] : null;
-  if (!row) {
-    return {
-      error:
-        "Approval failed: review is stale, stage already reviewed, or you are not authorized to approve this stage.",
-      success: false,
-    };
-  }
-  if (row.job_id) await wakeWorker();
-  return {
-    jobId: row.job_id,
-    session: {
-      archivedAt: row.archived_at,
-      currentArtifactVersion: row.current_artifact_version,
-      currentStageId: row.current_stage_id,
-      phaseStatus: row.phase_status,
-      rejectionCount: row.rejection_count,
-    },
-    success: true,
-  };
 }
 
 // --- Data access helpers ---

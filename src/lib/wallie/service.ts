@@ -366,6 +366,7 @@ export async function createSessionWithFirstJob(input: {
   attachmentIds?: string[];
   commandFactoryId?: string | null;
   creationRequest?: { id: string; fingerprint: string };
+  autoApprovePlanStage?: boolean;
   creatorMemberId: string;
   draftSpecification?: boolean;
   /** A null snapshot confirms that the default factory has no active revision. */
@@ -405,6 +406,9 @@ export async function createSessionWithFirstJob(input: {
   if (input.draftSpecification && input.commandFactoryId === undefined) {
     throw new Error("A confirmed session command is required to draft a specification.");
   }
+  if (input.autoApprovePlanStage && input.commandFactoryId === undefined) {
+    throw new Error("A confirmed session command is required to auto-approve the plan stage.");
+  }
   if (input.commandFactoryId !== undefined && input.factoryDefinitionDigest === undefined) {
     throw new Error("A confirmed factory definition is required for a session command.");
   }
@@ -432,6 +436,7 @@ export async function createSessionWithFirstJob(input: {
           ...confirmationArgs,
           target_factory_id: input.commandFactoryId ?? undefined,
           draft_specification: input.draftSpecification || undefined,
+          auto_approve_plan_stage: input.autoApprovePlanStage || undefined,
         }
       : null;
   if (
@@ -440,6 +445,7 @@ export async function createSessionWithFirstJob(input: {
       !input.factoryDefinitionDigest ||
       input.routingOverride ||
       input.draftSpecification ||
+      input.autoApprovePlanStage ||
       input.restartOfSessionId)
   ) {
     throw new Error("A confirmed new factory session is required to select a published workflow.");
@@ -493,6 +499,7 @@ export async function createSessionWithFirstJob(input: {
 /** Replay before external preflight: a committed request remains successful. */
 export async function findSessionCreationRequest(input: {
   admin: AdminClient;
+  autoApprovePlanStage?: boolean;
   commandFactoryId?: string | null;
   creationRequest: { id: string; fingerprint: string };
   creatorMemberId: string;
@@ -512,6 +519,7 @@ export async function findSessionCreationRequest(input: {
       ? input.admin.rpc("find_session_creation_request", args)
       : input.admin.rpc("find_session_creation_command", {
           ...args,
+          auto_approve_plan_stage: input.autoApprovePlanStage || undefined,
           draft_specification: input.draftSpecification || undefined,
           ...(input.workflowSelection ? { p_workflow_selection: input.workflowSelection } : {}),
           source_session_id: input.restartOfSessionId,

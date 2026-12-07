@@ -1,9 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import {
   CHECKPOINT_SUMMARY_END,
   CHECKPOINT_SUMMARY_START,
+  MAX_CANONICAL_PR_BODY_LENGTH,
+  buildCanonicalPullRequestBody,
   mergeManagedPrBody,
+  neutralizeEvidenceLinks,
   renderCanonicalPrBody,
   type CanonicalPrBodyInput,
 } from "./canonical-pr-body";
@@ -14,6 +17,7 @@ const input: CanonicalPrBodyInput = {
   sessionNumber: 12,
   sessionTitle: "Implement [visual] proofs",
   artifactId: "11111111-1111-4111-8111-111111111111",
+  stageSlug: "build",
   stageName: "Build",
   runId: "22222222-2222-4222-8222-222222222222",
   commitSha: "a".repeat(40),
@@ -34,51 +38,144 @@ const input: CanonicalPrBodyInput = {
   ],
 };
 
-describe("canonical PR managed body", () => {
-  it("renders session, run, visual proof, browser proof, and validation links", () => {
-    const body = renderCanonicalPrBody(input);
-    expect(body.startsWith(CHECKPOINT_SUMMARY_START)).toBe(true);
-    expect(body.endsWith(CHECKPOINT_SUMMARY_END)).toBe(true);
-    expect(body).toContain(
-      "https://wallie.dev/w/acme/sessions/12?artifact=11111111-1111-4111-8111-111111111111",
-    );
-    expect(body).toContain("https://wallie.dev/w/acme/runs/22222222-2222-4222-8222-222222222222");
-    expect(body).toContain("#visual-proof-33333333-3333-4333-8333-333333333333");
-    expect(body).toContain("#browser-screenshot-44444444-4444-4444-8444-444444444444");
-    expect(body).toContain("#browser-recording-55555555-5555-4555-8555-555555555555-0");
-    expect(body).toContain("`1280×900`");
-    expect(body).toContain("| `tests` | passed | 0 |");
-    expect(body).toContain("Implement \\[visual\\] proofs");
-  });
+it("renders session, run, visual proof, browser proof, and validation links", () => {
+  const body = renderCanonicalPrBody(input);
+  expect(body.startsWith(CHECKPOINT_SUMMARY_START)).toBe(true);
+  expect(body.endsWith(CHECKPOINT_SUMMARY_END)).toBe(true);
+  expect(body).toContain(
+    "https://wallie.dev/w/acme/sessions/12?artifactId=11111111-1111-4111-8111-111111111111&artifactStage=build",
+  );
+  expect(body).toContain("https://wallie.dev/w/acme/runs/22222222-2222-4222-8222-222222222222");
+  expect(body).toContain("#visual-proof-33333333-3333-4333-8333-333333333333");
+  expect(body).toContain("#browser-screenshot-44444444-4444-4444-8444-444444444444");
+  expect(body).toContain("#browser-recording-55555555-5555-4555-8555-555555555555-0");
+  expect(body).toContain("`1280×900`");
+  expect(body).toContain("| `tests` | passed | 0 |");
+  expect(body).toContain("Implement \\[visual\\] proofs");
+});
 
-  it("renders an explicit empty visual proof state instead of fabricating proof", () => {
-    const body = renderCanonicalPrBody({ ...input, visualProofs: [], browserProofs: [] });
-    expect(body).toContain("_No visual proofs recorded for this checkpoint._");
-  });
+it("renders an explicit empty visual proof state instead of fabricating proof", () => {
+  const body = renderCanonicalPrBody({ ...input, visualProofs: [], browserProofs: [] });
+  expect(body).toContain("_No visual proofs recorded for this checkpoint._");
+});
 
-  it("replaces only the managed block and preserves human description text", () => {
-    const existing = `Human notes above\n\n${renderCanonicalPrBody({
-      ...input,
-      visualProofs: [],
-    })}\n\nHuman notes below`;
-    const next = mergeManagedPrBody(existing, renderCanonicalPrBody(input));
-    expect(next).toContain("Human notes above");
-    expect(next).toContain("Human notes below");
-    expect(next).toContain("#visual-proof-33333333-3333-4333-8333-333333333333");
-    expect(next.match(/wallie:checkpoint-summary:start/g)).toHaveLength(1);
-    expect(next.match(/wallie:checkpoint-summary:end/g)).toHaveLength(1);
-  });
+it("includes stage output before the visual proofs section", () => {
+  const body = renderCanonicalPrBody({ ...input, stageOutput: "# Build summary\n\nShipped." });
+  expect(body).toContain("### Stage Output");
+  expect(body).toContain("# Build summary\n\nShipped.");
+  expect(body.indexOf("### Stage Output")).toBeLessThan(body.indexOf("### Visual Proofs"));
+});
 
-  it("upgrades the legacy two-line stub and appends to unrelated descriptions", () => {
-    const legacy = `Wallie session 22222222-2222-4222-8222-222222222222\n\nAccepted checkpoint: 22222222-2222-4222-8222-222222222222`;
-    expect(mergeManagedPrBody(legacy, renderCanonicalPrBody(input))).toBe(
-      renderCanonicalPrBody(input),
-    );
-    expect(mergeManagedPrBody("Hand-written PR body", renderCanonicalPrBody(input))).toBe(
-      `Hand-written PR body\n\n${renderCanonicalPrBody(input)}\n`,
-    );
-    expect(mergeManagedPrBody(null, renderCanonicalPrBody(input))).toBe(
-      renderCanonicalPrBody(input),
-    );
+it("replaces only the managed block and preserves human description text", () => {
+  const existing = `Human notes above\n\n${renderCanonicalPrBody({
+    ...input,
+    visualProofs: [],
+  })}\n\nHuman notes below`;
+  const next = mergeManagedPrBody(existing, renderCanonicalPrBody(input));
+  expect(next).toContain("Human notes above");
+  expect(next).toContain("Human notes below");
+  expect(next).toContain("#visual-proof-33333333-3333-4333-8333-333333333333");
+  expect(next.match(/wallie:checkpoint-summary:start/g)).toHaveLength(1);
+  expect(next.match(/wallie:checkpoint-summary:end/g)).toHaveLength(1);
+});
+
+it("upgrades the legacy two-line stub and appends to unrelated descriptions", () => {
+  const legacy = `Wallie session 22222222-2222-4222-8222-222222222222\n\nAccepted checkpoint: 22222222-2222-4222-8222-222222222222`;
+  expect(mergeManagedPrBody(legacy, renderCanonicalPrBody(input))).toBe(
+    renderCanonicalPrBody(input),
+  );
+  expect(mergeManagedPrBody("Hand-written PR body", renderCanonicalPrBody(input))).toBe(
+    `Hand-written PR body\n\n${renderCanonicalPrBody(input)}\n`,
+  );
+  expect(mergeManagedPrBody(null, renderCanonicalPrBody(input))).toBe(renderCanonicalPrBody(input));
+});
+
+const sessionId = "22222222-2222-4222-8222-222222222222";
+const checkpointRunId = "55555555-5555-4555-8555-555555555555";
+const footer = `Wallie session ${sessionId}\n\nAccepted checkpoint: ${checkpointRunId}`;
+const truncationNotice = "[Output truncated to fit GitHub's pull request description limit.]";
+
+function bodyFor(artifactJson: unknown): string {
+  return buildCanonicalPullRequestBody({
+    sessionId,
+    checkpointRunId,
+    artifactJson: artifactJson as Parameters<
+      typeof buildCanonicalPullRequestBody
+    >[0]["artifactJson"],
   });
+}
+
+function hasLoneSurrogate(value: string): boolean {
+  for (let index = 0; index < value.length; index++) {
+    const code = value.charCodeAt(index);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = value.charCodeAt(index + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return true;
+      index++;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return true;
+    }
+  }
+  return false;
+}
+
+it("places the stage output before a separator and the session/checkpoint footer", () => {
+  expect(bodyFor("# Build summary\n\nShipped the change.")).toBe(
+    `# Build summary\n\nShipped the change.\n\n---\n\n${footer}`,
+  );
+});
+
+it.each([
+  ["null", null],
+  ["undefined", undefined],
+  ["empty string", ""],
+  ["blank string", "   \n\t "],
+  ["object", { summary: "not markdown" }],
+  ["number", 42],
+])("falls back to the metadata-only body for a %s artifact", (_label, artifactJson) => {
+  expect(bodyFor(artifactJson)).toBe(footer);
+});
+
+it("rewrites Wallie-internal evidence links and images outside code", () => {
+  const markdown = [
+    "See [Review evidence](wallie-evidence:review/report) and ![Shot](wallie-evidence:checks/shot).",
+    "Also [Case](WALLIE-EVIDENCE:checks/report) and [Encoded](wallie-evidence:review%2Freport).",
+    'A [titled](<wallie-evidence:checks/report> "report") image ![Alt](wallie-evidence:x "y").',
+    "Keep [Docs](https://example.com/docs) and [Local](./README.md) and ![Https](https://x/y.png).",
+    "Inline `[Code](wallie-evidence:review/report)` stays.",
+    "",
+    "```md",
+    "[Fenced](wallie-evidence:review/report)",
+    "![Fenced](wallie-evidence:checks/shot)",
+    "```",
+  ].join("\n");
+
+  const output = neutralizeEvidenceLinks(markdown);
+
+  expect(output).toContain("See Review evidence (view in Wallie) and Shot (view in Wallie).");
+  expect(output).toContain("Also Case (view in Wallie) and Encoded (view in Wallie).");
+  expect(output).toContain("A titled (view in Wallie) image Alt (view in Wallie).");
+  expect(output).toContain("Keep [Docs](https://example.com/docs) and [Local](./README.md)");
+  expect(output).toContain("![Https](https://x/y.png)");
+  expect(output).toContain("Inline `[Code](wallie-evidence:review/report)` stays.");
+  expect(output).toContain("[Fenced](wallie-evidence:review/report)");
+  expect(output).toContain("![Fenced](wallie-evidence:checks/shot)");
+});
+
+it.each([65_535, 65_536, 65_537, 100_000])(
+  "keeps a %i-character artifact within GitHub's body limit and preserves the footer",
+  (size) => {
+    const body = bodyFor("a".repeat(size));
+    expect(body.length).toBeLessThanOrEqual(MAX_CANONICAL_PR_BODY_LENGTH);
+    expect(body.endsWith(footer)).toBe(true);
+    expect(body).toContain(truncationNotice);
+    expect(body.indexOf(truncationNotice)).toBeLessThan(body.lastIndexOf("\n\n---\n\n"));
+  },
+);
+
+it("never splits a UTF-16 surrogate pair when truncating", () => {
+  const body = bodyFor("😀".repeat(60_000));
+  expect(body.length).toBeLessThanOrEqual(MAX_CANONICAL_PR_BODY_LENGTH);
+  expect(body.endsWith(footer)).toBe(true);
+  expect(hasLoneSurrogate(body)).toBe(false);
 });
