@@ -1,0 +1,168 @@
+"use client";
+
+import { GitHubIcon } from "@/components/shared/icons/github-icon";
+import type { SessionConnectionPullRequest } from "@/features/sessions/components/session-connections";
+import type { SessionReviewSession } from "@/features/sessions/detail/data";
+import { cn } from "@/lib/utils";
+
+import type { ReviewEvidenceDelivery } from "./review-evidence-contracts";
+import { readinessStateLabel } from "./review-evidence-presentation";
+
+type LinkedPullRequest = SessionConnectionPullRequest & { pullRequestUrl: string };
+
+type BannerState = {
+  archived: boolean;
+  draft: boolean;
+  inFlight: boolean;
+  readiness: ReviewEvidenceDelivery["evaluation"]["state"] | null;
+};
+
+/**
+ * A linked pull request is worth surfacing as soon as it exists, but approval
+ * does not merge or deploy. Once the pipeline is approved, SessionCompletionSummary
+ * owns the top slot, so this banner yields to it and never doubles up.
+ */
+export function SessionPullRequestBanner({
+  delivery = null,
+  publishingPullRequest = false,
+  repositoryFullName = null,
+  session,
+  showEvidenceAnchor = false,
+}: {
+  delivery?: ReviewEvidenceDelivery | null;
+  publishingPullRequest?: boolean;
+  repositoryFullName?: string | null;
+  session: Pick<SessionReviewSession, "archivedAt" | "phaseStatus" | "pullRequests">;
+  showEvidenceAnchor?: boolean;
+}) {
+  if (session.phaseStatus === "approved") return null;
+
+  const pullRequests = session.pullRequests.filter((pr): pr is LinkedPullRequest =>
+    Boolean(pr.pullRequestUrl),
+  );
+  if (pullRequests.length === 0) return null;
+
+  const codeDelivery = delivery?.requirements.deliveryMode === "code" ? delivery : null;
+  const state: BannerState = {
+    archived: Boolean(session.archivedAt),
+    draft: codeDelivery?.pr?.draft === true,
+    inFlight: session.phaseStatus === "in_progress" || session.phaseStatus === "rejected",
+    readiness: codeDelivery?.evaluation.state ?? null,
+  };
+  const note = bannerNote(state, publishingPullRequest);
+  const location = bannerLocation(pullRequests, repositoryFullName);
+
+  return (
+    <section
+      aria-label="Pull request"
+      className="ui-sheet mb-4 px-3 py-2.5 sm:mb-5 sm:px-4 sm:py-3"
+    >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span
+          aria-hidden="true"
+          className={cn(
+            "flex h-7 w-7 shrink-0 items-center justify-center rounded-full",
+            bannerTone(state),
+          )}
+        >
+          <GitHubIcon className="h-4 w-4" />
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="min-w-0 text-sm font-semibold text-foreground" aria-live="polite">
+              {bannerHeading(state)}
+            </h2>
+            {state.readiness && codeDelivery ? (
+              <span
+                className={cn(
+                  "rounded-[4px] border px-2 py-0.5 text-xs font-medium",
+                  readinessTone(state.readiness),
+                )}
+                role="status"
+              >
+                {readinessStateLabel(state.readiness)}
+              </span>
+            ) : null}
+          </div>
+          <p className="min-w-0 truncate text-xs text-muted">{location}</p>
+          {note ? <p className="min-w-0 text-xs text-muted">{note}</p> : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {pullRequests.map((pr, index) => (
+            <a
+              key={pr.id}
+              className="ui-button min-h-11 gap-2 sm:min-h-9"
+              href={pr.pullRequestUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Open {pullRequestName(pr, index, pullRequests.length)}
+              <span aria-hidden="true">↗</span>
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          ))}
+          {showEvidenceAnchor ? (
+            <a
+              className="inline-flex min-h-11 items-center text-accent hover:underline focus-visible:outline-accent sm:min-h-9"
+              href="#review-evidence"
+            >
+              Delivery readiness
+            </a>
+          ) : null}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function bannerHeading(state: BannerState): string {
+  if (state.inFlight || state.archived) return "Pull request linked";
+  if (state.draft) return "Draft pull request";
+  if (state.readiness) return state.readiness === "ready" ? "Pull request ready" : "Pull request";
+  return "Pull request ready";
+}
+
+function bannerNote(state: BannerState, publishingPullRequest: boolean): string | null {
+  if (state.inFlight)
+    return publishingPullRequest
+      ? "Publishing updates…"
+      : "Updates push here when this run finishes.";
+  if (state.archived) return "This session was archived before completion.";
+  if (state.draft) return "This pull request is a draft on GitHub.";
+  return null;
+}
+
+function bannerLocation(
+  pullRequests: LinkedPullRequest[],
+  repositoryFullName: string | null,
+): string {
+  return pullRequests
+    .map((pr, index) => {
+      const label = pr.pullRequestNumber ? `#${pr.pullRequestNumber}` : `pull request ${index + 1}`;
+      return repositoryFullName ? `${repositoryFullName} ${label}` : label;
+    })
+    .join(" · ");
+}
+
+function pullRequestName(pr: LinkedPullRequest, index: number, total: number): string {
+  if (pr.pullRequestNumber) return `PR #${pr.pullRequestNumber}`;
+  return total === 1 ? "pull request" : `pull request ${index + 1}`;
+}
+
+function bannerTone(state: BannerState): string {
+  if (state.inFlight || state.archived) return "bg-accent-soft text-accent";
+  if (state.draft) return "bg-warning-soft text-warning";
+  if (state.readiness === "ready") return "bg-success-soft text-success";
+  if (state.readiness === "blocked" || state.readiness === "checking")
+    return "bg-warning-soft text-warning";
+  return "bg-accent-soft text-accent";
+}
+
+function readinessTone(state: ReviewEvidenceDelivery["evaluation"]["state"]): string {
+  if (state === "ready") return "border-success/30 bg-success-soft text-success";
+  if (state === "blocked") return "border-danger/30 bg-danger-soft text-danger";
+  if (state === "checking") return "border-warning/30 bg-warning-soft text-warning";
+  if (state === "merged" || state === "closed")
+    return "border-accent/20 bg-accent-soft text-accent";
+  return "border-border bg-control-muted text-muted";
+}
