@@ -362,7 +362,12 @@ describe("validation evidence metadata", () => {
       storage_path: `${workspaceId}/${otherRun}/visual-proofs/${otherProofId}.png`,
     });
     const body = await (await list()).json();
-    const byId = new Map(body.visualProofs.map((proof) => [proof.id, proof]));
+    const proofs = body.visualProofs as Array<{
+      id: string;
+      commitSha: string;
+      treeSha: string;
+    }>;
+    const byId = new Map(proofs.map((proof) => [proof.id, proof]));
     expect(byId.get(visualProofId)).toMatchObject({ commitSha, treeSha: "c".repeat(40) });
     expect(byId.get(otherProofId)).toMatchObject({
       commitSha: otherCommit,
