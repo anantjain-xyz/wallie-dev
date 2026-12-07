@@ -547,6 +547,7 @@ export function SessionRowIsland({
                 <SessionDetailLink
                   href={detailHref}
                   trackSessionsToDetail
+                  version={`${session.updatedAt}:${session.phaseStatus}:${session.latestRunStatus ?? ""}`}
                   aria-label={`Open session #${session.number}: ${displayTitle}`}
                   className="sessions-ledger-session-title min-w-0 break-words font-semibold text-foreground hover:text-accent focus-visible:[outline-offset:-2px]!"
                   ref={titleLinkRef}

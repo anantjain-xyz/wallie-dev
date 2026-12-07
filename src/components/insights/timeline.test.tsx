@@ -125,6 +125,28 @@ describe("Timeline", () => {
     expect(lanes[2]).toHaveTextContent("Validationnot reached");
   });
 
+  it("links lane labels without a resting underline", () => {
+    render(
+      <Timeline
+        end={start + 10 * minute}
+        label="Runs in flight"
+        lanes={[
+          {
+            href: "/w/acme/sessions/1",
+            key: "run",
+            label: "Run",
+            value: "1m",
+          },
+        ]}
+        start={start}
+      />,
+    );
+    const link = screen.getByRole("link", { name: "Run" });
+    expect(link).toHaveAttribute("href", "/w/acme/sessions/1");
+    expect(link.className).not.toMatch(/\bunderline\b/);
+    expect(link).toHaveClass("hover:text-accent");
+  });
+
   it("positions spans as shares of the axis", () => {
     const { container } = render(
       <Timeline

@@ -123,6 +123,16 @@ describe("artifact heading IDs", () => {
     expect(html).toContain('id="artifact-section-setup-2"');
   });
 
+  it("reserves generated suffixes so they cannot collide with natural slugs", () => {
+    const { headings } = renderMarkdown("## Setup\n\n## Setup\n\n## Setup 2");
+
+    expect(headings.map((heading) => heading.id)).toEqual([
+      "artifact-section-setup",
+      "artifact-section-setup-2",
+      "artifact-section-setup-2-2",
+    ]);
+  });
+
   it("normalizes inline formatting and non-ASCII heading text", () => {
     const { headings } = renderMarkdown("## Use `npm test` & café");
 

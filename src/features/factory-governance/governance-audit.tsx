@@ -143,7 +143,7 @@ function AuditEventRow({
     <li className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-4 py-3 sm:px-5">
       <p className="min-w-0 flex-1 basis-[16rem] text-sm">
         <Link
-          className="font-semibold text-foreground underline underline-offset-4 wrap-anywhere hover:text-accent"
+          className="font-semibold text-foreground wrap-anywhere hover:text-accent"
           href={workspaceGovernancePath(scope.workspaceSlug, {
             factory: scope.factory.id,
             event: event.id,
@@ -208,7 +208,11 @@ function AuditEventCard({
               label
             )
           ) : (
-            <GovernanceResourceLink {...linkProps} source={{ kind: "event", id: event.id }}>
+            <GovernanceResourceLink
+              {...linkProps}
+              source={{ kind: "event", id: event.id }}
+              variant="title"
+            >
               {label}
             </GovernanceResourceLink>
           )}

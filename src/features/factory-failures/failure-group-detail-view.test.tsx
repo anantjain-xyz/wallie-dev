@@ -149,3 +149,14 @@ it("links each agent prompt revision in the comparison when the configurations d
   expect(html).toContain("Agent prompt revision");
   for (const id of [uuid(600), uuid(601)]) expect(html).toContain(`revision=${id}`);
 });
+
+it("links run evidence titles without a resting underline", () => {
+  const html = view();
+  const titleLink =
+    [...html.matchAll(/<a[^>]*>/g)]
+      .map((match) => match[0])
+      .find((anchor) => anchor.includes("font-semibold") && anchor.includes("/runs/")) ?? "";
+  expect(titleLink).not.toBe("");
+  expect(titleLink).toContain("hover:text-accent");
+  expect(titleLink).not.toMatch(/\bunderline\b/);
+});

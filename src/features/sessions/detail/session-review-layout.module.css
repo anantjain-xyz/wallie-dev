@@ -33,13 +33,23 @@
 }
 
 @media (width >= 64rem) {
-  .workbench:has(> .rail > :is(.decision, .toc)):not(:has([data-comments-open="true"])) {
+  .workbench:has(> .rail > .decision:not([data-drawer-open])):not(
+      :has([data-comments-open="true"])
+    ),
+  .workbench:has(> .rail > .toc):not(:has([data-comments-open="true"])):not(
+      :has(> .rail > .decision[data-drawer-open])
+    ) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(15.25rem, 27%);
     align-items: start;
   }
 
-  .workbench:has(> .rail > :is(.decision, .toc)):not(:has([data-comments-open="true"])) > .rail {
+  .workbench:has(> .rail > .decision:not([data-drawer-open])):not(:has([data-comments-open="true"]))
+    > .rail,
+  .workbench:has(> .rail > .toc):not(:has([data-comments-open="true"])):not(
+      :has(> .rail > .decision[data-drawer-open])
+    )
+    > .rail {
     grid-column: 2;
     grid-row: 1;
     display: flex;
@@ -49,8 +59,8 @@
     border-inline-start: 1px solid var(--border);
   }
 
-  .workbench:has(> .rail > :is(.decision, .toc)):not(:has([data-comments-open="true"]))
-    .rail
+  .workbench:has(> .rail > .decision:not([data-drawer-open])):not(:has([data-comments-open="true"]))
+    > .rail
     > .decision {
     flex-shrink: 0;
     margin-block: 0;
@@ -59,7 +69,7 @@
     border-inline-start: 0;
   }
 
-  .workbench:has(> .rail > :is(.decision, .toc)):not(:has([data-comments-open="true"]))
+  .workbench:has(> .rail > .decision:not([data-drawer-open])):not(:has([data-comments-open="true"]))
     .decisionHeading {
     position: static;
     inline-size: auto;
@@ -71,14 +81,16 @@
     white-space: normal;
   }
 
-  .workbench:has(> .rail > :is(.decision, .toc)):not(:has([data-comments-open="true"]))
+  .workbench:has(> .rail > .decision:not([data-drawer-open])):not(:has([data-comments-open="true"]))
     .decisionActions {
     flex-direction: column;
     align-items: stretch;
     gap: 0.625rem;
   }
 
-  .workbench:not(:has([data-comments-open="true"])) > .rail > .toc {
+  .workbench:not(:has([data-comments-open="true"])):not(:has(> .rail > .decision[data-drawer-open]))
+    > .rail
+    > .toc {
     display: block;
     flex: 1 1 auto;
     min-block-size: 0;
@@ -86,7 +98,10 @@
     overscroll-behavior: contain;
   }
 
-  .workbench:not(:has([data-comments-open="true"])) > .rail > .decision + .toc {
+  .workbench:not(:has([data-comments-open="true"])):not(:has(> .rail > .decision[data-drawer-open]))
+    > .rail
+    > .decision
+    + .toc {
     margin-block-start: 0.75rem;
     padding-block-start: 0.75rem;
     border-block-start: 1px solid var(--border);
@@ -97,8 +112,21 @@
   }
 }
 
+/* A docked drawer stands in for the decision column, so the artifact takes the full width.
+   Below `md` the same form is a modal sheet and the decision keeps its place underneath. */
+@media (width >= 48rem) {
+  .decision[data-drawer-open] {
+    display: none;
+  }
+}
+
 @media (width >= 64rem) and (height >= 28rem) {
-  .workbench:has(> .rail > :is(.decision, .toc)):not(:has([data-comments-open="true"])) > .rail {
+  .workbench:has(> .rail > .decision:not([data-drawer-open])):not(:has([data-comments-open="true"]))
+    > .rail,
+  .workbench:has(> .rail > .toc):not(:has([data-comments-open="true"])):not(
+      :has(> .rail > .decision[data-drawer-open])
+    )
+    > .rail {
     position: sticky;
     inset-block-start: var(--decision-inset);
     max-block-size: calc(100dvh - var(--decision-inset) - 1rem);

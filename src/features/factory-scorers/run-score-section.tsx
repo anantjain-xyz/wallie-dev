@@ -173,7 +173,7 @@ function RunScoresPanel({
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Link
-                  className="min-w-0 break-words font-semibold underline-offset-4 hover:text-accent hover:underline"
+                  className="min-w-0 break-words font-semibold text-foreground hover:text-accent"
                   href={workspaceScorerDetailPath(workspaceSlug, score.scorer_id, {
                     factory: factoryId,
                     revision: score.scorer_revision_id,

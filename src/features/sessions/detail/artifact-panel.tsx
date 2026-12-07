@@ -38,7 +38,6 @@ import type { ReviewSessionReadOnlyReason } from "@/features/sessions/review/com
 import {
   isBrowserScreenshotHash,
   parseBrowserRecordingHash,
-  RECORDING_EVIDENCE_PARAM,
   SCREENSHOT_EVIDENCE_PARAM,
 } from "@/features/wallie/browser-evidence-contracts";
 import { useBrowserEvidenceHash } from "@/features/wallie/browser-evidence-client";
@@ -72,13 +71,11 @@ type ArtifactPanelProps = {
    * prior-stage selection survives refresh/share. Current-stage views omit it.
    */
   persistStageInUrl?: boolean;
-  preferFullArtifact?: boolean;
   /**
    * Session-wide reject counter. Only pass for the session’s current stage —
    * prior-stage panels must omit it so a reject elsewhere cannot mark them.
    */
   rejectionCount?: number;
-  retainBriefFor?: { artifactId: string; version: number };
   versionNamedAbove?: boolean;
   /** Fires when the reviewer is (or is not) viewing a non-latest version. */
   onViewingHistoricalChange?: (viewingHistorical: boolean) => void;
@@ -113,13 +110,12 @@ const RevisionReviewPanel = dynamic(
   },
 );
 
-type ArtifactTab = "brief" | "rendered" | "raw" | "versions" | "compare";
+type ArtifactTab = "rendered" | "raw" | "versions" | "compare";
 type CachedArtifactBody = Omit<SessionArtifactBody, "sanitizedHtml"> & {
   sanitizedHtml?: string | null;
 };
 
 const VIEW_TABS = ["rendered", "raw"] as const;
-const REVIEW_VIEW_TABS = ["brief", "rendered", "raw"] as const;
 export const ARTIFACT_ID_PARAM = "artifactId";
 export const ARTIFACT_VERSION_PARAM = "artifactVersion";
 export const ARTIFACT_STAGE_PARAM = "artifactStage";
@@ -321,10 +317,8 @@ function ArtifactPanelStage({
   onRefreshSession,
   pendingAuthorRefreshByStage,
   persistStageInUrl = false,
-  preferFullArtifact = false,
   rejectionCount,
   readOnlyReason = null,
-  retainBriefFor,
   seenRejectionCountByStage,
   sessionId,
   sessionTitle,
@@ -495,35 +489,11 @@ function ArtifactPanelStage({
       displayedBody.stageSlug === stageSlug)
       ? displayedBody
       : null;
-  const hasReviewBrief =
-    viewingIsLatest &&
-    !viewingHistorical &&
-    visibleBody?.id &&
-    visibleBody.version > 1 &&
-    typeof visibleBody.payload === "string" &&
-    ((isAwaitingReview && !readOnlyReason) ||
-      (retainBriefFor?.artifactId === visibleBody.id &&
-        retainBriefFor.version === visibleBody.version));
-  const viewTabs = hasReviewBrief ? REVIEW_VIEW_TABS : VIEW_TABS;
-  const tabs: Exclude<ArtifactTab, "compare">[] = [...viewTabs, "versions"];
-  const preferOrdinaryFull =
-    preferFullArtifact &&
-    !specification &&
-    !exactArtifact &&
-    !urlArtifactId &&
-    urlVersion === null &&
-    !searchParams.has(ARTIFACT_STAGE_PARAM) &&
-    searchParams.get(SCREENSHOT_EVIDENCE_PARAM) !== "1" &&
-    searchParams.get(RECORDING_EVIDENCE_PARAM) !== "1" &&
-    !isEvidenceHash;
-  const defaultTab =
-    hasReviewBrief && !searchParams.has("reviewThread") && !preferOrdinaryFull
-      ? "brief"
-      : "rendered";
+  const tabs: Exclude<ArtifactTab, "compare">[] = [...VIEW_TABS, "versions"];
   const activeTab =
     selectedTab && (selectedTab === "compare" || tabs.includes(selectedTab))
       ? selectedTab
-      : defaultTab;
+      : "rendered";
   const toolbarTab = activeTab === "compare" ? "versions" : activeTab;
 
   useLayoutEffect(() => {
@@ -1256,6 +1226,9 @@ function ArtifactPanelStage({
   );
   const bodyLoading = useLatestBody ? latestLoading : selectedBodyLoading;
   const bodyError = useLatestBody ? latestError : selectedBodyError;
+  // Markdown that arrived without its formatted body (a live update, a version
+  // switch) is still loading: say so instead of showing an empty artifact.
+  const bodyPending = Boolean(visibleBody) && !bodyHasContent && !bodyError;
   const refreshSession = useLatestBody && currentArtifactId === null ? onRefreshSession : undefined;
   const retryBody =
     refreshSession ??
@@ -1266,9 +1239,8 @@ function ArtifactPanelStage({
   const retryBodyLabel = refreshSession ? "Refresh session" : undefined;
 
   const tabLabels: Record<Exclude<ArtifactTab, "compare">, string> = {
-    brief: "Review brief",
     raw: visibleBody && typeof visibleBody.payload !== "string" ? "Source" : "Markdown",
-    rendered: hasReviewBrief ? "Full artifact" : "Rendered",
+    rendered: "Rendered",
     versions: "Versions",
   };
   const hasComments = visibleBody?.id && typeof visibleBody.payload === "string";
@@ -1276,7 +1248,7 @@ function ArtifactPanelStage({
   const showRawInMenu = tabs.includes("raw") && toolbarTab !== "raw";
   const showEvidenceInMenu = activeTab !== "versions" && Boolean(visibleBody?.id);
   const revisionReview =
-    activeTab === "brief" || activeTab === "compare" ? (
+    activeTab === "compare" ? (
       visibleBody?.id ? (
         <RevisionReviewPanel
           key={visibleBody.id}
@@ -1285,7 +1257,6 @@ function ArtifactPanelStage({
           version={visibleBody.version}
           stageSlug={stageSlug}
           source={visibleBody.payload}
-          view={activeTab}
         />
       ) : bodyError ? (
         <FailureHint message={bodyError} onRetry={retryBody} retryLabel={retryBodyLabel} />
@@ -1319,13 +1290,6 @@ function ArtifactPanelStage({
               className={tab === "raw" && toolbarTab !== "raw" ? "max-sm:hidden" : undefined}
               controls={`artifact-${tab}-panel`}
               label={tabLabels[tab]}
-              shortLabel={
-                tab === "brief"
-                  ? "Brief"
-                  : tab === "rendered" && hasReviewBrief
-                    ? "Full"
-                    : undefined
-              }
               onClick={() => selectTab(tab)}
               onKeyDown={handleTabKeyDown}
               ref={(node) => {
@@ -1469,7 +1433,7 @@ function ArtifactPanelStage({
             </ul>
           ) : null}
         </div>
-      ) : activeTab === "brief" || activeTab === "compare" ? (
+      ) : activeTab === "compare" ? (
         <div
           aria-labelledby={`artifact-${toolbarTab}-tab`}
           id={`artifact-${toolbarTab}-panel`}
@@ -1478,18 +1442,6 @@ function ArtifactPanelStage({
           <div id={activeTab === "compare" ? "artifact-compare-panel" : undefined}>
             {revisionReview}
           </div>
-          {activeTab === "brief" ? (
-            <button
-              type="button"
-              className="mt-2 min-h-11 rounded-[4px] text-xs font-medium text-accent hover:underline focus-visible:outline-accent sm:min-h-8"
-              onClick={() => {
-                selectTab("compare");
-                tabRefs.current.get("versions")?.focus();
-              }}
-            >
-              Compare versions
-            </button>
-          ) : null}
         </div>
       ) : (
         <div
@@ -1503,8 +1455,10 @@ function ArtifactPanelStage({
           {bodyError ? (
             <FailureHint message={bodyError} onRetry={retryBody} retryLabel={retryBodyLabel} />
           ) : null}
-          {bodyLoading && !visibleBody ? <ProgressHint text="Loading artifact…" /> : null}
-          {visibleBody ? (
+          {(bodyLoading && !visibleBody) || bodyPending ? (
+            <ProgressHint text="Loading artifact…" />
+          ) : null}
+          {visibleBody && !bodyPending ? (
             <ArtifactBodyView
               motionRef={bodyHasContent ? bodyMotionRef : undefined}
               artifact={visibleBody}
@@ -1535,7 +1489,7 @@ function ArtifactPanelStage({
               onShowRaw={showRawArtifact}
               readOnlyReason={readOnlyReason}
             />
-          ) : bodyLoading ? null : isDrafting ? (
+          ) : bodyLoading || bodyPending ? null : isDrafting ? (
             <ProgressHint text="Waiting for this stage’s artifact. Follow progress in Runs below." />
           ) : !bodyError ? (
             <EmptyHint text={emptyText} />
@@ -1593,7 +1547,6 @@ type TabButtonProps = {
   className?: string;
   controls: string;
   label: string;
-  shortLabel?: string;
   onClick: () => void;
   onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
   ref: React.Ref<HTMLButtonElement>;
@@ -1605,7 +1558,6 @@ function TabButton({
   className,
   controls,
   label,
-  shortLabel,
   onClick,
   onKeyDown,
   ref,
@@ -1615,7 +1567,6 @@ function TabButton({
     <button
       ref={ref}
       aria-controls={controls}
-      aria-label={shortLabel ? label : undefined}
       aria-selected={active}
       className={cn(
         "min-h-11 min-w-11 rounded-[4px] px-0.5 py-1 text-xs font-medium focus-visible:outline-accent sm:min-h-8 sm:px-2.5",
@@ -1631,7 +1582,7 @@ function TabButton({
       tabIndex={active ? 0 : -1}
       type="button"
     >
-      {shortLabel ?? label}
+      {label}
     </button>
   );
 }
@@ -1713,20 +1664,20 @@ function ArtifactBodyView({
       headings.push({ id, level: level as MarkdownHeading["level"], text });
     }
     onHeadingsChange(headings);
+    // Clear the outline during this body's own unmount (layout phase) rather
+    // than a passive cleanup, so a replacement body's headings are not wiped
+    // after they have already been published.
+    return () => onHeadingsChange([]);
   }, [
     artifact.id,
     artifact.stageSlug,
     artifact.version,
+    artifact.sanitizedHtml,
     displayMode,
     isMarkdown,
     onHeadingsChange,
+    serverTree,
   ]);
-
-  useEffect(() => {
-    return () => {
-      onHeadingsChange?.([]);
-    };
-  }, [onHeadingsChange]);
 
   async function handleCopyMarkdown() {
     if (copyPending) return;

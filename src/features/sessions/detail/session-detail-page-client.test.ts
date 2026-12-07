@@ -208,7 +208,7 @@ function renderExactReview(data: SessionReviewData, target: ExactSessionReviewTa
   );
 }
 
-async function queueBriefRejection(exact = false) {
+async function queuePendingRejection(exact = false) {
   function ReviewPhase() {
     return createElement("span", null, useSessionActivityPresentation()?.currentStage.phaseStatus);
   }
@@ -245,12 +245,9 @@ async function queueBriefRejection(exact = false) {
       initialFormattedArtifactKey: `${initialData.session.id}:product:id:${initialData.session.currentArtifactId}`,
     });
   const view = render(detail(), { wrapper: OverlayProvider });
-  if (!exact) {
-    expect(screen.getByRole("tab", { name: "Full artifact", selected: true })).toBeVisible();
-    fireEvent.click(screen.getByRole("tab", { name: "Review brief" }));
-  }
-  const brief = await screen.findByRole("region", { name: "Artifact changes" });
-  await within(brief).findByText(artifact.payload);
+  const rendered = await screen.findByRole("tabpanel", { name: "Rendered" });
+  await within(rendered).findByText("Full artifact body");
+  expect(screen.queryByRole("tab", { name: "Review brief" })).toBeNull();
   const note = "Keep the keyboard focus visible.";
   fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
   await screen.findByText("No inline comments on this artifact yet.");
@@ -259,7 +256,7 @@ async function queueBriefRejection(exact = false) {
   });
   fireEvent.click(screen.getByRole("button", { name: "Queue rerun" }));
   const settle = (result: Response) => act(async () => response.resolve(result));
-  return { artifact, brief, data, detail, note, request, settle, target, view };
+  return { artifact, data, detail, note, rendered, request, settle, target, view };
 }
 
 afterEach(() => {
@@ -758,14 +755,15 @@ describe("SessionDetailPageClient", () => {
       workerStarted: false,
     },
   ])(
-    "keeps the same Brief mounted until rejection settles: $outcome",
+    "keeps the same Rendered artifact mounted until rejection settles: $outcome",
     async ({ exact, status, workerStarted }) => {
-      const { brief, data, note, request, settle, target } = await queueBriefRejection(exact);
+      const { data, note, rendered, request, settle, target } = await queuePendingRejection(exact);
       const dialog = screen.getByRole("dialog", { name: "Request changes" });
       expect(within(dialog).getByRole("button", { name: "Queueing…" })).toBeDisabled();
       expect(screen.getByText("rejected")).toBeInTheDocument();
-      expect(brief).toBeInTheDocument();
-      expect(document.getElementById("artifact-rendered-panel")).toBeNull();
+      expect(rendered).toBeInTheDocument();
+      expect(screen.queryByRole("tab", { name: "Review brief" })).toBeNull();
+      expect(document.getElementById("artifact-rendered-panel")).not.toBeNull();
 
       const phaseCalls = request.mock.calls.filter(([url]) =>
         String(url).endsWith("/phase-action"),
@@ -810,8 +808,9 @@ describe("SessionDetailPageClient", () => {
           }),
         );
         expect(screen.getByText("in_progress")).toBeInTheDocument();
-        expect(brief).toBeInTheDocument();
-        expect(document.getElementById("artifact-rendered-panel")).toBeNull();
+        expect(rendered).toBeInTheDocument();
+        expect(screen.queryByRole("tab", { name: "Review brief" })).toBeNull();
+        expect(document.getElementById("artifact-rendered-panel")).not.toBeNull();
         expect(within(dialog).getByRole("button", { name: "Queueing…" })).toBeDisabled();
       }
 
@@ -836,14 +835,14 @@ describe("SessionDetailPageClient", () => {
         expect(screen.queryByRole("dialog")).toBeNull();
         expect(screen.getByText("Previous artifact")).toBeVisible();
         expect(screen.getByText(workerStarted ? "in_progress" : "rejected")).toBeVisible();
-        expect(document.getElementById("artifact-brief-panel")).toBeNull();
+        expect(screen.queryByRole("tab", { name: "Review brief" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Request changes" })).toBeNull();
       } else {
         await settle(
           Response.json({ code: "stale_version", error: "Review changed." }, { status }),
         );
         expect(screen.getByText("awaiting_review")).toBeInTheDocument();
-        expect(brief).toBeInTheDocument();
+        expect(rendered).toBeInTheDocument();
         expect(within(dialog).getByRole("alert")).toHaveTextContent(
           "The artifact or review changed.",
         );
@@ -856,7 +855,7 @@ describe("SessionDetailPageClient", () => {
   );
 
   it("does not carry a pending rejection or its draft to another session", async () => {
-    const { artifact, brief, data, detail, settle, view } = await queueBriefRejection();
+    const { artifact, data, detail, settle, view } = await queuePendingRejection();
     const next = makeSessionDetailData();
     next.session.id = "33333333-3333-4333-8333-333333333333";
     next.session.number = data.session.number + 1;
@@ -868,8 +867,8 @@ describe("SessionDetailPageClient", () => {
     view.rerender(detail(next));
 
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(brief).not.toBeInTheDocument();
-    expect(screen.getByRole("tabpanel", { name: "Full artifact" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Review brief" })).toBeNull();
+    expect(screen.getByRole("tabpanel", { name: "Rendered" })).toBeInTheDocument();
     await settle(Response.json({ error: "Old review changed." }, { status: 409 }));
     fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
     await screen.findByText("No inline comments on this artifact yet.");
@@ -1281,20 +1280,76 @@ describe("SessionDetailPageClient", () => {
     expect(view.queryByRole("link", { name: /Open PR #42/ })).toBeNull();
   });
 
+  it("reveals the top pull request banner when a live PR arrives during review", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
+    const data = makeSessionDetailData();
+    const view = render(
+      createElement(SessionDetailPageClient, {
+        activity: null,
+        initialData: data,
+        initialFormattedArtifact: null,
+        initialFormattedArtifactKey: null,
+      }),
+    );
+    await waitFor(() => expect(mocked.handlers.has("session_pull_requests")).toBe(true));
+    expect(view.queryByRole("heading", { name: "Pull request ready" })).toBeNull();
+
+    act(() => {
+      mocked.handlers.get("session_pull_requests")!({
+        eventType: "INSERT",
+        new: {
+          id: "live-pr",
+          pull_request_number: 42,
+          pull_request_url: "https://github.com/acme/app/pull/42",
+          updated_at: "2026-06-07T12:00:00.000Z",
+        },
+      });
+    });
+    expect(view.getByRole("link", { name: /Open PR #42/ })).toHaveAttribute(
+      "href",
+      "https://github.com/acme/app/pull/42",
+    );
+
+    act(() => {
+      mocked.handlers.get("session_pull_requests")!({
+        eventType: "DELETE",
+        old: {
+          id: "live-pr",
+          pull_request_number: 42,
+          pull_request_url: "https://github.com/acme/app/pull/42",
+          updated_at: "2026-06-07T12:00:00.000Z",
+        },
+      });
+    });
+    expect(view.queryByRole("link", { name: /Open PR #42/ })).toBeNull();
+  });
+
   it("shows completion only after terminal approval, with each result link", () => {
     const data = makeSessionDetailData();
     data.session.pullRequests = [
       { id: "pr-1", pullRequestNumber: 12, pullRequestUrl: "https://github.com/acme/app/pull/12" },
       { id: "pr-2", pullRequestNumber: 13, pullRequestUrl: "https://github.com/acme/app/pull/13" },
     ];
-    expect(renderDetail({ data })).not.toContain("Session complete");
+    const beforeApproval = renderDetail({ data });
+    expect(beforeApproval).not.toContain("Session complete");
+    expect(beforeApproval).toContain('aria-label="Pull request"');
+    expect(beforeApproval).toContain("Pull request ready");
+    expect(beforeApproval).toContain("Open PR #12");
+    expect(beforeApproval).toContain("Open PR #13");
+
     data.session.archivedAt = "2026-06-07T12:00:00Z";
-    expect(renderDetail({ data })).not.toContain("Session complete");
+    const archived = renderDetail({ data });
+    expect(archived).not.toContain("Session complete");
+    expect(archived).toContain("Pull request linked");
+    expect(archived).toContain("This session was archived before completion.");
+
     data.session.phaseStatus = "approved";
     const html = renderDetail({ data });
     expect(html).toContain("Session complete");
     expect(html).toContain("Open PR #12");
     expect(html).toContain("Open PR #13");
+    expect(html).not.toContain('aria-label="Pull request"');
+    expect(html.match(/Open PR #12/g)).toHaveLength(1);
     expect(html).not.toContain("Review controls are closed");
     expect(html).not.toContain("sticky bottom-0");
   });

@@ -204,10 +204,7 @@ export function Timeline({
           <li className="col-span-3 grid grid-cols-subgrid items-center" key={lane.key}>
             <span className="min-w-0">
               {lane.href ? (
-                <Link
-                  className="text-foreground underline decoration-border-strong underline-offset-4 hover:text-accent"
-                  href={lane.href}
-                >
+                <Link className="text-foreground hover:text-accent" href={lane.href}>
                   {lane.label}
                 </Link>
               ) : (

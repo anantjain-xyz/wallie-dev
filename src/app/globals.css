@@ -250,6 +250,9 @@
   --wallie-visual-viewport-bottom-offset: 0px;
   --overlay-motion-duration: 160ms;
   --overlay-motion-easing: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Above page chrome and the inline comments sheet, below modal overlays. */
+  --z-drawer: 40;
+  --drawer-inline-size: clamp(20rem, 32vw, 28rem);
   --z-overlay-backdrop: 60;
   --z-overlay-content: 70;
   --z-route-progress: 75;
@@ -1024,6 +1027,77 @@
     }
   }
 
+  /* Docked drawer: `DialogContent variant="drawer"` from `md` up. A full-height panel on the
+     inline-end edge with a fixed title row and a scrolling body. It has no backdrop: the page
+     makes room for it and stays readable, scrollable and interactive. Below `md` the variant
+     is a `sheet` and none of this applies. */
+  .ui-drawer-content {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-end: 0;
+    z-index: var(--z-drawer);
+    display: flex;
+    width: var(--drawer-inline-size);
+    flex-direction: column;
+    border-inline-start: 1px solid var(--border);
+    background: var(--surface-overlay);
+    padding-inline-end: env(safe-area-inset-right);
+    color: var(--foreground);
+    animation: wallie-nav-sheet-enter-end var(--overlay-motion-duration)
+      var(--overlay-motion-easing);
+  }
+
+  .ui-drawer-content:focus {
+    outline: none;
+  }
+
+  .ui-drawer-content:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -4px;
+  }
+
+  .ui-drawer-header {
+    flex-shrink: 0;
+    padding: max(1rem, env(safe-area-inset-top)) 3.25rem 0.875rem 1.25rem;
+    border-block-end: 1px solid var(--border);
+  }
+
+  .ui-drawer-header > * + * {
+    margin-block-start: 0.25rem;
+  }
+
+  .ui-drawer-body {
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1rem 1.25rem 0;
+  }
+
+  /* End padding that survives a sticky footer: padding on a scroll container would sit
+     below the footer's resting place and leave a strip of scrolling content under it. */
+  .ui-drawer-body::after {
+    display: block;
+    height: max(1.25rem, env(safe-area-inset-bottom));
+    content: "";
+  }
+
+  /* Actions stay in reach while a long body scrolls behind them. */
+  .ui-drawer-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin-inline: -1.25rem;
+    background: var(--surface-overlay);
+    padding: 0.75rem 1.25rem;
+  }
+
+  @media (width >= 48rem) {
+    :root[data-wallie-drawer-docked] body {
+      padding-inline-end: var(--drawer-inline-size);
+    }
+  }
+
   .ui-menu-content,
   .ui-select-content {
     z-index: var(--z-overlay-content);
@@ -1168,6 +1242,13 @@
     padding: 0;
     list-style: none;
     outline: none;
+  }
+
+  /* Toasts clear a docked drawer instead of covering its actions. */
+  @media (width >= 48rem) {
+    :root[data-wallie-drawer-docked] .ui-toast-viewport {
+      right: calc(var(--overlay-gutter-inline-end) + var(--drawer-inline-size));
+    }
   }
 
   .ui-toast {

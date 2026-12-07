@@ -155,7 +155,7 @@ async function ScorersPage({
                 <div className="min-w-0 space-y-0.5">
                   <OptionLink
                     aria-current={selected ? "true" : undefined}
-                    className="font-medium text-foreground underline-offset-4 hover:text-accent hover:underline"
+                    className="font-medium text-foreground hover:text-accent"
                     href={`${workspaceScorersPath(workspaceSlug, { ...draftQuery, preset: option.key })}#new-scorer`}
                   >
                     {option.name}

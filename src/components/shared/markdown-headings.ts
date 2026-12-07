@@ -20,12 +20,19 @@ function slugifyHeading(text: string): string {
  * and repeated or symbol-only headings get deterministic `-2`, `-3` suffixes.
  */
 export function createHeadingIdFactory(): (text: string) => string {
-  const seen = new Map<string, number>();
+  const used = new Set<string>();
   return (text: string) => {
     const slug = slugifyHeading(text);
     const base = slug ? `${HEADING_ID_PREFIX}-${slug}` : HEADING_ID_PREFIX;
-    const count = (seen.get(base) ?? 0) + 1;
-    seen.set(base, count);
-    return count === 1 ? base : `${base}-${count}`;
+    // Reserve every emitted ID, not just the base, so a generated `-2` suffix
+    // cannot collide with another heading's natural slug.
+    let candidate = base;
+    let suffix = 2;
+    while (used.has(candidate)) {
+      candidate = `${base}-${suffix}`;
+      suffix += 1;
+    }
+    used.add(candidate);
+    return candidate;
   };
 }

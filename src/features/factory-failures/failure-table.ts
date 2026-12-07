@@ -8,7 +8,7 @@ export const failureFirstCellClass = "px-4 py-3 sm:px-5";
 export const failureCellClass = "px-3 py-3";
 export const failureLastCellClass = "px-4 py-3 sm:px-5";
 export const failureLinkClass =
-  "rounded-sm font-semibold underline decoration-border-strong underline-offset-4 [overflow-wrap:anywhere] hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+  "rounded-sm font-semibold text-foreground [overflow-wrap:anywhere] hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 export const failureSecondaryClass = "type-secondary mt-0.5 block text-muted";
 export const failureFootClass =
   "type-secondary flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border px-4 py-3 text-muted sm:px-5";

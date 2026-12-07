@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database, Tables } from "@/lib/supabase/database.types";
+import { buildCanonicalPullRequestBody } from "./canonical-pr-body";
 import { CanonicalPrApiError, createCanonicalPrApi } from "./canonical-pr-api";
 import { CanonicalRefConflictError, promoteCanonicalRefsWithWorkspace } from "./canonical-pr-git";
 import { resolveSourceDeliveryRepository } from "./source-delivery";
@@ -143,14 +144,43 @@ export async function publishCanonicalPullRequest(
   await assertClaim();
   if (!pr) pr = await api.find();
   if (!pr) {
-    const { data: session, error: sessionError } = await admin
-      .from("sessions")
-      .select("title")
-      .eq("id", operation.session_id)
+    // Creation-arm safety: resolve every record the body needs before
+    // `arm_session_pr_creation`, so a transient read failure never consumes
+    // the one authorized POST attempt.
+    const [{ data: session, error: sessionError }, { data: checkpoint, error: checkpointError }] =
+      await Promise.all([
+        admin
+          .from("sessions")
+          .select("title")
+          .eq("id", operation.session_id)
+          .eq("workspace_id", operation.workspace_id)
+          .abortSignal(signal)
+          .single(),
+        admin
+          .from("session_git_checkpoints")
+          .select("artifact_id")
+          .eq("run_id", operation.checkpoint_run_id)
+          .eq("session_id", operation.session_id)
+          .eq("workspace_id", operation.workspace_id)
+          .abortSignal(signal)
+          .single(),
+      ]);
+    if (sessionError || !session) throw new Error("Canonical PR session is unavailable.");
+    if (checkpointError || !checkpoint) throw new Error("Canonical PR checkpoint is unavailable.");
+    const { data: artifact, error: artifactError } = await admin
+      .from("session_artifacts")
+      .select("artifact_json")
+      .eq("id", checkpoint.artifact_id)
+      .eq("session_id", operation.session_id)
       .eq("workspace_id", operation.workspace_id)
       .abortSignal(signal)
       .single();
-    if (sessionError || !session) throw new Error("Canonical PR session is unavailable.");
+    if (artifactError || !artifact) throw new Error("Canonical PR artifact is unavailable.");
+    const body = buildCanonicalPullRequestBody({
+      sessionId: operation.session_id,
+      checkpointRunId: operation.checkpoint_run_id,
+      artifactJson: artifact.artifact_json,
+    });
     const { data: armed, error } = await admin
       .rpc("arm_session_pr_creation", {
         p_epoch_id: epoch.id,
@@ -168,7 +198,7 @@ export async function publishCanonicalPullRequest(
     try {
       pr = await api.create({
         title: session.title.slice(0, 256),
-        body: `Wallie session ${operation.session_id}\n\nAccepted checkpoint: ${operation.checkpoint_run_id}`,
+        body,
       });
     } catch (error) {
       // A failed response is not proof that POST failed. Find closed PRs too.
