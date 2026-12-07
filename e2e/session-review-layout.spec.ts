@@ -109,3 +109,80 @@ test("waits for the exact approval and keeps review available after a stale resp
   await expect(review).toBeVisible();
   await expect(approve).toBeEnabled();
 });
+
+test("approves with A, advertises the binding, and respects suppression", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 720 });
+  const sent = Promise.withResolvers<Record<string, unknown>>();
+  const release = Promise.withResolvers<void>();
+  let requestCount = 0;
+  await page.route("**/phase-action", async (route) => {
+    requestCount += 1;
+    sent.resolve(route.request().postDataJSON());
+    await release.promise;
+    await route.fulfill({
+      status: 409,
+      json: { code: "stale_version", error: "This review changed. Refresh before approving." },
+    });
+  });
+  await signIn(page, sessionPath);
+  const decision = page.getByRole("region", { name: "Stage decision" });
+  const review = page.getByRole("heading", { name: /^Review Plan v\d+$/ });
+  const version = Number((await review.innerText()).split(" v")[1]);
+  const approve = decision.getByRole("button", { name: "Approve Plan" });
+  await expect(approve).toBeEnabled();
+  await expect(approve).toHaveAttribute("aria-keyshortcuts", "a");
+  await expect(approve.locator("kbd")).toHaveText("A");
+
+  await page.keyboard.press("Shift+Slash");
+  const shortcutsDialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(shortcutsDialog).toBeVisible();
+  await expect(shortcutsDialog.getByText("Approve Plan")).toBeVisible();
+  await expect(shortcutsDialog.getByText("Request changes").first()).toBeVisible();
+  await expect(shortcutsDialog.locator("kbd", { hasText: "A" })).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(shortcutsDialog).toBeHidden();
+
+  await page.keyboard.press("r");
+  const feedback = page.getByRole("dialog", { name: "Request changes" });
+  await expect(feedback).toBeVisible();
+  const note = feedback.getByRole("textbox", { name: "Feedback for Wallie" });
+  await note.click();
+  await page.keyboard.press("a");
+  await expect(note).toHaveValue("a");
+  expect(requestCount).toBe(0);
+  await page.keyboard.press("Escape");
+  await expect(feedback).toBeHidden();
+
+  await review.click();
+  await page.keyboard.press("a");
+  try {
+    await expect(decision.getByRole("button", { name: "Approving…" })).toBeDisabled();
+    await expect(decision.getByRole("button", { name: "Request changes" })).toBeDisabled();
+    expect(await sent.promise).toEqual({
+      action: "approve",
+      artifactId: expect.any(String),
+      stageId: expect.any(String),
+      version,
+      expectedReviewRevision: expect.any(Number),
+    });
+  } finally {
+    release.resolve();
+  }
+  await expect(
+    page.getByText("This review changed. Refresh the review before approving."),
+  ).toBeVisible();
+  await expect(approve).toBeEnabled();
+
+  await page.keyboard.press("Shift+Slash");
+  await expect(shortcutsDialog).toBeVisible();
+  await shortcutsDialog.getByRole("checkbox", { name: /Single-key shortcuts/u }).uncheck();
+  await shortcutsDialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(shortcutsDialog).toBeHidden();
+  await expect(approve).not.toHaveAttribute("aria-keyshortcuts");
+  await expect(approve.locator("kbd")).toHaveCount(0);
+  const countBefore = requestCount;
+  await review.click();
+  await page.keyboard.press("a");
+  await page.waitForTimeout(250);
+  expect(requestCount).toBe(countBefore);
+});

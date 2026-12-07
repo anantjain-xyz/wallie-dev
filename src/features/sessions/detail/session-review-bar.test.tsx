@@ -850,11 +850,14 @@ describe("SessionReviewBar keyboard shortcut", () => {
   afterEach(() => {
     approvalState.value = { reviewRevision: 7, blockingCount: 0 };
     approvalState.error = null;
+    window.localStorage.clear();
     cleanup();
   });
 
   function renderWithShortcuts(overrides: Partial<Parameters<typeof SessionReviewBar>[0]> = {}) {
-    return render(
+    const onApprove = vi.fn();
+    const onReject = vi.fn().mockResolvedValue("accepted");
+    const view = render(
       createElement(
         WorkspaceShortcutsProvider,
         null,
@@ -864,8 +867,8 @@ describe("SessionReviewBar keyboard shortcut", () => {
           createElement(SessionReviewBar, {
             approveLabel: "Approve & advance",
             mode: { canApprove: true, kind: "reviewable" },
-            onApprove: vi.fn(),
-            onReject: vi.fn().mockResolvedValue("accepted"),
+            onApprove,
+            onReject,
             reviewArtifact,
             phaseActionPending: null,
             ...overrides,
@@ -873,6 +876,7 @@ describe("SessionReviewBar keyboard shortcut", () => {
         ),
       ),
     );
+    return { ...view, onApprove, onReject };
   }
 
   it("exposes the R binding and a decorative keycap on Request changes", () => {
@@ -880,6 +884,13 @@ describe("SessionReviewBar keyboard shortcut", () => {
     const requestChanges = screen.getByRole("button", { name: "Request changes" });
     expect(requestChanges).toHaveAttribute("aria-keyshortcuts", "r");
     expect(within(requestChanges).getByText("R")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("exposes the A binding and a decorative keycap on Approve", () => {
+    renderWithShortcuts();
+    const approve = screen.getByRole("button", { name: "Approve & advance" });
+    expect(approve).toHaveAttribute("aria-keyshortcuts", "a");
+    expect(within(approve).getByText("A")).toHaveAttribute("aria-hidden", "true");
   });
 
   it("opens Request changes when R is pressed", async () => {
@@ -890,6 +901,87 @@ describe("SessionReviewBar keyboard shortcut", () => {
     await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
     fireEvent.keyDown(document.body, { key: "r" });
     expect(await screen.findByRole("dialog")).toBeVisible();
+  });
+
+  it("approves when A is pressed without a session id", async () => {
+    const { onApprove } = renderWithShortcuts();
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+    fireEvent.keyDown(document.body, { key: "a" });
+    expect(onApprove).toHaveBeenCalledExactlyOnceWith(reviewArtifact);
+  });
+
+  it("approves with the displayed review revision when a session id is present", async () => {
+    const { onApprove } = renderWithShortcuts({ sessionId: "session" });
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+    fireEvent.keyDown(document.body, { key: "a" });
+    expect(onApprove).toHaveBeenCalledExactlyOnceWith(reviewArtifact, 7);
+  });
+
+  it("normalizes uppercase A to the approve shortcut", async () => {
+    const { onApprove } = renderWithShortcuts();
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+    fireEvent.keyDown(document.body, { key: "A" });
+    expect(onApprove).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not approve with a modifier held", async () => {
+    const { onApprove } = renderWithShortcuts();
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+    fireEvent.keyDown(document.body, { key: "a", ctrlKey: true });
+    fireEvent.keyDown(document.body, { key: "a", metaKey: true });
+    fireEvent.keyDown(document.body, { key: "a", altKey: true });
+    expect(onApprove).not.toHaveBeenCalled();
+  });
+
+  it("omits the A binding and does not approve while approval is blocked", async () => {
+    approvalState.value = { reviewRevision: 9, blockingCount: 2 };
+    const { onApprove } = renderWithShortcuts({ sessionId: "session" });
+    const approve = screen.getByRole("button", { name: "Approve & advance" });
+    expect(approve).toBeDisabled();
+    expect(approve).not.toHaveAttribute("aria-keyshortcuts");
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+    fireEvent.keyDown(document.body, { key: "a" });
+    expect(onApprove).not.toHaveBeenCalled();
+  });
+
+  it("does not approve when the stage is not reviewable", async () => {
+    const { onApprove } = renderWithShortcuts({
+      mode: { kind: "completed", reason: "Session complete" },
+    });
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+    fireEvent.keyDown(document.body, { key: "a" });
+    expect(onApprove).not.toHaveBeenCalled();
+  });
+
+  it("does not approve while a phase action is pending", async () => {
+    const { onApprove } = renderWithShortcuts({ phaseActionPending: "reject" });
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+    fireEvent.keyDown(document.body, { key: "a" });
+    expect(onApprove).not.toHaveBeenCalled();
+  });
+
+  it("does not approve when single-key shortcuts are disabled", async () => {
+    window.localStorage.setItem("wallie:shortcuts-enabled:v1", "0");
+    const { onApprove } = renderWithShortcuts();
+    const approve = screen.getByRole("button", { name: "Approve & advance" });
+    expect(approve).not.toHaveAttribute("aria-keyshortcuts");
+    expect(within(approve).queryByText("A")).toBeNull();
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+    fireEvent.keyDown(document.body, { key: "a" });
+    expect(onApprove).not.toHaveBeenCalled();
+  });
+
+  it("does not approve when focus is inside an editable field", async () => {
+    const { onApprove } = renderWithShortcuts();
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+    const input = document.createElement("textarea");
+    document.body.appendChild(input);
+    try {
+      fireEvent.keyDown(input, { key: "a" });
+    } finally {
+      input.remove();
+    }
+    expect(onApprove).not.toHaveBeenCalled();
   });
 
   it("does not open Request changes with R when review controls are closed", async () => {
