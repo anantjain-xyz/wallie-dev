@@ -67,6 +67,7 @@ import { SESSION_REVIEW_DECISION_ID, SessionReviewHandoff } from "./session-revi
 import { SessionSpecificationControl, useSessionSpecification } from "./session-specification";
 import { SessionActivityPresentationProvider } from "./session-activity-presentation";
 import { SessionCompletionSummary } from "@/features/sessions/detail/session-completion-summary";
+import { SessionPullRequestBanner } from "@/features/sessions/detail/session-pull-request-banner";
 import { SessionReviewEvidenceView } from "@/features/sessions/detail/session-review-evidence";
 import { isWallieRunActiveStatus } from "@/features/wallie/utils";
 import {
@@ -1875,6 +1876,17 @@ function SessionDetailContent({
           pendingLabel="Stopping and archiving…"
           restoreFocusRef={archiveFocusRef}
           title={`Stop work and archive session #${session.number}?`}
+        />
+        <SessionPullRequestBanner
+          delivery={verification}
+          publishingPullRequest={publishingPullRequest}
+          repositoryFullName={repository?.fullName ?? null}
+          session={session}
+          showEvidenceAnchor={
+            stageFocus !== "run" &&
+            !exactReadOnly &&
+            verification?.requirements.deliveryMode === "code"
+          }
         />
         <SessionCompletionSummary session={session} />
         <div className="mb-3 flex min-w-0 items-center gap-3 border-b border-border">

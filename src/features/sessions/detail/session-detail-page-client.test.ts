@@ -1281,20 +1281,76 @@ describe("SessionDetailPageClient", () => {
     expect(view.queryByRole("link", { name: /Open PR #42/ })).toBeNull();
   });
 
+  it("reveals the top pull request banner when a live PR arrives during review", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
+    const data = makeSessionDetailData();
+    const view = render(
+      createElement(SessionDetailPageClient, {
+        activity: null,
+        initialData: data,
+        initialFormattedArtifact: null,
+        initialFormattedArtifactKey: null,
+      }),
+    );
+    await waitFor(() => expect(mocked.handlers.has("session_pull_requests")).toBe(true));
+    expect(view.queryByRole("heading", { name: "Pull request ready" })).toBeNull();
+
+    act(() => {
+      mocked.handlers.get("session_pull_requests")!({
+        eventType: "INSERT",
+        new: {
+          id: "live-pr",
+          pull_request_number: 42,
+          pull_request_url: "https://github.com/acme/app/pull/42",
+          updated_at: "2026-06-07T12:00:00.000Z",
+        },
+      });
+    });
+    expect(view.getByRole("link", { name: /Open PR #42/ })).toHaveAttribute(
+      "href",
+      "https://github.com/acme/app/pull/42",
+    );
+
+    act(() => {
+      mocked.handlers.get("session_pull_requests")!({
+        eventType: "DELETE",
+        old: {
+          id: "live-pr",
+          pull_request_number: 42,
+          pull_request_url: "https://github.com/acme/app/pull/42",
+          updated_at: "2026-06-07T12:00:00.000Z",
+        },
+      });
+    });
+    expect(view.queryByRole("link", { name: /Open PR #42/ })).toBeNull();
+  });
+
   it("shows completion only after terminal approval, with each result link", () => {
     const data = makeSessionDetailData();
     data.session.pullRequests = [
       { id: "pr-1", pullRequestNumber: 12, pullRequestUrl: "https://github.com/acme/app/pull/12" },
       { id: "pr-2", pullRequestNumber: 13, pullRequestUrl: "https://github.com/acme/app/pull/13" },
     ];
-    expect(renderDetail({ data })).not.toContain("Session complete");
+    const beforeApproval = renderDetail({ data });
+    expect(beforeApproval).not.toContain("Session complete");
+    expect(beforeApproval).toContain('aria-label="Pull request"');
+    expect(beforeApproval).toContain("Pull request ready");
+    expect(beforeApproval).toContain("Open PR #12");
+    expect(beforeApproval).toContain("Open PR #13");
+
     data.session.archivedAt = "2026-06-07T12:00:00Z";
-    expect(renderDetail({ data })).not.toContain("Session complete");
+    const archived = renderDetail({ data });
+    expect(archived).not.toContain("Session complete");
+    expect(archived).toContain("Pull request linked");
+    expect(archived).toContain("This session was archived before completion.");
+
     data.session.phaseStatus = "approved";
     const html = renderDetail({ data });
     expect(html).toContain("Session complete");
     expect(html).toContain("Open PR #12");
     expect(html).toContain("Open PR #13");
+    expect(html).not.toContain('aria-label="Pull request"');
+    expect(html.match(/Open PR #12/g)).toHaveLength(1);
     expect(html).not.toContain("Review controls are closed");
     expect(html).not.toContain("sticky bottom-0");
   });

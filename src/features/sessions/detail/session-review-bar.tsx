@@ -160,6 +160,7 @@ export function SessionReviewBar({
   const rejectionArtifactRef = useRef<SessionReviewArtifact | null>(null);
   const rejectionStageRef = useRef(stageName);
   const requestChangesTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const approveButtonRef = useRef<HTMLButtonElement | null>(null);
   const approvalFocusRef = useRef<HTMLButtonElement | null>(null);
   const reviewLoadSequence = useRef(0);
   const reviewController = useRef<AbortController | null>(null);
@@ -235,6 +236,25 @@ export function SessionReviewBar({
   const requestChangesEnabled =
     mode.kind === "reviewable" && !(phaseActionBusy || artifactUnverified || exactReviewClosed);
   const showRequestChangesShortcut = requestChangesEnabled && shortcutsEnabled;
+  const canApproveStage = mode.kind === "reviewable" && mode.canApprove;
+  const approveEnabled = canApproveStage && !(phaseActionBusy || approvalBlocked);
+  const showApproveShortcut = approveEnabled && shortcutsEnabled;
+  const triggerApprove = useCallback(() => {
+    if (!canApproveStage || phaseActionBusy || approvalBlocked) return;
+    if (approveButtonRef.current && document.activeElement === approveButtonRef.current) {
+      approvalFocusRef.current = approveButtonRef.current;
+    }
+    if (sessionId) onApprove(reviewArtifact, approvalReview.value?.reviewRevision);
+    else onApprove(reviewArtifact);
+  }, [
+    approvalBlocked,
+    approvalReview.value?.reviewRevision,
+    canApproveStage,
+    onApprove,
+    phaseActionBusy,
+    reviewArtifact,
+    sessionId,
+  ]);
   const openRequestChanges = useCallback(() => {
     if (dialogOpen) {
       // Already docked beside the artifact: the shortcut returns to the note.
@@ -267,6 +287,22 @@ export function SessionReviewBar({
   }, [dialogOpen, feedbackDraft, reviewArtifact, stageName]);
   const reviewShortcuts = useMemo<RegisteredShortcut[]>(
     () => [
+      ...(canApproveStage
+        ? [
+            {
+              ariaKeyShortcuts: "a",
+              // A docked drawer hides the decision and keeps shortcuts live beside it: never
+              // approve from a stray key while the reviewer is writing or reading a thread.
+              enabled: approveEnabled && !dialogOpen && !blockingTarget,
+              id: "approve-stage",
+              keys: ["A"],
+              label: approveLabel,
+              onTrigger: triggerApprove,
+              section: "page" as const,
+              sequence: ["a"],
+            },
+          ]
+        : []),
       {
         ariaKeyShortcuts: "r",
         // One drawer at a time: a docked blocking request keeps shortcuts live beside it.
@@ -279,7 +315,16 @@ export function SessionReviewBar({
         sequence: ["r"],
       },
     ],
-    [blockingTarget, openRequestChanges, requestChangesEnabled],
+    [
+      approveEnabled,
+      approveLabel,
+      blockingTarget,
+      canApproveStage,
+      dialogOpen,
+      openRequestChanges,
+      requestChangesEnabled,
+      triggerApprove,
+    ],
   );
   useRegisterShortcuts("session-review-bar", reviewShortcuts);
 
@@ -745,21 +790,22 @@ export function SessionReviewBar({
             </button>
             {mode.kind === "reviewable" && mode.canApprove ? (
               <button
+                ref={approveButtonRef}
                 type="button"
+                aria-keyshortcuts={showApproveShortcut ? "a" : undefined}
                 aria-label={phaseActionPending === "approve" ? undefined : approveLabel}
                 aria-describedby={approveDescription ? approveDescriptionId : undefined}
                 className="ui-button-primary min-h-11 min-w-0 flex-1 whitespace-normal focus-visible:outline-accent sm:min-h-9"
                 disabled={phaseActionBusy || approvalBlocked}
-                onClick={(event) => {
-                  if (phaseActionBusy || approvalBlocked) return;
-                  if (document.activeElement === event.currentTarget)
-                    approvalFocusRef.current = event.currentTarget;
-                  if (sessionId) onApprove(reviewArtifact, approvalReview.value?.reviewRevision);
-                  else onApprove(reviewArtifact);
-                }}
+                onClick={triggerApprove}
               >
                 <ActionButtonLabel
-                  idle="Approve"
+                  idle={
+                    <>
+                      <span>Approve</span>
+                      {showApproveShortcut ? <ShortcutHint keys={["A"]} tone="on-primary" /> : null}
+                    </>
+                  }
                   pending={phaseActionPending === "approve"}
                   pendingLabel="Approving…"
                 />
