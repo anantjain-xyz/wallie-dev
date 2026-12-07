@@ -45,9 +45,16 @@ export function LandingPage() {
             <span aria-hidden="true">03</span> Improve
           </a>
         </nav>
-        <a className={styles.mastTry} href="#start">
-          See setup options <span aria-hidden="true">↘</span>
-        </a>
+        <Link
+          href="/login"
+          prefetch={false}
+          className={`${styles.button} ${styles.primary} ${styles.mastAction}`}
+        >
+          Sign in{" "}
+          <span className={styles.arrow} aria-hidden="true">
+            ↗
+          </span>
+        </Link>
       </header>
 
       <main id="main-content" tabIndex={-1} aria-labelledby="hero-title">

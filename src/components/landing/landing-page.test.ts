@@ -13,6 +13,8 @@ describe("LandingPage", () => {
     expect(html).toContain("Make your own software factory</h2>");
     expect(html).toContain('href="/login"');
     expect(html).toContain("Sign in to Wallie");
+    expect(html).toContain(">Sign in <span");
+    expect(html).not.toContain("See setup options");
     expect(html).not.toContain("Get started");
     expect(html).toContain("docs/deployment/self-hosting.md");
     expect(html).toContain("To set up a hosted workspace");
