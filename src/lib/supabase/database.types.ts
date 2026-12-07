@@ -14098,6 +14098,10 @@ export type Database = {
         }
         Returns: Json
       }
+      get_factory_inbox_counts: {
+        Args: { p_factory_id?: string; p_workspace_id: string }
+        Returns: Json
+      }
       get_factory_judge_profile: {
         Args: { p_actor_user_id: string; p_workspace_id: string }
         Returns: {
