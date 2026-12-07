@@ -21,7 +21,7 @@
 @media (width >= 64rem) {
   .workbench:has(> .decision:not([data-drawer-open])):not(:has([data-comments-open="true"])) {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(15.25rem, 27%);
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, 32%);
     align-items: start;
   }
 

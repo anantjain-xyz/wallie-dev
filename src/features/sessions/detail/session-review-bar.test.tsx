@@ -1286,3 +1286,29 @@ describe("phone-pinned decision layout", () => {
     );
   });
 });
+
+describe("desktop decision rail sizing", () => {
+  afterEach(() => {
+    approvalState.value = { reviewRevision: 7, blockingCount: 0 };
+    approvalState.error = null;
+    cleanup();
+  });
+
+  it("keeps Approve at its intrinsic padded width instead of collapsing flex-basis", () => {
+    renderBar();
+    const approve = screen.getByRole("button", { name: "Approve & advance" });
+    expect(approve).not.toHaveClass("flex-1");
+    expect(approve).toHaveClass("ui-button-primary");
+    expect(approve).toHaveClass("min-w-0");
+  });
+
+  it("widens the desktop decision column so both buttons share one padded row", () => {
+    const css = readFileSync(
+      join(process.cwd(), "src/features/sessions/detail/session-review-layout.module.css"),
+      "utf8",
+    );
+    const desktop = css.slice(css.indexOf("@media (width >= 64rem)"));
+    expect(desktop).toMatch(/grid-template-columns: minmax\(0, 1fr\) minmax\(20rem, 32%\);/);
+    expect(desktop).not.toMatch(/minmax\(15\.25rem, 27%\)/);
+  });
+});

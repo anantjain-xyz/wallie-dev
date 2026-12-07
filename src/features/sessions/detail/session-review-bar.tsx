@@ -795,7 +795,7 @@ export function SessionReviewBar({
                 aria-keyshortcuts={showApproveShortcut ? "a" : undefined}
                 aria-label={phaseActionPending === "approve" ? undefined : approveLabel}
                 aria-describedby={approveDescription ? approveDescriptionId : undefined}
-                className="ui-button-primary min-h-11 min-w-0 flex-1 whitespace-normal focus-visible:outline-accent sm:min-h-9"
+                className="ui-button-primary min-h-11 min-w-0 whitespace-normal focus-visible:outline-accent sm:min-h-9"
                 disabled={phaseActionBusy || approvalBlocked}
                 onClick={triggerApprove}
               >
