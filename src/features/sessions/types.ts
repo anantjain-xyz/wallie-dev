@@ -60,6 +60,7 @@ export type SessionCreationStageOption = {
   id: string;
   name: string;
   position: number;
+  slug?: string;
 };
 
 export type SessionPhaseCompletion = {

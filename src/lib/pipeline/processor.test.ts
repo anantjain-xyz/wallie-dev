@@ -290,6 +290,8 @@ function baseJob(overrides: Partial<Tables<"agent_jobs">> = {}): Tables<"agent_j
 function baseSession(overrides: Partial<Tables<"sessions">> = {}): Tables<"sessions"> {
   return {
     artifact_review_revision: 0,
+    auto_approve_plan_attempted_artifact_id: null,
+    auto_approve_plan_stage_id: null,
     factory_id: "factory-1",
     id: "sess-1",
     workspace_id: "ws-1",
