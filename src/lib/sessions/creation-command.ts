@@ -288,6 +288,9 @@ export async function createSessionCommand({
   const normalized = normalizeCreateSessionPayload(intent);
   const { factoryId } = normalized;
   const memberId = actor.member.id;
+  if (normalized.autoApprovePlanStage && !factoryId) {
+    return creationFailure("invalid_input", "Choose a factory to auto-approve the plan stage.");
+  }
   if (factoryId && !normalized.requestId) {
     return creationFailure(
       "invalid_input",
@@ -305,6 +308,7 @@ export async function createSessionCommand({
         commandFactoryId: factoryId ?? null,
         creationRequest,
         creatorMemberId: memberId,
+        ...(normalized.autoApprovePlanStage ? { autoApprovePlanStage: true } : {}),
         ...(normalized.draftSpecification ? { draftSpecification: true } : {}),
         ...(normalized.workflowSelection
           ? { workflowSelection: normalized.workflowSelection }
@@ -630,6 +634,7 @@ export async function createSessionCommand({
       creationRequest: confirmedRequest,
       creatorMemberId: memberId,
       factoryDefinitionDigest: pinned?.canonicalDigest ?? null,
+      ...(normalized.autoApprovePlanStage ? { autoApprovePlanStage: true } : {}),
       ...(normalized.draftSpecification ? { draftSpecification: true } : {}),
       githubRepositoryId,
       linearIssueId: linearIssue?.identifier ?? normalized.linearIssueId,

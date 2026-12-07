@@ -9213,6 +9213,8 @@ export type Database = {
         Row: {
           archived_at: string | null
           artifact_review_revision: number
+          auto_approve_plan_attempted_artifact_id: string | null
+          auto_approve_plan_stage_id: string | null
           created_at: string
           creator_member_id: string | null
           creator_service_principal_id: string | null
@@ -9249,6 +9251,8 @@ export type Database = {
         Insert: {
           archived_at?: string | null
           artifact_review_revision?: number
+          auto_approve_plan_attempted_artifact_id?: string | null
+          auto_approve_plan_stage_id?: string | null
           created_at?: string
           creator_member_id?: string | null
           creator_service_principal_id?: string | null
@@ -9285,6 +9289,8 @@ export type Database = {
         Update: {
           archived_at?: string | null
           artifact_review_revision?: number
+          auto_approve_plan_attempted_artifact_id?: string | null
+          auto_approve_plan_stage_id?: string | null
           created_at?: string
           creator_member_id?: string | null
           creator_service_principal_id?: string | null
@@ -9319,6 +9325,13 @@ export type Database = {
           workspace_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "sessions_auto_approve_plan_stage_id_fkey"
+            columns: ["auto_approve_plan_stage_id"]
+            isOneToOne: false
+            referencedRelation: "pipeline_stages"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "sessions_creator_member_id_fkey"
             columns: ["creator_member_id"]

@@ -317,6 +317,50 @@ describe("wallie service helpers", () => {
     });
   });
 
+  it("forwards plan auto-approval to the browser creation command", async () => {
+    const rpc = vi.fn(() => ({
+      single: async () => ({
+        data: {
+          job_id: "job-1",
+          run_id: "run-1",
+          session_id: "session-1",
+          session_number: 42,
+          workspace_slug: "acme",
+        },
+        error: null,
+      }),
+    }));
+    const digest = "b".repeat(64);
+    await createSessionWithFirstJob({
+      admin: { rpc } as unknown as NonNullable<
+        Parameters<typeof createSessionWithFirstJob>[0]["admin"]
+      >,
+      autoApprovePlanStage: true,
+      commandFactoryId: "factory-1",
+      creationRequest: { id: "request-1", fingerprint: "fingerprint-1" },
+      creatorMemberId: "member-1",
+      factoryDefinitionDigest: digest,
+      githubRepositoryId: "repository-1",
+      linearIssueId: null,
+      linearIssueUrl: null,
+      modelName: "gpt-5.5",
+      modelProvider: "codex",
+      promptMd: "Plan it and build.",
+      selectedStageIds: ["stage-plan", "stage-build"],
+      title: "Auto plan",
+      workspaceId: "workspace-1",
+    });
+
+    expect(rpc).toHaveBeenCalledExactlyOnceWith(
+      "create_session_command_once",
+      expect.objectContaining({
+        auto_approve_plan_stage: true,
+        draft_specification: undefined,
+        target_factory_id: "factory-1",
+      }),
+    );
+  });
+
   it("commits the exact one-task override with the ordinary creation request", async () => {
     const rpc = vi.fn(() => ({
       single: async () => ({

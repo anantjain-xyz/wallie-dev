@@ -10,6 +10,7 @@ import {
 import { readSourceDeliveryBundle, resolveSourceDeliveryRepository } from "./source-delivery";
 import { restoreAndPushSourceInSandbox } from "./source-delivery-sandbox";
 import { drainCanonicalPullRequests } from "./canonical-pr-publisher";
+import { maybeAutoApprovePlanStage } from "./auto-approve-plan";
 
 type AdminClient = SupabaseClient<Database>;
 export type CheckpointPublication = Tables<"session_checkpoint_publications">;
@@ -280,6 +281,7 @@ export async function drainCheckpointPublications(
           timeoutMs: 60_000,
           signal: options.signal,
         }).catch(() => undefined);
+        await maybeAutoApprovePlanStage(admin, adopted.session_id).catch(() => undefined);
       }
     } catch (error) {
       result.failed++;

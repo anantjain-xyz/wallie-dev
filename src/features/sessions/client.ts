@@ -23,6 +23,7 @@ import type { SessionAttachmentUploadResponse } from "@/lib/storage/contracts";
 
 export type CreateSessionInput = {
   attachmentIds?: string[];
+  autoApprovePlanStage?: boolean;
   draftSpecification?: boolean;
   factoryDefinitionDigest?: string;
   factoryId?: string;
@@ -120,6 +121,7 @@ export type SessionArchiveResult = {
 };
 
 export type SessionRepositoryOptionsResult = {
+  canAutoApprovePlanStage?: boolean;
   canDraftSpecification?: boolean;
   defaultGithubRepositoryId: string | null;
   factoryDefinitionDigest?: string;
@@ -266,6 +268,7 @@ export async function loadSessionRepositoryOptionsFromClient(input: {
     },
   );
   const responsePayload = (await response.json().catch(() => null)) as {
+    canAutoApprovePlanStage?: boolean;
     canDraftSpecification?: boolean;
     code?: string;
     defaultGithubRepositoryId?: string | null;
@@ -313,6 +316,7 @@ export async function loadSessionRepositoryOptionsFromClient(input: {
     .safeParse(responsePayload.routingOverrideOptions);
   if (!overrideOptions.success) throw new Error("Session routing options response was invalid.");
   return {
+    ...(responsePayload.canAutoApprovePlanStage === true ? { canAutoApprovePlanStage: true } : {}),
     ...(responsePayload.canDraftSpecification === true ? { canDraftSpecification: true } : {}),
     defaultGithubRepositoryId: responsePayload.defaultGithubRepositoryId ?? null,
     ...(factoryDefinitionDigest ? { factoryDefinitionDigest } : {}),
@@ -355,6 +359,7 @@ export async function createSessionFromClient(
 
   const payload = {
     ...(input.attachmentIds ? { attachmentIds: input.attachmentIds } : {}),
+    ...(input.autoApprovePlanStage ? { autoApprovePlanStage: true } : {}),
     ...(input.draftSpecification ? { draftSpecification: true } : {}),
     ...(input.factoryDefinitionDigest
       ? { factoryDefinitionDigest: input.factoryDefinitionDigest }

@@ -26,6 +26,7 @@ const browserWorkflowSelectionSchema = z.unknown().transform((value, context) =>
 export const createSessionPayloadSchema = z
   .object({
     attachmentIds: attachmentIdsSchema.optional(),
+    autoApprovePlanStage: z.boolean().optional(),
     draftSpecification: z.boolean().optional(),
     factoryDefinitionDigest: z
       .string()
@@ -87,7 +88,8 @@ export const createSessionPayloadSchema = z
         !payload.factoryDefinitionDigest ||
         payload.restartOfSessionId ||
         payload.routingOverride ||
-        payload.draftSpecification)
+        payload.draftSpecification ||
+        payload.autoApprovePlanStage)
     ) {
       context.addIssue({
         code: "custom",
@@ -117,6 +119,7 @@ export function normalizeCreateSessionPayload(payload: CreateSessionPayload) {
 
   return {
     attachmentIds: payload.attachmentIds ?? [],
+    ...(payload.autoApprovePlanStage ? { autoApprovePlanStage: true } : {}),
     ...(payload.draftSpecification ? { draftSpecification: true } : {}),
     ...(payload.factoryDefinitionDigest
       ? { factoryDefinitionDigest: payload.factoryDefinitionDigest }
