@@ -12926,6 +12926,7 @@ export type Database = {
         Args: {
           agent_model_name: string
           agent_model_provider: string
+          auto_approve_plan_stage?: boolean
           creator_member_id: string
           draft_specification?: boolean
           expected_factory_definition_digest: string
@@ -12956,6 +12957,7 @@ export type Database = {
         Args: {
           agent_model_name: string
           agent_model_provider: string
+          auto_approve_plan_stage?: boolean
           creator_member_id: string
           draft_specification?: boolean
           expected_factory_definition_digest: string
@@ -13637,6 +13639,7 @@ export type Database = {
       }
       find_session_creation_command: {
         Args: {
+          auto_approve_plan_stage?: boolean
           creator_member_id: string
           draft_specification?: boolean
           p_workflow_selection?: Json
