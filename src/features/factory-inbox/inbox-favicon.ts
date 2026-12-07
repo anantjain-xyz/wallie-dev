@@ -28,7 +28,7 @@ export function buildBadgedWallieFaviconSvg(label: string) {
   const { fontSize, height, width, x, y } = badgeGeometry(label);
   const centerX = x + width / 2;
   const centerY = y + height / 2 + 4;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
   <title>Wallie</title>${WALLIE_MARK}
   <rect x="${x}" y="${y}" width="${width}" height="${height}" rx="54" fill="#FFFFFF" stroke="#1D2027" stroke-width="18" />
   <text x="${centerX}" y="${centerY}" fill="#111827" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="${fontSize}" font-weight="800" text-anchor="middle" dominant-baseline="middle">${label}</text>
@@ -37,6 +37,15 @@ export function buildBadgedWallieFaviconSvg(label: string) {
 
 function svgDataUrl(svg: string) {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+/**
+ * Immediate, synchronous favicon payload. Rasterizing to PNG is nicer across
+ * browsers but must never gate the badge: the SVG data URL is applied first and
+ * swapped for the PNG once (and if) the canvas render resolves.
+ */
+export function badgedFaviconSvgDataUrl(label: string) {
+  return svgDataUrl(buildBadgedWallieFaviconSvg(label));
 }
 
 async function rasterize(svg: string) {
@@ -50,6 +59,7 @@ async function rasterize(svg: string) {
     image.onerror = () => reject(new Error("Could not rasterize the favicon."));
     image.src = source;
   });
+  await image.decode?.();
   const canvas = document.createElement("canvas");
   canvas.width = FAVICON_SIZE;
   canvas.height = FAVICON_SIZE;

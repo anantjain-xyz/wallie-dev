@@ -19,6 +19,7 @@ import {
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import { DEFAULT_SETTINGS_CATEGORY } from "@/features/settings/settings-categories";
 import { allowSettingsCategoryLeave } from "@/features/settings/settings-leave-guard";
+import { InboxNavBadge } from "@/features/factory-inbox/inbox-nav-badge";
 import { cn } from "@/lib/utils";
 
 // Loaded on demand by the shell header: only the open drawer needs it.
@@ -219,6 +220,7 @@ export function WorkspaceDrawerNavigation({
                   <path d={navIconPaths[item.id]} />
                 </NavigationIcon>
                 {item.label}
+                {item.id === "inbox" ? <InboxNavBadge /> : null}
               </Link>
             );
             if (!groups.length) return <li key={item.id}>{link}</li>;

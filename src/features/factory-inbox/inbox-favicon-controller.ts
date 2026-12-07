@@ -1,6 +1,6 @@
 "use client";
 
-import { renderBadgedFaviconDataUrl } from "./inbox-favicon";
+import { badgedFaviconSvgDataUrl, renderBadgedFaviconDataUrl } from "./inbox-favicon";
 
 const MANAGED_ATTRIBUTE = "data-wallie-inbox-favicon";
 const ICON_SELECTOR = 'link[rel~="icon"], link[rel="shortcut icon"]';
@@ -35,10 +35,27 @@ export function createInboxFaviconController(
   getDocument: () => Document | null = () => (typeof document === "undefined" ? null : document),
 ): InboxFaviconController {
   let managed: HTMLLinkElement | null = null;
+  let managedHref: string | null = null;
   let detached: DetachedIcon[] = [];
   let observer: MutationObserver | null = null;
   let active = false;
   let generation = 0;
+
+  function writeManaged(head: HTMLElement, href: string, type: string) {
+    if (managed?.isConnected && managedHref === href) return;
+    const link = head.ownerDocument.createElement("link");
+    link.setAttribute("rel", "icon");
+    link.setAttribute("type", type);
+    link.setAttribute("sizes", type === "image/png" ? "64x64" : "any");
+    link.setAttribute(MANAGED_ATTRIBUTE, "true");
+    link.setAttribute("href", href);
+    managed?.remove();
+    managed = link;
+    managedHref = href;
+    // Append last so browsers that prefer the final icon link never fall back
+    // to a static icon that Next.js re-inserts during a soft navigation.
+    head.append(link);
+  }
 
   function activate(head: HTMLElement) {
     if (active) return;
@@ -59,6 +76,10 @@ export function createInboxFaviconController(
           }
         }
       }
+      const icons = [...head.querySelectorAll<HTMLLinkElement>(ICON_SELECTOR)];
+      if (managed && icons.at(-1) !== managed) {
+        head.append(managed);
+      }
     });
     observer.observe(head, { childList: true });
   }
@@ -78,6 +99,7 @@ export function createInboxFaviconController(
     observer = null;
     managed?.remove();
     managed = null;
+    managedHref = null;
     restore(head);
   }
 
@@ -88,17 +110,12 @@ export function createInboxFaviconController(
       const head = doc.head;
       activate(head);
       const request = ++generation;
+      // Paint the badge synchronously so the tab updates even if canvas
+      // rasterization is slow, blocked, or never resolves.
+      writeManaged(head, badgedFaviconSvgDataUrl(label), "image/svg+xml");
       const href = await renderBadgedFaviconDataUrl(label);
       if (request !== generation || !active) return;
-      if (!managed) {
-        managed = doc.createElement("link");
-        managed.setAttribute("rel", "icon");
-        managed.setAttribute("type", "image/png");
-        managed.setAttribute("sizes", "64x64");
-        managed.setAttribute(MANAGED_ATTRIBUTE, "true");
-        head.append(managed);
-      }
-      managed.setAttribute("href", href);
+      writeManaged(head, href, "image/png");
     },
     clear() {
       const doc = getDocument();

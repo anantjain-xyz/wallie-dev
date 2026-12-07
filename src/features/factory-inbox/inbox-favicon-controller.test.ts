@@ -7,7 +7,10 @@ import { createInboxFaviconController } from "./inbox-favicon-controller";
 
 const render = vi.hoisted(() => vi.fn<(label: string) => Promise<string>>());
 
-vi.mock("./inbox-favicon", () => ({ renderBadgedFaviconDataUrl: render }));
+vi.mock("./inbox-favicon", () => ({
+  badgedFaviconSvgDataUrl: (label: string) => `data:image/svg+xml;charset=utf-8,${label}`,
+  renderBadgedFaviconDataUrl: render,
+}));
 
 const managed = () =>
   document.head.querySelector<HTMLLinkElement>("link[data-wallie-inbox-favicon]");
@@ -57,16 +60,41 @@ describe("Inbox favicon controller", () => {
     expect(document.head.querySelector('link[href="/site.webmanifest"]')).not.toBeNull();
   });
 
-  it("updates the same managed link as the count changes", async () => {
+  it("paints the badge synchronously before the PNG rasterization resolves", () => {
+    const pending = Promise.withResolvers<string>();
+    render.mockReturnValue(pending.promise);
+    const controller = makeController();
+
+    void controller.show("3");
+
+    expect(managed()).toHaveAttribute("href", "data:image/svg+xml;charset=utf-8,3");
+    expect(managed()).toHaveAttribute("type", "image/svg+xml");
+
+    pending.resolve("data:image/png;base64,3");
+  });
+
+  it("updates the managed badge href as the count changes", async () => {
     const controller = makeController();
     await controller.show("3");
-    const first = managed();
 
     await controller.show("12");
 
-    expect(managed()).toBe(first);
     expect(managed()).toHaveAttribute("href", "data:image/png;base64,12");
     expect(document.head.querySelectorAll("link[data-wallie-inbox-favicon]")).toHaveLength(1);
+  });
+
+  it("keeps the managed badge last when a static icon is re-inserted", async () => {
+    const controller = makeController();
+    await controller.show("3");
+
+    const reinserted = document.createElement("link");
+    reinserted.setAttribute("rel", "icon");
+    reinserted.setAttribute("href", "/wallie-mark.svg");
+    document.head.append(reinserted);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(document.head.querySelector('link[href="/wallie-mark.svg"]')).toBeNull();
+    expect(document.head.lastElementChild).toBe(managed());
   });
 
   it("restores the original icon links in order when cleared", async () => {

@@ -256,6 +256,7 @@ test("Inbox opens exact reviews and reconciles supersession, approval and access
     await expect(inbox).toHaveAttribute("href", `${workspacePath}/inbox?factory=${primary.id}`);
     await expect(tabIcon).toHaveCount(1, { timeout: 15_000 });
     await expect(tabIcon).toHaveAttribute("href", /^data:image\//);
+    await expect(inbox.locator("[data-inbox-pending-badge]")).toHaveText("2");
     await expect(
       page.locator('head link[rel~="icon"]:not([data-wallie-inbox-favicon])'),
     ).toHaveCount(0);
@@ -352,6 +353,7 @@ test("Inbox opens exact reviews and reconciles supersession, approval and access
     await expect(defaultLink).toHaveCount(0);
     await expect(tabIcon).toHaveCount(1);
     await expect(tabIcon).not.toHaveAttribute("href", badgeBeforeApproval);
+    await expect(inbox.locator("[data-inbox-pending-badge]")).toHaveText("1");
 
     await selectWorkspaceFactory(page, { label: "Customer Tools" });
     await expect(factory).toHaveText("Customer Tools");

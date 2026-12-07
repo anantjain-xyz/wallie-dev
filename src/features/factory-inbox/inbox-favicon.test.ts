@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  badgedFaviconSvgDataUrl,
   buildBadgedWallieFaviconSvg,
   formatFaviconBadgeCount,
   renderBadgedFaviconDataUrl,
@@ -20,6 +21,8 @@ describe("Inbox favicon rendering", () => {
 
   it("draws a high-contrast rounded badge with the count", () => {
     const svg = buildBadgedWallieFaviconSvg("12");
+    expect(svg).toContain('width="512"');
+    expect(svg).toContain('height="512"');
     expect(svg).toContain('viewBox="0 0 512 512"');
     expect(svg).toContain('fill="#FFFFFF"');
     expect(svg).toContain('stroke="#1D2027"');
@@ -27,6 +30,12 @@ describe("Inbox favicon rendering", () => {
     expect(svg).toContain('font-weight="800"');
     expect(svg).toContain('rx="54"');
     expect(svg).toContain(">12</text>");
+  });
+
+  it("exposes a synchronous SVG data URL for the immediate badge", () => {
+    const url = badgedFaviconSvgDataUrl("3");
+    expect(url).toMatch(/^data:image\/svg\+xml;charset=utf-8,/);
+    expect(decodeURIComponent(url.split(",")[1])).toContain(">3</text>");
   });
 
   it("expands the badge for two and three character labels", () => {
