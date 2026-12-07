@@ -1803,7 +1803,7 @@ export const PipelineCard = memo(function PipelineCard({
       <SessionDetailLink
         href={sessionHref}
         aria-label={`${awaitingReview ? "Review" : "Open"} session ${title}`}
-        className="underline decoration-border-strong underline-offset-3 after:absolute after:inset-0 after:z-10 hover:decoration-current focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-accent"
+        className="after:absolute after:inset-0 after:z-10 hover:text-accent focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-accent"
         onClick={cancelPreviousActivation}
         onDeferredNavigation={openAfterPrefetch}
       >

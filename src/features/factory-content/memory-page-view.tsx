@@ -609,7 +609,7 @@ export function MemoryPageView({
                   <li className="space-y-1.5 px-4 py-3 sm:px-5" key={revision.id}>
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
-                        className="font-semibold underline underline-offset-4"
+                        className="font-semibold text-foreground hover:text-accent"
                         aria-current={viewing ? "true" : undefined}
                         href={workspaceMemoryPath(workspaceSlug, {
                           ...factoryQuery,

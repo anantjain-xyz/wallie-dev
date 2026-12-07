@@ -6,6 +6,7 @@ import type { ComponentProps, ReactNode, Ref } from "react";
 import { WorkspaceNavigation } from "@/components/app-shell/navigation-motion";
 import { useOptionalWorkspaceShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
 import type { WorkspaceDestination } from "@/components/app-shell/workspace-location";
+import { ArrowUpRightIcon } from "@/components/shared/icons/arrow-up-right-icon";
 import { ShortcutHint, shortcutSequenceDescription } from "@/components/ui/shortcut-hint";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -163,7 +164,7 @@ export function WorkspaceUtilityLinks({ mobile = false }: { mobile?: boolean }) 
           </NavigationIcon>
           <span className="truncate">API docs</span>
         </span>
-        <span aria-hidden="true">↗</span>
+        <ArrowUpRightIcon className="h-3.5 w-3.5" />
       </Link>
     </div>
   );

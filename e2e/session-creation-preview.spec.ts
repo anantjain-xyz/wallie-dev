@@ -63,8 +63,12 @@ test("workspace switcher navigation wins while its route response is delayed", a
   const boardHref = await currentWorkspace.getAttribute("href");
   if (!boardHref) throw new Error("Missing the active workspace's Board link.");
   await currentWorkspace.click();
+  const created = page.waitForResponse("**/api/sessions");
   createGate.release();
-  await expect(page.getByText("Session #1 created.", { exact: true })).toBeVisible();
+  await created;
+  await page.waitForTimeout(100);
+  await expect(page.getByText("Session #1 created.", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Open session", exact: true })).toHaveCount(0);
   expect(canonicalRequests).toHaveLength(0);
   navigationGate.release();
   await expect(page).toHaveURL(boardHref);
@@ -109,6 +113,8 @@ test("returning to the workspace cancels a confirmed session's pending route han
   await page.waitForLoadState("networkidle");
   await expect(page).toHaveURL(`${workspacePath}/sessions`);
   await expect(page.getByRole("heading", { name: "Sessions", exact: true })).toBeVisible();
+  await expect(page.getByText("Session #1 created.", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Open session", exact: true })).toHaveCount(0);
 });
 
 function deferred() {
@@ -150,11 +156,13 @@ test("creation from a deep link closes immediately and lets navigation win over 
     .click();
   await expect(page).toHaveURL((url) => url.pathname === `${workspacePath}/analytics`);
   const insights = page.url();
+  const created = page.waitForResponse("**/api/sessions");
   createGate.release();
-  await expect(page.getByText("Session #1 created.", { exact: true })).toBeVisible();
+  await created;
+  await page.waitForTimeout(100);
+  await expect(page.getByText("Session #1 created.", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Open session", exact: true })).toHaveCount(0);
   await expect(page).toHaveURL(insights);
-  await page.getByRole("button", { name: "Open session", exact: true }).click();
-  await expect(page).toHaveURL(`${workspacePath}/sessions/1`);
 });
 
 async function mockRepositoryOptions(page: Page, factoryDefinitionDigest?: string) {
@@ -244,7 +252,10 @@ test("a newer workflow launch keeps its publication and return while an earlier 
     await dialog.getByLabel("Prompt", { exact: true }).fill("Prepare the newer release");
     await expect(submit).toBeEnabled();
     await expect(preview).toBeHidden();
+    const created = page.waitForResponse("**/api/sessions");
     responseGate.release();
+    await created;
+    await page.waitForTimeout(100);
     await expect(submit).toBeEnabled();
     await expect(page.getByText("Session #1 created.", { exact: true })).toHaveCount(0);
     await expect(page).toHaveURL(newerHref);
@@ -252,9 +263,8 @@ test("a newer workflow launch keeps its publication and return while an earlier 
     await page.keyboard.press("Escape");
     await expect(page).toHaveURL(origin("newer"));
     await expect(dialog).toBeHidden();
-    await expect(page.getByText("Session #1 created.", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Open session" }).press("Enter");
-    await expect(page).toHaveURL(canonicalUrl);
+    await expect(page.getByText("Session #1 created.", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Open session", exact: true })).toHaveCount(0);
   } finally {
     responseGate.release();
   }
@@ -307,9 +317,13 @@ test("starts a second session while the first is still creating", async ({ page 
       page.getByRole("heading", { level: 1, name: "Second request", exact: true }),
     ).toBeVisible();
 
-    // The first request settles into a toast without hijacking the second preview.
+    // The first request settles silently without hijacking the second preview.
+    const created = page.waitForResponse("**/api/sessions");
     firstGate.release();
-    await expect(page.getByText("Session #1 created.", { exact: true })).toBeVisible();
+    await created;
+    await page.waitForTimeout(100);
+    await expect(page.getByText("Session #1 created.", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Open session", exact: true })).toHaveCount(0);
     await expect(page).toHaveURL(sessions);
     await expect(
       page.getByRole("heading", { level: 1, name: "Second request", exact: true }),

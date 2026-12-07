@@ -40,6 +40,9 @@ const sessionId = "22222222-2222-4222-8222-222222222222";
 const epochId = "33333333-3333-4333-8333-333333333333";
 const operationId = "44444444-4444-4444-8444-444444444444";
 const runId = "55555555-5555-4555-8555-555555555555";
+const artifactId = "99999999-9999-4999-8999-999999999999";
+const artifactOutput =
+  "# Build summary\n\nShipped the change.\n\n[Review evidence](wallie-evidence:checks/report)";
 const repositoryId = "66666666-6666-4666-8666-666666666666";
 const expectedHead = "a".repeat(40);
 const desiredHead = "b".repeat(40);
@@ -146,7 +149,21 @@ function makeState(input: { pinned?: boolean; terminal?: "closed" | "merged" } =
     remote: { headSha: expectedHead, fenceSha: expectedFence } as Pair,
     pr: input.pinned || input.terminal ? snapshot(input.terminal) : null,
     session: { id: sessionId, workspace_id: workspaceId, title: "Implement the session feature" },
+    checkpoint: {
+      run_id: runId,
+      session_id: sessionId,
+      workspace_id: workspaceId,
+      artifact_id: artifactId,
+    },
+    artifact: {
+      id: artifactId,
+      session_id: sessionId,
+      workspace_id: workspaceId,
+      artifact_json: artifactOutput,
+    },
     sessionUnavailable: false,
+    checkpointUnavailable: false,
+    artifactUnavailable: false,
     finishFailures: 0,
     ambiguousFinishes: 0,
     observationSequence: 0,
@@ -287,7 +304,11 @@ function makeState(input: { pinned?: boolean; terminal?: "closed" | "merged" } =
               ? state.epoch
               : table === "sessions" && !state.sessionUnavailable
                 ? state.session
-                : null;
+                : table === "session_git_checkpoints" && !state.checkpointUnavailable
+                  ? state.checkpoint
+                  : table === "session_artifacts" && !state.artifactUnavailable
+                    ? state.artifact
+                    : null;
         const matches =
           row &&
           Object.entries(filters).every(
@@ -926,6 +947,73 @@ it("does not consume the creation arm when the session title cannot be loaded", 
   });
   expect(state.epoch.create_attempted).toBe(false);
   expect(mocked.create).not.toHaveBeenCalled();
+});
+
+it("includes the accepted checkpoint artifact output and metadata in the created PR body", async () => {
+  const { admin } = makeState();
+  expect(await drainCanonicalPullRequests(admin, { limit: 1 })).toEqual({
+    processed: 1,
+    failed: 0,
+  });
+  expect(mocked.create).toHaveBeenCalledWith({
+    title: "Implement the session feature",
+    body: `# Build summary\n\nShipped the change.\n\nReview evidence (view in Wallie)\n\n---\n\nWallie session ${sessionId}\n\nAccepted checkpoint: ${runId}`,
+  });
+});
+
+it("scopes the checkpoint and artifact reads to the operation workspace and session", async () => {
+  const { state, admin } = makeState();
+  await drainCanonicalPullRequests(admin, { limit: 1 });
+  expect(state.queries).toEqual(
+    expect.arrayContaining([
+      {
+        table: "session_git_checkpoints",
+        filters: { run_id: runId, session_id: sessionId, workspace_id: workspaceId },
+      },
+      {
+        table: "session_artifacts",
+        filters: { id: artifactId, session_id: sessionId, workspace_id: workspaceId },
+      },
+    ]),
+  );
+});
+
+it("does not consume the creation arm when the checkpoint cannot be loaded", async () => {
+  const { state, admin } = makeState();
+  state.checkpointUnavailable = true;
+  expect(await drainCanonicalPullRequests(admin, { limit: 1 })).toEqual({
+    processed: 0,
+    failed: 1,
+  });
+  expect(state.epoch.create_attempted).toBe(false);
+  expect(state.events).not.toContain("arm");
+  expect(mocked.create).not.toHaveBeenCalled();
+});
+
+it("does not consume the creation arm when the artifact cannot be loaded", async () => {
+  const { state, admin } = makeState();
+  state.artifactUnavailable = true;
+  expect(await drainCanonicalPullRequests(admin, { limit: 1 })).toEqual({
+    processed: 0,
+    failed: 1,
+  });
+  expect(state.epoch.create_attempted).toBe(false);
+  expect(state.events).not.toContain("arm");
+  expect(mocked.create).not.toHaveBeenCalled();
+});
+
+it("keeps artifact output out of failure diagnostics when PR creation is rejected", async () => {
+  const { state, admin, rpc } = makeState();
+  state.artifact.artifact_json = "PRIVATE_ARTIFACT_MARKER must not leak";
+  state.createResult = "403";
+  expect(await drainCanonicalPullRequests(admin, { limit: 1 })).toEqual({
+    processed: 0,
+    failed: 1,
+  });
+  expect(JSON.stringify(rpc.mock.calls)).not.toContain("PRIVATE_ARTIFACT_MARKER");
+  expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain(
+    "PRIVATE_ARTIFACT_MARKER",
+  );
 });
 
 it.each(["claim", "target"])(

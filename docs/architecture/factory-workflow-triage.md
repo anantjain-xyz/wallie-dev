@@ -14,7 +14,7 @@ Triage begins as a normal specification session. Its named agent proposes scope 
 | Route dispatch      | Workflow revision, first foreman occurrence, approved scope and criteria, and a recoverable ownership lease |
 | Delegated execution | Approved scope receipt, immediate parent source and exact child run-context fingerprint on every attempt    |
 
-Scope, criteria, and cited evidence remain visible in Review Brief and Full artifact. The foreman receives the approved scope as untrusted task data. The child receives the same scope as required context alongside its own task. Graph ownership and the existing grants and budget checks still govern execution.
+Scope, criteria, and cited evidence remain visible in the rendered specification artifact. The foreman receives the approved scope as untrusted task data. The child receives the same scope as required context alongside its own task. Graph ownership and the existing grants and budget checks still govern execution.
 
 ## Qualification
 

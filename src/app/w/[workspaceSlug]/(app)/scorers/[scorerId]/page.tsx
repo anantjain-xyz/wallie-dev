@@ -374,7 +374,7 @@ export default async function ScorerDetailPage({
                         >
                           <ScorerDraftLink
                             aria-current={entry.id === selected.id ? "true" : undefined}
-                            className="font-semibold text-foreground underline-offset-4 hover:text-accent hover:underline"
+                            className="font-semibold text-foreground hover:text-accent"
                             href={revisionHref(entry.id)}
                           >
                             Revision {entry.revision_number}

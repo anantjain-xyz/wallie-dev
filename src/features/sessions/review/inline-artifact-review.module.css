@@ -80,3 +80,15 @@
     bottom: calc(var(--comments-sheet-bottom) + var(--comments-sheet-height) + 0.5rem);
   }
 }
+
+/* A docked drawer covers the viewport's inline-end edge. The page moves over for it, but these
+   fixed surfaces do not: keep the comments sheet and its action beside the drawer. */
+@media (48rem <= width < 64rem) {
+  :global(:root[data-wallie-drawer-docked]) .panel {
+    inset-inline-end: var(--drawer-inline-size);
+  }
+
+  :global(:root[data-wallie-drawer-docked]) .selectionAction {
+    inset-inline-end: calc(var(--drawer-inline-size) + max(0.75rem, env(safe-area-inset-right)));
+  }
+}

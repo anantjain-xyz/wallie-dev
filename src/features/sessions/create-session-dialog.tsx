@@ -221,7 +221,6 @@ type FailedCreationAttempt = {
 
 type SessionCreationNotice = {
   attemptId?: string;
-  kind: "created" | "recovery";
   toast: ToastInput;
 };
 
@@ -356,7 +355,7 @@ function ScopedCreateSessionDialog({ onDraftReset, ...props }: CreateSessionDial
   const publishNotice = useCallback(
     (notice: SessionCreationNotice) => {
       const id = pushToast(notice.toast);
-      if (notice.kind === "recovery" && notice.attemptId) {
+      if (notice.attemptId) {
         const entry = failedRef.current.get(notice.attemptId);
         if (entry && entry.toastId === null) entry.toastId = id;
       }
@@ -382,32 +381,6 @@ function ScopedCreateSessionDialog({ onDraftReset, ...props }: CreateSessionDial
     for (const notice of notices) publishNotice(notice);
   }, [props.open, publishNotice]);
 
-  const createdNotice = useCallback(
-    (attempt: ManagedCreationAttempt): ToastInput => {
-      const canonicalUrl = attempt.canonicalUrl ?? "";
-      return {
-        title: `Session #${attempt.number ?? 0} created.`,
-        ...(attempt.snapshot.factoryName
-          ? { description: `Factory: ${attempt.snapshot.factoryName}` }
-          : {}),
-        tone: "success",
-        action: {
-          label: "Open session",
-          altText: "Open the newly created session",
-          onClick: () => {
-            if (activePreviewRef.current) {
-              activePreviewRef.current = null;
-              props.onPreviewChange?.(null);
-            }
-            startNavigation(canonicalUrl);
-            router.push(canonicalUrl);
-          },
-        },
-      };
-    },
-    [props, router, startNavigation],
-  );
-
   const detachActivePreview = useCallback(
     ({ cancelCommittedNavigation = true }: { cancelCommittedNavigation?: boolean } = {}) => {
       const active = activePreviewRef.current;
@@ -418,11 +391,10 @@ function ScopedCreateSessionDialog({ onDraftReset, ...props }: CreateSessionDial
         if (cancelCommittedNavigation) {
           router.replace(`${window.location.pathname}${window.location.search}`);
         }
-        notifyResult({ kind: "created", toast: createdNotice(active.attempt) });
         revokeAttemptPreviewUrls(active.attempt);
       }
     },
-    [createdNotice, notifyResult, props, router],
+    [props, router],
   );
 
   const restoreDraft = useCallback(
@@ -555,7 +527,6 @@ function ScopedCreateSessionDialog({ onDraftReset, ...props }: CreateSessionDial
         : attempt.snapshot.title;
       notifyResult({
         attemptId: attempt.id,
-        kind: "recovery",
         toast: {
           title: requestAlreadyCreated
             ? "A session was already created for that request."
@@ -594,14 +565,13 @@ function ScopedCreateSessionDialog({ onDraftReset, ...props }: CreateSessionDial
         attempt.status = "committed";
         attempt.canonicalUrl = result.canonicalUrl;
         attempt.number = result.number;
-        notifyResult({ kind: "created", toast: createdNotice(attempt) });
         revokeAttemptPreviewUrls(attempt);
       } catch (error) {
         if (disposedRef.current) return;
         handleFailure(attempt, error);
       }
     },
-    [createdNotice, handleFailure, notifyResult, router, startNavigation],
+    [handleFailure, router, startNavigation],
   );
 
   const submitInBackground = useCallback(
@@ -697,7 +667,7 @@ function ScopedCreateSessionDialog({ onDraftReset, ...props }: CreateSessionDial
       clearRecoveryToast={() => undefined}
       initialDraft={initialDraft}
       key={revision}
-      notifyResult={(kind, toast) => publishNotice({ kind, toast })}
+      notifyResult={(toast) => publishNotice({ toast })}
       onSubmitInBackground={props.onPreviewChange ? submitInBackground : undefined}
       onReset={reset}
     />
@@ -726,7 +696,7 @@ function CreateSessionDialogBody({
 }: CreateSessionDialogProps & {
   clearRecoveryToast: () => void;
   initialDraft?: RecoverableSessionDraft | null;
-  notifyResult: (kind: SessionCreationNotice["kind"], toast: ToastInput) => void;
+  notifyResult: (toast: ToastInput) => void;
   onSubmitInBackground?: (submission: SessionCreationSubmission) => void;
   onReset: () => void;
 }) {
@@ -1621,22 +1591,6 @@ function CreateSessionDialogBody({
       if (navigateToSession) {
         startNavigation(result.canonicalUrl);
         router.push(result.canonicalUrl);
-      } else {
-        notifyResult("created", {
-          title: `Session #${result.number} created.`,
-          ...(attempt.snapshot.factoryName
-            ? { description: `Factory: ${attempt.snapshot.factoryName}` }
-            : {}),
-          tone: "success",
-          action: {
-            label: "Open session",
-            altText: "Open the newly created session",
-            onClick: () => {
-              startNavigation(result.canonicalUrl);
-              router.push(result.canonicalUrl);
-            },
-          },
-        });
       }
     } catch (error) {
       if (disposedRef.current) return;
@@ -1714,7 +1668,7 @@ function CreateSessionDialogBody({
       onPreviewChange?.(null);
       if (reopen) onReopen?.();
       else if ((onPreviewChange || !scopeCurrent) && shouldOfferRecovery) {
-        notifyResult("recovery", {
+        notifyResult({
           title: requestAlreadyCreated
             ? "A session was already created for that request."
             : "Check your session request",

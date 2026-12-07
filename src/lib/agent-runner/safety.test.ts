@@ -2,7 +2,7 @@ import { rmSync, statSync } from "node:fs";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { FakeSandbox } from "@/lib/sandbox/fake";
+import { FakeSandbox, type FakeExecCall } from "@/lib/sandbox/fake";
 import type { AgentProvider, SandboxLogEntry } from "@/lib/sandbox/types";
 
 import { ClaudeCodeRunner } from "./claude-code";
@@ -11,6 +11,7 @@ import { CursorRunner } from "./cursor";
 import { OpenCodeRunner } from "./opencode";
 import { PiRunner } from "./pi";
 import { AgentOutputSafety } from "./safety";
+import { isOpenCodeCatalogRefresh } from "./test-helpers";
 import type { AgentEvent, AgentRunner } from "./types";
 
 const providerSecret = "synthetic-provider-credential";
@@ -57,6 +58,9 @@ function textLine(provider: AgentProvider, text: string): string {
       });
   }
 }
+
+const isAgentLaunch = (call: FakeExecCall) =>
+  call.cmd === "bash" && !call.args[1]?.startsWith("mkdir -p ") && !isOpenCodeCatalogRefresh(call);
 
 async function collect(source: AsyncIterable<AgentEvent>): Promise<AgentEvent[]> {
   const events: AgentEvent[] = [];
@@ -173,10 +177,7 @@ describe("runner credential boundary", () => {
     const sandbox = new FakeSandbox();
     const raw = `${textLine(provider, `${providerSecret} ${githubSecret}`)}\n`;
     const logs: SandboxLogEntry[] = [...raw].map((data) => ({ stream: "stdout", data }));
-    sandbox.scriptExec(
-      (call) => call.cmd === "bash" && !call.args[1]?.startsWith("mkdir -p "),
-      logs,
-    );
+    sandbox.scriptExec(isAgentLaunch, logs);
     const events = await collect(
       runnerFor(provider).start({
         sandbox,
@@ -193,7 +194,7 @@ describe("runner credential boundary", () => {
   it.each(providers)("redacts %s stderr before truncating a credential", async (provider) => {
     const sandbox = new FakeSandbox();
     sandbox.scriptExec(
-      (call) => call.cmd === "bash" && !call.args[1]?.startsWith("mkdir -p "),
+      isAgentLaunch,
       [{ stream: "stderr", data: `${"!".repeat(495)}${providerSecret} ${githubSecret}` }],
       { exitCode: 1 },
     );
@@ -371,7 +372,9 @@ describe("runner credential boundary", () => {
       for (const runner of runners) {
         // Skip external CLIs; all directory/file operations and Git below are real.
         sandbox.scriptExec("bash", []);
-        if (runner.provider === "codex") sandbox.scriptExec("bash", []);
+        if (runner.provider === "codex" || runner.provider === "opencode") {
+          sandbox.scriptExec("bash", []);
+        }
         await collect(runner.start({ sandbox, prompt: "private task", sessionId: "session" }));
       }
       directories.push(

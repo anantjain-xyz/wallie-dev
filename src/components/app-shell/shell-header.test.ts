@@ -695,8 +695,8 @@ describe("ShellHeader", () => {
     expect(mocked.push).toHaveBeenCalledTimes(outcome === "ineligible" ? 0 : 1);
 
     if (outcome === "success" || outcome === "ineligible") {
-      fireEvent.click(await screen.findByRole("button", { name: "Open session" }));
-      expect(mocked.push).toHaveBeenLastCalledWith(canonicalUrl);
+      expect(screen.queryByRole("button", { name: "Open session" })).toBeNull();
+      expect(screen.queryByText("Session #42 created.")).toBeNull();
       return;
     }
 
@@ -909,7 +909,7 @@ describe("ShellHeader", () => {
     expect(mocked.push).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
     expect(await screen.findByLabelText("Prompt")).toHaveValue("");
-    expect(await screen.findByText("Session #42 created.")).toBeVisible();
+    expect(screen.queryByText("Session #42 created.")).toBeNull();
     expect(await screen.findByRole("combobox", { name: "Workflow" })).toHaveTextContent(
       "Default pipeline",
     );
@@ -1092,20 +1092,20 @@ describe("ShellHeader", () => {
       expect(newerSubmit).toBeEnabled();
       expect(mocked.push).not.toHaveBeenCalled();
       expect(mocked.replace).toHaveBeenCalledTimes(1);
-      const resultTitle =
-        outcome === "success" ? "Session #42 created." : "Check your session request";
+      const resultTitle = "Check your session request";
       // The earlier result is queued until the dialog closes.
       expect(screen.queryByText(resultTitle)).toBeNull();
 
       fireEvent.keyDown(nextDialog, { key: "Escape" });
       expect(mocked.replace).toHaveBeenLastCalledWith(nextOrigin, { scroll: true });
       expect(screen.queryByRole("dialog", { name: "New session" })).toBeNull();
-      expect(await screen.findByText(resultTitle)).toBeVisible();
       if (outcome === "success") {
-        fireEvent.click(await screen.findByRole("button", { name: "Open session" }));
-        expect(mocked.push).toHaveBeenCalledExactlyOnceWith(canonicalUrl);
+        expect(screen.queryByText("Session #42 created.")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Open session" })).toBeNull();
+        expect(mocked.push).not.toHaveBeenCalled();
         return;
       }
+      expect(await screen.findByText(resultTitle)).toBeVisible();
       fireEvent.click(await screen.findByRole("button", { name: "Open draft" }));
       expect(mocked.push).toHaveBeenCalledExactlyOnceWith(`${sessions}?${originalQuery}`);
       mocked.searchParams = originalQuery;
@@ -1239,10 +1239,10 @@ describe("ShellHeader", () => {
       "/w/acme-corp/settings/factory-definition?factory=factory-1",
     );
     expect(row.queryByRole("link", { name: /API docs/ })).toBeNull();
-    expect(screen.getByRole("link", { name: "API docs (opens in a new tab)" })).toHaveAttribute(
-      "href",
-      "/docs",
-    );
+    const apiDocsLink = screen.getByRole("link", { name: "API docs (opens in a new tab)" });
+    expect(apiDocsLink).toHaveAttribute("href", "/docs");
+    expect(apiDocsLink).not.toHaveTextContent("↗");
+    expect(apiDocsLink.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(2);
     view.rerender(shellElement({ canManageFactoryDefinition: false }));
     expect(row.queryByRole("link", { name: "Runtime & Releases" })).toBeNull();
   });

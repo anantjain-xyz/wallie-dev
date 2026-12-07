@@ -317,6 +317,48 @@ export class OpenCodeRunner implements AgentRunner {
     const shellFlag = mcp ? "-c" : "-lc";
     const shellArgs = [shellFlag, shellCmd];
     const shell = mcp ? "sh" : "bash";
+    /**
+     * Run `opencode models <provider>` through the same isolation check, home
+     * and credential as the run, and return its listing. The catalog is
+     * advisory: a lookup that fails or outlives its deadline returns nothing.
+     */
+    const listModels = async (refresh: boolean): Promise<string | undefined> => {
+      const deadline = AbortSignal.timeout(MODEL_CATALOG_TIMEOUT_MS);
+      const signal = input.signal ? AbortSignal.any([input.signal, deadline]) : deadline;
+      const provider = shellQuote(this.modelProviderId);
+      // With its background fetch left on, OpenCode fetches the catalog twice
+      // and a slow catalog host holds a refresh for over a minute.
+      const command = refresh
+        ? `OPENCODE_DISABLE_MODELS_FETCH=1 opencode models ${provider} --refresh`
+        : `opencode models ${provider}`;
+      const catalogArgs = [shellFlag, [...isolation, launchCli(command)].join("\n")];
+      let listing: string | undefined;
+      let models: SandboxExecHandle | undefined;
+      let settled = false;
+      try {
+        // Scoped credentials are removed by their owner, which must be able to
+        // stop every process that can still read them.
+        models = await (material
+          ? material.exec(shell, catalogArgs, { ...options, signal })
+          : sandbox.exec(shell, catalogArgs, { ...options, signal }));
+        const exit = await beforeAbort(models.exitCode, signal);
+        settled = true;
+        if (exit === 0) listing = (await beforeAbort(models.output(), signal)).stdout;
+      } catch {
+        // The run, or its original failure, still stands.
+      } finally {
+        // Not every sandbox stops a command when its signal aborts.
+        if (models && !settled) await models.kill("SIGKILL").catch(() => undefined);
+      }
+      input.signal?.throwIfAborted();
+      return listing;
+    };
+    // Each run has an empty cache, so OpenCode resolves the model against the
+    // catalog bundled into its binary while it fetches the current one in the
+    // background. A model released after the installed build then fails
+    // whenever the run outpaces that fetch, so the cache is filled first.
+    // Replay pins its own model and never fetches the catalog.
+    if (!replay) await listModels(true);
     const proc = replay
       ? await launchBenchmarkCli({
           sandbox,
@@ -468,31 +510,7 @@ export class OpenCodeRunner implements AgentRunner {
     // isolation check refusing to start it, reports its own failure instead.
     // No step ran, so there is no usage to report.
     if (hadError && !lastStep && !replay) {
-      const deadline = AbortSignal.timeout(MODEL_CATALOG_TIMEOUT_MS);
-      const signal = input.signal ? AbortSignal.any([input.signal, deadline]) : deadline;
-      const catalogArgs = [
-        shellFlag,
-        [...isolation, launchCli(`opencode models ${shellQuote(this.modelProviderId)}`)].join("\n"),
-      ];
-      let listing: string | undefined;
-      let models: SandboxExecHandle | undefined;
-      let settled = false;
-      try {
-        // Scoped credentials are removed by their owner, which must be able to
-        // stop every process that can still read them.
-        models = await (material
-          ? material.exec(shell, catalogArgs, { ...options, signal })
-          : sandbox.exec(shell, catalogArgs, { ...options, signal }));
-        const exit = await beforeAbort(models.exitCode, signal);
-        settled = true;
-        if (exit === 0) listing = (await beforeAbort(models.output(), signal)).stdout;
-      } catch {
-        // The catalog is advisory; the original failure still stands.
-      } finally {
-        // Not every sandbox stops a command when its signal aborts.
-        if (models && !settled) await models.kill("SIGKILL").catch(() => undefined);
-      }
-      input.signal?.throwIfAborted();
+      const listing = await listModels(false);
       const unknownModel = listing && describeUnknownOpenCodeModel(this.model, listing);
       if (unknownModel) {
         yield { type: "error", message: unknownModel };

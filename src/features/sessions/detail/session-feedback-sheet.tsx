@@ -3,7 +3,7 @@
 import { type RefObject, useId, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
-import { DialogContent, DialogFooter } from "@/components/ui/dialog";
+import { DialogContent, DialogFooter, useDialogDrawerDocked } from "@/components/ui/dialog";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { DictationButton } from "@/features/dictation/dictation-button";
 import { insertDictatedText } from "@/features/dictation/text-insertion";
@@ -27,7 +27,11 @@ function threadQuote(thread: ArtifactReviewThread) {
 
 export type SessionFeedbackSheetProps = {
   artifactChanged: boolean;
+  /** The reviewer is looking at another stage or an earlier version, with the review intact. */
+  browsingAway?: "stage" | "version" | null;
   commentsChanged: boolean;
+  /** The review moved and the list is being brought up to date without asking. */
+  commentsUpdating?: boolean;
   displayedError: string | null;
   exactReviewClosed: boolean;
   exactReviewRevision?: number;
@@ -65,13 +69,17 @@ export type SessionFeedbackSheetProps = {
 };
 
 /**
- * The Request changes form. Below `sm` it is a bottom sheet docked above the keyboard: the
- * note grows with its content and Preview and Queue rerun share one sticky footer row.
+ * The Request changes form. From `md` up it is a drawer docked beside the artifact, so a
+ * reviewer keeps reading, scrolling and commenting inline while the note takes shape. Below
+ * `sm` it is a bottom sheet docked above the keyboard: the note grows with its content and
+ * Preview and Queue rerun share one sticky footer row.
  * Loaded on first open by the review bar, which owns the draft and submission state.
  */
 export function SessionFeedbackSheet({
   artifactChanged,
+  browsingAway = null,
   commentsChanged,
+  commentsUpdating = false,
   displayedError,
   exactReviewClosed,
   exactReviewRevision,
@@ -128,10 +136,12 @@ export function SessionFeedbackSheet({
     });
   }
 
+  const docked = useDialogDrawerDocked();
+
   return (
     <DialogContent
       className="overscroll-contain"
-      variant="sheet"
+      variant="drawer"
       description={`Queues another ${stageName} attempt with your feedback.`}
       dismissible={!phaseActionBusy}
       onKeyDown={(event) => {
@@ -146,7 +156,9 @@ export function SessionFeedbackSheet({
       }}
       onOpenAutoFocus={(event) => {
         event.preventDefault();
-        feedbackTitleRef.current?.focus();
+        // Docked beside the artifact, the note is ready to type into. A modal sheet starts on
+        // its title so a phone keyboard does not cover the form before it has been read.
+        (docked ? feedbackRef : feedbackTitleRef).current?.focus({ preventScroll: true });
       }}
       title={
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -165,10 +177,16 @@ export function SessionFeedbackSheet({
       }
     >
       {feedbackVersion ? <p className="sr-only">{feedbackVersion}</p> : null}
-      {artifactChanged || reviewUnavailable ? (
+      {browsingAway ? (
+        <p className="mb-4 text-sm text-muted" role="status">
+          You’re viewing {browsingAway === "stage" ? "another stage" : "an earlier version"}. Go
+          back to {feedbackVersion ?? "the artifact under review"} to send this feedback. Your draft
+          is still here.
+        </p>
+      ) : artifactChanged || reviewUnavailable ? (
         <p className="mb-4 text-sm text-danger" role="alert">
           {artifactChanged
-            ? "The artifact changed. Close this dialog and review the latest version. Your draft is still here."
+            ? `The artifact changed. Close this ${docked ? "panel" : "dialog"} and review the latest version. Your draft is still here.`
             : "This review is no longer available. Draft kept."}
         </p>
       ) : null}
@@ -189,7 +207,7 @@ export function SessionFeedbackSheet({
         aria-invalid={Boolean(displayedError)}
         aria-describedby={displayedError ? feedbackErrorId : feedbackCountId}
         onChange={(event) => onDraftChange(event.target.value)}
-        className="ui-textarea mt-2 min-h-24 max-sm:max-h-[calc(var(--wallie-visual-viewport-height)-15rem)] max-sm:min-h-28 max-sm:text-base max-sm:[field-sizing:content]"
+        className="ui-textarea mt-2 min-h-24 max-sm:max-h-[calc(var(--wallie-visual-viewport-height)-15rem)] max-sm:min-h-28 max-sm:text-base max-sm:[field-sizing:content] md:max-h-[50dvh] md:min-h-40 md:[field-sizing:content]"
         disabled={phaseActionBusy}
       />
       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -221,7 +239,7 @@ export function SessionFeedbackSheet({
               {reviewSnapshot ? "Checking for updates…" : "Loading inline comments…"}
             </p>
           ) : null}
-          {commentsChanged ? (
+          {commentsChanged && !commentsUpdating ? (
             <p className="text-xs text-danger" role="alert">
               {exactReviewRevision !== undefined
                 ? "This review link is out of date. Open the current review to continue. Your note is still here."
@@ -234,9 +252,12 @@ export function SessionFeedbackSheet({
             </p>
           ) : null}
           {reviewSnapshot?.threads.length === 0 ? (
-            <p className="text-xs text-muted">No inline comments on this artifact yet.</p>
+            <p className="text-xs text-muted">
+              No inline comments on this artifact yet.
+              {docked ? " Select text in the artifact to add one." : ""}
+            </p>
           ) : null}
-          <div className="max-h-52 space-y-2 overflow-auto">
+          <div className="max-h-52 space-y-2 overflow-auto md:max-h-none md:overflow-visible">
             {reviewSnapshot?.threads.map((thread) => {
               const quote = threadQuote(thread);
               const sentRevision = reviewSnapshot.submittedThreadRevisions?.[thread.id];
@@ -319,7 +340,7 @@ export function SessionFeedbackSheet({
         {sessionId ? (
           <button
             type="button"
-            className="ui-button max-sm:min-h-11 max-sm:flex-1"
+            className="ui-button max-sm:min-h-11 max-sm:flex-1 md:flex-1 md:whitespace-nowrap"
             disabled={
               phaseActionBusy ||
               exactReviewClosed ||
@@ -336,9 +357,10 @@ export function SessionFeedbackSheet({
             {previewLoading ? "Loading preview…" : "Preview feedback"}
           </button>
         ) : null}
+        {/* The sheet and the docked drawer close from their own header control. */}
         <button
           type="button"
-          className="ui-button max-sm:hidden"
+          className="ui-button max-sm:hidden md:hidden"
           disabled={phaseActionBusy}
           onClick={onClose}
         >
@@ -347,7 +369,7 @@ export function SessionFeedbackSheet({
         <button
           type="button"
           aria-keyshortcuts={SESSION_SUBMIT_KEY_SHORTCUTS}
-          className="ui-button-primary max-sm:min-h-11 max-sm:flex-1"
+          className="ui-button-primary max-sm:min-h-11 max-sm:flex-1 md:flex-1 md:whitespace-nowrap"
           disabled={
             phaseActionBusy ||
             dictationBusy ||

@@ -335,7 +335,7 @@ export function RankedBars({
               <th className="max-w-64 py-1 pr-3 text-left align-middle font-normal" scope="row">
                 {row.href ? (
                   <Link
-                    className="block truncate text-foreground underline decoration-border-strong underline-offset-4 hover:text-accent hover:decoration-accent"
+                    className="block truncate text-foreground hover:text-accent"
                     href={row.href}
                   >
                     {row.label}

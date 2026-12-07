@@ -292,7 +292,7 @@ export function ScorerCalibrationSection({
                           <p className="break-words font-semibold">{version.name}</p>
                         ) : (
                           <Link
-                            className="break-words font-semibold text-accent underline underline-offset-4"
+                            className="break-words font-semibold text-foreground hover:text-accent"
                             href={calibrationHref(path, { calibrationSet: version.set_id })}
                             prefetch={false}
                           >
