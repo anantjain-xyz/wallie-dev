@@ -38,7 +38,7 @@ export const headCellClass =
   "px-3 py-2.5 align-bottom first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5";
 export const cellClass = "px-3 py-3 align-top first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5";
 export const rowLinkClass =
-  "rounded-sm font-semibold text-foreground underline decoration-border-strong underline-offset-4 [overflow-wrap:anywhere] hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+  "rounded-sm font-semibold text-foreground [overflow-wrap:anywhere] hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 export const textLinkClass =
   "rounded-sm font-medium text-foreground underline underline-offset-4 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 

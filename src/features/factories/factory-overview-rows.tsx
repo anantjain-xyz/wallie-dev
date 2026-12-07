@@ -24,7 +24,7 @@ export function OverviewLinkRow({
   return (
     <li className="relative grid gap-x-6 gap-y-1 p-4 hover:bg-control-hover sm:grid-cols-[11rem_minmax(0,1fr)_auto] sm:items-baseline">
       <Link
-        className="w-fit text-sm font-semibold text-foreground underline decoration-border-strong underline-offset-4 after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="w-fit text-sm font-semibold text-foreground after:absolute after:inset-0 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         href={href}
         prefetch={false}
       >

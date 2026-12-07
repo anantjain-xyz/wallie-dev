@@ -729,7 +729,7 @@ function InboxRow({
       <div className="min-w-0 max-sm:flex-1">
         <h3 className="max-w-[68ch] text-[15px] leading-5 font-semibold text-foreground [overflow-wrap:anywhere] max-sm:truncate">
           <Link
-            className="rounded-[2px] underline decoration-border-strong underline-offset-4 after:absolute after:inset-0 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-accent max-sm:no-underline max-sm:focus-visible:outline-0 max-sm:focus-visible:after:outline-2 max-sm:focus-visible:after:-outline-offset-2 max-sm:focus-visible:after:outline-accent"
+            className="rounded-[2px] after:absolute after:inset-0 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-accent max-sm:focus-visible:outline-0 max-sm:focus-visible:after:outline-2 max-sm:focus-visible:after:-outline-offset-2 max-sm:focus-visible:after:outline-accent"
             href={workspaceSessionDetailPath(workspaceSlug, item.sessionNumber, {
               ...sessionReviewQuery(item),
               returnTo,

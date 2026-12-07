@@ -184,7 +184,7 @@ export default async function AgentDetailPage({
                     <div className="min-w-0">
                       <Link
                         aria-current={current ? "true" : undefined}
-                        className="font-semibold text-foreground underline-offset-4 hover:underline"
+                        className="font-semibold text-foreground hover:text-accent"
                         href={revisionHref(revision.id)}
                       >
                         Revision {revision.revision_number}

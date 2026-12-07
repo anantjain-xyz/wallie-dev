@@ -126,6 +126,9 @@ describe("FactoryInboxPage", () => {
         "href",
         `/w/acme/sessions/22?artifactStage=verify&artifactId=${artifactId}&artifactVersion=3&reviewStageId=${stageId}&reviewRevision=7&returnTo=${returnTo}`,
       );
+      expect(reviewLink.className).not.toMatch(/\bunderline\b/);
+      expect(reviewLink).toHaveClass("hover:text-accent");
+      expect(reviewLink).toHaveClass("after:absolute", "after:inset-0");
       expect(screen.getByRole("link", { name: "Confirm the rollout" })).toHaveAttribute(
         "href",
         `/w/acme/sessions/23?artifactStage=verify&artifactId=${artifactId}&artifactVersion=3&reviewStageId=${stageId}&reviewRevision=7&clarificationId=${clarificationId}&returnTo=${returnTo}`,

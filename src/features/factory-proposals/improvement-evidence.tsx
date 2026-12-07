@@ -27,6 +27,7 @@ type Scope = NonNullable<Awaited<ReturnType<typeof loadImprovementScope>>>;
 
 const link =
   "underline decoration-border-strong underline-offset-4 hover:text-accent [overflow-wrap:anywhere]";
+const titleLink = "font-medium text-foreground hover:text-accent [overflow-wrap:anywhere]";
 
 function evidenceLink(workspaceSlug: string, member: DiagnosisMember) {
   if (member.source_kind === "scorer" && member.evaluation_attempt_id) {
@@ -225,7 +226,7 @@ export async function ImprovementEvidence({
                                 return (
                                   <li className="scroll-mt-24" id={anchor} key={member.member_id}>
                                     <Link
-                                      className={link}
+                                      className={titleLink}
                                       href={workspaceRunDetailPath(workspaceSlug, member.run_id, {
                                         attempt: member.run_attempt_count,
                                       })}

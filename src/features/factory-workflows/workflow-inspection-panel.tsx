@@ -258,7 +258,7 @@ export function WorkflowInspectionPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <Link
-                className="rounded-sm font-semibold text-accent underline underline-offset-4"
+                className="rounded-sm font-semibold text-foreground hover:text-accent"
                 href={workspaceSessionDetailPath(workspaceSlug, root.sessionNumber)}
                 prefetch={false}
               >

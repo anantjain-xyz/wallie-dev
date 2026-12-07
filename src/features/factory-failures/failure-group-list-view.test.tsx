@@ -157,3 +157,15 @@ it("shows the evidence context for closed groups on phones", () => {
   expect(rows).toContain("Builder · Build tasks");
   expect(rows).not.toContain("more session with evidence needed");
 });
+
+it("links group titles without a resting underline", () => {
+  const html = view();
+  const titleLink =
+    [...html.matchAll(/<a[^>]*href="\/groups\/[^"]*"[^>]*>/g)]
+      .map((match) => match[0])
+      .find((anchor) => anchor.includes("font-semibold")) ?? "";
+  expect(titleLink).not.toBe("");
+  expect(titleLink).toContain("font-semibold");
+  expect(titleLink).toContain("hover:text-accent");
+  expect(titleLink).not.toMatch(/\bunderline\b/);
+});
