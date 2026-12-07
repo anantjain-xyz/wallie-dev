@@ -65,6 +65,56 @@ describe("SessionReviewBar", () => {
     expect(onApprove).toHaveBeenCalledExactlyOnceWith(reviewArtifact);
   });
 
+  it("keeps the decision line in place while review comments are checked", () => {
+    const approveDescription = "Approval queues Build.";
+    approvalState.value = null;
+    const view = renderBar({ approveDescription, sessionId: "session-1", stageName: "Plan" });
+    const checking = screen.getByText("Checking review comments…");
+    expect(checking).toHaveAttribute("role", "status");
+    expect(checking).toHaveClass("sr-only");
+    const description = screen.getByText(approveDescription);
+    expect(description.parentElement).toHaveTextContent("Plan v1 · Approval queues Build.");
+    expect(screen.getByRole("button", { name: "Approve & advance" })).toBeDisabled();
+    const decision = description.parentElement!.parentElement!.parentElement!;
+    const rows = Array.from(decision.children).map((row) => row.tagName);
+
+    approvalState.value = { reviewRevision: 7, blockingCount: 0 };
+    view.rerender(
+      createElement(
+        OverlayProvider,
+        null,
+        createElement(SessionReviewBar, {
+          approveDescription,
+          approveLabel: "Approve & advance",
+          mode: { canApprove: true, kind: "reviewable" },
+          onApprove: vi.fn(),
+          onReject: vi.fn(),
+          phaseActionPending: null,
+          reviewArtifact,
+          sessionId: "session-1",
+          stageName: "Plan",
+        }),
+      ),
+    );
+    expect(screen.queryByText("Checking review comments…")).toBeNull();
+    expect(screen.getByText(approveDescription)).toBe(description);
+    expect(Array.from(decision.children).map((row) => row.tagName)).toEqual(rows);
+    expect(screen.getByRole("button", { name: "Approve & advance" })).toBeEnabled();
+  });
+
+  it("announces an unconfirmed artifact without a row of its own", () => {
+    renderBar({
+      approveDescription: "Approval queues Build.",
+      reviewArtifact: null,
+      sessionId: "s",
+    });
+    const checking = screen.getByText("Checking the displayed artifact…");
+    expect(checking).toHaveAttribute("role", "status");
+    expect(checking).toHaveClass("sr-only");
+    expect(screen.getByText("Approval queues Build.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Request changes" })).toBeDisabled();
+  });
+
   it("announces the archive consequence when focusing the approval action", () => {
     const description = "Final-stage approval may also archive the session.";
     renderBar({ approveLabel: "Approve stage", approveDescription: description });

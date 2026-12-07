@@ -348,15 +348,9 @@ export function SessionReviewEvidenceView({
     }
   }, [refresh, sessionId]);
 
-  if (!value && loading) {
-    return (
-      <section aria-label="Delivery readiness" className="min-w-0 border-t border-border pt-5">
-        <p className="text-xs text-muted" role="status">
-          Loading delivery readiness…
-        </p>
-      </section>
-    );
-  }
+  // Most stages have no delivery evidence. Rendering nothing until it is known
+  // keeps a placeholder from appearing and then leaving the review.
+  if (!value && loading) return null;
   if (!value && error) {
     return (
       <section aria-label="Delivery readiness" className="min-w-0 border-t border-border pt-5">

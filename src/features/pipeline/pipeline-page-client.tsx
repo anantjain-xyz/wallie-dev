@@ -1806,6 +1806,7 @@ export const PipelineCard = memo(function PipelineCard({
         className="after:absolute after:inset-0 after:z-10 hover:text-accent focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-accent"
         onClick={cancelPreviousActivation}
         onDeferredNavigation={openAfterPrefetch}
+        version={`${updatedAt}:${phaseStatus}:${latestRunStatus ?? ""}`}
       >
         <span className={cn("[overflow-wrap:anywhere]", !overview && "line-clamp-3")}>{title}</span>
       </SessionDetailLink>

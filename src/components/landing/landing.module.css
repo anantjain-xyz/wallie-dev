@@ -96,7 +96,6 @@
   font-weight: 650;
 }
 .mastNav a,
-.mastTry,
 .topLink {
   display: inline-flex;
   align-items: center;
@@ -108,17 +107,10 @@
   color: var(--tour-muted);
   font: 650 0.646rem var(--mono);
 }
-.mastTry {
-  justify-self: end;
-  font-size: 0.88rem;
-  font-weight: 700;
-}
-.mastTry span,
 .topLink span {
   font: 700 0.98rem var(--mono);
 }
 .mastNav a:hover,
-.mastTry:hover,
 .topLink:hover {
   text-decoration: underline;
   text-underline-offset: 5px;
@@ -199,6 +191,13 @@
 }
 .ghost:hover {
   background: var(--mist);
+}
+.mastAction {
+  justify-self: end;
+  min-height: 44px;
+  padding: 8px 14px;
+  gap: 10px;
+  white-space: nowrap;
 }
 .hero .button {
   padding-inline: 15px;
@@ -1173,9 +1172,10 @@
   .mastNav a {
     min-height: 44px;
   }
-  .mastTry {
+  .mastAction {
     grid-column: 2;
     grid-row: 1;
+    margin-block: 8px;
   }
   .brand {
     font-size: 1.29rem;
@@ -1329,6 +1329,10 @@
   }
   .mastNav {
     font-size: 0.765rem;
+  }
+  .mastAction {
+    padding-inline: 11px;
+    gap: 8px;
   }
   .station {
     font-size: 0.73rem;

@@ -14,11 +14,26 @@ import {
 } from "react";
 
 import { isUnmodifiedPrimaryClick, startInteraction } from "@/lib/telemetry/interaction-rum";
-import { sessionPageDataResponseEnd } from "@/lib/performance/session-prefetch";
+import {
+  SESSION_PREFETCH_FRESH_MS,
+  SESSION_PREFETCH_PARAM,
+  sessionPageDataResponseEnd,
+  sessionPrefetchHref,
+} from "@/lib/performance/session-prefetch";
 
 type Prefetch = (href: string) => void;
 
-const SessionDetailPrefetchContext = createContext<Map<string, number> | null>(null);
+/** One intent prefetch of a session page, addressed by its own key. */
+export type SessionDetailPrefetch = {
+  key: string;
+  startedAt: number;
+  /** What the link knew about the session when the prefetch started. */
+  version: string | undefined;
+};
+
+type SessionDetailPrefetches = Map<string, SessionDetailPrefetch>;
+
+const SessionDetailPrefetchContext = createContext<SessionDetailPrefetches | null>(null);
 const PREFETCH_SETTLE_TIMEOUT_MS = 2_000;
 const PREFETCH_QUIET_MS = 80;
 
@@ -30,21 +45,53 @@ export function isSessionDetailPrefetchResource(resourceUrl: string, href: strin
   try {
     const resource = new URL(resourceUrl);
     const target = new URL(href, resource.origin);
-    return resource.pathname === target.pathname && resource.searchParams.has("_rsc");
+    // An earlier prefetch of the same session must not settle this one.
+    return (
+      resource.pathname === target.pathname &&
+      resource.searchParams.has("_rsc") &&
+      resource.searchParams.get(SESSION_PREFETCH_PARAM) ===
+        target.searchParams.get(SESSION_PREFETCH_PARAM)
+    );
   } catch {
     return false;
   }
 }
 
+let prefetchSequence = 0;
+
+function nextSessionDetailPrefetchKey() {
+  prefetchSequence += 1;
+  return `${Date.now().toString(36)}${prefetchSequence.toString(36)}`;
+}
+
+/** A prefetch is reused only while it is recent and the session has not changed since. */
+export function isSessionDetailPrefetchFresh(
+  prefetched: SessionDetailPrefetch,
+  version: string | undefined,
+  now: number,
+) {
+  return prefetched.version === version && now - prefetched.startedAt <= SESSION_PREFETCH_FRESH_MS;
+}
+
+/**
+ * Start a prefetch for the session unless a fresh one exists, and return the
+ * one a click should open. A replaced prefetch gets a new key, so the router
+ * requests the page again instead of reusing its cached copy.
+ */
 export function prefetchSessionDetailOnce(
-  prefetchedHrefs: Map<string, number>,
+  prefetches: SessionDetailPrefetches,
   href: string,
   prefetch: Prefetch,
+  version?: string,
 ) {
-  if (prefetchedHrefs.has(href)) return;
+  const now = performance.now();
+  const current = prefetches.get(href);
+  if (current && isSessionDetailPrefetchFresh(current, version, now)) return current;
 
-  prefetchedHrefs.set(href, performance.now());
-  prefetch(href);
+  const next = { key: nextSessionDetailPrefetchKey(), startedAt: now, version };
+  prefetches.set(href, next);
+  prefetch(sessionPrefetchHref(href, next.key));
+  return next;
 }
 
 export function shouldReuseSessionDetailPrefetch(input: {
@@ -111,10 +158,10 @@ function waitForSessionDetailPrefetch(href: string, intentStartedAt: number, sig
 }
 
 export function SessionDetailLinkPrefetchBoundary({ children }: { children: ReactNode }) {
-  const [prefetchedHrefs] = useState(() => new Map<string, number>());
+  const [prefetches] = useState<SessionDetailPrefetches>(() => new Map());
 
   return (
-    <SessionDetailPrefetchContext.Provider value={prefetchedHrefs}>
+    <SessionDetailPrefetchContext.Provider value={prefetches}>
       {children}
     </SessionDetailPrefetchContext.Provider>
   );
@@ -133,6 +180,11 @@ type SessionDetailLinkProps = Omit<
     navigate: () => void,
   ) => void;
   trackSessionsToDetail?: boolean;
+  /**
+   * Changes whenever the session shown by this link changes, such as its
+   * updated time. A prefetch made for an earlier version is not reused.
+   */
+  version?: string;
 };
 
 export function SessionDetailLink({
@@ -143,17 +195,23 @@ export function SessionDetailLink({
   onPointerDown,
   onPointerEnter,
   trackSessionsToDetail = false,
+  version,
   ...props
 }: SessionDetailLinkProps) {
   const router = useRouter();
-  const boundaryPrefetchedHrefs = useContext(SessionDetailPrefetchContext);
-  const [localPrefetchedHrefs] = useState(() => new Map<string, number>());
-  const prefetchedHrefs = boundaryPrefetchedHrefs ?? localPrefetchedHrefs;
+  const boundaryPrefetches = useContext(SessionDetailPrefetchContext);
+  const [localPrefetches] = useState<SessionDetailPrefetches>(() => new Map());
+  const prefetches = boundaryPrefetches ?? localPrefetches;
 
   function prefetch() {
-    prefetchSessionDetailOnce(prefetchedHrefs, href, (nextHref) => {
-      router.prefetch(nextHref, { kind: PrefetchKind.FULL });
-    });
+    return prefetchSessionDetailOnce(
+      prefetches,
+      href,
+      (nextHref) => {
+        router.prefetch(nextHref, { kind: PrefetchKind.FULL });
+      },
+      version,
+    );
   }
 
   return (
@@ -174,15 +232,16 @@ export function SessionDetailLink({
         if (
           !shouldReuseSessionDetailPrefetch({
             defaultPrevented: event.defaultPrevented,
-            prefetchStarted: prefetchedHrefs.has(href),
+            prefetchStarted: prefetches.has(href),
             unmodifiedPrimaryClick,
           })
         ) {
           return;
         }
         event.preventDefault();
-        const destination = href;
-        const startedAt = prefetchedHrefs.get(destination)!;
+        // Replaces a prefetch that is no longer fresh, then opens the current one.
+        const { key, startedAt } = prefetch();
+        const destination = sessionPrefetchHref(href, key);
         const navigate = () => router.push(destination);
         if (onDeferredNavigation) {
           onDeferredNavigation(

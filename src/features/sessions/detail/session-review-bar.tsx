@@ -652,6 +652,26 @@ export function SessionReviewBar({
     }
   }
 
+  // While the artifact or its review comments are being confirmed the actions
+  // are disabled. The check is announced without a row of its own, so nothing
+  // moves when it finishes; only an error or a blocker adds the notice.
+  const reviewChecked = mode.kind === "reviewable" && !phaseActionBusy;
+  const checkingStatus = !reviewChecked
+    ? null
+    : artifactUnverified
+      ? "Checking the displayed artifact…"
+      : mode.canApprove && sessionId && !approvalReview.value && !approvalReview.error
+        ? "Checking review comments…"
+        : null;
+  const showsDecisionNotice =
+    reviewChecked &&
+    !artifactUnverified &&
+    mode.canApprove &&
+    Boolean(sessionId) &&
+    (Boolean(approvalReview.error) ||
+      (Boolean(approvalReview.value) &&
+        (blockingCount > 0 || (deliveryState !== null && deliveryState !== "ready"))));
+
   const feedbackArtifact = rejectionArtifactRef.current;
   const feedbackVersion = feedbackArtifact
     ? `${rejectionStageRef.current} v${feedbackArtifact.version}`
@@ -683,23 +703,12 @@ export function SessionReviewBar({
         >
           Stage decision
         </h2>
-        {mode.kind === "reviewable" &&
-        !phaseActionBusy &&
-        (artifactUnverified || (mode.canApprove && sessionId && approvalBlocked)) ? (
-          <div
-            className={cn(
-              "mb-2 flex flex-wrap items-center gap-x-3 text-xs text-muted [overflow-wrap:anywhere]",
-              reviewLayout.decisionStatus,
-            )}
-          >
-            {artifactUnverified ? (
-              <span role="status">Checking the displayed artifact…</span>
-            ) : approvalReview.error || !approvalReview.value || blockingCount > 0 ? (
+        {showsDecisionNotice ? (
+          <div className="mb-2 flex flex-wrap items-center gap-x-3 text-xs text-muted [overflow-wrap:anywhere]">
+            {approvalReview.error || blockingCount > 0 ? (
               <span role="status">
                 {approvalReview.error ??
-                  (approvalReview.value
-                    ? `Resolve ${blockingCount} blocking request${blockingCount === 1 ? "" : "s"} before approving.`
-                    : "Checking review comments…")}
+                  `Resolve ${blockingCount} blocking request${blockingCount === 1 ? "" : "s"} before approving.`}
               </span>
             ) : null}
             {firstBlocker ? (
@@ -755,6 +764,11 @@ export function SessionReviewBar({
             reviewLayout.decisionActions,
           )}
         >
+          {checkingStatus ? (
+            <span className="sr-only" role="status">
+              {checkingStatus}
+            </span>
+          ) : null}
           {mode.kind === "reviewable" && mode.canApprove ? (
             approveDescription ? (
               <p className="min-w-0 text-xs leading-5 text-foreground [overflow-wrap:anywhere]">
@@ -802,6 +816,7 @@ export function SessionReviewBar({
                 aria-describedby={approveDescription ? approveDescriptionId : undefined}
                 className="ui-button-primary min-h-11 min-w-0 flex-1 whitespace-normal focus-visible:outline-accent sm:min-h-9"
                 disabled={phaseActionBusy || approvalBlocked}
+                title={checkingStatus ?? undefined}
                 onClick={triggerApprove}
               >
                 <ActionButtonLabel

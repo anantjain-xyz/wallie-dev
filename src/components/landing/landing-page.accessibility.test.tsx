@@ -51,10 +51,19 @@ describe("LandingPage accessibility", () => {
     expect(main).not.toContainElement(screen.getByRole("banner"));
     expect(main).not.toContainElement(screen.getByRole("contentinfo"));
     expect(main).toContainElement(screen.getByRole("link", { name: "Sign in to Wallie" }));
+
+    const headerSignIn = within(screen.getByRole("banner")).getByRole("link", { name: "Sign in" });
+    expect(headerSignIn).toHaveAttribute("href", "/login");
+    expect(main).not.toContainElement(headerSignIn);
   });
 
   it("keeps CTA links keyboard-focusable and names their destinations", () => {
     render(<LandingPage />);
+
+    const headerSignIn = within(screen.getByRole("banner")).getByRole("link", { name: "Sign in" });
+    headerSignIn.focus();
+    expect(headerSignIn).toHaveFocus();
+    expect(headerSignIn).toHaveAttribute("href", "/login");
 
     const hosted = screen.getByRole("link", { name: "Sign in to Wallie" });
     hosted.focus();
@@ -79,7 +88,7 @@ describe("LandingPage accessibility", () => {
     );
   });
 
-  it("links to each chapter and setup options with focusable fragment targets", () => {
+  it("links to each chapter with focusable fragment targets", () => {
     render(<LandingPage />);
 
     for (const [name, target] of [
@@ -88,12 +97,13 @@ describe("LandingPage accessibility", () => {
       ["Run", "run"],
       ["Improve", "improve"],
       ["Follow the evidence", "improve"],
-      ["See setup options", "start"],
       ["Back to top", "top"],
     ]) {
       expect(screen.getByRole("link", { name })).toHaveAttribute("href", `#${target}`);
       expect(document.getElementById(target)).toHaveAttribute("tabindex", "-1");
     }
+    expect(screen.queryByRole("link", { name: "See setup options" })).toBeNull();
+    expect(document.getElementById("start")).toHaveAttribute("tabindex", "-1");
     for (const [legacy, chapter] of [
       ["studio", "configure"],
       ["line", "run"],
