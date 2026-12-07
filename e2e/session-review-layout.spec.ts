@@ -218,6 +218,16 @@ test("approves with A, advertises the binding, and respects suppression", async 
   await expect(shortcutsDialog).toBeHidden();
   await expect(approve).not.toHaveAttribute("aria-keyshortcuts");
   await expect(approve.locator("kbd")).toHaveCount(0);
+  const [approveBox, requestBox] = await Promise.all([
+    approve.boundingBox(),
+    decision.getByRole("button", { name: "Request changes" }).boundingBox(),
+  ]);
+  expect(approveBox).not.toBeNull();
+  expect(requestBox).not.toBeNull();
+  expect(approveBox!.y).toBeCloseTo(requestBox!.y, 0);
+  const labelBox = await approve.locator("[data-action-label]").boundingBox();
+  expect(labelBox).not.toBeNull();
+  expect(labelBox!.x - approveBox!.x).toBeGreaterThanOrEqual(12);
   const countBefore = requestCount;
   await review.click();
   await page.keyboard.press("a");
