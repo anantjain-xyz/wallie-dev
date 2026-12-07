@@ -114,29 +114,23 @@ describe("ArtifactPanel", () => {
     await waitFor(() => expect(fetch).not.toHaveBeenCalled());
   });
 
-  it.each([false, true])(
-    "keeps an ordinary current review on Full without history or media reads (pending feedback: %s)",
-    async (pendingFeedback) => {
-      const current = { ...latestArtifact, id: "latest-artifact" };
-      renderPanel({
-        currentArtifactId: current.id,
-        initialFormattedArtifactKey: `${SESSION_ID}:build:id:${current.id}`,
-        isAwaitingReview: !pendingFeedback,
-        latestArtifact: current,
-        preferFullArtifact: true,
-        retainBriefFor: pendingFeedback
-          ? { artifactId: current.id, version: current.version }
-          : undefined,
-      });
+  it("opens an ordinary current review on the rendered artifact without history or media reads", async () => {
+    const current = { ...latestArtifact, id: "latest-artifact" };
+    renderPanel({
+      currentArtifactId: current.id,
+      initialFormattedArtifactKey: `${SESSION_ID}:build:id:${current.id}`,
+      isAwaitingReview: true,
+      latestArtifact: current,
+    });
 
-      expect(screen.getByRole("tab", { name: "Full artifact", selected: true })).toBeTruthy();
-      expect(screen.getByText("Latest formatted")).toBeTruthy();
-      expect(screen.getByRole("tab", { name: "Review brief", selected: false })).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Evidence", expanded: false })).toBeTruthy();
-      expect(screen.queryByRole("region", { name: "Artifact evidence" })).toBeNull();
-      await waitFor(() => expect(fetch).not.toHaveBeenCalled());
-    },
-  );
+    expect(screen.getByRole("tab", { name: "Rendered", selected: true })).toBeTruthy();
+    expect(screen.getByText("Latest formatted")).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "Review brief" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Full artifact" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Evidence", expanded: false })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Artifact evidence" })).toBeNull();
+    await waitFor(() => expect(fetch).not.toHaveBeenCalled());
+  });
 
   it.each([
     { query: "", exact: true, specification: false },
@@ -145,7 +139,7 @@ describe("ArtifactPanel", () => {
     { query: "?browserRecordingEvidence=1", exact: false, specification: false },
     { query: "", exact: false, specification: true },
   ])(
-    "keeps the existing entry view for a pinned or non-ordinary review: %o",
+    "defaults a pinned or non-ordinary review to Rendered: %o",
     ({ query, exact, specification }) => {
       const current = { ...latestArtifact, id: "latest-artifact" };
       window.history.replaceState(null, "", mockedNavigation.pathname + query);
@@ -157,15 +151,16 @@ describe("ArtifactPanel", () => {
         initialFormattedArtifactKey: `${SESSION_ID}:build:id:${current.id}`,
         isAwaitingReview: true,
         latestArtifact: current,
-        preferFullArtifact: true,
         specification,
       });
 
-      expect(screen.getByRole("tab", { name: "Review brief", selected: true })).toBeTruthy();
+      expect(screen.getByRole("tab", { name: "Rendered", selected: true })).toBeTruthy();
+      expect(screen.queryByRole("tab", { name: "Review brief" })).toBeNull();
+      expect(screen.queryByRole("tab", { name: "Full artifact" })).toBeNull();
     },
   );
 
-  it("opens a revised artifact on its brief with one-click access to the exact diff and comments", async () => {
+  it("compares revisions from the Versions tab and returns to the rendered artifact", async () => {
     const current = {
       ...latestArtifact,
       id: "latest-artifact",
@@ -204,12 +199,13 @@ describe("ArtifactPanel", () => {
       initialFormattedArtifactKey: `${SESSION_ID}:build:id:latest-artifact`,
     });
 
-    expect(screen.getByRole("tab", { name: "Review brief", selected: true })).toBeTruthy();
-    expect(await screen.findByText("Refresh the board after reconnecting.")).toBeTruthy();
-    expect(screen.getByText("v2 → v3")).toBeTruthy();
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("tab", { name: "Rendered", selected: true })).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "Review brief" })).toBeNull();
+    expect(screen.getByText("Latest formatted")).toBeTruthy();
+    await waitFor(() => expect(fetch).not.toHaveBeenCalled());
 
-    fireEvent.click(screen.getByRole("button", { name: "Compare versions" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Versions" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Compare versions" }));
     expect(await screen.findByLabelText("Source changes")).toBeTruthy();
     expect(screen.getByText("Keep the board as-is after reconnecting.")).toBeTruthy();
     expect(
@@ -225,54 +221,39 @@ describe("ArtifactPanel", () => {
         .querySelector(`[role="option"][data-value="${oldest.id}"]`) as HTMLElement,
     );
     expect(await screen.findByText("Refresh the board manually.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("tab", { name: "Review brief" }));
-    expect(screen.getByText("v2 → v3")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Compare versions" }));
-    expect(screen.getByLabelText("Compare version 3 with").getAttribute("data-value")).toBe(
-      previous.id,
-    );
-    expect(await screen.findByText("Keep the board as-is after reconnecting.")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("tab", { name: "Full artifact" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Rendered" }));
     expect(screen.getByText("Latest formatted")).toBeTruthy();
-    fireEvent.click(screen.getByRole("tab", { name: "Review brief" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Versions" }));
     fireEvent.click(screen.getByRole("button", { name: "Comments" }));
-    expect(screen.getByRole("tab", { name: "Full artifact", selected: true })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Rendered", selected: true })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Comments", expanded: true })).toBeTruthy();
-    expect(screen.queryByLabelText("Comment on a block")).toBeNull();
   });
 
-  it.each([
-    { artifactId: "earlier-artifact", version: 2 },
-    { artifactId: "latest-artifact", version: 1 },
-  ])(
-    "does not carry Brief to a cold body outside the pending identity: %o",
-    async (retainBriefFor) => {
-      vi.mocked(fetch).mockImplementationOnce(() =>
-        response({
-          artifact: {
-            ...latestArtifact,
-            id: "latest-artifact",
-            sanitizedHtml: "<p>Loaded current artifact</p>",
-          },
-        }),
-      );
-      renderPanel({
-        currentArtifactId: "latest-artifact",
-        latestArtifact: null,
-        initialFormattedArtifact: null,
-        initialFormattedArtifactKey: null,
-        retainBriefFor,
-      });
+  it("loads a cold current body on the Rendered tab without comparison history", async () => {
+    vi.mocked(fetch).mockImplementationOnce(() =>
+      response({
+        artifact: {
+          ...latestArtifact,
+          id: "latest-artifact",
+          sanitizedHtml: "<p>Loaded current artifact</p>",
+        },
+      }),
+    );
+    renderPanel({
+      currentArtifactId: "latest-artifact",
+      latestArtifact: null,
+      initialFormattedArtifact: null,
+      initialFormattedArtifactKey: null,
+    });
 
-      expect(await screen.findByText("Loaded current artifact")).toBeTruthy();
-      expect(screen.getByRole("tab", { name: "Rendered", selected: true })).toBeTruthy();
-      expect(screen.queryByRole("tab", { name: "Review brief" })).toBeNull();
-      expect(fetch).toHaveBeenCalledTimes(1);
-    },
-  );
+    expect(await screen.findByText("Loaded current artifact")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Rendered", selected: true })).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "Review brief" })).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
 
-  it("opens a shared thread in the full artifact even when a brief is available", async () => {
+  it("opens a shared thread on the rendered artifact", async () => {
     const query = "?artifactId=latest-artifact&artifactVersion=2&reviewThread=shared-thread";
     window.history.replaceState(null, "", mockedNavigation.pathname + query);
     mockedNavigation.searchParams = new URLSearchParams(query);
@@ -282,10 +263,9 @@ describe("ArtifactPanel", () => {
       isAwaitingReview: true,
       latestArtifact: { ...latestArtifact, id: "latest-artifact" },
       initialFormattedArtifactKey: `${SESSION_ID}:build:id:latest-artifact`,
-      preferFullArtifact: true,
     });
 
-    expect(screen.getByRole("tab", { name: "Full artifact", selected: true })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Rendered", selected: true })).toBeTruthy();
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Comments", expanded: true })).toBeTruthy(),
     );
@@ -1827,7 +1807,6 @@ describe("phone artifact toolbar", () => {
       currentArtifactId: current.id,
       initialFormattedArtifactKey: `${SESSION_ID}:build:id:${current.id}`,
       latestArtifact: current,
-      preferFullArtifact: true,
     });
 
     const more = await screen.findByRole("button", { name: "More artifact tools" });

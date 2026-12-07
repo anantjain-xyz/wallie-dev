@@ -1,8 +1,3 @@
-import {
-  LEADING_ACCEPTED_SCOPE_DIRECTIVE,
-  specificationScopeMarkdownToPlainText,
-} from "@/lib/sessions/specification-contracts";
-
 import type { ArtifactSourceAnchor } from "./source-anchor";
 
 export type AnchorMapping =
@@ -54,56 +49,4 @@ export function compareRevisionSources(before: string, after: string): RevisionC
     else append("added", right[j++]!);
   }
   return { kind: "line_diff", rows: result };
-}
-
-type RevisionBriefChange = { kind: "changed" | "added" | "removed"; excerpt: string };
-
-export function summarizeRevisionChanges(rows: readonly RevisionDiff[]) {
-  const changes: RevisionBriefChange[] = [];
-  let count = 0;
-  let added = "";
-  let removed = "";
-  const beforeSource = { first: true, acceptedScope: false };
-  const afterSource = { first: true, acceptedScope: false };
-
-  function briefText(text: string, source: typeof beforeSource) {
-    if (source.first) {
-      source.first = false;
-      source.acceptedScope = LEADING_ACCEPTED_SCOPE_DIRECTIVE.test(text);
-      if (source.acceptedScope) text = text.replace(LEADING_ACCEPTED_SCOPE_DIRECTIVE, "");
-    }
-    return source.acceptedScope ? specificationScopeMarkdownToPlainText(text) : text;
-  }
-
-  function finishChange() {
-    if (!added && !removed) return;
-    count += 1;
-    if (changes.length < 3) {
-      const text = (added || removed).trim();
-      const excerpt = text.match(/^[\s\S]{0,160}/u)?.[0] ?? "";
-      changes.push({
-        kind: added && removed ? "changed" : added ? "added" : "removed",
-        excerpt: excerpt.length < text.length ? `${excerpt}…` : excerpt,
-      });
-    }
-    added = "";
-    removed = "";
-  }
-
-  // Review Brief presents the human-facing Markdown. Source comparisons and
-  // selection anchors retain the complete artifact, including the receipt line.
-  for (const row of rows) {
-    if (row.kind === "added") {
-      added += briefText(row.text, afterSource);
-    } else if (row.kind === "removed") {
-      removed += briefText(row.text, beforeSource);
-    } else {
-      briefText(row.text, beforeSource);
-      briefText(row.text, afterSource);
-      finishChange();
-    }
-  }
-  finishChange();
-
-  return { changes, remaining: count - changes.length };
 }
