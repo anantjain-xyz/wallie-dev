@@ -51,8 +51,10 @@ begin
     raise exception 'An active workspace member must authorize plan auto-approval.' using errcode = '42501';
   end if;
   if not (plan_stage.anyone_can_approve
-    or cardinality(plan_stage.approver_member_ids) > 0 and p_actor_member_id = any(plan_stage.approver_member_ids)
-    or cardinality(plan_stage.approver_member_ids) = 0 and actor.role in ('owner', 'admin')) then
+    or coalesce(cardinality(plan_stage.approver_member_ids), 0) > 0
+      and p_actor_member_id = any(plan_stage.approver_member_ids)
+    or coalesce(cardinality(plan_stage.approver_member_ids), 0) = 0
+      and actor.role in ('owner', 'admin')) then
     raise exception 'This member is not authorized to approve the plan stage.' using errcode = '42501';
   end if;
 
