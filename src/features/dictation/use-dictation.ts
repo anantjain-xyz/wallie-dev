@@ -24,11 +24,18 @@ export type UseDictationResult = {
   elapsedSeconds: number;
   error: string | null;
   isBusy: boolean;
+  levels: number[];
   start: () => void;
   state: DictationState;
   stop: () => void;
   supported: boolean;
 };
+
+/** Bars in the live recording waveform. */
+export const DICTATION_WAVEFORM_BAR_COUNT = 16;
+
+const WAVEFORM_FRAME_MS = 60;
+const WAVEFORM_MIN_LEVEL = 0.15;
 
 const PREFERRED_MIME_TYPES = [
   "audio/webm;codecs=opus",
@@ -38,6 +45,20 @@ const PREFERRED_MIME_TYPES = [
 ];
 
 const subscribeToNothing = () => () => undefined;
+
+function emptyLevels() {
+  return Array.from({ length: DICTATION_WAVEFORM_BAR_COUNT }, () => 0);
+}
+
+type AudioContextConstructor = typeof AudioContext;
+
+function resolveAudioContextConstructor(): AudioContextConstructor | undefined {
+  if (typeof window === "undefined") return undefined;
+  return (
+    window.AudioContext ??
+    (window as unknown as { webkitAudioContext?: AudioContextConstructor }).webkitAudioContext
+  );
+}
 
 function isMediaRecorderAvailable() {
   return (
@@ -111,6 +132,7 @@ export function useDictation({
   const [state, setState] = useState<DictationState>("idle");
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [levels, setLevels] = useState<number[]>(emptyLevels);
 
   const stateRef = useRef<DictationState>("idle");
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -118,6 +140,10 @@ export function useDictation({
   const chunksRef = useRef<Blob[]>([]);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const autoStopRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const waveformFrameRef = useRef<number | null>(null);
+  const lastWaveformPaintRef = useRef(0);
   const startedAtRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
@@ -152,9 +178,78 @@ export function useDictation({
     stream?.getTracks().forEach((track) => track.stop());
   }, []);
 
+  const stopWaveform = useCallback(() => {
+    if (waveformFrameRef.current !== null) {
+      cancelAnimationFrame(waveformFrameRef.current);
+      waveformFrameRef.current = null;
+    }
+    analyserRef.current = null;
+    const context = audioContextRef.current;
+    audioContextRef.current = null;
+    if (context && context.state !== "closed") {
+      void context.close().catch(() => undefined);
+    }
+    if (mountedRef.current) setLevels(emptyLevels());
+  }, []);
+
+  const startWaveform = useCallback(
+    (stream: MediaStream) => {
+      stopWaveform();
+      if (!mountedRef.current) return;
+      setLevels(emptyLevels());
+
+      const AudioContextConstructor = resolveAudioContextConstructor();
+      if (!AudioContextConstructor) return;
+
+      let context: AudioContext | null = null;
+      let analyser: AnalyserNode;
+      try {
+        context = new AudioContextConstructor();
+        analyser = context.createAnalyser();
+        analyser.fftSize = 128;
+        analyser.smoothingTimeConstant = 0.65;
+        context.createMediaStreamSource(stream).connect(analyser);
+      } catch {
+        void context?.close().catch(() => undefined);
+        return;
+      }
+
+      audioContextRef.current = context;
+      analyserRef.current = analyser;
+      if (context.state === "suspended") {
+        void context.resume().catch(() => undefined);
+      }
+
+      const bins = new Uint8Array(analyser.frequencyBinCount);
+      const paint = () => {
+        const activeAnalyser = analyserRef.current;
+        if (!activeAnalyser) return;
+        waveformFrameRef.current = requestAnimationFrame(paint);
+        const now = performance.now();
+        if (now - lastWaveformPaintRef.current < WAVEFORM_FRAME_MS) return;
+        lastWaveformPaintRef.current = now;
+
+        activeAnalyser.getByteFrequencyData(bins);
+        const next = emptyLevels();
+        const step = bins.length / DICTATION_WAVEFORM_BAR_COUNT;
+        for (let bar = 0; bar < DICTATION_WAVEFORM_BAR_COUNT; bar += 1) {
+          const start = Math.floor(bar * step);
+          const end = Math.max(start + 1, Math.floor((bar + 1) * step));
+          let sum = 0;
+          for (let index = start; index < end; index += 1) sum += bins[index] ?? 0;
+          next[bar] = Math.min(1, Math.max(WAVEFORM_MIN_LEVEL, sum / (end - start) / 255));
+        }
+        if (mountedRef.current) setLevels(next);
+      };
+      paint();
+    },
+    [stopWaveform],
+  );
+
   const teardownRecording = useCallback(
     ({ discard }: { discard: boolean }) => {
       clearTimers();
+      stopWaveform();
       if (discard) chunksRef.current = [];
       const recorder = recorderRef.current;
       recorderRef.current = null;
@@ -169,7 +264,7 @@ export function useDictation({
       }
       releaseStream();
     },
-    [clearTimers, releaseStream],
+    [clearTimers, releaseStream, stopWaveform],
   );
 
   const transcribe = useCallback(
@@ -296,6 +391,7 @@ export function useDictation({
     recorder.onstop = () => {
       const chunks = chunksRef.current;
       chunksRef.current = [];
+      stopWaveform();
       releaseStream();
       clearTimers();
       setElapsedSeconds(0);
@@ -324,6 +420,7 @@ export function useDictation({
 
     startedAtRef.current = Date.now();
     updateState("recording");
+    startWaveform(stream);
     intervalRef.current = setInterval(() => {
       setElapsedSeconds(Math.floor((Date.now() - startedAtRef.current) / 1000));
     }, 1_000);
@@ -332,7 +429,9 @@ export function useDictation({
     clearTimers,
     maxDurationMs,
     releaseStream,
+    startWaveform,
     stop,
+    stopWaveform,
     supported,
     teardownRecording,
     transcribe,
@@ -365,8 +464,9 @@ export function useDictation({
       }
       chunksRef.current = [];
       releaseStream();
+      stopWaveform();
     };
-  }, [clearTimers, releaseStream]);
+  }, [clearTimers, releaseStream, stopWaveform]);
 
   return {
     cancel,
@@ -374,6 +474,7 @@ export function useDictation({
     elapsedSeconds,
     error,
     isBusy,
+    levels,
     start: () => void start(),
     state,
     stop,

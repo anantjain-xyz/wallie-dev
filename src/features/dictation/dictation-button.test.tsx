@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DictationAvailabilityProvider } from "@/components/dictation/dictation-availability-context";
 import { DictationButton } from "@/features/dictation/dictation-button";
+import { DICTATION_WAVEFORM_BAR_COUNT } from "@/features/dictation/use-dictation";
 
 class FakeMediaRecorder {
   static isTypeSupported = vi.fn(() => true);
@@ -105,6 +106,19 @@ describe("DictationButton", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /Dictate/i })).toBeEnabled());
     expect(fetchMock).not.toHaveBeenCalled();
     expect(trackStop).toHaveBeenCalled();
+  });
+
+  it("renders a live waveform beside the timer while recording", async () => {
+    renderButton();
+
+    fireEvent.click(screen.getByRole("button", { name: /Dictate/i }));
+    await screen.findByRole("button", { name: "Stop" });
+
+    const waveform = document.querySelector("[data-dictation-waveform]");
+    expect(waveform).toBeInTheDocument();
+    expect(waveform?.querySelectorAll("[data-dictation-bar]")).toHaveLength(
+      DICTATION_WAVEFORM_BAR_COUNT,
+    );
   });
 
   it("shows a permission error inline", async () => {

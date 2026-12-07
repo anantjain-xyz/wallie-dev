@@ -3,7 +3,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useDictation } from "@/features/dictation/use-dictation";
+import { useDictation, DICTATION_WAVEFORM_BAR_COUNT } from "@/features/dictation/use-dictation";
 
 class FakeMediaRecorder {
   static isTypeSupported = vi.fn(() => true);
@@ -62,6 +62,69 @@ describe("useDictation", () => {
       useDictation({ onTranscript: vi.fn(), workspaceId: "ws-1" }),
     );
     expect(result.current.supported).toBe(false);
+  });
+
+  it("exposes a zeroed waveform that clears after recording stops", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ text: "a note" })));
+    const { result } = renderHook(() =>
+      useDictation({ onTranscript: vi.fn(), workspaceId: "ws-1" }),
+    );
+
+    expect(result.current.levels).toHaveLength(DICTATION_WAVEFORM_BAR_COUNT);
+
+    act(() => {
+      result.current.start();
+    });
+    await waitFor(() => expect(result.current.state).toBe("recording"));
+
+    act(() => {
+      result.current.stop();
+    });
+    await waitFor(() => expect(result.current.state).toBe("idle"));
+    expect(result.current.levels.every((level) => level === 0)).toBe(true);
+  });
+
+  it("drives the waveform from the microphone analyser", async () => {
+    const getByteFrequencyData = vi.fn((target: Uint8Array) => target.fill(200));
+    const analyser = {
+      connect: vi.fn(),
+      fftSize: 0,
+      frequencyBinCount: 64,
+      getByteFrequencyData,
+      smoothingTimeConstant: 0,
+    };
+    const context = {
+      close: vi.fn().mockResolvedValue(undefined),
+      createAnalyser: vi.fn(() => analyser),
+      createMediaStreamSource: vi.fn(() => ({ connect: vi.fn() })),
+      resume: vi.fn().mockResolvedValue(undefined),
+      state: "running",
+    };
+    const AudioContextMock = vi.fn(function AudioContextMock() {
+      return context;
+    });
+    vi.stubGlobal("AudioContext", AudioContextMock);
+    Object.defineProperty(window, "AudioContext", {
+      configurable: true,
+      value: AudioContextMock,
+    });
+    vi.stubGlobal(
+      "requestAnimationFrame",
+      vi.fn(() => 1),
+    );
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    vi.stubGlobal("fetch", vi.fn().mockReturnValue(new Promise(() => undefined)));
+
+    const { result } = renderHook(() =>
+      useDictation({ onTranscript: vi.fn(), workspaceId: "ws-1" }),
+    );
+
+    act(() => {
+      result.current.start();
+    });
+    await waitFor(() => expect(result.current.state).toBe("recording"));
+    await waitFor(() => expect(getByteFrequencyData).toHaveBeenCalled());
+    expect(result.current.levels.some((level) => level > 0)).toBe(true);
   });
 
   it("records, then transcribes on stop", async () => {

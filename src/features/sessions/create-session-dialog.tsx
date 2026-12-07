@@ -2170,14 +2170,6 @@ function CreateSessionDialogBody({
                             Link Linear issue
                           </button>
                         ) : null}
-                        {showDictation ? (
-                          <DictationButton
-                            active={open}
-                            disabled={dialogDisabled}
-                            onBusyChange={setDictationBusy}
-                            onTranscript={handleDictationTranscript}
-                          />
-                        ) : null}
                       </>
                     }
                     disabled={dialogDisabled || !scopeOptionsReady}
@@ -2186,6 +2178,16 @@ function CreateSessionDialogBody({
                     onFiles={handleImageFiles}
                     onRemove={(clientId) => void handleRemoveImage(clientId)}
                     onRetry={handleRetryImage}
+                    trailingActions={
+                      showDictation ? (
+                        <DictationButton
+                          active={open}
+                          disabled={dialogDisabled}
+                          onBusyChange={setDictationBusy}
+                          onTranscript={handleDictationTranscript}
+                        />
+                      ) : null
+                    }
                   />
                 ) : null}
               </div>

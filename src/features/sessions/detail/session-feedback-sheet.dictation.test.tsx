@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { useRef, useState } from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -141,6 +141,24 @@ describe("SessionFeedbackSheet dictation", () => {
   it("shows the Dictate control for the feedback textarea", async () => {
     render(<Harness />);
     expect(await screen.findByRole("button", { name: /Dictate/i })).toBeInTheDocument();
+  });
+
+  it("keeps Dictate inside the docked right sidebar on wide viewports", async () => {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((query: string) => ({
+        addEventListener: vi.fn(),
+        matches: query === "(min-width: 48rem)",
+        media: query,
+        removeEventListener: vi.fn(),
+      })),
+    );
+    render(<Harness />);
+
+    const drawer = await screen.findByRole("dialog", { name: /Request changes/ });
+    expect(drawer).toHaveAttribute("data-wallie-docked-drawer");
+    expect(drawer).not.toHaveClass("ui-dialog-sheet");
+    expect(within(drawer).getByRole("button", { name: /Dictate/i })).toBeVisible();
   });
 
   it("hides the Dictate control when disabled", async () => {

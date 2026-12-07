@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -139,11 +139,14 @@ describe("CreateSessionDialog dictation", () => {
     document.body.removeAttribute("style");
   });
 
-  it("shows the Dictate control beside Add images when configured", async () => {
+  it("separates the Dictate control from the attach actions on the right", async () => {
     renderDialog(true);
 
     expect(await screen.findByLabelText("Add images")).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: /Dictate/i })).toBeInTheDocument();
+    const trailing = document.querySelector<HTMLElement>("[data-composer-trailing]");
+    expect(trailing).not.toBeNull();
+    expect(within(trailing as HTMLElement).getByRole("button", { name: /Dictate/i })).toBeVisible();
+    expect(within(trailing as HTMLElement).queryByLabelText("Add images")).toBeNull();
   });
 
   it("hides the Dictate control when dictation is disabled", async () => {
