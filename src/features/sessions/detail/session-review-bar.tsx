@@ -686,7 +686,12 @@ export function SessionReviewBar({
         {mode.kind === "reviewable" &&
         !phaseActionBusy &&
         (artifactUnverified || (mode.canApprove && sessionId && approvalBlocked)) ? (
-          <div className="mb-2 flex flex-wrap items-center gap-x-3 text-xs text-muted [overflow-wrap:anywhere]">
+          <div
+            className={cn(
+              "mb-2 flex flex-wrap items-center gap-x-3 text-xs text-muted [overflow-wrap:anywhere]",
+              reviewLayout.decisionStatus,
+            )}
+          >
             {artifactUnverified ? (
               <span role="status">Checking the displayed artifact…</span>
             ) : approvalReview.error || !approvalReview.value || blockingCount > 0 ? (
