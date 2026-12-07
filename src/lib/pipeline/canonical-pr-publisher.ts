@@ -4,7 +4,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database, Tables } from "@/lib/supabase/database.types";
 import { CanonicalPrApiError, createCanonicalPrApi } from "./canonical-pr-api";
+import { mergeManagedPrBody } from "./canonical-pr-body";
 import { CanonicalRefConflictError, promoteCanonicalRefsWithWorkspace } from "./canonical-pr-git";
+import { loadCanonicalPrBody } from "./canonical-pr-summary";
 import { resolveSourceDeliveryRepository } from "./source-delivery";
 import { withSourceGitSandbox } from "./source-delivery-sandbox";
 
@@ -142,6 +144,7 @@ export async function publishCanonicalPullRequest(
   );
   await assertClaim();
   if (!pr) pr = await api.find();
+  const managedBody = await loadCanonicalPrBody(admin, operation, signal);
   if (!pr) {
     const { data: session, error: sessionError } = await admin
       .from("sessions")
@@ -168,7 +171,9 @@ export async function publishCanonicalPullRequest(
     try {
       pr = await api.create({
         title: session.title.slice(0, 256),
-        body: `Wallie session ${operation.session_id}\n\nAccepted checkpoint: ${operation.checkpoint_run_id}`,
+        body:
+          managedBody ??
+          `Wallie session ${operation.session_id}\n\nAccepted checkpoint: ${operation.checkpoint_run_id}`,
       });
     } catch (error) {
       // A failed response is not proof that POST failed. Find closed PRs too.
@@ -180,6 +185,20 @@ export async function publishCanonicalPullRequest(
         throw error;
       }
       if (!pr) throw error;
+    }
+  } else if (managedBody) {
+    const nextBody = mergeManagedPrBody(pr.body, managedBody);
+    if (nextBody !== pr.body) {
+      try {
+        await assertClaim();
+        pr = await api.updateBody(pr.number, nextBody);
+      } catch (error) {
+        // The PR already exists and its refs are promoted. A body refresh is
+        // best-effort and must never rewrite accepted publication evidence.
+        if (error instanceof CanonicalPrApiError && error.code === "pr_request_aborted")
+          signal.throwIfAborted();
+        console.warn("Canonical PR body update failed.", { operationId: operation.id });
+      }
     }
   }
   // Reserve a shared observation token BEFORE the authoritative final GET.

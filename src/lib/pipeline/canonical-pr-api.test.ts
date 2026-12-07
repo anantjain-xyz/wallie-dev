@@ -8,6 +8,7 @@ const branch = "wallie/sessions/session/epoch-1";
 type ProviderPr = {
   number: number;
   html_url: string;
+  body?: string | null;
   state: "open" | "closed";
   draft: boolean;
   merged_at: string | null;
@@ -81,6 +82,7 @@ it.each([
       state: state.expected,
       draft: false,
       headSha: olderSha,
+      body: "",
       updatedAt: "2026-11-05T12:00:00Z",
     });
     const url = new URL(String(fetch.mock.calls[0][0]));
@@ -538,5 +540,26 @@ it("does not authorize clearing a previous creation arm when factory configurati
     outcome = error;
   }
   expect(outcome).toMatchObject({ code: "pr_invalid_input", retryCreationSafe: false });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("updates only the pull request body with a pinned identity receipt", async () => {
+  const { api, fetch } = setup([pr({ body: "managed wallie block" })]);
+  expect(await api.updateBody(42, "managed wallie block")).toMatchObject({
+    number: 42,
+    body: "managed wallie block",
+  });
+  expect(fetch).toHaveBeenCalledOnce();
+  const [url, init] = fetch.mock.calls[0]!;
+  expect(String(url)).toBe("https://api.github.com/repos/acme/app/pulls/42");
+  expect(init).toMatchObject({
+    method: "PATCH",
+    body: JSON.stringify({ body: "managed wallie block" }),
+  });
+});
+
+it("rejects an unsafe body update identity before any request", async () => {
+  const { api, fetch } = setup();
+  await expect(api.updateBody(0, "body")).rejects.toMatchObject({ code: "pr_invalid_input" });
   expect(fetch).not.toHaveBeenCalled();
 });

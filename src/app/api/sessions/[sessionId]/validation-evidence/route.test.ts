@@ -17,6 +17,7 @@ import { GET } from "./route";
 import { GET as downloadAsset } from "./assets/[assetId]/route";
 import { GET as downloadBrowserAsset } from "./browser-assets/[assetId]/route";
 import { GET as downloadBrowserVideo } from "./browser-videos/[assetId]/route";
+import { GET as downloadVisualProof } from "./visual-proofs/[assetId]/route";
 
 const sessionId = "11111111-1111-4111-8111-111111111111";
 const workspaceId = "22222222-2222-4222-8222-222222222222";
@@ -52,6 +53,23 @@ const screenshot = {
   sha256: createHash("sha256").update(png).digest("hex"),
   content_type: "image/png",
   size_bytes: png.length,
+};
+
+const visualProofId = "99999999-9999-4999-8999-999999999999";
+const visualProof = {
+  id: visualProofId,
+  workspace_id: workspaceId,
+  session_id: sessionId,
+  run_id: runId,
+  evidence_key: "e2e/desktop",
+  label: "desktop",
+  storage_path: `${workspaceId}/${runId}/visual-proofs/${visualProofId}.png`,
+  sha256: createHash("sha256").update(png).digest("hex"),
+  content_type: "image/png",
+  size_bytes: png.length,
+  width_px: 1,
+  height_px: 1,
+  created_at: "2026-11-20T09:30:00.000Z",
 };
 
 type Row = Record<string, unknown>;
@@ -130,6 +148,11 @@ const download = (ids: { sessionId?: string; assetId?: string } = {}, artifact?:
       params: Promise.resolve({ sessionId, assetId, ...ids }),
     },
   );
+
+const downloadProof = (id = visualProofId, query = "") =>
+  downloadVisualProof(new Request(`https://wallie.test/evidence/visual-proof${query}`), {
+    params: Promise.resolve({ sessionId, assetId: id }),
+  });
 
 const downloadScreenshot = (id = screenshotId, query = "") =>
   downloadBrowserAsset(new Request(`https://wallie.test/evidence/browser-asset${query}`), {
@@ -216,6 +239,8 @@ beforeEach(() => {
     session_validation_assets: [{ ...asset }],
     session_browser_verification_assets: [{ ...screenshot }],
     session_browser_asset_withholdings: [],
+    session_visual_proof_assets: [{ ...visualProof }],
+    session_visual_proof_withholdings: [],
     session_browser_verification_receipts: [],
     session_validation_plans: [
       { run_id: runId, workspace_id: workspaceId, session_id: sessionId, commit_sha: commitSha },
@@ -293,8 +318,28 @@ describe("validation evidence metadata", () => {
 
   it("handles sessions with no execution evidence without inventing validation", async () => {
     rows.session_validation_evidence = [];
-    expect(await (await list()).json()).toEqual({ evidence: [], assets: [], browserEvidence: [] });
+    expect(await (await list()).json()).toEqual({
+      evidence: [],
+      assets: [],
+      browserEvidence: [],
+      visualProofs: [],
+    });
     expect(calls.some((call) => call.table === "session_validation_assets")).toBe(false);
+  });
+
+  it("returns only exact-run visual proof manifests with authenticated links", async () => {
+    const response = await list(sessionId, browserSelection);
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.visualProofs).toEqual([
+      expect.objectContaining({
+        id: visualProofId,
+        evidence_key: "e2e/desktop",
+        commitSha,
+        downloadUrl: `/api/sessions/${sessionId}/validation-evidence/visual-proofs/${visualProofId}`,
+      }),
+    ]);
+    expect(body.visualProofs[0]).not.toHaveProperty("storage_path");
   });
 
   it("rejects malformed session ids before opening an authenticated client", async () => {
@@ -920,5 +965,35 @@ describe("exact browser recording evidence", () => {
     expect(denied.headers.get("content-disposition")).toBeNull();
     expect(denied.headers.get("content-type")).toMatch(/^application\/json/);
     expect(mocks.download).toHaveBeenCalledOnce();
+  });
+});
+
+describe("visual proof downloads", () => {
+  it("returns verified private PNG bytes for the exact artifact scope", async () => {
+    mocks.readStream.mockImplementationOnce(async () => ({
+      data: new Blob([png]).stream(),
+      error: null,
+    }));
+    const response = await downloadProof(visualProofId, browserSelection);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("image/png");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(png);
+  });
+
+  it("withholds expired visual proof bytes while keeping the manifest", async () => {
+    rows.session_visual_proof_withholdings.push({
+      asset_id: visualProofId,
+      state: "expired",
+      recorded_at: "2026-11-20T09:30:00.000Z",
+      purged_at: null,
+    });
+    await expectWithheld(await downloadProof(visualProofId, browserSelection), "expired");
+  });
+
+  it("does not serve a visual proof for another artifact checkpoint", async () => {
+    rows.session_git_checkpoints = [];
+    expect((await downloadProof(visualProofId, browserSelection)).status).toBe(409);
   });
 });

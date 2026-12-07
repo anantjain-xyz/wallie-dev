@@ -23,6 +23,7 @@ import { recordBrowserVerification } from "./browser-service";
 import type { captureValidationEvidence } from "./capture";
 import { VALIDATION_EVIDENCE_BUCKET, type ValidationPlan } from "./contracts";
 import { pinValidationPlan } from "./plan";
+import { visualProofPath } from "./visual-proof-assets";
 
 export { VALIDATION_EVIDENCE_BUCKET } from "./contracts";
 type CapturedEvidence = Awaited<ReturnType<typeof captureValidationEvidence>>;
@@ -96,6 +97,18 @@ export async function persistValidationEvidence(input: {
     contentType: string;
     sizeBytes: number;
   }> = [];
+  const visualProofManifests: Array<{
+    id: string;
+    evidenceKey: string;
+    label: string;
+    storagePath: string;
+    sha256: string;
+    contentType: string;
+    sizeBytes: number;
+    widthPx: number;
+    heightPx: number;
+    required: boolean;
+  }> = [];
   async function uploadAssets(
     assets: CapturedEvidence["assets"],
     uploadSignal: AbortSignal | undefined,
@@ -134,11 +147,56 @@ export async function persistValidationEvidence(input: {
       });
     }
   }
+  async function uploadVisualProofs(
+    proofs: CapturedEvidence["visualProofs"],
+    uploadSignal: AbortSignal | undefined,
+  ) {
+    for (const proof of proofs) {
+      signal?.throwIfAborted();
+      if (uploadSignal?.aborted) break;
+      const storagePath = visualProofPath(workspaceId, runId, proof.id);
+      try {
+        const { error } = await untilAbort(
+          () =>
+            uploadWorkspaceObject(admin, {
+              bucket: VALIDATION_EVIDENCE_BUCKET,
+              bytes: proof.bytes,
+              contentType: "image/png",
+              path: storagePath,
+              workspaceId,
+              signal: uploadSignal,
+            }),
+          uploadSignal,
+        );
+        if (error) throw new Error("Upload unavailable.");
+      } catch {
+        signal?.throwIfAborted();
+        continue;
+      }
+      visualProofManifests.push({
+        id: proof.id,
+        evidenceKey: proof.key,
+        label: proof.label,
+        storagePath,
+        sha256: createHash("sha256").update(proof.bytes).digest("hex"),
+        contentType: "image/png",
+        sizeBytes: proof.bytes.length,
+        widthPx: proof.width,
+        heightPx: proof.height,
+        required: proof.required,
+      });
+    }
+  }
   if (finalizationDeadlineMs === undefined) {
     await uploadAssets(evidence.assets, signal);
+    await uploadVisualProofs(evidence.visualProofs, signal);
   } else {
     await uploadAssets(
       evidence.assets.filter((asset) => asset.required),
+      signal,
+    );
+    await uploadVisualProofs(
+      evidence.visualProofs.filter((proof) => proof.required),
       signal,
     );
     const now = Date.now();
@@ -149,6 +207,10 @@ export async function persistValidationEvidence(input: {
     );
     await uploadAssets(
       evidence.assets.filter((asset) => !asset.required),
+      optional.signal,
+    );
+    await uploadVisualProofs(
+      evidence.visualProofs.filter((proof) => !proof.required),
       optional.signal,
     );
   }
@@ -191,7 +253,34 @@ export async function persistValidationEvidence(input: {
       ...(errorCode ? { errorCode } : {}),
     });
   }
-  return missing.size === 0;
+  const missingVisualProofs = new Set(
+    evidence.visualProofs
+      .filter(
+        (proof) => proof.required && !visualProofManifests.some((entry) => entry.id === proof.id),
+      )
+      .map((proof) => proof.key),
+  );
+  if (visualProofManifests.length) {
+    const visualRequest = admin.rpc("record_session_visual_proofs", {
+      p_run_id: runId,
+      p_commit_sha: evidence.commitSha,
+      p_validation_tree_sha: evidence.treeSha,
+      p_visual_proofs: visualProofManifests as unknown as Json,
+    });
+    const visual = await untilAbort(
+      () => (signal ? visualRequest.abortSignal(signal) : visualRequest),
+      signal,
+    );
+    if (visual.error) {
+      const errorCode = safeDatabaseErrorCode(visual.error);
+      throw new ValidationDiagnosticError("Visual proof evidence could not be recorded.", {
+        stage: "persist",
+        failure: "evidence_persist_failed",
+        ...(errorCode ? { errorCode } : {}),
+      });
+    }
+  }
+  return missing.size === 0 && missingVisualProofs.size === 0;
 }
 
 type ValidationHandoff = {
@@ -458,6 +547,7 @@ export async function validateCheckpoint(input: {
       // Mark every earlier receipt stale even if a command reported exit zero.
       evidence.records = evidence.records.map((record) => ({ ...record, status: "stale" }));
       evidence.commitSha = checkpoint.headSha;
+      evidence.visualProofs = [];
       try {
         const process = await input.sandbox.exec("git", ["rev-parse", "--verify", "HEAD^{tree}"], {
           env: { GIT_NO_REPLACE_OBJECTS: "1" },

@@ -93,9 +93,20 @@ export type ValidationEvidenceAsset = {
   contentType: string;
 };
 
+export type CapturedVisualProof = {
+  id: string;
+  key: string;
+  label: string;
+  required: boolean;
+  bytes: Buffer;
+  width: number;
+  height: number;
+};
+
 export type CapturedValidationEvidence = {
   commitSha: string;
   treeSha: string;
   records: ValidationEvidenceRecord[];
   assets: ValidationEvidenceAsset[];
+  visualProofs: CapturedVisualProof[];
 };

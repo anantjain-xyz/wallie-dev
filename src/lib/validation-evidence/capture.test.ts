@@ -424,7 +424,7 @@ describe("trusted validation capture", { timeout: 20_000 }, () => {
     const { sandbox, plan, sha } = await fixture();
     const captured = await captureValidationEvidence({ sandbox, plan, commitSha: sha });
     expect(captured.records).toEqual([]);
-    expect(captured.assets).toEqual([]);
+    expect(captured.assets.filter((asset) => asset.kind !== "log")).toEqual([]);
     expect(captured.treeSha).toMatch(/^[a-f0-9]{40}$/);
   });
 
@@ -499,7 +499,7 @@ describe("trusted validation capture", { timeout: 20_000 }, () => {
         exitCode: null,
         missingRequiredReports: ["detached/results"],
       });
-      expect(captured.assets).toEqual([]);
+      expect(captured.assets.filter((asset) => asset.kind !== "log")).toEqual([]);
     } finally {
       // A setsid descendant escapes the command's process group. In production
       // the provider sandbox teardown owns it; this local adapter must reap it.
@@ -918,5 +918,55 @@ describe("evidence contracts and redaction", () => {
     expect(redacted).not.toContain("$API_KEY");
     expect(redacted).not.toContain("another-token");
     expect(redacted).not.toContain("private material");
+  });
+});
+
+describe("harness-captured visual proof reports", { timeout: 20_000 }, () => {
+  const png =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMQVDIGAACuAGcVHqFfAAAAAElFTkSuQmCC";
+  const screenshotReport = {
+    key: "desktop",
+    path: "desktop.png",
+    kind: "screenshot" as const,
+    required: true,
+  };
+
+  it("sanitizes a full-page PNG into a separate visual proof collection", async () => {
+    const script = `require('node:fs').writeFileSync(process.env.WALLIE_EVIDENCE_DIR + '/desktop.png', Buffer.from('${png}','base64'))`;
+    const { sandbox, sha, plan } = await fixture([
+      command("e2e", `node -e ${shellQuote(script)}`, [screenshotReport]),
+    ]);
+    const captured = await captureValidationEvidence({ sandbox, commitSha: sha, plan });
+    expect(captured.records[0]).toMatchObject({
+      key: "e2e",
+      status: "passed",
+      reportKeys: [],
+      missingRequiredReports: [],
+    });
+    expect(captured.assets.filter((asset) => asset.kind !== "log")).toEqual([]);
+    expect(captured.visualProofs).toHaveLength(1);
+    expect(captured.visualProofs[0]).toMatchObject({
+      key: "e2e/desktop",
+      label: "desktop",
+      required: true,
+      width: 1,
+      height: 1,
+    });
+    expect(captured.visualProofs[0]!.bytes.subarray(0, 8)).toEqual(
+      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    );
+  });
+
+  it("fails a required screenshot report that is not a PNG", async () => {
+    const script = `require('node:fs').writeFileSync(process.env.WALLIE_EVIDENCE_DIR + '/desktop.png', 'not a png')`;
+    const { sandbox, sha, plan } = await fixture([
+      command("e2e", `node -e ${shellQuote(script)}`, [screenshotReport]),
+    ]);
+    const captured = await captureValidationEvidence({ sandbox, commitSha: sha, plan });
+    expect(captured.visualProofs).toEqual([]);
+    expect(captured.records[0]).toMatchObject({
+      status: "failed",
+      missingRequiredReports: ["e2e/desktop"],
+    });
   });
 });

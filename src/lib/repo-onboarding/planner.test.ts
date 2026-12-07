@@ -114,19 +114,18 @@ describe("repository onboarding planner", () => {
     ]);
   });
 
-  it("documents screenshot commits as temporary proof artifacts that must be reverted", () => {
+  it("routes visual proofs through the validation plan instead of screenshot commits", () => {
     const screenshotSkill = DEFAULT_WALLIE_SKILLS.find((skill) => skill.name === "screenshot");
     expect(screenshotSkill).toBeDefined();
     const content = screenshotSkill!.content;
 
-    expect(content).toContain("never be part of the final PR diff");
-    expect(content).toContain("one `Screenshot proof` link");
-    expect(content).toContain("Do not list or embed each screenshot file");
-    expect(content).toContain("github.com/<owner>/<repo>/commit/<screenshot-commit-sha>");
-    expect(content).toContain("git revert <screenshot-commit-sha>");
-    expect(content).not.toContain("commit-SHA raw GitHub URLs");
-    expect(content).not.toContain("git push --force-with-lease");
-    expect(WALLIE_AGENTS_INSTRUCTIONS).toContain("never leave them in the final PR diff");
+    expect(content).toContain("Do not commit screenshots");
+    expect(content).toContain("$WALLIE_EVIDENCE_DIR");
+    expect(content).toContain("kind");
+    expect(content).not.toContain("git revert");
+    expect(content).toContain("Do not push branches");
+    expect(content).not.toContain("raw.githubusercontent.com");
+    expect(WALLIE_AGENTS_INSTRUCTIONS).toContain("never commit screenshots");
   });
 
   it("documents PR feedback sweeps as bot and human review loops", () => {

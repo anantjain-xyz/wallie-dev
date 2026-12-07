@@ -43,6 +43,7 @@ const evidence = () => ({
   commitSha: sha,
   treeSha: tree,
   records: [record()],
+  visualProofs: [],
   assets: [
     {
       id: "33333333-3333-4333-8333-333333333333",
@@ -293,6 +294,49 @@ describe("durable validation evidence", () => {
     expect(mocks.capture).not.toHaveBeenCalled();
     expect(admin.rpc).not.toHaveBeenCalled();
   });
+  it("uploads sanitized visual proofs to their private path and records manifests", async () => {
+    const admin = adminMock();
+    const proof = {
+      id: "77777777-7777-4777-8777-777777777777",
+      key: "e2e/desktop",
+      label: "desktop",
+      required: true,
+      bytes: Buffer.from("png bytes"),
+      width: 1280,
+      height: 900,
+    };
+    await persistValidationEvidence({
+      admin: admin as never,
+      workspaceId: "ws",
+      runId: "run",
+      evidence: { ...evidence(), visualProofs: [proof] },
+    });
+    expect(mocks.upload).toHaveBeenCalledWith(
+      admin,
+      expect.objectContaining({
+        bucket: "session-validation-evidence",
+        path: `ws/run/visual-proofs/${proof.id}.png`,
+        bytes: proof.bytes,
+        contentType: "image/png",
+      }),
+    );
+    expect(admin.rpc).toHaveBeenCalledWith("record_session_visual_proofs", {
+      p_run_id: "run",
+      p_commit_sha: sha,
+      p_validation_tree_sha: tree,
+      p_visual_proofs: [
+        expect.objectContaining({
+          id: proof.id,
+          evidenceKey: proof.key,
+          storagePath: `ws/run/visual-proofs/${proof.id}.png`,
+          widthPx: 1280,
+          heightPx: 900,
+          contentType: "image/png",
+        }),
+      ],
+    });
+  });
+
   it("uploads redacted bytes with immutable workspace identity and hashes the persisted bytes", async () => {
     const admin = adminMock();
     await persistValidationEvidence({

@@ -21,6 +21,7 @@ import type { RunArtifactAvailability, RunArtifactKind } from "./run-artifacts-c
 import { BrowserScreenshotInspector } from "./browser-screenshot-evidence";
 import { BrowserVideoInspector } from "./browser-video-evidence";
 import { EvidenceDisclosureButton } from "./evidence-disclosure-button";
+import { VisualProofsInspector } from "./visual-proofs-evidence";
 
 const KINDS = {
   stage_markdown: "Agent-authored output",
@@ -135,6 +136,7 @@ export function ArtifactEvidenceInspector({ source }: { source: ArtifactEvidence
       <ScopedArtifactEvidence source={source} />
       {browserSource ? (
         <>
+          <VisualProofsInspector {...browserSource} />
           <BrowserScreenshotInspector {...browserSource} />
           <BrowserVideoInspector {...browserSource} />
         </>

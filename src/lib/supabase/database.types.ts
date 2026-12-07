@@ -9209,6 +9209,111 @@ export type Database = {
           },
         ]
       }
+      session_visual_proof_assets: {
+        Row: {
+          content_type: string
+          created_at: string
+          evidence_key: string
+          height_px: number
+          id: string
+          label: string
+          run_id: string
+          session_id: string
+          sha256: string
+          size_bytes: number
+          storage_path: string
+          width_px: number
+          workspace_id: string
+        }
+        Insert: {
+          content_type: string
+          created_at?: string
+          evidence_key: string
+          height_px: number
+          id: string
+          label: string
+          run_id: string
+          session_id: string
+          sha256: string
+          size_bytes: number
+          storage_path: string
+          width_px: number
+          workspace_id: string
+        }
+        Update: {
+          content_type?: string
+          created_at?: string
+          evidence_key?: string
+          height_px?: number
+          id?: string
+          label?: string
+          run_id?: string
+          session_id?: string
+          sha256?: string
+          size_bytes?: number
+          storage_path?: string
+          width_px?: number
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "session_visual_proof_assets_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "session_validation_evidence"
+            referencedColumns: ["run_id"]
+          },
+          {
+            foreignKeyName: "session_visual_proof_assets_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "session_visual_proof_assets_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      session_visual_proof_withholdings: {
+        Row: {
+          asset_id: string
+          cleanup_available_at: string
+          cleanup_claim_id: string | null
+          purged_at: string | null
+          recorded_at: string
+          state: string
+        }
+        Insert: {
+          asset_id: string
+          cleanup_available_at?: string
+          cleanup_claim_id?: string | null
+          purged_at?: string | null
+          recorded_at?: string
+          state: string
+        }
+        Update: {
+          asset_id?: string
+          cleanup_available_at?: string
+          cleanup_claim_id?: string | null
+          purged_at?: string | null
+          recorded_at?: string
+          state?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "session_visual_proof_withholdings_asset_id_fkey"
+            columns: ["asset_id"]
+            isOneToOne: true
+            referencedRelation: "session_visual_proof_assets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sessions: {
         Row: {
           archived_at: string | null
@@ -11997,6 +12102,14 @@ export type Database = {
           storage_path: string
         }[]
       }
+      claim_visual_proof_purges: {
+        Args: { p_limit?: number }
+        Returns: {
+          asset_id: string
+          claim_id: string
+          storage_path: string
+        }[]
+      }
       claim_run_export: {
         Args: never
         Returns: {
@@ -12132,6 +12245,10 @@ export type Database = {
       complete_run_export: {
         Args: { p_export_id: string; p_lease_token: string }
         Returns: boolean
+      }
+      complete_visual_proof_purges: {
+        Args: { p_claim_ids: string[] }
+        Returns: number
       }
       complete_session_job_attempt: {
         Args: { p_attempt_count: number; p_job_id: string; p_run_id: string }
@@ -15383,6 +15500,10 @@ export type Database = {
           transcripts_expired: number
         }[]
       }
+      mark_expired_visual_proofs: {
+        Args: { p_item_limit?: number; p_workspace_limit?: number }
+        Returns: number
+      }
       open_factory_benchmark_replay_execution: {
         Args: {
           p_actor_user_id: string
@@ -17039,6 +17160,15 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      record_session_visual_proofs: {
+        Args: {
+          p_commit_sha: string
+          p_run_id: string
+          p_validation_tree_sha: string
+          p_visual_proofs: Json
+        }
+        Returns: number
       }
       record_workspace_resource_operation: {
         Args: { p_operation_id: string; p_resource_id: string }
