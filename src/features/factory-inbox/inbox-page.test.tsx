@@ -25,6 +25,11 @@ vi.mock("@/features/wallie/realtime-recovery-context", () => ({
   useRealtimeRecovery: () => ({ recovery }),
 }));
 
+const reportPendingCounts = vi.hoisted(() => vi.fn());
+vi.mock("@/features/factory-inbox/inbox-pending-context", () => ({
+  useOptionalPendingInbox: () => ({ reportVerifiedCounts: reportPendingCounts }),
+}));
+
 const workspaceId = "11111111-1111-4111-8111-111111111111";
 const factoryId = "22222222-2222-4222-8222-222222222222";
 const stageId = "33333333-3333-4333-8333-333333333333";
@@ -665,4 +670,25 @@ describe("FactoryInboxPage", () => {
     await act(() => refresh);
     expect(screen.getByRole("heading", { name: review.title })).toBeVisible();
   });
+
+  it.each([false, true])(
+    "syncs verified all-factory counts into the shared pending inbox (All: %s)",
+    async (allFactories) => {
+      const snapshot = {
+        items: [review],
+        counts: { review: 2, clarification: 1 },
+        nextCursor: null,
+      };
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(snapshot));
+      renderInbox(snapshot, happenedAt, { allFactories });
+
+      await act(() => recoverySource().refresh(new AbortController().signal));
+
+      if (allFactories) {
+        expect(reportPendingCounts).toHaveBeenCalledWith({ review: 2, clarification: 1 });
+      } else {
+        expect(reportPendingCounts).not.toHaveBeenCalled();
+      }
+    },
+  );
 });

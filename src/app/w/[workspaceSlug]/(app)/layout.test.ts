@@ -1,8 +1,10 @@
-import type { ReactElement } from "react";
+import { Children, type ReactElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({
   AppShell: vi.fn(() => null),
+  InboxFaviconBadge: vi.fn(() => null),
+  InboxPendingProvider: vi.fn(({ children }: { children: ReactNode }) => children),
   loadWorkspaceFactoryOptions: vi.fn(),
   loadWorkspaceLayoutContext: vi.fn(),
   loadWorkspaceSwitcherOptions: vi.fn(),
@@ -22,6 +24,14 @@ vi.mock("@/features/factories/factory-options-data", () => ({
 
 vi.mock("@/components/app-shell/workspace-switcher-data", () => ({
   loadWorkspaceSwitcherOptions: mocked.loadWorkspaceSwitcherOptions,
+}));
+
+vi.mock("@/features/factory-inbox/inbox-pending-context", () => ({
+  InboxPendingProvider: mocked.InboxPendingProvider,
+}));
+
+vi.mock("@/features/factory-inbox/inbox-favicon-badge", () => ({
+  InboxFaviconBadge: mocked.InboxFaviconBadge,
 }));
 
 import WorkspaceAppLayout from "./layout";
@@ -68,7 +78,7 @@ describe("workspace app route group layout", () => {
       const workspaceOptions = [{ name: "Tailspin", slug: "tailspin" }];
       mocked.loadWorkspaceSwitcherOptions.mockResolvedValue(workspaceOptions);
       mocked.loadWorkspaceLayoutContext.mockResolvedValue({
-        currentMember: { kind: "human", is_active: true, role },
+        currentMember: { id: "member-1", kind: "human", is_active: true, role },
         onboarding,
         user: { email: "owner@example.com", id: "user-1" },
         viewerAvatarUrl: "https://cdn.example.com/owner.png",
@@ -76,10 +86,18 @@ describe("workspace app route group layout", () => {
         workspaceAvatarUrl: "https://cdn.example.com/avatar.png",
       });
 
-      const element = (await WorkspaceAppLayout({
+      const provider = (await WorkspaceAppLayout({
         children: "app-page",
         params: Promise.resolve({ workspaceSlug: "northwind" }),
       })) as ReactElement<{
+        children: ReactElement[];
+        memberId: string;
+        workspaceId: string;
+      }>;
+
+      expect(provider.type).toBe(mocked.InboxPendingProvider);
+      expect(provider.props).toMatchObject({ memberId: "member-1", workspaceId: "workspace-1" });
+      const [element, badge] = Children.toArray(provider.props.children) as ReactElement<{
         canManageFactoryDefinition: boolean;
         factories: typeof factories;
         children: string;
@@ -90,8 +108,8 @@ describe("workspace app route group layout", () => {
         workspace: typeof workspace;
         workspaceAvatarUrl: string | null;
         workspaceOptions: typeof workspaceOptions;
-      }>;
-
+      }>[];
+      expect(badge.type).toBe(mocked.InboxFaviconBadge);
       expect(element.type).toBe(mocked.AppShell);
       expect(element.props).toMatchObject({
         canManageFactoryDefinition: canManage,
