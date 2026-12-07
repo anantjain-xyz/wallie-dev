@@ -15,6 +15,7 @@ import { z } from "zod/v4";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
+import { useDictationAvailability } from "@/components/dictation/dictation-availability-context";
 import { ArrowRightIcon } from "@/components/shared/icons/arrow-right-icon";
 import { FactoryIcon } from "@/components/shared/icons/factory-icon";
 import { GitHubIcon } from "@/components/shared/icons/github-icon";
@@ -29,6 +30,9 @@ import {
 import { SelectField } from "@/components/ui/select";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { useOptionalToast, type ToastInput } from "@/components/ui/toast";
+import { DictationButton } from "@/features/dictation/dictation-button";
+import { insertDictatedText } from "@/features/dictation/text-insertion";
+import { useDictationSupported } from "@/features/dictation/use-dictation";
 import {
   createSessionFromClient,
   deletePendingSessionAttachmentFromClient,
@@ -833,6 +837,7 @@ function CreateSessionDialogBody({
   const [imageDrafts, setImageDrafts] = useState<SessionImageDraft[]>(
     initialDraft?.imageDrafts ?? [],
   );
+  const [dictationBusy, setDictationBusy] = useState(false);
   const [isPromptDragActive, setIsPromptDragActive] = useState(false);
   const [attachmentMessage, setAttachmentMessage] = useState<string | null>(null);
   const [linearDraftUrl, setLinearUrl] = useState(initialDraft?.linearDraftUrl ?? "");
@@ -910,6 +915,9 @@ function CreateSessionDialogBody({
     () => sessionSubmitShortcutHint(navigator.platform),
     () => null,
   );
+  const { enabled: dictationEnabled } = useDictationAvailability();
+  const dictationSupported = useDictationSupported();
+  const showDictation = dictationEnabled && dictationSupported;
   const factoryDefinitionDigest = repositorySnapshot.data?.factoryDefinitionDigest;
   const canDraftSpecification = repositorySnapshot.data?.canDraftSpecification === true;
   const currentWorkflowCatalog =
@@ -1286,6 +1294,11 @@ function CreateSessionDialogBody({
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
+    if (dictationBusy) {
+      setErrorMessage("Stop or cancel dictation before starting the session.");
+      return;
+    }
 
     if (
       submitInFlightRef.current ||
@@ -1669,6 +1682,24 @@ function CreateSessionDialogBody({
         });
       }
     }
+  }
+
+  function handleDictationTranscript(transcript: string) {
+    const textarea = promptRef.current;
+    const focused = Boolean(textarea && document.activeElement === textarea);
+    const insertion = insertDictatedText({
+      currentValue: textarea?.value ?? prompt,
+      transcript,
+      selectionStart: focused && textarea ? textarea.selectionStart : null,
+      selectionEnd: focused && textarea ? textarea.selectionEnd : null,
+    });
+    setPrompt(insertion.nextValue);
+    requestAnimationFrame(() => {
+      const target = promptRef.current;
+      if (!target) return;
+      target.focus();
+      target.setSelectionRange(insertion.nextCaret, insertion.nextCaret);
+    });
   }
 
   function handleFormKeyDown(event: React.KeyboardEvent<HTMLFormElement>) {
@@ -2120,31 +2151,43 @@ function CreateSessionDialogBody({
                   placeholder="Describe the work…"
                   ref={promptRef}
                 />
-                {scopeOptionsReady ? (
+                {scopeOptionsReady || showDictation ? (
                   <SessionImageAttachments
                     actions={
-                      linearIssueLinking && !linearFieldVisible ? (
-                        <button
-                          className="ui-composer-action"
-                          disabled={dialogDisabled}
-                          onClick={() => {
-                            setLinearFieldOpen(true);
-                            requestAnimationFrame(() => linearRef.current?.focus());
-                          }}
-                          ref={linkLinearRef}
-                          type="button"
-                        >
-                          <LinearIcon className="size-3.5" />
-                          Link Linear issue
-                        </button>
-                      ) : null
+                      <>
+                        {linearIssueLinking && !linearFieldVisible ? (
+                          <button
+                            className="ui-composer-action"
+                            disabled={dialogDisabled}
+                            onClick={() => {
+                              setLinearFieldOpen(true);
+                              requestAnimationFrame(() => linearRef.current?.focus());
+                            }}
+                            ref={linkLinearRef}
+                            type="button"
+                          >
+                            <LinearIcon className="size-3.5" />
+                            Link Linear issue
+                          </button>
+                        ) : null}
+                      </>
                     }
-                    disabled={dialogDisabled}
+                    disabled={dialogDisabled || !scopeOptionsReady}
                     images={imageDrafts}
                     maxImages={maxSessionAttachments}
                     onFiles={handleImageFiles}
                     onRemove={(clientId) => void handleRemoveImage(clientId)}
                     onRetry={handleRetryImage}
+                    trailingActions={
+                      showDictation ? (
+                        <DictationButton
+                          active={open}
+                          disabled={dialogDisabled}
+                          onBusyChange={setDictationBusy}
+                          onTranscript={handleDictationTranscript}
+                        />
+                      ) : null
+                    }
                   />
                 ) : null}
               </div>
@@ -2458,7 +2501,8 @@ function CreateSessionDialogBody({
               type="submit"
               aria-keyshortcuts={SESSION_SUBMIT_KEY_SHORTCUTS}
               disabled={
-                unconfirmed
+                dictationBusy ||
+                (unconfirmed
                   ? isSubmitting ||
                     !destination.catalogReady ||
                     launchConflictsWithRetry ||
@@ -2478,7 +2522,7 @@ function CreateSessionDialogBody({
                       prompt,
                       selectedStageCount: selectedStageIds.length,
                       stageCount: stageOptions.length,
-                    })
+                    }))
               }
               className="ui-button-primary min-h-11 max-sm:h-12 sm:min-h-9"
             >

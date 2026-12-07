@@ -39,6 +39,27 @@ export const titleGenerationEnvSchema = z.object({
   ),
 });
 
+/** OpenAI-hosted Speech-to-Text models served through OpenRouter. */
+export const dictationModels = [
+  "openai/gpt-4o-mini-transcribe",
+  "openai/gpt-4o-transcribe",
+  "openai/gpt-transcribe",
+  "openai/whisper-1",
+] as const;
+export const defaultDictationModel = "openai/gpt-4o-mini-transcribe";
+
+export const dictationEnvSchema = z.object({
+  OPENROUTER_API_KEY: optionalEnvStringSchema,
+  WALLIE_TRANSCRIPTION_MODEL: z.preprocess(
+    (value) => (typeof value === "string" ? value.trim() || undefined : value),
+    z
+      .enum(dictationModels, {
+        errorMap: () => ({ message: "Use an OpenAI-hosted OpenRouter transcription model." }),
+      })
+      .optional(),
+  ),
+});
+
 const benchmarkReplayCliSchema = z
   .object({
     cliVersion: z
@@ -87,6 +108,7 @@ export const serverEnvSchema = z.object({
   ...deployEnvSchema.shape,
   ...workerControlEnvSchema.shape,
   ...titleGenerationEnvSchema.shape,
+  ...dictationEnvSchema.shape,
   ...authCaptchaEnvSchema.shape,
   GITHUB_APP_ID: optionalEnvStringSchema,
   GITHUB_APP_CLIENT_ID: optionalEnvStringSchema,
@@ -149,6 +171,7 @@ export function parseServerEnv(input: EnvInput = process.env): ServerEnv {
     WALLIE_ORDERED_RUN_CAPTURE_ENABLED: input.WALLIE_ORDERED_RUN_CAPTURE_ENABLED,
     OPENROUTER_API_KEY: input.OPENROUTER_API_KEY,
     WALLIE_TITLE_MODEL: input.WALLIE_TITLE_MODEL,
+    WALLIE_TRANSCRIPTION_MODEL: input.WALLIE_TRANSCRIPTION_MODEL,
     WALLIE_HCAPTCHA_SITE_KEY: input.WALLIE_HCAPTCHA_SITE_KEY,
     GITHUB_APP_ID: input.GITHUB_APP_ID,
     GITHUB_APP_CLIENT_ID: input.GITHUB_APP_CLIENT_ID,

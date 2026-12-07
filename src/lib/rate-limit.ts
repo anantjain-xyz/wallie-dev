@@ -39,6 +39,8 @@ export const RATE_LIMITS = {
   maintenance: { windowMs: 60_000, max: 3 },
   /** POST /api/sessions/:id/phase-action — approve/reject. */
   phaseAction: { windowMs: 60_000, max: 30 },
+  /** POST /api/workspaces/:id/dictation/transcribe — speech-to-text. */
+  dictation: { windowMs: 60_000, max: 20 },
   /** POST /api/workspaces/:id/session-attachments — private image storage. */
   sessionAttachments: { windowMs: 60_000, max: 10 },
   /** POST /api/workspaces/:id/invitations and resend — email delivery. */
@@ -178,6 +180,12 @@ export function describeRateLimits(): Array<{
       scope: "phaseAction",
       description: "Per workspace member — caps approve/reject churn.",
       ...RATE_LIMITS.phaseAction,
+    },
+    {
+      endpoint: "POST /api/workspaces/:id/dictation/transcribe",
+      scope: "dictation",
+      description: "Per workspace member — caps speech-to-text requests.",
+      ...RATE_LIMITS.dictation,
     },
     {
       endpoint: "POST /api/workspaces/:id/session-attachments",
