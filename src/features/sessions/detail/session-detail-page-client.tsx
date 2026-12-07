@@ -8,6 +8,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -121,6 +122,7 @@ import {
   subscribeDeferredAuthenticatedChannel,
 } from "@/lib/supabase/deferred-browser";
 import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
+import { withoutSessionPrefetchParam } from "@/lib/performance/session-prefetch";
 import { workspaceSessionDetailPath, workspaceSessionsPath } from "@/lib/routes";
 import type { ExactSessionReviewTarget } from "@/lib/sessions/review-link";
 import type { parseSessionBrowseReturn } from "@/lib/sessions/browse-return";
@@ -297,6 +299,13 @@ function exactReviewStatus(
 }
 
 export function SessionDetailPageClient(props: SessionDetailPageClientProps) {
+  // An intent prefetch is opened under its own key. Drop the key before the
+  // first paint; a null state has the router adopt the address, so a later
+  // refresh requests the plain session page.
+  useLayoutEffect(() => {
+    const address = withoutSessionPrefetchParam(window.location.href, window.location.origin);
+    if (address) window.history.replaceState(null, "", address);
+  }, []);
   const target = props.initialExactReviewTarget;
   const key = target
     ? `${props.initialData.session.id}:${target.stageId}:${target.artifactId}:${target.artifactVersion}:${target.reviewRevision}:${target.clarificationId ?? ""}`

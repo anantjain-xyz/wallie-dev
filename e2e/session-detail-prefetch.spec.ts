@@ -1,7 +1,10 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
-import { SESSION_PAGE_DATA_SERVER_TIMING } from "../src/lib/performance/session-prefetch";
+import {
+  SESSION_PAGE_DATA_SERVER_TIMING,
+  SESSION_PREFETCH_PARAM,
+} from "../src/lib/performance/session-prefetch";
 
 const workspacePath = "/w/acme-corp";
 const sessionDetailPathPattern = /^\/w\/acme-corp\/sessions\/\d+$/;
@@ -11,6 +14,24 @@ function isSessionDetailRscRequest(request: Request) {
   const url = new URL(request.url());
 
   return request.headers().rsc === "1" && sessionDetailPathPattern.test(url.pathname);
+}
+
+/**
+ * The requests of an intent prefetch carry that prefetch's key. The router also
+ * asks once for the route tree of the plain address, which is not counted.
+ */
+function keyedPrefetchRequests(requests: Request[]) {
+  return requests.filter((request) =>
+    new URL(request.url()).searchParams.has(SESSION_PREFETCH_PARAM),
+  );
+}
+
+function prefetchKeys(requests: Request[]) {
+  return new Set(
+    keyedPrefetchRequests(requests).map((request) =>
+      new URL(request.url()).searchParams.get(SESSION_PREFETCH_PARAM),
+    ),
+  );
 }
 
 async function prepareSessionLink(page: Page) {
@@ -292,7 +313,13 @@ for (const delayedPhase of ["tree", "page"] as const) {
       expect(await page.locator("html").getAttribute("data-session-pushes")).toBe("1");
       await page.waitForTimeout(250);
       expect(aborted, "the prefetched destination must not be aborted").toEqual([]);
-      expect(destinationRequests, "click must reuse the two prefetch phases").toHaveLength(2);
+      expect(
+        keyedPrefetchRequests(destinationRequests),
+        "click must reuse the two prefetch phases",
+      ).toHaveLength(2);
+      expect(prefetchKeys(destinationRequests).size, "click must open the hovered prefetch").toBe(
+        1,
+      );
       console.log(`delayed ${delayedPhase} prefetch: client recovery requests=${recovery.length}`);
       if (delayedPhase === "page") {
         await page.goBack();
@@ -417,9 +444,10 @@ test("unmarked page data retains the fallback instead of reaching the deadline",
     await page.locator("html").getAttribute("data-session-prefetch-deadline-fired"),
   ).toBeNull();
   expect(
-    destinationRequests,
+    keyedPrefetchRequests(destinationRequests),
     "the fallback should reuse the completed unmarked prefetch",
   ).toHaveLength(2);
+  expect(prefetchKeys(destinationRequests).size, "click must open the hovered prefetch").toBe(1);
 });
 
 test("session opening recovers when the intent prefetch fails", async ({ page }) => {

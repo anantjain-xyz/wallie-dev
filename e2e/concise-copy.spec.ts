@@ -245,10 +245,8 @@ for (const width of [1440, 390]) {
       return route.fulfill({ status: 202, json: { queued: true } });
     });
     await page.goto("/dev/copy-states?state=delivery");
-    await expect(
-      page.getByRole("status").filter({ hasText: "Loading delivery readiness…" }),
-    ).toHaveText("Loading delivery readiness…");
-    await capture(page, info, "delivery-loading");
+    // Delivery evidence takes no space until it is known.
+    await expect(page.getByText("Delivery readiness")).toHaveCount(0);
     release();
     await expect(page.locator("main [role=alert]")).toContainText(
       "Couldn’t load delivery evidence.",
