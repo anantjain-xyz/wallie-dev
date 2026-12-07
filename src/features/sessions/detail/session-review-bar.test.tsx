@@ -1075,6 +1075,51 @@ describe("Request changes docked beside the artifact", () => {
     expect(drawer).toHaveAttribute("data-wallie-docked-drawer");
     expect(drawer).toHaveAccessibleDescription("Planning · Version 1");
   });
+
+  async function openBlockingRequest() {
+    dockDrawers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ error: "Unavailable." }, { status: 404 })),
+    );
+    const target = {
+      artifactId: "artifact-previous",
+      artifactVersion: 1,
+      threadId: "first",
+      stageSlug: "plan",
+    };
+    approvalState.value = { reviewRevision: 7, blockingCount: 1, blockingTarget: target };
+    const props = { sessionId: "session-1", stageNames: { plan: "Planning" } };
+    const view = render(bar(props));
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open blocking request (Planning · Version 1)" }),
+    );
+    const drawer = await screen.findByRole("dialog", { name: "Blocking request" });
+    return { drawer, props, view };
+  }
+
+  it("does not dock Request changes over an open blocking request", async () => {
+    // Loaded up front so a second drawer, if one opened, would render within the wait below.
+    await import("@/features/sessions/detail/session-feedback-sheet");
+    const { drawer } = await openBlockingRequest();
+
+    fireEvent.keyDown(document.body, { key: "r" });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(screen.queryByLabelText("Feedback for Wallie")).toBeNull();
+    expect(screen.getAllByRole("dialog")).toEqual([drawer]);
+  });
+
+  it("keeps the blocking request mounted while the reviewer browses another stage", async () => {
+    const { drawer, props, view } = await openBlockingRequest();
+
+    view.rerender(bar({ ...props, mode: { kind: "other_stage" }, reviewArtifact: null }));
+    expect(screen.getByRole("dialog", { name: "Blocking request" })).toBe(drawer);
+    view.rerender(bar(props));
+    expect(screen.getByRole("dialog", { name: "Blocking request" })).toBe(drawer);
+  });
 });
 
 describe("phone-pinned decision layout", () => {

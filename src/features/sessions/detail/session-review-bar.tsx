@@ -269,7 +269,8 @@ export function SessionReviewBar({
     () => [
       {
         ariaKeyShortcuts: "r",
-        enabled: requestChangesEnabled,
+        // One drawer at a time: a docked blocking request keeps shortcuts live beside it.
+        enabled: requestChangesEnabled && !blockingTarget,
         id: "request-changes",
         keys: ["R"],
         label: "Request changes",
@@ -278,7 +279,7 @@ export function SessionReviewBar({
         sequence: ["r"],
       },
     ],
-    [openRequestChanges, requestChangesEnabled],
+    [blockingTarget, openRequestChanges, requestChangesEnabled],
   );
   useRegisterShortcuts("session-review-bar", reviewShortcuts);
 
@@ -506,12 +507,16 @@ export function SessionReviewBar({
     target?.focus({ preventScroll: true });
   }, [phaseActionBusy]);
 
-  if (!dialogOpen && (mode.kind === "other_stage" || mode.kind === "completed")) {
+  // An open drawer outlives the mode it was opened in: a reviewer can browse another stage or
+  // version beside it, and its draft must still be there when they come back.
+  const drawerOpen = dialogOpen || Boolean(blockingTarget);
+
+  if (!drawerOpen && (mode.kind === "other_stage" || mode.kind === "completed")) {
     return null;
   }
 
   if (
-    !dialogOpen &&
+    !drawerOpen &&
     (mode.kind === "archived" ||
       mode.kind === "canceled" ||
       mode.kind === "unauthorized" ||
@@ -526,7 +531,7 @@ export function SessionReviewBar({
     );
   }
 
-  if (!dialogOpen && mode.kind === "running") {
+  if (!drawerOpen && mode.kind === "running") {
     return null;
   }
 
@@ -614,14 +619,14 @@ export function SessionReviewBar({
         id={mode.kind === "reviewable" ? SESSION_REVIEW_DECISION_ID : undefined}
         ref={reserveDecisionSpace}
         tabIndex={-1}
-        inert={dialogOpen || Boolean(blockingTarget)}
-        data-drawer-open={dialogOpen || blockingTarget ? "" : undefined}
+        inert={drawerOpen}
+        data-drawer-open={drawerOpen ? "" : undefined}
         className={cn(
           reviewLayout.decision,
           "min-w-0 rounded-b-md pt-2",
           "pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]",
           "pb-[max(0.75rem,env(safe-area-inset-bottom))]",
-          (dialogOpen || blockingTarget) && "invisible",
+          drawerOpen && "invisible",
         )}
       >
         <h2
