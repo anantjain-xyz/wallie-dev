@@ -176,4 +176,20 @@ describe("dialog drawer presentation", () => {
     );
     expect(css).toMatch(/\.ui-drawer-content \{[^}]*width: var\(--drawer-inline-size\);/);
   });
+
+  it("keeps the fixed inline-comment surfaces beside a docked drawer", () => {
+    // Between the dock breakpoint and the comments grid, these are fixed to the viewport edge the
+    // drawer covers, so the page offset alone would leave "Add comment" underneath it.
+    const css = readFileSync(
+      join(process.cwd(), "src/features/sessions/review/inline-artifact-review.module.css"),
+      "utf8",
+    );
+    const docked = css.slice(css.indexOf("@media (48rem <= width < 64rem)"));
+    expect(docked).toMatch(
+      /:global\(:root\[data-wallie-drawer-docked\]\) \.panel \{\s*inset-inline-end: var\(--drawer-inline-size\);/,
+    );
+    expect(docked).toMatch(
+      /:global\(:root\[data-wallie-drawer-docked\]\) \.selectionAction \{\s*inset-inline-end: calc\(\s*var\(--drawer-inline-size\) \+/,
+    );
+  });
 });
