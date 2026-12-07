@@ -19,13 +19,14 @@
 }
 
 @media (width >= 64rem) {
-  .workbench:has(> .decision):not(:has([data-comments-open="true"])) {
+  .workbench:has(> .decision:not([data-drawer-open])):not(:has([data-comments-open="true"])) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(15.25rem, 27%);
     align-items: start;
   }
 
-  .workbench:has(> .decision):not(:has([data-comments-open="true"])) > .decision {
+  .workbench:has(> .decision:not([data-drawer-open])):not(:has([data-comments-open="true"]))
+    > .decision {
     margin-block: 1rem;
     padding-block: 0.25rem;
     border-block-start: 0;
@@ -34,7 +35,8 @@
     grid-row: 1;
   }
 
-  .workbench:has(> .decision):not(:has([data-comments-open="true"])) .decisionHeading {
+  .workbench:has(> .decision:not([data-drawer-open])):not(:has([data-comments-open="true"]))
+    .decisionHeading {
     position: static;
     inline-size: auto;
     block-size: auto;
@@ -45,7 +47,8 @@
     white-space: normal;
   }
 
-  .workbench:has(> .decision):not(:has([data-comments-open="true"])) .decisionActions {
+  .workbench:has(> .decision:not([data-drawer-open])):not(:has([data-comments-open="true"]))
+    .decisionActions {
     flex-direction: column;
     align-items: stretch;
     gap: 0.625rem;
@@ -53,6 +56,14 @@
 
   .delivery {
     grid-column: 1 / -1;
+  }
+}
+
+/* A docked drawer stands in for the decision column, so the artifact takes the full width.
+   Below `md` the same form is a modal sheet and the decision keeps its place underneath. */
+@media (width >= 48rem) {
+  .decision[data-drawer-open] {
+    display: none;
   }
 }
 

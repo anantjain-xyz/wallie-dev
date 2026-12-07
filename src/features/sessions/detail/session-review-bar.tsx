@@ -19,7 +19,7 @@ import {
 } from "@/components/app-shell/workspace-shortcuts-context";
 import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, useDialogDrawerDocked } from "@/components/ui/dialog";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { useApprovalReview, type ApprovalReviewDelivery } from "./use-approval-review";
 import type { BlockingReviewTarget } from "./blocking-review-target";
@@ -150,6 +150,8 @@ export function SessionReviewBar({
   const [preview, setPreview] = useState<{ key: string; text: string } | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const previewSequence = useRef(0);
+  const drawerDocked = useDialogDrawerDocked();
+  const acceptedReviewUpdateRef = useRef<string | null>(null);
   const approveDescriptionId = useId();
   const decisionHeadingId = useId();
   const feedbackRef = useRef<HTMLTextAreaElement | null>(null);
@@ -197,6 +199,16 @@ export function SessionReviewBar({
       reviewArtifact?.stageId !== rejectionArtifactRef.current?.stageId ||
       reviewArtifact?.version !== rejectionArtifactRef.current?.version);
   const reviewUnavailable = mode.kind !== "reviewable" && !phaseActionBusy;
+  // A docked drawer leaves the stage timeline and version history in reach. Browsing them is
+  // not the artifact changing: the review is still there to come back to.
+  const browsingAway =
+    artifactChanged && !reviewArtifact
+      ? mode.kind === "other_stage"
+        ? "stage"
+        : mode.kind === "historical_version"
+          ? "version"
+          : null
+      : null;
   const commentsChanged =
     reviewChanged ||
     (reviewSnapshot !== null &&
@@ -224,6 +236,11 @@ export function SessionReviewBar({
     mode.kind === "reviewable" && !(phaseActionBusy || artifactUnverified || exactReviewClosed);
   const showRequestChangesShortcut = requestChangesEnabled && shortcutsEnabled;
   const openRequestChanges = useCallback(() => {
+    if (dialogOpen) {
+      // Already docked beside the artifact: the shortcut returns to the note.
+      feedbackRef.current?.focus({ preventScroll: true });
+      return;
+    }
     const previous = rejectionArtifactRef.current;
     if (
       previous?.artifactId !== reviewArtifact?.artifactId ||
@@ -232,6 +249,7 @@ export function SessionReviewBar({
     ) {
       reviewSnapshotRef.current = null;
       selectedThreadsRef.current = [];
+      acceptedReviewUpdateRef.current = null;
       setReviewSnapshot(null);
       setSelectedThreadIds([]);
       setReviewChanged(false);
@@ -246,7 +264,7 @@ export function SessionReviewBar({
     rejectionStageRef.current = stageName;
     setFeedbackSheetRequested(true);
     setDialogOpen(true);
-  }, [feedbackDraft, reviewArtifact, stageName]);
+  }, [dialogOpen, feedbackDraft, reviewArtifact, stageName]);
   const reviewShortcuts = useMemo<RegisteredShortcut[]>(
     () => [
       {
@@ -446,6 +464,36 @@ export function SessionReviewBar({
     };
   }, [dialogOpen, loadReview, sessionId]);
 
+  // Docked beside the artifact, the reviewer is usually the one moving the review forward:
+  // every inline comment they add changes its revision. Fold those updates in instead of
+  // asking them to acknowledge their own work. Threads that changed are still deselected with
+  // a notice, and each update is folded in once, so a review that cannot be confirmed falls
+  // back to the explicit check a modal sheet always uses.
+  const acceptReviewUpdate = useEffectEvent(() => void loadReview(null, true));
+  const latestReviewRevision = approvalReview.value?.reviewRevision;
+  const snapshotReviewRevision = reviewSnapshot?.reviewRevision;
+  const acceptsReviewUpdates =
+    drawerDocked && dialogOpen && Boolean(sessionId) && exactReviewRevision === undefined;
+  useLayoutEffect(() => {
+    if (!acceptsReviewUpdates || !commentsChanged || snapshotReviewRevision === undefined) return;
+    if (reviewLoading || reviewError || phaseActionBusy || artifactChanged || reviewUnavailable)
+      return;
+    const update = `${snapshotReviewRevision}:${latestReviewRevision}`;
+    if (acceptedReviewUpdateRef.current === update) return;
+    acceptedReviewUpdateRef.current = update;
+    acceptReviewUpdate();
+  }, [
+    acceptsReviewUpdates,
+    artifactChanged,
+    commentsChanged,
+    latestReviewRevision,
+    phaseActionBusy,
+    reviewError,
+    reviewLoading,
+    reviewUnavailable,
+    snapshotReviewRevision,
+  ]);
+
   useLayoutEffect(() => {
     if (phaseActionBusy || !approvalFocusRef.current) return;
     const button = approvalFocusRef.current;
@@ -567,6 +615,7 @@ export function SessionReviewBar({
         ref={reserveDecisionSpace}
         tabIndex={-1}
         inert={dialogOpen || Boolean(blockingTarget)}
+        data-drawer-open={dialogOpen || blockingTarget ? "" : undefined}
         className={cn(
           reviewLayout.decision,
           "min-w-0 rounded-b-md pt-2",
@@ -723,6 +772,7 @@ export function SessionReviewBar({
           <DialogContent
             title="Blocking request"
             description={blockerLabel(blockingTarget)}
+            variant="drawer"
             onCloseAutoFocus={(event) => {
               event.preventDefault();
               (
@@ -758,7 +808,9 @@ export function SessionReviewBar({
         {dialogOpen || feedbackSheetRequested ? (
           <SessionFeedbackSheet
             artifactChanged={artifactChanged}
+            browsingAway={browsingAway}
             commentsChanged={commentsChanged}
+            commentsUpdating={acceptsReviewUpdates && commentsChanged && reviewLoading}
             displayedError={displayedError}
             exactReviewClosed={exactReviewClosed}
             exactReviewRevision={exactReviewRevision}

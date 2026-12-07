@@ -852,6 +852,231 @@ describe("SessionReviewBar keyboard shortcut", () => {
   });
 });
 
+describe("Request changes docked beside the artifact", () => {
+  function dockDrawers() {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((query: string) => ({
+        addEventListener: vi.fn(),
+        matches: query === "(min-width: 48rem)",
+        media: query,
+        removeEventListener: vi.fn(),
+      })),
+    );
+  }
+
+  function bar(overrides: Partial<Parameters<typeof SessionReviewBar>[0]> = {}) {
+    return createElement(
+      WorkspaceShortcutsProvider,
+      null,
+      createElement(
+        OverlayProvider,
+        null,
+        createElement(SessionReviewBar, {
+          approveLabel: "Approve & advance",
+          mode: { canApprove: true, kind: "reviewable" },
+          onApprove: vi.fn(),
+          onReject: vi.fn().mockResolvedValue("accepted"),
+          reviewArtifact,
+          phaseActionPending: null,
+          ...overrides,
+        }),
+      ),
+    );
+  }
+
+  function threads(revision: number, ids: string[]) {
+    return {
+      reviewRevision: revision,
+      submittedThreadRevisions: {},
+      viewer: { memberId: "member-1", canReview: true, readOnlyReason: null },
+      counts: { total: ids.length, open: ids.length, blocking: 0 },
+      nextCursor: null,
+      threads: ids.map((id) => ({
+        id,
+        artifact_id: reviewArtifact.artifactId,
+        revision: 1,
+        kind: "discussion",
+        status: "open",
+        anchor: { quote: `Review ${id}` },
+      })),
+    };
+  }
+
+  afterEach(() => {
+    approvalState.value = { reviewRevision: 7, blockingCount: 0 };
+    approvalState.error = null;
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("opens as a drawer on the note and gives the artifact the decision column", async () => {
+    dockDrawers();
+    render(bar());
+    fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
+    const drawer = await screen.findByRole("dialog", { name: /Request changes/ });
+
+    expect(drawer).toHaveAttribute("data-wallie-docked-drawer");
+    expect(drawer).not.toHaveClass("ui-dialog-sheet");
+    expect(document.querySelector(".ui-overlay-backdrop")).toBeNull();
+    await waitFor(() => expect(within(drawer).getByLabelText("Feedback for Wallie")).toHaveFocus());
+    expect(document.querySelector("[data-drawer-open]")).toHaveAccessibleName("Stage decision");
+
+    const css = readFileSync(
+      join(process.cwd(), "src/features/sessions/detail/session-review-layout.module.css"),
+      "utf8",
+    );
+    expect(css).toMatch(
+      /@media \(width >= 48rem\) \{\s*\.decision\[data-drawer-open\] \{\s*display: none;/,
+    );
+    expect(css).not.toMatch(/\.workbench:has\(> \.decision\)/);
+  });
+
+  it("returns to the note when R is pressed again", async () => {
+    dockDrawers();
+    render(bar());
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+    fireEvent.keyDown(document.body, { key: "r" });
+    const note = await screen.findByLabelText("Feedback for Wallie");
+    await waitFor(() => expect(note).toHaveFocus());
+    fireEvent.change(note, { target: { value: "Keep the rollout staged." } });
+
+    note.blur();
+    expect(note).not.toHaveFocus();
+    fireEvent.keyDown(document.body, { key: "r" });
+    await waitFor(() => expect(note).toHaveFocus());
+    expect(note).toHaveValue("Keep the rollout staged.");
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  });
+
+  it("folds in comments added while the drawer is open without losing the selection", async () => {
+    dockDrawers();
+    let revision = 7;
+    const fetcher = vi.fn(async () =>
+      Response.json(
+        revision === 7 ? threads(7, ["thread-1"]) : threads(8, ["thread-1", "thread-2"]),
+      ),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    const onReject = vi.fn().mockResolvedValue("accepted");
+    const view = render(bar({ sessionId: "session-1", onReject }));
+    fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
+    fireEvent.click(
+      await screen.findByRole("checkbox", { name: "Include thread: Review thread-1" }),
+    );
+
+    // The reviewer comments on another passage beside the drawer.
+    revision = 8;
+    approvalState.value = { reviewRevision: 8, blockingCount: 0 };
+    view.rerender(bar({ sessionId: "session-1", onReject }));
+
+    const added = await screen.findByRole("checkbox", { name: "Include thread: Review thread-2" });
+    await waitFor(() => expect(added).toBeEnabled());
+    expect(screen.getByRole("checkbox", { name: "Include thread: Review thread-1" })).toBeChecked();
+    expect(within(screen.getByRole("dialog")).queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Review updated comments" })).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(added);
+    fireEvent.click(screen.getByRole("button", { name: "Queue rerun" }));
+    await waitFor(() =>
+      expect(onReject).toHaveBeenCalledWith(
+        "",
+        reviewArtifact,
+        expect.objectContaining({
+          expectedReviewRevision: 8,
+          selectedThreadIds: ["thread-1", "thread-2"],
+        }),
+      ),
+    );
+  });
+
+  it("asks before sending when an update cannot be confirmed", async () => {
+    dockDrawers();
+    const fetcher = vi.fn(async () => Response.json(threads(7, ["thread-1"])));
+    vi.stubGlobal("fetch", fetcher);
+    const view = render(bar({ sessionId: "session-1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
+    await screen.findByRole("checkbox", { name: "Include thread: Review thread-1" });
+
+    // The summary reports a newer review than the thread list will return.
+    approvalState.value = { reviewRevision: 8, blockingCount: 0 };
+    view.rerender(bar({ sessionId: "session-1" }));
+
+    expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent(
+      "Review changed",
+    );
+    expect(screen.getByRole("button", { name: "Queue rerun" })).toBeDisabled();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the explicit check for an exact review link", async () => {
+    dockDrawers();
+    const fetcher = vi.fn(async () => Response.json(threads(7, ["thread-1"])));
+    vi.stubGlobal("fetch", fetcher);
+    const view = render(bar({ sessionId: "session-1", exactReviewRevision: 7 }));
+    fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
+    await screen.findByRole("checkbox", { name: "Include thread: Review thread-1" });
+
+    approvalState.value = { reviewRevision: 8, blockingCount: 0 };
+    view.rerender(bar({ sessionId: "session-1", exactReviewRevision: 7 }));
+
+    expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent(
+      "This review link is out of date",
+    );
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds the draft while the reviewer looks at another version, then lets them send it", async () => {
+    dockDrawers();
+    const view = render(bar());
+    fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
+    const note = await screen.findByLabelText("Feedback for Wallie");
+    fireEvent.change(note, { target: { value: "Restore the rollback step." } });
+
+    view.rerender(
+      bar({
+        mode: { kind: "historical_version", reason: "Viewing an earlier version." },
+        reviewArtifact: null,
+        stageName: "Build",
+      }),
+    );
+    const drawer = screen.getByRole("dialog");
+    expect(within(drawer).getByRole("status")).toHaveTextContent(
+      "You’re viewing an earlier version. Go back to this stage v1 to send this feedback. Your draft is still here.",
+    );
+    expect(within(drawer).queryByRole("alert")).toBeNull();
+    expect(within(drawer).getByRole("button", { name: "Queue rerun" })).toBeDisabled();
+
+    view.rerender(bar());
+    expect(within(drawer).queryByRole("status")).toBeNull();
+    expect(note).toHaveValue("Restore the rollback step.");
+    expect(within(drawer).getByRole("button", { name: "Queue rerun" })).toBeEnabled();
+  });
+
+  it("docks the blocking request beside the artifact too", async () => {
+    dockDrawers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ error: "Unavailable." }, { status: 404 })),
+    );
+    const target = {
+      artifactId: "artifact-previous",
+      artifactVersion: 1,
+      threadId: "first",
+      stageSlug: "plan",
+    };
+    approvalState.value = { reviewRevision: 7, blockingCount: 1, blockingTarget: target };
+    render(bar({ sessionId: "session-1", stageNames: { plan: "Planning" } }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open blocking request (Planning · Version 1)" }),
+    );
+    const drawer = await screen.findByRole("dialog", { name: "Blocking request" });
+    expect(drawer).toHaveAttribute("data-wallie-docked-drawer");
+    expect(drawer).toHaveAccessibleDescription("Planning · Version 1");
+  });
+});
+
 describe("phone-pinned decision layout", () => {
   afterEach(() => {
     cleanup();
