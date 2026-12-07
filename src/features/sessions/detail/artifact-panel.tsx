@@ -1238,6 +1238,9 @@ function ArtifactPanelStage({
   );
   const bodyLoading = useLatestBody ? latestLoading : selectedBodyLoading;
   const bodyError = useLatestBody ? latestError : selectedBodyError;
+  // Markdown that arrived without its formatted body (a live update, a version
+  // switch) is still loading: say so instead of showing an empty artifact.
+  const bodyPending = Boolean(visibleBody) && !bodyHasContent && !bodyError;
   const refreshSession = useLatestBody && currentArtifactId === null ? onRefreshSession : undefined;
   const retryBody =
     refreshSession ??
@@ -1485,8 +1488,10 @@ function ArtifactPanelStage({
           {bodyError ? (
             <FailureHint message={bodyError} onRetry={retryBody} retryLabel={retryBodyLabel} />
           ) : null}
-          {bodyLoading && !visibleBody ? <ProgressHint text="Loading artifact…" /> : null}
-          {visibleBody ? (
+          {(bodyLoading && !visibleBody) || bodyPending ? (
+            <ProgressHint text="Loading artifact…" />
+          ) : null}
+          {visibleBody && !bodyPending ? (
             <ArtifactBodyView
               motionRef={bodyHasContent ? bodyMotionRef : undefined}
               artifact={visibleBody}
@@ -1516,7 +1521,7 @@ function ArtifactPanelStage({
               onShowRaw={showRawArtifact}
               readOnlyReason={readOnlyReason}
             />
-          ) : bodyLoading ? null : isDrafting ? (
+          ) : bodyLoading || bodyPending ? null : isDrafting ? (
             <ProgressHint text="Waiting for this stage’s artifact. Follow progress in Runs below." />
           ) : !bodyError ? (
             <EmptyHint text={emptyText} />

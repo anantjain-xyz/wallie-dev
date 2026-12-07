@@ -319,6 +319,24 @@ describe("ArtifactPanel", () => {
     );
   });
 
+  it("shows the artifact as loading until its formatted body arrives", async () => {
+    let deliver!: (value: Response) => void;
+    vi.mocked(fetch).mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          deliver = resolve;
+        }),
+    );
+    renderPanel({ initialFormattedArtifact: null, initialFormattedArtifactKey: null });
+
+    expect(await screen.findByText("Loading artifact…")).toBeTruthy();
+    expect(document.querySelector(".artifact-content")).toBeNull();
+
+    deliver(await response({ artifact: { ...latestArtifact, sanitizedHtml: "<p>Formatted</p>" } }));
+    expect(await screen.findByText("Formatted")).toBeTruthy();
+    expect(screen.queryByText("Loading artifact…")).toBeNull();
+  });
+
   it("does not reuse an SSR body for a different artifact with the same version", async () => {
     const onDisplayedArtifactChange = vi.fn();
     const original = { ...latestArtifact, id: "original-artifact" };
