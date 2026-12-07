@@ -2534,9 +2534,11 @@ describe("CreateSessionDialog accessibility", () => {
 function DraftHarness({
   userId = "user-1",
   workspaceId = "workspace-1",
+  launchKey,
 }: {
   userId?: string;
   workspaceId?: string;
+  launchKey?: string;
 }) {
   const [open, setOpen] = useState(true);
   return (
@@ -2544,6 +2546,7 @@ function DraftHarness({
       <button onClick={() => setOpen(true)}>Reopen composer</button>
       <CreateSessionDialog
         creationScope={pinnedScope}
+        launchKey={launchKey}
         open={open}
         onClose={() => setOpen(false)}
         userId={userId}
@@ -2678,7 +2681,8 @@ describe("optimistic session creation", () => {
     act(() => window.dispatchEvent(new PopStateEvent("popstate")));
     await act(async () => finish({ canonicalUrl: "/w/acme/sessions/42", number: 42 }));
     expect(router.push).not.toHaveBeenCalled();
-    expect(await screen.findByRole("button", { name: "Open session" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Open session" })).toBeNull();
+    expect(screen.queryByText(/Session #42 created\./)).toBeNull();
   });
 
   it("keeps a background recovery available after New session opens a fresh draft", async () => {
@@ -2752,9 +2756,11 @@ describe("optimistic session creation", () => {
     expect(clientMocks.createSessionFromClient).toHaveBeenCalledOnce();
     await user.click(within(freshDialog).getByRole("button", { name: "Close" }));
     await act(async () => finish({ canonicalUrl: "/w/acme/sessions/42", number: 42 }));
-    // The detached request finishes in the background without hijacking the page.
+    // The detached request finishes in the background without hijacking the page
+    // or announcing a success toast the user has already navigated away from.
     expect(router.push).not.toHaveBeenCalled();
-    expect(await screen.findByRole("button", { name: "Open session" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Open session" })).toBeNull();
+    expect(screen.queryByText(/Session #42 created\./)).toBeNull();
     expect(heading).not.toBeVisible();
     expect(clientMocks.deletePendingSessionAttachmentFromClient).not.toHaveBeenCalled();
   });
@@ -3056,8 +3062,8 @@ describe("optimistic session creation", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
       expect(router.push).not.toHaveBeenCalled();
       if (outcome === "success") {
-        await user.click(await screen.findByRole("button", { name: "Open session" }));
-        expect(router.push).toHaveBeenCalledWith("/w/acme/sessions/42");
+        expect(screen.queryByRole("button", { name: "Open session" })).toBeNull();
+        expect(screen.queryByText(/Session #42 created\./)).toBeNull();
       } else {
         await user.click(await screen.findByRole("button", { name: "Open draft" }));
         expect(await screen.findByLabelText("Prompt")).toHaveValue("Build a useful thing");
@@ -3091,12 +3097,50 @@ describe("optimistic session creation", () => {
 
     // The first request settles in the background without hijacking the second.
     await act(async () => first.resolve({ canonicalUrl: "/w/acme/sessions/1", number: 1 }));
-    expect(await screen.findByRole("button", { name: "Open session" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Open session" })).toBeNull();
+    expect(screen.queryByText(/Session #1 created\./)).toBeNull();
     expect(screen.getByRole("heading", { level: 1, name: "Second request" })).toBeVisible();
     expect(router.push).not.toHaveBeenCalled();
 
     await act(async () => second.resolve({ canonicalUrl: "/w/acme/sessions/2", number: 2 }));
     expect(router.push).toHaveBeenCalledWith("/w/acme/sessions/2");
+  });
+
+  it("dismisses a committed preview without a success toast", async () => {
+    prepareDraftOptions();
+    clientMocks.createSessionFromClient.mockResolvedValueOnce({
+      canonicalUrl: "/w/acme/sessions/42",
+      number: 42,
+    });
+    const user = userEvent.setup();
+    render(<OptimisticDraftHarness />);
+    await fillImageDraft(user);
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/w/acme/sessions/42"));
+    await user.click(await screen.findByRole("button", { name: /Back to workspace/ }));
+    expect(router.replace).toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Open session" })).toBeNull();
+    expect(screen.queryByText("Session #42 created.")).toBeNull();
+  });
+
+  it("stays silent when a non-preview creation settles after its scope changes", async () => {
+    prepareDraftOptions();
+    let finish!: (value: unknown) => void;
+    clientMocks.createSessionFromClient.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const user = userEvent.setup();
+    const view = render(<DraftHarness launchKey="launch-a" />);
+    await fillImageDraft(user);
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    view.rerender(<DraftHarness launchKey="launch-b" />);
+    await act(async () => finish({ canonicalUrl: "/w/acme/sessions/42", number: 42 }));
+    expect(router.push).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Open session" })).toBeNull();
+    expect(screen.queryByText("Session #42 created.")).toBeNull();
   });
 
   it("submits a draft only once on a rapid double submit", async () => {
@@ -3218,6 +3262,7 @@ describe("session draft lifetime", () => {
     expect(screen.getByLabelText("Prompt")).toHaveValue("Build a useful thing");
     await user.click(screen.getByRole("button", { name: "Start session" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByText("Session #42 created.")).toBeNull();
     expect(clientMocks.deletePendingSessionAttachmentFromClient).not.toHaveBeenCalled();
     await user.click(screen.getByText("Reopen composer"));
     expect(await screen.findByLabelText("Prompt")).toHaveValue("");
