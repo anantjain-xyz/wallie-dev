@@ -1,0 +1,131 @@
+import type { Json } from "@/lib/supabase/database.types";
+
+/** GitHub and `creationSchema` both cap the pull request body at this many UTF-16 units. */
+export const MAX_CANONICAL_PR_BODY_LENGTH = 65_536;
+
+const SEPARATOR = "\n\n---\n\n";
+const TRUNCATION_NOTICE = "\n\n[Output truncated to fit GitHub's pull request description limit.]";
+const VIEW_IN_WALLIE_SUFFIX = " (view in Wallie)";
+const FENCE_OPEN = /^\s{0,3}(`{3,}|~{3,})/;
+
+function evidenceDestination(destination: string): boolean {
+  return /^wallie-evidence:/i.test(destination);
+}
+
+function rewritePlainText(text: string): string {
+  return text
+    .replace(
+      /!\[([^\]]*)\]\(\s*<?([^\s)>]*?)>?\s*(?:"[^"]*"|'[^']*')?\s*\)/g,
+      (match, label: string, destination: string) =>
+        evidenceDestination(destination)
+          ? `${label.trim() || "Evidence"}${VIEW_IN_WALLIE_SUFFIX}`
+          : match,
+    )
+    .replace(
+      /\[([^\]]*)\]\(\s*<?([^\s)>]*?)>?\s*(?:"[^"]*"|'[^']*')?\s*\)/g,
+      (match, label: string, destination: string) =>
+        evidenceDestination(destination)
+          ? `${label.trim() || "Evidence"}${VIEW_IN_WALLIE_SUFFIX}`
+          : match,
+    );
+}
+
+/** Copy inline code spans verbatim so rewrites never touch code examples. */
+function rewriteLine(line: string): string {
+  let output = "";
+  let index = 0;
+  while (index < line.length) {
+    if (line[index] !== "`") {
+      let next = line.indexOf("`", index);
+      if (next === -1) next = line.length;
+      output += rewritePlainText(line.slice(index, next));
+      index = next;
+      continue;
+    }
+    let run = 0;
+    while (index + run < line.length && line[index + run] === "`") run++;
+    const close = findClosingRun(line, index + run, run);
+    if (close === -1) {
+      output += line.slice(index, index + run);
+      index += run;
+      continue;
+    }
+    output += line.slice(index, close + run);
+    index = close + run;
+  }
+  return output;
+}
+
+function findClosingRun(line: string, from: number, length: number): number {
+  let index = from;
+  while (index < line.length) {
+    if (line[index] !== "`") {
+      index++;
+      continue;
+    }
+    let run = 0;
+    while (index + run < line.length && line[index + run] === "`") run++;
+    if (run === length) return index;
+    index += run;
+  }
+  return -1;
+}
+
+/** Replace Wallie-internal evidence links/images outside fenced blocks and inline code. */
+export function neutralizeEvidenceLinks(markdown: string): string {
+  const lines = markdown.split("\n");
+  const output: string[] = [];
+  let fence: { character: string; length: number } | null = null;
+  for (const line of lines) {
+    if (fence) {
+      output.push(line);
+      const escaped = fence.character === "`" ? "`" : "~";
+      const closing = new RegExp(`^\\s{0,3}${escaped}{${fence.length},}\\s*$`);
+      if (closing.test(line)) fence = null;
+      continue;
+    }
+    const opening = FENCE_OPEN.exec(line);
+    if (opening) {
+      fence = { character: opening[1][0], length: opening[1].length };
+      output.push(line);
+      continue;
+    }
+    output.push(rewriteLine(line));
+  }
+  return output.join("\n");
+}
+
+function safeTruncate(text: string, budget: number): string {
+  if (text.length <= budget) return text;
+  let cut = budget;
+  // Prefer a nearby line boundary, but never abandon more than a small window.
+  const newline = text.lastIndexOf("\n", cut - 1);
+  if (newline >= Math.max(0, cut - 200)) cut = newline;
+  // A high surrogate at the cut has lost its low surrogate; drop it too.
+  const last = text.charCodeAt(cut - 1);
+  if (cut > 0 && last >= 0xd800 && last <= 0xdbff) cut -= 1;
+  return text.slice(0, cut).trimEnd();
+}
+
+/**
+ * Build a canonical pull request body from the accepted checkpoint's stage output.
+ *
+ * The artifact is bound to `checkpoint_run_id` by the caller, so this stays
+ * stage-agnostic. Output is sanitized of Wallie-internal evidence links and kept
+ * within GitHub's body limit while the session/checkpoint footer stays verbatim.
+ */
+export function buildCanonicalPullRequestBody(input: {
+  sessionId: string;
+  checkpointRunId: string;
+  artifactJson: Json | null | undefined;
+}): string {
+  const footer = `Wallie session ${input.sessionId}\n\nAccepted checkpoint: ${input.checkpointRunId}`;
+  const raw = typeof input.artifactJson === "string" ? input.artifactJson.trim() : "";
+  const output = raw ? neutralizeEvidenceLinks(raw) : "";
+  if (!output) return footer;
+  const body = `${output}${SEPARATOR}${footer}`;
+  if (body.length <= MAX_CANONICAL_PR_BODY_LENGTH) return body;
+  const budget =
+    MAX_CANONICAL_PR_BODY_LENGTH - SEPARATOR.length - footer.length - TRUNCATION_NOTICE.length;
+  return `${safeTruncate(output, budget)}${TRUNCATION_NOTICE}${SEPARATOR}${footer}`;
+}
