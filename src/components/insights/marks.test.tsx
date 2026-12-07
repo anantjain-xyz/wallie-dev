@@ -150,10 +150,10 @@ describe("RankedBars", () => {
     const table = screen.getByRole("table", { name: "Failed runs by stage" });
     const rows = within(table).getAllByRole("row");
     expect(within(rows[1]!).getByRole("rowheader")).toHaveTextContent("build");
-    expect(within(rows[1]!).getByRole("link", { name: "build" })).toHaveAttribute(
-      "href",
-      "/runs?stage=build",
-    );
+    const titleLink = within(rows[1]!).getByRole("link", { name: "build" });
+    expect(titleLink).toHaveAttribute("href", "/runs?stage=build");
+    expect(titleLink.className).not.toMatch(/\bunderline\b/);
+    expect(titleLink).toHaveClass("hover:text-accent");
     expect(rows[1]).toHaveTextContent("1119%of 58, previous period 6");
     expect(rows[2]).toHaveTextContent("unavailable");
   });

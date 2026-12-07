@@ -134,8 +134,9 @@ describe("ListSheet and ListRow", () => {
     expect(link).toHaveAttribute("href", "/w/acme/scorers/correctness");
     expect(link).toHaveAttribute(
       "class",
-      "font-semibold text-foreground underline underline-offset-4 wrap-anywhere hover:text-accent",
+      "font-semibold text-foreground wrap-anywhere hover:text-accent",
     );
+    expect(link.className).not.toMatch(/\bunderline\b/);
     expect(within(first).getByText("In release #4")).toBeInTheDocument();
     expect(within(first).getByText("correctness · Boolean")).toHaveClass("text-muted");
     expect(within(first).getByRole("link", { name: "Pin revision 3" })).toBeInTheDocument();

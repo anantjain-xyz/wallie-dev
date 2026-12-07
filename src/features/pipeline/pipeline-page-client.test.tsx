@@ -975,9 +975,10 @@ describe("PipelinePageClient", () => {
     expect(screen.getAllByText("Session 1")).toHaveLength(1);
     expect(screen.getAllByText("Session 3")).toHaveLength(1);
     expect(screen.getAllByRole("article")).toHaveLength(2);
-    expect(screen.getByRole("link", { name: "Open session Session 1" }).getAttribute("href")).toBe(
-      "/w/wallie/sessions/1",
-    );
+    const sessionCardLink = screen.getByRole("link", { name: "Open session Session 1" });
+    expect(sessionCardLink.getAttribute("href")).toBe("/w/wallie/sessions/1");
+    expect(sessionCardLink.className).not.toMatch(/\bunderline\b/);
+    expect(sessionCardLink.className).toContain("hover:text-accent");
 
     const tablist = screen.getByRole("tablist", { name: "Pipeline stage" });
     const planTab = within(tablist).getByRole("tab", { name: /Plan/ });

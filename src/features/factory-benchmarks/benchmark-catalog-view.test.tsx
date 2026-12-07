@@ -102,7 +102,10 @@ describe("BenchmarkSuitesTable", () => {
         workspaceSlug="acme"
       />,
     );
-    expect(screen.getByRole("link", { name: "Invoices" })).toBeVisible();
+    const titleLink = screen.getByRole("link", { name: "Invoices" });
+    expect(titleLink).toBeVisible();
+    expect(titleLink.className).not.toMatch(/\bunderline\b/);
+    expect(titleLink).toHaveClass("hover:text-accent");
     expect(screen.queryByRole("columnheader", { name: "Next step" })).toBeNull();
     expect(screen.queryByText("No comparison yet")).toBeNull();
   });

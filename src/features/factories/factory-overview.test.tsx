@@ -336,6 +336,13 @@ describe("FactoryOverviewView", () => {
       "Runtime & Releases",
       "Access",
     ]);
+
+    const workflowLink = within(screen.getByRole("region", { name: "Execution" })).getByRole(
+      "link",
+      { name: "Workflows" },
+    );
+    expect(workflowLink.className).not.toMatch(/\bunderline\b/);
+    expect(workflowLink).toHaveClass("hover:text-accent");
   });
 
   it("keeps a row's plain text under its link and lifts only links inside the text", () => {
