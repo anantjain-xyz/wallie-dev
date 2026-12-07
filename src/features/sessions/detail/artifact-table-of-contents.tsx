@@ -164,8 +164,8 @@ export function ArtifactTableOfContents({
         containerRef.current = node;
       }}
     >
-      <p className="mb-2 text-xs font-semibold text-foreground">Table of contents</p>
-      <ol className="border-l border-border text-xs">
+      <p className="mb-1.5 text-sm font-semibold text-foreground">Table of contents</p>
+      <ol className="border-l border-border text-xs leading-5">
         {headings.map((heading) => {
           const active = heading.id === activeId;
           const depth = Math.min(Math.max(heading.level - minLevel, 0), 3);

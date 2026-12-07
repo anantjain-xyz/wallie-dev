@@ -13,10 +13,12 @@
   display: contents;
 }
 
-/* Hidden by default; enabled only inside the desktop right rail. */
+/* Hidden by default; enabled only inside the desktop right rail. The inline
+   padding mirrors the decision panel so both headings align to the same edge. */
 .toc {
   display: none;
   min-block-size: 0;
+  padding-inline: max(0.75rem, env(safe-area-inset-left)) max(0.75rem, env(safe-area-inset-right));
 }
 
 .decision {
