@@ -23,7 +23,9 @@
   z-index: 10;
   inset-inline-start: clamp(0px, var(--selection-left), 100% - 9rem);
   top: var(--selection-top);
-  transform: translateY(calc(-100% - 0.25rem));
+  /* Not `transform`: the global pressed-button nudge sets it, and would slide
+     the action out from under the pointer before the click lands. */
+  translate: 0 calc(-100% - 0.25rem);
   white-space: nowrap;
   box-shadow: var(--shadow-elevated);
 }
@@ -73,7 +75,7 @@
     inset-inline-start: auto;
     inset-inline-end: max(0.75rem, env(safe-area-inset-right));
     bottom: calc(var(--comments-sheet-bottom) + max(0.75rem, env(safe-area-inset-bottom)));
-    transform: none;
+    translate: none;
   }
 
   .workspace[data-comments-open="true"] .selectionAction {
