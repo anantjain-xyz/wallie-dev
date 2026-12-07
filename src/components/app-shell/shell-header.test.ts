@@ -1239,10 +1239,10 @@ describe("ShellHeader", () => {
       "/w/acme-corp/settings/factory-definition?factory=factory-1",
     );
     expect(row.queryByRole("link", { name: /API docs/ })).toBeNull();
-    expect(screen.getByRole("link", { name: "API docs (opens in a new tab)" })).toHaveAttribute(
-      "href",
-      "/docs",
-    );
+    const apiDocsLink = screen.getByRole("link", { name: "API docs (opens in a new tab)" });
+    expect(apiDocsLink).toHaveAttribute("href", "/docs");
+    expect(apiDocsLink).not.toHaveTextContent("↗");
+    expect(apiDocsLink.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(2);
     view.rerender(shellElement({ canManageFactoryDefinition: false }));
     expect(row.queryByRole("link", { name: "Runtime & Releases" })).toBeNull();
   });

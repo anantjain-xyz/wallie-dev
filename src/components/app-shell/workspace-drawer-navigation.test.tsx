@@ -62,6 +62,18 @@ function renderDrawer() {
 }
 
 describe("WorkspaceDrawerNavigation", () => {
+  it("renders the API docs footer link with a vector arrow indicator", () => {
+    renderDrawer();
+    const link = screen.getByRole("link", { name: "API docs (opens in a new tab)" });
+
+    expect(link).toHaveAttribute("href", "/docs");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(link).not.toHaveTextContent("↗");
+    expect(link.textContent).toBe("API docs");
+    expect(link.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(2);
+  });
+
   it("asks the Settings leave guard before switching Settings category", () => {
     const guard = vi.fn(() => false);
     const unregister = registerSettingsLeaveGuard(guard);
