@@ -258,7 +258,7 @@ export default function RepositoryAnalysisStep({
                   {selected ? <p className="type-label text-muted">Selected repository</p> : null}
                   <div className="flex flex-wrap items-center gap-2">
                     <a
-                      className="min-w-0 rounded-sm text-base font-semibold [overflow-wrap:anywhere] hover:text-accent hover:underline"
+                      className="min-w-0 rounded-sm text-base font-semibold [overflow-wrap:anywhere] hover:text-accent"
                       href={repository.htmlUrl}
                       rel="noreferrer"
                       target="_blank"

@@ -169,7 +169,7 @@ export function BenchmarkComparisonTrials({
                     <tr className="border-t border-border align-top" key={trial.trialId}>
                       <th className="px-4 py-3 font-normal sm:pl-5" scope="row">
                         <Link
-                          className="scroll-mt-24 font-semibold text-foreground underline decoration-border underline-offset-4 hover:text-accent"
+                          className="scroll-mt-24 font-semibold text-foreground hover:text-accent"
                           href={trialHref(trial.trialId)}
                           id={`trial-${trial.trialId}`}
                           prefetch={false}

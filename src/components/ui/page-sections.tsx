@@ -230,7 +230,7 @@ export function ListRow({
         <div className="flex flex-wrap items-center gap-2">
           {href ? (
             <Link
-              className="font-semibold text-foreground underline underline-offset-4 wrap-anywhere hover:text-accent"
+              className="font-semibold text-foreground wrap-anywhere hover:text-accent"
               href={href}
             >
               {name}

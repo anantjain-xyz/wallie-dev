@@ -22,18 +22,24 @@ export function GovernanceResourceLink({
   children,
   factoryId,
   source,
+  variant = "inline",
   workspaceSlug,
 }: {
   archived?: boolean;
   children: ReactNode;
   factoryId: string;
   source: FactoryAuditSource;
+  variant?: "inline" | "title";
   workspaceSlug: string;
 }) {
   if (archived && source.kind !== "grant" && source.kind !== "event") return <>{children}</>;
   return (
     <Link
-      className="font-medium text-foreground underline decoration-border underline-offset-4 hover:text-accent hover:decoration-current [overflow-wrap:anywhere]"
+      className={
+        variant === "title"
+          ? "font-semibold text-foreground hover:text-accent [overflow-wrap:anywhere]"
+          : "font-medium text-foreground underline decoration-border underline-offset-4 hover:text-accent hover:decoration-current [overflow-wrap:anywhere]"
+      }
       href={workspaceGovernancePath(workspaceSlug, {
         factory: factoryId,
         ...governanceSourceQuery(source),
