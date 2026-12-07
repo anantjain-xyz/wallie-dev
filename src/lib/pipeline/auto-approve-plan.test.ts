@@ -4,7 +4,11 @@ const { handleApproval } = vi.hoisted(() => ({ handleApproval: vi.fn() }));
 
 vi.mock("./approval", () => ({ handleApproval }));
 
-import { drainAutoApprovedPlanStages, maybeAutoApprovePlanStage } from "./auto-approve-plan";
+import {
+  drainAutoApprovedPlanStages,
+  isRetryableApprovalFailure,
+  maybeAutoApprovePlanStage,
+} from "./auto-approve-plan";
 
 const session = {
   artifact_review_revision: 4,
@@ -29,6 +33,24 @@ function sessionAdmin(row: typeof session | null) {
   const markAttempted = vi.fn().mockResolvedValue({ error: null });
   const update = vi.fn(() => ({ eq: vi.fn(() => ({ eq: markAttempted })) }));
   return { admin: { from: vi.fn(() => ({ select, update })) }, markAttempted };
+}
+
+function drainAdmin(pages: unknown[][], row: typeof session | null = session) {
+  let page = 0;
+  const maybeSingle = vi.fn().mockResolvedValue({ data: row, error: null });
+  const query = {
+    eq: vi.fn(() => query),
+    is: vi.fn(() => query),
+    maybeSingle,
+    not: vi.fn(() => query),
+    order: vi.fn(() => query),
+    range: vi.fn(async () => ({ data: pages[page++] ?? [], error: null })),
+    select: vi.fn(() => query),
+  };
+  const update = vi.fn(() => ({
+    eq: vi.fn(() => ({ eq: vi.fn().mockResolvedValue({ error: null }) })),
+  }));
+  return { admin: { from: vi.fn(() => ({ select: query.select, update })) }, query };
 }
 
 describe("maybeAutoApprovePlanStage", () => {
@@ -66,7 +88,7 @@ describe("maybeAutoApprovePlanStage", () => {
     expect(markAttempted).toHaveBeenCalledOnce();
   });
 
-  it("leaves a transient failure eligible for retry", async () => {
+  it("leaves a transient preparation failure eligible for retry", async () => {
     handleApproval.mockResolvedValue({
       error: "prep",
       errorCode: "approval_preparation_failed",
@@ -81,6 +103,20 @@ describe("maybeAutoApprovePlanStage", () => {
     expect(markAttempted).not.toHaveBeenCalled();
   });
 
+  it.each(["40001", "40P01", "55P03", "08006", "53300", "57P01"])(
+    "leaves transient database failure %s eligible for retry",
+    async (errorCode) => {
+      handleApproval.mockResolvedValue({ error: "db", errorCode, success: false });
+      const { admin, markAttempted } = sessionAdmin(session);
+
+      await expect(maybeAutoApprovePlanStage(admin as never, session.id)).resolves.toEqual({
+        code: errorCode,
+        status: "retry",
+      });
+      expect(markAttempted).not.toHaveBeenCalled();
+    },
+  );
+
   it("skips sessions that are not awaiting plan review", async () => {
     const { admin } = sessionAdmin({ ...session, phase_status: "in_progress" });
 
@@ -91,31 +127,71 @@ describe("maybeAutoApprovePlanStage", () => {
   });
 });
 
+describe("isRetryableApprovalFailure", () => {
+  it("keeps transient connection and transaction codes retryable", () => {
+    expect(isRetryableApprovalFailure("44001")).toBe(false);
+    expect(isRetryableApprovalFailure("40001")).toBe(true);
+    expect(isRetryableApprovalFailure("08006")).toBe(true);
+    expect(isRetryableApprovalFailure("PT423")).toBe(false);
+    expect(isRetryableApprovalFailure("42501")).toBe(false);
+    expect(isRetryableApprovalFailure(undefined)).toBe(false);
+  });
+});
+
 describe("drainAutoApprovedPlanStages", () => {
   beforeEach(() => handleApproval.mockReset());
 
   it("sweeps eligible pending sessions", async () => {
     handleApproval.mockResolvedValue({ success: true });
-    const maybeSingle = vi.fn().mockResolvedValue({ data: session, error: null });
-    const limit = vi.fn().mockResolvedValue({ data: [{ id: "session-1" }], error: null });
-    const sessionEq = vi.fn(() => ({ maybeSingle }));
-    const query = {
-      eq: vi.fn(() => query),
-      is: vi.fn(() => query),
-      limit,
-      maybeSingle,
-      not: vi.fn(() => query),
-      order: vi.fn(() => query),
-    };
-    sessionEq.mockImplementation(() => query);
-    const select = vi.fn(() => query);
-    const from = vi.fn(() => ({ select }));
+    const { admin } = drainAdmin([
+      [
+        {
+          id: "session-1",
+          auto_approve_plan_stage_id: "stage-plan",
+          current_artifact_id: "artifact-1",
+          auto_approve_plan_attempted_artifact_id: null,
+          current_stage_id: "stage-plan",
+        },
+      ],
+    ]);
 
-    await expect(drainAutoApprovedPlanStages({ from } as never)).resolves.toEqual({
+    await expect(drainAutoApprovedPlanStages(admin as never)).resolves.toEqual({
       approved: 1,
       refused: 0,
       retry: 0,
       skipped: 0,
     });
+  });
+
+  it("pages past sessions that already advanced or were refused", async () => {
+    handleApproval.mockResolvedValue({ success: true });
+    const ineligible = Array.from({ length: 50 }, (_, index) => ({
+      id: `done-${index}`,
+      auto_approve_plan_stage_id: "stage-plan",
+      current_artifact_id: "artifact-done",
+      auto_approve_plan_attempted_artifact_id: index % 2 === 0 ? "artifact-done" : null,
+      current_stage_id: "stage-build",
+    }));
+    const { admin, query } = drainAdmin([
+      ineligible,
+      [
+        {
+          id: "session-1",
+          auto_approve_plan_stage_id: "stage-plan",
+          current_artifact_id: "artifact-1",
+          auto_approve_plan_attempted_artifact_id: null,
+          current_stage_id: "stage-plan",
+        },
+      ],
+    ]);
+
+    await expect(drainAutoApprovedPlanStages(admin as never, { limit: 1 })).resolves.toEqual({
+      approved: 1,
+      refused: 0,
+      retry: 0,
+      skipped: 0,
+    });
+    expect(query.range).toHaveBeenCalledTimes(2);
+    expect(handleApproval).toHaveBeenCalledOnce();
   });
 });

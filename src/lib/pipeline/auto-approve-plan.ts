@@ -16,6 +16,27 @@ export type AutoApprovePlanResult = {
   jobId?: string | null;
 };
 
+const retryableApprovalErrorCodes = new Set([
+  "approval_preparation_failed",
+  "40001",
+  "40P01",
+  "55P03",
+  "PGRST000",
+  "PGRST001",
+  "PGRST002",
+]);
+
+/**
+ * Transient preparation, connection, resource, or transaction failures leave
+ * the artifact eligible for another attempt. Authorization and review refusals
+ * are permanent for the exact artifact.
+ */
+export function isRetryableApprovalFailure(code: string | undefined) {
+  if (!code) return false;
+  if (retryableApprovalErrorCodes.has(code)) return true;
+  return /^(08|53|57)/.test(code);
+}
+
 /**
  * Approve a session's pinned plan stage once its artifact is durably
  * published. Approval authority is re-checked by approve_session_stage using
@@ -64,7 +85,7 @@ export async function maybeAutoApprovePlanStage(
   // A transient preparation/database failure leaves the row eligible for the
   // maintenance sweep. Every other refusal is permanent for this artifact, so
   // record the attempt and leave the session safely in awaiting_review.
-  if (result.errorCode !== "approval_preparation_failed") {
+  if (!isRetryableApprovalFailure(result.errorCode)) {
     const { error: markError } = await admin
       .from("sessions")
       .update({ auto_approve_plan_attempted_artifact_id: artifactId })
@@ -81,20 +102,48 @@ export async function drainAutoApprovedPlanStages(
   admin: AdminClient,
   options: { limit?: number } = {},
 ) {
+  const limit = options.limit ?? 10;
+  const pageSize = 50;
   const result = { approved: 0, refused: 0, retry: 0, skipped: 0 };
-  const { data, error } = await admin
-    .from("sessions")
-    .select("id")
-    .not("auto_approve_plan_stage_id", "is", null)
-    .eq("phase_status", "awaiting_review")
-    .is("archived_at", null)
-    .order("updated_at", { ascending: true })
-    .limit(options.limit ?? 10);
-  if (error) throw error;
+  const pending: string[] = [];
 
-  for (const row of data ?? []) {
+  // PostgREST cannot compare two columns, so page through the indexed
+  // awaiting-review rows and keep only sessions still parked on their pinned
+  // plan stage with an unattempted artifact. Without this, a full page of
+  // already-approved or refused sessions would starve newer eligible reviews.
+  let offset = 0;
+  while (pending.length < limit) {
+    const { data, error } = await admin
+      .from("sessions")
+      .select(
+        "id, current_stage_id, auto_approve_plan_stage_id, current_artifact_id, auto_approve_plan_attempted_artifact_id",
+      )
+      .not("auto_approve_plan_stage_id", "is", null)
+      .eq("phase_status", "awaiting_review")
+      .is("archived_at", null)
+      .order("updated_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+
+    const rows = data ?? [];
+    for (const row of rows) {
+      if (
+        row.current_stage_id === row.auto_approve_plan_stage_id &&
+        row.current_artifact_id !== null &&
+        row.auto_approve_plan_attempted_artifact_id !== row.current_artifact_id
+      ) {
+        pending.push(row.id);
+        if (pending.length >= limit) break;
+      }
+    }
+    if (rows.length < pageSize) break;
+    offset += rows.length;
+  }
+
+  for (const id of pending) {
     try {
-      const outcome = await maybeAutoApprovePlanStage(admin, row.id);
+      const outcome = await maybeAutoApprovePlanStage(admin, id);
       result[outcome.status] += 1;
     } catch {
       result.retry += 1;
