@@ -342,6 +342,34 @@ describe("validation evidence metadata", () => {
     expect(body.visualProofs[0]).not.toHaveProperty("storage_path");
   });
 
+  it("attributes each visual proof to its own producing run", async () => {
+    const otherRun = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const otherCommit = "d".repeat(40);
+    const otherProofId = "88888888-8888-4888-8888-888888888888";
+    rows.session_validation_evidence[0]!.validation_tree_sha = "c".repeat(40);
+    rows.session_validation_evidence.push({
+      run_id: otherRun,
+      session_id: sessionId,
+      workspace_id: workspaceId,
+      commit_sha: otherCommit,
+      validation_tree_sha: "e".repeat(40),
+      records: [],
+    });
+    rows.session_visual_proof_assets.push({
+      ...visualProof,
+      id: otherProofId,
+      run_id: otherRun,
+      storage_path: `${workspaceId}/${otherRun}/visual-proofs/${otherProofId}.png`,
+    });
+    const body = await (await list()).json();
+    const byId = new Map(body.visualProofs.map((proof) => [proof.id, proof]));
+    expect(byId.get(visualProofId)).toMatchObject({ commitSha, treeSha: "c".repeat(40) });
+    expect(byId.get(otherProofId)).toMatchObject({
+      commitSha: otherCommit,
+      treeSha: "e".repeat(40),
+    });
+  });
+
   it("rejects malformed session ids before opening an authenticated client", async () => {
     expect((await list("invalid")).status).toBe(400);
     expect(mocks.server).not.toHaveBeenCalled();
