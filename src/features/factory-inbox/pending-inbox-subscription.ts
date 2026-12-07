@@ -249,7 +249,7 @@ export function createPendingInboxSubscription(
     };
   }
 
-  let stop: (() => void) | null = null;
+  let cleanup: (() => void) | null = null;
 
   return {
     subscribe(listener) {
@@ -265,13 +265,16 @@ export function createPendingInboxSubscription(
       publishReady(counts);
     },
     start() {
-      if (stop) return stop;
-      stop = start();
-      return stop;
+      if (cleanup) return cleanup;
+      const inner = start();
+      cleanup = () => {
+        inner();
+        cleanup = null;
+      };
+      return cleanup;
     },
     dispose() {
-      stop?.();
-      stop = null;
+      cleanup?.();
     },
   };
 }

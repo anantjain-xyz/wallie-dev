@@ -223,4 +223,17 @@ describe("pending Inbox subscription", () => {
     await settle();
     expect(fetchCounts).toHaveBeenCalledOnce();
   });
+
+  it("reopens realtime after a stop, such as a StrictMode remount", async () => {
+    const fetchCounts = vi.fn(async () => zero);
+    const { subscription } = setup(fetchCounts);
+    await settle();
+
+    subscription.dispose();
+    stop = subscription.start();
+    await settle();
+
+    expect(realtime.controls).toHaveLength(2);
+    expect(fetchCounts).toHaveBeenCalledTimes(2);
+  });
 });
