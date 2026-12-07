@@ -525,11 +525,11 @@ test(journeyTitle, async ({ browser, page, baseURL }, testInfo) => {
     const specification = page.getByRole("region", { name: "Specification", exact: true });
     const expectRevisedScope = async () => {
       if (fixture.triageGraph) {
-        await specification.getByRole("tab", { name: "Full artifact", exact: true }).click();
-        await expect(specification.getByText(acceptanceCriterion, { exact: true })).toBeVisible();
-        await expect(
-          specification.getByText(literalAcceptanceCriterion, { exact: true }),
-        ).toBeVisible();
+        const rendered = specification.getByRole("tabpanel", { name: "Rendered", exact: true });
+        await expect(rendered.getByText(acceptanceCriterion, { exact: true })).toBeVisible();
+        await expect(rendered.getByText(literalAcceptanceCriterion, { exact: true })).toBeVisible();
+        await expect(rendered).not.toContainText("\\&copy;");
+        await expect(rendered.getByText(/wallie-accepted-scope/)).toHaveCount(0);
       }
       await expect(specification.getByText(revision)).toBeVisible();
     };
@@ -724,17 +724,6 @@ ${revision}`,
     });
     expect(late.status()).toBe(409);
     await page.goto(detail);
-    if (fixture.triageGraph) {
-      const brief = specification.getByRole("tabpanel", { name: "Review brief", exact: true });
-      await expect(brief.getByText(acceptanceCriterion)).toBeVisible();
-      await expect(brief).toContainText(literalAcceptanceCriterion);
-      await expect(brief).not.toContainText("\\&copy;");
-      await expect(brief.getByText(/wallie-accepted-scope/)).toHaveCount(0);
-      await page.screenshot({
-        path: testInfo.outputPath("04-approved-scope-review-brief.png"),
-        fullPage: true,
-      });
-    }
     await expectRevisedScope();
     await expect(page.getByRole("button", { name: /^Approve / })).toBeEnabled();
 

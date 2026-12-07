@@ -64,7 +64,7 @@ for (const width of [320, 390, 1024, 1440]) {
       ).toBeGreaterThanOrEqual(12);
     }
 
-    await tools.getByRole("tab", { name: /^(Rendered|Full artifact)$/ }).click();
+    await tools.getByRole("tab", { name: "Rendered", exact: true }).click();
     const reader = page.getByRole("region", { name: "Artifact text" });
     const lastHeading = reader.getByRole("heading").last();
     await lastHeading.evaluate((node) => node.scrollIntoView({ block: "center" }));

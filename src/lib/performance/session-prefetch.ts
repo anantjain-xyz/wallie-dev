@@ -39,3 +39,29 @@ export function sessionPageDataResponseEnd(
     return null;
   }
 }
+
+/**
+ * Names one intent prefetch of a session page. The router caches a full
+ * prefetch for minutes, so each prefetch gets its own URL: a session that
+ * changed since the last hover is fetched again instead of opening stale.
+ * The session page removes the parameter as soon as it mounts.
+ */
+export const SESSION_PREFETCH_PARAM = "prefetched";
+
+/** A prefetch older than this is replaced on the next hover, focus or click. */
+export const SESSION_PREFETCH_FRESH_MS = 15_000;
+
+export function sessionPrefetchHref(href: string, key: string) {
+  const hashIndex = href.indexOf("#");
+  const path = hashIndex === -1 ? href : href.slice(0, hashIndex);
+  const hash = hashIndex === -1 ? "" : href.slice(hashIndex);
+  return `${path}${path.includes("?") ? "&" : "?"}${SESSION_PREFETCH_PARAM}=${encodeURIComponent(key)}${hash}`;
+}
+
+/** The address without the prefetch name, or null when it carries none. */
+export function withoutSessionPrefetchParam(href: string, origin: string) {
+  const url = new URL(href, origin);
+  if (!url.searchParams.has(SESSION_PREFETCH_PARAM)) return null;
+  url.searchParams.delete(SESSION_PREFETCH_PARAM);
+  return `${url.pathname}${url.search}${url.hash}`;
+}

@@ -208,7 +208,7 @@ function renderExactReview(data: SessionReviewData, target: ExactSessionReviewTa
   );
 }
 
-async function queueBriefRejection(exact = false) {
+async function queuePendingRejection(exact = false) {
   function ReviewPhase() {
     return createElement("span", null, useSessionActivityPresentation()?.currentStage.phaseStatus);
   }
@@ -245,12 +245,9 @@ async function queueBriefRejection(exact = false) {
       initialFormattedArtifactKey: `${initialData.session.id}:product:id:${initialData.session.currentArtifactId}`,
     });
   const view = render(detail(), { wrapper: OverlayProvider });
-  if (!exact) {
-    expect(screen.getByRole("tab", { name: "Full artifact", selected: true })).toBeVisible();
-    fireEvent.click(screen.getByRole("tab", { name: "Review brief" }));
-  }
-  const brief = await screen.findByRole("region", { name: "Artifact changes" });
-  await within(brief).findByText(artifact.payload);
+  const rendered = await screen.findByRole("tabpanel", { name: "Rendered" });
+  await within(rendered).findByText("Full artifact body");
+  expect(screen.queryByRole("tab", { name: "Review brief" })).toBeNull();
   const note = "Keep the keyboard focus visible.";
   fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
   await screen.findByText("No inline comments on this artifact yet.");
@@ -259,7 +256,7 @@ async function queueBriefRejection(exact = false) {
   });
   fireEvent.click(screen.getByRole("button", { name: "Queue rerun" }));
   const settle = (result: Response) => act(async () => response.resolve(result));
-  return { artifact, brief, data, detail, note, request, settle, target, view };
+  return { artifact, data, detail, note, rendered, request, settle, target, view };
 }
 
 afterEach(() => {
@@ -758,14 +755,15 @@ describe("SessionDetailPageClient", () => {
       workerStarted: false,
     },
   ])(
-    "keeps the same Brief mounted until rejection settles: $outcome",
+    "keeps the same Rendered artifact mounted until rejection settles: $outcome",
     async ({ exact, status, workerStarted }) => {
-      const { brief, data, note, request, settle, target } = await queueBriefRejection(exact);
+      const { data, note, rendered, request, settle, target } = await queuePendingRejection(exact);
       const dialog = screen.getByRole("dialog", { name: "Request changes" });
       expect(within(dialog).getByRole("button", { name: "Queueing…" })).toBeDisabled();
       expect(screen.getByText("rejected")).toBeInTheDocument();
-      expect(brief).toBeInTheDocument();
-      expect(document.getElementById("artifact-rendered-panel")).toBeNull();
+      expect(rendered).toBeInTheDocument();
+      expect(screen.queryByRole("tab", { name: "Review brief" })).toBeNull();
+      expect(document.getElementById("artifact-rendered-panel")).not.toBeNull();
 
       const phaseCalls = request.mock.calls.filter(([url]) =>
         String(url).endsWith("/phase-action"),
@@ -810,8 +808,9 @@ describe("SessionDetailPageClient", () => {
           }),
         );
         expect(screen.getByText("in_progress")).toBeInTheDocument();
-        expect(brief).toBeInTheDocument();
-        expect(document.getElementById("artifact-rendered-panel")).toBeNull();
+        expect(rendered).toBeInTheDocument();
+        expect(screen.queryByRole("tab", { name: "Review brief" })).toBeNull();
+        expect(document.getElementById("artifact-rendered-panel")).not.toBeNull();
         expect(within(dialog).getByRole("button", { name: "Queueing…" })).toBeDisabled();
       }
 
@@ -836,14 +835,14 @@ describe("SessionDetailPageClient", () => {
         expect(screen.queryByRole("dialog")).toBeNull();
         expect(screen.getByText("Previous artifact")).toBeVisible();
         expect(screen.getByText(workerStarted ? "in_progress" : "rejected")).toBeVisible();
-        expect(document.getElementById("artifact-brief-panel")).toBeNull();
+        expect(screen.queryByRole("tab", { name: "Review brief" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Request changes" })).toBeNull();
       } else {
         await settle(
           Response.json({ code: "stale_version", error: "Review changed." }, { status }),
         );
         expect(screen.getByText("awaiting_review")).toBeInTheDocument();
-        expect(brief).toBeInTheDocument();
+        expect(rendered).toBeInTheDocument();
         expect(within(dialog).getByRole("alert")).toHaveTextContent(
           "The artifact or review changed.",
         );
@@ -856,7 +855,7 @@ describe("SessionDetailPageClient", () => {
   );
 
   it("does not carry a pending rejection or its draft to another session", async () => {
-    const { artifact, brief, data, detail, settle, view } = await queueBriefRejection();
+    const { artifact, data, detail, settle, view } = await queuePendingRejection();
     const next = makeSessionDetailData();
     next.session.id = "33333333-3333-4333-8333-333333333333";
     next.session.number = data.session.number + 1;
@@ -868,8 +867,8 @@ describe("SessionDetailPageClient", () => {
     view.rerender(detail(next));
 
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(brief).not.toBeInTheDocument();
-    expect(screen.getByRole("tabpanel", { name: "Full artifact" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Review brief" })).toBeNull();
+    expect(screen.getByRole("tabpanel", { name: "Rendered" })).toBeInTheDocument();
     await settle(Response.json({ error: "Old review changed." }, { status: 409 }));
     fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
     await screen.findByText("No inline comments on this artifact yet.");

@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createRealtimeRecovery,
+  INITIAL_CONNECT_GRACE_MS,
   RecoveryDeferredError,
   type RecoverySource,
 } from "./realtime-recovery";
@@ -351,7 +352,8 @@ describe("page realtime recovery", () => {
     current.status("CHANNEL_ERROR", new Error("JWT expired: secret-token"));
     resolve();
     await vi.advanceTimersByTimeAsync(0);
-    expect(recovery.getSnapshot().connection).toBe("reconnecting");
+    // The replacement never went live, so its dropped join is still connecting.
+    expect(recovery.getSnapshot().connection).toBe("connecting");
     expect(JSON.stringify(report.mock.calls)).not.toContain("secret-token");
     expect(report).toHaveBeenCalledWith(expect.objectContaining({ reason: "auth" }));
   });
@@ -395,5 +397,34 @@ describe("page realtime recovery", () => {
     await vi.advanceTimersByTimeAsync(200);
     expect(run.refresh).toHaveBeenCalledTimes(1);
     expect(recovery.getSnapshot().connection).toBe("degraded");
+  });
+
+  it("keeps a join dropped while the page opens quiet, and never announces it as restored", async () => {
+    const { recovery, source, report } = setup();
+    const run = source("run");
+    run.status("CHANNEL_ERROR");
+    expect(recovery.getSnapshot().connection).toBe("connecting");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(run.refresh).toHaveBeenCalledTimes(1);
+    expect(recovery.getSnapshot().connection).toBe("connecting");
+    run.status("SUBSCRIBED");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(recovery.getSnapshot().connection).toBe("live");
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ event: "recovered" }));
+    run.status("CHANNEL_ERROR");
+    expect(recovery.getSnapshot().connection).toBe("reconnecting");
+  });
+
+  it("reports a first join that stays down past the opening grace", async () => {
+    const { recovery, source } = setup();
+    const run = source("run");
+    run.status("CHANNEL_ERROR");
+    await vi.advanceTimersByTimeAsync(INITIAL_CONNECT_GRACE_MS - 1);
+    expect(recovery.getSnapshot().connection).toBe("connecting");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(recovery.getSnapshot().connection).toBe("degraded");
+    run.status("SUBSCRIBED");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(recovery.getSnapshot().connection).toBe("recovered");
   });
 });
