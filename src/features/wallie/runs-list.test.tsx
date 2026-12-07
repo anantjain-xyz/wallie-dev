@@ -948,6 +948,39 @@ describe("Runs in flight", () => {
   });
   const complete = { queued: false, started: false, running: false };
 
+  it("uses quarter-hour ticks and stacks metadata under a long linked title", () => {
+    const title =
+      "Preserve the selected date range and report filters when navigating between pages";
+    render(
+      <RunsList
+        initialNow="2026-11-14T21:06:00.000Z"
+        data={{
+          workspaceId: WORKSPACE_ID,
+          workspaceSlug: "acme",
+          query: {},
+          inFlight: {
+            kind: "ready",
+            runs: [{ ...busy, sessionTitle: title }],
+            truncated: complete,
+          },
+          state: { kind: "ready", page: { runs: [run], nextCursor: null } },
+        }}
+      />,
+    );
+    const timeline = within(
+      screen.getByRole("group", { name: "Runs in flight over the last 60 minutes" }),
+    );
+    const link = timeline.getByRole("link", { name: title });
+    expect(link).toHaveAttribute("title", title);
+    expect(link).toHaveClass("block", "truncate");
+    expect(link.nextElementSibling).toHaveTextContent(/#\d+ · .+ · attempt 2 · Codex/);
+    expect(link.nextElementSibling).toHaveClass("block", "truncate");
+    for (const label of ["20:15", "20:30", "20:45", "21:06 now"]) {
+      expect(timeline.getByText(label, { exact: true })).toBeInTheDocument();
+    }
+    expect(timeline.queryByText("20:20", { exact: true })).not.toBeInTheDocument();
+  });
+
   it("reports the longest queued wait from a complete queued read", () => {
     const older = active({
       id: "d0000000-0000-4000-8000-000000000025",
