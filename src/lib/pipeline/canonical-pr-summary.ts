@@ -112,14 +112,20 @@ export async function loadCanonicalPrBody(
       sessionResult.error ||
       !sessionResult.data ||
       workspaceResult.error ||
-      !workspaceResult.data
+      !workspaceResult.data ||
+      artifactResult.error ||
+      !artifactResult.data ||
+      runResult.error ||
+      evidenceResult.error ||
+      proofs.error ||
+      browser.error
     ) {
       return null;
     }
     const artifactId = artifactResult.data?.artifact_id ?? null;
     let artifact: { artifact_json: Json; stage_slug: string } | null = null;
     if (artifactId) {
-      const { data } = await admin
+      const { data, error } = await admin
         .from("session_artifacts")
         .select("artifact_json, stage_slug")
         .eq("id", artifactId)
@@ -127,7 +133,8 @@ export async function loadCanonicalPrBody(
         .eq("workspace_id", operation.workspace_id)
         .abortSignal(signal)
         .maybeSingle();
-      artifact = data ?? null;
+      if (error || !data) return null;
+      artifact = data;
     }
     signal.throwIfAborted();
     const evidence = evidenceResult.data;

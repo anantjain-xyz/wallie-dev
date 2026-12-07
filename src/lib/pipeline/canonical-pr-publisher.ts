@@ -147,6 +147,9 @@ export async function publishCanonicalPullRequest(
   if (!pr) pr = await api.find();
   const managedBody = await loadCanonicalPrBody(admin, operation, signal);
   if (!pr) {
+    // Resolve every record the body needs before `arm_session_pr_creation`, so
+    // a transient read failure never consumes the one authorized POST attempt.
+    if (!managedBody) throw new Error("Canonical PR review body is unavailable.");
     const { data: session, error: sessionError } = await admin
       .from("sessions")
       .select("title")
