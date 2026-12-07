@@ -310,14 +310,22 @@ declare
   detail jsonb;
   specification_stage uuid;
   auto_approve_plan_stage uuid;
+  monitoring jsonb;
+  resolved_session_id uuid;
 begin
   detail := internal.get_session_detail_page(target_workspace_slug, target_session_number);
-  if detail#>>'{session,id}' is null then return detail; end if;
+  resolved_session_id := (detail#>>'{session,id}')::uuid;
+  if resolved_session_id is null then return detail; end if;
   select session.specification_stage_id, session.auto_approve_plan_stage_id
     into specification_stage, auto_approve_plan_stage
-  from public.sessions session where session.id = (detail#>>'{session,id}')::uuid;
+  from public.sessions session
+  where session.id = resolved_session_id and session.execution_purpose = 'production';
+  if not found then return null; end if;
   detail := jsonb_set(detail, '{session,specificationStageId}', coalesce(to_jsonb(specification_stage), 'null'::jsonb));
-  return jsonb_set(detail, '{session,autoApprovePlanStageId}', coalesce(to_jsonb(auto_approve_plan_stage), 'null'::jsonb));
+  detail := jsonb_set(detail, '{session,autoApprovePlanStageId}', coalesce(to_jsonb(auto_approve_plan_stage), 'null'::jsonb));
+  monitoring := internal.read_factory_monitoring_incident(resolved_session_id);
+  if monitoring is not null then detail := jsonb_set(detail, '{session,monitoring}', monitoring); end if;
+  return detail;
 end;
 $$;
 revoke all on function public.get_session_detail_page(text, integer) from public, anon, authenticated, service_role;
