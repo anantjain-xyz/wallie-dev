@@ -2,10 +2,12 @@ import type { ReactNode } from "react";
 
 import { AppShell } from "@/components/app-shell/app-shell";
 import { loadWorkspaceSwitcherOptions } from "@/components/app-shell/workspace-switcher-data";
+import { DictationAvailabilityProvider } from "@/components/dictation/dictation-availability-context";
 import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { activeFactoryOptions } from "@/features/factories/factory-selection";
 import { isWorkspaceOperator } from "@/features/workspaces/authenticated-context";
 import { loadWorkspaceLayoutContext } from "@/features/workspaces/workspace-layout-data";
+import { isDictationConfigured } from "@/lib/dictation/server";
 
 type WorkspaceAppLayoutProps = {
   children: ReactNode;
@@ -26,18 +28,20 @@ export default async function WorkspaceAppLayout({ children, params }: Workspace
     loadWorkspaceSwitcherOptions(workspaceSlug),
   ]);
   return (
-    <AppShell
-      canManageFactoryDefinition={isWorkspaceOperator(currentMember)}
-      factories={activeFactoryOptions(factories)}
-      onboarding={onboarding}
-      viewerAvatarUrl={viewerAvatarUrl}
-      viewerEmail={user.email ?? null}
-      viewerId={user.id}
-      workspace={workspace}
-      workspaceAvatarUrl={workspaceAvatarUrl}
-      workspaceOptions={workspaceOptions}
-    >
-      {children}
-    </AppShell>
+    <DictationAvailabilityProvider enabled={isDictationConfigured()} workspaceId={workspace.id}>
+      <AppShell
+        canManageFactoryDefinition={isWorkspaceOperator(currentMember)}
+        factories={activeFactoryOptions(factories)}
+        onboarding={onboarding}
+        viewerAvatarUrl={viewerAvatarUrl}
+        viewerEmail={user.email ?? null}
+        viewerId={user.id}
+        workspace={workspace}
+        workspaceAvatarUrl={workspaceAvatarUrl}
+        workspaceOptions={workspaceOptions}
+      >
+        {children}
+      </AppShell>
+    </DictationAvailabilityProvider>
   );
 }

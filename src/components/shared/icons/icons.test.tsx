@@ -10,6 +10,7 @@ import { FactoryIcon } from "@/components/shared/icons/factory-icon";
 import { GitHubIcon } from "@/components/shared/icons/github-icon";
 import { ImageIcon } from "@/components/shared/icons/image-icon";
 import { LinearIcon } from "@/components/shared/icons/linear-icon";
+import { MicIcon } from "@/components/shared/icons/mic-icon";
 import { SlidersIcon } from "@/components/shared/icons/sliders-icon";
 import { XIcon } from "@/components/shared/icons/x-icon";
 
@@ -24,6 +25,7 @@ const decorativeIcons = {
   "factory icon": <FactoryIcon />,
   "image icon": <ImageIcon />,
   "Linear icon": <LinearIcon />,
+  "microphone icon": <MicIcon />,
   "sliders icon": <SlidersIcon />,
 };
 

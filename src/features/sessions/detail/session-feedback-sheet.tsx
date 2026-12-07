@@ -1,10 +1,12 @@
 "use client";
 
-import { type RefObject, useId } from "react";
+import { type RefObject, useId, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
+import { DictationButton } from "@/features/dictation/dictation-button";
+import { insertDictatedText } from "@/features/dictation/text-insertion";
 import type { ArtifactReviewThread, ReviewCursor } from "@/features/sessions/review/types";
 import {
   isSessionSubmitShortcut,
@@ -106,6 +108,26 @@ export function SessionFeedbackSheet({
   const feedbackFieldId = useId();
   const feedbackErrorId = useId();
   const feedbackCountId = useId();
+  const [dictationBusy, setDictationBusy] = useState(false);
+
+  function handleDictationTranscript(transcript: string) {
+    const textarea = feedbackRef.current;
+    const focused = Boolean(textarea && document.activeElement === textarea);
+    const insertion = insertDictatedText({
+      currentValue: textarea?.value ?? feedbackDraft,
+      transcript,
+      selectionStart: focused && textarea ? textarea.selectionStart : null,
+      selectionEnd: focused && textarea ? textarea.selectionEnd : null,
+    });
+    onDraftChange(insertion.nextValue);
+    requestAnimationFrame(() => {
+      const target = feedbackRef.current;
+      if (!target) return;
+      target.focus();
+      target.setSelectionRange(insertion.nextCaret, insertion.nextCaret);
+    });
+  }
+
   return (
     <DialogContent
       className="overscroll-contain"
@@ -115,6 +137,7 @@ export function SessionFeedbackSheet({
       onKeyDown={(event) => {
         if (!isSessionSubmitShortcut(event)) return;
         event.preventDefault();
+        if (dictationBusy) return;
         onSubmit();
       }}
       onCloseAutoFocus={(event) => {
@@ -169,6 +192,13 @@ export function SessionFeedbackSheet({
         className="ui-textarea mt-2 min-h-24 max-sm:max-h-[calc(var(--wallie-visual-viewport-height)-15rem)] max-sm:min-h-28 max-sm:text-base max-sm:[field-sizing:content]"
         disabled={phaseActionBusy}
       />
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <DictationButton
+          disabled={phaseActionBusy}
+          onBusyChange={setDictationBusy}
+          onTranscript={handleDictationTranscript}
+        />
+      </div>
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
         <p id={feedbackCountId} className="text-xs text-muted">
           {Array.from(feedbackDraft.trim()).length}/{feedbackMax}
@@ -320,6 +350,7 @@ export function SessionFeedbackSheet({
           className="ui-button-primary max-sm:min-h-11 max-sm:flex-1"
           disabled={
             phaseActionBusy ||
+            dictationBusy ||
             exactReviewClosed ||
             artifactChanged ||
             reviewUnavailable ||

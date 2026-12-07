@@ -79,6 +79,47 @@ describe("parseServerEnv", () => {
     },
   );
 
+  it("accepts a supported dictation model and trims it", () => {
+    expect(
+      parseServerEnv({
+        ...validEnv,
+        OPENROUTER_API_KEY: "openrouter-key",
+        WALLIE_TRANSCRIPTION_MODEL: " openai/whisper-1 ",
+      }),
+    ).toMatchObject({
+      OPENROUTER_API_KEY: "openrouter-key",
+      WALLIE_TRANSCRIPTION_MODEL: "openai/whisper-1",
+    });
+  });
+
+  it("treats a blank dictation model as unset so the default applies", () => {
+    expect(
+      parseServerEnv({ ...validEnv, WALLIE_TRANSCRIPTION_MODEL: "   " }).WALLIE_TRANSCRIPTION_MODEL,
+    ).toBeUndefined();
+  });
+
+  it.each([
+    "openai/gpt-4o-mini-transcribe",
+    "openai/gpt-4o-transcribe",
+    "openai/gpt-transcribe",
+    "openai/whisper-1",
+  ])("accepts a supported OpenAI transcription model: %s", (model) => {
+    expect(
+      parseServerEnv({ ...validEnv, WALLIE_TRANSCRIPTION_MODEL: model }).WALLIE_TRANSCRIPTION_MODEL,
+    ).toBe(model);
+  });
+
+  it.each([
+    "gpt-4o-mini-transcribe",
+    "anthropic/claude-3",
+    "openai/tts-1",
+    "openai/gpt-4o-mini-transcribe-extra",
+  ])("rejects unsupported dictation models: %s", (model) => {
+    expect(() => parseServerEnv({ ...validEnv, WALLIE_TRANSCRIPTION_MODEL: model })).toThrow(
+      /OpenAI-hosted OpenRouter transcription model/,
+    );
+  });
+
   it("rejects short encryption keys", () => {
     expect(() =>
       parseServerEnv({
